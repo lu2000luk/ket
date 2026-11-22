@@ -63,6 +63,7 @@ end
 
 defmodule Ket.Ops.AI.Catalog.List do
   @moduledoc "Op `ai_catalog.list` (04 §6.1, §18.1)."
+  alias Ket.AI.Catalog
   alias Ket.Ops.AI.CatalogModel
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -79,8 +80,8 @@ defmodule Ket.Ops.AI.Catalog.List do
           %{
             env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
             provider_id: %Schema{type: :string, description: "only this provider (`prv_...`)"},
-            kind: %Schema{type: :string, enum: Ket.AI.Catalog.kinds()},
-            capability: %Schema{type: :string, enum: Ket.AI.Catalog.capabilities()},
+            kind: %Schema{type: :string, enum: Catalog.kinds()},
+            capability: %Schema{type: :string, enum: Catalog.capabilities()},
             q: %Schema{
               type: :string,
               maxLength: 200,
@@ -133,7 +134,7 @@ defmodule Ket.Ops.AI.Catalog.List do
   @impl true
   def run(_actor, input, opts) do
     filters = Map.take(Ket.Op.params(input), [:provider_id, :kind, :capability, :q])
-    rows = Ket.AI.Catalog.browse(opts[:target].env_id, filters)
+    rows = Catalog.browse(opts[:target].env_id, filters)
 
     with {:ok, {page, next}} <- Ket.Repo.Page.list(rows, & &1.model, input.limit, input.after),
          do: {:ok, %{models: page, next: next}}
@@ -142,6 +143,7 @@ end
 
 defmodule Ket.Ops.AI.Catalog.Get do
   @moduledoc "Op `ai_catalog.get` (04 §6.1)."
+  alias Ket.AI.Catalog
   alias Ket.Ops.AI.CatalogModel
   alias OpenApiSpex.Schema
 
@@ -191,11 +193,12 @@ defmodule Ket.Ops.AI.Catalog.Get do
 
   @impl true
   def run(_actor, input, opts),
-    do: Ket.AI.Catalog.get(opts[:target].env_id, input.provider_id, input.upstream_model)
+    do: Catalog.get(opts[:target].env_id, input.provider_id, input.upstream_model)
 end
 
 defmodule Ket.Ops.AI.Catalog.Override do
   @moduledoc "Op `ai_catalog.override` (04 §6.1)."
+  alias Ket.AI.Catalog
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -296,7 +299,7 @@ defmodule Ket.Ops.AI.Catalog.Override do
     pid = opts[:target].project_id
 
     with {:ok, {row, prev}} <-
-           Ket.AI.Catalog.override(pid, input.provider_id, input.upstream_model, data) do
+           Catalog.override(pid, input.provider_id, input.upstream_model, data) do
       {:ok,
        %{
          project_id: pid,
@@ -315,6 +318,7 @@ end
 
 defmodule Ket.Ops.AI.Catalog.Sync do
   @moduledoc "Op `ai_catalog.sync` (04 §6.1)."
+  alias Ket.AI.Catalog
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -374,14 +378,14 @@ defmodule Ket.Ops.AI.Catalog.Sync do
   # the fetch runs outside the write transaction; called inside an outer one, run/3 fetches itself
   @impl true
   def prepare(_actor, _input, opts) do
-    with {:ok, models} <- Ket.AI.Catalog.fetch_sync(),
+    with {:ok, models} <- Catalog.fetch_sync(),
          do: {:ok, Keyword.put(opts, :models, models)}
   end
 
   @impl true
   def run(_actor, _input, opts) do
     with {:ok, models} <-
-           if(opts[:models], do: {:ok, opts[:models]}, else: Ket.AI.Catalog.fetch_sync()),
-         do: Ket.AI.Catalog.store("openrouter", models)
+           if(opts[:models], do: {:ok, opts[:models]}, else: Catalog.fetch_sync()),
+         do: Catalog.store("openrouter", models)
   end
 end

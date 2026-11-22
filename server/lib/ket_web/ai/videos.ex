@@ -82,8 +82,6 @@ defmodule KetWeb.AI.Videos do
 
   # --- stored copy ------------------------------------------------------------------------------------------------
 
-  # the path is Ket.Storage's own for a stored output key, never request input
-  # sobelow_skip ["Traversal.SendFile"]
   defp stored(conn, mime, ref, rid) do
     conn =
       conn
@@ -92,29 +90,36 @@ defmodule KetWeb.AI.Videos do
       |> put_resp_header("cache-control", "private, max-age=3600")
 
     case Videos.source(ref) do
-      {:file, path, size} ->
-        case range(AI.header(conn, "range"), size) do
-          {:ok, from, len} -> conn |> partial(from, len, size) |> send_file(206, path, from, len)
-          :none -> send_file(conn, 200, path)
-          :invalid -> unsatisfiable(conn, size)
-        end
+      {:file, path, size} -> stored_file(conn, path, size)
+      {:data, bin} -> stored_data(conn, bin)
+      :error -> AI.error(conn, :oa_video, Videos.expired(), rid)
+    end
+  end
 
-      {:data, bin} ->
-        size = byte_size(bin)
+  # the path is Ket.Storage's own for a stored output key, never request input
+  # sobelow_skip ["Traversal.SendFile"]
+  defp stored_file(conn, path, size) do
+    case range(AI.header(conn, "range"), size) do
+      {:ok, from, len} -> conn |> partial(from, len, size) |> send_file(206, path, from, len)
+      :none -> send_file(conn, 200, path)
+      :invalid -> unsatisfiable(conn, size)
+    end
+  end
 
-        case range(AI.header(conn, "range"), size) do
-          {:ok, from, len} ->
-            conn |> partial(from, len, size) |> send_resp(206, binary_part(bin, from, len))
+  # the bytes are the job's stored video output under its stored media type, never HTML built from request input
+  # sobelow_skip ["XSS.SendResp"]
+  defp stored_data(conn, bin) do
+    size = byte_size(bin)
 
-          :none ->
-            send_resp(conn, 200, bin)
+    case range(AI.header(conn, "range"), size) do
+      {:ok, from, len} ->
+        conn |> partial(from, len, size) |> send_resp(206, binary_part(bin, from, len))
 
-          :invalid ->
-            unsatisfiable(conn, size)
-        end
+      :none ->
+        send_resp(conn, 200, bin)
 
-      :error ->
-        AI.error(conn, :oa_video, Videos.expired(), rid)
+      :invalid ->
+        unsatisfiable(conn, size)
     end
   end
 
@@ -181,55 +186,46 @@ defmodule KetWeb.AI.Videos do
 
     case Relay.open(req, ttfb_ms: 60_000) do
       {:ok, %{status: s} = r} when s in 200..299 ->
-        conn =
-          r.headers
-          |> Enum.filter(fn {k, _} -> k in @copy end)
-          |> Enum.reduce(conn, fn {k, v}, c -> put_resp_header(c, k, v) end)
-          |> put_resp_header("cache-control", "private, no-store")
-          |> send_chunked(s)
-
-        result =
-          Relay.stream(
-            r,
-            conn,
-            fn
-              {:data, bin}, c ->
-                case chunk(c, bin) do
-                  {:ok, c} -> {:cont, c}
-                  {:error, _} -> {:halt, c}
-                end
-
-              :ping, c ->
-                {:cont, c}
-            end,
-            idle_ms: 60_000
-          )
-
-        case result do
-          {:error, _reason, c} -> c
-          {_, c} -> c
-        end
-
-      {:ok, %{status: 416} = r} ->
-        Relay.close(r)
-        send_resp(conn, 416, "")
-
-      {:ok, %{status: s} = r} when s in [403, 404, 410] ->
-        Relay.close(r)
-        AI.error(conn, :oa_video, Videos.expired(), rid)
+        relay(conn, r)
 
       {:ok, r} ->
         Relay.close(r)
-
-        AI.error(
-          conn,
-          :oa_video,
-          Error.new(:upstream_error, "the provider answered #{r.status}"),
-          rid
-        )
+        upstream_failed(conn, r.status, rid)
 
       {:error, _} ->
         AI.error(conn, :oa_video, Error.new(:upstream_error, "could not reach the provider"), rid)
     end
   end
+
+  # streams a 2xx provider answer through, with its media headers
+  defp relay(conn, r) do
+    conn =
+      r.headers
+      |> Enum.filter(fn {k, _} -> k in @copy end)
+      |> Enum.reduce(conn, fn {k, v}, c -> put_resp_header(c, k, v) end)
+      |> put_resp_header("cache-control", "private, no-store")
+      |> send_chunked(r.status)
+
+    case Relay.stream(r, conn, &relay_event/2, idle_ms: 60_000) do
+      {:error, _reason, c} -> c
+      {_, c} -> c
+    end
+  end
+
+  defp relay_event({:data, bin}, c) do
+    case chunk(c, bin) do
+      {:ok, c} -> {:cont, c}
+      {:error, _} -> {:halt, c}
+    end
+  end
+
+  defp relay_event(:ping, c), do: {:cont, c}
+
+  defp upstream_failed(conn, 416, _rid), do: send_resp(conn, 416, "")
+
+  defp upstream_failed(conn, s, rid) when s in [403, 404, 410],
+    do: AI.error(conn, :oa_video, Videos.expired(), rid)
+
+  defp upstream_failed(conn, s, rid),
+    do: AI.error(conn, :oa_video, Error.new(:upstream_error, "the provider answered #{s}"), rid)
 end

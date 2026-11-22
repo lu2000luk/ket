@@ -44,22 +44,20 @@ defmodule Ket.AI.Audio do
   @doc "Seconds of audio in `bin` from its container header, or nil."
   @spec duration(binary()) :: float() | nil
   def duration(bin) when is_binary(bin) do
-    s =
-      case detect(bin) do
-        :wav -> wav(bin)
-        :mp3 -> mp3(bin)
-        :ogg -> ogg(bin)
-        :flac -> flac(bin)
-        :m4a -> mp4(bin)
-        :webm -> webm(bin)
-        nil -> nil
-      end
-
+    s = seconds(detect(bin), bin)
     if is_number(s) and s >= 0, do: Float.round(s / 1, 3)
   rescue
     # a header that lies about its own sizes; the caller falls back to no measurement
     _ -> nil
   end
+
+  defp seconds(:wav, bin), do: wav(bin)
+  defp seconds(:mp3, bin), do: mp3(bin)
+  defp seconds(:ogg, bin), do: ogg(bin)
+  defp seconds(:flac, bin), do: flac(bin)
+  defp seconds(:m4a, bin), do: mp4(bin)
+  defp seconds(:webm, bin), do: webm(bin)
+  defp seconds(nil, _bin), do: nil
 
   @doc """
   Seconds to bill for an uploaded `bin`: the header's duration, but never less than the size at a generous

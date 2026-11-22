@@ -10,7 +10,7 @@ defmodule Ket.AI.Plugins.Healing do
   is ignored, since the schema is caller input). A schema outside that subset is not validated, only parsed.
   `{:ok, json_text}` or `{:error, why}`; `reask/3` is the follow-up turn the proxy sends when `retry` allows.
   """
-  alias Ket.AI.IR
+  alias Ket.AI.{IR, Plugins, Usage}
   alias Ket.Flags.Schema
 
   @max_text 1_048_576
@@ -19,7 +19,7 @@ defmodule Ket.AI.Plugins.Healing do
   def options(p) do
     case p["retry"] || 1 do
       n when is_integer(n) and n in 0..3 -> {:ok, %{retry: n}}
-      _ -> Ket.AI.Plugins.invalid("response-healing: retry is an integer from 0 to 3")
+      _ -> Plugins.invalid("response-healing: retry is an integer from 0 to 3")
     end
   end
 
@@ -65,22 +65,25 @@ defmodule Ket.AI.Plugins.Healing do
 
   def heal(text, format) do
     case decode(text) do
-      {:ok, v} ->
-        case check(v, format) do
-          :ok -> {:ok, text}
-          {:error, _} = e -> coerced(v, format, e)
-        end
+      {:ok, v} -> checked(v, text, format)
+      :error -> repaired(text, format)
+    end
+  end
 
-      :error ->
-        with {:ok, fixed} <- repair(text),
-             {:ok, v} <- decode(fixed) do
-          case check(v, format) do
-            :ok -> {:ok, fixed}
-            {:error, _} = e -> coerced(v, format, e)
-          end
-        else
-          _ -> {:error, "the answer is not JSON"}
-        end
+  defp repaired(text, format) do
+    with {:ok, fixed} <- repair(text),
+         {:ok, v} <- decode(fixed) do
+      checked(v, fixed, format)
+    else
+      _ -> {:error, "the answer is not JSON"}
+    end
+  end
+
+  # `text` is the JSON text of `v`, returned as is when it passes
+  defp checked(v, text, format) do
+    case check(v, format) do
+      :ok -> {:ok, text}
+      {:error, _} = e -> coerced(v, format, e)
     end
   end
 
@@ -95,7 +98,7 @@ defmodule Ket.AI.Plugins.Healing do
   defp coerced(_v, _format, e), do: e
 
   defp decode(text) do
-    case Ket.AI.Usage.decode(String.trim(text)) do
+    case Usage.decode(String.trim(text)) do
       nil -> :error
       v -> {:ok, v}
     end
@@ -120,53 +123,49 @@ defmodule Ket.AI.Plugins.Healing do
 
   # --- coercion -----------------------------------------------------------------------------------------------------
 
-  defp coerce(v, %{"type" => t} = s) do
-    v = coerce_type(v, List.wrap(t))
-
-    cond do
-      is_map(v) and is_map(s["properties"]) ->
-        Map.new(v, fn {k, x} ->
-          case s["properties"][k] do
-            %{} = sub -> {k, coerce(x, sub)}
-            _ -> {k, x}
-          end
-        end)
-
-      is_list(v) and is_map(s["items"]) ->
-        Enum.map(v, &coerce(&1, s["items"]))
-
-      true ->
-        v
-    end
-  end
+  defp coerce(v, %{"type" => t} = s), do: v |> coerce_type(List.wrap(t)) |> coerce_children(s)
 
   defp coerce(v, %{"properties" => %{}} = s) when is_map(v),
     do: coerce(v, Map.put(s, "type", "object"))
 
   defp coerce(v, _s), do: v
 
-  defp coerce_type(v, types) do
+  defp coerce_children(v, %{"properties" => %{} = props}) when is_map(v),
+    do: Map.new(v, fn {k, x} -> {k, coerce_property(x, props[k])} end)
+
+  defp coerce_children(v, %{"items" => %{} = items}) when is_list(v),
+    do: Enum.map(v, &coerce(&1, items))
+
+  defp coerce_children(v, _s), do: v
+
+  defp coerce_property(x, %{} = sub), do: coerce(x, sub)
+  defp coerce_property(x, _sub), do: x
+
+  defp coerce_type(v, types), do: if(type_ok?(v, types), do: v, else: coerce_to(v, types))
+
+  defp coerce_to(v, types) when is_binary(v), do: coerce_text(String.trim(v), v, types)
+
+  defp coerce_to(v, types) when is_number(v) or is_boolean(v) do
     cond do
-      type_ok?(v, types) ->
-        v
+      "string" in types -> to_string(v)
+      is_float(v) and "integer" in types and v == Float.round(v) -> trunc(v)
+      true -> v
+    end
+  end
 
-      is_binary(v) and "integer" in types and Regex.match?(~r/\A-?\d{1,18}\z/, String.trim(v)) ->
-        String.to_integer(String.trim(v))
+  defp coerce_to(v, _types), do: v
 
-      is_binary(v) and "number" in types ->
-        number(String.trim(v)) || v
+  # `t` is the trimmed `v`
+  defp coerce_text(t, v, types) do
+    cond do
+      "integer" in types and Regex.match?(~r/\A-?\d{1,18}\z/, t) ->
+        String.to_integer(t)
 
-      is_binary(v) and "boolean" in types and String.downcase(String.trim(v)) in ["true", "false"] ->
-        String.downcase(String.trim(v)) == "true"
+      "number" in types ->
+        number(t) || v
 
-      is_number(v) and "string" in types ->
-        to_string(v)
-
-      is_boolean(v) and "string" in types ->
-        to_string(v)
-
-      is_float(v) and "integer" in types and v == Float.round(v) ->
-        trunc(v)
+      "boolean" in types and String.downcase(t) in ["true", "false"] ->
+        String.downcase(t) == "true"
 
       true ->
         v
@@ -213,20 +212,15 @@ defmodule Ket.AI.Plugins.Healing do
   # the content of the first ``` fence (a language tag on its line skipped), else the text
   defp unfence(text) do
     case :binary.split(text, "```") do
-      [_, after_open] ->
-        inner =
-          case :binary.split(after_open, "\n") do
-            [tag, rest] ->
-              if Regex.match?(~r/\A[A-Za-z0-9_-]*\s*\z/, tag), do: rest, else: after_open
+      [_, after_open] -> after_open |> skip_tag() |> :binary.split("```") |> hd()
+      [_] -> text
+    end
+  end
 
-            [_] ->
-              after_open
-          end
-
-        inner |> :binary.split("```") |> hd()
-
-      [_] ->
-        text
+  defp skip_tag(after_open) do
+    case :binary.split(after_open, "\n") do
+      [tag, rest] -> if Regex.match?(~r/\A[A-Za-z0-9_-]*\s*\z/, tag), do: rest, else: after_open
+      [_] -> after_open
     end
   end
 
@@ -263,14 +257,7 @@ defmodule Ket.AI.Plugins.Healing do
         })
 
       c when c in [?}, ?]] ->
-        case st.stack do
-          [] ->
-            IO.iodata_to_binary(Enum.reverse(st.out))
-
-          [close | stack] ->
-            st = %{st | out: [close | drop_comma(st.out)], stack: stack}
-            if stack == [], do: IO.iodata_to_binary(Enum.reverse(st.out)), else: scan(rest, st)
-        end
+        close_bracket(rest, st)
 
       _ ->
         scan(rest, %{st | out: [<<c::utf8>> | st.out]})
@@ -279,6 +266,14 @@ defmodule Ket.AI.Plugins.Healing do
 
   # invalid UTF-8: skip the byte
   defp scan(<<_, rest::binary>>, st), do: scan(rest, st)
+
+  # a stray closer ends the value; the closer of the opening bracket does too
+  defp close_bracket(_rest, %{stack: []} = st), do: IO.iodata_to_binary(Enum.reverse(st.out))
+
+  defp close_bracket(rest, %{stack: [close | stack]} = st) do
+    st = %{st | out: [close | drop_comma(st.out)], stack: stack}
+    if stack == [], do: IO.iodata_to_binary(Enum.reverse(st.out)), else: scan(rest, st)
+  end
 
   defp flush_word(%{word: []} = st), do: st
 

@@ -119,15 +119,16 @@ defmodule Ket.AI.Prompts do
             updated_at: now
           })
 
-        if attrs[:template] do
-          with {:ok, {v, warnings}} <- insert_version(p, attrs, created_by),
-               do: {:ok, {p, v, warnings}}
-        else
-          {:ok, {p, nil, []}}
-        end
+        first_version(p, attrs, created_by)
       end
     end)
   end
+
+  defp first_version(p, %{template: t} = attrs, created_by) when t not in [nil, false] do
+    with {:ok, {v, warnings}} <- insert_version(p, attrs, created_by), do: {:ok, {p, v, warnings}}
+  end
+
+  defp first_version(p, _attrs, _by), do: {:ok, {p, nil, []}}
 
   @doc "Updates the description. Returns `{new, old}`."
   @spec update(String.t(), String.t(), map()) ::
@@ -148,18 +149,15 @@ defmodule Ket.AI.Prompts do
   @spec delete(String.t(), String.t()) :: {:ok, Prompt.t()} | {:error, Error.t()}
   def delete(project_id, ref) do
     tx(fn ->
-      with {:ok, p} <- fetch(project_id, ref) do
-        Repo.delete_all(from(l in PromptLabel, where: l.prompt_id == ^p.id))
-
-        p =
-          p
-          |> Ecto.Changeset.change(deleted_at: DateTime.utc_now())
-          |> Repo.update!()
-
-        Repo.after_commit(fn -> Snapshot.flush(:all, nil) end)
-        {:ok, p}
-      end
+      with {:ok, p} <- fetch(project_id, ref), do: {:ok, soft_delete(p)}
     end)
+  end
+
+  defp soft_delete(p) do
+    Repo.delete_all(from(l in PromptLabel, where: l.prompt_id == ^p.id))
+    p = p |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update!()
+    Repo.after_commit(fn -> Snapshot.flush(:all, nil) end)
+    p
   end
 
   defp free(project_id, slug) do
@@ -244,21 +242,23 @@ defmodule Ket.AI.Prompts do
     v.template
     |> Enum.with_index()
     |> Enum.flat_map(fn {m, i} ->
-      for name <- vars(m["content"]) do
-        cond do
-          i <= last_bp ->
-            "variable #{name} is inside the cached prefix (message #{i}); put it after the last breakpoint"
-
-          props != nil and not Map.has_key?(props, hd(String.split(name, "."))) ->
-            "variable #{name} is not declared in variables_schema"
-
-          true ->
-            nil
-        end
-      end
+      for name <- vars(m["content"]), do: warning(name, i, last_bp, props)
     end)
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()
+  end
+
+  defp warning(name, i, last_bp, props) do
+    cond do
+      i <= last_bp ->
+        "variable #{name} is inside the cached prefix (message #{i}); put it after the last breakpoint"
+
+      props != nil and not Map.has_key?(props, hd(String.split(name, "."))) ->
+        "variable #{name} is not declared in variables_schema"
+
+      true ->
+        nil
+    end
   end
 
   defp vars(content), do: for([_, name] <- Regex.scan(@var, content), uniq: true, do: name)
@@ -380,38 +380,37 @@ defmodule Ket.AI.Prompts do
           {:ok, {PromptLabel.t(), String.t()}} | {:error, Error.t()}
   def rollback_label(env_id, project_id, ref, label) do
     tx(fn ->
-      with {:ok, p} <- fetch(project_id, ref) do
-        case Repo.get_by(PromptLabel, prompt_id: p.id, env_id: env_id, label: label) do
-          %PromptLabel{previous_version_id: prev} = l when is_binary(prev) ->
-            {:ok, {put_label(p.id, env_id, label, prev, l.version_id), l.version_id}}
-
-          %PromptLabel{} ->
-            {:error, Error.new(:invalid_input, "label #{label} has no previous version")}
-
-          nil ->
-            {:error, Error.new(:not_found, "label #{label} is not set in this environment")}
-        end
-      end
+      with {:ok, p} <- fetch(project_id, ref),
+           {:ok, l} <- label_row(p, env_id, label),
+           do: rollback(l, label)
     end)
   end
+
+  defp rollback(%PromptLabel{previous_version_id: prev} = l, label) when is_binary(prev),
+    do: {:ok, {put_label(l.prompt_id, l.env_id, label, prev, l.version_id), l.version_id}}
+
+  defp rollback(%PromptLabel{}, label),
+    do: {:error, Error.new(:invalid_input, "label #{label} has no previous version")}
 
   @doc "Removes a label from the environment. Returns the removed row."
   @spec delete_label(String.t(), String.t(), String.t(), String.t()) ::
           {:ok, PromptLabel.t()} | {:error, Error.t()}
   def delete_label(env_id, project_id, ref, label) do
     tx(fn ->
-      with {:ok, p} <- fetch(project_id, ref) do
-        case Repo.get_by(PromptLabel, prompt_id: p.id, env_id: env_id, label: label) do
-          nil ->
-            {:error, Error.new(:not_found, "label #{label} is not set in this environment")}
-
-          l ->
-            Repo.delete!(l)
-            changed(env_id)
-            {:ok, l}
-        end
+      with {:ok, p} <- fetch(project_id, ref),
+           {:ok, l} <- label_row(p, env_id, label) do
+        Repo.delete!(l)
+        changed(env_id)
+        {:ok, l}
       end
     end)
+  end
+
+  defp label_row(p, env_id, label) do
+    case Repo.get_by(PromptLabel, prompt_id: p.id, env_id: env_id, label: label) do
+      nil -> {:error, Error.new(:not_found, "label #{label} is not set in this environment")}
+      l -> {:ok, l}
+    end
   end
 
   defp put_label(prompt_id, env_id, label, version_id, previous) do
@@ -467,18 +466,15 @@ defmodule Ket.AI.Prompts do
   """
   @spec messages(PromptVersion.t(), map()) :: {:ok, [map()]} | {:error, Error.t()}
   def messages(v, variables) do
-    with {:ok, vars} <- variables(v.variables_schema, variables || %{}) do
-      v.template
-      |> Enum.reduce_while({:ok, []}, fn m, {:ok, acc} ->
-        case fill(m["content"], vars) do
-          {:ok, c} -> {:cont, {:ok, [%{"role" => m["role"], "content" => c} | acc]}}
-          e -> {:halt, e}
-        end
-      end)
-      |> case do
-        {:ok, ms} -> {:ok, Enum.reverse(ms)}
-        e -> e
-      end
+    with {:ok, vars} <- variables(v.variables_schema, variables || %{}),
+         {:ok, ms} <- Enum.reduce_while(v.template, {:ok, []}, &fill_message(&1, &2, vars)),
+         do: {:ok, Enum.reverse(ms)}
+  end
+
+  defp fill_message(m, {:ok, acc}, vars) do
+    case fill(m["content"], vars) do
+      {:ok, c} -> {:cont, {:ok, [%{"role" => m["role"], "content" => c} | acc]}}
+      e -> {:halt, e}
     end
   end
 

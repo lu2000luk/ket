@@ -191,12 +191,15 @@ defmodule Ket.Secrets do
              %Secret{org_id: org_id, project_id: nil}
              |> Secret.changeset(attrs)
              |> Repo.insert(),
-           {:ok, _} <- if(value, do: put_value(s, nil, value, created_by), else: {:ok, nil}) do
+           {:ok, _} <- first_org_value(s, value, created_by) do
         changed(org_id)
         {:ok, s}
       end
     end)
   end
+
+  defp first_org_value(_s, nil, _by), do: {:ok, nil}
+  defp first_org_value(s, value, created_by), do: put_value(s, nil, value, created_by)
 
   @doc "A live org secret of `org_id` by name or `sec_` id."
   @spec get_org(String.t(), String.t()) :: {:ok, Secret.t()} | {:error, Error.t()}

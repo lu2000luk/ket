@@ -100,6 +100,7 @@ end
 defmodule Ket.Ops.AI.AiBatch do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.AI.Batch
   alias OpenApiSpex.Schema
 
   @nint %Schema{type: :integer, nullable: true}
@@ -120,7 +121,7 @@ defmodule Ket.Ops.AI.AiBatch do
       completion_window: %Schema{type: :string},
       status: %Schema{
         type: :string,
-        enum: Enum.map(Ket.AI.Batch.statuses(), &Atom.to_string/1)
+        enum: Enum.map(Batch.statuses(), &Atom.to_string/1)
       },
       output_file_id: @nstr,
       error_file_id: @nstr,
@@ -160,6 +161,7 @@ end
 
 defmodule Ket.Ops.AI.Files.List do
   @moduledoc "Op `ai_files.list` (04 §25.6)."
+  alias Ket.AI.Files
   alias Ket.Ops.AI.{AiFile, FileSchemas}
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -221,13 +223,14 @@ defmodule Ket.Ops.AI.Files.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Files.page(opts[:target].env_id, input.purpose, Page.opts(input)),
-         do: {:ok, %{files: Enum.map(rows, &Ket.AI.Files.view/1), next: next}}
+           Files.page(opts[:target].env_id, input.purpose, Page.opts(input)),
+         do: {:ok, %{files: Enum.map(rows, &Files.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.Files.Get do
   @moduledoc "Op `ai_files.get` (04 §25.6)."
+  alias Ket.AI.Files
   alias Ket.Ops.AI.{AiFile, FileSchemas}
   alias OpenApiSpex.Schema
 
@@ -269,13 +272,14 @@ defmodule Ket.Ops.AI.Files.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, f} <- Ket.AI.Files.get(opts[:target].env_id, input.file_id, FileSchemas.owner()),
-         do: {:ok, Ket.AI.Files.view(f)}
+    with {:ok, f} <- Files.get(opts[:target].env_id, input.file_id, FileSchemas.owner()),
+         do: {:ok, Files.view(f)}
   end
 end
 
 defmodule Ket.Ops.AI.Files.Create do
   @moduledoc "Op `ai_files.create` (04 §25.6)."
+  alias Ket.AI.Files
   alias Ket.Ops.AI.{AiFile, FileSchemas}
   alias OpenApiSpex.Schema
 
@@ -289,7 +293,7 @@ defmodule Ket.Ops.AI.Files.Create do
       properties: %{
         env_id: FileSchemas.env(),
         filename: %Schema{type: :string, minLength: 1, maxLength: 255},
-        purpose: %Schema{type: :string, enum: Ket.AI.Files.purposes()},
+        purpose: %Schema{type: :string, enum: Files.purposes()},
         content: %Schema{
           type: :string,
           maxLength: 8_388_608,
@@ -349,7 +353,7 @@ defmodule Ket.Ops.AI.Files.Create do
 
     with {:ok, data} <- data_ok(data),
          {:ok, f} <-
-           Ket.AI.Files.create(FileSchemas.scope(t), FileSchemas.owner(), data, %{
+           Files.create(FileSchemas.scope(t), FileSchemas.owner(), data, %{
              purpose: input.purpose,
              filename: input.filename,
              content_type: nil,
@@ -357,7 +361,7 @@ defmodule Ket.Ops.AI.Files.Create do
                input.expires_after_seconds &&
                  %{"anchor" => "created_at", "seconds" => input.expires_after_seconds}
            }) do
-      {:ok, Ket.AI.Files.view(f), %{file: [nil, f.id], purpose: [nil, f.purpose]}}
+      {:ok, Files.view(f), %{file: [nil, f.id], purpose: [nil, f.purpose]}}
     end
   end
 
@@ -367,6 +371,7 @@ end
 
 defmodule Ket.Ops.AI.Files.Delete do
   @moduledoc "Op `ai_files.delete` (04 §25.6)."
+  alias Ket.AI.Files
   alias Ket.Ops.AI.{AiFile, FileSchemas}
   alias OpenApiSpex.Schema
 
@@ -411,13 +416,14 @@ defmodule Ket.Ops.AI.Files.Delete do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, f} <-
-           Ket.AI.Files.delete(opts[:target].env_id, input.file_id, FileSchemas.owner()),
-         do: {:ok, Ket.AI.Files.view(f), %{file: [f.id, nil]}}
+           Files.delete(opts[:target].env_id, input.file_id, FileSchemas.owner()),
+         do: {:ok, Files.view(f), %{file: [f.id, nil]}}
   end
 end
 
 defmodule Ket.Ops.AI.Batches.List do
   @moduledoc "Op `ai_batches.list` (04 §25.6)."
+  alias Ket.AI.{Batch, Batches}
   alias Ket.Ops.AI.{AiBatch, FileSchemas}
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -435,7 +441,7 @@ defmodule Ket.Ops.AI.Batches.List do
             env_id: FileSchemas.env(),
             status: %Schema{
               type: :string,
-              enum: Enum.map(Ket.AI.Batch.statuses(), &Atom.to_string/1)
+              enum: Enum.map(Batch.statuses(), &Atom.to_string/1)
             }
           },
           Page.input()
@@ -479,18 +485,19 @@ defmodule Ket.Ops.AI.Batches.List do
       }
     ]
 
-  @statuses Map.new(Ket.AI.Batch.statuses(), &{Atom.to_string(&1), &1})
+  @statuses Map.new(Batch.statuses(), &{Atom.to_string(&1), &1})
 
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Batches.page(opts[:target].env_id, @statuses[input.status], Page.opts(input)),
-         do: {:ok, %{batches: Enum.map(rows, &Ket.AI.Batches.view/1), next: next}}
+           Batches.page(opts[:target].env_id, @statuses[input.status], Page.opts(input)),
+         do: {:ok, %{batches: Enum.map(rows, &Batches.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.Batches.Get do
   @moduledoc "Op `ai_batches.get` (04 §25.6)."
+  alias Ket.AI.Batches
   alias Ket.Ops.AI.{AiBatch, FileSchemas}
   alias OpenApiSpex.Schema
 
@@ -535,13 +542,14 @@ defmodule Ket.Ops.AI.Batches.Get do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, b} <-
-           Ket.AI.Batches.get(opts[:target].env_id, input.batch_id, FileSchemas.owner()),
-         do: {:ok, Ket.AI.Batches.view(b)}
+           Batches.get(opts[:target].env_id, input.batch_id, FileSchemas.owner()),
+         do: {:ok, Batches.view(b)}
   end
 end
 
 defmodule Ket.Ops.AI.Batches.Create do
   @moduledoc "Op `ai_batches.create` (04 §25.6)."
+  alias Ket.AI.{Batches, Snapshot}
   alias Ket.Ops.AI.{AiBatch, FileSchemas}
   alias OpenApiSpex.Schema
 
@@ -555,7 +563,7 @@ defmodule Ket.Ops.AI.Batches.Create do
       properties: %{
         env_id: FileSchemas.env(),
         input_file_id: %Schema{type: :string, description: "a `batch` file (`file_...`)"},
-        endpoint: %Schema{type: :string, enum: Enum.sort(Ket.AI.Batches.endpoints())},
+        endpoint: %Schema{type: :string, enum: Enum.sort(Batches.endpoints())},
         completion_window: %Schema{type: :string, enum: ["24h"]},
         model: %Schema{
           type: :string,
@@ -608,8 +616,7 @@ defmodule Ket.Ops.AI.Batches.Create do
   def run(_actor, input, opts) do
     with {:ok, b} <- if(opts[:batch], do: {:ok, opts[:batch]}, else: create(input, opts)),
          do:
-           {:ok, Ket.AI.Batches.view(b),
-            %{batch: [nil, b.id], status: [nil, Atom.to_string(b.status)]}}
+           {:ok, Batches.view(b), %{batch: [nil, b.id], status: [nil, Atom.to_string(b.status)]}}
   end
 
   defp create(input, opts) do
@@ -627,15 +634,16 @@ defmodule Ket.Ops.AI.Batches.Create do
     ctx = %{
       scope: FileSchemas.scope(t),
       owner: FileSchemas.owner(),
-      snap: Ket.AI.Snapshot.get(t.env_id)
+      snap: Snapshot.get(t.env_id)
     }
 
-    Ket.AI.Batches.create(ctx, params)
+    Batches.create(ctx, params)
   end
 end
 
 defmodule Ket.Ops.AI.Batches.Cancel do
   @moduledoc "Op `ai_batches.cancel` (04 §25.6)."
+  alias Ket.AI.Batches
   alias Ket.Ops.AI.{AiBatch, FileSchemas}
   alias OpenApiSpex.Schema
 
@@ -689,9 +697,9 @@ defmodule Ket.Ops.AI.Batches.Cancel do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, b} <- if(opts[:batch], do: {:ok, opts[:batch]}, else: cancel(input, opts)),
-         do: {:ok, Ket.AI.Batches.view(b), %{status: [nil, Atom.to_string(b.status)]}}
+         do: {:ok, Batches.view(b), %{status: [nil, Atom.to_string(b.status)]}}
   end
 
   defp cancel(input, opts),
-    do: Ket.AI.Batches.cancel(opts[:target].env_id, input.batch_id, FileSchemas.owner())
+    do: Batches.cancel(opts[:target].env_id, input.batch_id, FileSchemas.owner())
 end

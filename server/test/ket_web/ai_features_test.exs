@@ -7,8 +7,10 @@ defmodule KetWeb.AIFeaturesTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
-  alias Ket.AI.{Cache, Guardrails, Prompts, Providers}
+  alias Ket.AI.{Cache, Guardrails, Playground, Prompts, Providers}
+  alias Ket.AI.Cache.Valkey
   alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Test.FakeRedis
 
   setup do
     previous = Application.get_env(:ket, Ket.AI)
@@ -308,17 +310,17 @@ defmodule KetWeb.AIFeaturesTest do
   end
 
   test "the Valkey L2 serves a node whose L1 lost the entry, and purge clears it", c do
-    redis = Ket.Test.FakeRedis.start()
-    on_exit(fn -> Ket.Test.FakeRedis.stop(redis) end)
+    redis = FakeRedis.start()
+    on_exit(fn -> FakeRedis.stop(redis) end)
 
     start_supervised!(
-      {Redix, host: "127.0.0.1", port: redis.port, name: Ket.AI.Cache.Valkey, sync_connect: true}
+      {Redix, host: "127.0.0.1", port: redis.port, name: Valkey, sync_connect: true}
     )
 
     key = Cache.key(c.env, "prv_x", "m", :oa_chat, :chat, false, %{"a" => 1})
     value = %{status: 200, content_type: "application/json", body: "{}", usage: nil}
     :ok = Cache.put(key, c.env, "x/m", value, 60_000)
-    assert wait_for(fn -> Enum.any?(Ket.Test.FakeRedis.commands(redis), &(hd(&1) == "SET")) end)
+    assert wait_for(fn -> Enum.any?(FakeRedis.commands(redis), &(hd(&1) == "SET")) end)
 
     assert Cache.purge_local(c.env, nil, nil) == 1
     assert Cache.get(key, c.env, "x/m") == value
@@ -627,7 +629,7 @@ defmodule KetWeb.AIFeaturesTest do
   # --- playground ---------------------------------------------------------------------------------------------------
 
   test "ai_playground.run compares models side by side", c do
-    Phoenix.PubSub.subscribe(Ket.PubSub, Ket.AI.Playground.topic("run-1"))
+    Phoenix.PubSub.subscribe(Ket.PubSub, Playground.topic("run-1"))
 
     assert {:ok, %{run_id: "run-1", results: [oa, an, gm, bad]}} =
              Ops.run("ai_playground.run", c.actor, %{

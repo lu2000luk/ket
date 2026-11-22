@@ -6,6 +6,8 @@ defmodule Ket.AI.Jobs.OnlineEval do
   """
   use Oban.Worker, queue: :ai_online, max_attempts: 1
 
+  alias Ket.AI.Evals.Runner
+
   @impl Oban.Worker
-  def perform(%Oban.Job{args: args}), do: Ket.AI.Evals.Runner.online(args)
+  def perform(%Oban.Job{args: args}), do: Runner.online(args)
 end
