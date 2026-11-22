@@ -34,7 +34,8 @@ defmodule Ket.Ops.Flags.SetUserOverride do
     Sets a per-user override: the user (app_user_id, or user_id usr_...) gets `variant` of the flag in this
     environment, optionally for ttl_ms. Overrides are honoured only while the flag has allow_user_overrides in
     the environment (which makes Ket evaluate it, not SDKs locally); they can be set either way. Returns the
-    stored override; the audit row records the old and new variant.
+    stored override; the audit row (flags.list_override_history) records the old and new variant and expiry.
+    Calling it again changes the variant or TTL. Scripts' ctx.user.flags.set runs this Op.
     """,
     permission: "flags:write",
     scope: :environment,
@@ -76,7 +77,12 @@ defmodule Ket.Ops.Flags.SetUserOverride do
       Ket.Repo.after_commit(fn -> Overrides.sync(env_id, user) end)
 
       {:ok, OverrideView.render(env_id, input.key, usr, new),
-       %{user_id: [nil, usr], variant: [old && old["variant"], new["variant"]]}}
+       %{
+         flag_key: input.key,
+         user_id: [nil, usr],
+         variant: [old && old["variant"], new["variant"]],
+         expires_at: [old && old["expiresAt"], new["expiresAt"]]
+       }}
     end
   end
 end

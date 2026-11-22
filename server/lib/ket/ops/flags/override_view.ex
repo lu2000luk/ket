@@ -26,9 +26,27 @@ defmodule Ket.Ops.Flags.OverrideView do
       },
       ignored: %Schema{
         type: :boolean,
-        description:
-          "the flag is missing, lacks the variant or does not allow user overrides in this env"
-      }
+        description: "true: evaluation does not serve this override"
+      },
+      ignored_reason: %Schema{
+        type: :string,
+        nullable: true,
+        enum: [
+          "flag_missing",
+          "archived",
+          "variant_missing",
+          "overrides_disabled",
+          "flag_disabled"
+        ],
+        description: "why it is ignored; overrides_disabled: allow_user_overrides is off here"
+      },
+      flag_name: %Schema{type: :string, nullable: true},
+      variants: %Schema{
+        type: :array,
+        items: %Schema{type: :string},
+        description: "the flag's variant keys (the editor's choices)"
+      },
+      allow_user_overrides: %Schema{type: :boolean}
     }
   })
 

@@ -23,8 +23,11 @@ defmodule Ket.UserKV do
     deps: [Ket.Actor, Ket.Error, Ket.ID, Ket.Repo, Ket.Shard],
     exports: [Store, Sweeper]
 
+  import Ecto.Query, only: [from: 2]
+
   alias Ket.{Actor, Error, Shard}
-  alias Ket.UserKV.State
+  alias Ket.Repo.Page
+  alias Ket.UserKV.{State, Store}
 
   @max_key 200
   @max_value 16_384
@@ -58,6 +61,38 @@ defmodule Ket.UserKV do
   @spec list(String.t(), String.t(), String.t()) :: {:ok, [entry()]} | {:error, Error.t()}
   def list(env_id, user_id, prefix \\ "") do
     with :ok <- check_user(user_id), do: read(env_id, user_id, {State, :list, [prefix, now()]})
+  end
+
+  @doc """
+  The users of `env_id` holding the live `$flags.` key `key`, by `usr_` id: a page (`Ket.Repo.Page`, opts `limit`,
+  `after`) of `%{user_id, value, version, expires_at}`. Read from `user_kv_entries`, so a write the user's owner has
+  not flushed yet shows up after its flush (`sync/2`).
+  """
+  @spec holders(String.t(), String.t(), keyword()) ::
+          {:ok, {[map()], String.t() | nil}} | {:error, Error.t()}
+  def holders(env_id, "$flags." <> _ = key, opts \\ []) do
+    now = DateTime.utc_now()
+
+    # the literal LIKE term matches the partial index user_kv_entries_flag_overrides_index
+    q =
+      from r in Store.Row,
+        where:
+          r.env_id == ^env_id and r.key == ^key and fragment("? LIKE '$flags.%'", r.key) and
+            (is_nil(r.expires_at) or r.expires_at > ^now)
+
+    with {:ok, {rows, next}} <-
+           Page.query(q, [asc: :user_id], opts[:limit], opts[:after]) do
+      {:ok,
+       {for(
+          r <- rows,
+          do: %{
+            user_id: r.user_id,
+            value: Jason.decode!(r.value),
+            version: r.version,
+            expires_at: r.expires_at
+          }
+        ), next}}
+    end
   end
 
   @doc """

@@ -193,48 +193,32 @@ defmodule Ket.Scripts.Bridge.Handlers do
     end
   end
 
-  # flags.override (#16): `{key, user, variant | null, ttl_ms?}`; the only writer of the reserved `$flags.` KV
-  # namespace, read back by `Ket.Flags.Eval` (05 §10) for flags whose env state allows user overrides
+  # flags.override (#16, #66): `{key, user, variant | null, ttl_ms?}`, the only script writer of the reserved
+  # `$flags.` namespace: runs `flags.set_user_override` / `flags.clear_user_override` as the script actor, so it
+  # has the Ops' validation, source (`script:scv_...`) and audit row (05 §10.2 parity, OD-53)
   def flags_override(call, %{"key" => key, "user" => user} = args) when is_binary(key) do
-    variant = args["variant"]
-    ttl = args["ttl_ms"]
+    with {:ok, id} <- computed_user(call, user) do
+      params =
+        Map.reject(
+          %{
+            "key" => key,
+            "user_id" => id,
+            "variant" => args["variant"],
+            "ttl_ms" => args["ttl_ms"]
+          },
+          &is_nil(elem(&1, 1))
+        )
 
-    with true <-
-           is_nil(variant) or (is_binary(variant) and variant != "") or
-             invalid("variant must be a variant key or null"),
-         true <-
-           is_nil(ttl) or (is_integer(ttl) and ttl > 0) or invalid("ttl_ms must be positive"),
-         {:ok, id} <- computed_user(call, user),
-         :ok <- flag_exists(call.env_id, key) do
-      kv_key = "$flags." <> key
-      system = %Ket.Actor{kind: :system, id: "system"}
+      op =
+        if is_nil(args["variant"]),
+          do: "flags.clear_user_override",
+          else: "flags.set_user_override"
 
-      result =
-        if is_nil(variant),
-          do: Ket.UserKV.delete(system, call.env_id, id, kv_key, timeout: remaining(call)),
-          else:
-            Ket.UserKV.put_reserved(
-              call.env_id,
-              id,
-              kv_key,
-              %{"variant" => variant, "expiresAt" => ttl && System.os_time(:millisecond) + ttl},
-              ttl_ms: ttl,
-              timeout: remaining(call)
-            )
-
-      with {:ok, _} <- result, do: {:ok, %{}}
+      Dispatch.run_op(op, call, params)
     end
   end
 
   def flags_override(_call, _args), do: invalid("flags.override needs key and user")
-
-  defp flag_exists(env_id, key) do
-    case Snapshot.evaluate_all(env_id, %{}, keys: [key], trusted: true) do
-      {:ok, _, %{^key => _}} -> :ok
-      {:ok, _, _} -> {:error, Error.new(:not_found, "no flag #{key} in this environment")}
-      {:error, _} = e -> e
-    end
-  end
 
   def log_flush(call, %{"lines" => lines}) when is_list(lines) do
     lines = Enum.take(lines, @max_lines)

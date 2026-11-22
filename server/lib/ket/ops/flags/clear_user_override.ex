@@ -27,7 +27,8 @@ defmodule Ket.Ops.Flags.ClearUserOverride do
     summary: "Remove one user's override of a flag",
     description: """
     Removes the per-user override of the flag for the user (app_user_id, or user_id usr_...) in this
-    environment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds.
+    environment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds. Audited
+    (old variant -> nil); scripts' ctx.user.flags.clear runs this Op.
     """,
     permission: "flags:write",
     scope: :environment,
@@ -66,7 +67,12 @@ defmodule Ket.Ops.Flags.ClearUserOverride do
       Ket.Repo.after_commit(fn -> Overrides.sync(env_id, user) end)
 
       {:ok, OverrideView.render(env_id, input.key, usr, nil),
-       %{user_id: [nil, usr], variant: [old && old["variant"], nil]}}
+       %{
+         flag_key: input.key,
+         user_id: [nil, usr],
+         variant: [old && old["variant"], nil],
+         expires_at: [old && old["expiresAt"], nil]
+       }}
     end
   end
 end

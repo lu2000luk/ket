@@ -484,7 +484,8 @@ declare global {
     }
     /** ctx.user.flags: per-user overrides stored in the reserved "$flags." KV namespace (bridge op flags.override). */
     interface UserFlags {
-      get(key: FlagKey): Promise<{ readonly variant: string; readonly expiresAt: EpochMs | null } | null>;
+      /** The stored override; source names who set it (member:mem_…, api:key_…, script:scv_…). */
+      get(key: FlagKey): Promise<{ readonly variant: string; readonly expiresAt: EpochMs | null; readonly source?: string; readonly setAt?: EpochMs } | null>;
       set(key: FlagKey, variant: string, opts?: { ttlMs?: number }): Promise<void>;
       clear(key: FlagKey): Promise<void>;
       evaluate<K extends FlagKey>(key: K): Promise<FlagResult<FlagVal<K>>>;
