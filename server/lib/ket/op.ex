@@ -75,7 +75,19 @@ defmodule Ket.Op do
               doc:
                 "a `:read` Op still writes an audit row, op `read:<name>` (06 §5.9 sensitive reads)"
             ],
+            secret_output: [
+              type: :boolean,
+              default: false,
+              doc:
+                "the output holds a secret (shown once): an `Idempotency-Key` retry is a `conflict`, the body is never stored"
+            ],
             long_running: [type: :boolean, default: false],
+            deprecated: [
+              type: :any,
+              default: nil,
+              doc:
+                "nil or `%{since: Date.t(), sunset: Date.t() | nil}`: `Deprecation`/`Sunset` headers (08 §3.2)"
+            ],
             approval: [
               type: :boolean,
               default: false,
@@ -139,10 +151,19 @@ defmodule Ket.Op do
       String.length(op.description) > 1200 ->
         raise ArgumentError, "#{inspect(module)}: description over 1200 chars"
 
+      not deprecation?(op.deprecated) ->
+        raise ArgumentError,
+              "#{inspect(module)}: deprecated must be %{since: Date, sunset: Date | nil}"
+
       true ->
         approval!(module, op)
     end
   end
+
+  defp deprecation?(nil), do: true
+  defp deprecation?(%{since: %Date{}, sunset: %Date{}}), do: true
+  defp deprecation?(%{since: %Date{}} = d), do: Map.get(d, :sunset) == nil
+  defp deprecation?(_), do: false
 
   # the request stores the caller's params: never secrets, and only environment changes are gated
   defp approval!(module, %{approval: true} = op)

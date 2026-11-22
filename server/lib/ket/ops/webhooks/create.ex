@@ -43,6 +43,7 @@ defmodule Ket.Ops.Webhooks.Create do
     output: Endpoint,
     http: {:post, "/api/v1/orgs/:org_id/webhooks"},
     risk: :egress,
+    secret_output: true,
     toolset: :webhooks,
     undo: {:inverse, "webhooks.delete"},
     # a model never passes a secret (07 §2.1) and never sees the generated one: run/3 leaves it out for them

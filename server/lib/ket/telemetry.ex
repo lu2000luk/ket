@@ -77,6 +77,11 @@ defmodule Ket.Telemetry do
         unit: ms,
         tags: [:op]
       ),
+      # app API deprecations (08 §3.2)
+      counter("ket.api.deprecated_calls.total",
+        event_name: [:ket, :api, :deprecated_call],
+        tags: [:op]
+      ),
       # ingest (02 §6)
       sum("ket.ingest.batcher.rows.total",
         event_name: [:ket, :ingest, :batcher, :insert],
