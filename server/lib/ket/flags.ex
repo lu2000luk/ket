@@ -6,11 +6,13 @@ defmodule Ket.Flags do
   `Ket.Flags.Payload` builds the §4.3 payload from the stored rows and `Ket.Flags.Eval` evaluates it (§4.4).
   `Ket.Flags.Overrides` holds per-user overrides (User Store `$flags.<key>`), `Ket.Flags.Lifecycle` stale
   detection and code references, `Ket.Flags.Schema` the `value_schema` subset of json flags (§9).
+  `Ket.Flags.Rollouts` runs incremental rollout plans (§5.1, `Ket.Flags.Jobs.RolloutTick` every minute).
   Conformance vectors shared with every SDK: `packages/flag-vectors`.
   """
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Audit,
       Ket.Error,
       Ket.ID,
       Ket.Keys,
@@ -34,8 +36,15 @@ defmodule Ket.Flags do
       Lifecycle,
       Overrides,
       Payload,
+      RolloutPlan,
+      Rollouts,
       Snapshot,
       Store,
       StreamHub
     ]
+
+  alias Ket.Flags.Jobs.RolloutTick
+
+  @doc "Oban contributions (`Ket.Application.jobs/0`): the per-minute rollout plan tick."
+  def jobs, do: [crontab: [RolloutTick.cron()]]
 end

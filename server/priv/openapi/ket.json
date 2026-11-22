@@ -7593,6 +7593,29 @@
         "x-struct": "Elixir.Ket.Ops.Cohorts.Members.Output",
         "x-validate": null
       },
+      "FlagsListRolloutPlansOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/FlagRolloutPlan"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsListRolloutPlansOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.ListRolloutPlans.Output",
+        "x-validate": null
+      },
       "GitRefsListOutput": {
         "properties": {
           "next": {
@@ -9897,6 +9920,155 @@
         "title": "ExportsDownloadOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Exports.Download.Output",
+        "x-validate": null
+      },
+      "FlagRolloutPlan": {
+        "properties": {
+          "applied_rollout": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "current_step": {
+            "description": "steps applied so far",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flag_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "guards": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "halt_reason": {
+            "description": "why it stopped: `reason` manual | manual_override | rule_missing | kill_switch | error | cancelled, `by`, `at`, `comment`/`message`",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`frp_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "description": "flag key",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_at": {
+            "description": "when the next step is due (null unless active)",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plan": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rule_id": {
+            "description": "the rule whose rollout moves, or `$default`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "schedule": {
+            "items": {
+              "properties": {
+                "applied": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "due_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rollout": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "step": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "halted",
+              "completed",
+              "cancelled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stepped_at": {
+            "description": "when the last step was applied (or the plan set)",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagRolloutPlan",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.RolloutPlan",
         "x-validate": null
       }
     },
@@ -12306,6 +12478,109 @@
         "summary": "Deploy a script version",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/rollout-plans": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the environment's incremental rollout plans, oldest first, `limit` per page (default 50); pass `next` as\n`after` for the following page. Filter by flag `key` and by `status` (e.g. active to see what is still moving,\npaused to see what needs a human).\n",
+        "operationId": "flags.list_rollout_plans",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this flag's plans",
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "description": "only this flag's plans",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "paused",
+                "halted",
+                "completed",
+                "cancelled"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsListRolloutPlansOutput"
+                }
+              }
+            },
+            "description": "List rollout plans"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List rollout plans",
+        "tags": [
+          "flags"
         ]
       }
     },
@@ -20155,6 +20430,99 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/resume": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Resumes a paused or halted rollout plan: its next step is due when the plan's timing says (counted from the\nlast step applied), but not before now, and inside business_hours if the plan has them. Check the rule's\ncurrent rollout first: the next step overwrites a manual change.\n",
+        "operationId": "flags.resume_rollout",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.ResumeRollout.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagRolloutPlan"
+                }
+              }
+            },
+            "description": "Resume a rollout plan"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resume a rollout plan",
+        "tags": [
+          "flags"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/flags/evaluate": {
       "post": {
         "callbacks": {},
@@ -23555,7 +23923,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Returns one page of the cohort's members in this environment (canonical usr_ ids in id order, up to 10000) with\nthe latest value of up to 20 user properties each; `format: \"csv\"` adds the page as CSV text with a header row.\nPass `next` as `after` for the following page (null at the end). Unset properties are null.\n",
+        "description": "Returns one page of the cohort's members in this environment (canonical usr_ ids in id order, up to 10000) with\nthe latest value of up to 20 user properties each; `format: \"csv\"` adds the page as CSV text with a header row.\nPass `next` as `after` for the following page (null at the end). Unset properties are null. Without pii:read,\nvalues of PII-tagged properties are \"[pii]\". Each call is audited (read:cohorts.export).\n",
         "operationId": "cohorts.export",
         "parameters": [
           {
@@ -23991,7 +24359,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "For an environment linked read-only to another environment of the project (for example staging linked to\nproduction), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.\nReturns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys\nexcluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on\nboth environments.\n",
+        "description": "For an environment linked read-only to another environment of the project (for example staging linked to\nproduction), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.\nReturns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys\nexcluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on\nboth environments; without pii:read, values of PII-tagged properties are \"[pii]\".\n",
         "operationId": "users.linked_get",
         "parameters": [
           {
@@ -24848,7 +25216,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s). Applies within seconds on every node; stored events are\nnot rewritten.\n",
+        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.\nApplies within seconds on every node; stored events are not rewritten.\n",
         "operationId": "ingest.update_settings",
         "parameters": [
           {
@@ -28592,6 +28960,99 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/advance": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Applies the next step of an active or paused rollout plan now instead of waiting for it (a paused plan becomes\nactive again); the step after it is timed from now. The last step completes the plan.\n",
+        "operationId": "flags.advance_rollout",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.AdvanceRollout.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagRolloutPlan"
+                }
+              }
+            },
+            "description": "Apply a rollout plan's next step now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Apply a rollout plan's next step now",
+        "tags": [
+          "flags"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/git/branches/{name}": {
       "delete": {
         "callbacks": {},
@@ -29099,7 +29560,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The source's provider customers Ket knows a user or country for (automatic links from the payments and explicit mappings), most recently changed first (default 100, at most 1000).",
+        "description": "The source's provider customers Ket knows a user or country for (automatic links from the payments and explicit mappings), most recently changed first (default 100, at most 1000). Without pii:read, app_user_id is \"[pii]\".",
         "operationId": "revenue_customers.list",
         "parameters": [
           {
@@ -30348,6 +30809,99 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Cancels a rollout plan that has not finished: no further step is applied and the rule keeps its current rollout\n(to roll back, set the rollout with flags.update or turn the flag off with flags.toggle). A cancelled plan stays\nreadable; setting a new plan for the rule replaces it.\n",
+        "operationId": "flags.cancel_rollout",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.CancelRollout.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagRolloutPlan"
+                }
+              }
+            },
+            "description": "Cancel a rollout plan"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel a rollout plan",
+        "tags": [
+          "flags"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/property-definitions/{key}": {
       "patch": {
         "callbacks": {},
@@ -31446,6 +32000,99 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/pause": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Pauses an active rollout plan: no further step is applied and the rule's rollout stays where it is. Resume it\nwith flags.resume_rollout. A manual change of the rule's rollout, removing the rule or the kill switch pauses a\nplan by itself (halt_reason says why).\n",
+        "operationId": "flags.pause_rollout",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.PauseRollout.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagRolloutPlan"
+                }
+              }
+            },
+            "description": "Pause a rollout plan"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pause a rollout plan",
+        "tags": [
+          "flags"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/deploy-requests/{id}": {
       "get": {
         "callbacks": {},
@@ -32154,7 +32801,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole\nresult as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past\nthat) within 16 MiB of result data (larger results fail with query_limit; use exports.create for bulk\ndata). CSV text cells starting with = + - @ tab or CR get a leading ' (spreadsheet formula defusing). Needs\npii:read too. Not cached; recorded in sql.history and the audit log (query hash).\n",
+        "description": "Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole\nresult as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past\nthat) within 16 MiB of result data (larger results fail with query_limit; use exports.create for bulk\ndata). CSV text cells starting with = + - @ tab or CR get a leading ' (spreadsheet formula defusing). Needs\npii:read too. Not cached; recorded in sql.history and the audit log (read:sql.download, query hash; written by\nCommon.audit, so no audit_read flag).\n",
         "operationId": "sql.download",
         "parameters": [
           {
@@ -32910,6 +33557,190 @@
         "summary": "List a user's User Store keys",
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns the rollout plan of one rule (rule_id, or $default) of a flag in an environment: the plan, status\n(active, paused, halted, completed, cancelled), steps applied (current_step), when the next step is due\n(next_at), why it stopped (halt_reason) and the schedule of every step with its expected time.\n",
+        "operationId": "flags.get_rollout_plan",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagRolloutPlan"
+                }
+              }
+            },
+            "description": "Get a rule's rollout plan"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a rule's rollout plan",
+        "tags": [
+          "flags"
+        ]
+      },
+      "put": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Sets the incremental rollout plan of one rule (rule_id, or $default for default_serve) of a flag in an\nenvironment, replacing any plan of that rule. Rollouts are integers 0..100000 (1 = 0.001 %). mode steps:\nsteps [{at (ISO time) | after_ms (after the previous step), rollout}]; mode linear: from, to, step, every_ms\n(>= 60000), start_at? (e.g. +10 % a day). Optional business_hours {tz, days (ISO 1..7), from, to \"HH:MM\"}: steps\nonly advance inside them. Optional split [[variant, weight]] for the rule; else it keeps its split (a serve rule\nbecomes [[variant, 100000]]). A first step due now is applied at once; a step job checks every minute. A manual\nchange of that rule's rollout, removing the rule or the kill switch pauses the plan. guards are stored for\nguarded rollouts. dry_run returns the schedule without storing.\n",
+        "operationId": "flags.set_rollout_plan",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "description": "validate and return the plan with its schedule; nothing is stored",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "guards": {
+                    "description": "`{metric, action: pause | rollback, max_relative_increase | max_relative_decrease | max_absolute, min_units?, event?}`",
+                    "items": {
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "plan": {
+                    "description": "`{mode: steps, steps: [{at | after_ms, rollout}], business_hours?, split?}` or `{mode: linear, from, to, step, every_ms, start_at?, business_hours?, split?}`",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "plan"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.SetRolloutPlan.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagRolloutPlan"
+                }
+              }
+            },
+            "description": "Roll a flag rule out in steps"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Roll a flag rule out in steps",
+        "tags": [
+          "flags"
         ]
       }
     },

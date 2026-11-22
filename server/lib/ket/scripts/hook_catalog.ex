@@ -41,9 +41,10 @@ defmodule Ket.Scripts.HookCatalog do
                           ai.block ai.tag ai.set_log_mode ai.set_abort_behavior)
 
   @ops Enum.sort(Ops.names())
-  # §9.4: request-path sync hooks never toggle flags (the call site waits on them; flags.set_state is audited and
-  # confirm-gated); every other variant gets the whole table, `insights.transform` none (§6.2)
-  @request_path_denied ["flags.set_state"]
+  # §9.4: request-path sync hooks never toggle flags or move rollouts (the call site waits on them; these writes are
+  # audited and confirm-gated); every other variant gets the whole table, `insights.transform` none (§6.2)
+  @request_path_denied ~w(flags.set_state flags.set_rollout_plan flags.pause_rollout flags.resume_rollout
+                          flags.cancel_rollout flags.advance_rollout)
 
   # §6.2 .background timeouts {default, max}, plain and with hook({durable: true})
   @bg_timeouts {5_000, 30_000}
