@@ -50,6 +50,17 @@ defmodule Ket.Scripts.EventHooksTest do
     def event_counts(_env, _user, names), do: Map.new(names, &{&1, 10})
   end
 
+  defmodule StuckCounts do
+    @moduledoc false
+    @behaviour Ket.Scripts.EventHooks
+    @impl true
+    def event_counts(_env, _user, _names) do
+      receive do
+        :never -> %{}
+      end
+    end
+  end
+
   setup do
     start_supervised!(Runtime.Watchdog)
     dir = Path.join(System.tmp_dir!(), "ket-evh-#{System.unique_integer([:positive])}")
@@ -253,6 +264,44 @@ defmodule Ket.Scripts.EventHooksTest do
     assert %{ok: 1} = EventHooks.sync(ctx, [row("buy", "u1", verified: false)])
     {_, c} = invoked()
     assert c["user"]["verified"] == false
+  end
+
+  test "one deadline bounds the whole batch: a stuck count source and more users than the concurrency",
+       %{
+         env: env,
+         ctx: ctx
+       } do
+    setting(:ingest, :sync_hook_max_ms, 300)
+    setting(EventHooks, :counts_source, StuckCounts)
+    install!(env, %{"events.trigger:buy" => [h("a", "scv_ok:a")]})
+    rows = for i <- 1..40, do: row("buy", "u#{i}")
+
+    task = Task.async(fn -> EventHooks.sync(ctx, rows) end)
+
+    # each user's shard call used to get the full wait, 32 at a time, with an unbounded count source in between
+    assert {:ok, %{ok: 0, timed_out: 40, failed: 0}} = Task.yield(task, 5_000)
+    refute_receive {:invoked, _, _}, 200
+  end
+
+  test "an owner that does not confirm in time counts as timed out, and its hooks still run", %{
+    env: env,
+    ctx: ctx
+  } do
+    setting(:ingest, :sync_hook_max_ms, 300)
+    install!(env, %{"events.trigger:buy" => [h("a", "scv_ok:a")]})
+    user = Ket.ID.derive_user(env, :app_user, "u1")
+    pid = Process.whereis(Ket.Shard.name(Ket.Shard.partition({env, user})))
+    :ok = :sys.suspend(pid)
+
+    out =
+      try do
+        EventHooks.sync(ctx, [row("buy", "u1")])
+      after
+        :sys.resume(pid)
+      end
+
+    assert out == %{ok: 0, timed_out: 1, failed: 0}
+    assert {_, %{"userTriggerCount" => 1}} = invoked("events.trigger:buy")
   end
 
   test "a counter the owner does not have starts from the stored history", %{env: env, ctx: ctx} do

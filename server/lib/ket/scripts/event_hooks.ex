@@ -59,7 +59,8 @@ defmodule Ket.Scripts.EventHooks do
       items ->
         wait = wait_ms(items)
         task = Task.async(fn -> collect(ctx.env_id, items, wait) end)
-        # bounded: the collector stops at `wait` after its shard calls (each ≤ `wait`)
+
+        # bounded: every shard call of the collector ends by its shared deadline `wait` from now, and so does the wait
         Task.await(task, :infinity)
     end
   end
@@ -74,7 +75,7 @@ defmodule Ket.Scripts.EventHooks do
         :ok
 
       items ->
-        _ = dispatch(ctx.env_id, items, nil, @shard_timeout_ms)
+        _ = dispatch(ctx.env_id, items, nil, nil)
         :ok
     end
   end
@@ -129,7 +130,7 @@ defmodule Ket.Scripts.EventHooks do
   # a failure here must not fail the ingest request (the events are already durable)
   defp collect(env_id, items, wait) do
     stop = now() + wait
-    waiting = dispatch(env_id, items, self(), wait)
+    waiting = dispatch(env_id, items, self(), stop)
     await(waiting, stop, %{ok: 0, timed_out: 0, failed: 0})
   rescue
     e ->
@@ -137,9 +138,10 @@ defmodule Ket.Scripts.EventHooks do
       %{ok: 0, timed_out: 0, failed: length(items)}
   end
 
-  # returns `%{trigger => true}` of the sync invocations that report to `collector`, plus `{:failed, n}` entries
-  # for events whose dispatch failed outright
-  defp dispatch(env_id, items, collector, timeout) do
+  # returns `%{trigger => true}` of the sync invocations that report to `collector`, plus `{:failed | :timed_out,
+  # user_id} => n` entries for events whose dispatch failed outright or was not started by the deadline `stop`
+  # (monotonic ms; nil: each owner call gets #{@shard_timeout_ms} ms)
+  defp dispatch(env_id, items, collector, stop) do
     {anon, users} = Enum.split_with(items, &(&1.payload.app_user_id == nil))
     # no distinct id at all (cannot come from the edge decoders): nothing to key a dedupe on
     anon = Enum.reject(anon, &(&1.payload.user == nil))
@@ -147,7 +149,7 @@ defmodule Ket.Scripts.EventHooks do
 
     users
     |> Enum.group_by(& &1.payload.user.id)
-    |> Task.async_stream(&owner(env_id, &1, collector, timeout),
+    |> Task.async_stream(&owner(env_id, &1, collector, stop),
       max_concurrency: @concurrency,
       ordered: false,
       timeout: :infinity
@@ -155,9 +157,17 @@ defmodule Ket.Scripts.EventHooks do
     |> Enum.reduce(waiting, fn {:ok, w}, acc -> Map.merge(acc, w) end)
   end
 
-  defp owner(env_id, {user_id, items}, collector, timeout) do
-    entries = Enum.map(items, &entry(&1, collector))
+  defp owner(env_id, {user_id, items}, collector, stop) do
     sync = for i <- items, i.sync, into: %{}, do: {i.payload.uuid, i.payload.trigger}
+
+    case if(stop, do: stop - now(), else: @shard_timeout_ms) do
+      left when left <= 0 -> skipped(:timed_out, user_id, map_size(sync))
+      left -> owner_call(env_id, user_id, items, collector, sync, left)
+    end
+  end
+
+  defp owner_call(env_id, user_id, items, collector, sync, timeout) do
+    entries = Enum.map(items, &entry(&1, collector))
 
     case Ket.Shard.dispatch_events(env_id, user_id, entries,
            counts: counts(env_id, user_id),
@@ -166,9 +176,17 @@ defmodule Ket.Scripts.EventHooks do
       {:ok, %{accepted: accepted}} ->
         for {u, _n} <- accepted, t = sync[u], collector, into: %{}, do: {t, true}
 
+      # the owner may have accepted them: its lane still reports to the collector until the deadline
+      {:error, %{details: %{may_have_applied: true}}} ->
+        Logger.warning("ket event hooks: owner dispatch unconfirmed in time; hooks may still run")
+        for {_, t} <- sync, collector, into: %{}, do: {t, true}
+
+      {:error, %{code: :unavailable}} when collector != nil ->
+        skipped(:timed_out, user_id, map_size(sync))
+
       {:error, e} ->
         Logger.warning("ket event hooks: owner dispatch failed (#{e.code}); hooks skipped")
-        failed(user_id, map_size(sync))
+        skipped(:failed, user_id, map_size(sync))
     end
   end
 
@@ -178,8 +196,8 @@ defmodule Ket.Scripts.EventHooks do
     {p.uuid, p.name, lane, spawn}
   end
 
-  defp failed(_user_id, 0), do: %{}
-  defp failed(user_id, n), do: %{{:failed, user_id} => n}
+  defp skipped(_kind, _user_id, 0), do: %{}
+  defp skipped(kind, user_id, n), do: %{{kind, user_id} => n}
 
   defp counts(env_id, user_id) do
     case Application.get_env(:ket, __MODULE__, [])[:counts_source] do
@@ -209,8 +227,14 @@ defmodule Ket.Scripts.EventHooks do
   end
 
   defp await(waiting, stop, acc) do
-    {failed, waiting} = Map.split_with(waiting, fn {k, _} -> match?({:failed, _}, k) end)
-    acc = Enum.reduce(failed, acc, fn {_, n}, acc -> %{acc | failed: acc.failed + n} end)
+    {skipped, waiting} =
+      Map.split_with(waiting, fn {k, _} ->
+        match?({kind, _} when kind in [:failed, :timed_out], k)
+      end)
+
+    acc =
+      Enum.reduce(skipped, acc, fn {{kind, _}, n}, acc -> Map.update!(acc, kind, &(&1 + n)) end)
+
     receive_outcomes(waiting, stop, acc)
   end
 
