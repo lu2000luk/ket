@@ -3339,7 +3339,7 @@
       "ConnectorsQueryOutput": {
         "properties": {
           "result": {
-            "description": "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply",
+            "description": "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply; mongodb documents or a count / write summary; http {status, headers, body, truncated}",
             "x-struct": null,
             "x-validate": null
           }
@@ -20652,7 +20652,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs one query on a connector's database in this environment, like a script's utils.app.db(name): postgres\nkind_op sql.query with {sql, params} (rows as objects, cut at max_rows, default 1000, or 4 MiB with truncated\ntrue); redis a command helper with {args} (read allowlist; set/del/... need write access). Read access runs\nin a read-only transaction even on a read_write connector. Errors: forbidden (read-only, command not\nallowed), connector_error, deadline_exceeded, rate_limited (connector_busy), unavailable (not configured,\ndisabled, circuit open). For MCP and the agent only when the project enabled model queries; read only, 200\nrows.\n",
+        "description": "Runs one query on a connector in this environment, like a script's utils.app.db(name). postgres, mysql,\nsqlite, clickhouse: kind_op sql.query with {sql, params} (rows as objects, cut at max_rows, default 1000, or\n4 MiB with truncated true). redis: a command helper with {args} (read allowlist). mongodb:\ncollection.<method> with {collection, args} (find, findOne, countDocuments, distinct, aggregate read;\ninsert/update/replace/delete write). http: get/head/post/... with {args: [path, ...]} ({status, headers,\nbody}; read sends GET and HEAD only). Read access stays read-only even on a read_write connector. Errors:\nforbidden (read-only, not allowed), connector_error, deadline_exceeded, rate_limited (connector_busy),\nunavailable (not configured, disabled, circuit open). For MCP and the agent only when the project enabled\nmodel queries; read only, 200 rows.\n",
         "operationId": "connectors.query",
         "parameters": [
           {
@@ -20705,7 +20705,7 @@
                     "x-validate": null
                   },
                   "kind_op": {
-                    "description": "postgres: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline",
+                    "description": "postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete",
                     "maxLength": 64,
                     "type": "string",
                     "x-struct": null,
@@ -20720,7 +20720,7 @@
                   },
                   "payload": {
                     "additionalProperties": true,
-                    "description": "sql.query: {sql, params}; redis: {args: [...]}",
+                    "description": "sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -30571,7 +30571,7 @@
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets where a connector points in one environment (upsert): settings (host, port, database, tls), write-only\ncredentials (kept when omitted) or a connection url, mode read_only (default) or read_write, private_network\n(default true), pool_size 1-10 (default 3), max_concurrency (default 20), statement_timeout_ms (default 2000)\nand enabled. The host must pass the egress guard: loopback, link-local and metadata addresses are refused;\nprivate ranges only with private_network. Every change resets the status to untested and starts new pools;\nrun connectors.test to check it. Use a dedicated read-only database user.\n",
+        "description": "Sets where a connector points in one environment (upsert): settings (host, port, database, tls; sqlite url\nor path; http base_url and headers), write-only credentials (kept when omitted: username, password,\nauth_token, http headers / bearer_token) or a connection url, mode read_only (default) or read_write, private_network\n(default true), pool_size 1-10 (default 3), max_concurrency (default 20), statement_timeout_ms (default 2000)\nand enabled. The host must pass the egress guard: loopback, link-local and metadata addresses are refused;\nprivate ranges only with private_network. Every change resets the status to untested and starts new pools;\nrun connectors.test to check it. Use a dedicated read-only database user.\n",
         "operationId": "connectors.configure",
         "parameters": [
           {
@@ -30607,12 +30607,29 @@
                 "properties": {
                   "credentials": {
                     "additionalProperties": {
-                      "maxLength": 4096,
-                      "type": "string",
+                      "oneOf": [
+                        {
+                          "maxLength": 4096,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        {
+                          "additionalProperties": {
+                            "maxLength": 8192,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      ],
                       "x-struct": null,
                       "x-validate": null
                     },
-                    "description": "username, password; write-only, kept when left out",
+                    "description": "username, password; sqlite auth_token; http headers (object), bearer_token; write-only, kept when left out",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -30656,7 +30673,7 @@
                   },
                   "settings": {
                     "additionalProperties": true,
-                    "description": "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres also search_path, application_name",
+                    "description": "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -30669,7 +30686,7 @@
                     "x-validate": null
                   },
                   "url": {
-                    "description": "postgres://user:pass@host:5432/db?sslmode=require or redis[s]://user:pass@host:6379/0; split into settings and credentials (explicit fields win)",
+                    "description": "postgres://, mysql:// or mariadb://, redis[s]://, mongodb://, clickhouse[s]://, sqlite libsql:// or https:// (?authToken=) or file:/path, http(s):// base URL; split into settings and credentials (explicit fields win)",
                     "maxLength": 2048,
                     "type": "string",
                     "x-struct": null,
@@ -31151,7 +31168,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Creates a project connector: a name (the same in every environment, used by scripts as utils.app.db(name)\nand by connectors.query) and a kind (postgres, redis; mysql, mongodb, sqlite, clickhouse and http are stored\nbut answer unavailable until their drivers exist). Point it at a database per environment with\nconnectors.configure.\n",
+        "description": "Creates a project connector: a name (the same in every environment, used by scripts as utils.app.db(name)\nand by connectors.query) and a kind: postgres, mysql (MariaDB too), redis (Valkey too), mongodb, sqlite\n(Turso / libSQL over HTTP, or a local file where KET_CONNECTORS_ALLOW_LOCAL_FILES is on), clickhouse (the\ncustomer's own) or http (a base URL with secret headers). Point it at a database per environment with\nconnectors.configure.\n",
         "operationId": "connectors.create",
         "parameters": [
           {
@@ -31180,7 +31197,7 @@
                     "x-validate": null
                   },
                   "kind": {
-                    "description": "postgres and redis run today; mysql, mongodb, sqlite, clickhouse, http with #56",
+                    "description": "postgres, mysql (also MariaDB), redis (also Valkey), mongodb, sqlite (Turso / libSQL; local files only with KET_CONNECTORS_ALLOW_LOCAL_FILES), clickhouse, http",
                     "enum": [
                       "postgres",
                       "mysql",

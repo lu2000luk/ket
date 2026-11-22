@@ -61,6 +61,7 @@ defmodule Ket.Config do
     crash_spool_retention_s: [type: :pos_integer, default: 7 * 86_400],
     webhooks_allow_private_network: [type: :boolean, default: false],
     exports_allow_private_network: [type: :boolean, default: false],
+    connectors_allow_local_files: [type: :boolean, default: false],
     storage_url: [type: :string, default: "file:///var/lib/ket/objects"]
   ]
 
@@ -131,6 +132,8 @@ defmodule Ket.Config do
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
     # batch export destinations may be private hosts (02 §12.1; loopback and metadata stay blocked)
     {:exports_allow_private_network, "KET_EXPORTS_ALLOW_PRIVATE_NETWORK", :bool, false},
+    # sqlite connectors may open local files (03 §12.2; off: in Docker paths rarely exist, a typo could open Ket's)
+    {:connectors_allow_local_files, "KET_CONNECTORS_ALLOW_LOCAL_FILES", :bool, false},
     # object storage (01 §7.6): file:///<absolute dir> (Ket.Storage.FS); an S3 backend is not built yet
     {:storage_url, "KET_STORAGE_URL", :storage_url, false}
   ]

@@ -5,7 +5,7 @@ defmodule Ket.ConnectorsTest do
 
   alias Ket.{Actor, Connectors, Ops}
   alias Ket.Audit.Entry
-  alias Ket.Connectors.Driver
+  alias Ket.Connectors.{Connector, Driver}
   alias Ket.Scripts.Bridge.AppDb
   alias Ket.Test.{ConnectorsFixture, FakeRedis}
 
@@ -72,15 +72,75 @@ defmodule Ket.ConnectorsTest do
       assert {:ok, _} = create(c, %{name: "kv"})
     end
 
-    test "kinds without a driver are stored but unavailable", c do
-      assert {:ok, _} = create(c, %{name: "orders", kind: "mysql"})
+    test "every kind of the schema has a driver" do
+      assert Enum.sort(Connectors.driver_kinds()) == Enum.sort(Connector.kinds())
+    end
 
-      assert {:error, %{code: :unavailable, message: "not available yet: mysql" <> _}} =
-               Ops.run("connectors.configure", c.admin, %{
-                 env_id: c.env,
-                 id: "orders",
-                 settings: %{"host" => "127.0.0.1"}
-               })
+    test "connection URLs of every kind" do
+      assert {:ok,
+              %{
+                "host" => "db",
+                "port" => 3307,
+                "database" => "app",
+                "flavor" => "mariadb",
+                "tls" => %{"mode" => "require"}
+              }, %{"username" => "u", "password" => "p w"}} =
+               Connectors.parse_url(:mysql, "mariadb://u:p%20w@db:3307/app?ssl-mode=REQUIRED")
+
+      assert {:ok,
+              %{
+                "host" => "m",
+                "database" => "app",
+                "auth_source" => "admin",
+                "tls" => %{"mode" => "verify_full"}
+              }, %{}} =
+               Connectors.parse_url(:mongodb, "mongodb://m:27017/app?authSource=admin&tls=true")
+
+      assert {:ok,
+              %{
+                "host" => "ch",
+                "port" => 8443,
+                "database" => "web",
+                "tls" => %{"mode" => "verify_full"}
+              }, %{"username" => "r"}} =
+               Connectors.parse_url(:clickhouse, "https://r@ch:8443/web")
+
+      assert {:ok, %{"url" => "https://db-org.turso.io"}, %{"auth_token" => "t"}} =
+               Connectors.parse_url(:sqlite, "libsql://db-org.turso.io?authToken=t")
+
+      assert {:ok, %{"path" => "/data/app.db"}, %{}} =
+               Connectors.parse_url(:sqlite, "file:/data/app.db")
+
+      assert {:ok, %{"path" => "/data/app.db"}, %{}} =
+               Connectors.parse_url(:sqlite, "file:///data/app.db")
+
+      assert {:ok, %{"base_url" => "https://api.test/v1"},
+              %{"username" => "u", "password" => "p"}} =
+               Connectors.parse_url(:http, "https://u:p@api.test/v1?x=1")
+
+      assert {:error, %{code: :invalid_input}} = Connectors.parse_url(:mysql, "postgres://db/app")
+      assert {:error, %{code: :invalid_input}} = Connectors.parse_url(:http, "ftp://x")
+      assert {:error, %{code: :invalid_input}} = Connectors.parse_url(:sqlite, "file:")
+    end
+
+    test "the read-statement check" do
+      for s <- [
+            "SELECT 1",
+            "  -- c\n select 1",
+            "/* x */ WITH a AS (SELECT 1) SELECT * FROM a",
+            "(SELECT 1)",
+            "SELECT ';' ;"
+          ],
+          do: assert(Driver.read_statement?(s), s)
+
+      for s <- [
+            "DELETE FROM t",
+            "SELECT 1; DROP TABLE t",
+            "PRAGMA writable_schema = 1",
+            "-- SELECT\nDELETE FROM t",
+            ""
+          ],
+          do: refute(Driver.read_statement?(s), s)
     end
   end
 

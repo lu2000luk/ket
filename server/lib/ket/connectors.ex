@@ -5,8 +5,11 @@ defmodule Ket.Connectors do
 
   Model: `Ket.Connectors.Connector` (project-level name + kind) and one `Ket.Connectors.EnvConfig` per environment
   (target, write-only credentials, mode, pool limits), so staging points at the staging DB under the same name.
-  Drivers (`Ket.Connectors.Driver`): `postgres` (`Ket.Connectors.Postgres`) and `redis`
-  (`Ket.Connectors.Redis`); the other kinds of the schema are stored but answer `unavailable` until #56.
+  Drivers (`Ket.Connectors.Driver`), one per kind: `postgres` (`Ket.Connectors.Postgres`), `mysql`
+  (`Ket.Connectors.MySQL`, also MariaDB), `redis` (`Ket.Connectors.Redis`), `mongodb` (`Ket.Connectors.MongoDB`),
+  `sqlite` (`Ket.Connectors.SQLite`: Turso / libSQL over HTTP, local files behind
+  `KET_CONNECTORS_ALLOW_LOCAL_FILES`), `clickhouse` (`Ket.Connectors.ClickHouse`) and `http`
+  (`Ket.Connectors.HTTP`).
 
   Execution (`query/5`), in order:
     1. the connector (`cnn_` id or name) and its config in the caller's environment; `disabled` -> `unavailable`
@@ -41,7 +44,19 @@ defmodule Ket.Connectors do
       Ket.Types.JSON,
       Ket.Webhooks
     ],
-    exports: [Connector, Driver, EnvConfig, Pool, Postgres, Redis]
+    exports: [
+      Connector,
+      Driver,
+      EnvConfig,
+      Pool,
+      Postgres,
+      Redis,
+      MySQL,
+      MongoDB,
+      SQLite,
+      ClickHouse,
+      HTTP
+    ]
 
   use Supervisor
 
@@ -60,7 +75,15 @@ defmodule Ket.Connectors do
   @max_rows 10_000
   @default_rows 1000
   @max_cache_ms 300_000
-  @drivers %{postgres: Ket.Connectors.Postgres, redis: Ket.Connectors.Redis}
+  @drivers %{
+    postgres: Ket.Connectors.Postgres,
+    mysql: Ket.Connectors.MySQL,
+    redis: Ket.Connectors.Redis,
+    mongodb: Ket.Connectors.MongoDB,
+    sqlite: Ket.Connectors.SQLite,
+    clickhouse: Ket.Connectors.ClickHouse,
+    http: Ket.Connectors.HTTP
+  }
 
   @type target :: %{
           required(:org_id) => String.t(),
@@ -99,8 +122,14 @@ defmodule Ket.Connectors do
   def driver(kind) do
     case Map.fetch(@drivers, kind) do
       {:ok, d} -> {:ok, d}
-      :error -> {:error, Error.new(:unavailable, "not available yet: #{kind} connectors, #56")}
+      :error -> {:error, Error.new(:unavailable, "no driver for #{kind} connectors")}
     end
+  end
+
+  @doc "Whether local SQLite file connectors are allowed (`KET_CONNECTORS_ALLOW_LOCAL_FILES`, default false)."
+  def allow_local_files? do
+    boot = Application.get_env(:ket, :boot, [])
+    setting(:allow_local_files, Keyword.get(boot, :connectors_allow_local_files, false)) == true
   end
 
   @doc "The kinds with a driver."
@@ -175,7 +204,7 @@ defmodule Ket.Connectors do
 
   @doc """
   Sets the connector's config in the target environment (upsert). `attrs`: `settings`, `credentials` (kept when
-  left out), `url` (a `postgres://` / `redis://` / `rediss://` URL, split into settings and credentials; explicit
+  left out), `url` (a connection URL of the kind, `parse_url/2`, split into settings and credentials; explicit
   fields win), `mode`, `private_network`, `pool_size`, `max_concurrency`, `statement_timeout_ms`, `enabled`.
   Every change bumps `version` (new pools) and resets the status to `untested` (`disabled` when not enabled).
   """
@@ -197,7 +226,8 @@ defmodule Ket.Connectors do
         )
 
       with :ok <- validate(driver, settings, creds),
-           {:ok, _ip} <- guard(settings["host"], Ecto.Changeset.get_field(cs, :private_network)),
+           {:ok, _ip} <-
+             guard(driver.host(settings), Ecto.Changeset.get_field(cs, :private_network)),
            {:ok, e} <- save(cs, old) do
         Repo.after_commit(fn -> Pool.drain(c.id, target.env_id, e.version) end)
         :ets.delete(@breaker, {c.id, target.env_id})
@@ -263,16 +293,28 @@ defmodule Ket.Connectors do
   defp stringify(%{} = m), do: Map.new(m, fn {k, v} -> {to_string(k), stringify(v)} end)
   defp stringify(v), do: v
 
-  @doc false
-  # `{settings, credentials}` from a connection URL
+  @schemes %{
+    postgres: ["postgres", "postgresql"],
+    mysql: ["mysql", "mariadb"],
+    redis: ["redis", "rediss"],
+    mongodb: ["mongodb"],
+    clickhouse: ["clickhouse", "clickhouses", "http", "https"]
+  }
+
+  @doc """
+  `{settings, credentials}` from a connection URL: `postgres[ql]://` (`sslmode`), `mysql://` / `mariadb://`
+  (`ssl-mode`, `ssl=true`), `redis[s]://`, `mongodb://` (`authSource`, `tls`/`ssl`), `clickhouse[s]://` or
+  `http[s]://` (the ClickHouse HTTP interface), sqlite `libsql://` / `https://` (Turso, `authToken`) or
+  `file:<path>`, and http `http[s]://` (the base URL; userinfo becomes basic auth).
+  """
   def parse_url(_kind, nil), do: {:ok, %{}, %{}}
+  def parse_url(:sqlite, url) when is_binary(url), do: sqlite_url(URI.parse(url))
+  def parse_url(:http, url) when is_binary(url), do: http_url(URI.parse(url))
 
   def parse_url(kind, url) when is_binary(url) do
-    schemes = %{postgres: ["postgres", "postgresql"], redis: ["redis", "rediss"]}
-
     with %URI{scheme: scheme, host: host} = uri when is_binary(host) and host != "" <-
            URI.parse(url),
-         true <- scheme in Map.get(schemes, kind, []) do
+         true <- scheme in Map.get(@schemes, kind, []) do
       {user, pass} = userinfo(uri.userinfo)
       query = URI.decode_query(uri.query || "")
       path = String.trim_leading(uri.path || "", "/")
@@ -285,9 +327,40 @@ defmodule Ket.Connectors do
       creds = %{"username" => user, "password" => pass} |> Map.reject(fn {_, v} -> is_nil(v) end)
       {:ok, settings, creds}
     else
-      _ -> {:error, Error.new(:invalid_input, "url must be a #{kind} connection URL")}
+      _ -> url_error(kind)
     end
   end
+
+  def parse_url(kind, _url), do: url_error(kind)
+
+  defp url_error(kind),
+    do: {:error, Error.new(:invalid_input, "url must be a #{kind} connection URL")}
+
+  defp sqlite_url(%URI{scheme: "file"} = uri) do
+    path = URI.decode((uri.host || "") <> (uri.path || ""))
+    if path == "", do: url_error(:sqlite), else: {:ok, %{"path" => path}, %{}}
+  end
+
+  defp sqlite_url(%URI{scheme: scheme, host: host} = uri)
+       when scheme in ["libsql", "https", "http"] and is_binary(host) and host != "" do
+    query = URI.decode_query(uri.query || "")
+    http = if scheme == "http", do: "http", else: "https"
+    port = if uri.port && uri.port != URI.default_port(scheme), do: ":#{uri.port}", else: ""
+    creds = if query["authToken"], do: %{"auth_token" => query["authToken"]}, else: %{}
+    {:ok, %{"url" => "#{http}://#{host}#{port}"}, creds}
+  end
+
+  defp sqlite_url(_uri), do: url_error(:sqlite)
+
+  defp http_url(%URI{scheme: scheme, host: host} = uri)
+       when scheme in ["http", "https"] and is_binary(host) and host != "" do
+    {user, pass} = userinfo(uri.userinfo)
+    base = URI.to_string(%{uri | userinfo: nil, query: nil, fragment: nil})
+    creds = %{"username" => user, "password" => pass} |> Map.reject(fn {_, v} -> is_nil(v) end)
+    {:ok, %{"base_url" => base}, creds}
+  end
+
+  defp http_url(_uri), do: url_error(:http)
 
   defp url_target(:postgres, _scheme, path, q) do
     tls =
@@ -311,6 +384,37 @@ defmodule Ket.Connectors do
     %{"database" => db, "tls" => if(scheme == "rediss", do: %{"mode" => "verify_full"})}
   end
 
+  defp url_target(:mysql, scheme, path, q) do
+    tls =
+      case {String.downcase(q["ssl-mode"] || q["sslmode"] || ""), q["ssl"]} do
+        {m, _} when m in ["verify_identity", "verify_ca"] -> %{"mode" => "verify_full"}
+        {m, _} when m in ["required", "preferred"] -> %{"mode" => "require"}
+        {"disabled", _} -> %{"mode" => "disable"}
+        {_, "true"} -> %{"mode" => "verify_full"}
+        _ -> nil
+      end
+
+    %{
+      "database" => URI.decode(path),
+      "tls" => tls,
+      "flavor" => if(scheme == "mariadb", do: "mariadb")
+    }
+  end
+
+  defp url_target(:mongodb, _scheme, path, q) do
+    tls = if "true" in [q["tls"], q["ssl"]], do: %{"mode" => "verify_full"}
+    %{"database" => URI.decode(path), "auth_source" => q["authSource"], "tls" => tls}
+  end
+
+  defp url_target(:clickhouse, scheme, path, _q) do
+    tls =
+      if scheme in ["https", "clickhouses"],
+        do: %{"mode" => "verify_full"},
+        else: %{"mode" => "disable"}
+
+    %{"database" => URI.decode(path), "tls" => tls}
+  end
+
   defp userinfo(nil), do: {nil, nil}
 
   defp userinfo(info) do
@@ -322,6 +426,9 @@ defmodule Ket.Connectors do
 
   defp blank(""), do: nil
   defp blank(s), do: s
+
+  # no network target (a local SQLite file)
+  defp guard(nil, _private), do: {:ok, nil}
 
   defp guard(host, private) when is_binary(host) do
     bare = host |> String.trim_leading("[") |> String.trim_trailing("]")
@@ -385,7 +492,7 @@ defmodule Ket.Connectors do
   end
 
   defp ping(driver, e, timeout) do
-    case resolve(e) do
+    case resolve(driver, e) do
       {:ok, cfg} -> driver.ping(cfg, timeout)
       {:error, %Error{message: m}} -> {:error, m}
     end
@@ -398,17 +505,22 @@ defmodule Ket.Connectors do
     end
   end
 
-  defp resolve(%EnvConfig{} = e) do
-    with {:ok, ip} <- guard(e.settings["host"], e.private_network) do
+  defp resolve(driver, %EnvConfig{} = e) do
+    host = driver.host(e.settings)
+
+    with {:ok, ip} <- guard(host, e.private_network) do
       {:ok,
        %{
          ip: ip,
-         host: e.settings["host"],
+         host: host,
          settings: e.settings,
          credentials: e.credentials || %{},
          tls: e.settings["tls"],
          mode: e.mode,
-         pool_size: e.pool_size
+         pool_size: e.pool_size,
+         statement_timeout_ms: e.statement_timeout_ms,
+         private_network: e.private_network,
+         allow_hosts: setting(:allow_hosts, [])
        }}
     end
   end
@@ -543,7 +655,7 @@ defmodule Ket.Connectors do
 
   defp pool(key, driver, e) do
     case Pool.lookup(key) do
-      nil -> with({:ok, cfg} <- resolve(e), do: Pool.checkout(key, driver, cfg))
+      nil -> with({:ok, cfg} <- resolve(driver, e), do: Pool.checkout(key, driver, cfg))
       entry -> {:ok, entry}
     end
   end

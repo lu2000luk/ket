@@ -19,18 +19,27 @@ defmodule Ket.Ops.Connectors.Configure do
             type: :string,
             maxLength: 2048,
             description:
-              "postgres://user:pass@host:5432/db?sslmode=require or redis[s]://user:pass@host:6379/0; split into settings and credentials (explicit fields win)"
+              "postgres://, mysql:// or mariadb://, redis[s]://, mongodb://, clickhouse[s]://, sqlite libsql:// or https:// (?authToken=) or file:/path, http(s):// base URL; split into settings and credentials (explicit fields win)"
           },
           settings: %Schema{
             type: :object,
             additionalProperties: true,
             description:
-              "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres also search_path, application_name"
+              "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path"
           },
           credentials: %Schema{
             type: :object,
-            additionalProperties: %Schema{type: :string, maxLength: 4096},
-            description: "username, password; write-only, kept when left out"
+            additionalProperties: %Schema{
+              oneOf: [
+                %Schema{type: :string, maxLength: 4096},
+                %Schema{
+                  type: :object,
+                  additionalProperties: %Schema{type: :string, maxLength: 8192}
+                }
+              ]
+            },
+            description:
+              "username, password; sqlite auth_token; http headers (object), bearer_token; write-only, kept when left out"
           },
           mode: %Schema{
             type: :string,
@@ -63,8 +72,9 @@ defmodule Ket.Ops.Connectors.Configure do
     name: "connectors.configure",
     summary: "Configure an app-DB connector in an environment",
     description: """
-    Sets where a connector points in one environment (upsert): settings (host, port, database, tls), write-only
-    credentials (kept when omitted) or a connection url, mode read_only (default) or read_write, private_network
+    Sets where a connector points in one environment (upsert): settings (host, port, database, tls; sqlite url
+    or path; http base_url and headers), write-only credentials (kept when omitted: username, password,
+    auth_token, http headers / bearer_token) or a connection url, mode read_only (default) or read_write, private_network
     (default true), pool_size 1-10 (default 3), max_concurrency (default 20), statement_timeout_ms (default 2000)
     and enabled. The host must pass the egress guard: loopback, link-local and metadata addresses are refused;
     private ranges only with private_network. Every change resets the status to untested and starts new pools;

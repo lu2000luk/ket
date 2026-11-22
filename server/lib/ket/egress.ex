@@ -28,7 +28,8 @@ defmodule Ket.Egress do
   @doc """
   Sends one request. Opts: `timeout:` total ms (default 10_000), `max_body:` bytes of the response body kept
   (default 64 KiB; the rest is not read), `overflow: :truncate | :error` (a body over `max_body` is cut, the default,
-  or fails with `{:error, :too_large}`), `allow_private:`, `allow_hosts:`, `allow:` / `deny:` (`parse_rules/1`).
+  or fails with `{:error, :too_large}`), `allow_private:`, `allow_hosts:`, `allow:` / `deny:` (`parse_rules/1`),
+  `transport_opts:` (extra TLS options, e.g. a private CA).
   Errors: `{:error, {:blocked, reason}}`, `{:error, :invalid_url}`, `{:error, :nxdomain}`, `{:error, :timeout}`,
   `{:error, :too_large}`, `{:error, term}` from the transport. Errors never carry headers or bodies.
   """
@@ -39,10 +40,7 @@ defmodule Ket.Egress do
 
     with {:ok, uri} <- parse(url),
          {:ok, ip} <- resolve(uri, opts) do
-      send_request(uri, ip, method, headers, body, deadline, {
-        Keyword.get(opts, :max_body, 65_536),
-        Keyword.get(opts, :overflow, :truncate)
-      })
+      send_request(uri, ip, method, headers, body, deadline, opts)
     end
   end
 
@@ -245,10 +243,13 @@ defmodule Ket.Egress do
 
   defp v4(x, y), do: {x >>> 8, x &&& 255, y >>> 8, y &&& 255}
 
-  defp send_request(uri, ip, method, headers, body, deadline, {max_body, overflow}) do
+  defp send_request(uri, ip, method, headers, body, deadline, opts) do
+    max_body = Keyword.get(opts, :max_body, 65_536)
+    transport = [timeout: remaining(deadline)] ++ Keyword.get(opts, :transport_opts, [])
+    overflow = Keyword.get(opts, :overflow, :truncate)
     scheme = String.to_existing_atom(uri.scheme)
     path = (uri.path || "/") <> if(uri.query, do: "?" <> uri.query, else: "")
-    connect = [hostname: uri.host, mode: :passive, transport_opts: [timeout: remaining(deadline)]]
+    connect = [hostname: uri.host, mode: :passive, transport_opts: transport]
 
     with {:ok, conn} <- Mint.HTTP.connect(scheme, ip, uri.port, connect),
          {:ok, conn, ref} <- Mint.HTTP.request(conn, method, path, headers, body),

@@ -504,6 +504,51 @@ describe("globals", () => {
     expect(Buffer.from(f.body_b64, "base64").toString()).toBe('{"a":1}');
   });
 
+  test("utils.app.db: sql, mongo collections, http replies gain json()/text()", async () => {
+    const { env, seen } = fake((_op, args) => {
+      if (args.kind_op === "get")
+        return {
+          ok: true,
+          data: { status: 200, headers: {}, body: '{"id":42}', truncated: false },
+        };
+      if (args.kind_op === "head")
+        return {
+          ok: true,
+          data: { status: 204, headers: {}, body: { $base64: "aGk=" }, truncated: false },
+        };
+      return { ok: true, data: args.kind_op === "hget" ? "v" : { rows: [] } };
+    });
+    g.crash.report = async () => {
+      const db = g.utils.app.db("main");
+      const r = await db.get("/customers/42");
+      const h = await db.head("/x");
+      return {
+        rows: await db.query("SELECT 1", [], { maxRows: 5 }),
+        doc: await db.collection("users").findOne({ a: 1 }),
+        redis: await db.hget("k", "f"),
+        status: r.status,
+        json: r.json(),
+        text: h.text(),
+      };
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toMatchObject({ redis: "v", status: 200, json: { id: 42 }, text: "hi" });
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]).map((o) => o.args as G);
+    expect(ops).toContainEqual(
+      expect.objectContaining({
+        kind_op: "sql.query",
+        payload: { sql: "SELECT 1", params: [] },
+        max_rows: 5,
+      }),
+    );
+    expect(ops).toContainEqual(
+      expect.objectContaining({
+        kind_op: "collection.findOne",
+        payload: { collection: "users", args: [{ a: 1 }] },
+      }),
+    );
+  });
+
   test("utils helpers", async () => {
     let u: G = {};
     g.crash.report = () => {

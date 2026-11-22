@@ -581,9 +581,22 @@ function appDb(name: string) {
           ? collection
           : m === "query"
             ? (sql: string, params: unknown[] = [], o?: Obj) => q("sql.query", { sql, params }, o)
-            : (...args: unknown[]) => q(m, { args }),
+            : (...args: unknown[]) => q(m, { args }).then(httpResult),
     },
   );
+}
+
+/** An http connector reply {status, headers, body, truncated} gains json()/text() (HttpResult); other replies pass. */
+function httpResult(r: unknown): unknown {
+  if (r === null || typeof r !== "object") return r;
+  const o = r as Obj;
+  if (typeof o.status !== "number" || typeof o.headers !== "object" || !("body" in o)) return r;
+  const body = o.body;
+  const text = () =>
+    typeof body === "string"
+      ? body
+      : Buffer.from(String((body as Obj | null)?.$base64 ?? ""), "base64").toString("utf8");
+  return { ...o, text, json: () => JSON.parse(text()) };
 }
 
 const duration = (ms: number) => (n: number) => n * ms;
