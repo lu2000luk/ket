@@ -1,7 +1,7 @@
 import { init, type Ket, type KetEvent } from "@ket/js";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { KetAIMessage, KetProvider, useAIMessage } from "../src/index.tsx";
+import { AIFeedback, KetAIMessage, KetProvider, useAIMessage } from "../src/index.tsx";
 
 class FakeIO {
   static all: FakeIO[] = [];
@@ -98,4 +98,60 @@ test("<KetAIMessage> observes its div and cleans up on unmount (an abandon)", ()
   r.unmount();
   expect(FakeIO.all[0].disconnected).toBe(true);
   expect(ai()).toEqual([{ ...ids, signal: "abandon", ms_after_end: expect.any(Number) }]);
+});
+
+test("<AIFeedback> marks the predicted option, asks a question and sends only the user's pick", () => {
+  const picked: string[] = [];
+  render(
+    <KetProvider client={k}>
+      <AIFeedback
+        messageId="msg_1"
+        conversationId="cnv_1"
+        prediction={{ predictedValue: "negative", predictedRating: 1, confidence: 0.9 }}
+        onSubmit={(o) => picked.push(o.value)}
+      />
+    </KetProvider>,
+  );
+  expect(screen.getByRole("group").getAttribute("aria-label")).toBe("Was this not helpful?");
+  expect(screen.getByText(/Negative/).getAttribute("data-predicted")).toBe("true");
+  expect(screen.getByText(/Positive/).getAttribute("data-predicted")).toBeNull();
+  expect(ai()).toEqual([]);
+  act(() => screen.getByText(/Positive/).click());
+  expect(ai()).toEqual([{ ...ids, signal: "sentiment", value: "positive" }]);
+  expect(picked).toEqual(["positive"]);
+  expect(screen.getByRole("status").textContent).toBe("Thanks for the feedback.");
+  // one answer per message
+  act(() => screen.getByText(/Negative/).click());
+  expect(ai()).toHaveLength(1);
+});
+
+test("<AIFeedback> pre-selects nothing below the confidence floor and maps scores onto custom options", () => {
+  const options = [
+    { value: "bad", label: "Bad", score: 0 },
+    { value: "ok", label: "OK", score: 0.6 },
+    { value: "great", label: "Great", score: 1 },
+  ];
+  const r = render(
+    <KetProvider client={k}>
+      <AIFeedback
+        messageId="msg_1"
+        conversationId="cnv_1"
+        options={options}
+        prediction={{ score: 0.7, confidence: 0.4 }}
+      />
+    </KetProvider>,
+  );
+  expect(r.container.querySelector("[data-predicted]")).toBeNull();
+  expect(screen.getByRole("group").getAttribute("aria-label")).toBe("Was this helpful?");
+  r.rerender(
+    <KetProvider client={k}>
+      <AIFeedback
+        messageId="msg_1"
+        conversationId="cnv_1"
+        options={options}
+        prediction={{ score: 0.7, confidence: 0.8 }}
+      />
+    </KetProvider>,
+  );
+  expect(screen.getByText("OK").getAttribute("data-predicted")).toBe("true");
 });

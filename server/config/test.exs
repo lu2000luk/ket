@@ -25,6 +25,8 @@ config :ket, Ket.Scripts.Observe, writer: false
 
 # tests that need the ai_requests / ai_bodies writer start their own (KetWeb.AIObserveTest)
 config :ket, Ket.AI.Observe, writer: false
+# the satisfaction writer (04 §13.3) is started by the tests that need it (Ket.AI.SatisfactionStoreTest)
+config :ket, Ket.AI.Satisfaction, writer: false
 
 # no ClickHouse counter bootstrap in tests (Ket.Scripts.EventHooksTest sets a fake source)
 config :ket, Ket.Scripts.EventHooks, counts_source: nil

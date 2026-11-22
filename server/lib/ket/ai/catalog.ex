@@ -383,6 +383,27 @@ defmodule Ket.AI.Catalog do
     end
   end
 
+  @doc """
+  The default target of `ket.judge` (04 §13.3) among `providers` (usable ones): the cheapest priced chat model with
+  `json_schema` (`:free` variants skipped), `{provider, model}` or nil.
+  """
+  @spec cheapest_structured([map()], map()) :: {map(), String.t()} | nil
+  def cheapest_structured(providers, overrides) do
+    candidates =
+      for p <- providers,
+          p.usable,
+          {m, e} <- models(p, overrides),
+          not String.ends_with?(m, ":free"),
+          kind(e.data) == :chat and "json_schema" in (e.data["capabilities"] || []),
+          is_integer(e.data["price_input"]) and is_integer(e.data["price_output"]),
+          do: {{e.data["price_input"] + e.data["price_output"], p.slug, m}, p, m}
+
+    case Enum.min_by(candidates, &elem(&1, 0), fn -> nil end) do
+      nil -> nil
+      {_, p, m} -> {p, m}
+    end
+  end
+
   defp decider?(d),
     do: kind(d) == :decision or (kind(d) == :chat and "json_schema" in (d["capabilities"] || []))
 

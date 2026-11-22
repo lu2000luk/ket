@@ -46,6 +46,10 @@ defmodule Ket.AI do
   `Ket.AI.Jobs.FileParsePrune`).
   Semantic cache and model guardrails (#167): `Ket.AI.SemanticCache` (§8.8) and `Ket.AI.Internal` (Ket's own
   embedding, moderation and classifier calls).
+  Satisfaction (#81): `Ket.AI.Satisfaction` (features, `heuristic-1`, scoring, option mapping),
+  `Ket.AI.Satisfaction.Estimator` (provisional / final / updated), `.Writer` (request side), `.Store` (CH),
+  `.Learn` (learned model, evaluation, promotion gate), `.Judge` (`ket.judge`), `.Settings` and the jobs
+  `.Jobs.Estimate`, `.Jobs.Sweep`, `.Jobs.Train`, `.Jobs.Evaluate` (queue `ai_async`); Ops `ai_satisfaction.*`.
   """
   use Boundary,
     deps: [
@@ -154,6 +158,18 @@ defmodule Ket.AI do
       SearchProvider,
       Settings,
       SemanticCache,
+      Satisfaction,
+      Satisfaction.Estimator,
+      Satisfaction.Jobs.Estimate,
+      Satisfaction.Jobs.Evaluate,
+      Satisfaction.Jobs.Sweep,
+      Satisfaction.Jobs.Train,
+      Satisfaction.Judge,
+      Satisfaction.Learn,
+      Satisfaction.Settings,
+      Satisfaction.Store,
+      Satisfaction.Writer,
+      SatisfactionModel,
       Snapshot,
       Spend,
       SSE.Scan,
@@ -171,15 +187,19 @@ defmodule Ket.AI do
   @doc false
   # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored
   # AI body objects (§12.2), the idle-conversation sweep that fires ai.conversation.ended (04 §9), media retention
-  # (§24.8) and the file-parser cache prune (§25.2)
+  # (§24.8), the file-parser cache prune (§25.2) and the satisfaction jobs on `ai_async` (§13.3, 01 §7.5)
   def jobs,
     do: [
+      queues: [ai_async: 10],
       crontab: [
         Ket.AI.Jobs.CatalogSync.cron(),
         Ket.AI.Jobs.PruneBodies.cron(),
         Ket.AI.Jobs.ConversationsEnded.cron(),
         Ket.AI.Jobs.PruneMedia.cron(),
-        Ket.AI.Jobs.FileParsePrune.cron()
+        Ket.AI.Jobs.FileParsePrune.cron(),
+        Ket.AI.Satisfaction.Jobs.Sweep.cron(),
+        Ket.AI.Satisfaction.Jobs.Train.cron(),
+        Ket.AI.Satisfaction.Jobs.Evaluate.cron()
       ]
     ]
 end

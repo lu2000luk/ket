@@ -1,7 +1,7 @@
 {
   "name": "@ket/react",
   "version": "0.1.0",
-  "description": "Ket React bindings: provider, hooks for flags, KetFeature and KetErrorBoundary",
+  "description": "Ket React bindings: provider, hooks for flags, KetFeature, KetErrorBoundary, AI message capture and the prefilled AIFeedback widget",
   "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": false,

@@ -65,7 +65,9 @@ defmodule KetMock.Provider do
       Decisions `choice` questions answer probabilities over their `criteria` keys (the `choice` knob gets
       `confidence`). A schema whose properties are question objects with an `answer` (Ket's translated decisions,
       04 §24.7) gets every question answered by type: boolean the `choice` knob (default true), enum the `choice`
-      knob or the first value, number 0.5, a box `{0, 0, 0.5, 0.5}`, with `confidence`
+      knob or the first value, number 0.5, a box `{0, 0, 0.5, 0.5}`, with `confidence`. A schema with a `satisfaction` property (the
+      satisfaction judge, 04 §13.3) gets `{"satisfaction": n, "reasons": ["mock judge"]}`, `n` the `satisfaction`
+      knob (default 4)
     * realtime: `session` the fixture name, `status` refuses the upgrade with that HTTP status, `close_after` N
       closes the socket with 1011 after N server frames
     * `fixture` (header only): answer any route with the `upstream_response` of
@@ -535,6 +537,10 @@ defmodule KetMock.Provider do
       end
 
     case schema do
+      # the satisfaction judge (04 §13.3): `satisfaction` knob, default 4
+      %{"properties" => %{"satisfaction" => _}} ->
+        %{"satisfaction" => String.to_integer(Map.get(k, "satisfaction", "4")), "reasons" => ["mock judge"]}
+
       %{"properties" => %{"choice" => c}} -> choice_answer(c, k)
       %{"properties" => %{} = qs} when map_size(qs) > 0 -> question_answers(qs, k)
       _ -> nil
