@@ -9,7 +9,9 @@ defmodule Ket.Scripts.Bridge.Grants do
     * `events.trigger`: the event name is in `events` (a list), or `events: "*"`;
     * `appdb.query`: the connector has an entry in `connectors` (`connector/2`: `"write"` runs with write access
       where that env's config allows it, `"read"` reads);
-    * `flags.set_state`: `flags: "write"` (`"override"` allows `flags.override` only);
+    * `flags.set_state` and the rollout plan writes (`flags.set_rollout_plan`, `flags.pause_rollout`,
+      `flags.resume_rollout`, `flags.cancel_rollout`, `flags.advance_rollout`): `flags: "write"` (`"override"`
+      allows `flags.override` only);
     * `flags.override`: `flags: "override" | "write"`;
     * `ai.smart_decide`: `"decide"` in `ai`; `ai.complete`: `"complete"` in `ai`;
     * `jobs.enqueue`: `jobs: true`; `offers.grant` / `offers.revoke`: `offers: true`; `journeys.enroll`:
@@ -20,6 +22,9 @@ defmodule Ket.Scripts.Bridge.Grants do
   capability strings `appdb:<name>:read|write` / `connectors:read|write` (03 §12.5).
   """
   alias Ket.Error
+
+  @flag_writes ~w(flags.set_state flags.set_rollout_plan flags.pause_rollout flags.resume_rollout
+                  flags.cancel_rollout flags.advance_rollout)
 
   @doc "`:ok`, or the bridge error that refuses `op` for `call` (`forbidden_capability`, `details.capability`)."
   def check(call, op, args) do
@@ -37,7 +42,7 @@ defmodule Ket.Scripts.Bridge.Grants do
     end
   end
 
-  defp narrow(g, "flags.set_state", _), do: level(g, "flags", ["write"], "flags: write")
+  defp narrow(g, op, _) when op in @flag_writes, do: level(g, "flags", ["write"], "flags: write")
 
   defp narrow(g, "flags.override", _),
     do: level(g, "flags", ["override", "write"], "flags: override")

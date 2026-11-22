@@ -124,7 +124,8 @@ defmodule Ket.Application do
       Ket.Behavior.jobs(),
       Ket.Secrets.jobs(),
       Ket.Connectors.jobs(),
-      Ket.Git.jobs()
+      Ket.Git.jobs(),
+      Ket.Flags.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

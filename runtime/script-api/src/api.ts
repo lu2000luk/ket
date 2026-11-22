@@ -838,9 +838,30 @@ export const flags = {
               comment: patch.comment,
             })
             .then(() => undefined),
+        // incremental rollout plan of one rule (05 §5.1); plan/guards are the stored JSON shape
+        rollout: (ruleId = "$default") => {
+          const ref = { key, rule_id: ruleId };
+          const act = (op: string) => (comment?: string) => cur().call(op, { ...ref, comment });
+          return {
+            get: () => cur().call("flags.get_rollout_plan", ref),
+            set: (plan: Obj, opts?: { guards?: Obj[]; dryRun?: boolean }) =>
+              cur().call("flags.set_rollout_plan", {
+                ...ref,
+                plan,
+                guards: opts?.guards,
+                dry_run: opts?.dryRun,
+              }),
+            pause: act("flags.pause_rollout"),
+            resume: act("flags.resume_rollout"),
+            cancel: act("flags.cancel_rollout"),
+            advance: act("flags.advance_rollout"),
+          };
+        },
       },
       { evaluate: `flags.evaluate:${key}` },
     ),
+  rolloutPlans: (opts?: { key?: string; status?: string; limit?: number; after?: string }) =>
+    cur().call("flags.list_rollout_plans", opts ?? {}),
   async get(key: string, user?: unknown) {
     return (
       await cur().call<{ value: unknown }>("flags.evaluate", {

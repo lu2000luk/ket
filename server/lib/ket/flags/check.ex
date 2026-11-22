@@ -342,7 +342,9 @@ defmodule Ket.Flags.Check do
 
   defp rollout?(r), do: is_integer(r) and r in 0..@full
 
-  defp split(split, path, keys) when is_list(split) and split != [] do
+  @doc "Checks a split `[[variant, weight], ...]` over the variant `keys` (weights sum to 100000), as `path`."
+  @spec split(term(), String.t(), [String.t()]) :: :ok | {:error, Error.t()}
+  def split(split, path, keys) when is_list(split) and split != [] do
     pairs? = Enum.all?(split, &match?([k, w] when is_binary(k) and is_integer(w) and w >= 0, &1))
 
     cond do
@@ -363,7 +365,7 @@ defmodule Ket.Flags.Check do
     end
   end
 
-  defp split(_split, path, _keys), do: err(path, "must be a non-empty list")
+  def split(_split, path, _keys), do: err(path, "must be a non-empty list")
 
   defp rules(rules, compile?, keys) do
     with :ok <-
