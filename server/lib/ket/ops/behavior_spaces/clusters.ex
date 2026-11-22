@@ -12,10 +12,17 @@ defmodule Ket.Ops.BehaviorSpaces.Clusters do
       title: "BehaviorSpacesClustersInput",
       type: :object,
       properties:
-        Map.put(Space.env_properties(), :version, %Schema{
+        Space.env_properties()
+        |> Map.put(:version, %Schema{
           type: :integer,
           minimum: 1,
           description: "a model version; default the current model"
+        })
+        |> Map.put(:vectors, %Schema{
+          type: :boolean,
+          default: true,
+          description:
+            "count the stored vectors per cluster (a ClickHouse scan); false answers `vectors: null`"
         }),
       required: [:env_id, :id],
       additionalProperties: false
@@ -73,7 +80,8 @@ defmodule Ket.Ops.BehaviorSpaces.Clusters do
     cluster its share of the fit sample, the stored vectors in it, its centroid and the input features that define
     it (largest |value|, in z-units for log1p_zscore spaces, projected back through the PCA when the space reduces).
     Policies with `use_clusters` estimate a delta per cluster (shrunk toward the global one) and score each user with
-    the deltas of their cluster. `k` is 0 when the space has no clusters.
+    the deltas of their cluster. `k` is 0 when the space has no clusters. Pass `vectors: false` to skip the
+    per-cluster vector count (a scan of the space's stored vectors) when polling.
     """,
     permission: "experiments:read",
     scope: :environment,
@@ -125,7 +133,11 @@ defmodule Ket.Ops.BehaviorSpaces.Clusters do
     target = opts[:target]
 
     with {:ok, s} <- Ket.Behavior.get(target.project_id, input.id),
-         {:ok, out} <- Ket.Behavior.clusters(target.env_id, s, version: input.version) do
+         {:ok, out} <-
+           Ket.Behavior.clusters(target.env_id, s,
+             version: input.version,
+             counts: input.vectors != false
+           ) do
       {:ok, out || none(Ket.Behavior.current_model(s.id, target.env_id), input.version)}
     end
   end

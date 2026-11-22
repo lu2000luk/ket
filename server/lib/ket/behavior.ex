@@ -488,7 +488,7 @@ defmodule Ket.Behavior do
   The clusters of a space's model in the env (#154; the current model, or `opts[:version]`): `%{model_version, k,
   inertia, converged, sample_users, clusters: [%{cluster, sample_users, share, vectors, centroid, top}]}`, nil
   when the model has no clusters. `cluster` is 1-based as in the vectors; `vectors` counts the stored vectors of
-  that model version per cluster (ClickHouse; nil when it cannot be read); `centroid` is in the space's dims and
+  that model version per cluster (ClickHouse; nil when it cannot be read or with `counts: false`); `centroid` is in the space's dims and
   `top` lists the #{@top} input features (`feature_names`) with the largest |value| of the centroid, projected back
   through the PCA when the space reduces (so a cluster reads as "evt:purchase +1.9, ses:active_days +1.2").
   """
@@ -507,7 +507,8 @@ defmodule Ket.Behavior do
         {:ok, nil}
 
       %Model{stats: %{"clusters" => cl}} = m ->
-        {:ok, describe_clusters(m, cl, counts(env_id, s, m, opts))}
+        n = if opts[:counts] == false, do: nil, else: counts(env_id, s, m, opts)
+        {:ok, describe_clusters(m, cl, n)}
 
       _ ->
         {:ok, nil}

@@ -2619,6 +2619,8 @@ export interface Ops {
       env_id: string;
       /** `bsp_` id or the space key */
       id: string;
+      /** count the stored vectors per cluster (a ClickHouse scan); false answers `vectors: null` */
+      vectors?: boolean;
       /** a model version; default the current model */
       version?: number;
     };
@@ -7433,7 +7435,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "approval_requests.list": {"method":"GET","path":"/api/v1/environments/{env_id}/approval-requests","pathParams":["env_id"],"query":{"after":"string","limit":"number","op":"string","status":"string","subject":"string"},"body":false,"stream":false,"page":"approval_requests","permission":"projects:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "approval_requests.reject": {"method":"POST","path":"/api/v1/environments/{env_id}/approval-requests/{id}/reject","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"projects:read","scope":"environment","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "behavior.vector_get": {"method":"GET","path":"/api/v1/environments/{env_id}/users/{user_id}/behavior","pathParams":["env_id","user_id"],"query":{"space":"string"},"body":false,"stream":false,"page":null,"permission":"users:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
-  "behavior_spaces.clusters": {"method":"GET","path":"/api/v1/environments/{env_id}/behavior_spaces/{id}/clusters","pathParams":["env_id","id"],"query":{"version":"number"},"body":false,"stream":false,"page":null,"permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "behavior_spaces.clusters": {"method":"GET","path":"/api/v1/environments/{env_id}/behavior_spaces/{id}/clusters","pathParams":["env_id","id"],"query":{"vectors":"boolean","version":"number"},"body":false,"stream":false,"page":null,"permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "behavior_spaces.create": {"method":"POST","path":"/api/v1/projects/{project_id}/behavior_spaces","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "behavior_spaces.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/behavior_spaces/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:write","scope":"project","risk":"destructive","confirm":"destructive","dryRun":false,"deprecated":false},
   "behavior_spaces.get": {"method":"GET","path":"/api/v1/projects/{project_id}/behavior_spaces/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},

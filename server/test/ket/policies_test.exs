@@ -608,6 +608,21 @@ defmodule Ket.PoliciesTest do
 
       assert length(vs) == 600 and Enum.all?(vs, &MapSet.member?(ids, &1.user_id))
 
+      # vectors: false skips the ClickHouse count
+      assert {:ok, %{clusters: [%{vectors: nil}, %{vectors: nil}]}} =
+               Ops.run("behavior_spaces.clusters", c.admin, %{
+                 env_id: c.env,
+                 id: "seg",
+                 vectors: false
+               })
+
+      # the Op needs experiments:read
+      assert {:error, %Ket.Error{code: :forbidden}} =
+               Ops.run("behavior_spaces.clusters", %{c.admin | scopes: ["flags:read"]}, %{
+                 env_id: c.env,
+                 id: "seg"
+               })
+
       # a space without clusters answers k 0
       assert {:ok, %{k: 0, clusters: []}} =
                Ops.run("behavior_spaces.clusters", c.admin, %{env_id: c.env, id: "core"})
