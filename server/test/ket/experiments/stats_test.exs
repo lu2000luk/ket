@@ -149,6 +149,30 @@ defmodule Ket.Experiments.StatsTest do
     assert variant(res, 0, "on").harm.breached
   end
 
+  test "guardrail the harm test cannot compute while moving toward harm is untested, not passed" do
+    # crashes: none in control, many in treatment (zero baseline: no relative lift, no variance)
+    crashes = [binom("off", 20_000, 0), binom("on", 20_000, 400)]
+    calm = [binom("off", 20_000, 0), binom("on", 20_000, 0)]
+
+    res =
+      Stats.analyze(
+        input(
+          [
+            conv("guardrail", crashes, %{metric: "g1", key: "crash", direction: "decrease"}),
+            conv("guardrail", calm, %{metric: "g2", direction: "decrease"})
+          ],
+          [{"off", 20_000}, {"on", 20_000}]
+        )
+      )
+
+    assert res.guardrails.breached == []
+    assert [%{metric: "g1", key: "crash", variant: "on", error: err}] = res.guardrails.untested
+    assert is_binary(err)
+
+    assert [%{level: "warning", metric: "g1"}] =
+             Enum.filter(res.banners, &(&1.code == "guardrail_untested"))
+  end
+
   test "Bayesian: chance to win, risk, credible interval, outcome; inverse for decrease metrics" do
     rows = [binom("off", 10_000, 500), binom("on", 10_000, 600)]
     res = Stats.analyze(input([conv("primary", rows)]), %{engine: "bayesian"})

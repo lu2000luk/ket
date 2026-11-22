@@ -326,9 +326,9 @@ defmodule Ket.Ops.Experiments.Result do
         type: :object,
         description: """
         05 §8.4: engine, sequential, alpha, control, srm {p, ok, units}, multi_exposed, trustworthy, guardrails
-        {breached: [{metric, key, variant}]}, banners [{level error|warning|info, code srm_mismatch |
-        guardrail_breached | stopped_on_guardrail | multi_exposed | low_sample | metric_error, message, metric?,
-        key?, variant?}], metrics: [{metric, key, role, type, direction, exploratory, cuped,
+        {breached: [{metric, key, variant}], untested: [{metric, key, variant, error}]}, banners [{level
+        error|warning|info, code srm_mismatch | guardrail_breached | stopped_on_guardrail | guardrail_untested |
+        multi_exposed | low_sample | metric_error, message, metric?, key?, variant?}], metrics: [{metric, key, role, type, direction, exploratory, cuped,
         variants: [control {variant, n, mean, stddev, mean_cuped?}, treatments {variant, n, mean, stddev, effect,
         lift?, uplift {mean, stddev}, ci, p, cs?, p_sequential?, p_adjusted, significant, outcome
         win|loss|inconclusive, chance_to_win?, risk?, risk_control?, harm? {breached, p, bound, effect}, error}]}]
@@ -338,7 +338,17 @@ defmodule Ket.Ops.Experiments.Result do
   })
 
   @doc false
-  def render(r), do: Map.take(r, [:experiment_id, :computed_at, :window_end, :result])
+  def render(r),
+    do:
+      r
+      |> Map.take([:experiment_id, :computed_at, :window_end, :result])
+      |> Map.update!(:result, &backfill/1)
+
+  # results stored before banners existed carry none; the declared shape always has the list
+  defp backfill(%{} = res) when not is_map_key(res, :banners) and not is_map_key(res, "banners"),
+    do: Map.put(res, "banners", [])
+
+  defp backfill(res), do: res
 
   @doc false
   def example,

@@ -5,8 +5,8 @@ defmodule Ket.Experiments.Readout do
   contradict a significance flag (07 §8.6). Pure; works on stored (string-keyed) results.
 
   Verdicts, first match wins: `no_data` (no analysis yet), `untrustworthy` (SRM failed), `guardrail_breached`
-  (recommends control), `ship` (the primary metric's best significant winner), `keep_control` (every treatment a
-  significant loss on the primary metric), `inconclusive`.
+  (recommends control), `ship` (the primary metric's best significant winner, unless a guardrail is untested:
+  then `inconclusive`), `keep_control` (every treatment a significant loss on the primary metric), `inconclusive`.
 
   shortcut: the narrative is a template; an LLM-written one (`Ket.Experiments.AI`, 07 §8.6) plugs in here when the
   agent lands, validated against these facts.
@@ -36,8 +36,16 @@ defmodule Ket.Experiments.Readout do
     control = res["control"]
     metrics = res["metrics"] || []
     breached = get_in(res, ["guardrails", "breached"]) || []
+    untested = get_in(res, ["guardrails", "untested"]) || []
     primary = Enum.find(metrics, &(&1["role"] == "primary"))
-    {verdict, variant} = verdict(res, primary, breached, control)
+
+    {verdict, variant} =
+      case verdict(res, primary, breached, control) do
+        # a guardrail that could not be tested while moving toward harm blocks a ship call
+        {"ship", _} when untested != [] -> {"inconclusive", nil}
+        v -> v
+      end
+
     facts = for m <- metrics, v <- tl(m["variants"] || [nil]), v, do: fact(m, v)
 
     %{
@@ -48,7 +56,7 @@ defmodule Ket.Experiments.Readout do
       verdict: verdict,
       recommended_variant: variant,
       shipped_variant: shipped(e),
-      summary: summary(e, res, metrics, breached, verdict, variant),
+      summary: summary(e, res, metrics, {breached, untested}, verdict, variant),
       facts: facts,
       banners: res["banners"] || []
     }
@@ -107,7 +115,7 @@ defmodule Ket.Experiments.Readout do
 
   # ---- narrative ----
 
-  defp summary(e, res, metrics, breached, verdict, variant) do
+  defp summary(e, res, metrics, guards, verdict, variant) do
     units =
       (get_in(res, ["srm", "units"]) || %{})
       |> Enum.sort()
@@ -124,7 +132,7 @@ defmodule Ket.Experiments.Readout do
           else: []
         ) ++
         for(m <- metrics, m["role"] == "primary", do: metric_line(m, res, level)) ++
-        guardrail_lines(metrics, breached) ++
+        guardrail_lines(metrics, guards) ++
         for(m <- metrics, m["role"] == "secondary", do: metric_line(m, res, level)) ++
         [recommendation(verdict, variant, res["control"])]
 
@@ -146,13 +154,21 @@ defmodule Ket.Experiments.Readout do
       if(parts == [], do: "no treatment data.", else: Enum.join(parts, "; ") <> ".")
   end
 
-  defp guardrail_lines(metrics, breached) do
+  defp guardrail_lines(metrics, {breached, untested}) do
     guards = Enum.filter(metrics, &(&1["role"] == "guardrail"))
 
     cond do
-      breached != [] ->
-        for b <- breached,
-            do: "Guardrail #{b["key"] || b["metric"]}: harm detected in #{b["variant"]}."
+      breached != [] or untested != [] ->
+        for(
+          b <- breached,
+          do: "Guardrail #{b["key"] || b["metric"]}: harm detected in #{b["variant"]}."
+        ) ++
+          for(
+            u <- untested,
+            do:
+              "Guardrail #{u["key"] || u["metric"]}: moves toward harm in #{u["variant"]} but could not be " <>
+                "tested (#{u["error"]}); harm is not ruled out."
+          )
 
       guards == [] ->
         []

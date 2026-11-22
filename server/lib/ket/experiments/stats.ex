@@ -89,6 +89,7 @@ defmodule Ket.Experiments.Stats do
           v[:harm][:breached] == true,
           do: %{metric: m.metric, key: m.key, variant: v.variant}
 
+    untested = untested(metrics)
     srm = %{p: srm_p, ok: srm_p >= cfg.srm_alpha, units: Map.new(Enum.zip(order, units))}
 
     %{
@@ -99,8 +100,8 @@ defmodule Ket.Experiments.Stats do
       srm: srm,
       multi_exposed: input[:multi_exposed] || 0,
       trustworthy: srm_p >= cfg.srm_alpha,
-      guardrails: %{breached: breached},
-      banners: banners(srm, input[:multi_exposed] || 0, metrics, breached),
+      guardrails: %{breached: breached, untested: untested},
+      banners: banners(srm, input[:multi_exposed] || 0, metrics, breached, untested),
       metrics: metrics
     }
   end
@@ -112,13 +113,14 @@ defmodule Ket.Experiments.Stats do
 
   @doc """
   The notices a results page shows above the numbers (05 §8.4), most severe first: `srm_mismatch` (error: results
-  untrustworthy), `guardrail_breached` (error, per metric and variant), `multi_exposed` (warning: more than 1 % of
-  units saw several variants), `low_sample` (info: a variant below 100 units), `metric_error` (info: a comparison
+  untrustworthy), `guardrail_breached` (error, per metric and variant), `guardrail_untested` (warning: a guardrail
+  moving toward harm that the harm test could not compute), `multi_exposed` (warning: more than 1 % of units saw
+  several variants), `low_sample` (info: a variant below 100 units), `metric_error` (info: a comparison
   the engine could not compute, e.g. zero variance). Each is `%{level, code, message}` plus `metric`/`key`/`variant`
   where it applies.
   """
-  @spec banners(map, non_neg_integer, [map], [map]) :: [map]
-  def banners(srm, multi, metrics, breached) do
+  @spec banners(map, non_neg_integer, [map], [map], [map]) :: [map]
+  def banners(srm, multi, metrics, breached, untested \\ []) do
     total = srm.units |> Map.values() |> Enum.sum()
 
     srm_b =
@@ -143,6 +145,19 @@ defmodule Ket.Experiments.Stats do
             key: b.key,
             variant: b.variant,
             message: "Guardrail #{b.key || b.metric} is harmed in variant #{b.variant}."
+          }
+
+    untested_b =
+      for u <- untested,
+          do: %{
+            level: "warning",
+            code: "guardrail_untested",
+            metric: u.metric,
+            key: u.key,
+            variant: u.variant,
+            message:
+              "Guardrail #{u.key || u.metric} moves toward harm in variant #{u.variant} but could not be " <>
+                "tested (#{u.error}); no harm is ruled out."
           }
 
     multi_b =
@@ -181,7 +196,20 @@ defmodule Ket.Experiments.Stats do
             message: "#{m.key || m.metric} in #{v.variant}: #{v.error}"
           }
 
-    srm_b ++ guard ++ multi_b ++ low ++ errors
+    srm_b ++ guard ++ untested_b ++ multi_b ++ low ++ errors
+  end
+
+  # guardrail comparisons the harm test could not compute (zero control mean or variance, e.g. a rare error event
+  # absent in control) while the treatment mean moved toward harm: a breach cannot be ruled out
+  defp untested(metrics) do
+    for m <- metrics,
+        m.role == "guardrail",
+        [c | ts] = m.variants,
+        v <- ts,
+        v[:harm][:error] not in [nil, ""],
+        is_number(c.mean) and is_number(v.mean),
+        if(m.direction == "decrease", do: v.mean > c.mean, else: v.mean < c.mean),
+        do: %{metric: m.metric, key: m.key, variant: v.variant, error: v.harm.error}
   end
 
   defp num(x) when is_float(x), do: :erlang.float_to_binary(x, [{:decimals, 4}, :compact])
