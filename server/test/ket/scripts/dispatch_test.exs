@@ -603,8 +603,15 @@ defmodule Ket.Scripts.DispatchTest do
   end
 
   test "results are validated against the family's result_schema", %{env: env} do
+    # the family's 500 ms max, not the 50 ms default the two picks share: a slow first call on a loaded machine left
+    # the second under its budget (rejected, not validated)
+    budget = %{timeout_ms: 500}
+
     install!(env, %{
-      "ai.onRequest.initialPickModel" => [h("a", "scv_num:a"), h("b", "scv_ok:b", %{priority: 1})],
+      "ai.onRequest.initialPickModel" => [
+        h("a", "scv_num:a", budget),
+        h("b", "scv_ok:b", Map.put(budget, :priority, 1))
+      ],
       "computed.compute:x" => [h("c", "scv_num:c")]
     })
 
