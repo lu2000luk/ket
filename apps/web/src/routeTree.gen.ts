@@ -26,6 +26,11 @@ import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
+import { Route as OrgProjectEnvRevenueRouteImport } from './routes/$org.$project.$env.revenue'
+import { Route as OrgProjectEnvWebRouteImport } from './routes/$org.$project.$env.web'
+import { Route as OrgProjectEnvInsightsIndexRouteImport } from './routes/$org.$project.$env.insights.index'
+import { Route as OrgProjectEnvInsightsInsightIdRouteImport } from './routes/$org.$project.$env.insights.$insightId'
+import { Route as OrgProjectEnvInsightsNewRouteImport } from './routes/$org.$project.$env.insights.new'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -113,6 +118,34 @@ const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvRevenueRoute = OrgProjectEnvRevenueRouteImport.update({
+  id: '/revenue',
+  path: '/revenue',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvWebRoute = OrgProjectEnvWebRouteImport.update({
+  id: '/web',
+  path: '/web',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvInsightsIndexRoute =
+  OrgProjectEnvInsightsIndexRouteImport.update({
+    id: '/insights/',
+    path: '/insights/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvInsightsInsightIdRoute =
+  OrgProjectEnvInsightsInsightIdRouteImport.update({
+    id: '/insights/$insightId',
+    path: '/insights/$insightId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvInsightsNewRoute =
+  OrgProjectEnvInsightsNewRouteImport.update({
+    id: '/insights/new',
+    path: '/insights/new',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvScriptsScriptIdRoute =
   OrgProjectEnvScriptsScriptIdRouteImport.update({
     id: '/scripts/$scriptId',
@@ -137,8 +170,13 @@ export interface FileRoutesByFullPath {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
+  '/$org/$project/$env/web': typeof OrgProjectEnvWebRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
+  '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -153,8 +191,13 @@ export interface FileRoutesByTo {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
+  '/$org/$project/$env/web': typeof OrgProjectEnvWebRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
+  '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/insights': typeof OrgProjectEnvInsightsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -174,8 +217,13 @@ export interface FileRoutesById {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
+  '/$org/$project/$env/web': typeof OrgProjectEnvWebRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
+  '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -196,8 +244,13 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/revenue'
+    | '/$org/$project/$env/web'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/insights/$insightId'
+    | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/insights/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -212,8 +265,13 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/revenue'
+    | '/$org/$project/$env/web'
     | '/$org/$project/$env'
+    | '/$org/$project/$env/insights/$insightId'
+    | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/insights'
   id:
     | '__root__'
     | '/'
@@ -232,8 +290,13 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/revenue'
+    | '/$org/$project/$env/web'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/insights/$insightId'
+    | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/insights/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -366,6 +429,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSplatRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/revenue': {
+      id: '/$org/$project/$env/revenue'
+      path: '/revenue'
+      fullPath: '/$org/$project/$env/revenue'
+      preLoaderRoute: typeof OrgProjectEnvRevenueRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/web': {
+      id: '/$org/$project/$env/web'
+      path: '/web'
+      fullPath: '/$org/$project/$env/web'
+      preLoaderRoute: typeof OrgProjectEnvWebRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/insights/': {
+      id: '/$org/$project/$env/insights/'
+      path: '/insights'
+      fullPath: '/$org/$project/$env/insights/'
+      preLoaderRoute: typeof OrgProjectEnvInsightsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/insights/$insightId': {
+      id: '/$org/$project/$env/insights/$insightId'
+      path: '/insights/$insightId'
+      fullPath: '/$org/$project/$env/insights/$insightId'
+      preLoaderRoute: typeof OrgProjectEnvInsightsInsightIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/insights/new': {
+      id: '/$org/$project/$env/insights/new'
+      path: '/insights/new'
+      fullPath: '/$org/$project/$env/insights/new'
+      preLoaderRoute: typeof OrgProjectEnvInsightsNewRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/scripts/$scriptId': {
       id: '/$org/$project/$env/scripts/$scriptId'
       path: '/scripts/$scriptId'
@@ -378,14 +476,24 @@ declare module '@tanstack/react-router' {
 
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
+  OrgProjectEnvRevenueRoute: typeof OrgProjectEnvRevenueRoute
+  OrgProjectEnvWebRoute: typeof OrgProjectEnvWebRoute
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
+  OrgProjectEnvInsightsInsightIdRoute: typeof OrgProjectEnvInsightsInsightIdRoute
+  OrgProjectEnvInsightsNewRoute: typeof OrgProjectEnvInsightsNewRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+  OrgProjectEnvInsightsIndexRoute: typeof OrgProjectEnvInsightsIndexRoute
 }
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
+  OrgProjectEnvRevenueRoute: OrgProjectEnvRevenueRoute,
+  OrgProjectEnvWebRoute: OrgProjectEnvWebRoute,
   OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
+  OrgProjectEnvInsightsInsightIdRoute: OrgProjectEnvInsightsInsightIdRoute,
+  OrgProjectEnvInsightsNewRoute: OrgProjectEnvInsightsNewRoute,
   OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
+  OrgProjectEnvInsightsIndexRoute: OrgProjectEnvInsightsIndexRoute,
 }
 
 const OrgProjectEnvRouteWithChildren = OrgProjectEnvRoute._addFileChildren(
