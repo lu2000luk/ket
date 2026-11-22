@@ -215,6 +215,22 @@ defmodule Ket.Scripts.BuildTest do
              })
   end
 
+  test "an import of a server file outside the upload fails the build", c do
+    secret = Path.join(System.tmp_dir!(), "ket-secret-#{System.unique_integer([:positive])}.txt")
+    File.write!(secret, "server secret")
+    on_exit(fn -> File.rm(secret) end)
+
+    v = create(c, %{"index.ts" => "import s from #{inspect(secret)};
+export const x = s;
+"})
+    assert v.status == :failed
+
+    assert Enum.any?(
+             v.diagnostics,
+             &(&1["severity"] == "error" and &1["message"] =~ "outside the uploaded sources")
+           )
+  end
+
   test "esbuild errors fail the build with locations", c do
     v = create(c, %{"index.ts" => "import \"./missing\";\ncrash.report = () => 1;\n"})
     assert v.status == :failed

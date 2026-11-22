@@ -78,6 +78,9 @@ defmodule Ket.Scripts.Store do
     end
   end
 
+  @doc "Ids of the environments where the script has a live deployment."
+  def live_env_ids(script_id), do: live_envs(script_id, Deployment.live())
+
   defp live_envs(script_id, statuses) do
     Repo.all(
       from(d in Deployment,
@@ -187,6 +190,8 @@ defmodule Ket.Scripts.Store do
         git_sha: input[:git_sha],
         created_by: created_by
       })
+      # a concurrent create took the number: `conflict`, retryable
+      |> Ecto.Changeset.unique_constraint(:number, name: :script_versions_script_id_number_index)
     )
   end
 
@@ -401,10 +406,19 @@ defmodule Ket.Scripts.Store do
 
   @context 3
 
+  # Myers is O((N+M)·D): past this many lines in total the patch is only a note
+  @max_diff_lines 5_000
+
   @doc false
   def patch(a, b) do
-    ops = List.myers_difference(String.split(a, "\n"), String.split(b, "\n"))
+    {xs, ys} = {String.split(a, "\n"), String.split(b, "\n")}
 
+    if length(xs) + length(ys) > @max_diff_lines,
+      do: "(too large to diff: #{length(xs)} and #{length(ys)} lines)",
+      else: hunks(List.myers_difference(xs, ys))
+  end
+
+  defp hunks(ops) do
     lines =
       Enum.flat_map(ops, fn
         {:eq, ls} -> Enum.map(ls, &{:eq, &1})

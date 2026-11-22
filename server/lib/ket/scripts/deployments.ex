@@ -260,7 +260,13 @@ defmodule Ket.Scripts.Deployments do
       approved_by: o.approved_by
     }
 
-    with {:ok, d} <- Repo.insert(Ecto.Changeset.change(%Deployment{}, attrs)) do
+    # a concurrent deploy took the slot: `conflict`, retryable
+    cs =
+      %Deployment{}
+      |> Ecto.Changeset.change(attrs)
+      |> Ecto.Changeset.unique_constraint(:track, name: :script_deployments_one_active)
+
+    with {:ok, d} <- Repo.insert(cs) do
       if o.track == :stable, do: sync_schedules(t.env_id, s, v)
       if o.track == :canary, do: Repo.after_commit(fn -> CanaryMonitor.start(d.id) end)
       committed(t.env_id, [Version.version_key(v, t.env_id)], d.id)
@@ -487,26 +493,40 @@ defmodule Ket.Scripts.Deployments do
       )
     )
 
-    for %{"name" => n, "cron" => c, "tz" => tz} <- scheds do
-      Repo.insert!(
-        %Schedule{
-          env_id: env_id,
-          script_id: script_id,
-          name: n,
-          script: slug,
-          cron: c,
-          timezone: tz,
-          catch_up: n in catch_up,
-          next_run_at: next_run(c, tz)
-        },
-        on_conflict:
-          {:replace, [:script, :cron, :timezone, :catch_up, :next_run_at, :updated_at]},
-        conflict_target: [:env_id, :script_id, :name]
+    have =
+      Map.new(
+        Repo.all(from(s in Schedule, where: s.env_id == ^env_id and s.script_id == ^script_id)),
+        &{&1.name, &1}
       )
+
+    # like Schedules.sync: next_run_at moves only when the cron or zone changed, so a due or catch-up run survives
+    for %{"name" => n, "cron" => c, "tz" => tz} <- scheds do
+      fields = %{script: slug, cron: c, timezone: tz, catch_up: n in catch_up}
+      put_schedule(have[n], fields, %{env_id: env_id, script_id: script_id, name: n})
     end
 
     :ok
   end
+
+  defp put_schedule(nil, f, key) do
+    Repo.insert!(
+      struct(
+        Schedule,
+        f |> Map.merge(key) |> Map.put(:next_run_at, next_run(f.cron, f.timezone))
+      ),
+      on_conflict: :nothing,
+      conflict_target: [:env_id, :script_id, :name]
+    )
+  end
+
+  defp put_schedule(%{cron: c, timezone: tz} = row, %{cron: c, timezone: tz} = f, _key),
+    do: Repo.update!(Ecto.Changeset.change(row, f))
+
+  defp put_schedule(row, f, _key),
+    do:
+      Repo.update!(
+        Ecto.Changeset.change(row, Map.put(f, :next_run_at, next_run(f.cron, f.timezone)))
+      )
 
   @doc false
   # the next minute the cron matches; zones other than UTC need a tz database (absent: computed in UTC)

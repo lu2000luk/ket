@@ -448,6 +448,13 @@ defmodule Ket.Scripts.DeploymentsTest do
 
     assert daily.next_run_at.hour == 9 and daily.next_run_at.minute == 0
 
+    # a redeploy with the same cron keeps a due run (fired up to 120 s late, catch-up at any lateness)
+    due = DateTime.add(DateTime.utc_now(), -30)
+    Repo.update_all(from(s in Schedule, where: s.name == "daily"), set: [next_run_at: due])
+    {:ok, _} = deploy(c, c.admin, c.env, version(c, 10, hooks: hooks, schedules: sched))
+    assert %{next_run_at: kept} = Repo.get_by!(Schedule, env_id: c.env.id, name: "daily")
+    assert DateTime.compare(kept, due) == :eq
+
     Repo.update_all(from(s in Schedule, where: s.name == "daily"), set: [enabled: false])
 
     v2 =
@@ -497,6 +504,22 @@ defmodule Ket.Scripts.DeploymentsTest do
     assert {:ok, %{live: [_, _]}} =
              Ops.run("scripts.get", c.viewer, %{project_id: c.prj.id, id: "welcome"})
 
+    # ending the prod deployment needs scripts:deploy there: a dev-only key is refused
+    dev_key = %Actor{
+      kind: :api_key,
+      key_kind: :sk,
+      id: "key_dev",
+      org_id: c.org.id,
+      env_ids: [c.env.id]
+    }
+
+    prod_id = c.prod.id
+
+    assert {:error, %{code: :forbidden, details: %{env_ids: [^prod_id]}}} =
+             Ops.run("scripts.delete", dev_key, %{project_id: c.prj.id, id: "welcome"})
+
+    assert [_] = handlers(c.prod)
+
     assert {:ok, %{slug: "welcome"}} =
              Ops.run("scripts.delete", c.admin, %{project_id: c.prj.id, id: "welcome"})
 
@@ -512,6 +535,23 @@ defmodule Ket.Scripts.DeploymentsTest do
                slug: "welcome",
                name: "Again"
              })
+  end
+
+  test "a file diff past the line cap is a note, not a quadratic Myers run" do
+    big = Enum.map_join(1..3_000, "
+", &"a#{&1}")
+
+    assert Store.patch(big, String.replace(big, "a", "b")) =~
+             "too large to diff: 3000 and 3000 lines"
+
+    assert Store.patch(
+             "x
+y",
+             "x
+z"
+           ) == " x
+-y
++z"
   end
 
   test "scripts CRUD: create, list, update (a renamed slug re-installs), conflicts", c do

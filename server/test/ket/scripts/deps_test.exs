@@ -98,6 +98,11 @@ defmodule Ket.Scripts.DepsTest do
     assert r.cached == 3
   end
 
+  test "a range starting with a digit answered by a stub resolves from the body", %{base: base} do
+    assert {:ok, r} = Deps.resolve(["left-pad"], base: base, ranges: %{"left-pad" => "1"})
+    assert r.lock["left-pad"]["version"] == "1.3.0"
+  end
+
   test "range in the body (no redirect), scoped packages and subpaths with relative imports", %{
     base: base
   } do
