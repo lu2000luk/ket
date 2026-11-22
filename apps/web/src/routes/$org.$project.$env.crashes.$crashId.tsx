@@ -5,6 +5,7 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { ArrowLeft, Copy, Paperclip } from "lucide-react";
 import type { ReactNode } from "react";
 import { StackTrace } from "@/components/crashes/stack-trace";
+import { FeedbackList } from "@/components/feedback/parts";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -48,7 +49,7 @@ function CrashPage() {
 }
 
 function Crash() {
-  const { env } = Route.useRouteContext();
+  const { env, project } = Route.useRouteContext();
   const params = Route.useParams();
   const q = useOpQuery<OccurrenceDetail>("crashes.get", { env_id: env.id, id: params.crashId });
   // the list puts its filters in history state, so "All crashes" returns to the same view
@@ -118,6 +119,7 @@ function Crash() {
             {t("crashes.attachments")} ({attachments.length})
           </TabsTab>
           <TabsTab value="raw">{t("crashes.raw")}</TabsTab>
+          {can(project, "feedback:read") && <TabsTab value="feedback">{t("fb.title")}</TabsTab>}
         </TabsList>
         <TabsPanel value="stack" className="pt-4">
           <Stacks p={p} />
@@ -133,6 +135,13 @@ function Crash() {
         </TabsPanel>
         <TabsPanel value="raw" className="pt-4">
           <Raw p={p} />
+        </TabsPanel>
+        <TabsPanel value="feedback" className="pt-4">
+          <FeedbackList
+            input={{ env_id: env.id, crash_id: c.id }}
+            linkParams={params}
+            label={t("fb.crash_feedback")}
+          />
         </TabsPanel>
       </Tabs>
     </div>

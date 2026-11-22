@@ -2,6 +2,7 @@
 import { crashes } from "./crashes";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
+import { feedbackEn } from "./feedback";
 import { gitBrowser } from "./git";
 import { insightsEn } from "./insights";
 import { scratchpad } from "./scratchpad";
@@ -10,6 +11,7 @@ import { scripts } from "./scripts";
 export const en = {
   ...crashes,
   ...enSettings,
+  ...feedbackEn,
   ...gitBrowser,
   ...insightsEn,
   ...scripts,

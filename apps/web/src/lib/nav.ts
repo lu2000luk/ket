@@ -1,5 +1,5 @@
 // Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
-// registry); AI (track D), issues/releases/feedback and the rest of compliance (track E), experiments, policies, marketing and the agent
+// registry); AI (track D), issues/releases and the rest of compliance (track E), experiments, policies, marketing and the agent
 // join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
@@ -10,6 +10,7 @@ import {
   Braces,
   Brain,
   Bug,
+  ClipboardList,
   Database,
   DollarSign,
   FileCode2,
@@ -19,9 +20,12 @@ import {
   GitPullRequest,
   Globe,
   KeyRound,
+  Layers,
   ListChecks,
   ListFilter,
   type LucideIcon,
+  MessageSquare,
+  MessageSquareText,
   Plug,
   Settings2,
   Share2,
@@ -94,6 +98,25 @@ export const NAV: NavGroup[] = [
     items: [{ to: "/crashes", label: "nav.crashes", icon: Bug, perm: "crashes:read", key: "x" }],
   },
   {
+    label: "nav.feedback_group",
+    items: [
+      {
+        to: "/feedback",
+        label: "nav.feedback",
+        icon: MessageSquare,
+        perm: "feedback:read",
+        key: "b",
+      },
+      {
+        to: "/feedback/clusters",
+        label: "nav.feedback_clusters",
+        icon: Layers,
+        perm: "feedback:read",
+      },
+      { to: "/surveys", label: "nav.surveys", icon: ClipboardList, perm: "surveys:read" },
+    ],
+  },
+  {
     label: "nav.automation",
     items: [
       { to: "/scripts", label: "nav.scripts", icon: FileCode2, perm: "scripts:read", key: "s" },
@@ -151,6 +174,12 @@ export const NAV: NavGroup[] = [
       },
       { to: "/settings/ingest", label: "nav.ingest", icon: Table2, perm: "events:read" },
       { to: "/settings/crashes", label: "nav.crash_settings", icon: Bug, perm: "crashes:read" },
+      {
+        to: "/settings/feedback",
+        label: "nav.feedback_settings",
+        icon: MessageSquareText,
+        perm: "feedback:read",
+      },
       {
         to: "/settings/automation",
         label: "nav.automation_settings",

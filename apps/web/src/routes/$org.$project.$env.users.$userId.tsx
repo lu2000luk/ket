@@ -10,6 +10,7 @@ import { EventTable } from "@/components/data/event-table";
 import { KvPanel } from "@/components/data/kv-panel";
 import { Choice, Confirm, LoadMore, PageHeader, PropList } from "@/components/data/parts";
 import { TimeChart } from "@/components/data/time-chart";
+import { FeedbackList } from "@/components/feedback/parts";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, NotFound, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -58,7 +59,8 @@ type Ctx = ReturnType<typeof Route.useRouteContext>;
 
 function UserPage() {
   const ctx = Route.useRouteContext();
-  const { userId } = Route.useParams();
+  const params = Route.useParams();
+  const { userId } = params;
   const { project, env } = ctx;
   const q = useOpQuery<UserProfile>(
     "users.get",
@@ -107,6 +109,10 @@ function UserPage() {
           )}
           <TabsTab value="behavior">{t("user.tab_behavior")}</TabsTab>
           {can(project, "flags:read") && <TabsTab value="flags">{t("user.tab_flags")}</TabsTab>}
+          {/* feedback.list finds a person by app_user_id, a filter that needs pii:read */}
+          {user?.app_user_id && can(project, "feedback:read") && can(project, "pii:read") && (
+            <TabsTab value="feedback">{t("fb.title")}</TabsTab>
+          )}
         </TabsList>
         <TabsPanel value="overview" className="flex flex-col gap-6 pt-4">
           {q.isPending ? (
@@ -144,6 +150,15 @@ function UserPage() {
         <TabsPanel value="flags" className="pt-4">
           <FlagOverrides ctx={ctx} userId={id} />
         </TabsPanel>
+        {user?.app_user_id && (
+          <TabsPanel value="feedback" className="pt-4">
+            <FeedbackList
+              input={{ env_id: env.id, app_user_id: user.app_user_id }}
+              linkParams={params}
+              label={t("fb.user_feedback")}
+            />
+          </TabsPanel>
+        )}
       </Tabs>
     </div>
   );
