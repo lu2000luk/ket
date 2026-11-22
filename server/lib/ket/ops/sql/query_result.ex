@@ -3,6 +3,7 @@ defmodule Ket.Ops.SQL.QueryResult do
 
   alias Ket.Insights.Async
   alias Ket.Ops.Insights.Handle
+  alias Ket.Ops.SQL.Common
 
   use Ket.Op,
     name: "sql.query_result",
@@ -48,7 +49,10 @@ defmodule Ket.Ops.SQL.QueryResult do
     ]
 
   @impl true
-  def run(_actor, input, opts), do: Async.get(input.query_id, Handle.env(opts), :sql)
+  def run(actor, input, opts) do
+    with :ok <- Common.rows_allowed(actor, opts[:target]),
+         do: Async.get(input.query_id, Handle.env(opts), :sql)
+  end
 end
 
 defmodule Ket.Ops.SQL.QueryCancel do

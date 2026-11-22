@@ -37,6 +37,10 @@ defmodule Ket.Insights.SQL do
 
   @row_limit 10_000
   @download_limit 99_999
+  # Ket decodes and re-encodes a download (CSV defusing), several copies of the body: well below the profile's 64 MiB
+  @download_bytes 16 * 1024 * 1024
+  # ClickHouse no longer knows the env user (192 UNKNOWN_USER, 516 AUTHENTICATION_FAILED): a reset, or a drop elsewhere
+  @auth_lost [192, 516]
   @prefix "SELECT * FROM (\n"
   @estimate "EXPLAIN ESTIMATE "
   @ttl 60_000
@@ -97,7 +101,7 @@ defmodule Ket.Insights.SQL do
   end
 
   @doc """
-  The whole result (up to #{@download_limit} rows, and the profile's 64 MiB) as `format` `"csv"` (header row,
+  The whole result (up to #{@download_limit} rows and 16 MiB of result data) as `format` `"csv"` (header row,
   RFC 4180) or `"json"` (`{columns, rows}`): `%{format, content_type, content, rows, truncated, sql}`. Same input and
   options as `run/2`; not cached.
   """
@@ -113,7 +117,12 @@ defmodule Ket.Insights.SQL do
 
         # limit + 1 rows tell a truncated download: exactly the `ket_sql` profile's max_result_rows (100000)
         compiled = compiled(ctx, t, @download_limit, opts)
-        settings = Keyword.put(compiled.settings, :max_result_rows, @download_limit + 1)
+
+        settings =
+          compiled.settings
+          |> Keyword.put(:max_result_rows, @download_limit + 1)
+          |> Keyword.put(:max_result_bytes, @download_bytes)
+
         compiled = %{compiled | settings: settings}
 
         with {:ok, r} <-
@@ -231,7 +240,7 @@ defmodule Ket.Insights.SQL do
       ch_message: true
     ]
 
-    run = fn -> Insights.with_slot(ctx, fn -> Executor.run(compiled, exec ++ creds) end) end
+    run = fn -> Insights.with_slot(ctx, fn -> ch_run(ctx, compiled, exec ++ creds, opts) end) end
 
     case opts[:cache] do
       mode when mode in [true, :refresh] ->
@@ -368,7 +377,7 @@ defmodule Ket.Insights.SQL do
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
          {:ok, creds} <- creds(ctx, opts),
          {:ok, %{rows: rows}} <-
-           Executor.run(compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds) do
+           ch_run(ctx, compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds, opts) do
       views =
         rows
         |> Enum.chunk_by(&hd/1)
@@ -397,42 +406,45 @@ defmodule Ket.Insights.SQL do
 
   @doc """
   The inferred property types of the env, `%{"event" => %{key => T}, "user" => %{key => T}}` with `T` one of
-  KetQL's casts: event paths from the latest 10 000 events (`JSONAllPathsWithTypes`), user keys from
-  `value_type`. A key seen with two types gets none (the bare `Dynamic`). Read as the env user, cached 10 minutes;
-  an error is no types.
+  KetQL's casts: event paths from the latest 10 000 events of the env's last day of events
+  (`JSONAllPathsWithTypes`), user keys from `value_type`. A key seen with two types gets none (the bare `Dynamic`).
+  Read as the env user, once for concurrent callers, cached 10 minutes; an error is no types and is not cached.
   """
   @spec prop_types(keyword) :: map
   def prop_types(opts) do
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
-         {:ok, creds} <- creds(ctx, opts) do
-      key = {:prop_types, ctx.env_id}
-
-      case Cachex.get(:ket_insights_results, key) do
-        {:ok, {_, types, _}} ->
-          types
-
-        _ ->
-          types = %{"event" => event_types(creds, opts), "user" => user_types(creds, opts)}
-          v = {:erlang.external_size(types), types, ctx.env_id}
-          Cachex.put(:ket_insights_results, key, v, expire: @types_ttl)
-          types
-      end
+         {:ok, creds} <- creds(ctx, opts),
+         {:ok, %{types: types}} <-
+           Cache.fetch("prop_types:" <> ctx.env_id, fn -> read_types(ctx, creds, opts) end, %{
+             ttl: @types_ttl,
+             env_id: ctx.env_id
+           }) do
+      types
     else
       _ -> %{}
     end
   end
 
-  defp event_types(creds, opts) do
+  defp read_types(ctx, creds, opts) do
+    with {:ok, event} <- event_types(ctx, creds, opts),
+         {:ok, user} <- user_types(ctx, creds, opts),
+         do: {:ok, %{meta: %{}, types: %{"event" => event, "user" => user}}}
+  end
+
+  defp event_types(ctx, creds, opts) do
+    # bounded to the env's last day of events: the sort key cannot read `ORDER BY timestamp` in order
     sql = """
     SELECT k, groupUniqArray(3)(m[k]) FROM (
       SELECT JSONAllPathsWithTypes(properties) AS m FROM (
-        SELECT properties FROM events_all ORDER BY timestamp DESC LIMIT 10000
+        SELECT properties FROM events_all
+        WHERE timestamp >= (SELECT max(timestamp) FROM events_all) - INTERVAL 1 DAY
+        ORDER BY timestamp DESC LIMIT 10000
       )
     ) ARRAY JOIN mapKeys(m) AS k
     GROUP BY k ORDER BY k LIMIT 2000
     """
 
-    types(sql, creds, opts, fn
+    types(sql, ctx, creds, opts, fn
       t when t in ["Int64", "UInt64", "Float64", "Int32", "UInt32"] -> "Float64"
       "Bool" -> "Bool"
       "String" -> "String"
@@ -442,14 +454,14 @@ defmodule Ket.Insights.SQL do
     end)
   end
 
-  defp user_types(creds, opts) do
+  defp user_types(ctx, creds, opts) do
     sql = """
     SELECT key, groupUniqArray(3)(value_type) FROM (
       SELECT key, value_type FROM user_properties_latest WHERE value_type != 'null' LIMIT 100000
     ) GROUP BY key ORDER BY key LIMIT 2000
     """
 
-    types(sql, creds, opts, fn
+    types(sql, ctx, creds, opts, fn
       t when t in ["int", "float"] -> "Float64"
       "bool" -> "Bool"
       "string" -> "String"
@@ -458,19 +470,19 @@ defmodule Ket.Insights.SQL do
     end)
   end
 
-  defp types(sql, creds, opts, map) do
+  defp types(sql, ctx, creds, opts, map) do
     compiled = %Compiled{sql: sql, params: %{}, settings: [readonly: 2, max_execution_time: 10]}
 
-    case Executor.run(compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds) do
-      {:ok, %{rows: rows}} ->
+    with {:ok, %{rows: rows}} <-
+           ch_run(ctx, compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds, opts) do
+      types =
         for [k, ts] <- rows,
             [t] <- [ts |> Enum.map(map) |> Enum.uniq()],
             t != nil,
             into: %{},
             do: {k, t}
 
-      _ ->
-        %{}
+      {:ok, types}
     end
   end
 
@@ -532,7 +544,7 @@ defmodule Ket.Insights.SQL do
   end
 
   defp run_values(compiled, ctx, creds, opts) do
-    run = fn -> Executor.run(compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds) end
+    run = fn -> ch_run(ctx, compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds, opts) end
 
     case Insights.with_slot(ctx, run) do
       {:ok, %{rows: rows}} ->
@@ -574,7 +586,7 @@ defmodule Ket.Insights.SQL do
       }
 
       exec = [conn: opts[:conn] || Ket.CH.Read, query_id: id, ch_message: true]
-      run = fn -> Executor.run(compiled, exec ++ creds) end
+      run = fn -> ch_run(ctx, compiled, exec ++ creds, opts) end
 
       case Insights.with_slot(ctx, run) do
         {:ok, %{columns: cols, rows: rows}} ->
@@ -642,6 +654,20 @@ defmodule Ket.Insights.SQL do
       cluster: opts[:cluster],
       export: export?
     )
+  end
+
+  # the env user is set up again once when ClickHouse no longer knows it (this node's ready mark is stale)
+  defp ch_run(ctx, compiled, exec, opts) do
+    case Executor.run(compiled, exec) do
+      {:error, %Error{details: %{ch_code: c}}} when c in @auth_lost ->
+        Users.forget(ctx.env_id, database: opts[:database])
+
+        with {:ok, creds} <- creds(ctx, opts),
+             do: Executor.run(compiled, Keyword.merge(exec, creds))
+
+      other ->
+        other
+    end
   end
 
   defp ketql_opts(input, creds, opts) do

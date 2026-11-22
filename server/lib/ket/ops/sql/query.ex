@@ -52,6 +52,7 @@ defmodule Ket.Ops.SQL.Query do
     SQL views by name. `dialect: "clickhouse"` runs the SQL unchanged. Bind values as `{name:Type}` parameters with
     `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;
     sql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.
+    Needs pii:read too (values are unmasked); audited by query hash.
     Errors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.
     """,
     permission: "sql:read",
@@ -87,16 +88,21 @@ defmodule Ket.Ops.SQL.Query do
 
   @impl true
   def run(actor, input, opts) do
-    o =
-      Common.run_opts(actor, opts) ++ [cache: if(input.refresh, do: :refresh, else: true)]
+    with :ok <- Common.rows_allowed(actor, opts[:target]) do
+      o =
+        Common.run_opts(actor, opts) ++ [cache: if(input.refresh, do: :refresh, else: true)]
 
-    if input.async do
-      case SQL.run_async(Common.input(input), o, input.wait_ms || 5000) do
+      q = Common.input(input)
+
+      res =
+        if input.async,
+          do: SQL.run_async(q, o, input.wait_ms || 5000),
+          else: SQL.run(q, o)
+
+      case Common.audit(actor, opts, "sql.query", q, res) do
         {:running, id} -> {:ok, %{status: "running", query_id: id}}
         other -> other
       end
-    else
-      SQL.run(Common.input(input), o)
     end
   end
 end

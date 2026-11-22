@@ -2,6 +2,7 @@ defmodule Ket.Ops.Exports.Create do
   @moduledoc "Op `exports.create` (02 §12.2): an ad-hoc export of a SQL query or an insight to a file."
 
   alias Ket.Ops.Exports.Adhoc
+  alias Ket.Ops.SQL.Common
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -49,7 +50,8 @@ defmodule Ket.Ops.Exports.Create do
     summary: "Export a query or insight to a file",
     description: """
     Starts an ad-hoc export: a SQL editor query (KetQL or ClickHouse SQL, run as the environment's read-only
-    ClickHouse user, so it sees only this environment) streamed as CSV, JSONEachRow or Parquet, or an insight
+    ClickHouse user, so it sees only this environment; also needs sql:read and pii:read) streamed as CSV (raw
+    cells, no spreadsheet formula escaping), JSONEachRow or Parquet, or an insight
     result (the insights.query input) as CSV (series results) or JSON. At most 10 million rows. Runs in the
     background: poll exports.get_adhoc, or subscribe a webhook to export.succeeded / export.failed. When it
     succeeds exports.download returns a 24 h download link; the file is kept 7 days.
@@ -99,9 +101,16 @@ defmodule Ket.Ops.Exports.Create do
   defp source_permission(actor, source, target) do
     perm = if source_kind(source) == "insight", do: "insights:read", else: "sql:read"
 
-    if Ket.Authz.can?(actor, perm, target),
-      do: :ok,
-      else: {:error, Ket.Error.new(:forbidden, "this export needs #{perm}")}
+    cond do
+      not Ket.Authz.can?(actor, perm, target) ->
+        {:error, Ket.Error.new(:forbidden, "this export needs #{perm}")}
+
+      perm == "sql:read" ->
+        Common.rows_allowed(actor, target)
+
+      true ->
+        :ok
+    end
   end
 
   defp source_kind(%{kind: k}), do: k

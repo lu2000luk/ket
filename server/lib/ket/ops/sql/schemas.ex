@@ -92,6 +92,63 @@ defmodule Ket.Ops.SQL.Common do
       ]
   end
 
+  @doc """
+  Raw SQL returns stored values unmasked (OD-26 masking cannot apply to arbitrary SQL), so the Ops that return rows
+  also need `pii:read`. Script actors pass on their granted `sql:read`: scripts never hold specials, and a
+  `scripts:grant` holder granted the capability.
+  """
+  def rows_allowed(%Ket.Actor{kind: :script}, _target), do: :ok
+
+  def rows_allowed(actor, target) do
+    if Ket.Authz.can?(actor, "pii:read", target),
+      do: :ok,
+      else:
+        {:error,
+         Ket.Error.new(:forbidden, "raw SQL results need pii:read", %{permission: "pii:read"})}
+  end
+
+  @doc """
+  The 06 §5.9 sensitive-read audit row of one raw SQL run, `read:<op>`: the query's SHA-256, dialect, outcome and
+  row count, never the text. Best effort (a read has no transaction to roll back); returns `result`.
+  """
+  def audit(actor, opts, op, query, result) do
+    t = opts[:target]
+
+    {outcome, rows} =
+      case result do
+        {:ok, %{rows: n}} when is_integer(n) -> {"ok", n}
+        {:ok, %{rows: r}} when is_list(r) -> {"ok", length(r)}
+        {:ok, _} -> {"ok", nil}
+        {:running, _} -> {"running", nil}
+        {:error, %Ket.Error{code: c}} -> {to_string(c), nil}
+      end
+
+    Ket.Audit.record(%{
+      org_id: t.org_id,
+      project_id: t.project_id,
+      env_id: t.env_id,
+      actor_kind: Atom.to_string(actor.kind),
+      actor_id: actor.id,
+      on_behalf_of: actor.on_behalf_of,
+      op: "read:" <> op,
+      resource_type: "sql",
+      changes: %{
+        query_sha256: [
+          nil,
+          :crypto.hash(:sha256, query[:query] || "") |> Base.encode16(case: :lower)
+        ],
+        dialect: [nil, query[:dialect] || "ketql"],
+        outcome: [nil, outcome],
+        rows: [nil, rows]
+      },
+      request_id: actor.request_id,
+      ip: opts[:ip],
+      user_agent: opts[:user_agent]
+    })
+
+    result
+  end
+
   @doc false
   def input(input),
     do: input |> Ket.Op.params() |> Map.drop([:refresh, :async, :wait_ms, :format])

@@ -752,7 +752,7 @@ defmodule Ket.PipelinesExtraTest do
       assert {:ok, ~s("p","n"\r\n0,1\r\n)} = Storage.get(x.storage_key)
     end
 
-    test "data:export alone cannot run a query: SQL needs sql:read, an insight insights:read",
+    test "data:export alone cannot run a query: SQL needs sql:read and pii:read, an insight insights:read",
          c do
       only_export = %{c.admin | scopes: ["data:export"]}
 
@@ -768,12 +768,22 @@ defmodule Ket.PipelinesExtraTest do
                  })
       end
 
+      sql = %{env_id: c.env, source: %{kind: "sql", query: "SELECT 1"}, format: "csv"}
+
+      # raw SQL rows are unmasked (OD-26): pii:read too
+      assert {:error, %{code: :forbidden, details: %{permission: "pii:read"}}} =
+               Ops.run(
+                 "exports.create",
+                 %{only_export | scopes: ["data:export", "sql:read"]},
+                 sql
+               )
+
       assert {:ok, _} =
-               Ops.run("exports.create", %{only_export | scopes: ["data:export", "sql:read"]}, %{
-                 env_id: c.env,
-                 source: %{kind: "sql", query: "SELECT 1"},
-                 format: "csv"
-               })
+               Ops.run(
+                 "exports.create",
+                 %{only_export | scopes: ["data:export", "sql:read", "pii:read"]},
+                 sql
+               )
     end
 
     test "a bad query fails without retry; the row limit applies; cancel stops it", c do
