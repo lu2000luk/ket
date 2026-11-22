@@ -399,10 +399,12 @@ defmodule Ket.AI.Spend do
   defp prune(st) do
     now = now(st)
     keys = :ets.select(@table, [{{:"$1", :_, :_, :_, :_, :_, :_, :_, :_, :_}, [], [:"$1"]}])
+    tzs = keys |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> Map.new(&{&1, prune_tz(&1)})
 
     old =
       for {env_id, _, _, unit, start} = k <- keys,
-          tz = tz_cached(env_id),
+          tz = tzs[env_id],
+          tz != nil,
           Window.next(unit, Window.next(unit, start, tz), tz) <= now,
           do: k
 
@@ -412,11 +414,17 @@ defmodule Ket.AI.Spend do
 
   defp now(st), do: st.now || System.os_time(:second)
 
-  defp tz_cached(env_id) do
+  # the env's own timezone even before this node cached its window starts (a base load or remote deltas fill
+  # counters first); nil skips the env for this pass when the AI snapshot cannot be read
+  defp prune_tz(env_id) do
     case meta({:win, env_id}) do
       [{_, _, tz, _}] -> tz
-      [] -> "UTC"
+      [] -> tz(env_id)
     end
+  rescue
+    _ -> nil
+  catch
+    :exit, _ -> nil
   end
 
   # --- ClickHouse base and repair ---------------------------------------------------------------------------------

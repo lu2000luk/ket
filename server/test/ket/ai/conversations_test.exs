@@ -6,10 +6,14 @@ defmodule Ket.AI.ConversationsTest do
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.AI.{Aliases, Catalog, Conversations, Providers}
   alias Ket.AI.Conversations.Writer
+  alias Ket.Shard.Flusher
   alias Ket.Shard.Store.DB
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   setup do
+    # the node-global shard flusher may still back off (up to 5 s) on writes an earlier test left while no sandbox
+    # owner existed; a first read here syncs it with a 2 s deadline, so let it settle against this test's owner first
+    :ok = Flusher.sync(15_000)
     Catalog.invalidate()
     previous = Application.get_env(:ket, Ket.AI)
     # the first read of a key loads it from the store: give it more than the request path's 5 ms
