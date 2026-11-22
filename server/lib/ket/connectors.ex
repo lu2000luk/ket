@@ -226,8 +226,10 @@ defmodule Ket.Connectors do
   left out), `url` (a connection URL of the kind, `parse_url/2`, split into settings and credentials; explicit
   fields win), `mode`, `private_network`, `pool_size`, `max_concurrency`, `statement_timeout_ms`, `enabled`.
   Every change bumps `version` (new pools) and resets the status to `untested` (`disabled` when not enabled).
+  Opts: `secret_refs` (default false): whether the resulting credentials may hold secret refs. A ref sends that
+  secret's plaintext to the configured host, so the caller grants it only to actors that may reveal secrets.
   """
-  def configure(target, ref, attrs, %Actor{} = actor) do
+  def configure(target, ref, attrs, %Actor{} = actor, opts \\ []) do
     with {:ok, c} <- get(target, ref),
          {:ok, driver} <- driver(c.kind),
          {:ok, url_settings, url_creds} <- parse_url(c.kind, attrs[:url]) do
@@ -237,6 +239,7 @@ defmodule Ket.Connectors do
         Map.merge(url_settings, stringify(attrs[:settings] || (old && old.settings) || %{}))
 
       with {:ok, creds} <- new_credentials(attrs[:credentials], url_creds, old),
+           :ok <- refs_allowed(creds, opts),
            :ok <- validate(driver, settings, creds),
            {:ok, sealed} <- seal(c.id, target.env_id, creds),
            cs =
@@ -259,6 +262,23 @@ defmodule Ket.Connectors do
   defp new_credentials(nil, url, old) when url == %{}, do: credentials(old)
   defp new_credentials(nil, url, _old), do: {:ok, url}
   defp new_credentials(given, url, _old), do: {:ok, Map.merge(url, stringify(given))}
+
+  # stored creds count too: changing only the host of a config with refs would send them elsewhere
+  defp refs_allowed(creds, opts) do
+    if opts[:secret_refs] == true or not secret_refs?(creds),
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :forbidden,
+           "secret refs in credentials need secrets:reveal (human actors only)",
+           %{
+             reason: "secret_refs"
+           }
+         )}
+  end
+
+  defp secret_refs?(creds), do: Regex.match?(@secret_ref, Jason.encode!(creds))
 
   defp fields(attrs, settings, creds, sealed, old, actor) do
     attrs
@@ -688,7 +708,7 @@ defmodule Ket.Connectors do
          # Pool-only keys (removed before the driver starts): what to mask, and the project whose secret changes
          # retire the pool (its refs may resolve to new values)
          secrets: secrets,
-         watch_secrets: if(Regex.match?(@secret_ref, Jason.encode!(stored)), do: c.project_id),
+         watch_secrets: if(secret_refs?(stored), do: c.project_id),
          tls: e.settings["tls"],
          mode: e.mode,
          pool_size: e.pool_size,
@@ -893,15 +913,9 @@ defmodule Ket.Connectors do
 
   defp pool(key, driver, c, e) do
     case Pool.lookup(key) do
-      nil -> with({:ok, cfg} <- resolve(driver, c, e), do: start_pool(key, driver, cfg))
+      # resolved inside the pool, after it subscribed to secret changes (a rotation meanwhile still retires it)
+      nil -> Pool.checkout(key, driver, fn -> resolve(driver, c, e) end, &mask/2)
       entry -> {:ok, entry}
-    end
-  end
-
-  defp start_pool(key, driver, cfg) do
-    case Pool.checkout(key, driver, cfg) do
-      {:error, {:connect, msg}} -> {:error, {:connect, mask(msg, cfg.secrets)}}
-      other -> other
     end
   end
 

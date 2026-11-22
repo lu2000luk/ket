@@ -9,10 +9,12 @@ defmodule Ket.Connectors.Pool do
   `run/3` bounds the calls in flight on this node at `max_concurrency`: above it the call fails at once with
   `rate_limited` (reason `connector_busy`), so scripts never pile up behind a slow customer DB.
 
-  Credentials: the plaintext values the pool started with (`cfg.secrets`, label -> value) stay in this process's
-  state, never in the registry entry; `secrets/1` asks for them. A pool whose credentials hold secret refs
-  (`cfg.watch_secrets` = the project id) unregisters itself on `{:secrets_changed, project_id}` and drains, so the
-  next call starts a pool with the current values while calls in flight finish.
+  Credentials: the pool resolves its config itself (`resolve`, run in `init/1` after it subscribed to secret
+  changes, so a rotation committed while it starts still retires it). The plaintext values (`cfg.secrets`, label ->
+  value) stay in this process's state (redacted from `format_status/1`), never in the registry entry or the child
+  spec; `secrets/1` asks for them. A pool whose credentials hold secret refs (`cfg.watch_secrets` = the project id)
+  unregisters itself on `{:secrets_changed, project_id}` and drains, so the next call starts a pool with the current
+  values while calls in flight finish.
   """
   use GenServer, restart: :temporary
 
@@ -26,17 +28,22 @@ defmodule Ket.Connectors.Pool do
   @doc false
   def start_link(arg), do: GenServer.start_link(__MODULE__, arg)
 
-  @doc "The entry of the pool `key`, starting it with `driver` and `cfg` when this node has none."
-  def checkout(key, driver, cfg) do
+  @doc """
+  The entry of the pool `key`, starting it with `driver` when this node has none: `resolve.()` gives the driver
+  config (`{:ok, cfg}` or `{:error, %Error{}}`, returned as is), `mask.(text, cfg.secrets)` cleans a connect error.
+  """
+  def checkout(key, driver, resolve, mask) do
     case Registry.lookup(@registry, key) do
       [{_pid, entry}] ->
         {:ok, entry}
 
       [] ->
-        case DynamicSupervisor.start_child(@sup, {__MODULE__, {key, driver, cfg}}) do
+        case DynamicSupervisor.start_child(@sup, {__MODULE__, {key, driver, resolve, mask}}) do
           # registered in init; :ignore when another caller registered it first
-          {:ok, _pid} -> checkout(key, driver, cfg)
-          :ignore -> checkout(key, driver, cfg)
+          {:ok, _pid} -> checkout(key, driver, resolve, mask)
+          :ignore -> checkout(key, driver, resolve, mask)
+          {:error, {:connect, _} = failed} -> {:error, failed}
+          {:error, %Error{} = err} -> {:error, err}
           {:error, reason} -> {:error, {:connect, Driver.reason(reason)}}
         end
     end
@@ -95,14 +102,24 @@ defmodule Ket.Connectors.Pool do
   end
 
   @impl true
-  def init({key, driver, cfg}) do
+  def init({key, driver, resolve, mask}) do
     Process.flag(:trap_exit, true)
-    {secrets, cfg} = Map.pop(cfg, :secrets, %{})
-    {watch, cfg} = Map.pop(cfg, :watch_secrets)
+    # before the secrets are read: a change committed after the read is then always seen
+    Phoenix.PubSub.subscribe(Ket.PubSub, Ket.Secrets.topic())
 
-    case driver.start(cfg) do
-      {:ok, handle} -> register(key, driver, handle, secrets, watch)
-      {:error, reason} -> {:stop, reason}
+    case resolve.() do
+      {:ok, cfg} ->
+        {secrets, cfg} = Map.pop(cfg, :secrets, %{})
+        {watch, cfg} = Map.pop(cfg, :watch_secrets)
+        if is_nil(watch), do: Phoenix.PubSub.unsubscribe(Ket.PubSub, Ket.Secrets.topic())
+
+        case driver.start(cfg) do
+          {:ok, handle} -> register(key, driver, handle, secrets, watch)
+          {:error, reason} -> {:stop, {:connect, mask.(Driver.reason(reason), secrets)}}
+        end
+
+      {:error, %Error{}} = err ->
+        {:stop, elem(err, 1)}
     end
   end
 
@@ -120,7 +137,6 @@ defmodule Ket.Connectors.Pool do
 
     case Registry.register(@registry, key, entry) do
       {:ok, _} ->
-        if watch, do: Phoenix.PubSub.subscribe(Ket.PubSub, Ket.Secrets.topic())
         Process.send_after(self(), :idle, @check_ms)
         {:ok, %{entry: entry, draining: false, key: key, secrets: secrets, watch: watch}}
 
@@ -155,6 +171,10 @@ defmodule Ket.Connectors.Pool do
 
   @impl true
   def handle_call(:secrets, _from, state), do: {:reply, state.secrets, state}
+
+  # crash reports and :sys.get_status must not print the credential plaintexts or the driver handle
+  @impl true
+  def format_status(status), do: Map.update(status, :state, nil, fn _ -> :redacted end)
 
   @impl true
   def terminate(_reason, %{entry: entry}), do: entry.driver.stop(entry.handle)
