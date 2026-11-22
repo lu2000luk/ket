@@ -167,7 +167,7 @@ defmodule Ket.Ops.Policies.Update do
       |> Ket.Op.params()
       |> Map.drop([:env_id, :id])
 
-    with {:ok, old} <- Ket.Policies.get(env, input.id),
+    with {:ok, old} <- Ket.Policies.get(env, input.id, lock: true),
          {:ok, p} <- Ket.Policies.update(env, input.id, attrs) do
       changes =
         for k <- [:name, :definition],
