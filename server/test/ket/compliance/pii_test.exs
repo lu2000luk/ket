@@ -4,7 +4,8 @@ defmodule Ket.Compliance.PIITest do
   use ExUnitProperties
 
   alias Ket.Compliance.{PII, Privacy}
-  alias Ket.Compliance.PII.Policy
+  alias Ket.Compliance.PII.{Findings, Policy}
+  alias Ket.Crashes.Ingest, as: CrashIngest
   alias Ket.Ops.Crashes.Get, as: CrashesGet
 
   @fixtures Path.expand("../../fixtures/pii/redaction.json", __DIR__)
@@ -50,6 +51,71 @@ defmodule Ket.Compliance.PIITest do
       v = %{"version" => "1.2.3.4", "x" => %{"version" => "1.2.3.4"}, "ip" => "1.2.3.4"}
       assert {out, [_]} = PII.scrub(v, :crash, Policy.default(), skip: ["version"])
       assert out == %{v | "ip" => "[redacted:ip_address]"}
+    end
+
+    test "secret names match in any case and separator style; codes, signatures and Bearer tokens are caught" do
+      url = "https://app/reset?code=482913&q=1&X-Amz-Signature=abc&access-token=t&OTP=9"
+      r = "[redacted:sensitive_param]"
+
+      assert {"https://app/reset?code=" <> rest, fs} = PII.scrub(url, :crash, Policy.default())
+      assert rest == "#{r}&q=1&X-Amz-Signature=#{r}&access-token=#{r}&OTP=#{r}"
+      assert length(fs) == 1
+
+      v = %{
+        "accessToken" => "opaque",
+        "client-secret" => "s",
+        "Private_Key" => "k",
+        "code" => "ENOENT",
+        "note" => "Authorization: Bearer abc123def456ghi",
+        "prose" => "bearer authentication is used"
+      }
+
+      assert {out, _} = PII.scrub(v, :crash, Policy.default())
+
+      assert out == %{
+               v
+               | "accessToken" => r,
+                 "client-secret" => r,
+                 "Private_Key" => r,
+                 "note" => "Authorization: Bearer [redacted:auth_header]"
+             }
+    end
+
+    test "crash structural skips stop at free-form app data; top-level skips apply at the top only" do
+      opts = CrashIngest.scan_opts()
+      mail = "ada@example.com"
+
+      v = %{
+        "release" => "1.2.3.4",
+        "user" => %{"app_user_id" => mail},
+        "extra" => %{"user" => %{"email" => mail}, "version" => "1.2.3.4"},
+        "tags" => %{"name" => mail},
+        "contexts" => %{"app" => %{"version" => "2.4.1.0"}, "user" => %{"e" => mail}}
+      }
+
+      assert {out, _} = PII.scrub(v, :crash, Policy.default(), opts)
+      e = "[redacted:email]"
+
+      assert out == %{
+               v
+               | "extra" => %{"user" => %{"email" => e}, "version" => "[redacted:ip_address]"},
+                 "tags" => %{"name" => e},
+                 "contexts" => %{"app" => %{"version" => "2.4.1.0"}, "user" => %{"e" => e}}
+             }
+
+      assert {[%{"data" => %{"id" => ^e}, "type" => "1.2.3.4"}], _} =
+               PII.scrub(
+                 [%{"data" => %{"id" => mail}, "type" => "1.2.3.4"}],
+                 :breadcrumbs,
+                 Policy.default(),
+                 opts
+               )
+
+      # event props: `$`-fields are skipped at the top level only
+      p = %{"$locale" => "1.2.3.4", "x" => %{"$locale" => "1.2.3.4"}}
+
+      assert {%{"$locale" => "1.2.3.4", "x" => %{"$locale" => "[redacted:ip_address]"}}, _} =
+               PII.scrub(p, :event_props, Policy.default(), top_skip: ["$locale"])
     end
 
     test "hash is a stable per-env pseudonym; drop_property removes the entry; drop_event is reported" do
@@ -168,6 +234,22 @@ defmodule Ket.Compliance.PIITest do
 
       assert PII.mask(%{"a" => ["ada@example.com", 1, nil], "b" => true}) ==
                %{"a" => ["a***@e***.com", 1, nil], "b" => true}
+    end
+
+    test "reads are masked even when ingest disabled the detector; crash structure is not rewritten" do
+      p = %{Policy.default() | detectors: []}
+      assert PII.mask("mail ada@example.com", p) == "mail a***@e***.com"
+
+      v = %{"contexts" => %{"app" => %{"version" => "2.4.1.0"}}, "m" => "1.2.3.4"}
+
+      assert PII.mask(v, p, CrashIngest.scan_opts()) ==
+               %{"contexts" => %{"app" => %{"version" => "2.4.1.0"}}, "m" => "[ip]"}
+    end
+
+    test "finding paths never store a key that holds PII, and long keys are cut" do
+      assert Findings.segment("ada@example.com") == "[redacted]"
+      assert Findings.segment("a/b~c") == "a~1b~0c"
+      assert Findings.segment(String.duplicate("k", 100)) == String.duplicate("k", 64) <> "..."
     end
 
     test "the crash Ops mask message and payload" do

@@ -9,7 +9,7 @@
   {"name": "invalid ssn areas", "context": "crash", "input": "000-12-3456 666-12-3456 912-12-3456", "output": "000-12-3456 666-12-3456 912-12-3456", "detectors": []},
   {"name": "jwt", "context": "crash", "input": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U", "output": "Bearer [redacted:jwt]", "detectors": ["jwt"]},
   {"name": "eyJ that is not a jwt", "context": "crash", "input": "eyJnotbase64.x.y", "output": "eyJnotbase64.x.y", "detectors": []},
-  {"name": "openai key", "context": "ai_outbound", "input": "key=sk-proj-abcdefghijklmnopqrstuv12 end", "output": "key=[redacted:api_key] end", "detectors": ["api_key"]},
+  {"name": "openai key", "context": "ai_outbound", "input": "use sk-proj-abcdefghijklmnopqrstuv12 end", "output": "use [redacted:api_key] end", "detectors": ["api_key"]},
   {"name": "aws and github keys", "context": "crash", "input": "AKIAIOSFODNN7EXAMPLE and ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "output": "[redacted:api_key] and [redacted:api_key]", "detectors": ["api_key"]},
   {"name": "pem private key", "context": "crash", "input": "-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n-----END RSA PRIVATE KEY-----\nafter", "output": "[redacted:api_key]\nafter", "detectors": ["api_key"]},
   {"name": "task- is no key", "context": "crash", "input": "task-abcdefghijklmnopqrstuvwxyz", "output": "task-abcdefghijklmnopqrstuvwxyz", "detectors": []},

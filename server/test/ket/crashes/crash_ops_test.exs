@@ -72,13 +72,14 @@ defmodule Ket.Crashes.CrashOpsTest do
     Ecto.UUID.cast!(bin)
   end
 
-  defp crash(fx, env, n, ts, level, platform \\ "javascript") do
+  defp crash(fx, env, n, ts, level, platform \\ "javascript", msg \\ nil) do
     id = String.downcase(F.uuid(1000 + n))
+    msg = msg || "boom #{n}"
 
     payload =
       %{
         "event_id" => id,
-        "exception" => [%{"type" => "TypeError", "value" => "boom #{n}"}],
+        "exception" => [%{"type" => "TypeError", "value" => msg}],
         "user" => %{"app_user_id" => "user-#{n}", "anonymous_id" => nil}
       }
       # the format Ket.Ingest.Rows writes: plain JSON
@@ -92,7 +93,7 @@ defmodule Ket.Crashes.CrashOpsTest do
         handled, exception_type, message, received_at, retention_days, payload, identity_verified)
       SELECT toUUID('#{env_uuid(env)}'), toDateTime64('#{ts}', 3, 'UTC'), toUUID('#{id}'),
         toUUID('#{F.uuid(n)}'), 'user-#{n}', 'web@1.0', '#{platform}', '#{level}', 0, 'TypeError',
-        'boom #{n}', toDateTime64('#{ts}', 3, 'UTC'), 365, unhex('#{payload}'), 1
+        '#{msg}', toDateTime64('#{ts}', 3, 'UTC'), 365, unhex('#{payload}'), 1
       """,
       [],
       settings: [insert_deduplicate: 0]
@@ -174,6 +175,23 @@ defmodule Ket.Crashes.CrashOpsTest do
                Ops.run("crashes.get", c.owner, %{"env_id" => c.env.id, "id" => "nope"},
                  conn: c.fx.r
                )
+    end
+
+    test "callers without pii:read get PII left in message and payload masked (OD-26)", c do
+      msg = "mail ada@example.com from 203.0.113.9"
+      id = crash(c.fx, c.env, 5, "2026-11-05 10:00:00", "error", "javascript", msg)
+      masked = "mail a***@e***.com from [ip]"
+      day = %{"from" => "2026-11-05T00:00:00Z", "to" => "2026-11-06T00:00:00Z"}
+      get = &Ops.run("crashes.get", &1, %{"env_id" => c.env.id, "id" => id}, conn: c.fx.r)
+
+      assert {:ok, %{occurrences: [%{message: ^masked}]}} = list(c, c.viewer, day)
+      assert {:ok, %{occurrences: [%{message: ^msg}]}} = list(c, c.owner, day)
+
+      assert {:ok, %{message: ^masked, payload: %{"exception" => [%{"value" => ^masked}]}}} =
+               get.(c.viewer)
+
+      assert {:ok, %{message: ^msg, payload: %{"exception" => [%{"value" => ^msg}]}}} =
+               get.(c.owner)
     end
 
     test "a member without access to the project is refused", c do

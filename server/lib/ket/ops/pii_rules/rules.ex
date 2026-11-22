@@ -473,6 +473,9 @@ defmodule Ket.Ops.PiiRules.Test do
 
     with :ok <- Rules.validate(rules, env.kind) do
       policy = Policy.compile(Map.put(env.settings || %{}, "pii", rules), env.id, env.kind)
+
+      # a throwaway pepper: the env's real hash tokens would make this Op an HMAC oracle for compliance:read
+      policy = %{policy | pepper: :crypto.strong_rand_bytes(32)}
       sample = if is_binary(input.text), do: input.text, else: Rules.json(input.value)
 
       {result, findings} =
