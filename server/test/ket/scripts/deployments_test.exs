@@ -5,7 +5,19 @@ defmodule Ket.Scripts.DeploymentsTest do
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Audit.Entry
-  alias Ket.Scripts.{Bundles, Deployment, Deployments, Dispatch, Hook, Schedules, Store, Version}
+
+  alias Ket.Scripts.{
+    Bridge,
+    Bundles,
+    Deployment,
+    Deployments,
+    Dispatch,
+    Hook,
+    Schedules,
+    Store,
+    Version
+  }
+
   alias Ket.Scripts.Schedules.Schedule
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
@@ -160,6 +172,7 @@ defmodule Ket.Scripts.DeploymentsTest do
              version_key: k1,
              scv_id: v1.id,
              capabilities: ["kv:write"],
+             grants: %{"kv" => "write"},
              on_behalf_of: c.admin.id
            }
 
@@ -273,8 +286,17 @@ defmodule Ket.Scripts.DeploymentsTest do
     assert {:ok, %{deployment: %{approved_by: approver}}} = deploy(c, c.admin, c.env, more)
     assert approver == c.admin.id
 
-    assert [%{decide: true, stable: %{capabilities: ["ai:read", "connectors:write", "kv:write"]}}] =
+    assert [
+             %{
+               decide: true,
+               stable: %{capabilities: ["ai:read", "connectors:write", "kv:write"]} = t
+             }
+           ] =
              handlers(c.env)
+
+    # the bridge narrows the coarse connectors:write to the approved connector (03 §9.4)
+    assert {:ok, :prefer_write} = Bridge.Grants.connector(t, "main")
+    assert {:error, %Ket.Error{code: :forbidden}} = Bridge.Grants.connector(t, "billing")
 
     # rolling back to fewer capabilities needs no approval
     assert {:ok, _} =

@@ -669,6 +669,8 @@ defmodule Ket.Scripts.Deployments do
       version_key: Version.version_key(v, env_id),
       scv_id: v.id,
       capabilities: Capabilities.grants(d.granted_caps),
+      # the approved manifest: the bridge's fine-grained checks (03 §9.4) narrow `capabilities` with it
+      grants: d.granted_caps,
       on_behalf_of: member
     }
   end

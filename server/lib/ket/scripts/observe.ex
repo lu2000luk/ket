@@ -216,11 +216,6 @@ defmodule Ket.Scripts.Observe do
       )
 
   defp capture(inv, row, resp) do
-    # 03 §11: the capture never keeps a secret value the bridge gave this invocation (still tracked: record/1 runs
-    # right after the invoke returned)
-    out =
-      Bridge.scrub(row.inv_id, %{"result" => resp["result"], "effects" => list(resp["effects"])})
-
     %{
       project_id: inv.project_id,
       pii?: Enum.any?(inv[:capabilities] || [], &(&1 in ["pii", "pii:read"])),
@@ -242,12 +237,14 @@ defmodule Ket.Scripts.Observe do
         "user_id" => row.user_id,
         "request_id" => row.request_id,
         "ctx" => inv.ctx,
-        "output" => %{
-          "status" => Atom.to_string(inv.status),
-          "result" => out["result"],
-          "effects" => out["effects"],
-          "error" => error_view(row)
-        }
+        # 03 §11: a returned or effected secret value never lands in a capture (the bridge still holds them here)
+        "output" =>
+          Bridge.scrub(row.inv_id, %{
+            "status" => Atom.to_string(inv.status),
+            "result" => resp["result"],
+            "effects" => list(resp["effects"]),
+            "error" => error_view(row)
+          })
       }
     }
   end

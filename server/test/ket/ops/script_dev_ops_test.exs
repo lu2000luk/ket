@@ -179,6 +179,12 @@ defmodule Ket.Ops.ScriptDevOpsTest do
                bridge(c, c.prod, "events.trigger", %{"name" => "x", "props" => %{}}, %{
                  capabilities: %{events: ["x"]}
                })
+
+      # the manifest's fine-grained grants apply too: another event name is refused
+      assert {:ok, %{ok: false, error: %{code: :forbidden_capability}, would_do: []}} =
+               bridge(c, c.prod, "events.trigger", %{"name" => "y", "props" => %{}}, %{
+                 capabilities: %{events: ["x"]}
+               })
     end
 
     test "the hook's allowlist applies; secrets.get, batch and unknown hooks are refused", c do

@@ -312,6 +312,7 @@ defmodule Ket.Scripts.Replay do
       script: h.script,
       script_id: h[:script_id],
       deployment_id: t.deployment_id,
+      grants: t[:grants],
       on_behalf_of: t[:on_behalf_of]
     }
 
@@ -350,6 +351,7 @@ defmodule Ket.Scripts.Replay do
       Map.merge(job.target, %{
         scv_id: t.scv_id,
         capabilities: t.capabilities,
+        grants: t[:grants],
         on_behalf_of: t[:on_behalf_of],
         variant: if(job.background?, do: :background, else: :sync),
         request_path: job.family.request_path? and not job.background?,

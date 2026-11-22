@@ -180,6 +180,21 @@ defmodule KetWeb.GitTest do
                429
     end
 
+    test "a cached password login ends when the password changes or the member is disabled", c do
+      status = fn ->
+        req(:get, "/acme/app.git/info/refs?service=git-upload-pack", "", [dev(), @v2]).status
+      end
+
+      assert status.() == 200
+      dev = Repo.update!(Ecto.Changeset.change(c.dev, password_hash: Argon2.hash_pwd_salt("new")))
+      assert status.() == 401
+
+      Repo.update!(Ecto.Changeset.change(dev, password_hash: Argon2.hash_pwd_salt(@pw)))
+      assert status.() == 200
+      Repo.update!(Ecto.Changeset.change(c.dev, disabled_at: DateTime.utc_now()))
+      assert status.() == 401
+    end
+
     test "read needs scripts:read, push scripts:write" do
       viewer = basic("viewer@example.com", @pw)
 

@@ -334,7 +334,7 @@ defmodule Ket.Scripts.ReplayTest do
     assert out.version_key == @calc and out.script == "calc"
   end
 
-  test "secret values are scrubbed from captures and test output; late logs reach the test output",
+  test "secret values are scrubbed from captures; late logs reach the test output",
        c do
     secret = "vendor-key-0123456789abcdef"
 
@@ -381,7 +381,7 @@ defmodule Ket.Scripts.ReplayTest do
     refute Jason.encode!(cap.output) =~ secret
     assert Jason.encode!(cap.output) =~ "[secret:VENDOR]"
 
-    # nor does scripts.test output; late lines of invocation.complete join its logs
+    # scripts.test never reads the vault (the fixture's literal is the caller's own); late lines join its logs
     assert {:ok, out} =
              test_op(c, c.owner, %{
                "hook" => "crash.report",
@@ -389,11 +389,52 @@ defmodule Ket.Scripts.ReplayTest do
                "bridge" => "live_read"
              })
 
-    text = Jason.encode!(Map.take(out, [:result, :effects, :would_do, :logs]))
-    refute text =~ secret
-    assert [%{op: "events.trigger", props: %{"k" => "[secret:VENDOR]"}}] = out.would_do
-    assert Enum.any?(out.logs, &(&1["msg"] == "late with [secret:VENDOR]"))
+    assert [%{"code" => "unavailable"} | _] = out.result["answers"]
+    assert [%{op: "events.trigger"}] = out.would_do
+    assert Enum.any?(out.logs, &(&1["msg"] == "late with " <> secret))
     assert Enum.any?(out.logs, &(&1["msg"] == "late error E: boom"))
+  end
+
+  test "captures and test runs never hold a secret's plaintext; a test never reads the vault",
+       c do
+    {:ok, _} =
+      Ket.Secrets.create(
+        %{org_id: c.owner.org_id, project_id: c.env.project_id},
+        %{name: "STRIPE_KEY", values: %{c.env.id => "sk_live_plaintext_42"}},
+        "test"
+      )
+
+    assert {:ok, _} =
+             Ops.run("script_settings.update", c.owner, %{
+               "env_id" => c.env.id,
+               "capture_ok_rate" => 1
+             })
+
+    Writer.capture_ok_rate(c.env.id)
+    :sys.get_state(Writer)
+    calls = [["secrets.get", %{"name" => "STRIPE_KEY"}]]
+
+    # the deployed hook gets the value and returns it; its capture keeps it masked
+    assert {:ok, %{results: [res]}} = dispatch!(c, "crash.report", %{"calls" => calls})
+    assert [%{"ok" => true, "data" => %{"value" => "sk_live_plaintext_42"}}] = res["answers"]
+    row = captured(c, "crash.report")
+
+    assert {:ok, out} = test_op(c, c.owner, %{"from" => %{"inv_id" => row.inv_id}})
+    assert out.mode == "live_read"
+    refute inspect(out) =~ "sk_live_plaintext_42"
+    assert [%{"data" => %{"value" => "[secret:STRIPE_KEY]"}}] = out.original["result"]["answers"]
+    # live_read too: secrets.get answers only from mocks.secrets
+    assert [%{"code" => "unavailable"}] = out.result["answers"]
+
+    assert {:ok, mocked} =
+             test_op(c, c.owner, %{
+               "hook" => "crash.report",
+               "fixture" => %{"calls" => calls},
+               "bridge" => "live_read",
+               "mocks" => %{"secrets" => %{"STRIPE_KEY" => "sk_test_mock"}}
+             })
+
+    assert [%{"ok" => true, "data" => %{"value" => "sk_test_mock"}}] = mocked.result["answers"]
   end
 
   test "a test invocation never writes through a connector, and ext.call is a would-do" do
