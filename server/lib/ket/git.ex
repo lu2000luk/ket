@@ -1,0 +1,192 @@
+defmodule Ket.Git do
+  @moduledoc """
+  Git-backed scripts (03 §21, R-18): one repository per project at `/<org>/<project>.git`, served over smart HTTP
+  as a protocol view over the app DB (no on-disk repos, every node serves it).
+
+  - `Ket.Git.Object`, `Ket.Git.PktLine`, `Ket.Git.Pack`: the formats (SHA-1, pack v2/v3 with OFS/REF deltas).
+  - `Ket.Git.Store`: repos, objects, refs (compare-and-set) and the ref log; `Ket.Git.Walk`: reachability.
+  - `Ket.Git.UploadPack` (protocol v2 `ls-refs`, `fetch`), `Ket.Git.ReceivePack` (v0 with `report-status`,
+    `side-band-64k`, `atomic`, `push-options`, `delete-refs`, `ofs-delta`, thin packs).
+  - `Ket.Git.Apply.ref_update/4`: the one ref-update pipeline (03 §21.4) behind pushes and the `git.*` Ops.
+  - `Ket.Git.Auth`: HTTP Basic with the login password or a `ket_pat_`/`ket_sat_` key whose surfaces contain `git`.
+  - `Ket.Git.Jobs.GC`: weekly removal of unreachable objects (03 §21.8).
+
+  This module holds the helpers the transport and the Ops share: repo lookup by slugs, ref visibility, revision
+  resolution, ref-name validation.
+  """
+  use Boundary,
+    deps: [
+      Ket.Actor,
+      Ket.Authz,
+      Ket.Error,
+      Ket.ID,
+      Ket.Keys,
+      Ket.Repo,
+      Ket.Storage,
+      Ket.Tenancy,
+      Ket.Types.JSON
+    ],
+    exports: [
+      Apply,
+      Auth,
+      Object,
+      Pack,
+      PktLine,
+      ReceivePack,
+      Ref,
+      Repository,
+      Store,
+      UploadPack,
+      Walk
+    ]
+
+  alias Ket.Git.{Object, Ref, Store}
+  alias Ket.Tenancy
+
+  @doc "Oban crontab of `Ket.Jobs`: the weekly GC (on the `default` queue)."
+  def jobs, do: [crontab: [Ket.Git.Jobs.GC.cron()]]
+
+  @doc "Per-node children: the auth cache and failure counters."
+  def child_specs, do: [Ket.Git.Auth]
+
+  @doc "The live org and project of a `/<org>/<project>.git` path."
+  @spec lookup(String.t(), String.t()) :: {:ok, map(), map()} | :error
+  def lookup(org_slug, project_slug) do
+    with %{} = org <- Tenancy.get_org_by_slug(org_slug),
+         %{} = project <- Tenancy.get_project_by_slug(org.id, project_slug) do
+      {:ok, org, project}
+    else
+      _ -> :error
+    end
+  end
+
+  @doc "The resource map `Ket.Authz.can?/3` takes for a project (and optionally one of its envs)."
+  def resource(project, env_id \\ nil),
+    do: %{org_id: project.org_id, project_id: project.id, env_id: env_id}
+
+  @doc "Whether `actor` may read the repository (`scripts:read` on the project)."
+  def can_read?(actor, project), do: Ket.Authz.can?(actor, "scripts:read", resource(project))
+
+  @doc "Whether `actor` may push free refs (`scripts:write` on the project)."
+  def can_write?(actor, project), do: Ket.Authz.can?(actor, "scripts:write", resource(project))
+
+  @doc """
+  The refs `actor` may see (03 §21.5): `refs/heads/env/<env>` and `refs/ket/deployed/<env>` only with `scripts:read`
+  on that environment (a ref naming no live environment stays visible).
+  """
+  @spec visible_refs(Ket.Actor.t(), map(), Ket.Git.Repository.t()) :: [Ref.t()]
+  def visible_refs(actor, project, repo) do
+    refs = Store.refs(repo)
+    envs = Map.new(Tenancy.list_environments(project.id), &{&1.slug, &1.id})
+
+    {refs, _} =
+      Enum.flat_map_reduce(refs, %{}, fn ref, memo ->
+        case env_slug(ref.name) do
+          nil ->
+            {[ref], memo}
+
+          slug ->
+            case envs do
+              %{^slug => env_id} ->
+                ok =
+                  Map.get_lazy(memo, env_id, fn ->
+                    Ket.Authz.can?(actor, "scripts:read", resource(project, env_id))
+                  end)
+
+                {if(ok, do: [ref], else: []), Map.put(memo, env_id, ok)}
+
+              _ ->
+                {[ref], memo}
+            end
+        end
+      end)
+
+    refs
+  end
+
+  @doc "The environment slug an env ref belongs to (`refs/heads/env/<slug>`, `refs/ket/deployed/<slug>`), else nil."
+  def env_slug("refs/heads/env/" <> slug), do: slug
+  def env_slug("refs/ket/deployed/" <> slug), do: slug
+  def env_slug(_), do: nil
+
+  @doc """
+  Resolves a revision to a commit (or any object for a full id): a 40-hex id, `HEAD`, a full ref name, a branch or a
+  tag name (annotated tags peeled to their target).
+  """
+  @spec resolve(map(), Ket.Git.Repository.t(), String.t()) :: {:ok, Object.sha()} | :error
+  def resolve(project, repo, rev) do
+    with {:ok, sha} <- rev_sha(repo, rev), do: peel(project.id, sha)
+  end
+
+  defp rev_sha(repo, rev) do
+    case Object.from_hex(rev) do
+      {:ok, sha} ->
+        {:ok, sha}
+
+      :error ->
+        names =
+          if rev == "HEAD",
+            do: ["refs/heads/" <> repo.default_branch],
+            else: [rev, "refs/heads/" <> rev, "refs/tags/" <> rev]
+
+        Enum.find_value(names, :error, fn n ->
+          case Store.ref(repo, n) do
+            %Ref{sha: sha} -> {:ok, sha}
+            nil -> nil
+          end
+        end)
+    end
+  end
+
+  defp peel(project_id, sha, depth \\ 0)
+  defp peel(_project_id, _sha, 10), do: :error
+
+  defp peel(project_id, sha, depth) do
+    case Store.body(project_id, sha) do
+      {:ok, :tag, body} ->
+        case Object.parse_tag(body) do
+          {:ok, t} -> peel(project_id, t.object, depth + 1)
+          _ -> :error
+        end
+
+      {:ok, _type, _body} ->
+        {:ok, sha}
+
+      :error ->
+        :error
+    end
+  end
+
+  @max_branch_bytes 100
+
+  @doc """
+  `git check-ref-format` for a full ref name (`refs/...`), plus 03 §21.1: a branch name is at most 100 bytes.
+  """
+  @spec valid_ref_name?(term()) :: boolean()
+  def valid_ref_name?(name) when is_binary(name) and byte_size(name) <= 1024 do
+    parts = String.split(name, "/")
+
+    String.starts_with?(name, "refs/") and length(parts) >= 3 and
+      Enum.all?(parts, &valid_component?/1) and not String.ends_with?(name, ".") and
+      not String.contains?(name, ["..", "@{", "\\", " ", "~", "^", ":", "?", "*", "["]) and
+      not String.match?(name, ~r/[\x00-\x1f\x7f]/) and name != "@" and branch_length_ok?(name)
+  end
+
+  def valid_ref_name?(_), do: false
+
+  defp valid_component?(""), do: false
+  defp valid_component?("." <> _), do: false
+  defp valid_component?(c), do: not String.ends_with?(c, ".lock")
+
+  defp branch_length_ok?("refs/heads/" <> branch), do: byte_size(branch) <= @max_branch_bytes
+  defp branch_length_ok?(_), do: true
+
+  @doc "Whether `name` (a branch name without `refs/heads/`) matches a glob of `patterns` (`*` matches any run)."
+  @spec matches?([String.t()], String.t()) :: boolean()
+  def matches?(patterns, name) do
+    Enum.any?(List.wrap(patterns), fn p ->
+      is_binary(p) and
+        Regex.match?(~r/\A#{p |> Regex.escape() |> String.replace("\\*", ".*")}\z/s, name)
+    end)
+  end
+end

@@ -2,7 +2,8 @@ defmodule Ket.Keys.Cache do
   @moduledoc """
   Per-node key tables, and the server that applies the `keys:all` broadcasts (`Ket.Keys`) and keeps them in sync.
 
-  `:ket_keys_by_hash` rows: `{hash, actor, key_id, org_id, project_id, env_id, expires_at_us}`.
+  `:ket_keys_by_hash` rows: `{hash, actor, key_id, org_id, project_id, env_id, expires_at_us, surfaces}` (`surfaces`:
+  the R-19 subset of `rest`, `mcp`, `git` the key may be used on, 01 §4.3).
   `:ket_identity` rows: `{env_id, [{kid, secret}], require_verified_identity, version}` (`environments.config_version`) for Ket user tokens (01 §4.7).
   `:ket_keys_used` collects `{key_id, last_used_us}`, flushed to `api_keys.last_used_at` every 60 s.
   `:ket_keys_dead` holds `{hash | {scope, id}, monotonic_ms}` for revoked keys and evicted scopes, so a reload that read
@@ -78,7 +79,7 @@ defmodule Ket.Keys.Cache do
     }
 
     expires = key.expires_at && DateTime.to_unix(key.expires_at, :microsecond)
-    {key.token_hash, actor, key.id, key.org_id, project_id, key.env_id, expires}
+    {key.token_hash, actor, key.id, key.org_id, project_id, key.env_id, expires, key.surfaces}
   end
 
   defp actor_kind(kind) when kind in [:pk, :sk, :vk], do: :api_key
@@ -90,8 +91,10 @@ defmodule Ket.Keys.Cache do
   # a missing table (owner restarting) fails closed instead of raising
   def fetch(hash) do
     case :ets.lookup(@by_hash, hash) do
-      [{stored, actor, key_id, _, _, _, expires}] ->
-        if :crypto.hash_equals(stored, hash), do: {:ok, actor, key_id, expires}, else: :error
+      [{stored, actor, key_id, _, _, _, expires, surfaces}] ->
+        if :crypto.hash_equals(stored, hash),
+          do: {:ok, actor, key_id, expires, surfaces},
+          else: :error
 
       [] ->
         :error
@@ -155,10 +158,10 @@ defmodule Ket.Keys.Cache do
     :ets.insert(@dead, {{scope, id}, now()})
     if scope == :env, do: :ets.delete(@identity, id)
     pos = %{org: 4, project: 5, env: 6}[scope]
-    :ets.select_delete(@by_hash, [{:erlang.make_tuple(7, :_, [{pos, id}]), [], [true]}])
+    :ets.select_delete(@by_hash, [{:erlang.make_tuple(8, :_, [{pos, id}]), [], [true]}])
   end
 
-  defp dead?({hash, _, _, org, project, env, _}) do
+  defp dead?({hash, _, _, org, project, env, _, _}) do
     Enum.any?([hash, {:org, org}, {:project, project}, {:env, env}], &:ets.member(@dead, &1))
   end
 
@@ -340,7 +343,7 @@ defmodule Ket.Keys.Cache do
   # Insert the fresh snapshot first, then drop only rows that existed before the load and are not in it,
   # so a lookup never sees an empty table and a row broadcast during the load survives.
   defp load_snapshot(t0) do
-    before = :ets.select(@by_hash, [{{:"$1", :_, :_, :_, :_, :_, :_}, [], [:"$1"]}])
+    before = :ets.select(@by_hash, [{{:"$1", :_, :_, :_, :_, :_, :_, :_}, [], [:"$1"]}])
     rows = Ket.Keys.load()
     put(rows)
     fresh = MapSet.new(rows, &elem(&1, 0))

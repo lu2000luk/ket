@@ -13,6 +13,7 @@ defmodule Ket.Application do
       Ket.Computed,
       Ket.Connectors,
       Ket.Flags,
+      Ket.Git,
       Ket.Ingest,
       Ket.Insights,
       Ket.Jobs,
@@ -93,6 +94,7 @@ defmodule Ket.Application do
       {Ket.Scripts.ElixirHooks, boot: boot, load: boot[:app_db_url] != nil}
     ] ++
       Ket.Scripts.child_specs() ++
+      Ket.Git.child_specs() ++
       [
         KetWeb.Edge.ComputedStream,
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
@@ -111,7 +113,8 @@ defmodule Ket.Application do
       Ket.Pipelines.jobs(),
       Ket.Scripts.jobs(),
       Ket.Ingest.jobs(),
-      Ket.Revenue.jobs()
+      Ket.Revenue.jobs(),
+      Ket.Git.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

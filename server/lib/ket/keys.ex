@@ -20,7 +20,7 @@ defmodule Ket.Keys do
   @doc """
   Creates a key and returns its plaintext (shown once). Needs `:kind`, `:org_id`, `:name`; `:env_id` for
   `pk`/`sk`/`vk`; `:member_id` for `pat`/`mcp`/`mcr`/`agt`, which also need `:expires_at` within their lifetime
-  (`pat` 1 y, `mcp` 1 h, `mcr` 30 d, `agt` 2 h). Optional `:scopes`, `:client_id`, `:created_by`. The
+  (`pat` 1 y, `mcp` 1 h, `mcr` 30 d, `agt` 2 h). Optional `:scopes`, `:surfaces`, `:client_id`, `:created_by`. The
   environment, member and client must belong to `:org_id`. `mcr` rows are stored but never authenticate (01 4.3).
   """
   @spec issue(map()) :: {:ok, String.t(), Key.t()} | {:error, Ecto.Changeset.t() | :not_live}
@@ -134,13 +134,20 @@ defmodule Ket.Keys do
     end
   end
 
-  @doc "ETS-only authentication: the actor, or `:error` for anything unusable (unknown, revoked, expired, malformed)."
-  @spec authenticate(term()) :: {:ok, Ket.Actor.t()} | :error
-  def authenticate(token) when is_binary(token) do
+  @doc """
+  ETS-only authentication: the actor, or `:error` for anything unusable (unknown, revoked, expired, malformed).
+  `surface` (`"git"`, `"rest"`, `"mcp"`): the key's `surfaces` must contain it (R-19, 01 §4.3); nil skips the check.
+  shortcut: only git passes a surface today; REST and MCP check theirs with the #145 grants.
+  """
+  @spec authenticate(term(), String.t() | nil) :: {:ok, Ket.Actor.t()} | :error
+  def authenticate(token, surface \\ nil)
+
+  def authenticate(token, surface) when is_binary(token) do
     with true <- valid_format?(token),
          digest = hash(token),
-         {:ok, actor, key_id, expires_at} <- Cache.fetch(digest),
-         false <- expired?(expires_at) do
+         {:ok, actor, key_id, expires_at, surfaces} <- Cache.fetch(digest),
+         false <- expired?(expires_at),
+         true <- is_nil(surface) or surface in List.wrap(surfaces) do
       Cache.touch(key_id)
       {:ok, %{actor | key_id: key_id}}
     else
@@ -148,7 +155,7 @@ defmodule Ket.Keys do
     end
   end
 
-  def authenticate(_), do: :error
+  def authenticate(_, _), do: :error
 
   @doc """
   `authenticate/1` for the edge: only `pk` and `sk` keys, as `%{kind, env_id, org_id, key_id}`; anything else is `:error`.

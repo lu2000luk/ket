@@ -55,6 +55,34 @@ defmodule Ket.Tenancy do
   @spec create_org(map()) :: result(struct())
   def create_org(attrs), do: Repo.insert(Org.changeset(%Org{}, attrs))
   def get_org(id), do: fetch(Org, id)
+
+  @doc "A member by id (git commit identities)."
+  def get_member(id), do: fetch(Member, id)
+
+  @doc "A live org by slug."
+  def get_org_by_slug(slug) when is_binary(slug),
+    do: Repo.one(from(o in live(Org), where: o.slug == ^slug))
+
+  @doc "A live project of `org_id` by slug."
+  def get_project_by_slug(org_id, slug) when is_binary(slug),
+    do: Repo.one(from(p in live(Project), where: p.org_id == ^org_id and p.slug == ^slug))
+
+  @doc """
+  The enabled member with this login email (case-insensitive) and their role in `org_id`, for password logins
+  (git over HTTP, 03 §21.5): `{member, role}` or nil.
+  """
+  def login_member(email, org_id) when is_binary(email) do
+    Repo.one(
+      from(m in Member,
+        join: ms in Membership,
+        on: ms.member_id == m.id and ms.org_id == ^org_id,
+        where: fragment("lower(?)", m.email) == ^String.downcase(email) and is_nil(m.disabled_at),
+        limit: 1,
+        select: {m, ms.role}
+      )
+    )
+  end
+
   def list_orgs, do: list(Org, [])
   def update_org(%Org{} = org, attrs), do: Repo.update(Org.changeset(org, attrs))
   def delete_org(%Org{} = org), do: soft_delete(org)

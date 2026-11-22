@@ -28,3 +28,6 @@ config :ket, Ket.Scripts.EventHooks, counts_source: nil
 
 # a fixed test keyring for Ket.Vault (KET_ENCRYPTION_KEYS is unset in tests)
 config :ket, Ket.Vault, keys: [{"test", :binary.copy(<<9>>, 32)}]
+
+# git password logins (Ket.Git.Auth) hash with the cheapest Argon2id parameters in tests
+config :argon2_elixir, t_cost: 1, m_cost: 8
