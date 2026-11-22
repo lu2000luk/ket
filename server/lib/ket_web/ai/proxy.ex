@@ -2,7 +2,15 @@ defmodule KetWeb.AI.Proxy do
   @moduledoc """
   The request lifecycle of 04 §3.2 / §3.3 for passthrough (the ingress format is one the target serves natively):
   read the body (capped), parse (`Ket.AI.Formats`), resolve the model in the env snapshot (`Ket.AI.Snapshot`, one ETS
-  read), build the upstream request (`Ket.AI.Adapter`), relay it (`Ket.AI.Relay`) and answer with Ket's headers.
+  read: an alias's first target, or a direct name), build the upstream request (`Ket.AI.Adapter`), relay it
+  (`Ket.AI.Relay`) and answer with Ket's headers.
+
+    * Aliases (04 §6.2): the resolved kind must be `chat` on these endpoints (`invalid_input`, `details.reason =
+      "wrong_kind"`); the alias's `default_params` fill fields the client body lacks and the target's
+      `params_override` replaces fields, by name in the ingress format (shortcut: Gemini bodies are forwarded
+      unchanged, and names are not translated between formats until #74); the mapping's `retry.max_attempts` and
+      `retry.ttfb_timeout_ms` replace the node settings for the request. `ket-model` is the alias slug and
+      `ket-route-reason` `alias` (else `direct`).
 
     * Non-streamed: the body is buffered (`max_body_bytes`, 32 MB) and sent unchanged; usage comes from
       `Ket.AI.Usage.extract/2`.
@@ -22,7 +30,8 @@ defmodule KetWeb.AI.Proxy do
 
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
   `drain_max_ms`, `max_body_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
-  shortcut: these are node settings; per-alias and per-env values (04 §3.6, §7.7) plug in with #75/#80.
+  shortcut: these are node settings with the alias mapping's retry values on top; per-env values (04 §3.6) and the
+  alias `total_timeout_ms` deadline across attempts plug in with #76/#80.
   """
   import Plug.Conn
 
@@ -50,8 +59,12 @@ defmodule KetWeb.AI.Proxy do
     case read_all(conn, cfg.max_body_bytes, [], 0) do
       {:ok, raw, conn} ->
         case prepare(conn, auth, format, raw, opts) do
-          {:ok, ctx} -> dispatch(conn, Map.merge(ctx, %{cfg: cfg, rid: rid, t0: t0, auth: auth}))
-          {:error, e} -> AI.error(conn, format, e, rid)
+          {:ok, ctx} ->
+            cfg = alias_config(cfg, ctx.target)
+            dispatch(conn, Map.merge(ctx, %{cfg: cfg, rid: rid, t0: t0, auth: auth}))
+
+          {:error, e} ->
+            AI.error(conn, format, e, rid)
         end
 
       {:error, e, conn} ->
@@ -95,8 +108,10 @@ defmodule KetWeb.AI.Proxy do
     with {:ok, req} <- Formats.parse(format, raw, opts),
          snap = Snapshot.get(auth.env_id),
          {:ok, [t | _]} <- Snapshot.resolve(snap, req.model, auth.kind),
+         :ok <- chat_kind(t),
          {:ok, adapter} <- adapter(t.provider) do
       native = format in adapter.formats(t.provider, :chat, t.upstream_model)
+      body = with_params(req.body, t)
 
       {:ok,
        %{
@@ -108,8 +123,9 @@ defmodule KetWeb.AI.Proxy do
          attempt: %Attempt{
            format: format,
            upstream_model: t.upstream_model,
-           body: req.body,
+           body: body,
            op: req.op,
+           forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
            stream: req.stream,
            client_headers: conn.req_headers,
            conversation_id: AI.header(conn, "ket-conversation-id")
@@ -117,6 +133,48 @@ defmodule KetWeb.AI.Proxy do
        }}
     end
   end
+
+  defp chat_kind(t) do
+    case Map.get(t, :kind, :chat) do
+      :chat ->
+        :ok
+
+      k ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "#{t[:alias] || "#{t.provider.slug}/#{t.upstream_model}"} is a #{k} model; this endpoint serves chat",
+           %{reason: "wrong_kind"}
+         )}
+    end
+  end
+
+  defp with_params(body, t) when is_map(body) do
+    # stored params come back through Jason (nil for null), the body encoder is :json (null is :null)
+    defaults = t |> Map.get(:default_params, %{}) |> Map.reject(fn {_, v} -> v == nil end)
+    override = t |> Map.get(:params_override, %{}) |> Map.reject(fn {_, v} -> v == nil end)
+
+    if defaults == %{} and override == %{},
+      do: body,
+      else: defaults |> Map.merge(body) |> Map.merge(override)
+  end
+
+  defp with_params(body, _t), do: body
+
+  defp alias_config(cfg, %{mapping: %{retry: r}}) do
+    cfg
+    |> then(
+      &if(is_integer(r["max_attempts"]), do: %{&1 | max_attempts: r["max_attempts"]}, else: &1)
+    )
+    |> then(
+      &if(is_integer(r["ttfb_timeout_ms"]),
+        do: %{&1 | ttfb_timeout_ms: min(&1.ttfb_timeout_ms, r["ttfb_timeout_ms"])},
+        else: &1
+      )
+    )
+  end
+
+  defp alias_config(cfg, _target), do: cfg
 
   defp adapter(p) do
     case Adapter.module(p) do
@@ -403,11 +461,11 @@ defmodule KetWeb.AI.Proxy do
   defp ket_headers(conn, ctx, r, n) do
     conn =
       conn
-      |> put_resp_header("ket-model", ctx.req.model || "")
+      |> put_resp_header("ket-model", ctx.target[:alias] || ctx.req.model || "")
       |> put_resp_header("ket-provider", ctx.target.provider.id)
       |> put_resp_header("ket-upstream-model", ctx.target.upstream_model)
       |> put_resp_header("ket-attempts", Integer.to_string(n))
-      |> put_resp_header("ket-route-reason", "direct")
+      |> put_resp_header("ket-route-reason", to_string(ctx.target[:route_reason] || :direct))
 
     Enum.reduce(r.headers, conn, fn {k, v}, conn ->
       case upstream_header(k) do
@@ -458,7 +516,8 @@ defmodule KetWeb.AI.Proxy do
           env_id: ctx.auth.env_id,
           key_id: ctx.auth.key_id,
           key_kind: ctx.auth.kind,
-          model: ctx.req.model,
+          model: ctx.target[:alias] || ctx.req.model,
+          alias_id: ctx.target[:alias_id],
           provider_id: p.id,
           api_type: p.api_type,
           upstream_model: ctx.target.upstream_model,

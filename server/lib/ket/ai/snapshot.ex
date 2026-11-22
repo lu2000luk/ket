@@ -1,12 +1,14 @@
 defmodule Ket.AI.Snapshot do
   @moduledoc """
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
-  effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`) and its direct-access
-  models (OD-57). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
+  models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
+  catalog overrides and the default `ket.decider` target (§7.5) when that alias has no mapping. A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
-  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}` (that env), flushed
+  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}` (that env, also alias mappings), `:ai_catalog_changed` (every entry, after
+  reloading `Ket.AI.Catalog`'s base on this node), flushed
   locally by the writer and on other nodes by this process's PubSub subscription.
 
   Without the `ai` role running (no table) `get/1` loads uncached.
@@ -15,8 +17,8 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{DirectModel, Provider, Providers}
-  alias Ket.{Error, Repo}
+  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers}
+  alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
   @ttl_ms 60_000
@@ -24,13 +26,32 @@ defmodule Ket.AI.Snapshot do
   @type t :: %{
           providers: %{String.t() => Provider.t()},
           direct: %{{String.t(), String.t()} => :cancel | :drain},
+          aliases: %{String.t() => map()},
+          overrides: map(),
+          decider: {Provider.t(), String.t()} | nil,
           at: integer()
         }
 
+  @typedoc """
+  A resolved target. `alias`/`alias_id` are nil for a direct name; `route_reason` is `:alias` or `:direct`;
+  `default_params` (alias) and `params_override` (target) are merged around the client body by the proxy;
+  `mapping` holds the alias's env settings (`retry`, `total_timeout_ms`, ...) or nil.
+  """
   @type target :: %{
-          provider: Provider.t(),
-          upstream_model: String.t(),
-          on_client_abort: :cancel | :drain
+          required(:provider) => Provider.t(),
+          required(:upstream_model) => String.t(),
+          required(:on_client_abort) => :cancel | :drain,
+          optional(:kind) => atom(),
+          optional(:alias) => String.t() | nil,
+          optional(:alias_id) => String.t() | nil,
+          optional(:route_reason) => :alias | :direct,
+          optional(:default_params) => map(),
+          optional(:params_override) => map(),
+          optional(:forward_provider_prefs) => boolean(),
+          optional(:weight) => non_neg_integer(),
+          optional(:priority) => non_neg_integer(),
+          optional(:max_rpm) => pos_integer() | nil,
+          optional(:mapping) => map() | nil
         }
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
@@ -49,6 +70,12 @@ defmodule Ket.AI.Snapshot do
   # a rotated provider key is a secret change (Ket.Secrets drops its cache before broadcasting)
   def handle_info({:secrets_changed, _owner_id}, s), do: {:noreply, flush_local(:all, s)}
   def handle_info({:ai_direct_models_changed, env_id}, s), do: {:noreply, flush_local(env_id, s)}
+
+  def handle_info(:ai_catalog_changed, s) do
+    Catalog.reload()
+    {:noreply, flush_local(:all, s)}
+  end
+
   def handle_info(_, s), do: {:noreply, s}
 
   @doc "The snapshot of `env_id` (loaded on a miss or when older than the TTL)."
@@ -91,9 +118,23 @@ defmodule Ket.AI.Snapshot do
       |> Repo.all()
       |> Map.new()
 
+    providers = Map.new(Providers.effective(env_id), &{&1.slug, &1})
+    project_id = with %{project_id: pid} <- Tenancy.get_environment(env_id), do: pid
+    aliases = if project_id, do: Aliases.compiled(project_id, env_id), else: %{}
+    overrides = Catalog.overrides(project_id)
+
+    decider =
+      case aliases["ket.decider"] do
+        %{mapping: nil} -> Catalog.cheapest_decider(Map.values(providers), overrides)
+        _ -> nil
+      end
+
     %{
-      providers: Map.new(Providers.effective(env_id), &{&1.slug, &1}),
+      providers: providers,
       direct: direct,
+      aliases: aliases,
+      overrides: overrides,
+      decider: decider,
       at: now
     }
   end
@@ -126,19 +167,112 @@ defmodule Ket.AI.Snapshot do
   end
 
   @doc """
-  Resolves a model name against `snap` (04 §2.2): `<provider_slug>/<upstream_model>` is direct access, allowed only
-  when the model's toggle is on in this environment. Aliases arrive with #75; until then any other name is
-  `unknown_model`. `vk` callers need `allow_raw_models` for direct names (§10.4), which arrives with #82.
+  Resolves a model name against `snap` (04 §2.2, §6.2): an empty name is alias `default`; an alias slug (exact,
+  case-sensitive) yields its env mapping's targets, priority tier first (lower `priority`), then by weight (higher
+  first), then listed order, skipping providers that cannot serve the environment (`no_healthy_target` when none
+  can). An unmapped `ket.decider` uses the catalog's default decider. Otherwise `<provider_slug>/<upstream_model>`
+  is direct access, allowed only when the model's toggle is on in this environment. `vk` callers need
+  `allow_raw_models` for direct names (§10.4), which arrives with #82.
+
+  shortcut: weighted random choice inside a tier, health and the other strategies arrive with #76; this order is
+  the fallback order the router walks.
   """
   @spec resolve(t(), String.t() | nil, atom()) :: {:ok, [target()]} | {:error, Error.t()}
-  def resolve(_snap, model, _key_kind) when model in [nil, ""],
-    do: {:error, Error.new(:unknown_model, "no model given and alias default is not configured")}
+  def resolve(snap, model, key_kind) when model in [nil, ""] do
+    case resolve(snap, "default", key_kind) do
+      {:error, %Error{code: :unknown_model}} ->
+        {:error,
+         Error.new(:unknown_model, "no model given and alias default is not configured here")}
+
+      other ->
+        other
+    end
+  end
+
+  def resolve(_snap, "ket.auto", _key_kind),
+    do:
+      {:error,
+       Error.new(
+         :unsupported_feature,
+         "ket.auto needs smart routing (04 §7.5), not available yet"
+       )}
+
+  def resolve(snap, model, key_kind) do
+    case Map.fetch(Map.get(snap, :aliases, %{}), model) do
+      {:ok, a} -> alias_targets(snap, a)
+      :error -> direct(snap, model, key_kind)
+    end
+  end
+
+  defp alias_targets(%{decider: {p, m}}, %{slug: "ket.decider", mapping: nil} = a),
+    do: usable([alias_target(a, nil, p, %{"upstream_model" => m})], a)
+
+  defp alias_targets(_snap, %{mapping: nil, slug: slug}),
+    do:
+      {:error,
+       Error.new(
+         :unknown_model,
+         "alias #{slug} has no targets in this environment (ai_aliases.set_targets)"
+       )}
+
+  defp alias_targets(snap, %{mapping: m} = a) do
+    by_id = Map.new(snap.providers, fn {_slug, p} -> {p.id, p} end)
+
+    m.targets
+    |> Enum.with_index()
+    |> Enum.sort_by(fn {t, i} -> {t["priority"] || 0, -(t["weight"] || 100), i} end)
+    |> Enum.map(fn {t, _} ->
+      p = by_id[t["provider_id"]]
+      if p, do: alias_target(a, m, p, t)
+    end)
+    |> usable(a)
+  end
+
+  defp usable(targets, a) do
+    case Enum.filter(targets, &(&1 != nil and &1.provider.usable)) do
+      [] ->
+        {:error,
+         Error.new(:no_healthy_target, "no target of alias #{a.slug} can serve this environment")}
+
+      ts ->
+        {:ok, ts}
+    end
+  end
+
+  defp alias_target(a, m, p, t) do
+    %{
+      provider: p,
+      upstream_model: t["upstream_model"],
+      on_client_abort: (m && m.on_client_abort) || :cancel,
+      kind: a.kind,
+      alias: a.slug,
+      alias_id: a.id,
+      route_reason: :alias,
+      default_params: a.default_params,
+      params_override: t["params_override"] || %{},
+      forward_provider_prefs: t["forward_provider_prefs"] == true,
+      weight: t["weight"] || 100,
+      priority: t["priority"] || 0,
+      max_rpm: t["max_rpm"],
+      mapping: m && mapping(m)
+    }
+  end
+
+  defp mapping(m),
+    do: %{
+      strategy: m.strategy,
+      retry: m.retry || %{},
+      total_timeout_ms: m.total_timeout_ms,
+      sticky: m.sticky,
+      response_cache: m.response_cache || %{},
+      on_client_abort_when: m.on_client_abort_when
+    }
 
   # shortcut: vk keys get no direct access until #82 adds `allow_raw_models` to their settings
-  def resolve(_snap, model, :vk),
+  defp direct(_snap, model, :vk),
     do: {:error, Error.new(:model_not_allowed, "this key may not use #{model} directly")}
 
-  def resolve(snap, model, _key_kind) do
+  defp direct(snap, model, _key_kind) do
     with [slug, upstream] when upstream != "" <- String.split(model, "/", parts: 2),
          %Provider{} = p <- Map.get(snap.providers, slug) do
       case Map.fetch(snap.direct, {p.id, upstream}) do
@@ -157,10 +291,28 @@ defmodule Ket.AI.Snapshot do
            )}
 
         {:ok, abort} ->
-          {:ok, [%{provider: p, upstream_model: upstream, on_client_abort: abort}]}
+          {:ok, [direct_target(snap, p, upstream, abort)]}
       end
     else
       _ -> {:error, Error.new(:unknown_model, "unknown model #{inspect(model)}")}
     end
+  end
+
+  defp direct_target(snap, p, upstream, abort) do
+    entry = Catalog.entry(p, upstream, Map.get(snap, :overrides, %{}))
+
+    %{
+      provider: p,
+      upstream_model: upstream,
+      on_client_abort: abort,
+      kind: Catalog.kind(entry && entry.data),
+      alias: nil,
+      alias_id: nil,
+      route_reason: :direct,
+      default_params: %{},
+      params_override: %{},
+      forward_provider_prefs: false,
+      mapping: nil
+    }
   end
 end

@@ -7,7 +7,9 @@ defmodule Ket.AI do
   (env AI snapshot, §4.3), `Ket.AI.Adapter` and its four apiType adapters (§4.2), `Ket.AI.Relay` and `Ket.AI.Conns`
   (upstream HTTP/1.1 on Mint, §3.3), `Ket.AI.Formats` (ingress parse and error envelopes), `Ket.AI.SSE.Scan` and
   `Ket.AI.Usage` (passthrough usage, §3.4, §5.5). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*` and
-  `ai_direct_models.*` (`Ket.Ops.AI.*`).
+  `ai_direct_models.*` (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the
+  daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and
+  per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`.
   """
   use Boundary,
     deps: [
@@ -23,10 +25,17 @@ defmodule Ket.AI do
     ],
     exports: [
       Adapter,
+      AliasMapping,
+      Aliases,
       Attempt,
+      Catalog,
+      CatalogEntry,
+      CatalogOverride,
       Conns,
       DirectModel,
       Formats,
+      Jobs.CatalogSync,
+      ModelAlias,
       Presets,
       Probe,
       Provider,
@@ -39,4 +48,8 @@ defmodule Ket.AI do
       SSE.Scan,
       Usage
     ]
+
+  @doc false
+  # Oban: the daily catalog sync (04 §6.1); the job itself checks KET_AI_CATALOG_SYNC
+  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron()]]
 end
