@@ -25,6 +25,55 @@ export interface AIMessage {
   observe(el: Element): () => void;
 }
 
+/** One configured feedback choice (06 §3.6): `value` is what is sent, `score` 0 (worst) .. 1 (best). */
+export interface SentimentOption {
+  value: string;
+  label: string;
+  icon?: string;
+  score: number;
+}
+
+/** The built-in option set (06 §3.6), used until the app passes its configured one. */
+export const DEFAULT_SENTIMENT_OPTIONS: readonly SentimentOption[] = [
+  { value: "negative", label: "Negative", icon: "thumbs-down", score: 0 },
+  { value: "neutral", label: "Neutral", score: 0.5 },
+  { value: "positive", label: "Positive", icon: "thumbs-up", score: 1 },
+];
+
+/** A server estimate (04 §13.2), fetched by the app backend with its secret key (`ai_satisfaction.get_estimates`). */
+export interface AIPrediction {
+  predictedValue?: string | null;
+  predictedRating?: number;
+  /** P(positive), 0..1 */
+  score?: number;
+  confidence?: number;
+}
+
+/**
+ * The option a prediction pre-selects: `predictedValue` when it is one of `options`, else the option whose score is
+ * nearest `score` (or the 1..5 `predictedRating` as `(r - 1) / 4`); ties go to the lower option.
+ */
+export function nearestOption(
+  options: readonly SentimentOption[],
+  p: AIPrediction | null | undefined,
+): SentimentOption | undefined {
+  if (!p) return undefined;
+  const exact = options.find((o) => o.value === p.predictedValue);
+  if (exact) return exact;
+  const s = p.score ?? (p.predictedRating === undefined ? undefined : (p.predictedRating - 1) / 4);
+  if (s === undefined) return undefined;
+  let best: SentimentOption | undefined;
+  for (const o of options) {
+    const d = Math.abs(o.score - s);
+    if (!best) best = o;
+    else {
+      const bd = Math.abs(best.score - s);
+      if (d < bd || (d === bd && o.score < best.score)) best = o;
+    }
+  }
+  return best;
+}
+
 // shortcut: 04 §13.1 leaves "abandon within N s of stream end" open; 10 s until the estimator tunes it.
 export const ABANDON_MS = 10_000;
 const EVENT = "$ai_interaction";

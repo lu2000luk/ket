@@ -8,7 +8,15 @@ import {
   type KetOptions,
   type Props,
 } from "@ket/js";
-import { type AIMessage, type AIMessageIds, message } from "@ket/js/ai";
+import {
+  type AIMessage,
+  type AIMessageIds,
+  type AIPrediction,
+  DEFAULT_SENTIMENT_OPTIONS,
+  message,
+  nearestOption,
+  type SentimentOption,
+} from "@ket/js/ai";
 import {
   Component,
   createContext,
@@ -25,7 +33,7 @@ import {
 } from "react";
 
 export type { ComputedOptions, EvaluationDetails, FlagValue, Ket, KetOptions } from "@ket/js";
-export type { AIMessageIds } from "@ket/js/ai";
+export type { AIMessageIds, AIPrediction, SentimentOption } from "@ket/js/ai";
 
 const KetContext = createContext<Ket | null>(null);
 /** What the server rendered from: `bootstrap.flags` only. Hydration reads it, so markup matches. */
@@ -390,4 +398,77 @@ export interface KetAIMessageProps extends AIMessageIds, HTMLAttributes<HTMLDivE
 export function KetAIMessage({ messageId, conversationId, ...rest }: KetAIMessageProps) {
   const { ref } = useAIMessage({ messageId, conversationId });
   return <div ref={ref} {...rest} />;
+}
+
+export interface AIFeedbackProps extends AIMessageIds {
+  /** The server estimate (`ai_satisfaction.get_estimates`, read by the app backend with its secret key). */
+  prediction?: AIPrediction | null;
+  /** The configured sentiment options (06 §3.6); a subset or reorder of them is fine. Default: the built-in set. */
+  options?: readonly SentimentOption[];
+  /** Pre-select only at or above this confidence (default 0.7). */
+  minConfidence?: number;
+  /** The question; it gets the pre-selected option (if any). */
+  question?: (predicted: SentimentOption | undefined) => string;
+  /** Shown once the user answered (default "Thanks for the feedback."). */
+  thanks?: ReactNode;
+  /** After the `sentiment` signal was sent. */
+  onSubmit?: (option: SentimentOption) => void;
+  className?: string;
+}
+
+const ICONS: Record<string, string> = { "thumbs-up": "👍", "thumbs-down": "👎" };
+
+const defaultQuestion = (p: SentimentOption | undefined) =>
+  p && p.score < 0.5 ? "Was this not helpful?" : "Was this helpful?";
+
+/**
+ * Feedback buttons for one assistant message (04 §13.2), pre-selected from the server's estimate: the option nearest
+ * the prediction is marked (`data-predicted`) and the copy is a question, never a recorded answer. Nothing is sent
+ * until the user picks an option, which sends one `sentiment` signal with its `value`.
+ */
+export function AIFeedback({
+  messageId,
+  conversationId,
+  prediction,
+  options = DEFAULT_SENTIMENT_OPTIONS,
+  minConfidence = 0.7,
+  question = defaultQuestion,
+  thanks = "Thanks for the feedback.",
+  onSubmit,
+  className,
+}: AIFeedbackProps) {
+  const ket = useKet();
+  const m = useMemo(
+    () => message(ket, { messageId, conversationId }),
+    [ket, messageId, conversationId],
+  );
+  const [chosen, setChosen] = useState<string | null>(null);
+  const confident = (prediction?.confidence ?? 0) >= minConfidence;
+  const predicted = confident ? nearestOption(options, prediction) : undefined;
+  const q = question(predicted);
+  const pick = (o: SentimentOption) => {
+    if (chosen !== null) return;
+    setChosen(o.value);
+    m.sentiment(o.value);
+    onSubmit?.(o);
+  };
+  return (
+    <fieldset aria-label={q} className={className} data-ket-ai-feedback="">
+      <legend>{q}</legend>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={chosen === o.value}
+          disabled={chosen !== null && chosen !== o.value}
+          data-predicted={chosen === null && predicted?.value === o.value ? "true" : undefined}
+          onClick={() => pick(o)}
+        >
+          {o.icon ? `${ICONS[o.icon] ?? o.icon} ` : ""}
+          {o.label}
+        </button>
+      ))}
+      {chosen !== null && <output>{thanks}</output>}
+    </fieldset>
+  );
 }

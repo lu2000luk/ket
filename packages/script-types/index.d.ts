@@ -387,7 +387,14 @@ declare global {
                            readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */ };
     }
     interface ConversationContext extends AiRequestContext { readonly conversation: Conversation }
-    interface SatisfactionContext extends BaseContext { readonly conversationId: string; readonly score: number; readonly signals: Readonly<JsonObject> }
+    /** A satisfaction estimate was written (04 §13.3): `score` is P(positive), `signals` the model inputs present. */
+    interface SatisfactionContext extends BaseContext {
+      readonly conversationId: string; readonly messageId: string; readonly score: number; readonly signals: Readonly<JsonObject>;
+      readonly stage: "final" | "updated"; readonly predictedValue: string | null; readonly predictedRating: number;
+      readonly confidence: number; readonly modelVersion: string; readonly topFactors: Readonly<Record<string, number>>;
+      /** The user's own feedback as a 0..1 score, once given. */
+      readonly explicitScore: number | null;
+    }
     interface BudgetContext extends BaseContext { readonly budget: { readonly scope: "user" | "env" | "virtual_key"; readonly limitMicros: number; readonly spentMicros: number; readonly window: WindowUnit } }
     /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
     type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { ABANDON_MS, message } from "../src/ai.ts";
+import { ABANDON_MS, DEFAULT_SENTIMENT_OPTIONS, message, nearestOption } from "../src/ai.ts";
 import type { KetEvent } from "../src/index.ts";
 import { mk, mockEdge } from "./helpers.ts";
 
@@ -195,5 +195,20 @@ describe("dwell and abandon", () => {
     div.dispatchEvent(new Event("copy"));
     hide();
     expect(ai().length).toBe(n);
+  });
+});
+
+describe("nearestOption (04 §13.2 prefilled widget)", () => {
+  const o = DEFAULT_SENTIMENT_OPTIONS;
+  test("uses the server's predicted value when it is a configured option", () => {
+    expect(nearestOption(o, { predictedValue: "neutral", score: 0.95 })?.value).toBe("neutral");
+  });
+  test("else the option nearest the score, then the 1..5 rating; ties go to the lower option", () => {
+    expect(nearestOption(o, { predictedValue: "gone", score: 0.9 })?.value).toBe("positive");
+    expect(nearestOption(o, { predictedRating: 2 })?.value).toBe("negative");
+    expect(nearestOption(o, { score: 0.25 })?.value).toBe("negative");
+    expect(nearestOption(o, { score: 0.75 })?.value).toBe("neutral");
+    expect(nearestOption(o, {})).toBeUndefined();
+    expect(nearestOption(o, null)).toBeUndefined();
   });
 });
