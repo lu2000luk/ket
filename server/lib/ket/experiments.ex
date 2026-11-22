@@ -17,6 +17,9 @@ defmodule Ket.Experiments do
   `experiment.guardrail_breached` / `experiment.srm_mismatch` webhooks, and a breach stops the experiment when it
   has `stop_on_guardrail`.
 
+  Guarded rollouts (05 §5.2, OD-54): `Ket.Experiments.Guards` checks rollout plans' guards with the same SQL and
+  stats engine and halts a plan on a regression.
+
   ClickHouse: `opts` `:conn`, `:database`, `:canon_fn`, else `config :ket, Ket.Experiments, ch:, database:,
   canon_fn:` (tests), else `Ket.CH.Batch` and the `KET_CH_URL` database.
   """
@@ -33,7 +36,18 @@ defmodule Ket.Experiments do
       Ket.Types.JSON,
       Ket.Webhooks
     ],
-    exports: [Definition, Experiment, Layer, Metric, Result, SQL, Stats, Stats.Dist, Stats.GB]
+    exports: [
+      Definition,
+      Experiment,
+      Guards,
+      Layer,
+      Metric,
+      Result,
+      SQL,
+      Stats,
+      Stats.Dist,
+      Stats.GB
+    ]
 
   import Ecto.Query, only: [from: 2]
 
@@ -42,6 +56,7 @@ defmodule Ket.Experiments do
   alias Ket.{Actor, Error, Repo, Tenancy}
   alias Ket.Experiments.{Definition, Experiment, Layer, Metric, Result, SQL, Stats}
   alias Ket.Experiments.Jobs.Analyze, as: Job
+  alias Ket.Experiments.Jobs.Guards, as: GuardsJob
   alias Ket.Flags.Store, as: Flags
   alias Ket.Query.Ctx
 
@@ -50,8 +65,11 @@ defmodule Ket.Experiments do
   @live [:draft, :running, :stopped]
   @system %Actor{kind: :system, id: "system"}
 
-  @doc "This context's `Ket.Jobs` contribution: the hourly analysis cron (queue `rollups`, from `Ket.Behavior`)."
-  def jobs, do: [crontab: Job.cron()]
+  @doc """
+  This context's `Ket.Jobs` contribution: the hourly analysis cron (queue `rollups`, from `Ket.Behavior`) and the
+  guarded-rollout checks every 5 minutes (`Ket.Experiments.Guards`, queue `default`).
+  """
+  def jobs, do: [crontab: Job.cron() ++ [GuardsJob.cron()]]
 
   # ---- metrics ----
 
@@ -893,7 +911,9 @@ defmodule Ket.Experiments do
     end
   end
 
-  defp ctx(env_id, opts) do
+  @doc false
+  # the ClickHouse context of an environment (see the moduledoc's opts); `Ket.Experiments.Guards` uses it too
+  def ctx(env_id, opts) do
     cfg = Application.get_env(:ket, __MODULE__, [])
 
     with {:ok, env} <- env(env_id),

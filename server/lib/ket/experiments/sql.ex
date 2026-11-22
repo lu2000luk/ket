@@ -14,6 +14,11 @@ defmodule Ket.Experiments.SQL do
   the rank-interpolated quantile of the per-unit values with its interval at `q ± 1.96·√(q(1 − q)/n)`. A metric with
   `winsorize_pct` caps `y` at that quantile of the pooled per-unit values (one more statement).
 
+  Guarded rollouts (05 §5.2): a window with `rule` instead of `experiment` groups the flag's exposures through that
+  rule (`rule_id` = the rule: variant `treatment`) and its fall-through (`$fallthrough:<rule>`: `control`), and
+  `builtin/3` computes the built-in guard metrics `$crash_rate` (units with a crash in `crash_occurrences` after
+  their first exposure) and `$ai_error_rate` (per unit errored ÷ all `ai_requests` after it, a ratio).
+
   shortcut: quantile metrics sort each variant's per-unit values in ClickHouse (`groupArray`); switch to a
   `quantileExact` pass per variant when experiments reach tens of millions of units.
   """
@@ -28,14 +33,14 @@ defmodule Ket.Experiments.SQL do
 
   @type ctx :: %{q: Ket.Query.Ctx.t(), conn: term()}
   @type window :: %{
-          flag_key: String.t(),
-          experiment: String.t(),
-          start: DateTime.t(),
-          end: DateTime.t(),
-          cuped_days: pos_integer(),
-          window_hours: pos_integer() | nil
+          required(:flag_key) => String.t(),
+          optional(:experiment) => String.t(),
+          optional(:rule) => String.t(),
+          required(:start) => DateTime.t(),
+          required(:end) => DateTime.t(),
+          required(:cuped_days) => pos_integer(),
+          required(:window_hours) => pos_integer() | nil
         }
-
   @doc "Exposed units per variant (single-variant units) and the multi-exposed count: `{%{variant => n}, multi}`."
   @spec exposures(ctx, window) :: {:ok, {map, non_neg_integer}} | {:error, Error.t()}
   def exposures(ctx, w) do
@@ -105,16 +110,16 @@ defmodule Ket.Experiments.SQL do
 
   defp exposed(q, p, w, single?) do
     {flag, p} = Params.bind(p, w.flag_key, "String")
-    {exp, p} = Params.bind(p, w.experiment, "UUID")
+    {match, var, p} = exposure_group(p, w)
     {s, p} = Params.bind(p, ms(w.start), "Int64")
     {e, p} = Params.bind(p, ms(w.end), "Int64")
 
     sql = """
     SELECT u, argMin(var, f) AS variant, min(f) AS first_ts, uniqExact(var) AS nv
     FROM (
-      SELECT #{q.canon_fn}(user_id) AS u, variant AS var, min(first_ts) AS f
+      SELECT #{q.canon_fn}(user_id) AS u, #{var} AS var, min(first_ts) AS f
       FROM #{q.database}.flag_exposures
-      WHERE env_id = {env:UUID} AND flag_key = #{flag} AND experiment_id = #{exp}
+      WHERE env_id = {env:UUID} AND flag_key = #{flag} AND #{match}
         AND user_id != #{@zero_uuid}
         AND day >= toDate(fromUnixTimestamp64Milli(#{s})) AND day <= toDate(fromUnixTimestamp64Milli(#{e}))
       GROUP BY u, var
@@ -124,6 +129,58 @@ defmodule Ket.Experiments.SQL do
     """
 
     {sql, p}
+  end
+
+  # an experiment's arms are its variants; a guarded rule's are its rollout (treatment) and fall-through (control)
+  defp exposure_group(p, %{rule: rule}) when is_binary(rule) do
+    {r, p} = Params.bind(p, rule, "String")
+    {fr, p} = Params.bind(p, "$fallthrough:" <> rule, "String")
+    {"rule_id IN (#{r}, #{fr})", "if(rule_id = #{r}, 'treatment', 'control')", p}
+  end
+
+  defp exposure_group(p, w) do
+    {exp, p} = Params.bind(p, w.experiment, "UUID")
+    {"experiment_id = #{exp}", "variant", p}
+  end
+
+  @doc """
+  Per-arm sufficient statistics of a built-in guard metric (05 §5.2) for a guarded rule's window: `"$crash_rate"`
+  (binomial: a crash after the first exposure, until the window end) or `"$ai_error_rate"` (ratio: errored
+  `ai_requests` in `y`, all in `x`, after the first exposure).
+  """
+  @spec builtin(ctx, window, String.t()) :: {:ok, [map]} | {:error, Error.t()}
+  def builtin(ctx, w, metric) when metric in ["$crash_rate", "$ai_error_rate"] do
+    q = ctx.q
+    {exposed, p} = exposed(q, params(ctx), w, true)
+    {s, p} = Params.bind(p, ms(w.start), "Int64")
+    {e, p} = Params.bind(p, ms(w.end), "Int64")
+    after_exposure = "ev.ts >= e.first_ts AND ev.ts < fromUnixTimestamp64Milli(#{e})"
+
+    {table, cols, y, x} =
+      case metric do
+        "$crash_rate" ->
+          {"crash_occurrences", "1 AS c0", "toFloat64(countIf(c0 = 1 AND #{after_exposure}) > 0)",
+           "0.0"}
+
+        "$ai_error_rate" ->
+          {"ai_requests", "toUInt8(status IN ('error', 'upstream_aborted')) AS c0, 1 AS c1",
+           "toFloat64(countIf(c0 = 1 AND #{after_exposure}))",
+           "toFloat64(countIf(c1 = 1 AND #{after_exposure}))"}
+      end
+
+    unit_sql = """
+    SELECT e.u AS u, e.variant AS variant, #{y} AS y, #{x} AS x
+    FROM exposed AS e
+    LEFT JOIN (
+      SELECT #{q.canon_fn}(user_id) AS u, ts, #{cols}
+      FROM #{q.database}.#{table}
+      WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli(#{s})
+        AND ts < fromUnixTimestamp64Milli(#{e})
+    ) AS ev ON ev.u = e.u
+    GROUP BY e.u, e.variant
+    """
+
+    run_stats(ctx, %{"kind" => "builtin"}, exposed, unit_sql, "y", p)
   end
 
   # ---- per unit ----

@@ -64,7 +64,8 @@ defmodule Ket.Webhooks do
   @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered
                   git_remote.failing git_remote.recovered script.canary_rolled_back script.canary_stepped
                   script.canary_promoted script.quarantined experiment.guardrail_breached
-                  experiment.srm_mismatch)
+                  experiment.srm_mismatch flag.rollout_halted flag.scheduled_change_failed
+                  approval.requested approval.decided)
 
   @catalog %{
     "computed.updated" => %{
@@ -229,6 +230,68 @@ defmodule Ket.Webhooks do
         key: "checkout-v2",
         flag_key: "new-checkout",
         srm: %{p: 0.0002, ok: false}
+      }
+    },
+    "flag.rollout_halted" => %{
+      description:
+        "A guarded rollout plan found a regression (05 §5.2: the sequential test on treatment vs fall-through " <>
+          "control, or an absolute cap) and halted: `pause` stops advancing, `rollback` also set the rule's " <>
+          "rollout to 0. `guards` carries the evidence of each breached guard. Resume is manual.",
+      example: %{
+        plan_id: "frp_01h455vb4pex5vsknk084sn02q",
+        flag_key: "new-checkout",
+        rule_id: "r2",
+        action: "rollback",
+        rollout: 0,
+        guards: [
+          %{
+            metric: "$crash_rate",
+            breached: true,
+            reason: "relative_increase",
+            treatment: %{n: 1200, mean: 0.031},
+            control: %{n: 10_800, mean: 0.012},
+            lift: 1.58,
+            bound: 0.92
+          }
+        ]
+      }
+    },
+    "flag.scheduled_change_failed" => %{
+      description:
+        "A scheduled flag change could not apply at its time (05 §5.3: re-validated against the current state, " <>
+          "e.g. a rule or variant it names is gone, or the flag was archived); it is `failed` and nothing changed.",
+      example: %{
+        scheduled_change_id: "fsc_01h455vb4pex5vsknk084sn02q",
+        flag_key: "new-checkout",
+        run_at: "2026-12-01T09:00:00.000000Z",
+        patch: %{"enabled" => true},
+        error: "flag new-checkout is archived"
+      }
+    },
+    "approval.requested" => %{
+      description:
+        "A change in a protected environment waits for a second member (01 §4.5 `require_approval`): `op` and " <>
+          "`subject` say what, `url` where to decide it (approval_requests.approve / reject).",
+      example: %{
+        approval_request_id: "apr_01h455vb4pex5vsknk084sn02q",
+        op: "flags.update",
+        subject: "new-checkout",
+        requested_by: "mem_01h455vb4pex5vsknk084sn02q",
+        comment: "ramp the new checkout",
+        expires_at: "2026-12-15T09:00:00.000000Z"
+      }
+    },
+    "approval.decided" => %{
+      description:
+        "An approval request was decided: `applied` (approved and run), `failed` (approved but the change no " <>
+          "longer applies), `rejected` (or withdrawn by its requester) or `expired`.",
+      example: %{
+        approval_request_id: "apr_01h455vb4pex5vsknk084sn02q",
+        op: "flags.update",
+        subject: "new-checkout",
+        status: "applied",
+        decided_by: "mem_01h455vb4pex5vsknk084sn02r",
+        reason: nil
       }
     },
     "webhook.test" => %{

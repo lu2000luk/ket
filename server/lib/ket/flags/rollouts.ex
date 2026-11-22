@@ -26,11 +26,17 @@ defmodule Ket.Flags.Rollouts do
   (`enabled` true → false) pauses it (`kill_switch`). Resume is manual. Statuses: `active`, `paused`, `halted` (a
   guard fired, 05 §5.2), `completed`, `cancelled`; `halt_reason` says why a plan stopped.
 
-  `guards` are validated and stored; shortcut: they are not evaluated yet, the guard checks (05 §5.2, roadmap #70)
-  read them from this row and halt the plan.
+  Guarded rollouts (05 §5.2, #70): `guards` are checked at set (a built-in metric `$crash_rate`, `$error_event_rate`
+  with `event`, `$ai_error_rate`, or a live metric of the project by `met_` id or key; an action; a threshold).
+  While a plan with guards is `active`, its rule is listed by `guarded_rules/1`: the payload makes the flag
+  `server` locality and marks the rule, so the evaluator tags its control group (`$fallthrough:<rule>`).
+  `Ket.Experiments.Guards` (every 5 minutes, `guarded_due/2`) compares treatment and control with the stats engine,
+  stores the evidence (`record_guards/3`) and on a regression calls `halt/4`: `pause` stops advancing, `rollback`
+  also sets the rule's rollout to 0; either way the plan is `halted` with the evidence in `halt_reason`, audited
+  (`flags.rollout_halted`, actor `system`) and announced (webhook `flag.rollout_halted`). Resume is manual.
   """
 
-  import Ecto.Query, only: [from: 2, where: 3]
+  import Ecto.Query, only: [from: 2, where: 2, where: 3, dynamic: 2]
 
   alias Ket.{Actor, Error, Repo, Tenancy}
   alias Ket.Flags.{Check, Flag, RolloutPlan, Store}
@@ -46,6 +52,7 @@ defmodule Ket.Flags.Rollouts do
   @step_keys ~w(at after_ms rollout)
   @bh_keys ~w(tz days from to)
   @guard_keys ~w(metric event max_relative_increase max_relative_decrease max_absolute min_units action)
+  @builtin_metrics ~w($crash_rate $error_event_rate $ai_error_rate)
   @thresholds ~w(max_relative_increase max_relative_decrease max_absolute)
   @hm ~r/\A([01][0-9]|2[0-3]):([0-5][0-9])\z/
 
@@ -138,7 +145,7 @@ defmodule Ket.Flags.Rollouts do
            {:ok, flag} <- Store.get_definition(env.project_id, key),
            {:ok, rule_id} <- rule_id(attrs[:rule_id]),
            {:ok, plan} <- check_plan(json(attrs[:plan]), flag),
-           {:ok, guards} <- check_guards(json(attrs[:guards] || [])),
+           {:ok, guards} <- check_guards(json(attrs[:guards] || []), flag),
            {:ok, state} <- Store.get(env.id, key),
            {:ok, _} <- target(state, rule_id),
            {:ok, row} <- upsert(flag, env.id, rule_id, plan, guards, actor, now),
@@ -170,6 +177,9 @@ defmodule Ket.Flags.Rollouts do
       status: :active,
       current_step: 0,
       stepped_at: now,
+      started_at: now,
+      guards_checked_at: nil,
+      guard_results: nil,
       applied_rollout: nil,
       halt_reason: nil,
       created_by: actor_id(actor),
@@ -177,6 +187,10 @@ defmodule Ket.Flags.Rollouts do
     })
     |> Repo.insert_or_update()
     |> result()
+    |> tap(fn
+      {:ok, row} -> guard_moved(existing, row)
+      _ -> :ok
+    end)
   end
 
   @doc "Pauses an active plan (it stops advancing; the rollout stays where it is)."
@@ -249,8 +263,7 @@ defmodule Ket.Flags.Rollouts do
   end
 
   defp tick_one(p, now) do
-    org = org_id(p.env_id)
-    actor = %Actor{kind: :system, id: "system", org_id: org, on_behalf_of: p.created_by}
+    actor = system(p)
 
     case Repo.transact_write(fn -> apply_step(p, now, actor) end) do
       {:ok, _} ->
@@ -268,6 +281,120 @@ defmodule Ket.Flags.Rollouts do
   defp pause_on_error(p, e, now) do
     with {:ok, p} <- get(p.env_id, %{id: p.id}),
          do: stop(p, :paused, %{"reason" => "error", "message" => e.message, "at" => now})
+  end
+
+  # --- guards (05 §5.2) -----------------------------------------------------------------------------------------
+
+  @doc """
+  The env's rules under an active guarded plan: `%{flag_id => [rule_id | "$default"]}` (`Ket.Flags.Store`
+  lists them in the payload rows).
+  """
+  @spec guarded_rules(String.t()) :: %{String.t() => [String.t()]}
+  def guarded_rules(env_id) do
+    from(p in RolloutPlan,
+      where: p.env_id == ^env_id and p.status == :active,
+      select: {p.flag_id, p.rule_id, p.guards}
+    )
+    |> Repo.all()
+    |> Enum.reject(fn {_, _, g} -> g in [nil, []] end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  @doc """
+  Active plans with guards whose last check is at or before `cutoff` (never checked first), at most `limit`, with
+  `key` filled.
+  """
+  @spec guarded_due(DateTime.t(), pos_integer()) :: [RolloutPlan.t()]
+  def guarded_due(cutoff, limit \\ @per_tick) do
+    from(p in RolloutPlan,
+      join: f in Flag,
+      on: f.id == p.flag_id,
+      where:
+        p.status == :active and
+          (is_nil(p.guards_checked_at) or p.guards_checked_at <= ^usec(cutoff)),
+      order_by: [asc: p.guards_checked_at, asc: p.id],
+      select_merge: %{key: f.key}
+    )
+    |> Repo.all()
+    |> Enum.filter(&guarded?/1)
+    |> Enum.take(limit)
+  end
+
+  @doc "Stores a guard check's evidence (`results`, JSON) and time on the plan; its status is left alone."
+  @spec record_guards(RolloutPlan.t(), [map()], DateTime.t()) :: :ok
+  def record_guards(%RolloutPlan{id: id}, results, now) do
+    now = usec(now)
+
+    from(p in RolloutPlan, where: p.id == ^id)
+    |> Repo.update_all(
+      set: [guards_checked_at: now, guard_results: json(results), updated_at: now]
+    )
+
+    :ok
+  end
+
+  @doc """
+  Halts an active plan whose guards found a regression: `action` `"pause"` stops advancing, `"rollback"` also sets
+  the rule's rollout to 0 (everyone matching it falls through). `evidence` (the breached guards' results) lands
+  in `halt_reason`; audited as `flags.rollout_halted` by `system` on behalf of the plan's creator and announced by
+  the `flag.rollout_halted` webhook. `{:error, conflict}` when the plan is no longer active.
+  """
+  @spec halt(RolloutPlan.t(), String.t(), [map()], DateTime.t()) ::
+          {:ok, RolloutPlan.t()} | {:error, Error.t()}
+  def halt(%RolloutPlan{} = plan, action, evidence, now \\ DateTime.utc_now())
+      when action in ["pause", "rollback"] do
+    now = usec(now)
+    tx(fn -> halt_now(plan, action, evidence, now) end)
+  end
+
+  defp halt_now(plan, action, evidence, now) do
+    with {:ok, p} <- get(plan.env_id, %{id: plan.id}),
+         :ok <- status_in(p, [:active], "halt"),
+         actor = system(p),
+         {:ok, old} <- halt_rollout(p, action, actor),
+         why = %{"reason" => "guard", "action" => action, "at" => now, "guards" => evidence},
+         {:ok, row} <- stop(p, :halted, why),
+         {:ok, row} <- rolled_back(row, action),
+         rollout = if(action == "rollback", do: 0, else: old["rollout"]),
+         :ok <-
+           audit(row, actor, "flags.rollout_halted", %{
+             "key" => [nil, row.key],
+             "rule_id" => [nil, row.rule_id],
+             "action" => [nil, action],
+             "rollout" => [old["rollout"], rollout],
+             "status" => [p.status, :halted]
+           }) do
+      Ket.Webhooks.enqueue("flag.rollout_halted", row.env_id, actor, %{
+        plan_id: row.id,
+        flag_key: row.key,
+        rule_id: row.rule_id,
+        action: action,
+        rollout: rollout,
+        guards: evidence
+      })
+
+      {:ok, row}
+    end
+  end
+
+  defp rolled_back(row, "rollback"), do: save(row, applied_rollout: 0)
+  defp rolled_back(row, _action), do: {:ok, row}
+
+  defp halt_rollout(p, "rollback", actor), do: put_rollout(p, 0, actor)
+
+  defp halt_rollout(p, "pause", _actor) do
+    with {:ok, state} <- Store.get(p.env_id, p.key), do: target(state, p.rule_id)
+  end
+
+  defp system(p),
+    do: %Actor{kind: :system, id: "system", org_id: org_id(p.env_id), on_behalf_of: p.created_by}
+
+  defp guarded?(p), do: p.status == :active and p.guards not in [nil, []]
+
+  # the payload lists guarded rules: a plan entering or leaving that set rebuilds it
+  defp guard_moved(old, new) do
+    if (old != nil and guarded?(old)) != guarded?(new), do: Store.refresh(new.env_id)
+    :ok
   end
 
   # --- applying a step ----------------------------------------------------------------------------------------
@@ -356,25 +483,32 @@ defmodule Ket.Flags.Rollouts do
   defp rollout_of(%{"split" => split} = m), do: {Map.get(m, "rollout", @full), split}
   defp rollout_of(m), do: {:serve, m["serve"] || m["variant"]}
 
-  defp audit_step(%{} = p, %Actor{kind: :system} = actor, old, rollout, n) do
+  defp audit_step(%{} = p, %Actor{kind: :system} = actor, old, rollout, n),
+    do:
+      audit(p, actor, "flags.rollout_step", %{
+        "key" => [nil, p.key],
+        "rule_id" => [nil, p.rule_id],
+        "rollout" => [old["rollout"], rollout],
+        "current_step" => [n, n + 1]
+      })
+
+  # a caller's Op is audited by Ket.Ops
+  defp audit_step(_p, _actor, _old, _rollout, _n), do: :ok
+
+  defp audit(p, actor, op, changes) do
     env = Tenancy.get_environment(p.env_id)
 
     %{
       org_id: actor.org_id,
       project_id: env.project_id,
       env_id: p.env_id,
-      actor_kind: "system",
+      actor_kind: Atom.to_string(actor.kind),
       actor_id: actor.id,
       on_behalf_of: actor.on_behalf_of,
-      op: "flags.rollout_step",
+      op: op,
       resource_type: "flags",
       resource_id: p.id,
-      changes: %{
-        "key" => [nil, p.key],
-        "rule_id" => [nil, p.rule_id],
-        "rollout" => [old["rollout"], rollout],
-        "current_step" => [n, n + 1]
-      }
+      changes: changes
     }
     |> Ket.Audit.record()
     |> case do
@@ -382,9 +516,6 @@ defmodule Ket.Flags.Rollouts do
       {:error, _} -> {:error, Error.new(:internal, "audit insert failed")}
     end
   end
-
-  # a caller's Op is audited by Ket.Ops
-  defp audit_step(_p, _actor, _old, _rollout, _n), do: :ok
 
   # --- reacting to state writes (05 §5.1: never fight a human) -------------------------------------------------
 
@@ -534,11 +665,47 @@ defmodule Ket.Flags.Rollouts do
   defp hours?({_, _} = from, {_, _} = to), do: from < to
   defp hours?(_from, _to), do: false
 
-  defp check_guards(guards) when is_list(guards) and length(guards) <= @max_guards do
-    with :ok <- each(guards, &guard(&1, "guards[#{&2}]")), do: {:ok, guards}
+  defp check_guards(guards, flag) when is_list(guards) and length(guards) <= @max_guards do
+    with :ok <- each(guards, &guard(&1, "guards[#{&2}]")),
+         :ok <- each(guards, &guard_metric(&1, "guards[#{&2}]", flag.project_id)),
+         do: {:ok, guards}
   end
 
-  defp check_guards(_), do: Check.err("guards", "must be a list of at most #{@max_guards} guards")
+  defp check_guards(_, _flag),
+    do: Check.err("guards", "must be a list of at most #{@max_guards} guards")
+
+  # a built-in guard metric (05 §5.2) or a live metric of the project (schemaless: Ket.Experiments owns metrics)
+  defp guard_metric(%{"metric" => "$error_event_rate"} = g, path, _project_id),
+    do: ensure(g["event"] != nil, path <> ".event", "$error_event_rate needs the event name")
+
+  defp guard_metric(%{"metric" => "$" <> _ = m}, path, _project_id),
+    do:
+      ensure(
+        m in @builtin_metrics,
+        path <> ".metric",
+        "built-in guard metrics: #{Enum.join(@builtin_metrics, ", ")}"
+      )
+
+  defp guard_metric(%{"metric" => ref}, path, project_id) do
+    {:ok, prj} = Ket.ID.decode(project_id, "prj")
+
+    by =
+      case Ket.ID.decode(ref, "met") do
+        {:ok, id} -> dynamic([m], m.id == ^Repo.blob(id))
+        _ -> dynamic([m], m.key == ^ref)
+      end
+
+    found =
+      from(m in "metrics",
+        where: m.project_id == ^Repo.blob(prj) and is_nil(m.deleted_at),
+        select: 1,
+        limit: 1
+      )
+      |> where(^by)
+      |> Repo.one()
+
+    ensure(found != nil, path <> ".metric", "no metric #{inspect(ref)} in this project")
+  end
 
   defp guard(g, path) when is_map(g) do
     limits = Map.take(g, @thresholds)
@@ -715,8 +882,12 @@ defmodule Ket.Flags.Rollouts do
     |> Repo.update()
     |> result()
     |> case do
-      {:ok, row} -> {:ok, %{row | key: p.key}}
-      error -> error
+      {:ok, row} ->
+        guard_moved(p, row)
+        {:ok, %{row | key: p.key}}
+
+      error ->
+        error
     end
   end
 

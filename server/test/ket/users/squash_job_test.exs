@@ -50,6 +50,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"23 2 * * *", Ket.Behavior.Jobs.Compute, args: %{"mode" => "full"}},
              {"41 * * * *", Ket.Behavior.Jobs.Compute, args: %{"mode" => "incremental"}},
              {"29 * * * *", Ket.Experiments.Jobs.Analyze},
+             {"*/5 * * * *", Ket.Experiments.Jobs.Guards},
              {"41 4 * * *", Ket.Secrets.Jobs.Rewrap},
              {"43 4 * * *", Ket.Connectors.Jobs.Rewrap},
              {"41 4 * * 0", Ket.Git.Jobs.GC},

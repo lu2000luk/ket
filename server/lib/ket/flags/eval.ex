@@ -8,6 +8,10 @@ defmodule Ket.Flags.Eval do
   reads (`%{"user" => %{"appId" => ..., "props" => ...}}`); for server-form payloads the remote evaluator also fills
   `user.kv` (per-user overrides `"$flags.<key>" => %{"variant" => v, "expiresAt" => ms | nil}`), `user.id`, `geo`…
 
+  Guarded rollouts (05 §5.2): a rule or default carrying `"guard": true` (server form, while a guarded rollout
+  plan runs on it) marks the units it matched but left out of its rollout: their DEFAULT result carries rule id
+  `$fallthrough:<rule id>` (`$fallthrough:$default` for the default), the guard's control group.
+
   Steps 1–8 run here. Step 9 (`flags.evaluate` hook) and step 10 (exposure) belong to the caller: the result
   carries what an exposure needs (`flag_id`, `variant`, `reason`, `rule_id`, `flag_version`, `experiment_id`,
   `unit`, `track`). A `server`-locality stub (SDK payload) gives the caller default with `ERROR`/`NEEDS_REMOTE`.
@@ -263,7 +267,7 @@ defmodule Ket.Flags.Eval do
       prereq: for([k, allowed] <- f["prereq"] || [], do: {k, allowed}),
       targets: for([v, ["set", id]] <- f["targets"] || [], do: {v, MapSet.new(refs["sets"][id])}),
       rules: Enum.map(f["rules"] || [], &rule(&1, refs)),
-      default: Map.put(serve(f["default"]), :salt, nil),
+      default: Map.merge(serve(f["default"]), %{salt: nil, guard: f["default"]["guard"] == true}),
       bucket_by: bucket_by(f["bucketBy"] || "user"),
       track: f["track"] != false,
       exp: f["exp"],
@@ -284,7 +288,7 @@ defmodule Ket.Flags.Eval do
         {:error, _} -> :invalid
       end
 
-    Map.merge(serve(r), %{id: r["id"], cond: cond, salt: r["salt"]})
+    Map.merge(serve(r), %{id: r["id"], cond: cond, salt: r["salt"], guard: r["guard"] == true})
   end
 
   defp serve(%{"split" => split} = s),
@@ -383,7 +387,7 @@ defmodule Ket.Flags.Eval do
   defp targets(env, f, unit) do
     case unit && Enum.find(f.targets, fn {_, set} -> member?(set, unit) end) do
       {v, _} -> hit(f, v, "TARGETING_MATCH", "TARGET", nil, unit)
-      _ -> rules(env, f, unit, f.rules, false)
+      _ -> rules(env, f, unit, f.rules, false, nil)
     end
   end
 
@@ -392,25 +396,39 @@ defmodule Ket.Flags.Eval do
   defp member?({:ets, table, ref}, unit), do: :ets.member(table, {ref, unit})
 
   # 7 rules in order; 8 the default. `missed`: a matching rule needed the unit (rollout/split) but it is missing
-  defp rules(env, f, unit, [r | rest], missed) do
+  # `fell`: the first guarded rule (05 §5.2) that matched but left the unit out of its rollout; a DEFAULT result
+  # after it carries rule id `$fallthrough:<rule>` (the guard's control group, server form only)
+  defp rules(env, f, unit, [r | rest], missed, fell) do
     with node when node != :invalid <- r.cond,
          {:ok, true} <- KEval.eval_condition(node, env.ctx, now: env.now, unit: unit),
          {:ok, v, reason} <- pick(f, r, unit) do
       hit(f, v, reason, nil, r.id, unit)
     else
-      :missing_unit -> rules(env, f, unit, rest, true)
-      _ -> rules(env, f, unit, rest, missed)
+      :missing_unit -> rules(env, f, unit, rest, true, fell)
+      :skip when r.guard and fell == nil -> rules(env, f, unit, rest, missed, r.id)
+      _ -> rules(env, f, unit, rest, missed, fell)
     end
   end
 
-  defp rules(_env, f, unit, [], missed) do
+  defp rules(_env, f, unit, [], missed, fell) do
     case pick(f, f.default, unit) do
-      {:ok, v, "TARGETING_MATCH"} -> hit(f, v, "DEFAULT", detail(missed), nil, unit)
-      {:ok, v, "SPLIT"} -> hit(f, v, "SPLIT", nil, "$default", unit)
-      :missing_unit -> hit(f, f.off, "DEFAULT", "MISSING_UNIT", nil, unit)
-      :skip -> hit(f, f.off, "DEFAULT", detail(missed), nil, unit)
+      {:ok, v, "TARGETING_MATCH"} ->
+        hit(f, v, "DEFAULT", detail(missed), fallthrough(fell, nil), unit)
+
+      {:ok, v, "SPLIT"} ->
+        hit(f, v, "SPLIT", nil, "$default", unit)
+
+      :missing_unit ->
+        hit(f, f.off, "DEFAULT", "MISSING_UNIT", nil, unit)
+
+      :skip ->
+        hit(f, f.off, "DEFAULT", detail(missed), fallthrough(fell, f.default), unit)
     end
   end
+
+  defp fallthrough(nil, %{guard: true}), do: "$fallthrough:$default"
+  defp fallthrough(nil, _default), do: nil
+  defp fallthrough(rule_id, _default), do: "$fallthrough:" <> rule_id
 
   defp detail(true), do: "MISSING_UNIT"
   defp detail(false), do: nil
