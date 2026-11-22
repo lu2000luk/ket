@@ -429,6 +429,8 @@ defmodule Ket.AI.Guardrails do
 
   defp pre_one(_g, _req, acc), do: {:ok, acc}
 
+  defp output_cap(body) when not is_map(body), do: @default_output_tokens
+
   defp output_cap(body) do
     cap =
       body["max_tokens"] || body["max_completion_tokens"] || body["max_output_tokens"] ||

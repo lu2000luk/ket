@@ -3,7 +3,7 @@ defmodule Ket.AI.GuardrailsPromptsTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
-  alias Ket.AI.{Guardrails, Prompts, Redact, Snapshot}
+  alias Ket.AI.{Guardrails, Prompts, Redact, Snapshot, Text}
   alias Ket.Tenancy.{Member, Membership}
 
   setup do
@@ -64,6 +64,73 @@ defmodule Ket.AI.GuardrailsPromptsTest do
 
       assert {:error, _} = Redact.compile_custom(["("])
       assert {:error, _} = Redact.compile_custom([String.duplicate("a", 513)])
+    end
+
+    test "built-in detectors stay linear on hostile runs (quadratic before: minutes, past the test timeout)" do
+      assert Redact.scan(String.duplicate("a", 400_000) <> "@", all()) == []
+      assert Redact.scan(String.duplicate("eyJ-", 100_000), all()) == []
+      # a local part over 64 bytes is no longer matched from its middle
+      assert [{"email", "jane@example.com"}] = Redact.scan("mail jane@example.com", all())
+    end
+
+    test "custom patterns fail closed: over 1 MB or past the match limit counts as a hit" do
+      {:ok, deny} = Redact.compile_custom(["forbidden"])
+      c = %{detectors: [], custom: deny}
+      big = String.duplicate("x", 1_048_576) <> "forbidden"
+      assert Redact.any?(big, c)
+      assert {"[REDACTED_1]", _} = Redact.redact(big, c, Redact.new())
+      refute Redact.any?("harmless", c)
+
+      {:ok, nested} = Redact.compile_custom(["^(a+)+$"])
+      hostile = String.duplicate("a", 40) <> "c"
+      assert Redact.any?(hostile, %{detectors: [], custom: nested})
+      assert [{"custom", ^hostile}] = Redact.scan(hostile, %{detectors: [], custom: nested})
+    end
+  end
+
+  describe "Text" do
+    test "caller text under structural key names is checked; media and signed thinking are not" do
+      body = %{
+        "messages" => [
+          %{
+            "role" => "user",
+            "content" => [
+              %{
+                "type" => "document",
+                "source" => %{
+                  "type" => "text",
+                  "media_type" => "text/plain",
+                  "data" => "doc a@b.io"
+                }
+              },
+              %{
+                "type" => "image",
+                "source" => %{"type" => "base64", "media_type" => "image/png", "data" => "QUJD"}
+              },
+              %{
+                "type" => "tool_use",
+                "id" => "tu_1",
+                "name" => "lookup",
+                "input" => %{"name" => "hidden x@y.io", "id" => "inner"}
+              }
+            ]
+          },
+          %{
+            "role" => "assistant",
+            "content" => [%{"type" => "thinking", "thinking" => "t c@d.io", "signature" => "sig"}]
+          }
+        ]
+      }
+
+      strings = Text.request_strings(:an_msg, body)
+      assert "doc a@b.io" in strings and "hidden x@y.io" in strings and "inner" in strings
+
+      refute "QUJD" in strings or "t c@d.io" in strings or "tu_1" in strings or
+               "lookup" in strings
+
+      c = %{detectors: ["email"], custom: []}
+      {out, _} = Text.map_request(:an_msg, body, Redact.new(), &Redact.redact(&1, c, &2))
+      assert get_in(out, ["messages", Access.at(1)]) == get_in(body, ["messages", Access.at(1)])
     end
   end
 
@@ -227,6 +294,14 @@ defmodule Ket.AI.GuardrailsPromptsTest do
 
       small = put_in(req.body["max_tokens"], 100)
       assert {:ok, _} = Guardrails.pre([g.("max_cost_micros", cost, "block")], small)
+
+      # a non-object (Gemini, decoded lazily) body does not crash the cost estimate
+      assert {:ok, _} =
+               Guardrails.pre([g.("max_cost_micros", %{cost | "max" => 10_000_000}, "block")], %{
+                 req
+                 | format: :gm_gen,
+                   body: ["x"]
+               })
 
       # the role and model strings are not content
       assert {:ok, %{flags: []}} =
