@@ -90,6 +90,8 @@ defmodule Ket.Health do
     outcomes =
       checks
       |> Task.async_stream(fn {name, fun} -> {name, run(fun)} end,
+        # I/O-bound: all at once, so hung checks cost one timeout, not one each per scheduler
+        max_concurrency: max(length(checks), 1),
         timeout: @timeout,
         on_timeout: :kill_task,
         zip_input_on_exit: true

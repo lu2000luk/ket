@@ -888,15 +888,31 @@ defmodule Ket.Webhooks.IncomingTest do
 
     test "unknown endpoint ids are rate-limited per IP", c do
       put_rates(%{webhook_unknown: {1, 2}})
+      e = create(c, %{})
+      # a live endpoint does not take from the bucket
+      assert %{status: 202} = post(e.id, @body, std(e.secret, @body))
       id = Ket.ID.generate("whk")
       assert %{status: 401} = post(id, @body, [])
       assert %{status: 401} = post(Ket.ID.generate("whk"), @body, [])
       limited = post(id, @body, [])
       assert limited.status == 429
       assert get_resp_header(limited, "retry-after") != []
-      # a live endpoint is not affected
-      e = create(c, %{})
-      assert %{status: 202} = post(e.id, @body, std(e.secret, @body))
+
+      # while the bucket is empty every id is 429 before any lookup: no query per request, no live/unknown oracle
+      me = self()
+      handler = "whk-no-query-#{System.unique_integer()}"
+
+      :telemetry.attach_many(
+        handler,
+        [[:ket, :repo, :lite, :query], [:ket, :repo, :pg, :query]],
+        fn _, _, _, pid -> if self() == pid, do: send(pid, :queried) end,
+        me
+      )
+
+      assert %{status: 429} = post(e.id, @body, std(e.secret, @body))
+      assert %{status: 429} = post(Ket.ID.generate("whk"), @body, [])
+      :telemetry.detach(handler)
+      refute_received :queried
     end
 
     test "the delivery log: received, duplicate, rejected with reasons; no bodies; filters", c do

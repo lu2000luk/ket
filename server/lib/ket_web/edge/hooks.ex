@@ -5,6 +5,7 @@ defmodule KetWeb.Edge.Hooks do
   1. a declared body over 1 MiB is 413 before anything else;
   2. the endpoint must be live and enabled, else the 401 of a bad signature (the body is not read); requests naming
      no live endpoint also take from a per-IP bucket (`check_unknown_webhook/1`, 429), so ids cannot be probed fast;
+     while that bucket is empty every id from the IP is 429 before any lookup (no DB query, no live/unknown oracle);
   3. the client address must be in the endpoint's `allowed_cidrs` when it has some (else the same 401);
   4. its rate limit (`Ket.Ingest.RateLimit.check_webhook/1`, 429 + Retry-After), then an in-flight slot
      (`Ket.Ingest.Inflight`, 503) around the body read (1 MiB, the ingest body deadline) and the insert;
@@ -108,21 +109,21 @@ defmodule KetWeb.Edge.Hooks do
   defp lookup("rev_" <> _ = id), do: Revenue.hook_source(id)
   defp lookup(id), do: Webhooks.incoming_endpoint(id)
 
+  # an IP whose unknown-id bucket is empty gets 429 for every id before any query: a flood costs no DB work and the
+  # reply no longer tells live ids from unknown ones
   defp endpoint(id, ip) do
-    case lookup(id) do
-      {:ok, e} ->
-        {:ok, e}
-
-      {:error, err} ->
-        case RateLimit.check_unknown_webhook(ip) do
-          :ok ->
-            {:error, err}
-
-          {:error, secs} ->
-            {:error, Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs})}
-        end
+    with :ok <- RateLimit.peek_unknown_webhook(ip),
+         {:error, err} <- lookup(id),
+         :ok <- RateLimit.check_unknown_webhook(ip) do
+      {:error, err}
+    else
+      {:ok, e} -> {:ok, e}
+      {:error, secs} when is_integer(secs) -> {:error, rate_limited(secs)}
     end
   end
+
+  defp rate_limited(secs),
+    do: Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs})
 
   defp client_ip(conn),
     do:

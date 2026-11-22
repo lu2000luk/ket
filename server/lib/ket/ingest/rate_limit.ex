@@ -131,6 +131,24 @@ defmodule Ket.Ingest.RateLimit do
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
   end
 
+  @doc "Whether `check_unknown_webhook/1` would pass for `ip`, without taking from the bucket."
+  @spec peek_unknown_webhook(String.t()) :: :ok | {:error, pos_integer()}
+  def peek_unknown_webhook(ip) do
+    {rate, burst} = limit(:webhook_unknown)
+
+    case :ets.lookup(@table, {:whk_ip, ip_bucket(ip)}) do
+      [{_, tokens, last}] ->
+        have = min(burst * 1000, tokens + max(now() - last, 0) * rate)
+        if have < 1000, do: {:error, max(1, ceil((1000 - have) / rate / 1000))}, else: :ok
+
+      [] ->
+        :ok
+    end
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
   defp take_ip(ip, cost) do
     {rate, burst} = limit(:ip)
     take({:ip, ip_bucket(ip)}, cost, rate, burst)
