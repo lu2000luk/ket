@@ -8,6 +8,9 @@ defmodule KetWeb.AI do
       (Gemini; `/ai/v1/models/...` is the same route, §2 Risks)
     * `POST /ai/v1/embeddings` (OpenAI embeddings) and `POST /ai/v1/rerank` (Cohere/OpenRouter rerank), kinds
       `embedding` and `rerank` (04 §24.2)
+    * `POST /ai/v1/images/generations` (OpenAI images, kind `image`, 04 §24.3) and
+      `GET /ai/v1/outputs/{air_id}/{index}`: a stored output (`Ket.AI.Media`, §24.8) for an `sk` key of the
+      environment or the `vk` key that made the request
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
 
@@ -26,7 +29,7 @@ defmodule KetWeb.AI do
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
                    "ket-translation, ket-timeout-ms"
   @expose_headers "ket-request-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, ket-route-reason, " <>
-                    "ket-estimated, retry-after, server-timing"
+                    "ket-estimated, ket-warning, retry-after, server-timing"
 
   @doc "Serves one `/ai/…` request."
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()
@@ -40,6 +43,9 @@ defmodule KetWeb.AI do
 
       :models ->
         with_auth(conn, :oa_chat, rid, &models/2)
+
+      {:output, id, index} ->
+        with_auth(conn, :oa_image, rid, &output(&1, &2, id, index, rid))
 
       {:proxy, format, opts} ->
         with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
@@ -55,6 +61,8 @@ defmodule KetWeb.AI do
   defp route("POST", ["ai", "v1", "messages"], _q), do: {:proxy, :an_msg, []}
   defp route("POST", ["ai", "v1", "embeddings"], _q), do: {:proxy, :oa_embed, []}
   defp route("POST", ["ai", "v1", "rerank"], _q), do: {:proxy, :rerank, []}
+  defp route("POST", ["ai", "v1", "images", "generations"], _q), do: {:proxy, :oa_image, []}
+  defp route("GET", ["ai", "v1", "outputs", id, index], _q), do: {:output, id, index}
 
   defp route("POST", ["ai", "v1", "messages", "count_tokens"], _q),
     do: {:proxy, :an_msg, [op: :count_tokens]}
@@ -182,6 +190,31 @@ defmodule KetWeb.AI do
     conn
     |> put_resp_content_type("application/json")
     |> send_resp(200, :json.encode(%{"object" => "list", "data" => aliases ++ direct}))
+  end
+
+  # a stored media output (04 §24.8); the env is the key's, so another env's outputs are not found
+  defp output(conn, auth, id, index, rid) do
+    scope = %{
+      org_id: auth.org_id,
+      project_id: Map.get(Snapshot.get(auth.env_id), :project_id),
+      env_id: auth.env_id
+    }
+
+    case Ket.AI.Media.output(scope, id, index, auth) do
+      {:ok, mime, source} ->
+        conn =
+          conn
+          |> put_resp_header("content-type", mime)
+          |> put_resp_header("cache-control", "private, max-age=3600")
+
+        case source do
+          {:file, path} -> send_file(conn, 200, path)
+          {:data, bin} -> send_resp(conn, 200, bin)
+        end
+
+      {:error, e} ->
+        error(conn, :oa_image, e, rid)
+    end
   end
 
   @doc "Sends `e` in `format`'s error envelope (04 §2.4)."

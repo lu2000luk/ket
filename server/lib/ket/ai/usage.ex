@@ -12,7 +12,9 @@ defmodule Ket.AI.Usage do
 
   Formats: `:oa_chat` (also OpenRouter), `:oa_resp`, `:an_msg`, `:gm_gen`, and the kinds `:oa_embed` (OpenAI
   embeddings: `prompt_tokens`, OpenRouter `cost`) and `:rerank` (`usage.search_units`, Cohere's
-  `meta.billed_units.search_units`, or Jina-style `usage.total_tokens` as input tokens).
+  `meta.billed_units.search_units`, or Jina-style `usage.total_tokens` as input tokens), and `:oa_image` (OpenAI
+  images: `input_tokens`/`output_tokens` (or the chat names), `images`, OpenRouter `cost`; the proxy sets
+  `images_out` from the images it returned).
   """
 
   @type t :: %{
@@ -175,6 +177,15 @@ defmodule Ket.AI.Usage do
   def normalize(:rerank, u) do
     usage(max(int(u, "total_tokens"), int(u, "prompt_tokens")), 0,
       search_units: int(u, "search_units"),
+      upstream_cost_micros: cost(u["cost"])
+    )
+  end
+
+  def normalize(:oa_image, u) do
+    usage(
+      max(int(u, "input_tokens"), int(u, "prompt_tokens")),
+      max(int(u, "output_tokens"), int(u, "completion_tokens")),
+      images_out: int(u, "images"),
       upstream_cost_micros: cost(u["cost"])
     )
   end

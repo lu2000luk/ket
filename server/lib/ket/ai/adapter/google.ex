@@ -50,6 +50,7 @@ defmodule Ket.AI.Adapter.Google do
 
   # Gemini chat bodies are forwarded as they came; embeddings are translated from the OpenAI shape (04 §24.2)
   defp body(%{format: :gm_embed, body: b, upstream_model: m}, _raw), do: embed_request(b, m)
+  defp body(%{format: :gm_image, body: b}, _raw), do: {:ok, image_request(b)}
   defp body(%{body: body}, _raw) when is_map(body), do: {:ok, body}
   defp body(_a, raw), do: {:ok, raw}
 
@@ -123,6 +124,61 @@ defmodule Ket.AI.Adapter.Google do
 
   defp values(%{"values" => v}) when is_list(v), do: v
   defp values(_), do: []
+
+  # 04 §24.3: one `generateContent` call asking for an image part; the proxy repeats it for `n > 1`
+  # **[verify]** `imageConfig` and the modalities against the live smoke
+  defp image_request(b) do
+    config =
+      case Adapter.aspect_ratio(b["size"]) do
+        nil -> %{"responseModalities" => ["TEXT", "IMAGE"]}
+        r -> %{"responseModalities" => ["TEXT", "IMAGE"], "imageConfig" => %{"aspectRatio" => r}}
+      end
+
+    %{
+      "contents" => [%{"role" => "user", "parts" => [%{"text" => b["prompt"]}]}],
+      "generationConfig" => config
+    }
+  end
+
+  @doc """
+  `generateContent` answers (one per call) as one OpenAI images answer (04 §24.3): every `inlineData` part becomes
+  `{b64_json}` (the call's text parts as `revised_prompt`), usage is summed from `usageMetadata` (exact only when
+  every call reported it).
+  """
+  @spec images_response([binary()], map()) :: {binary(), boolean()}
+  def images_response(bodies, ctx) do
+    results =
+      for body <- bodies do
+        doc =
+          case Usage.decode(body) do
+            %{} = d -> d
+            _ -> %{}
+          end
+
+        parts =
+          case doc do
+            %{"candidates" => [%{"content" => %{"parts" => ps}} | _]} when is_list(ps) -> ps
+            _ -> []
+          end
+
+        images =
+          for %{"inlineData" => %{"data" => d} = i} <- parts,
+              is_binary(d),
+              do: {i["mimeType"] || "image/png", d}
+
+        text = for(%{"text" => t} <- parts, is_binary(t), do: t) |> Enum.join("")
+
+        usage =
+          case doc["usageMetadata"] do
+            %{} = u -> {u["promptTokenCount"], u["candidatesTokenCount"], nil}
+            _ -> nil
+          end
+
+        %{images: images, text: text, usage: usage}
+      end
+
+    Adapter.images_body(results, ctx)
+  end
 
   @impl true
   def classify_error(status, headers, body), do: Adapter.classify(status, headers, body)

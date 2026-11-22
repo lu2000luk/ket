@@ -262,6 +262,16 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "image_route": {
+                "description": "openrouter: images through /images/generations (default) or chat completions with modalities",
+                "enum": [
+                  "images",
+                  "chat"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "probe_path": {
                 "description": "path of the test GET, overriding the apiType's",
                 "type": "string",
@@ -1679,6 +1689,16 @@
                     },
                     "h2_ok": {
                       "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "image_route": {
+                      "description": "openrouter: images through /images/generations (default) or chat completions with modalities",
+                      "enum": [
+                        "images",
+                        "chat"
+                      ],
+                      "type": "string",
                       "x-struct": null,
                       "x-validate": null
                     },
@@ -30472,6 +30492,16 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "image_route": {
+                        "description": "openrouter: images through /images/generations (default) or chat completions with modalities",
+                        "enum": [
+                          "images",
+                          "chat"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "probe_path": {
                         "description": "path of the test GET, overriding the apiType's",
                         "type": "string",
@@ -35126,6 +35156,16 @@
                       },
                       "h2_ok": {
                         "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "image_route": {
+                        "description": "openrouter: images through /images/generations (default) or chat completions with modalities",
+                        "enum": [
+                          "images",
+                          "chat"
+                        ],
+                        "type": "string",
                         "x-struct": null,
                         "x-validate": null
                       },

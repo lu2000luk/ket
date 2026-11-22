@@ -20,7 +20,8 @@ defmodule Ket.AI.ProviderRow do
     "zdr" => :boolean,
     "supports_stream" => :boolean,
     "stream_batch_ms" => :integer,
-    "probe_path" => :string
+    "probe_path" => :string,
+    "image_route" => :string
   }
   # set by Ket from the request or the transport; a static provider header must not override them
   @reserved_headers ~w(host content-length transfer-encoding connection keep-alive upgrade te trailer
@@ -155,6 +156,8 @@ defmodule Ket.AI.ProviderRow do
     Enum.flat_map(settings, fn {k, v} ->
       case {Map.get(@settings, k), v} do
         {nil, _} -> [{field, "unknown setting #{inspect(k)}"}]
+        {:string, v} when k == "image_route" and v in ["images", "chat"] -> []
+        {:string, _} when k == "image_route" -> [{field, "image_route is images or chat"}]
         {:string, v} when is_binary(v) and byte_size(v) <= 200 -> []
         {:boolean, v} when is_boolean(v) -> []
         {:integer, v} when k == "stream_batch_ms" and is_integer(v) and v in 1..250 -> []
