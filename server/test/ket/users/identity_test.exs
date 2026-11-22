@@ -379,6 +379,16 @@ defmodule Ket.Users.IdentityTest do
       assert s == u and :ok == Reconcile.run(s, u)
     end
 
+    test "a catch-up window is replayed one 5-minute slice at a time" do
+      assert Reconcile.slices(0, 2 * @slice + 7) == [
+               {0, @slice},
+               {@slice, 2 * @slice},
+               {2 * @slice, 2 * @slice + 7}
+             ]
+
+      assert Reconcile.slices(5, 5) == []
+    end
+
     test "perform replays from the last completed run to the boundary 5 minutes back", c do
       now = System.os_time(:millisecond)
       edge = now - rem(now, @slice)

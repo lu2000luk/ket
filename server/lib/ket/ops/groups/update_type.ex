@@ -13,8 +13,12 @@ defmodule Ket.Ops.Groups.UpdateType do
       properties: %{
         project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
         group_type: %Schema{type: :string, minLength: 1, maxLength: 64},
-        display_name: %Schema{type: :string, minLength: 1, maxLength: 64},
-        display_name_plural: %Schema{type: :string, minLength: 1, maxLength: 64}
+        display_name: %Schema{type: :string, maxLength: 64, description: "empty string clears"},
+        display_name_plural: %Schema{
+          type: :string,
+          maxLength: 64,
+          description: "empty string clears"
+        }
       },
       required: [:project_id, :group_type],
       additionalProperties: false
@@ -43,9 +47,9 @@ defmodule Ket.Ops.Groups.UpdateType do
     description: """
     Sets the dashboard labels of a group type (for example `company` shown as "Organization" /
     "Organizations"). The type's name, which events use in `groups` and `group()`, never changes. Fields not
-    passed are kept. An unknown type is created (it takes the lowest free index; invalid_input with reason
-    group_type_limit past 5 types): public-key (browser, mobile) events only use existing types, so an app
-    without a secret-key or verified event defines its types here first.
+    passed are kept; an empty string clears one. An unknown type is created (it takes the lowest free index;
+    invalid_input with reason group_type_limit past 5 types): public-key (browser, mobile) events only use existing
+    types, so an app without a secret-key or verified event defines its types here first.
     """,
     permission: "users:write",
     scope: :project,

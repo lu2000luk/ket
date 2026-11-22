@@ -206,8 +206,8 @@ defmodule Ket.Events do
 
   @doc """
   Records what discovery found for a project: `events` `%{name => %{first_seen, last_seen, volume_30d}}` and
-  `properties` `%{key => %{type, last_seen}}`. Existing rows keep their curation and `first_seen`; new names past
-  the per-project bound are skipped. Returns the rows written.
+  `properties` `%{key => %{type, last_seen}}`. Existing rows keep their curation and `first_seen` (set when still
+  nil); new names past the per-project bound are skipped. Returns the rows written.
   """
   @spec record_discovered(String.t(), map(), map()) :: %{
           events: non_neg_integer(),
@@ -269,16 +269,33 @@ defmodule Ket.Events do
       |> Enum.flat_map(fn chunk ->
         from(d in schema,
           where: d.project_id == ^project_id and field(d, ^field) in ^chunk,
-          select: field(d, ^field)
+          select: {field(d, ^field), d.first_seen}
         )
         |> Repo.all()
       end)
-      |> MapSet.new()
+      |> Map.new()
 
     room = max(@max_defs - count(schema, project_id), 0)
-    {old, new} = Enum.split_with(names, &MapSet.member?(existing, &1))
+    {old, new} = Enum.split_with(names, &Map.has_key?(existing, &1))
 
-    (old ++ Enum.take(Enum.sort(new), room))
+    # a row declared (Op) before discovery saw it has no `first_seen` yet: those also take discovery's
+    {unseen, seen} = Enum.split_with(old, &is_nil(existing[&1]))
+
+    write(
+      schema,
+      field,
+      replace,
+      seen ++ Enum.take(Enum.sort(new), room),
+      project_id,
+      found,
+      now,
+      row
+    ) +
+      write(schema, field, [:first_seen | replace], unseen, project_id, found, now, row)
+  end
+
+  defp write(schema, field, replace, names, project_id, found, now, row) do
+    names
     |> Enum.map(
       &row.(
         %{:project_id => project_id, field => &1, inserted_at: now, updated_at: now},

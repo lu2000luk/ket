@@ -93,7 +93,7 @@ defmodule Ket.Events.Jobs.Discover do
     FROM (
       SELECT env_id, properties FROM #{db}.events
       WHERE ts >= now64(3, 'UTC') - toIntervalSecond({lookback:UInt32})
-      LIMIT {sample:UInt32}
+      LIMIT {sample:UInt32} BY env_id
     )
     GROUP BY env_id
     """

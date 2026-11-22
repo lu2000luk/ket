@@ -287,7 +287,7 @@ defmodule Ket.Groups do
   defdelegate property_definitions(env_id, project_id, type, opts), to: Read
 
   @doc """
-  Sets a type's `display_name` / `display_name_plural` (`attrs`, 1..64 chars; nil clears). Returns
+  Sets a type's `display_name` / `display_name_plural` (`attrs`, 1..64 chars; nil or "" clears). Returns
   `{:ok, old, new}`. An unknown type is created first (lowest free index; `group_type_limit` past 5), so
   public-key apps can define the types their events use.
   """
