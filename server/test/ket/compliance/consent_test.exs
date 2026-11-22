@@ -254,6 +254,25 @@ defmodule Ket.Compliance.ConsentTest do
     end
   end
 
+  describe "keep_identifiers?/3 (crash and feedback)" do
+    test "cookieless strips them for publishable keys, a server key keeps them like its events",
+         %{
+           env: env
+         } do
+      config = %{Consent.default() | mode: :cookieless}
+      refute Consent.keep_identifiers?(nil, config, meta(env, %{key_kind: :pk}))
+      assert Consent.keep_identifiers?(nil, config, meta(env, %{key_kind: :sk}))
+
+      assert Consent.keep_identifiers?(
+               @cookieless,
+               Consent.default(),
+               meta(env, %{key_kind: :sk})
+             )
+
+      refute Consent.keep_identifiers?(@cookieless, Consent.default(), meta(env, %{}))
+    end
+  end
+
   describe "cookieless" do
     test "the SDK flag: daily id, no app user, device id or person properties, only analytics", %{
       env: env

@@ -44,12 +44,18 @@ defmodule Ket.Roles do
     id = {:role, role}
 
     with :ok <- Supervisor.terminate_child(sup, id),
-         {:ok, _pid} <- Supervisor.restart_child(sup, id) do
+         {:ok, _pid} <- restart_child(sup, id) do
       Keeper.reset(role)
       :ok
-    else
-      {:error, :not_found} -> {:error, :not_found}
-      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # the keeper's tick can restart the role between terminate and restart: it is up, which is what was asked
+  defp restart_child(sup, id) do
+    case Supervisor.restart_child(sup, id) do
+      {:error, :running} -> {:ok, :running}
+      {:error, {:already_started, pid}} -> {:ok, pid}
+      other -> other
     end
   end
 

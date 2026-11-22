@@ -1211,6 +1211,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_EXPORTS_ALLOW_PRIVATE_NETWORK` | `false` | batch export destinations (02 §12.1) may be RFC 1918 / CGNAT / ULA hosts, e.g. a MinIO on the same network; loopback and metadata stay blocked (§13) |
 | `KET_DOCS_URL` | `<KET_PUBLIC_URL>/docs` | base of the bundled markdown docs for error `type` URLs and UI links (R-4, OD-75) |
 | `KET_AUTO_MIGRATE` | `true` | run app-DB/CH migrations at boot (08 §6) |
+| `KET_STOP_ON_ROLE_FAILURE` | `true` | stop the BEAM (exit 1) when the role keeper gives up on a role, so the restart policy starts a fresh node (§12) |
 | `KET_PHONE_HOME` | `off` | opt-in anonymous usage ping (08 §9.5) |
 | `KET_CH_OVERRIDE_DICT_MAX_BYTES` | 1 GiB | identity override dictionary budget (02 §8.4) |
 | `KET_AI_CATALOG_SYNC` | `true` | model catalog sync (04 §6.1) |
@@ -1337,7 +1338,7 @@ Risks
 - Logs: JSON via `logger_json`, fields `ts, level, msg, request_id, org_id, env_id, op, node, role`. Never log secrets, tokens, raw event payloads, or AI bodies (redaction filter enforced in logger formatter).
 - Health: `/_health/live` (BEAM up), `/_health/ready` (role-specific: edge = WAL writable + key snapshot loaded; api = app DB reachable; scripts = ≥ 1 healthy workerd).
 - [added] Readiness per role (`Ket.Health`): edge also fails while one table's batcher has had work for 120 s without a completed insert and the ClickHouse write pool still answers (the response's `details.batchers` names the tables) and does not check the ClickHouse read pool (the WAL buffers ingest); `api`/`query`/`jobs` check `Ket.CH.Read`; `jobs` checks this node's Oban is running (as built, review 6: no queue-lag check, a backlog is the `ket.oban.queue.depth` metric); `state` checks this node is in the `state` group. A down check with a reason adds it under `details`.
-- [added] Role keeper (`Ket.Roles.Keeper`): a role subtree that gave up (`:transient`, past its restart intensity) is restarted after 5 s, 30 s, 2 min, then 10 min; after 5 restarts that did not hold it is `failed` and `/_health/live` answers 503 so the orchestrator restarts the node; 10 min up resets the count. `POST /_admin/roles/<role>/restart` on the admin port (loopback peers only, the port has no auth) restarts a role at once. `/metrics` on the admin port serves the 08 §8.1 Peep exposition. Operator notes: `docs/guides/operations.md`.
+- [added] Role keeper (`Ket.Roles.Keeper`): a role subtree that gave up (`:transient`, past its restart intensity) is restarted after 5 s, 30 s, 2 min, then 10 min; after 5 restarts that did not hold it is `failed` and `/_health/live` answers 503 so the orchestrator restarts the node (as built: with `KET_STOP_ON_ROLE_FAILURE=true`, the default, the keeper also stops the BEAM with exit 1, because compose's `restart: unless-stopped` never restarts an unhealthy container); 10 min up resets the count. `POST /_admin/roles/<role>/restart` on the admin port (loopback peers only, the port has no auth) restarts a role at once. `/metrics` on the admin port serves the 08 §8.1 Peep exposition. Operator notes: `docs/guides/operations.md`.
 - Dogfooding (optional): Ket can report its own crashes/events into a designated env via the server SDK path, off by default.
 
 Open questions — none.

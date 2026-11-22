@@ -29,6 +29,7 @@ defmodule Ket.Config do
     ch_user: [type: {:or, [:string, nil]}],
     ch_password: [type: {:or, [:string, nil]}],
     auto_migrate: [type: :boolean, default: true],
+    stop_on_role_failure: [type: :boolean, default: true],
     workerd_bin: [type: :string, default: "workerd"],
     workerd_procs: [type: :pos_integer, default: 1],
     workerd_memory_max: [type: :pos_integer, default: 1_073_741_824],
@@ -86,6 +87,8 @@ defmodule Ket.Config do
     {:ch_user, "KET_CH_USER", :string, false},
     {:ch_password, "KET_CH_PASSWORD", :secret_any, false},
     {:auto_migrate, "KET_AUTO_MIGRATE", :bool, false},
+    # stop the BEAM when the role keeper gives up on a role, so the restart policy starts a fresh node (01 §12)
+    {:stop_on_role_failure, "KET_STOP_ON_ROLE_FAILURE", :bool, false},
     # scripts runtime (03 §3.1): binary path or name on PATH, processes, cgroup memory.max in bytes
     {:workerd_bin, "KET_WORKERD_BIN", :string, false},
     {:workerd_procs, "KET_WORKERD_PROCS", :pos_int, false},

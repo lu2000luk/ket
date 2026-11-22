@@ -31,8 +31,9 @@ Readiness checks depend on the node's roles (`KET_ROLES`):
 
 A role that crashes past its restart limit stops alone (the rest of the node keeps serving). The role keeper
 restarts it after 5 s, 30 s, 2 min, then every 10 min. After 5 restarts that did not hold, it gives up: the role is
-`failed` and `/_health/live` answers 503, so a Kubernetes liveness probe restarts the pod. Docker does not restart
-an unhealthy container by itself: on compose run `docker compose restart ket` (or the admin restart command above). A role that stays up for 10 min has its count reset. The node log has a
+`failed`, `/_health/live` answers 503, and the node stops with exit status 1, so the container restart policy
+(compose `restart: unless-stopped`) or Kubernetes starts a fresh one. Set `KET_STOP_ON_ROLE_FAILURE=false` to keep
+the node running instead (liveness still fails; restart it yourself or with the admin restart command above). A role that stays up for 10 min has its count reset. The node log has a
 `role <name> is down` line for each attempt.
 
 ## Edge WAL corruption

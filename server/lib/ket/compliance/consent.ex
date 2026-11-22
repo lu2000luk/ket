@@ -184,7 +184,8 @@ defmodule Ket.Compliance.Consent do
   @doc """
   For a crash or feedback payload (06 §5.3.3 step 2, identifiers are stripped instead of dropping the payload):
   whether its `anonymous_id` / `app_user_id` / `session_id` may be kept. `sent` is the payload's consent bitmask
-  (nil: none sent, the mode decides). Cookieless keeps none (a daily id is no person); `:trust_sdk` keeps them.
+  (nil: none sent, the mode decides). Cookieless keeps none for publishable keys (a daily id is no person); a server
+  key keeps them, as its events do (a backend already knows its users); `:trust_sdk` keeps them.
   """
   @spec keep_identifiers?(non_neg_integer() | nil, config(), meta()) :: boolean()
   def keep_identifiers?(_sent, %{enforcement: :trust_sdk}, _meta), do: true
@@ -195,7 +196,7 @@ defmodule Ket.Compliance.Consent do
     present = band(sent, @present) != 0
     cookieless = band(sent, @cookieless) != 0 or mode == :cookieless
     bits = purposes(sent, present, mode, cookieless, gpc?(meta))
-    not cookieless and band(bits, @analytics) != 0
+    not (cookieless and meta[:key_kind] != :sk) and band(bits, @analytics) != 0
   end
 
   defp gpc?(meta), do: meta[:gpc] == true

@@ -3,13 +3,15 @@ defmodule Ket.Roles.Keeper do
   Brings a role subtree back after it gave up (01 §12). A role supervisor past its restart intensity exits
   `:shutdown` and, being `:transient`, stays down; every 5 s the keeper looks at `Ket.Supervisor`'s `{:role, r}`
   children and restarts a down one after a backoff of 5 s, 30 s, 2 min, 10 min. A role that is down again after
-  5 restarts is `failed`: the keeper stops trying and `/_health/live` answers 503, so the orchestrator restarts
-  the node (a crash loop that survives restarts in place needs a fresh BEAM or an operator). A role up for 10 min
+  5 restarts is `failed`: the keeper stops trying and `/_health/live` answers 503, and with
+  `KET_STOP_ON_ROLE_FAILURE=true` (default) it stops the BEAM with exit status 1 so the container restart policy
+  (compose `restart: unless-stopped`) or the orchestrator starts a fresh node. A role up for 10 min
   has its attempts reset. `POST /_admin/roles/<role>/restart` (`Ket.Roles.restart/2`) restarts a role at once and
   clears its state here.
 
   Options (tests): `:sup` (default `Ket.Supervisor`), `:name`, `:check_ms` (`:infinity` = tick only on `:tick`
-  messages), `:backoff_ms` (list), `:max_attempts`, `:stable_ms`.
+  messages), `:backoff_ms` (list), `:max_attempts`, `:stable_ms`, `:on_failed` (0-arity fun run when a role is
+  given up on; default `System.stop(1)` when the boot flag `stop_on_role_failure` is on, else nothing).
   """
   use GenServer
   require Logger
@@ -39,7 +41,7 @@ defmodule Ket.Roles.Keeper do
 
   @impl true
   def init(opts) do
-    opts = Keyword.merge(@defaults, opts)
+    opts = Keyword.merge(@defaults ++ [on_failed: default_on_failed()], opts)
     s = %{opts: Map.new(opts), roles: %{}, failed: MapSet.new()}
     schedule(s)
     {:ok, s}
@@ -100,6 +102,7 @@ defmodule Ket.Roles.Keeper do
 
   defp down(s, role, %{attempts: n} = e, _now) when n >= s.opts.max_attempts do
     Logger.error("role #{role} is still down after #{n} restarts; giving up (liveness now fails)")
+    if s.opts.on_failed, do: s.opts.on_failed.()
     %{put(s, role, e) | failed: MapSet.put(s.failed, role)}
   end
 
@@ -126,6 +129,14 @@ defmodule Ket.Roles.Keeper do
   end
 
   defp down(s, role, e, _now), do: put(s, role, e)
+
+  defp default_on_failed do
+    if Keyword.get(Application.get_env(:ket, :boot, []), :stop_on_role_failure, true),
+      do: fn ->
+        Logger.error("stopping the node so its restart policy starts a fresh one")
+        System.stop(1)
+      end
+  end
 
   defp put(s, role, e), do: %{s | roles: Map.put(s.roles, role, e)}
 end
