@@ -51,5 +51,6 @@ ExUnit.start(
       if(System.find_executable(System.get_env("KET_ESBUILD_BIN", "esbuild")),
         do: [],
         else: [:esbuild]
-      )
+      ) ++
+      if(System.find_executable("git"), do: [], else: [:git_interop])
 )

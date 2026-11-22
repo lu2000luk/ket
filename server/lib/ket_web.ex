@@ -11,6 +11,7 @@ defmodule KetWeb do
       Ket.Crashes,
       Ket.Error,
       Ket.Flags,
+      Ket.Git,
       Ket.Health,
       Ket.ID,
       Ket.Ingest,

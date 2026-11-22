@@ -22,6 +22,8 @@ defmodule Ket.Keys.Key do
 
     # list of scopes, ["all"] = unrestricted (01 4.6 has the JSON string "all", which Ket.Types.JSON cannot carry)
     field :scopes, Ket.Types.JSON, default: ["all"]
+    # R-19 surfaces the key may be used on (01 §4.3); `pk`/`vk` ignore it
+    field :surfaces, Ket.Types.JSON, default: ["rest", "mcp", "git"]
     field :expires_at, :utc_datetime_usec
     field :last_used_at, :utc_datetime_usec
     field :revoked_at, :utc_datetime_usec
@@ -41,11 +43,13 @@ defmodule Ket.Keys.Key do
       :kind,
       :name,
       :scopes,
+      :surfaces,
       :expires_at,
       :created_by
     ])
     |> validate_required([:org_id, :kind, :name])
     |> validate_env()
+    |> validate_surfaces()
     |> validate_member()
     |> validate_expiry()
     |> foreign_key_constraint(:org_id)
@@ -56,6 +60,20 @@ defmodule Ket.Keys.Key do
     if get_field(cs, :kind) in @env_kinds and is_nil(get_field(cs, :env_id)),
       do: add_error(cs, :env_id, "is required for this kind"),
       else: cs
+  end
+
+  @surfaces ["rest", "mcp", "git"]
+
+  defp validate_surfaces(cs) do
+    case get_field(cs, :surfaces) do
+      list when is_list(list) and list != [] ->
+        if Enum.all?(list, &(&1 in @surfaces)),
+          do: cs,
+          else: add_error(cs, :surfaces, "must be a subset of rest, mcp, git")
+
+      _ ->
+        add_error(cs, :surfaces, "must be a non-empty list")
+    end
   end
 
   defp validate_member(cs) do
