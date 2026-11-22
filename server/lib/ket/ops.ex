@@ -5,7 +5,8 @@ defmodule Ket.Ops do
 
   1. cast `params` to the Op's `input` schema (`invalid_input` with `details.errors [{path, message}]`)
   2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live); an
-     `:org` Op whose input also has `env_id` set targets that environment of the org instead
+     `:org` Op whose input also has `env_id` (or `project_id`) set targets that environment (or project) of the org
+     instead
   3. `Ket.Authz.can?/3` (`forbidden`, nothing audited)
   4. for `:agent`/`:mcp` actors: Ops whose `exposure` lacks that kind are refused first (`forbidden`, 07 §2.2),
      `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
@@ -27,6 +28,7 @@ defmodule Ket.Ops do
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.AI,
       Ket.Audit,
       Ket.Authz,
       Ket.Behavior,
@@ -65,6 +67,16 @@ defmodule Ket.Ops do
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
 
   @ops [
+    Ket.Ops.AI.DirectModels.List,
+    Ket.Ops.AI.DirectModels.Set,
+    Ket.Ops.AI.Providers.Create,
+    Ket.Ops.AI.Providers.Delete,
+    Ket.Ops.AI.Providers.Get,
+    Ket.Ops.AI.Providers.List,
+    Ket.Ops.AI.Providers.Presets,
+    Ket.Ops.AI.Providers.Resolve,
+    Ket.Ops.AI.Providers.Test,
+    Ket.Ops.AI.Providers.Update,
     Ket.Ops.Behavior.VectorGet,
     Ket.Ops.BehaviorSpaces.Create,
     Ket.Ops.BehaviorSpaces.Delete,
@@ -464,8 +476,19 @@ defmodule Ket.Ops do
   defp pii_mask(_op, _actor, _target), do: nil
 
   # an org-scoped Op whose input also carries `env_id` targets that environment (`webhooks.*`, OD-84)
-  defp resolve(:org, %{org_id: org_id, env_id: env_id}) when is_binary(env_id) do
+  defp resolve(:org, %{org_id: org_id, env_id: env_id} = input) when is_binary(env_id) do
+    # a `project_id` given with it must be the environment's project
+    project_id = Map.get(input, :project_id)
+
     case resolve(:environment, %{env_id: env_id}) do
+      {:ok, %{org_id: ^org_id, project_id: pid}} = ok when project_id in [nil, pid] -> ok
+      _ -> {:error, Error.new(:not_found, "not found")}
+    end
+  end
+
+  # an org-scoped Op whose input also carries `project_id` targets that project (`ai_providers.*`, 04 §4.1)
+  defp resolve(:org, %{org_id: org_id, project_id: project_id}) when is_binary(project_id) do
+    case resolve(:project, %{project_id: project_id}) do
       {:ok, %{org_id: ^org_id}} = ok -> ok
       _ -> {:error, Error.new(:not_found, "not found")}
     end
