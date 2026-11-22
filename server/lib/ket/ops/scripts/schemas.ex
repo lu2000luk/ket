@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Scripts.Schemas do
   @moduledoc false
   # shared inputs, examples and renders of the scripts.*, script_versions.* and script_deployments.* Ops (03 §18)
+  alias Ket.Scripts.Store
   alias OpenApiSpex.Schema
 
   def project_input(title, extra, required \\ []) do
@@ -38,11 +39,12 @@ defmodule Ket.Ops.Scripts.Schemas do
   def slug(input, target) do
     ref = Map.get(input, :script_id) || Map.get(input, :id)
 
-    case is_binary(ref) && Ket.Scripts.Store.get_script(target.project_id, ref) do
+    case is_binary(ref) && Store.get_script(target.project_id, ref) do
       {:ok, s} -> s.slug
       _ -> ref
     end
   end
+
   def track, do: %Schema{type: :string, enum: ["stable", "canary"], description: "default stable"}
 
   def reason,

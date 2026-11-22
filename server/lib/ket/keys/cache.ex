@@ -23,7 +23,7 @@ defmodule Ket.Keys.Cache do
   import Ecto.Query, only: [from: 2]
   require Logger
 
-  alias Ket.Keys.Grants
+  alias Ket.Keys.{Grants, Key}
 
   @by_hash :ket_keys_by_hash
   @used :ket_keys_used
@@ -90,7 +90,7 @@ defmodule Ket.Keys.Cache do
     }
 
     limits =
-      if key.kind in Ket.Keys.Key.restricted_kinds(),
+      if key.kind in Key.restricted_kinds(),
         do: {List.wrap(key.surfaces), Grants.compile_cidrs(key.ip_allow)},
         else: :any
 

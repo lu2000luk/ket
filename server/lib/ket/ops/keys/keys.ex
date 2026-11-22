@@ -21,13 +21,19 @@ defmodule Ket.Ops.Keys.Schemas do
       description:
         "R-19 grant (01 §4.5): exactly one of `perm` / `role`, exactly one of `envs` / `projects`, optional `match`",
       properties: %{
-        perm: %Schema{type: :string, description: "`<resource>:<action>` or `<resource>:*`, e.g. `flags:write`"},
+        perm: %Schema{
+          type: :string,
+          description: "`<resource>:<action>` or `<resource>:*`, e.g. `flags:write`"
+        },
         role: %Schema{
           type: :string,
-          description: "a built-in role whose matrix applies (owner, admin, member, viewer, project_admin, developer, analyst)"
+          description:
+            "a built-in role whose matrix applies (owner, admin, member, viewer, project_admin, developer, analyst)"
         },
         envs: %Schema{description: "`[env_…]` or `\"*\"` (every environment of the org)"},
-        projects: %Schema{description: "`[prj_…]` (every environment of those projects) or `\"*\"`"},
+        projects: %Schema{
+          description: "`[prj_…]` (every environment of those projects) or `\"*\"`"
+        },
         match: %Schema{
           type: :object,
           description:
@@ -52,7 +58,8 @@ defmodule Ket.Ops.Keys.Schemas do
       type: :array,
       items: %Schema{type: :string, enum: ["rest", "mcp", "git", "sdk"]},
       minItems: 1,
-      description: "where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys)"
+      description:
+        "where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys)"
     }
 
   def example(extra \\ %{}),
@@ -168,7 +175,11 @@ defmodule Ket.Ops.Keys.Key do
       org_id: %Schema{type: :string},
       env_id: @nstr,
       client_id: @nstr,
-      member_id: %Schema{type: :string, nullable: true, description: "the member a pat/mcp/agt token acts for"},
+      member_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the member a pat/mcp/agt token acts for"
+      },
       display_prefix: %Schema{type: :string, description: "the token's first 12 characters"},
       grants: %Schema{
         type: :array,
@@ -176,23 +187,44 @@ defmodule Ket.Ops.Keys.Key do
         nullable: true,
         description: "R-19 grants; null = legacy `scopes` (a sat always has grants)"
       },
-      scopes: %Schema{type: :array, items: %Schema{type: :string}, description: "legacy scopes; [\"all\"] = unrestricted"},
+      scopes: %Schema{
+        type: :array,
+        items: %Schema{type: :string},
+        description: "legacy scopes; [\"all\"] = unrestricted"
+      },
       ip_allow: %Schema{type: :array, items: %Schema{type: :string}},
       surfaces: %Schema{type: :array, items: %Schema{type: :string}},
-      family_id: %Schema{type: :string, nullable: true, description: "first key of the rotation chain"},
+      family_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "first key of the rotation chain"
+      },
       rotated_from: @nstr,
-      expires_at: %Schema{type: :string, format: :"date-time", nullable: true, description: "null = never"},
+      expires_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "null = never"
+      },
       last_used_at: @nts,
       last_used_ip: @nstr,
       revoked_at: @nts,
-      created_by: %Schema{type: :string, nullable: true, description: "`mem_` id of the creating member"},
+      created_by: %Schema{
+        type: :string,
+        nullable: true,
+        description: "`mem_` id of the creating member"
+      },
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: @nts,
       exceeds_creator: %Schema{
         type: :boolean,
         description: "a sat whose grants its creating member no longer holds (01 §4.5)"
       },
-      token: %Schema{type: :string, description: "the plaintext token: only in the keys.create / keys.rotate result, shown once"}
+      token: %Schema{
+        type: :string,
+        description:
+          "the plaintext token: only in the keys.create / keys.rotate result, shown once"
+      }
     }
   })
 end
@@ -271,7 +303,8 @@ defmodule Ket.Ops.Keys.List do
     ]
 
     with {:ok, {keys, next}} <- Keys.list(t.org_id, o) do
-      {:ok, %{keys: Enum.map(keys, &Schemas.render(&1, Schemas.exceeds_creator?(&1))), next: next}}
+      {:ok,
+       %{keys: Enum.map(keys, &Schemas.render(&1, Schemas.exceeds_creator?(&1))), next: next}}
     end
   end
 end
@@ -342,14 +375,18 @@ defmodule Ket.Ops.Keys.Create do
         name: %Schema{type: :string, minLength: 1, maxLength: 200},
         description: %Schema{type: :string, maxLength: 2000},
         env_id: %Schema{type: :string, description: "pk / sk only: the key's environment"},
-        client_id: %Schema{type: :string, description: "pk / sk only: bind the key to a client (`cli_`)"},
+        client_id: %Schema{
+          type: :string,
+          description: "pk / sk only: bind the key to a client (`cli_`)"
+        },
         grants: Schemas.grants(),
         ip_allow: Schemas.ip_allow(),
         surfaces: Schemas.surfaces(),
         expires_at: %Schema{
           type: :string,
           format: :"date-time",
-          description: "omit for a non-expiring key (not pat: at most 1 year); 90 days is the suggested default"
+          description:
+            "omit for a non-expiring key (not pat: at most 1 year); 90 days is the suggested default"
         }
       },
       required: [:org_id, :kind, :name],
@@ -385,7 +422,9 @@ defmodule Ket.Ops.Keys.Create do
           org_id: Schemas.ids().org,
           kind: "sat",
           name: "ci deploys",
-          grants: [%{perm: "scripts:deploy", envs: [Schemas.ids().env], match: %{script: "checkout-*"}}],
+          grants: [
+            %{perm: "scripts:deploy", envs: [Schemas.ids().env], match: %{script: "checkout-*"}}
+          ],
           ip_allow: ["203.0.113.0/24"],
           surfaces: ["rest", "git"]
         },
@@ -420,7 +459,12 @@ defmodule Ket.Ops.Keys.Create do
     do: {:error, Error.new(:invalid_input, "#{kind} keys need env_id")}
 
   defp env_for(kind, %{env_id: env}) when kind in [:sat, :pat] and is_binary(env),
-    do: {:error, Error.new(:invalid_input, "#{kind} tokens are org-wide: scope them with grants, not env_id")}
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "#{kind} tokens are org-wide: scope them with grants, not env_id"
+       )}
 
   defp env_for(_kind, _target), do: :ok
 
@@ -437,9 +481,19 @@ defmodule Ket.Ops.Keys.Create do
   defp grants(nil), do: {:ok, nil}
 
   defp grants(list) do
-    case Grants.validate(list) do
-      {:ok, g} -> {:ok, g}
-      {:error, m} -> {:error, Error.new(:invalid_input, m)}
+    with {:ok, g} <- Grants.validate(list),
+         [] <- for({x, i} <- Enum.with_index(g), Ceiling.perms(x) == [], do: i) do
+      {:ok, g}
+    else
+      {:error, m} ->
+        {:error, Error.new(:invalid_input, m)}
+
+      bad ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "grants#{inspect(bad)}: no registered permission or built-in role"
+         )}
     end
   end
 
@@ -451,8 +505,12 @@ defmodule Ket.Ops.Keys.Create do
 
   defp ceiling(actor, org, _kind, grants) do
     case Ceiling.violations(actor, org, grants) do
-      [] -> :ok
-      v -> {:error, Error.new(:forbidden, "grants exceed the caller's permissions", %{violations: v})}
+      [] ->
+        :ok
+
+      v ->
+        {:error,
+         Error.new(:forbidden, "grants exceed the caller's permissions", %{violations: v})}
     end
   end
 
@@ -520,7 +578,8 @@ defmodule Ket.Ops.Keys.Update do
     examples: [
       %{
         input: %{org_id: Schemas.ids().org, key_id: Schemas.ids().key, ip_allow: ["203.0.113.7"]},
-        output: Schemas.example(%{ip_allow: ["203.0.113.7"], updated_at: "2026-03-02T10:00:00.000Z"}),
+        output:
+          Schemas.example(%{ip_allow: ["203.0.113.7"], updated_at: "2026-03-02T10:00:00.000Z"}),
         note: "pin the key to one address"
       }
     ]
@@ -534,7 +593,12 @@ defmodule Ket.Ops.Keys.Update do
     with {:ok, k} <- Schemas.fetch(opts[:target], input.key_id),
          :ok <- shrinks(attrs[:grants], k),
          {:ok, u} <- update(k, attrs) do
-      changes = for {f, _} <- attrs, Map.get(k, f) != Map.get(u, f), into: %{}, do: {f, [Map.get(k, f), Map.get(u, f)]}
+      changes =
+        for {f, _} <- attrs,
+            Map.get(k, f) != Map.get(u, f),
+            into: %{},
+            do: {f, [Map.get(k, f), Map.get(u, f)]}
+
       {:ok, Schemas.render(u, Schemas.exceeds_creator?(u)), changes}
     end
   end
@@ -550,8 +614,11 @@ defmodule Ket.Ops.Keys.Update do
          true <- Ceiling.subset?(n, key.grants) do
       :ok
     else
-      {:error, m} -> {:error, Error.new(:invalid_input, m)}
-      false -> {:error, Error.new(:forbidden, "grants can only shrink: issue a new key to widen one")}
+      {:error, m} ->
+        {:error, Error.new(:invalid_input, m)}
+
+      false ->
+        {:error, Error.new(:forbidden, "grants can only shrink: issue a new key to widen one")}
     end
   end
 
@@ -641,7 +708,8 @@ defmodule Ket.Ops.Keys.Rotate do
           type: :integer,
           minimum: 0,
           maximum: 2_592_000,
-          description: "how long the old token keeps working (default 86400 = 1 day, at most 30 days)"
+          description:
+            "how long the old token keeps working (default 86400 = 1 day, at most 30 days)"
         }
       },
       required: [:org_id, :key_id],
@@ -684,12 +752,15 @@ defmodule Ket.Ops.Keys.Rotate do
     with {:ok, k} <- Schemas.fetch(opts[:target], input.key_id),
          :ok <- rotatable(k),
          {:ok, token, new} <- rotate(k, input.grace_s || 86_400, actor) do
-      {:ok, Map.put(Schemas.render(new), :token, token), %{rotated_from: [nil, k.id], id: [nil, new.id]}}
+      {:ok, Map.put(Schemas.render(new), :token, token),
+       %{rotated_from: [nil, k.id], id: [nil, new.id]}}
     end
   end
 
   defp rotatable(%{kind: kind}) when kind in [:pk, :sk, :sat, :pat], do: :ok
-  defp rotatable(%{kind: kind}), do: {:error, Error.new(:invalid_input, "#{kind} tokens are not rotated")}
+
+  defp rotatable(%{kind: kind}),
+    do: {:error, Error.new(:invalid_input, "#{kind} tokens are not rotated")}
 
   defp rotate(k, grace, actor) do
     case Keys.rotate(k, grace, Schemas.creator_member(actor) || k.created_by) do
@@ -702,6 +773,7 @@ end
 defmodule Ket.Ops.Keys.Check do
   @moduledoc "Op `keys.check` (07 §3.10): would this key be allowed an Op on a scope."
   alias Ket.{Authz, Error, Keys, Ops}
+  alias Ket.Keys.Grants
   alias Ket.Ops.Keys.Schemas
   alias OpenApiSpex.Schema
 
@@ -717,10 +789,19 @@ defmodule Ket.Ops.Keys.Check do
         key_id: Schemas.key_id(),
         op: %Schema{type: :string, description: "an Op name, e.g. `flags.update`"},
         project_id: %Schema{type: :string, description: "the project the call would target"},
-        target_env_id: %Schema{type: :string, description: "the environment the call would target"},
-        name: %Schema{type: :string, description: "the name a grant `match` checks (flag key, script slug, branch, ...)"},
+        target_env_id: %Schema{
+          type: :string,
+          description: "the environment the call would target"
+        },
+        name: %Schema{
+          type: :string,
+          description: "the name a grant `match` checks (flag key, script slug, branch, ...)"
+        },
         surface: %Schema{type: :string, enum: ["rest", "mcp", "git", "sdk"]},
-        ip: %Schema{type: :string, description: "the caller address to check against the IP allowlist"}
+        ip: %Schema{
+          type: :string,
+          description: "the caller address to check against the IP allowlist"
+        }
       },
       required: [:org_id, :key_id, :op],
       additionalProperties: false
@@ -768,7 +849,11 @@ defmodule Ket.Ops.Keys.Check do
           target_env_id: Schemas.ids().env,
           name: "checkout-v2"
         },
-        output: %{allowed: false, permission: "flags:write", reason: "the key's grants or kind do not cover flags:write here"},
+        output: %{
+          allowed: false,
+          permission: "flags:write",
+          reason: "the key's grants or kind do not cover flags:write here"
+        },
         note: "a deploy-only key cannot change flags"
       }
     ]
@@ -805,18 +890,27 @@ defmodule Ket.Ops.Keys.Check do
 
   defp deny_reason(actor, expires, limits, op, res, input) do
     cond do
-      expires && expires <= System.os_time(:microsecond) -> "the key has expired"
-      not surface_ok?(limits, input.surface) -> "the key's surfaces do not include #{input.surface}"
-      not ip_ok?(limits, input.ip) -> "#{input.ip} is outside the key's IP allowlist"
-      not Authz.can?(actor, op.permission, res) -> "the key's grants or kind do not cover #{op.permission} here"
-      true -> nil
+      expires && expires <= System.os_time(:microsecond) ->
+        "the key has expired"
+
+      not surface_ok?(limits, input.surface) ->
+        "the key's surfaces do not include #{input.surface}"
+
+      not ip_ok?(limits, input.ip) ->
+        "#{input.ip} is outside the key's IP allowlist"
+
+      not Authz.can?(actor, op.permission, res) ->
+        "the key's grants or kind do not cover #{op.permission} here"
+
+      true ->
+        nil
     end
   end
 
   defp surface_ok?({surfaces, _}, s) when is_binary(s), do: s in surfaces
   defp surface_ok?(_limits, _s), do: true
 
-  defp ip_ok?({_, cidrs}, ip) when is_binary(ip), do: Ket.Keys.Grants.ip_allowed?(cidrs, ip)
+  defp ip_ok?({_, cidrs}, ip) when is_binary(ip), do: Grants.ip_allowed?(cidrs, ip)
   defp ip_ok?(_limits, _ip), do: true
 
   defp keyed(res, nil, _name), do: res

@@ -2,6 +2,8 @@ defmodule Ket.Keys.Key do
   @moduledoc false
   use Ket.ID.Schema, prefix: "key"
 
+  alias Ket.Keys.Grants
+
   @kinds [:pk, :sk, :vk, :pat, :sat, :mcp, :mcr, :agt]
   @env_kinds [:pk, :sk, :vk]
   # kinds acting for a member, and the longest lifetime (seconds) of the kinds that must expire (01 4.3)
@@ -26,6 +28,7 @@ defmodule Ket.Keys.Key do
     field :grants, Ket.Types.JSON
     # R-19 CIDR allowlist, empty = any
     field :ip_allow, Ket.Types.JSON, default: []
+
     # R-19 surfaces the key may be used on (01 §4.3; `sdk` = the edge endpoints, Milestone B); `pk`/`vk` ignore it
     field :surfaces, Ket.Types.JSON, default: ["rest", "mcp", "git", "sdk"]
     field :family_id, Ket.ID.Type, prefix: "key"
@@ -109,7 +112,7 @@ defmodule Ket.Keys.Key do
         cs
 
       grants when kind in @restricted_kinds ->
-        case Ket.Keys.Grants.validate(grants) do
+        case Grants.validate(grants) do
           {:ok, normalized} -> put_change(cs, :grants, normalized)
           {:error, msg} -> add_error(cs, :grants, msg)
         end
@@ -120,7 +123,7 @@ defmodule Ket.Keys.Key do
   end
 
   defp validate_ip_allow(cs) do
-    case Ket.Keys.Grants.validate_cidrs(get_field(cs, :ip_allow)) do
+    case Grants.validate_cidrs(get_field(cs, :ip_allow)) do
       {:ok, list} -> put_change(cs, :ip_allow, list)
       {:error, msg} -> add_error(cs, :ip_allow, msg)
     end

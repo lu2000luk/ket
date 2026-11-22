@@ -2,12 +2,13 @@ defmodule Ket.Ops.Insights.Insight do
   @moduledoc false
   # the saved insight (`ins_`) and the shared input fields of `insights.create/update/delete/get/list/run`
   require OpenApiSpex
+  alias Ket.Insights.Saved
   alias OpenApiSpex.Schema
 
   @doc false
   # R-19 `resource_key`: the name of the saved insight `input.id` names (nil when there is none)
   def name_of(input, target) do
-    case Ket.Insights.Saved.get(target.project_id, input.id) do
+    case Saved.get(target.project_id, input.id) do
       {:ok, i} -> i.name
       _ -> nil
     end
@@ -438,7 +439,11 @@ defmodule Ket.Ops.Insights.List do
       opts[:target].project_id
       |> Saved.list(input.kind)
       # R-19: a key whose grants match insight names sees only those
-      |> then(&Ket.Authz.filter_keys(actor, "insights:read", opts[:target], "insight", &1, fn i -> i.name end))
+      |> then(
+        &Ket.Authz.filter_keys(actor, "insights:read", opts[:target], "insight", &1, fn i ->
+          i.name
+        end)
+      )
 
     {:ok, %{insights: Enum.map(insights, &Insight.render/1)}}
   end

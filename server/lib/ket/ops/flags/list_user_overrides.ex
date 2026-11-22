@@ -80,7 +80,9 @@ defmodule Ket.Ops.Flags.ListUserOverrides do
     with {:ok, usr} <- Overrides.user_id(env_id, user),
          {:ok, list} <- Overrides.list(env_id, user) do
       # R-19: a key whose grants match flag keys sees only those overrides
-      list = Ket.Authz.filter_keys(actor, "flags:read", opts[:target], "flag", list, & &1.flag_key)
+      list =
+        Ket.Authz.filter_keys(actor, "flags:read", opts[:target], "flag", list, & &1.flag_key)
+
       {:ok, %{user_id: usr, overrides: Enum.map(list, &Map.put(&1, :user_id, usr))}}
     end
   end

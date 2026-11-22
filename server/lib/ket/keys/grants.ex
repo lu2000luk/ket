@@ -55,7 +55,8 @@ defmodule Ket.Keys.Grants do
          {:ok, who} <- who(g),
          {:ok, scope} <- scope(g),
          {:ok, match} <- match(g["match"]) do
-      {:ok, who |> Map.merge(scope) |> then(&if(match, do: Map.put(&1, "match", match), else: &1))}
+      {:ok,
+       who |> Map.merge(scope) |> then(&if(match, do: Map.put(&1, "match", match), else: &1))}
     end
   end
 

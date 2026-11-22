@@ -49,7 +49,9 @@ defmodule Ket.Ops.Keys.Ceiling do
   defp scopes(%{"envs" => "*"}, org_id), do: [%{org_id: org_id}]
   defp scopes(%{"projects" => "*"}, org_id), do: [%{org_id: org_id}]
   defp scopes(%{"envs" => ids}, org_id), do: for(e <- ids, do: %{org_id: org_id, env_id: e})
-  defp scopes(%{"projects" => ids}, org_id), do: for(p <- ids, do: %{org_id: org_id, project_id: p})
+
+  defp scopes(%{"projects" => ids}, org_id),
+    do: for(p <- ids, do: %{org_id: org_id, project_id: p})
 
   # a pattern is checked as a name: a creator glob that matches the pattern's text matches every name it does
   defp keys(%{"match" => m}), do: for({k, pats} <- m, p <- List.wrap(pats), do: {k, p})
@@ -84,7 +86,9 @@ defmodule Ket.Ops.Keys.Ceiling do
 
   defp scope_within?(_n, %{"projects" => "*"}), do: true
   defp scope_within?(_n, %{"envs" => "*"}), do: true
-  defp scope_within?(%{"envs" => n}, %{"envs" => o}) when is_list(n) and is_list(o), do: n -- o == []
+
+  defp scope_within?(%{"envs" => n}, %{"envs" => o}) when is_list(n) and is_list(o),
+    do: n -- o == []
 
   defp scope_within?(%{"projects" => n}, %{"projects" => o}) when is_list(n) and is_list(o),
     do: n -- o == []

@@ -18,6 +18,7 @@ defmodule Ket.Keys do
 
   alias Ket.Keys.{Cache, Grants, Key, UserToken}
   alias Ket.Repo
+  alias Ket.Repo.Page
 
   @doc """
   Creates a key and returns its plaintext (shown once). Needs `:kind`, `:org_id`, `:name`; `:env_id` for
@@ -193,11 +194,13 @@ defmodule Ket.Keys do
   """
   @spec list(String.t(), keyword()) :: {:ok, {[Key.t()], String.t() | nil}} | {:error, term()}
   def list(org_id, opts \\ []) do
-    kinds = if opts[:kind], do: [opts[:kind]], else: opts[:kinds] || List.delete(Key.kinds(), :mcr)
+    kinds =
+      if opts[:kind], do: [opts[:kind]], else: opts[:kinds] || List.delete(Key.kinds(), :mcr)
+
     q = from(k in Key, where: k.org_id == ^org_id and k.kind in ^kinds)
     q = if opts[:env_id], do: from(k in q, where: k.env_id == ^opts[:env_id]), else: q
     q = if opts[:revoked], do: q, else: from(k in q, where: is_nil(k.revoked_at))
-    Ket.Repo.Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+    Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
   end
 
   @doc "One key row of `org_id` by id, or nil."
@@ -216,15 +219,19 @@ defmodule Ket.Keys do
   @spec update(Key.t(), map()) :: {:ok, Key.t()} | {:error, Ecto.Changeset.t() | :not_live}
   def update(%Key{revoked_at: nil} = key, attrs) do
     Repo.transact_write(fn ->
-      with {:ok, key} <- Repo.update(Key.update_changeset(key, attrs)),
-           {:ok, row} <- live_row(key) do
-        if row, do: broadcast({:put, row})
-        {:ok, key}
-      end
+      with {:ok, key} <- Repo.update(Key.update_changeset(key, attrs)), do: republish(key)
     end)
   end
 
   def update(_key, _attrs), do: {:error, :not_live}
+
+  # the changed row on every node (after the outermost commit)
+  defp republish(key) do
+    with {:ok, row} <- live_row(key) do
+      if row, do: broadcast({:put, row})
+      {:ok, key}
+    end
+  end
 
   @doc """
   Rotation (01 §4.3): a new token with the same kind, grants, restrictions and `family_id`; the old row's
@@ -234,21 +241,29 @@ defmodule Ket.Keys do
           {:ok, String.t(), Key.t()} | {:error, Ecto.Changeset.t() | :not_live}
   def rotate(%Key{revoked_at: nil} = old, grace_s, created_by) do
     until = DateTime.add(DateTime.utc_now(), grace_s, :second)
-    ends = if old.expires_at && DateTime.compare(old.expires_at, until) == :lt, do: old.expires_at, else: until
+
+    ends =
+      if old.expires_at && DateTime.compare(old.expires_at, until) == :lt,
+        do: old.expires_at,
+        else: until
 
     attrs =
       old
-      |> Map.take([:kind, :org_id, :env_id, :client_id, :member_id, :name, :description, :scopes] ++
-        [:grants, :ip_allow, :surfaces, :expires_at])
-      |> Map.merge(%{family_id: old.family_id || old.id, rotated_from: old.id, created_by: created_by})
+      |> Map.take(
+        [:kind, :org_id, :env_id, :client_id, :member_id, :name, :description, :scopes] ++
+          [:grants, :ip_allow, :surfaces, :expires_at]
+      )
+      |> Map.merge(%{
+        family_id: old.family_id || old.id,
+        rotated_from: old.id,
+        created_by: created_by
+      })
 
     Repo.transact_write(fn ->
       with {:ok, token, new} <- issue(attrs),
            {:ok, old} <- Repo.update(Key.update_changeset(old, %{expires_at: ends})),
-           {:ok, row} <- live_row(old) do
-        if row, do: broadcast({:put, row})
-        {:ok, {token, new}}
-      end
+           {:ok, _} <- republish(old),
+           do: {:ok, {token, new}}
     end)
     |> case do
       {:ok, {token, new}} -> {:ok, token, new}
@@ -269,6 +284,31 @@ defmodule Ket.Keys do
     case load(id) do
       [{_, actor, ^id, _, _, _, expires, limits}] -> {:ok, %{actor | key_id: id}, expires, limits}
       _ -> :error
+    end
+  end
+
+  @doc """
+  The actor of the newest live, unexpired key of rotation family `family_id` (an audit identity: a key's
+  `family_id`, or its own id before any rotation) in `org_id`; `:error` when there is none. Things a key created
+  (a linked git remote) keep acting as that key across rotations.
+  """
+  @spec family_actor(String.t(), String.t()) :: {:ok, Ket.Actor.t()} | :error
+  def family_actor(org_id, family_id) do
+    with {:ok, fid} <- Ecto.Type.cast(Key.__schema__(:type, :id), family_id) do
+      from(k in Key,
+        where:
+          k.org_id == ^org_id and (k.id == ^fid or k.family_id == ^fid) and is_nil(k.revoked_at),
+        order_by: [desc: k.inserted_at]
+      )
+      |> Repo.all()
+      |> Enum.find_value(:error, &unexpired_actor/1)
+    end
+  end
+
+  defp unexpired_actor(key) do
+    case actor(key) do
+      {:ok, actor, expires, _} -> if not expired?(expires), do: {:ok, actor}
+      :error -> nil
     end
   end
 
@@ -419,7 +459,9 @@ defmodule Ket.Keys do
         do: Cache.row(key, project_id && Ket.ID.encode("prj", project_id), envs)
   end
 
-  defp env_grants?(%{grants: [_ | _] = gs}), do: Enum.any?(gs, &(is_map(&1) and is_list(&1["envs"])))
+  defp env_grants?(%{grants: [_ | _] = gs}),
+    do: Enum.any?(gs, &(is_map(&1) and is_list(&1["envs"])))
+
   defp env_grants?(_), do: false
 
   # every live environment's project: env-scoped grants also reach project-level resources (01 §4.5)

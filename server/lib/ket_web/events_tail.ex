@@ -37,7 +37,12 @@ defmodule KetWeb.EventsTail do
   def call(conn, env_id) do
     conn = fetch_query_params(conn)
     token = bearer(conn)
-    ip = Ket.Ingest.client_ip(conn.remote_ip, conn |> get_req_header("x-forwarded-for") |> List.first())
+
+    ip =
+      Ket.Ingest.client_ip(
+        conn.remote_ip,
+        conn |> get_req_header("x-forwarded-for") |> List.first()
+      )
 
     params =
       conn.query_params |> wrap("event") |> json_param("props") |> Map.put("env_id", env_id)

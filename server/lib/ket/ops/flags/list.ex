@@ -101,7 +101,9 @@ defmodule Ket.Ops.Flags.List do
       opts[:target].env_id
       |> Store.list(archived: input.archived == true)
       # R-19: a key whose grants match flag keys sees only those
-      |> then(&Ket.Authz.filter_keys(actor, "flags:read", opts[:target], "flag", &1, fn f -> f.key end))
+      |> then(
+        &Ket.Authz.filter_keys(actor, "flags:read", opts[:target], "flag", &1, fn f -> f.key end)
+      )
 
     with {:ok, {flags, next}} <- Ket.Repo.Page.list(flags, & &1.key, input.limit, input.after),
          do: {:ok, %{flags: Enum.map(flags, &EnvFlag.render/1), next: next}}

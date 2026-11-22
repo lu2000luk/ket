@@ -41,7 +41,7 @@ defmodule Ket.Authz do
   @org_only_resources ~w(members instance audit)
   @org_only ~w(compliance:admin)
   @roles ~w(owner admin member viewer project_admin developer analyst)
-  @permissions (for r <- @resources, a <- @actions, do: "#{r}:#{a}") ++ @specials
+  @permissions for(r <- @resources, a <- @actions, do: "#{r}:#{a}") ++ @specials
 
   @doc "True when `permission` is a registered `<resource>:<action>` or special permission."
   @spec valid?(String.t()) :: boolean()
@@ -68,7 +68,10 @@ defmodule Ket.Authz do
 
   @spec can?(Actor.t(), String.t(), map()) :: boolean()
   def can?(%Actor{kind: :system}, permission, _resource), do: valid?(permission)
-  def can?(%Actor{} = actor, permission, resource), do: missing(actor, [permission], resource) == []
+
+  def can?(%Actor{} = actor, permission, resource),
+    do: missing(actor, [permission], resource) == []
+
   def can?(_actor, _permission, _resource), do: false
 
   @doc """
@@ -88,7 +91,10 @@ defmodule Ket.Authz do
          res = Map.put(res, :key, Map.get(resource, :key)),
          # the checks without a DB read first
          [_ | _] = pure <-
-           Enum.filter(valid, &(scoped?(actor.scopes, &1) and grants_allow?(actor.grants, &1, res))),
+           Enum.filter(
+             valid,
+             &(scoped?(actor.scopes, &1) and grants_allow?(actor.grants, &1, res))
+           ),
          true <- env_allowed?(actor.env_ids, res) do
       perms -- kind_granted(actor, pure, res)
     else
