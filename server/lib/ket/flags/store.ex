@@ -279,7 +279,8 @@ defmodule Ket.Flags.Store do
 
   defp write_state(env_id, key, changes, actor, plan \\ nil) do
     tx(fn ->
-      with {:ok, env} <- env(env_id),
+      with :ok <- serialize(env_id, key),
+           {:ok, env} <- env(env_id),
            {:ok, flag} <- live_definition(env.project_id, key),
            {:ok, _row} <- put_state(flag, env.id, changes, actor, false, plan: plan),
            do: get(env.id, key)
@@ -297,7 +298,8 @@ defmodule Ket.Flags.Store do
           {:ok, EnvFlag.t()} | {:error, Error.t()}
   def set_state(env_id, key, patch, comment, actor) do
     tx(fn ->
-      with {:ok, env} <- env(env_id),
+      with :ok <- serialize(env_id, key),
+           {:ok, env} <- env(env_id),
            {:ok, flag} <- live_definition(env.project_id, key),
            {:ok, cur} <- get(env.id, key),
            {:ok, changes} <- state_patch(cur, patch),
@@ -760,7 +762,8 @@ defmodule Ket.Flags.Store do
          :ok <- frozen_ok(changes, flag, env_id),
          {:ok, s} <- Check.state(changes, base, flag, graph),
          {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),
-         {:ok, _} <- revision(flag.id, env_id, row.version, state_json(row), actor, opts[:comment]) do
+         {:ok, _} <-
+           revision(flag.id, env_id, row.version, state_json(row), actor, opts[:comment]) do
       if not new?, do: Rollouts.state_written(flag, env_id, base, row, actor, opts[:plan])
 
       hint = if Map.keys(changes) == [:enabled], do: {flag.key, row.enabled, row.version}
@@ -961,6 +964,22 @@ defmodule Ket.Flags.Store do
   end
 
   defp not_found(key), do: {:error, Error.new(:not_found, "flag #{inspect(key)} not found")}
+
+  @doc """
+  Serializes state writes of one flag in one environment until the transaction ends, so a read-modify-write
+  (set_state's rules, put_state's version bump) cannot lose a concurrent one. On SQLite `Repo.transact_write/2`
+  (IMMEDIATE) already serializes writers. Call it inside a transaction, before the read the write depends on.
+  """
+  @spec serialize(String.t(), String.t()) :: :ok
+  def serialize(env_id, key) do
+    if Repo.dialect() == :postgres,
+      do:
+        Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          "ket.flag_state:#{env_id}:#{key}"
+        ])
+
+    :ok
+  end
 
   defp tx(fun), do: if(Repo.in_transaction?(), do: fun.(), else: Repo.transact_write(fun))
 

@@ -123,20 +123,33 @@ defmodule Ket.Ops.Flags.SetState do
 
     patch = %{enabled: input.enabled, rollout: rollout}
 
+    # the lock (held to the Op's commit) makes the gate checks and the change see the same state
     with :ok <- some_change(patch),
+         :ok <- Store.serialize(target.env_id, input.key),
          {:ok, old} <- Store.get(target.env_id, input.key),
          :ok <- script_allowed(actor, old, target.env),
          :ok <- branch_allowed(actor, old, target),
          {:ok, new} <- Store.set_state(target.env_id, input.key, patch, input.comment, actor) do
       changes =
         old
-        |> Definition.diff(new, [:enabled, :default_serve, :version])
+        |> Definition.diff(new, [:enabled, :default_serve, :rules, :version])
         |> Map.put(:comment, input.comment)
         |> then(&if(rollout, do: Map.put(&1, :rollout, rollout), else: &1))
 
       {:ok, EnvFlag.render(new), changes}
     end
   end
+
+  @doc """
+  The script gate of a flag write (allow_script_control, `require_approval`), shared by every script-reachable Op that
+  changes what a flag serves (set_state, the rollout-plan Ops). Non-script actors pass without a read.
+  """
+  @spec script_gate(Actor.t(), map(), String.t()) :: :ok | {:error, Error.t()}
+  def script_gate(%Actor{kind: :script} = actor, target, key) do
+    with {:ok, flag} <- Store.get(target.env_id, key), do: script_allowed(actor, flag, target.env)
+  end
+
+  def script_gate(_actor, _target, _key), do: :ok
 
   defp some_change(%{enabled: nil, rollout: nil}),
     do: {:error, Error.new(:invalid_input, "pass enabled and/or rollout")}

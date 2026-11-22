@@ -78,7 +78,9 @@ defmodule Ket.Ops.Flags.SetRolloutPlan do
     attrs = %{rule_id: input.rule_id, plan: input.plan, guards: input.guards}
     set = fn -> Rollouts.set(env_id, input.key, attrs, actor) end
 
-    if input.dry_run, do: dry_run(set), else: render(set.())
+    with :ok <- Ket.Ops.Flags.SetState.script_gate(actor, opts[:target], input.key) do
+      if input.dry_run, do: dry_run(set), else: render(set.())
+    end
   end
 
   defp render({:ok, plan}), do: {:ok, RolloutPlan.render(plan)}

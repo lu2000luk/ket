@@ -46,7 +46,8 @@ defmodule Ket.Ops.Flags.AdvanceRollout do
   def run(actor, input, opts) do
     env_id = opts[:target].env_id
 
-    with {:ok, old} <- Rollouts.get(env_id, RolloutPlan.ref(input)),
+    with :ok <- Ket.Ops.Flags.SetState.script_gate(actor, opts[:target], input.key),
+         {:ok, old} <- Rollouts.get(env_id, RolloutPlan.ref(input)),
          {:ok, p} <- Rollouts.advance(env_id, RolloutPlan.ref(input), actor) do
       {:ok, RolloutPlan.render(p),
        %{
