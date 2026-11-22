@@ -26,7 +26,10 @@ import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
+import { Route as OrgProjectEnvCrashesIndexRouteImport } from './routes/$org.$project.$env.crashes.index'
+import { Route as OrgProjectEnvCrashesCrashIdRouteImport } from './routes/$org.$project.$env.crashes.$crashId'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
+import { Route as OrgProjectEnvSettingsCrashesRouteImport } from './routes/$org.$project.$env.settings.crashes'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -113,10 +116,28 @@ const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvCrashesIndexRoute =
+  OrgProjectEnvCrashesIndexRouteImport.update({
+    id: '/crashes/',
+    path: '/crashes/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvCrashesCrashIdRoute =
+  OrgProjectEnvCrashesCrashIdRouteImport.update({
+    id: '/crashes/$crashId',
+    path: '/crashes/$crashId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvScriptsScriptIdRoute =
   OrgProjectEnvScriptsScriptIdRouteImport.update({
     id: '/scripts/$scriptId',
     path: '/scripts/$scriptId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsCrashesRoute =
+  OrgProjectEnvSettingsCrashesRouteImport.update({
+    id: '/settings/crashes',
+    path: '/settings/crashes',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 
@@ -138,7 +159,10 @@ export interface FileRoutesByFullPath {
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/crashes/$crashId': typeof OrgProjectEnvCrashesCrashIdRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
+  '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -154,7 +178,10 @@ export interface FileRoutesByTo {
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/crashes/$crashId': typeof OrgProjectEnvCrashesCrashIdRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
+  '/$org/$project/$env/crashes': typeof OrgProjectEnvCrashesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -175,7 +202,10 @@ export interface FileRoutesById {
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/crashes/$crashId': typeof OrgProjectEnvCrashesCrashIdRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
+  '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -197,7 +227,10 @@ export interface FileRouteTypes {
     | '/$org/$project/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/crashes/$crashId'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/crashes'
+    | '/$org/$project/$env/crashes/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -213,7 +246,10 @@ export interface FileRouteTypes {
     | '/$org/$project'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env'
+    | '/$org/$project/$env/crashes/$crashId'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/crashes'
+    | '/$org/$project/$env/crashes'
   id:
     | '__root__'
     | '/'
@@ -233,7 +269,10 @@ export interface FileRouteTypes {
     | '/$org/$project/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/crashes/$crashId'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/crashes'
+    | '/$org/$project/$env/crashes/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -366,11 +405,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSplatRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/crashes/': {
+      id: '/$org/$project/$env/crashes/'
+      path: '/crashes'
+      fullPath: '/$org/$project/$env/crashes/'
+      preLoaderRoute: typeof OrgProjectEnvCrashesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/crashes/$crashId': {
+      id: '/$org/$project/$env/crashes/$crashId'
+      path: '/crashes/$crashId'
+      fullPath: '/$org/$project/$env/crashes/$crashId'
+      preLoaderRoute: typeof OrgProjectEnvCrashesCrashIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/scripts/$scriptId': {
       id: '/$org/$project/$env/scripts/$scriptId'
       path: '/scripts/$scriptId'
       fullPath: '/$org/$project/$env/scripts/$scriptId'
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/crashes': {
+      id: '/$org/$project/$env/settings/crashes'
+      path: '/settings/crashes'
+      fullPath: '/$org/$project/$env/settings/crashes'
+      preLoaderRoute: typeof OrgProjectEnvSettingsCrashesRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
   }
@@ -379,13 +439,19 @@ declare module '@tanstack/react-router' {
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
+  OrgProjectEnvCrashesCrashIdRoute: typeof OrgProjectEnvCrashesCrashIdRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+  OrgProjectEnvSettingsCrashesRoute: typeof OrgProjectEnvSettingsCrashesRoute
+  OrgProjectEnvCrashesIndexRoute: typeof OrgProjectEnvCrashesIndexRoute
 }
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
   OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
+  OrgProjectEnvCrashesCrashIdRoute: OrgProjectEnvCrashesCrashIdRoute,
   OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
+  OrgProjectEnvSettingsCrashesRoute: OrgProjectEnvSettingsCrashesRoute,
+  OrgProjectEnvCrashesIndexRoute: OrgProjectEnvCrashesIndexRoute,
 }
 
 const OrgProjectEnvRouteWithChildren = OrgProjectEnvRoute._addFileChildren(

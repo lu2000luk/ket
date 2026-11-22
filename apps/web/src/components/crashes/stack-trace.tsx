@@ -1,0 +1,102 @@
+// <StackTrace> (08 §11 crash plan): one stack, crashing frame first, app frames marked, source context when the
+// SDK sent it. Library frames can be collapsed when the stack has app frames.
+import { useId, useState } from "react";
+import {
+  Accordion,
+  AccordionItem,
+  AccordionPanel,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import {
+  type Frame,
+  frameFunction,
+  frameLocation,
+  framesNewestFirst,
+  type Stacktrace,
+} from "@/lib/crashes";
+import { formatNumber, t } from "@/lib/i18n";
+
+export function StackTrace({
+  stack,
+  label,
+}: {
+  stack: Stacktrace | null | undefined;
+  label: string;
+}) {
+  const frames = framesNewestFirst(stack);
+  const hasApp = frames.some((f) => f.in_app);
+  const [appOnly, setAppOnly] = useState(hasApp);
+  const id = useId();
+  if (frames.length === 0)
+    return <p className="text-muted-foreground text-sm">{t("crashes.no_frames")}</p>;
+  const shown = appOnly ? frames.filter((f) => f.in_app) : frames;
+  return (
+    <section className="flex flex-col gap-2" aria-label={label}>
+      <div className="flex items-center gap-3 text-muted-foreground text-sm">
+        <span>{t("crashes.frames_count", { n: formatNumber(frames.length) })}</span>
+        {hasApp && (
+          <Label htmlFor={id} className="flex items-center gap-2">
+            <Switch id={id} checked={appOnly} onCheckedChange={setAppOnly} />
+            {t("crashes.frames_app_only")}
+          </Label>
+        )}
+        {appOnly && frames.length > shown.length && (
+          <span>
+            {t("crashes.frames_hidden", { n: formatNumber(frames.length - shown.length) })}
+          </span>
+        )}
+      </div>
+      <Accordion multiple className="rounded-lg border">
+        {shown.map((f, i) => (
+          // frames have no id; position in the stack is stable for one payload
+          // biome-ignore lint/suspicious/noArrayIndexKey: see above
+          <FrameRow key={i} frame={f} value={String(i)} />
+        ))}
+      </Accordion>
+    </section>
+  );
+}
+
+function FrameRow({ frame: f, value }: { frame: Frame; value: string }) {
+  const hasContext = f.context_line != null;
+  const head = (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 font-mono text-xs">
+      <span className="font-semibold">{frameFunction(f)}</span>
+      <span className="truncate text-muted-foreground">{frameLocation(f)}</span>
+      {f.in_app && (
+        <Badge variant="info" size="sm">
+          {t("crashes.in_app")}
+        </Badge>
+      )}
+    </span>
+  );
+  if (!hasContext) return <div className="border-b px-3 py-2 last:border-b-0">{head}</div>;
+  const first = (f.lineno ?? 0) - (f.pre_context?.length ?? 0);
+  const lines = [...(f.pre_context ?? []), f.context_line ?? "", ...(f.post_context ?? [])];
+  const at = f.pre_context?.length ?? 0;
+  return (
+    <AccordionItem value={value}>
+      <AccordionTrigger className="px-3 py-2">{head}</AccordionTrigger>
+      <AccordionPanel>
+        <pre className="overflow-x-auto bg-muted/40 py-2 font-mono text-xs">
+          {lines.map((l, i) => (
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: source lines are positional
+              key={i}
+              className={i === at ? "bg-destructive/10 font-semibold" : undefined}
+              aria-current={i === at ? "true" : undefined}
+            >
+              <span className="inline-block w-12 select-none pe-3 text-end text-muted-foreground">
+                {f.lineno != null ? first + i : ""}
+              </span>
+              {l}
+            </div>
+          ))}
+        </pre>
+      </AccordionPanel>
+    </AccordionItem>
+  );
+}

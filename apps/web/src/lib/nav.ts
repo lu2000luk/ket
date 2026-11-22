@@ -1,5 +1,5 @@
 // Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
-// registry); AI (track D), reliability/feedback/compliance (track E), experiments, policies, marketing and the agent
+// registry); AI (track D), issues/releases/feedback/compliance (track E), experiments, policies, marketing and the agent
 // join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
@@ -9,6 +9,7 @@ import {
   Boxes,
   Braces,
   Brain,
+  Bug,
   Database,
   DollarSign,
   FileCode2,
@@ -73,6 +74,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: "nav.reliability",
+    items: [{ to: "/crashes", label: "nav.crashes", icon: Bug, perm: "crashes:read", key: "x" }],
+  },
+  {
     label: "nav.automation",
     items: [
       { to: "/scripts", label: "nav.scripts", icon: FileCode2, perm: "scripts:read", key: "s" },
@@ -110,6 +115,12 @@ export const NAV: NavGroup[] = [
         perm: "projects:read",
       },
       { to: "/settings/ingest", label: "nav.ingest", icon: Table2, perm: "events:read" },
+      {
+        to: "/settings/crashes",
+        label: "nav.crash_settings",
+        icon: Bug,
+        perm: "crashes:read",
+      },
     ],
   },
 ];
