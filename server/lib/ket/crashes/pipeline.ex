@@ -14,7 +14,10 @@ defmodule Ket.Crashes.Pipeline do
        elixir), 3 for other fatal or unhandled ones, 2 for a handled `error`, 1 below; 5 is left to hooks and triage;
     5. the issue upsert, regression check and `$crash` event (`Ket.Crashes.IssueWriter`, coalesced, async);
     6. the row: `issue_id`, `fingerprint`, `priority` set, and the payload gains `issue_id` and `grouping`
-       (`version`, `fingerprint` hex, `components`) with the stack rules' `in_app` marks.
+       (`version`, `fingerprint` hex, `components`) with the stack rules' `in_app` marks;
+    7. (#89) `flags`: the SDK's `$active_flags` (`Ket.Crashes.Context.active_flags/1`), also on the `$crash` event
+       as `$active_flags` ("crashes by variant", 05 §7.1); the spooled attachments are uploaded to object storage
+       (`Ket.Crashes.Attachments.store/2`) and their payload entries gain `key` and `stored`.
 
   Deterministic for a given rule set, so a replayed batch encodes to the same rows (the batcher's insert dedupe);
   the storm guard is the exception (a replay during a storm may route differently). A record that fails to process
@@ -27,7 +30,7 @@ defmodule Ket.Crashes.Pipeline do
   """
   require Logger
 
-  alias Ket.Crashes.{Grouping, IssueWriter}
+  alias Ket.Crashes.{Attachments, Context, Grouping, IssueWriter}
   alias Ket.Crashes.Grouping.Rules
 
   @known :ket_crash_known
@@ -65,6 +68,7 @@ defmodule Ket.Crashes.Pipeline do
     priority = default_priority(event)
     {:ok, issue_bin} = Ket.ID.decode(issue_id, "iss")
     cols = rec.columns
+    flags = Context.active_flags(g.event)
 
     IssueWriter.seen(%{
       env_id: env_id,
@@ -78,12 +82,15 @@ defmodule Ket.Crashes.Pipeline do
       ts: cols.ts,
       release: cols.release,
       assignee: Rules.owner(rules, g.event),
-      event: crash_event(issue_id, g.event, cols)
+      event: crash_event(issue_id, g.event, cols, flags)
     })
 
     payload =
-      Map.merge(g.event, %{
+      g.event
+      |> attachments(env_id, Map.get(rec, :attachments, []))
+      |> Map.merge(%{
         "issue_id" => issue_id,
+        "flags" => flags,
         "grouping" => %{
           "version" => Grouping.version(),
           "fingerprint" => hex,
@@ -97,6 +104,11 @@ defmodule Ket.Crashes.Pipeline do
         payload: IO.iodata_to_binary(:zstd.compress(Jason.encode!(payload)))
     }
   end
+
+  defp attachments(event, _env_id, []), do: event
+
+  defp attachments(event, env_id, refs),
+    do: Map.put(event, "attachments", Attachments.store(env_id, refs))
 
   defp route(env_id, g, merges) do
     hex = Base.encode16(g.fingerprint, case: :lower)
@@ -184,7 +196,7 @@ defmodule Ket.Crashes.Pipeline do
   end
 
   # the `$crash` slim event (06 §2.3) for cohorts like "users who crashed"; only for crashes with a user
-  defp crash_event(issue_id, event, cols) do
+  defp crash_event(issue_id, event, cols, flags) do
     user = event["user"] || %{}
 
     if user["app_user_id"] || user["anonymous_id"] do
@@ -194,15 +206,20 @@ defmodule Ket.Crashes.Pipeline do
         "uuid" => event["event_id"],
         "app_user_id" => user["app_user_id"],
         "anonymous_id" => user["anonymous_id"],
-        "properties" => %{
-          "crash_id" => Ket.ID.encode("crs", cols.uuid),
-          "issue_id" => issue_id,
-          "exception_type" => cols.exception_type,
-          "handled" => cols.handled == 1,
-          "level" => cols.level,
-          "release" => cols.release
-        }
+        "properties" =>
+          %{
+            "crash_id" => Ket.ID.encode("crs", cols.uuid),
+            "issue_id" => issue_id,
+            "exception_type" => cols.exception_type,
+            "handled" => cols.handled == 1,
+            "level" => cols.level,
+            "release" => cols.release
+          }
+          |> with_flags(flags)
       }
     end
   end
+
+  defp with_flags(props, flags) when map_size(flags) == 0, do: props
+  defp with_flags(props, flags), do: Map.put(props, "$active_flags", flags)
 end
