@@ -20,6 +20,8 @@
       "!server/test/fixtures",
       "!bench/fixtures",
       "!server/priv/openapi",
+      "!server/priv/static/r",
+      "!packages/ui/registry/*.json",
       "!apps/web/src/components/ui",
       "!apps/web/src/lib/utils.ts"
     ]
