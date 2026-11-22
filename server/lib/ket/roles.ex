@@ -86,16 +86,16 @@ defmodule Ket.Roles do
   end
 
   # the env AI snapshot, the idle upstream connections and the prompt-cache table of the proxy (04 §3.1, §4.3, §8),
-  # the spend counters (§10.1), the request row / body writer (§12.2; `config :ket, Ket.AI.Observe, writer: false`
-  # leaves it out) and the response cache (§8.7)
+  # target health and the decision cache (§7.5, §7.8), the spend counters (§10.1), the request row / body writer
+  # (§12.2; `config :ket, Ket.AI.Observe, writer: false` leaves it out) and the response cache (§8.7)
   defp children(:ai) do
     writer =
       if Keyword.get(Application.get_env(:ket, Ket.AI.Observe, []), :writer, true),
         do: [Ket.AI.Observe.Writer],
         else: []
 
-    [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.PromptCache, {Ket.AI.PromptCache, :rpm}, Ket.AI.Spend] ++
-      writer ++ Ket.AI.Cache.children()
+    [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.PromptCache, {Ket.AI.PromptCache, :rpm}, Ket.AI.Router.Health, Ket.AI.Decide,
+     Ket.AI.Spend] ++ writer ++ Ket.AI.Cache.children()
   end
 
   defp children(_role), do: []

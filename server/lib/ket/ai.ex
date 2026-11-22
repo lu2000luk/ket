@@ -20,6 +20,9 @@ defmodule Ket.AI do
   (`Ket.Ops.AI.*`; `ai_providers.simulate_convert` is the custom dry run). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the daily OpenRouter sync
   `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and per-env mappings,
   resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`. `Ket.AI.Adapter.Custom` holds the `custom` apiType's conversion scripts (§4.4, #139).
+  Smart routing (#76): `Ket.AI.Router` (the §7.1 pipeline, target filter and order), `Ket.AI.RoutingRules` (env rules,
+  KEX), `Ket.AI.Hooks` (`ai.onRequest.initialPickModel`), `Ket.AI.Decide` (smartDecide, bridge op `ai.smart_decide`,
+  `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`.
   """
   use Boundary,
     deps: [
@@ -31,6 +34,7 @@ defmodule Ket.AI do
       Ket.Ingest,
       Ket.Repo,
       Ket.Scripts,
+      Ket.Shard,
       Ket.Secrets,
       Ket.Storage,
       Ket.Tenancy,
@@ -54,10 +58,12 @@ defmodule Ket.AI do
       CatalogOverride,
       Conns,
       Cost,
+      Decide,
       DirectModel,
       Formats,
       Guardrail,
       Guardrails,
+      Hooks,
       IR,
       Jobs.CatalogSync,
       ModelAlias,
@@ -83,7 +89,11 @@ defmodule Ket.AI do
       Redact.PII,
       Redacted,
       Relay,
+      Router,
+      Router.Health,
       Router.Sticky,
+      RoutingRule,
+      RoutingRules,
       Settings,
       Snapshot,
       Spend,

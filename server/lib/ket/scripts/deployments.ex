@@ -703,7 +703,9 @@ defmodule Ket.Scripts.Deployments do
       ttl_ms: o["ttlMs"],
       auth: auth(o["auth"]),
       cors: cors(o["cors"]),
-      rate_limit: rate(o["rateLimit"])
+      rate_limit: rate(o["rateLimit"]),
+      # ai.* hooks: full request messages in the ctx (04 §7.3)
+      needs: if("messages" in List.wrap(o["needs"]), do: ["messages"])
     }
 
   # the `schedule` `Ket.Scripts.Schedules` reads off a `schedules.cron:<name>` handler, from the version's manifest

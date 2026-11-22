@@ -1,16 +1,18 @@
 defmodule KetWeb.AI.Proxy do
   @moduledoc """
   The request lifecycle of 04 §3.2 / §3.3 for passthrough (the ingress format is one the target serves natively):
-  read the body (capped), parse (`Ket.AI.Formats`), resolve the model in the env snapshot (`Ket.AI.Snapshot`, one ETS
-  read: an alias's first target, or a direct name), build the upstream request (`Ket.AI.Adapter`), relay it
-  (`Ket.AI.Relay`) and answer with Ket's headers.
+  read the body (capped), parse (`Ket.AI.Formats`), plan the route in the env snapshot (`Ket.AI.Router`: alias,
+  routing rules, the `initialPickModel` hook, target filter and order, fallback chain), build the upstream request
+  (`Ket.AI.Adapter`), relay it (`Ket.AI.Relay`) and answer with Ket's headers.
 
     * Aliases (04 §6.2): the resolved kind must be `chat` on these endpoints (`invalid_input`, `details.reason =
       "wrong_kind"`); the alias's `default_params` fill fields the client body lacks and the target's
       `params_override` replaces fields, by name in the ingress format (shortcut: Gemini bodies are forwarded
-      unchanged, and names are not translated between formats until #74); the mapping's `retry.max_attempts` and
-      `retry.ttfb_timeout_ms` replace the node settings for the request. `ket-model` is the alias slug and
-      `ket-route-reason` `alias` (else `direct`).
+      unchanged unless Ket rewrote them); routing-rule and hook params sit between the two. The primary alias's
+      `retry.max_attempts`, `retry.ttfb_timeout_ms` and `total_timeout_ms` bound the attempt loop. `ket-model` is
+      the serving alias and `ket-route-reason` `alias`, `direct`, `rule:<rtr_id>`, `hook`, `debug`, `prompt`,
+      `guardrail` or `fallback`. `models` (OpenRouter fallbacks) and `provider{}` never reach a provider that is
+      not OpenRouter.
 
   When the target does not serve the ingress format, the request is translated (#74, 04 §5): `Ket.AI.Translate`
   picks the target's preferred format, maps the body through the IR with the parameter matrix (mode from
@@ -37,9 +39,16 @@ defmodule KetWeb.AI.Proxy do
       `drain` keeps reading to EOF or `drain_max_ms` (300 s, env setting `settings.ai.drain_max_ms`; `drain_cut`)
       with exact usage. The action comes from `ket-on-client-abort` (`sk` only), else the model's policy
       (`cancel`, `drain` or a KEX `when` evaluated at abort time), else `cancel`.
-    * Errors before the first byte (§7.7): `401/403` from the provider → `502 provider_auth_failed`; `429` with
-      `retry-after` ≤ 2 s is retried on the same target up to `max_attempts` (3); any other upstream error is passed
-      through with its status and body; transport failures → `upstream_error` (502) / `upstream_timeout` (504).
+      A routing hook's `setAbortBehavior` sits between the header and the model's policy.
+    * Attempts (§7.7), only before the first byte: the plan's targets in order (each translated when it does not
+      serve the ingress format), skipping open breakers. `401/403` from the provider → `502 provider_auth_failed`
+      (fatal, the breaker opens for 5 min); `429` with `retry-after` ≤ 2 s is retried on the same target when it is
+      the only one left, else the target is throttled and the next one tried; `408/5xx/529`, transport failures and
+      timeouts fall back to the next target (context-length `400`s to a target with a larger window); other `4xx`
+      are passed through. When every attempt failed, the last upstream error is passed through (or
+      `upstream_error` (502) / `upstream_timeout` (504) / `no_healthy_target` (503)). Every attempt feeds
+      `Ket.AI.Router.Health`. A fallback target never writes the response cache (the key names the first target).
+      shortcut: `custom` providers retry their own target only and do not fall back yet.
 
   Prompt caching (#77, 04 §8): the sticky key (`Ket.AI.Router.Sticky.key/3`) orders the targets (sticky pick first)
   and gives OA-format targets an auto `prompt_cache_key`; a response with cache reads warms a derived key. OA-format
@@ -50,7 +59,7 @@ defmodule KetWeb.AI.Proxy do
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
   `finish_reason`, `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`, `sticky`, `cache_reset_reason`,
   `cache_status` (`none | hit | miss | bypass`), `saved_usage`, `guardrail_flags`, `prompt_version_id`, `origin`,
-  `purpose`)
+  `purpose`, `route_reason`, `route_trace`, `hook_status`, `tags`, `log_mode`, `attempt_log`)
   and `Ket.AI.Observe.record/1` (#79): spend counters, the `ai_requests` row at the effective log
   level and, at `full`, the bodies. The upstream response is captured for that (`Ket.AI.Capture`, §3.3) at every level.
   Request extensions read here (§2.2, headers win over body fields): `ket-user-id` (OA `user` /
@@ -61,17 +70,17 @@ defmodule KetWeb.AI.Proxy do
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
   `drain_max_ms`, `max_body_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
   `drain_max_ms` is also an env setting (`settings.ai.drain_max_ms`, 04 §3.6).
-  shortcut: these are node settings with the alias mapping's retry values on top; per-env timeouts (04 §3.6) and the
-  alias `total_timeout_ms` deadline across attempts plug in with #76.
+  shortcut: these are node settings with the alias mapping's retry values on top; per-env timeouts (04 §3.6) plug in
+  with #80.
   """
   import Plug.Conn
 
   require Logger
 
   alias Ket.AI.{AbortPolicy, Adapter, Attempt, CacheReport, Capture, Cost, Formats, LogLevel, Observe, Relay}
-  alias Ket.AI.{Cache, Guardrails, Prompts, Snapshot, Text, Translate, Usage}
+  alias Ket.AI.{Cache, Catalog, Guardrails, Prompts, Router, Snapshot, Text, Translate, Usage}
   alias Ket.AI.Adapter.Custom
-  alias Ket.AI.Router.Sticky
+  alias Ket.AI.Router.{Health, Sticky}
   alias Ket.AI.SSE.Scan
   alias Ket.AI.Translate.Stream, as: TStream
   alias Ket.Error
@@ -98,10 +107,20 @@ defmodule KetWeb.AI.Proxy do
 
     case read_all(conn, cfg.max_body_bytes, [], 0) do
       {:ok, raw, conn} ->
-        case prepare(conn, auth, format, raw, opts, cfg) do
+        case prepare(conn, auth, format, raw, opts, cfg, rid) do
           {:ok, ctx} ->
             cfg = alias_config(ctx.cfg, ctx.target)
-            ctx = Map.merge(ctx, %{cfg: cfg, rid: rid, t0: t0, ts_ms: ts_ms, auth: auth})
+
+            ctx =
+              Map.merge(ctx, %{
+                cfg: cfg,
+                rid: rid,
+                t0: t0,
+                ts_ms: ts_ms,
+                auth: auth,
+                deadline: now_ms() + total_timeout(ctx.target)
+              })
+
             dispatch(put_resp_header(conn, "ket-message-id", ctx.obs.message_id), ctx)
 
           {:error, e} ->
@@ -145,64 +164,110 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp prepare(conn, auth, format, raw, opts, cfg) do
+  defp prepare(conn, auth, format, raw, opts, cfg, rid) do
     with {:ok, req} <- Formats.parse(format, raw, opts),
          requested = req.model,
          snap = Snapshot.get(auth.env_id),
-         {:ok, req, targets, prompt} <- route(snap, req, auth),
-         {:ok, req, targets, guard} <- pre_guard(snap, req, targets, auth, requested),
+         {:ok, req, prompt} <- route(snap, req, auth),
+         {:ok, plan} <-
+           Router.plan(snap, %{
+             env_id: auth.env_id,
+             rid: rid,
+             req: req,
+             headers: conn.req_headers,
+             auth: auth
+           }),
+         {:ok, req, plan, guard} <- pre_guard(snap, req, plan, auth, requested),
          sticky_key = Sticky.key(format, req.body, conn.req_headers),
-         {[t | _], sticky} <-
-           Sticky.order(targets, auth.env_id, sticky_key, route_pinned: pinned?(conn, req.body)),
+         {[t | _] = targets, sticky} <-
+           Sticky.order(plan.targets, auth.env_id, sticky_key,
+             route_pinned: pinned?(conn, req.body),
+             healthy?: &Health.admit?(Health.key(auth.env_id, &1))
+           ),
          :ok <- chat_kind(t),
-         {:ok, adapter} <- adapter(t.provider) do
-      # a custom provider's script takes every client format (04 §4.4)
-      formats = if adapter == Custom, do: [], else: adapter.formats(t.provider, :chat, t.upstream_model)
-      native = adapter == Custom or format in formats
-      conversation_id = AI.header(conn, "ket-conversation-id")
+         ctx = %{
+           base: req,
+           req: req,
+           requested: requested,
+           auth: auth,
+           plan: plan,
+           queue: targets,
+           first: t,
+           target: t,
+           skipped: [],
+           attempt_log: [],
+           mode: Translate.mode(AI.header(conn, "ket-translation"), req.model),
+           cfg: %{cfg | drain_max_ms: snap.drain_max_ms || cfg.drain_max_ms},
+           abort: request_abort(conn, auth, plan.abort),
+           sticky_key: sticky_key,
+           sticky: sticky,
+           obs: observe_fields(conn, auth, req),
+           guard: guard,
+           cache: nil,
+           prompt_version_id: prompt && prompt.id,
+           route_reason: guard.reason || if(prompt, do: "prompt", else: plan.reason),
+           conversation_id: AI.header(conn, "ket-conversation-id"),
+           client_headers: conn.req_headers
+         },
+         {:ok, ctx} <- for_target(ctx, t) do
+      {cache, req} =
+        if ctx.native, do: cache_opts(conn, ctx.req, t, auth.env_id), else: {nil, ctx.req}
 
-      # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
-      body = if req.op == :chat, do: with_params(req.body, t), else: req.body
-      req = %{req | body: body}
-      {cache, req} = if native, do: cache_opts(conn, req, t, auth.env_id), else: {nil, req}
-
-      {:ok,
-       %{
-         # alias params apply before translation too, so the translated path sees them
-         req: req,
-         requested: requested,
-         target: t,
-         adapter: adapter,
-         native: native,
-         egress: Translate.pick_format(format, formats),
-         translated: false,
-         notes: nil,
-         mode: Translate.mode(AI.header(conn, "ket-translation"), req.model),
-         cfg: %{cfg | drain_max_ms: snap.drain_max_ms || cfg.drain_max_ms},
-         abort: request_abort(conn, auth),
-         sticky_key: sticky_key,
-         sticky: sticky,
-         prices: Cost.prices(t.provider, t.upstream_model),
-         obs: observe_fields(conn, auth, req),
-         guard: guard,
-         cache: cache,
-         prompt_version_id: prompt && prompt.id,
-         route_reason:
-           guard.reason || if(prompt, do: "prompt", else: to_string(t[:route_reason] || :direct)),
-         attempt: %Attempt{
-           format: format,
-           upstream_model: t.upstream_model,
-           body: attempt_body(req),
-           op: req.op,
-           forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
-           stream: req.stream,
-           client_headers: conn.req_headers,
-           conversation_id: conversation_id,
-           prompt_cache_key: auto_cache_key(auth, req, t, sticky_key, conversation_id)
-         }
-       }}
+      {:ok, %{ctx | cache: cache, req: req}}
     end
   end
+
+  # the per-target part of the request: adapter, format (native or the translation egress), the body with alias
+  # defaults (client wins), rule/hook params and the target's overrides (target wins), prices and the Attempt
+  defp for_target(ctx, t) do
+    case adapter(t.provider) do
+      {:ok, adapter} ->
+        base = ctx.base
+        # a custom provider's script takes every client format (04 §4.4)
+        formats =
+          if adapter == Custom, do: [], else: adapter.formats(t.provider, :chat, t.upstream_model)
+
+        # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
+        req =
+          if base.op == :chat,
+            do: %{base | body: body_for(base.body, t, ctx.plan.params)},
+            else: base
+
+        {:ok,
+         Map.merge(ctx, %{
+           target: t,
+           req: req,
+           adapter: adapter,
+           native: adapter == Custom or base.format in formats,
+           egress: Translate.pick_format(base.format, formats),
+           translated: false,
+           notes: nil,
+           prices: Cost.prices(t.provider, t.upstream_model),
+           attempt: %Attempt{
+             format: base.format,
+             upstream_model: t.upstream_model,
+             body: attempt_body(req),
+             op: req.op,
+             forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
+             stream: req.stream,
+             client_headers: ctx.client_headers,
+             conversation_id: ctx.conversation_id,
+             prompt_cache_key:
+               auto_cache_key(ctx.auth, req, t, ctx.sticky_key, ctx.conversation_id)
+           }
+         })}
+
+      :error ->
+        {:error,
+         Error.new(
+           :no_healthy_target,
+           "provider #{t.provider.slug} has no adapter for #{t.provider.api_type}"
+         )}
+    end
+  end
+
+  defp total_timeout(%{mapping: %{total_timeout_ms: ms}}) when is_integer(ms) and ms > 0, do: ms
+  defp total_timeout(_), do: 600_000
 
   # Gemini bodies are forwarded as bytes unless Ket rewrote them (a prompt, a redaction)
   defp attempt_body(%{format: :gm_gen} = req), do: if(req[:dirty], do: req.body)
@@ -234,22 +299,22 @@ defmodule KetWeb.AI.Proxy do
     |> Map.put(:dirty, true)
   end
 
-  # `ket/prompt:<slug>[@label]` (04 §15.1), else the model as named
+  # `ket/prompt:<slug>[@label]` (04 §15.1): the rendered body names the version's model, which `Router.plan/2`
+  # resolves; any other model is routed as named
   defp route(snap, req, auth) do
     case Prompts.parse_ref(req.model) do
       {:ok, slug, label} ->
         req = decoded(req)
 
         with {:ok, v} <- prompt_version(snap, slug, label),
-             {:ok, [t | _] = targets} <- Snapshot.resolve(snap, v.model, auth.kind),
+             {:ok, [t | _]} <- Snapshot.resolve(snap, v.model, auth.kind),
              {:ok, body} <- json_object(req.body),
              {:ok, body} <- Prompts.render(v, req.format, body, t.provider.api_type) do
-          {:ok, rebody(req, body), targets, v}
+          {:ok, %{rebody(req, body) | model: v.model}, v}
         end
 
       :no ->
-        with {:ok, targets} <- Snapshot.resolve(snap, req.model, auth.kind),
-             do: {:ok, req, targets, nil}
+        {:ok, req, nil}
     end
   end
 
@@ -267,14 +332,14 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp pre_guard(snap, req, targets, auth, requested) do
+  defp pre_guard(snap, req, plan, auth, requested) do
     models = Enum.uniq([requested, req.model])
     pre = Guardrails.applicable(snap.guardrails, :pre, models, auth.key_id)
     post = Guardrails.applicable(snap.guardrails, :post, models, auth.key_id)
     guard = %{post: post, back: %{}, flags: [], reason: nil}
 
     if pre == [] do
-      {:ok, req, targets, guard}
+      {:ok, req, plan, guard}
     else
       req = decoded(req)
 
@@ -290,11 +355,13 @@ defmodule KetWeb.AI.Proxy do
 
         case r.route do
           nil ->
-            {:ok, req, targets, guard}
+            {:ok, req, plan, guard}
 
           model ->
             with {:ok, targets} <- Snapshot.resolve(snap, model, auth.kind),
-                 do: {:ok, req, targets, %{guard | reason: "guardrail"}}
+                 do:
+                   {:ok, req, %{plan | targets: targets, model: model},
+                    %{guard | reason: "guardrail"}}
         end
       end
     end
@@ -362,17 +429,23 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp with_params(body, t) when is_map(body) do
+  defp body_for(body, t, params) when is_map(body) do
     # stored params come back through Jason (nil for null), the body encoder is :json (null is :null)
     defaults = t |> Map.get(:default_params, %{}) |> Map.reject(fn {_, v} -> v == nil end)
     override = t |> Map.get(:params_override, %{}) |> Map.reject(fn {_, v} -> v == nil end)
+    params = Map.reject(params, fn {_, v} -> v == nil end)
 
-    if defaults == %{} and override == %{},
-      do: body,
-      else: defaults |> Map.merge(body) |> Map.merge(override)
+    body =
+      if defaults == %{} and override == %{} and params == %{},
+        do: body,
+        else: defaults |> Map.merge(body) |> Map.merge(params) |> Map.merge(override)
+
+    # Ket routes `models[]` itself; `provider{}` is OpenRouter's (its adapter decides whether to forward it)
+    body = Map.delete(body, "models")
+    if t.provider.api_type == :openrouter, do: body, else: Map.delete(body, "provider")
   end
 
-  defp with_params(body, _t), do: body
+  defp body_for(body, _t, _params), do: body
 
   defp alias_config(cfg, %{mapping: %{retry: r}}) do
     cfg
@@ -503,28 +576,81 @@ defmodule KetWeb.AI.Proxy do
   defp adapter(%{api_type: :custom}), do: {:ok, Custom}
   defp adapter(p), do: Adapter.module(p)
 
-  # the per-request abort behaviour (04 §3.6); the model's policy is decided at abort time (`gone/2`).
-  # shortcut: the script effect `ai.set_abort_behavior` lands here via `AbortPolicy.effect/1` once the AI hooks
-  # (initialPickModel/newMessage/beforeSend, #76/#78) run in the proxy.
-  defp request_abort(conn, %{kind: :sk}),
-    do: AbortPolicy.effect(AI.header(conn, "ket-on-client-abort"))
+  # the per-request abort behaviour (04 §3.6): the sk header, else the routing hook's `setAbortBehavior`; the
+  # model's policy is decided at abort time (`gone/2`)
+  defp request_abort(conn, %{kind: :sk}, from_hook),
+    do: AbortPolicy.effect(AI.header(conn, "ket-on-client-abort")) || from_hook
 
-  defp request_abort(_conn, _auth), do: nil
+  defp request_abort(_conn, _auth, from_hook), do: from_hook
+
+  defp dispatch(conn, ctx), do: next(conn, ctx, 0, nil)
+
+  # the next attempt (§7.7): the first remaining target whose breaker admits it; `n` attempts made so far, `last`
+  # the last failure
+  defp next(conn, %{queue: []} = ctx, n, last), do: exhausted(conn, ctx, n, last)
+
+  defp next(conn, ctx, n, last) do
+    if n >= ctx.cfg.max_attempts or now_ms() >= ctx.deadline do
+      exhausted(conn, ctx, n, last)
+    else
+      [t | rest] = ctx.queue
+      ctx = %{ctx | queue: rest}
+
+      case usable(ctx, t, n) do
+        {:ok, ctx} -> start(conn, ctx, n)
+        {:skip, why} -> next(conn, %{ctx | skipped: ctx.skipped ++ [why]}, n, last)
+      end
+    end
+  end
+
+  defp usable(ctx, t, n) do
+    cond do
+      not Health.admit?(Health.key(ctx.auth.env_id, t)) ->
+        {:skip, :breaker_open}
+
+      # prepared in `prepare/7`, response-cache key included
+      n == 0 and t == ctx.first ->
+        {:ok, ctx}
+
+      true ->
+        case for_target(ctx, t) do
+          {:ok, c} -> {:ok, %{c | cache: c.cache && %{c.cache | write: false}}}
+          {:error, e} -> {:skip, {:error, e}}
+        end
+    end
+  end
+
+  # nothing left: the last failure, or why no target could be tried
+  defp exhausted(conn, ctx, n, {:upstream, r, body, code}),
+    do: pass_upstream(conn, ctx, r, body, code, n)
+
+  defp exhausted(conn, ctx, n, {:error, %Error{} = e}), do: fail(conn, ctx, e, max(n, 1))
+
+  defp exhausted(conn, ctx, n, nil) do
+    e =
+      case ctx.skipped do
+        [{:error, e} | _] -> e
+        [:breaker_open | _] -> Error.new(:no_healthy_target, "every target's circuit breaker is open")
+        _ -> Error.new(:upstream_timeout, "the alias's total timeout passed before an attempt")
+      end
+
+    fail(conn, ctx, e, max(n, 1))
+  end
 
   # count_tokens: native, or translated to the target's own count endpoint, else an estimate (04 §2.1)
-  defp dispatch(conn, %{req: %{op: :count_tokens}} = ctx) do
+  defp start(conn, %{req: %{op: :count_tokens}} = ctx, n) do
     api = ctx.target.provider.api_type
 
     cond do
       ctx.native and api in [:anthropic, :google] ->
-        attempt(conn, ctx, 1)
+        attempt(conn, ctx, n + 1)
 
       api in [:anthropic, :google] ->
         egress = if api == :anthropic, do: :an_msg, else: :gm_gen
 
         case Translate.count_request(ctx.req, egress, translate_target(ctx)) do
-          {:ok, body} -> attempt(conn, translated(ctx, egress, body, nil), 1)
-          {:error, e} -> fail(conn, ctx, e, 1)
+          {:ok, body} -> attempt(conn, translated(ctx, egress, body, nil), n + 1)
+          {:error, e} -> next(conn, ctx, n, {:error, e})
         end
 
       true ->
@@ -532,26 +658,27 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp dispatch(conn, %{native: true} = ctx), do: cached(conn, ctx)
+  defp start(conn, %{native: true} = ctx, 0), do: cached(conn, ctx)
+  defp start(conn, %{native: true} = ctx, n), do: attempt(conn, ctx, n + 1)
 
   # 04 §5: ingress -> IR -> the target's preferred format
-  defp dispatch(conn, %{egress: nil} = ctx) do
+  defp start(conn, %{egress: nil} = ctx, n) do
     e =
       Error.new(
         :unsupported_feature,
         "#{ctx.target.provider.slug} (#{ctx.target.provider.api_type}) serves no chat format Ket translates to"
       )
 
-    fail(conn, ctx, e, 1)
+    next(conn, ctx, n, {:error, e})
   end
 
-  defp dispatch(conn, ctx) do
+  defp start(conn, ctx, n) do
     case Translate.request(ctx.req, ctx.egress, translate_target(ctx), ctx.mode) do
       {:ok, %{body: body, notes: notes}} ->
-        attempt(conn, translated(ctx, ctx.egress, body, notes), 1)
+        attempt(conn, translated(ctx, ctx.egress, body, notes), n + 1)
 
       {:error, e} ->
-        fail(conn, ctx, e, 1)
+        next(conn, ctx, n, {:error, e})
     end
   end
 
@@ -605,14 +732,20 @@ defmodule KetWeb.AI.Proxy do
   defp attempt(conn, %{adapter: Custom} = ctx, n), do: custom_attempt(conn, ctx, n)
 
   defp attempt(conn, ctx, n) do
-    p = ctx.target.provider
+    t = ctx.target
+    p = t.provider
+    hkey = Health.key(ctx.auth.env_id, t)
 
     case ctx.adapter.build(p, %{ctx.attempt | n: n}, ctx.req.raw) do
       {:ok, upstream} ->
         t_sent = now_us()
+        ttfb = max(min(ctx.cfg.ttfb_timeout_ms, ctx.deadline - now_ms()), 1)
 
-        case Relay.open(upstream, ttfb_ms: ctx.cfg.ttfb_timeout_ms) do
+        case Relay.open(upstream, ttfb_ms: ttfb) do
           {:ok, %{status: s} = r} when s in 200..299 ->
+            Health.record(hkey, :ok, ttft_ms: div(now_us() - t_sent, 1000))
+            ctx = log_attempt(ctx, %{status: s})
+
             if ctx.req.stream,
               do: stream(conn, ctx, r, n, t_sent),
               else: whole(conn, ctx, r, n, t_sent)
@@ -621,12 +754,26 @@ defmodule KetWeb.AI.Proxy do
             upstream_error(conn, ctx, r, n)
 
           {:error, reason} ->
-            fail(conn, ctx, transport_error(p, reason), n)
+            Health.record(hkey, :error)
+            e = transport_error(p, reason)
+            next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
         end
 
       {:error, e} ->
-        fail(conn, ctx, e, n)
+        next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
     end
+  end
+
+  defp log_attempt(ctx, fields) do
+    t = ctx.target
+
+    entry =
+      Map.merge(
+        %{provider_id: t.provider.id, upstream_model: t.upstream_model, status: nil, error: nil},
+        fields
+      )
+
+    %{ctx | attempt_log: ctx.attempt_log ++ [entry]}
   end
 
   defp transport_error(_p, :timeout),
@@ -648,52 +795,94 @@ defmodule KetWeb.AI.Proxy do
         {:error, _} -> ""
       end
 
+    t = ctx.target
+    hkey = Health.key(ctx.auth.env_id, t)
+    ctx = log_attempt(ctx, %{status: r.status})
+
     case ctx.adapter.classify_error(r.status, r.headers, body) do
-      {:retry, _, ms} when n < ctx.cfg.max_attempts ->
+      # the only target left: retry it after a short retry-after (§7.7)
+      {:retry, _, ms} when n < ctx.cfg.max_attempts and ctx.queue == [] ->
         if ms > 0, do: Process.sleep(ms)
         attempt(conn, ctx, n + 1)
 
+      {verdict, :rate_limited, ms} when verdict in [:retry, :fallback] ->
+        Health.record(hkey, :rate_limited, retry_ms: ms)
+        next(conn, ctx, n, {:upstream, r, body, :rate_limited})
+
+      {:fallback, :context_length_exceeded, _} ->
+        next(
+          conn,
+          %{ctx | queue: larger(ctx, t)},
+          n,
+          {:upstream, r, body, :context_length_exceeded}
+        )
+
+      {:fallback, code, _} ->
+        Health.record(hkey, :error)
+        next(conn, ctx, n, {:upstream, r, body, code})
+
       {:fatal, :provider_auth_failed, _} ->
+        Health.record(hkey, :auth)
+
         fail(
           conn,
           ctx,
           Error.new(
             :provider_auth_failed,
-            "provider #{ctx.target.provider.slug} rejected its key (#{r.status})"
+            "provider #{t.provider.slug} rejected its key (#{r.status})"
           ),
           n
         )
 
       {_, code, _} ->
-        {ctype, body} =
-          if ctx.translated,
-            do:
-              {"application/json",
-               Translate.error(ctx.egress, ctx.req.format, r.status, body, ctx.rid)},
-            else: {content_type(r.headers, "application/json"), body}
-
-        conn =
-          conn
-          |> ket_headers(ctx, r.headers, n)
-          |> put_resp_header("content-type", ctype)
-          |> send_resp(r.status, body)
-
-        emit(
-          ctx,
-          n,
-          %{
-            status: :upstream_error,
-            error: code,
-            http_status: r.status,
-            response: body,
-            response_kind: :json
-          },
-          now_us(),
-          0
-        )
-
-        conn
+        pass_upstream(conn, ctx, r, body, code, n)
     end
+  end
+
+  # a context-length failure only falls back to targets with a larger (or unknown) window
+  defp larger(ctx, t) do
+    case window(ctx, t) do
+      nil -> ctx.queue
+      cw -> Enum.filter(ctx.queue, &((window(ctx, &1) || cw + 1) > cw))
+    end
+  end
+
+  defp window(ctx, t) do
+    case Catalog.entry(t.provider, t.upstream_model, Snapshot.get(ctx.auth.env_id).overrides) do
+      %{data: %{"context_window" => cw}} when is_integer(cw) -> cw
+      _ -> nil
+    end
+  end
+
+  defp pass_upstream(conn, ctx, r, body, code, n) do
+    {ctype, body} =
+      if ctx.translated,
+        do:
+          {"application/json",
+           Translate.error(ctx.egress, ctx.req.format, r.status, body, ctx.rid)},
+        else: {content_type(r.headers, "application/json"), body}
+
+    conn =
+      conn
+      |> ket_headers(ctx, r.headers, n)
+      |> put_resp_header("content-type", ctype)
+      |> send_resp(r.status, body)
+
+    emit(
+      ctx,
+      n,
+      %{
+        status: :upstream_error,
+        error: code,
+        http_status: r.status,
+        response: body,
+        response_kind: :json
+      },
+      now_us(),
+      0
+    )
+
+    conn
   end
 
   defp fail(conn, ctx, %Error{} = e, n, extra \\ %{}) do
@@ -717,6 +906,7 @@ defmodule KetWeb.AI.Proxy do
         case client_body(ctx, r, body) do
           {:ok, ctype, out} ->
             billed = billed(ctx, u)
+            Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
             out = CacheReport.body(ctx.req.format, out, ctx.prices)
 
             store(ctx, fn ->
@@ -935,6 +1125,7 @@ defmodule KetWeb.AI.Proxy do
       else
         usage = if exact and seen, do: seen, else: estimated(seen, ctx, scan.out_bytes)
         if exact, do: warm(ctx, usage)
+        if exact, do: Health.usage(Health.key(ctx.auth.env_id, ctx.target), seen)
 
         Map.merge(
           %{usage: usage, usage_estimated: not (exact and seen != nil)},
@@ -1537,7 +1728,7 @@ defmodule KetWeb.AI.Proxy do
       |> put_resp_header("ket-provider", ctx.target.provider.id)
       |> put_resp_header("ket-upstream-model", ctx.target.upstream_model)
       |> put_resp_header("ket-attempts", Integer.to_string(n))
-      |> put_resp_header("ket-route-reason", ctx.route_reason)
+      |> put_resp_header("ket-route-reason", route_reason(ctx))
       |> notes(ctx.notes)
       |> cache_headers(ctx.cache)
 
@@ -1549,9 +1740,17 @@ defmodule KetWeb.AI.Proxy do
     end)
   end
 
-  # the name the client asked for: a managed prompt ref, else the alias slug or the model as sent
+  # the name the client asked for: a managed prompt ref, else the serving alias slug or the model as routed
   defp model_name(%{prompt_version_id: id} = ctx) when id != nil, do: ctx.requested
-  defp model_name(ctx), do: ctx.target[:alias] || ctx.requested
+  defp model_name(ctx), do: ctx.target[:alias] || ctx.plan.model || ctx.requested
+
+  # the planned reason, `fallback` once another target than the planned first one serves
+  defp route_reason(ctx), do: if(fallback?(ctx), do: "fallback", else: ctx.route_reason)
+
+  defp fallback?(ctx),
+    do:
+      {ctx.target.provider.id, ctx.target.upstream_model} !=
+        {ctx.first.provider.id, ctx.first.upstream_model}
 
   defp cache_headers(conn, nil), do: conn
 
@@ -1642,13 +1841,21 @@ defmodule KetWeb.AI.Proxy do
           uncached_cost_micros: nil,
           cache_savings_micros: nil,
           sticky: ctx.sticky.sticky,
-          cache_reset_reason: ctx.sticky.cache_reset_reason,
+          # the owner's rule (04 A8): a provider or model change resets the prompt cache
+          cache_reset_reason:
+            if(fallback?(ctx), do: "fallback", else: ctx.sticky.cache_reset_reason),
           cache_status: if(ctx.cache, do: ctx.cache.status, else: :none),
           saved_usage: nil,
           guardrail_flags: ctx.guard.flags,
           prompt_version_id: ctx.prompt_version_id,
           origin: :app,
-          purpose: nil
+          purpose: nil,
+          route_reason: route_reason(ctx),
+          route_trace: ctx.plan.trace,
+          hook_status: ctx.plan.hook_status,
+          tags: ctx.plan.tags,
+          log_mode: ctx.plan.log_mode,
+          attempt_log: ctx.attempt_log
         },
         Map.drop(fields, [:first_token_at, :response, :response_kind, :upstream_us])
       )
@@ -1675,6 +1882,8 @@ defmodule KetWeb.AI.Proxy do
         provider_slug: p.slug,
         api_type: p.api_type,
         upstream_model: ctx.target.upstream_model,
+        route_reason: route_reason(ctx),
+        script_log_mode: ctx.plan.log_mode,
         ingress_format: ctx.req.format,
         egress_format: ctx.egress || ctx.req.format,
         translated: ctx.translated,

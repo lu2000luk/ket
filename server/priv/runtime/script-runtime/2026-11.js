@@ -99,6 +99,8 @@ var Inv = class {
   idempotencyKey;
   hook = "";
   timezone = "UTC";
+  /** smartDecide's default input on AI request hooks: ctx.request.lastUserMessage (04 §7.5 step 1). */
+  decideInput;
   seq = 0;
   fetchSeq = 0;
   calls = 0;
@@ -530,7 +532,9 @@ async function buildCtx(inv, call) {
   inv.idempotencyKey = inSnap.idempotencyKey ?? call.idempotencyKey ?? inv.id;
   inv.hook = call.hook;
   inv.timezone = snap.project?.timezone ?? "UTC";
-  const models = cfg.models;
+  const lastUser = snap.request?.lastUserMessage;
+  inv.decideInput = typeof lastUser === "string" ? lastUser : void 0;
+  const models = Array.isArray(snap.models) ? snap.models : cfg.models;
   const ctx = {
     ...snap,
     invocation: {
@@ -866,7 +870,7 @@ var utils = {
       const r = await inv.call("ai.smart_decide", {
         mode,
         ...sel,
-        input,
+        input: input ?? inv.decideInput,
         instructions,
         timeout_ms: timeoutMs,
         cache_ttl_ms: cacheTtlMs

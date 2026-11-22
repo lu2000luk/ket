@@ -75,6 +75,8 @@ export class Inv {
   idempotencyKey: string;
   hook = "";
   timezone = "UTC";
+  /** smartDecide's default input on AI request hooks: ctx.request.lastUserMessage (04 §7.5 step 1). */
+  decideInput?: string;
   seq = 0;
   fetchSeq = 0;
   calls = 0;

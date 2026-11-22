@@ -16,6 +16,7 @@ defmodule Ket.AI.ProviderRow do
     "supports_responses" => :boolean,
     "h2_ok" => :boolean,
     "zdr" => :boolean,
+    "no_train" => :boolean,
     "supports_stream" => :boolean,
     "stream_batch_ms" => :integer,
     "probe_path" => :string,

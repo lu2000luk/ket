@@ -5,7 +5,8 @@ defmodule Ket.AI.Snapshot do
   models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
   catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, its AI settings
   (`Ket.AI.Settings`, custom redaction patterns compiled), its compiled guardrails (`Ket.AI.Guardrails.load/1`, §14), its
-  labelled prompt versions (`Ket.AI.Prompts.load/1`, §15.1) and the env facts the request row and the spend windows need
+  labelled prompt versions (`Ket.AI.Prompts.load/1`, §15.1), its compiled routing rules
+  (`Ket.AI.RoutingRules.compiled/1`, §7.2) and the env facts the request row and the spend windows need
   (`org_id`, `project_id`, `retention_days`, the project timezone `tz`). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
@@ -20,7 +21,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{AbortPolicy, Aliases, Catalog, DirectModel, Guardrails, Prompts, Provider, Providers, Settings, Window}
+  alias Ket.AI.{AbortPolicy, Aliases, Catalog, DirectModel, Guardrails, Prompts, Provider, Providers, RoutingRules, Settings, Window}
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -46,6 +47,7 @@ defmodule Ket.AI.Snapshot do
           },
           guardrails: [Guardrails.compiled()],
           prompts: %{{String.t(), String.t()} => Ket.AI.PromptVersion.t()},
+          rules: [map()],
           at: integer()
         }
 
@@ -169,6 +171,7 @@ defmodule Ket.AI.Snapshot do
       drain_max_ms: drain_max_ms(env),
       guardrails: Guardrails.load(env_id),
       prompts: Prompts.load(env_id),
+      rules: RoutingRules.compiled(env_id),
       at: now
     }
   end
@@ -220,8 +223,8 @@ defmodule Ket.AI.Snapshot do
   is direct access, allowed only when the model's toggle is on in this environment. `vk` callers need
   `allow_raw_models` for direct names (§10.4), which arrives with #82.
 
-  shortcut: weighted random choice inside a tier, health and the other strategies arrive with #76; this order is
-  the fallback order the router walks.
+  This is the configured order; `Ket.AI.Router` filters it and picks within each tier (04 §7.6). `ket.auto` is the
+  router's (smartDecide), not an alias.
   """
   @spec resolve(t(), String.t() | nil, atom()) :: {:ok, [target()]} | {:error, Error.t()}
   def resolve(snap, model, key_kind) when model in [nil, ""] do
@@ -240,7 +243,7 @@ defmodule Ket.AI.Snapshot do
       {:error,
        Error.new(
          :unsupported_feature,
-         "ket.auto needs smart routing (04 §7.5), not available yet"
+         "ket.auto is chosen per request by smartDecide (04 §7.5); it has no fixed targets"
        )}
 
   def resolve(snap, model, key_kind) do

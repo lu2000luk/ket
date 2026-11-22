@@ -54,7 +54,14 @@ defmodule Ket.Ops.AI.Schemas do
         api_version: %Schema{type: :string, description: "anthropic-version (default 2023-06-01)"},
         supports_responses: %Schema{type: :boolean},
         h2_ok: %Schema{type: :boolean},
-        zdr: %Schema{type: :boolean},
+        zdr: %Schema{
+          type: :boolean,
+          description: "zero data retention (OpenRouter provider.zdr routing filter)"
+        },
+        no_train: %Schema{
+          type: :boolean,
+          description: "the provider does not train on prompts (provider.data_collection: deny)"
+        },
         supports_stream: %Schema{
           type: :boolean,
           description: "custom: the script has convertStream"
