@@ -121,9 +121,10 @@ defmodule KetWeb.Edge.FlagStream do
     end
   end
 
-  # rate token and admission first, then the first read: a refused stream reads no flags
+  # rate token, then a warm snapshot (a cold env builds here, never inside the StreamHub call), then admission
   defp stream(conn, s) do
     with :ok <- Flags.rate(conn, s.auth, :flags),
+         {:ok, _} <- Snapshot.payload(s.auth.env_id),
          :ok <- StreamHub.admit(s.auth.env_id, ip_key(conn, s.auth)) do
       follow(s)
 

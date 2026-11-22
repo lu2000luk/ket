@@ -306,9 +306,9 @@ defmodule KetWeb.Edge.Flags do
          {:ok, items} <- items(b["exposures"]),
          # the request already took one token
          :ok <- if(length(items) > 1, do: rate(conn, a, length(items) - 1), else: :ok),
-         {:ok, _version, l} <- Snapshot.loaded(a.env_id) do
+         {:ok, flags} <- named_flags(a.env_id, items) do
       verified = verified?(a, ctx)
-      results = Enum.flat_map(items, &item_result(&1, l.flags[&1["key"]], a, verified))
+      results = Enum.flat_map(items, &item_result(&1, flags[&1["key"]], a, verified))
 
       case append(conn, a, ctx, results, "sdk") do
         :ok -> {json(conn, 200, %{accepted: length(results)}), &noop/0}
@@ -318,6 +318,19 @@ defmodule KetWeb.Edge.Flags do
       {:error, %Error{} = e} -> {Problem.send(conn, e), &noop/0}
       %Plug.Conn{} = sent -> {sent, &noop/0}
     end
+  end
+
+  # only the flags the batch names (copying the whole env per batch is what `Snapshot.loaded/1` would do)
+  defp named_flags(env_id, items) do
+    items
+    |> Enum.map(& &1["key"])
+    |> Enum.uniq()
+    |> Enum.reduce_while({:ok, %{}}, fn k, {:ok, acc} ->
+      case Snapshot.flag(env_id, k) do
+        {:ok, _version, f} -> {:cont, {:ok, Map.put(acc, k, f)}}
+        {:error, _} = e -> {:halt, e}
+      end
+    end)
   end
 
   defp items(items) when is_list(items) and items != [] and length(items) <= @max_items do
