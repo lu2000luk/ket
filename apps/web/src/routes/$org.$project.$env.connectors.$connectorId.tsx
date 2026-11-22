@@ -1,0 +1,373 @@
+// /connectors/$connectorId (08 §2.5, 03 §12): one connector: this env's config (URL or settings, write-only
+// credentials, mode, pool, timeouts, private network), test connection, a query console, rename, delete.
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { type FormEvent, useState } from "react";
+import {
+  ChoiceField,
+  Json,
+  JsonField,
+  Page,
+  PageHeader,
+  parseJson,
+  StatusBadge,
+  useBase,
+  When,
+} from "@/components/scripts/parts";
+import { QueryError } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { t } from "@/lib/i18n";
+import type { Out } from "@/lib/scripts";
+import { can } from "@/lib/session";
+import { errorMessage, toast } from "@/lib/toast";
+
+export const Route = createFileRoute("/$org/$project/$env/connectors/$connectorId")({
+  component: ConnectorPage,
+});
+
+type Connector = Out<"connectors.get">;
+
+function ConnectorPage() {
+  const { project, env } = Route.useRouteContext();
+  const { connectorId } = Route.useParams();
+  const navigate = useNavigate();
+  const base = useBase();
+  const qc = useQueryClient();
+  const q = useOpQuery<Connector>("connectors.get", { project_id: project.id, id: connectorId });
+  const remove = useOpMutation("connectors.delete", {
+    onSuccess: async () => {
+      await invalidateOp(qc, "connectors.list");
+      void navigate({ href: `${base}/connectors` });
+    },
+    onError: (e) => toast.error(e),
+  });
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  if (!q.data) return <Skeleton className="m-6 h-40" />;
+  const c = q.data;
+  const cfg = c.environments?.find((e) => e.env_id === env.id);
+  const write = can(project, "connectors:write");
+
+  return (
+    <Page>
+      <PageHeader
+        title={c.name}
+        description={`${c.kind} · ${c.description ?? ""}`}
+        actions={
+          write && (
+            <Button
+              variant="destructive-outline"
+              loading={remove.isPending}
+              onClick={() => remove.mutate({ project_id: project.id, id: c.id })}
+            >
+              {t("connectors.delete")}
+            </Button>
+          )
+        }
+      />
+      <Status connector={c} />
+      {write && <ConfigForm connector={c} key={`${env.id}-${cfg?.version ?? 0}`} />}
+      {cfg && <Console connector={c} />}
+    </Page>
+  );
+}
+
+function Status({ connector }: { connector: Connector }) {
+  const { env } = Route.useRouteContext();
+  const qc = useQueryClient();
+  const cfg = connector.environments?.find((e) => e.env_id === env.id);
+  const test = useOpMutation<Out<"connectors.test">>("connectors.test", {
+    onSuccess: async (r) => {
+      await invalidateOp(qc, "connectors.get");
+      if (r.ok) toast.success(t("connectors.test_ok", { ms: r.latency_ms ?? 0 }));
+      else toast.error(new Error(r.error ?? r.status ?? "failed"), t("connectors.test_failed"));
+    },
+    onError: (e) => toast.error(e),
+  });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("connectors.in_env", { env: env.name })}</CardTitle>
+        <CardDescription>
+          {cfg ? (
+            <span className="flex items-center gap-2">
+              <StatusBadge status={cfg.status} /> {t("connectors.breaker")}{" "}
+              <StatusBadge status={cfg.breaker} />
+            </span>
+          ) : (
+            t("connectors.not_configured")
+          )}
+        </CardDescription>
+      </CardHeader>
+      {cfg && (
+        <CardPanel className="flex flex-col gap-3">
+          <dl className="grid grid-cols-4 gap-2 text-xs">
+            <div>
+              <dt className="text-muted-foreground">{t("connectors.mode")}</dt>
+              <dd>{cfg.mode}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">{t("connectors.pool")}</dt>
+              <dd>
+                {cfg.pool_size} / {cfg.max_concurrency}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">{t("connectors.last_tested")}</dt>
+              <dd>
+                <When at={cfg.last_tested_at} /> {cfg.last_latency_ms != null && `· ${cfg.last_latency_ms} ms`}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">{t("connectors.credentials")}</dt>
+              <dd>
+                {cfg.has_credentials ? `${cfg.username ?? ""} · ${cfg.fingerprint ?? ""}` : "—"}
+              </dd>
+            </div>
+          </dl>
+          {cfg.last_error && (
+            <p role="alert" className="text-destructive-foreground text-sm">
+              {cfg.last_error}
+            </p>
+          )}
+          <Json value={cfg.settings ?? {}} />
+          <div>
+            <Button
+              variant="outline"
+              loading={test.isPending}
+              onClick={() => test.mutate({ env_id: env.id, id: connector.id })}
+            >
+              {t("connectors.test")}
+            </Button>
+          </div>
+        </CardPanel>
+      )}
+    </Card>
+  );
+}
+
+function ConfigForm({ connector }: { connector: Connector }) {
+  const { env } = Route.useRouteContext();
+  const api = useApi();
+  const qc = useQueryClient();
+  const cfg = connector.environments?.find((e) => e.env_id === env.id);
+  const [url, setUrl] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [mode, setMode] = useState<string>(cfg?.mode ?? "read_only");
+  const [pool, setPool] = useState(String(cfg?.pool_size ?? ""));
+  const [timeout, setTimeoutMs] = useState(String(cfg?.statement_timeout_ms ?? ""));
+  const [concurrency, setConcurrency] = useState(String(cfg?.max_concurrency ?? ""));
+  const [privateNet, setPrivateNet] = useState(cfg?.private_network ?? true);
+  const [enabled, setEnabled] = useState(cfg?.status !== "disabled");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const credentials = {
+        ...(username ? { username } : {}),
+        ...(password ? { password } : {}),
+      };
+      await api.op("connectors.configure", {
+        env_id: env.id,
+        id: connector.id,
+        ...(url ? { url } : {}),
+        ...(Object.keys(credentials).length ? { credentials } : {}),
+        mode,
+        enabled,
+        private_network: privateNet,
+        ...(num(pool) !== undefined ? { pool_size: num(pool) } : {}),
+        ...(num(timeout) !== undefined ? { statement_timeout_ms: num(timeout) } : {}),
+        ...(num(concurrency) !== undefined ? { max_concurrency: num(concurrency) } : {}),
+      });
+      setPassword("");
+      await invalidateOp(qc, "connectors.get");
+      toast.success(t("connectors.saved"));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unconfigure() {
+    try {
+      await api.op("connectors.unconfigure", { env_id: env.id, id: connector.id });
+      await invalidateOp(qc, "connectors.get");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("connectors.configure", { env: env.name })}</CardTitle>
+        <CardDescription>{t("connectors.configure_body")}</CardDescription>
+      </CardHeader>
+      <CardPanel>
+        <form className="grid grid-cols-2 gap-4" onSubmit={submit} autoComplete="off">
+          <Field className="col-span-2">
+            <FieldLabel>{t("connectors.url")}</FieldLabel>
+            <Input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={`${connector.kind}://host:port/db`}
+              className="w-full font-mono"
+            />
+            <FieldDescription>{t("connectors.url_body")}</FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel>{t("connectors.username")}</FieldLabel>
+            <Input value={username} onChange={(e) => setUsername(e.target.value)} />
+          </Field>
+          <Field>
+            <FieldLabel>{t("connectors.password")}</FieldLabel>
+            <Input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+            />
+          </Field>
+          <ChoiceField
+            label={t("connectors.mode")}
+            value={mode}
+            onChange={setMode}
+            choices={[
+              { value: "read_only", label: t("connectors.read_only") },
+              { value: "read_write", label: t("connectors.read_write") },
+            ]}
+          />
+          <Field>
+            <FieldLabel>{t("connectors.pool_size")}</FieldLabel>
+            <Input type="number" min={1} value={pool} onChange={(e) => setPool(e.target.value)} />
+          </Field>
+          <Field>
+            <FieldLabel>{t("connectors.statement_timeout")}</FieldLabel>
+            <Input
+              type="number"
+              min={1}
+              value={timeout}
+              onChange={(e) => setTimeoutMs(e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel>{t("connectors.max_concurrency")}</FieldLabel>
+            <Input
+              type="number"
+              min={1}
+              value={concurrency}
+              onChange={(e) => setConcurrency(e.target.value)}
+            />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch
+              checked={privateNet}
+              onCheckedChange={setPrivateNet}
+              aria-label={t("connectors.private_network")}
+            />
+            {t("connectors.private_network")}
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t("connectors.enabled")} />
+            {t("connectors.enabled")}
+          </label>
+          {error && (
+            <p role="alert" className="col-span-2 text-destructive-foreground text-sm">
+              {error}
+            </p>
+          )}
+          <div className="col-span-2 flex gap-2">
+            <Button type="submit" loading={busy}>
+              {t("common.save")}
+            </Button>
+            {cfg && (
+              <Button type="button" variant="outline" onClick={() => void unconfigure()}>
+                {t("connectors.unconfigure")}
+              </Button>
+            )}
+          </div>
+        </form>
+      </CardPanel>
+    </Card>
+  );
+}
+
+const DEFAULT_OP: Record<string, { op: string; payload: string }> = {
+  postgres: { op: "sql.query", payload: '{ "sql": "select 1", "params": [] }' },
+  mysql: { op: "sql.query", payload: '{ "sql": "select 1", "params": [] }' },
+  sqlite: { op: "sql.query", payload: '{ "sql": "select 1", "params": [] }' },
+  clickhouse: { op: "sql.query", payload: '{ "sql": "select 1", "params": [] }' },
+  redis: { op: "get", payload: '{ "args": ["key"] }' },
+  mongodb: { op: "collection.findOne", payload: '{ "collection": "users", "args": [{}] }' },
+  http: { op: "get", payload: '{ "args": ["/health"] }' },
+};
+
+function Console({ connector }: { connector: Connector }) {
+  const { project, env } = Route.useRouteContext();
+  const d = DEFAULT_OP[connector.kind ?? "postgres"] ?? DEFAULT_OP.postgres;
+  const [op, setOp] = useState(d.op);
+  const [payload, setPayload] = useState(d.payload);
+  const [access, setAccess] = useState("read");
+  const [err, setErr] = useState<string | null>(null);
+  const run = useOpMutation<Out<"connectors.query">>("connectors.query");
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("connectors.console")}</CardTitle>
+        <CardDescription>{t("connectors.console_body")}</CardDescription>
+      </CardHeader>
+      <CardPanel className="flex flex-col gap-3">
+        <div className="flex items-end gap-3">
+          <Field className="w-64">
+            <FieldLabel>{t("connectors.op")}</FieldLabel>
+            <Input value={op} onChange={(e) => setOp(e.target.value)} className="font-mono" />
+          </Field>
+          {can(project, "connectors:write") && (
+            <ChoiceField
+              className="w-40"
+              label={t("connectors.access")}
+              value={access}
+              onChange={setAccess}
+              choices={[
+                { value: "read", label: t("connectors.read") },
+                { value: "write", label: t("connectors.write") },
+              ]}
+            />
+          )}
+        </div>
+        <JsonField label={t("connectors.payload")} value={payload} onChange={setPayload} error={err} />
+        <div>
+          <Button
+            loading={run.isPending}
+            onClick={() => {
+              const p = parseJson(payload, {});
+              if (!p.ok) return setErr(p.error);
+              setErr(null);
+              run.mutate({ env_id: env.id, id: connector.id, kind_op: op, payload: p.value, access });
+            }}
+          >
+            {t("connectors.run")}
+          </Button>
+        </div>
+        {run.isError && (
+          <p role="alert" className="text-destructive-foreground text-sm">
+            {run.error.message}
+          </p>
+        )}
+        {run.data && <Json value={run.data.result} />}
+      </CardPanel>
+    </Card>
+  );
+}
