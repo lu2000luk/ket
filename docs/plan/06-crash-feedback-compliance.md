@@ -770,6 +770,8 @@ Risks
 - **Email-in** (later): `feedback+<env-token>@inbound…` parsing.
 - **Estimated feedback**: the AI plan's `Ket.AI.Satisfaction` calls `Ket.Feedback.record_estimate/2` (§9). It is stored with `source = 'estimated'`, `estimated_score` and `rating = null`, and is never shown as "the user said". Estimates are readable only through members' sessions and secret-key Ops (`feedback.list` with `source=estimated`), never through public keys (OD-60).
 
+As built (Milestone E, #90 widget): the widget lives in `packages/ui` (`@ket/ui/feedback`, framework-free Shadow DOM; `@ket/ui/feedback/react` with `useFeedbackWidget` and `<FeedbackButton client>`). `@ket/js` adds `ket.feedback.send/config/open/close` and `ket.showReportDialog({crashId?})` (default the last crash the page sent; the init option `feedback: {crashDialog: true}` opens it after each unhandled crash), all lazy chunks, and `@ket/js/feedback` re-exports the widget; `@ket/react` has `<FeedbackButton/>` (its own widget on the provider's client) and `useFeedback()`. `send` takes no `attachments` (the server keeps only the screenshot) and does not queue: it rejects with a `FeedbackError` (status, code, `retryAfter`) and the widget lets the user retry. Identifiers go only with a consent grant, as for crashes. Widget sources are `widget` and `crash_dialog`. Spike C-S5 skipped (Milestone E ruling): the default is `modern-screenshot` 4.7.0 (MIT, maintained), capturing the visible viewport; redaction runs on the clones before rasterizing (masked elements keep only a filled box); WebP, JPEG where the browser cannot encode WebP. Added: i18n bundles en/de/fr/es/it, `colorScheme` light/dark/auto, a `mask` selector option, `data-ket-unmask` (never for passwords), pixelating blur boxes, and the `kinds`/`options` subsets. The widget size is a harness line in `scripts/ci/sdk-size.mjs` (14 KB gz without the screenshot library), not measured here. Not built: the shadcn registry item (needs §5.3.5 hosting).
+
 ### 3.2 `ket.feedback` item JSON
 
 ```jsonc
@@ -1510,6 +1512,8 @@ Every Op above and in §2.13 is generated into the secret-key app REST API, Open
 | C-S3 | CH lightweight DELETE at scale | 1B-row `events` env, 1k-subject `IN` lists: mutation ≤ 20 min, SELECT p99 degradation ≤ 20 % during and after; `APPLY DELETED MASK` on a 50 GB partition ≤ 1 h | 24 h batch windows; `min_age_to_force_merge_seconds` instead of APPLY; for `events`, a secondary `events_by_subject` index table (subject → partition list) to prune |
 | C-S4 | Sentry SDK compatibility | JS, Python, Cocoa, Android SDKs deliver errors, attachments and sessions to Ket with a Ket DSN | 32-hex alias keys; numeric project ids |
 | C-S5 | DOM screenshot library | ≤ 1 s capture on a 2k-node page, masking before raster, ≤ 20 KB gz lazy | user-uploaded images only; `getDisplayMedia` with explicit permission |
+
+As built (Milestone E): spike C-S5 skipped, default `modern-screenshot` 4.7.0 (§3.1); Linear OXU-345/346/347 track revisiting the skipped spikes.
 
 ---
 
