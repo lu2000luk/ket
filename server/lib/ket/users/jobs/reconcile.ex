@@ -40,13 +40,26 @@ defmodule Ket.Users.Jobs.Reconcile do
     {since, until}
   end
 
-  @doc "Replays the identity events received in `[since_ms, until_ms)`."
-  def run(since_ms, until_ms) when since_ms >= until_ms, do: :ok
-
+  @doc """
+  Replays the identity events received in `[since_ms, until_ms)`, one 5-minute slice at a time (`slices/2`), so a
+  catch-up after an outage loads and re-merges one slice's events per replay, not hours of them.
+  """
   def run(since_ms, until_ms) do
-    with {:ok, envs} <- Identity.identity_envs(since_ms, until_ms),
-         do: Enum.reduce_while(envs, :ok, &replay(&1, since_ms, until_ms, &2))
+    Enum.reduce_while(slices(since_ms, until_ms), :ok, fn {s, u}, :ok ->
+      with {:ok, envs} <- Identity.identity_envs(s, u),
+           :ok <- Enum.reduce_while(envs, :ok, &replay(&1, s, u, &2)) do
+        {:cont, :ok}
+      else
+        error -> {:halt, error}
+      end
+    end)
   end
+
+  @doc "`[since_ms, until_ms)` cut into consecutive slices of at most 5 minutes."
+  def slices(since_ms, until_ms) when since_ms >= until_ms, do: []
+
+  def slices(since_ms, until_ms),
+    do: [{since_ms, min(since_ms + @slice_ms, until_ms)} | slices(since_ms + @slice_ms, until_ms)]
 
   defp replay(env, since, until, :ok) do
     case Identity.replay(env, since, until) do

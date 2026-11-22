@@ -332,6 +332,14 @@ defmodule Ket.GroupsMoreTest do
 
     assert b.changes == %{"display_name_plural" => ["Organizations", "Orgs"]}
 
+    # an empty string clears a label
+    assert {:ok, %{display_name: nil, display_name_plural: "Orgs"}} =
+             Ops.run("groups.update_type", c.admin, %{
+               "project_id" => c.project.id,
+               "group_type" => "company",
+               "display_name" => ""
+             })
+
     # an unknown type is created (public-key events cannot register one), up to 5
     assert {:ok, %{name: "plan", index: 2, display_name: "Organization"}} =
              Ops.run("groups.update_type", c.admin, %{input | "group_type" => "plan"})

@@ -276,7 +276,12 @@ defmodule Ket.Ops.Events.UpdateDefinition do
       properties: %{
         project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
         name: %Schema{type: :string, minLength: 1, maxLength: 200},
-        description: %Schema{type: :string, maxLength: 2000, nullable: true},
+        description: %Schema{
+          type: :string,
+          maxLength: 2000,
+          nullable: true,
+          description: "an empty string clears it (null is ignored, as an omitted field)"
+        },
         tags: Schemas.tags(),
         verified: %Schema{type: :boolean},
         hidden: %Schema{type: :boolean}
@@ -445,7 +450,12 @@ defmodule Ket.Ops.Events.UpdateProperty do
       properties: %{
         project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
         key: %Schema{type: :string, minLength: 1, maxLength: 200},
-        description: %Schema{type: :string, maxLength: 2000, nullable: true},
+        description: %Schema{
+          type: :string,
+          maxLength: 2000,
+          nullable: true,
+          description: "an empty string clears it (null is ignored, as an omitted field)"
+        },
         tags: Schemas.tags(),
         hidden: %Schema{type: :boolean},
         pii: %Schema{

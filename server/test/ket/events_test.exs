@@ -150,6 +150,14 @@ defmodule Ket.EventsTest do
       assert a.changes["description"] == [nil, "Order placed"]
       assert b.changes == %{"hidden" => [false, true]}
 
+      # an empty string clears the description
+      assert {:ok, %{definition: %{description: nil}}} =
+               op("events.update_definition", c.dev, %{
+                 "project_id" => c.prj,
+                 "name" => "checkout",
+                 "description" => ""
+               })
+
       # `_` in a search matches itself
       {:ok, _} =
         op("events.update_definition", c.dev, %{"project_id" => c.prj, "name" => "checkout_done"})
@@ -247,6 +255,8 @@ defmodule Ket.EventsTest do
                defs
 
       assert %DateTime{} = hd(defs).last_seen
+      # declared before its first event, it takes discovery's first_seen
+      assert %DateTime{} = hd(defs).first_seen
 
       {:ok, %{properties: ps}} = op("events.list_properties", c.viewer, %{"project_id" => c.prj})
       types = Map.new(ps, &{&1.key, &1.type})
@@ -276,6 +286,37 @@ defmodule Ket.EventsTest do
 
       assert is_binary(b)
       assert Discover.kind(["Int64", "String"]) == "mixed"
+    end
+
+    test "the property sample is per environment, so a busy one does not starve the others", c do
+      {:ok, prj2} =
+        Tenancy.create_project(%{
+          org_id: Repo.get!(Tenancy.Project, c.prj).org_id,
+          slug: "b",
+          name: "B"
+        })
+
+      {:ok, env2} =
+        Tenancy.create_environment(%{
+          project_id: prj2.id,
+          slug: "prod",
+          name: "P",
+          kind: :production
+        })
+
+      uuid = fn env_id -> Ecto.UUID.load!(elem(Ket.ID.decode(env_id, "env"), 1)) end
+      now = DateTime.utc_now() |> DateTime.add(-60) |> Calendar.strftime("%Y-%m-%d %H:%M:%S")
+
+      F.events(c.fx, [
+        {F.uuid(11), 1, "a", now, env: uuid.(c.env.id), props: %{"one" => 1}},
+        {F.uuid(12), 1, "a", now, env: uuid.(c.env.id), props: %{"one" => 2}},
+        {F.uuid(13), 2, "a", now, env: uuid.(env2.id), props: %{"two" => 1}},
+        {F.uuid(14), 2, "a", now, env: uuid.(env2.id), props: %{"two" => 2}}
+      ])
+
+      assert {:ok, _} = Discover.run(conn: c.fx.r, database: c.fx.db, sample_rows: 1)
+      assert "one" in Enum.map(Ket.Events.list_properties(c.prj), & &1.key)
+      assert "two" in Enum.map(Ket.Events.list_properties(prj2.id), & &1.key)
     end
   end
 end
