@@ -324,7 +324,10 @@ defmodule Ket.Ops.AI.RateLimits.Update do
            Ket.AI.Budgets.update_rate_limit(
              opts[:target].env_id,
              input.id,
-             Map.drop(Ket.Op.params(input), [:env_id, :id])
+             input
+             |> Ket.Op.params()
+             |> Map.drop([:env_id, :id])
+             |> Map.merge(Ket.Op.nulls(opts, [:scope_id, :rpm, :tpm, :concurrency]))
            ),
          do:
            {:ok, RateLimit.view(new), RateLimit.changes(RateLimit.view(old), RateLimit.view(new))}

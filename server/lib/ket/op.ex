@@ -129,4 +129,11 @@ defmodule Ket.Op do
   @doc "The input struct as a map without the fields the caller left out (nil)."
   @spec params(struct()) :: map()
   def params(input), do: input |> Map.from_struct() |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+  @doc """
+  `fields` (nullable inputs of an update Op) the caller sent as an explicit null, as `%{field => nil}` to merge into
+  `params/1`: "clear this" (`Ket.Ops.run/4` passes them in `opts[:nulls]`).
+  """
+  @spec nulls(keyword(), [atom()]) :: map()
+  def nulls(opts, fields), do: Map.new(for f <- opts[:nulls] || [], f in fields, do: {f, nil})
 end

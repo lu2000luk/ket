@@ -401,7 +401,7 @@ defmodule Ket.Ops do
         with :ok <- check_exposure(actor, op),
              {:ok, input} <- cast(op, params),
              :ok <- check_sensitive(actor, op, input),
-             do: dispatch(op, actor, input, opts)
+             do: dispatch(op, actor, input, Keyword.put(opts, :nulls, nulls(params, input)))
 
       {result, %{op: op.name, actor_kind: actor.kind, ok: match?({:ok, _}, result)}}
     end)
@@ -461,6 +461,15 @@ defmodule Ket.Ops do
   end
 
   defp check_sensitive(_actor, _op, _input), do: :ok
+
+  # input fields sent as an explicit null (the cast struct cannot tell them from omitted ones): see `Ket.Op.nulls/2`
+  defp nulls(params, %_{} = input) when is_map(params) do
+    for k <- Map.keys(Map.from_struct(input)),
+        Map.get(params, k, Map.get(params, Atom.to_string(k), :absent)) == nil,
+        do: k
+  end
+
+  defp nulls(_params, _input), do: []
 
   defp cast(op, params) do
     case OpenApiSpex.cast_value(params, op.input.schema()) do

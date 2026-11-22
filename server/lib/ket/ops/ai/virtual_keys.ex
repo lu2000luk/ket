@@ -412,7 +412,10 @@ defmodule Ket.Ops.AI.VirtualKeys.Update do
            Ket.AI.Budgets.update_virtual_key(
              opts[:target].env_id,
              input.id,
-             Map.drop(Create.attrs(input), [:id])
+             input
+             |> Create.attrs()
+             |> Map.drop([:id])
+             |> Map.merge(Ket.Op.nulls(opts, [:budget_id, :bound_user_id]))
            ) do
       {:ok, VirtualKey.view(key, new),
        VirtualKey.changes(VirtualKey.view(key, old), VirtualKey.view(key, new))}

@@ -35,18 +35,24 @@ defmodule Ket.AI.Budgets do
   @limits :ket_ai_limits
   @inflight :ket_ai_inflight
   @cohort_ttl_ms 60_000
+  # threshold alerts per budget and window: bounds marks and jobs when each key or user is measured on its own
+  @alert_cap 1_000
+  # output estimate ceilings (no per-model catalog yet): a client max_tokens cannot reserve a shared limit away
+  @max_out 131_072
+  @vk_max_out 32_768
   @system %Ket.Actor{kind: :system, id: "system"}
 
   @type admission :: %{
           held: [term()],
           reserved: [{term(), non_neg_integer(), non_neg_integer()}],
+          rpm: [{term(), non_neg_integer()}],
           tpm: [{term(), non_neg_integer()}],
           downgrade: String.t() | nil,
           budget_id: String.t() | nil,
           headers: [{String.t(), String.t()}]
         }
 
-  @empty %{held: [], reserved: [], tpm: [], downgrade: nil, budget_id: nil, headers: []}
+  @empty %{held: [], reserved: [], rpm: [], tpm: [], downgrade: nil, budget_id: nil, headers: []}
 
   @doc "An admission that holds nothing (requests that skip the checks)."
   @spec none() :: admission()
@@ -223,8 +229,9 @@ defmodule Ket.AI.Budgets do
       do_admit(l, vk, r)
     end
   rescue
-    # no limits table (the ai role is not running here): nothing is enforced
-    ArgumentError -> {:ok, @empty}
+    # no limits table (the ai role is not running here): nothing is enforced; any other error surfaces
+    e in ArgumentError ->
+      if :ets.whereis(@limits) == :undefined, do: {:ok, @empty}, else: reraise(e, __STACKTRACE__)
   end
 
   defp do_admit(l, vk, r) do
@@ -234,13 +241,15 @@ defmodule Ket.AI.Budgets do
         {:error, e, []}
 
       {:ok, rsv, downgrade, bid} ->
-        rates = Enum.filter(l.rate_limits ++ List.wrap(vk && vk.rate), &rate_id(&1, r))
+        # the key's own limits first, and a rejection refunds what was taken: a flooding key cannot drain shared limits
+        rates = Enum.filter(List.wrap(vk && vk.rate) ++ l.rate_limits, &rate_id(&1, r))
 
         case check_rates(rates, r, nodes(), %{@empty | reserved: rsv}) do
           {:ok, adm} ->
             {:ok, %{adm | downgrade: downgrade, budget_id: bid}}
 
           {:error, e, headers, adm} ->
+            for {k, cost} <- adm.rpm ++ adm.tpm, do: adjust(k, -cost)
             release(%{adm | reserved: rsv})
             {:error, e, headers}
         end
@@ -377,11 +386,25 @@ defmodule Ket.AI.Budgets do
   defp take(_rl, _kind, nil, _cost, _cid, _r, _n, adm), do: {:ok, adm}
 
   defp take(%{global: true} = rl, kind, limit, cost, cid, r, n, adm) do
+    gk = "ket:ai:#{kind}:#{r.env_id}:#{rl.id}:#{cid}"
+    # a lone request larger than the whole limit passes an empty window, like the local buckets
+    cost = min(cost, limit)
+
     if Global.enabled?() do
-      case Global.take("ket:ai:#{kind}:#{r.env_id}:#{rl.id}:#{cid}", limit, cost) do
-        :ok -> {:ok, headers(adm, kind, limit, nil, 60)}
-        {:limited, ms} -> limited(kind, limit, div(ms + 999, 1000), adm)
-        :unavailable -> take(%{rl | global: false}, kind, limit, cost, cid, r, n, adm)
+      case Global.take(gk, limit, cost) do
+        :ok ->
+          {:ok,
+           Map.update!(
+             headers(adm, kind, limit, nil, 60),
+             kind,
+             &[{{:global, gk, limit}, cost} | &1]
+           )}
+
+        {:limited, ms} ->
+          limited(kind, limit, div(ms + 999, 1000), adm)
+
+        :unavailable ->
+          take(%{rl | global: false}, kind, limit, cost, cid, r, n, adm)
       end
     else
       take(%{rl | global: false}, kind, limit, cost, cid, r, n, adm)
@@ -411,7 +434,7 @@ defmodule Ket.AI.Budgets do
       limited(kind, local, div(left_ms + 999, 1000), adm)
     else
       adm = headers(adm, kind, local, max(local - used, 0), div(left_ms + 999, 1000))
-      {:ok, if(kind == :tpm, do: %{adm | tpm: [{k, cost} | adm.tpm]}, else: adm)}
+      {:ok, Map.update!(adm, kind, &[{k, cost} | &1])}
     end
   end
 
@@ -467,11 +490,14 @@ defmodule Ket.AI.Budgets do
   @doc "Corrects the tpm buckets from the admission estimate to `tokens` (the real usage). Once per admission."
   @spec settle(admission(), non_neg_integer()) :: admission()
   def settle(%{tpm: tpm} = adm, tokens) do
-    for {k, est} <- tpm, do: :ets.update_counter(@limits, k, {2, tokens - est}, {k, 0})
+    for {k, est} <- tpm, do: adjust(k, tokens - est)
     %{adm | tpm: []}
   rescue
     ArgumentError -> adm
   end
+
+  defp adjust({:global, gk, limit}, delta), do: Global.adjust(gk, limit, delta)
+  defp adjust(k, delta), do: :ets.update_counter(@limits, k, {2, delta}, {k, 0})
 
   @doc "Frees the admission's concurrency slots and strict reservations (call in an `after`)."
   @spec release(admission()) :: :ok
@@ -499,17 +525,24 @@ defmodule Ket.AI.Budgets do
     for b <- budgets_for(l, vk, r), b.thresholds != [], {scope, id} = measure(b, r), id != nil do
       {start, v} = Spend.window(r.env_id, scope, id, b.unit, snap.env.tz)
       pct = max(pct(v.cost_micros, b.cost), pct(v.tokens, b.tokens))
+      # marks and the per-window count live until the window ends (the sweep drops them then)
+      wend = Window.next(b.unit, start, snap.env.tz)
+      n = {:alertn, b.id, start}
 
       for t <- b.thresholds,
           t <= pct,
+          alerts_left?(n),
           mark = {:alert, b.id, id, start, t},
-          :ets.insert_new(@limits, {mark, System.os_time(:second)}) do
+          :ets.insert_new(@limits, {mark, wend}) do
+        :ets.update_counter(@limits, n, {2, 1}, {n, 0, wend})
+
         try do
           alert(snap, r.env_id, b, scope, id, start, t, v)
         rescue
           # not queued (no Oban here, database down): the next request retries it
           e ->
             :ets.delete(@limits, mark)
+            :ets.update_counter(@limits, n, {2, -1})
             Logger.warning("AI budget alert #{b.id} #{t} % not queued: #{Exception.message(e)}")
         end
       end
@@ -518,6 +551,13 @@ defmodule Ket.AI.Budgets do
     :ok
   rescue
     ArgumentError -> :ok
+  end
+
+  defp alerts_left?(n) do
+    case :ets.lookup(@limits, n) do
+      [{_, count, _}] -> count < @alert_cap
+      [] -> true
+    end
   end
 
   defp pct(_spent, nil), do: 0
@@ -766,18 +806,26 @@ defmodule Ket.AI.Budgets do
           {:ok, {struct(), VirtualKey.t(), VirtualKey.t()}} | {:error, Error.t()}
   def update_virtual_key(env_id, key_id, attrs) do
     with {:ok, {key, old}} <- get_virtual_key(env_id, key_id),
-         cs = VirtualKey.changeset(old, attrs),
+         cs = VirtualKey.changeset(old, redefault(old, attrs)),
          :ok <- valid(cs),
-         :ok <- budget_in_env(env_id, Ecto.Changeset.get_field(cs, :budget_id)),
-         {:ok, key} <- rename(key, attrs[:name]),
-         {:ok, new} <-
-           cs
-           |> Ecto.Changeset.put_change(:updated_at, DateTime.utc_now())
-           |> Repo.update()
-           |> changed(env_id) do
-      {:ok, {key, new, old}}
+         :ok <- budget_in_env(env_id, Ecto.Changeset.get_field(cs, :budget_id)) do
+      Repo.transact_write(fn ->
+        with {:ok, key} <- rename(key, attrs[:name]),
+             {:ok, new} <-
+               cs
+               |> Ecto.Changeset.put_change(:updated_at, DateTime.utc_now())
+               |> Repo.update()
+               |> changed(env_id),
+             do: {:ok, {key, new, old}}
+      end)
     end
   end
+
+  # a key made browser-capable by an update gets the create default (user token required) unless it is sent
+  defp redefault(%{allowed_origins: []}, %{allowed_origins: [_ | _]} = attrs),
+    do: Map.put_new(attrs, :require_user_token, true)
+
+  defp redefault(_old, attrs), do: attrs
 
   defp rename(key, nil), do: {:ok, key}
 
@@ -824,9 +872,14 @@ defmodule Ket.AI.Budgets do
 
   defp flush(env_id), do: Repo.after_commit(fn -> Snapshot.flush(env_id, nil) end)
 
-  @doc "Tokens a request may use at most: the input estimate plus its output cap (`max_tokens` and kin, else 4096)."
-  @spec estimate(map() | term(), non_neg_integer()) :: non_neg_integer()
-  def estimate(body, est_input) when is_map(body) do
+  @doc """
+  Tokens a request may use at most: the input estimate plus its output cap (`max_tokens` and kin, else 4096),
+  clamped to 131,072 (32,768 for a virtual key `kind: :vk`, an untrusted caller).
+  """
+  @spec estimate(map() | term(), non_neg_integer(), atom()) :: non_neg_integer()
+  def estimate(body, est_input, kind \\ :sk)
+
+  def estimate(body, est_input, kind) when is_map(body) do
     gen = if is_map(body["generationConfig"]), do: body["generationConfig"], else: %{}
 
     out =
@@ -841,8 +894,8 @@ defmodule Ket.AI.Budgets do
         &(is_integer(&1) and &1 > 0 and &1)
       )
 
-    est_input + out
+    est_input + min(out, if(kind == :vk, do: @vk_max_out, else: @max_out))
   end
 
-  def estimate(_body, est_input), do: est_input + 4096
+  def estimate(_body, est_input, _kind), do: est_input + 4096
 end

@@ -113,7 +113,7 @@ defmodule KetWeb.AI.Proxy do
   defp admission_facts(ctx) do
     req = ctx.req
     t = ctx.target
-    est = Budgets.estimate(req.body, req.est_input_tokens)
+    est = Budgets.estimate(req.body, req.est_input_tokens, ctx.auth.kind)
 
     %{
       env_id: ctx.auth.env_id,
@@ -240,7 +240,8 @@ defmodule KetWeb.AI.Proxy do
           end
       end
 
-    claimed = obs.app_user_id
+    # only the ket-user-id header is a claim to check; body ids (OpenAI `user` and kin) lose to the token or binding
+    claimed = limit(AI.header(conn, "ket-user-id"), 200)
 
     cond do
       vk.require_user_token and sub == nil ->
@@ -253,7 +254,7 @@ defmodule KetWeb.AI.Proxy do
         {:error, Error.new(:forbidden, "this key is bound to another user")}
 
       true ->
-        {:ok, %{obs | app_user_id: vk.bound_user_id || sub || claimed}}
+        {:ok, %{obs | app_user_id: vk.bound_user_id || sub || obs.app_user_id}}
     end
   end
 

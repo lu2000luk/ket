@@ -449,7 +449,10 @@ defmodule Ket.Ops.AI.Budgets.Update do
            Ket.AI.Budgets.update_budget(
              opts[:target].env_id,
              input.id,
-             Map.drop(Ket.Op.params(input), [:env_id, :id])
+             input
+             |> Ket.Op.params()
+             |> Map.drop([:env_id, :id])
+             |> Map.merge(Ket.Op.nulls(opts, [:scope_id, :limit_cost_micros, :limit_tokens]))
            ),
          do: {:ok, Budget.view(new), Budget.changes(Budget.view(old), Budget.view(new))}
   end
