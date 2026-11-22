@@ -1,0 +1,45 @@
+{
+  "description": "OpenRouter images through chat completions (provider setting image_route: chat, 04 §24.3): prompt as the user message, modalities image+text, size as image_config.aspect_ratio; message.images data URLs back as b64_json, the text as revised_prompt, usage and cost from the chat usage",
+  "source": "handwritten from the OpenRouter image generation guide (chat completions with modalities), 2026-11-22",
+  "provider": {"api_type": "openrouter", "base_path": "/api/v1", "settings": {"image_route": "chat"}},
+  "model": "google/gemini-2.5-flash-image",
+  "endpoint": "/ai/v1/images/generations",
+  "client_request": {"prompt": "a red fox in the snow", "size": "1024x1536"},
+  "upstream_request": {
+    "path": "/api/v1/chat/completions",
+    "body": {
+      "model": "google/gemini-2.5-flash-image",
+      "messages": [{"role": "user", "content": "a red fox in the snow"}],
+      "modalities": ["image", "text"],
+      "image_config": {"aspect_ratio": "2:3"}
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "id": "gen-1",
+      "object": "chat.completion",
+      "model": "google/gemini-2.5-flash-image",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Here is your fox.",
+            "images": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo="}}]
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {"prompt_tokens": 5, "completion_tokens": 1290, "total_tokens": 1295, "cost": 0.0387}
+    }
+  },
+  "client_response": {
+    "data": [{"b64_json": "iVBORw0KGgo=", "revised_prompt": "Here is your fox."}],
+    "usage": {"input_tokens": 5, "output_tokens": 1290, "total_tokens": 1295, "cost": 0.0387}
+  },
+  "usage": {"input": 5, "output": 1290, "images_out": 1, "upstream_cost_micros": 38700},
+  "usage_estimated": false,
+  "cost_variant": "1024x1536",
+  "calls": 1
+}

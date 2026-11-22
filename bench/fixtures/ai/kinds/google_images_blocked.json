@@ -1,0 +1,14 @@
+{
+  "description": "Google images: an answer without an image part (a safety block) is an upstream_error, not an empty list",
+  "source": "handwritten from the Gemini API reference (FinishReason IMAGE_SAFETY), 2026-11-22",
+  "provider": {"api_type": "google", "base_path": "", "settings": {}},
+  "model": "gemini-2.5-flash-image",
+  "endpoint": "/ai/v1/images/generations",
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "candidates": [{"content": {"role": "model", "parts": []}, "finishReason": "IMAGE_SAFETY"}],
+      "usageMetadata": {"promptTokenCount": 6, "totalTokenCount": 6}
+    }
+  }
+}

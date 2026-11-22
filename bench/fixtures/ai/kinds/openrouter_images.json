@@ -1,0 +1,20 @@
+{
+  "description": "OpenRouter images passthrough (04 §24.3, [verify path]): /images/generations with model patched; OpenRouter's usage.cost is the authoritative cost",
+  "source": "handwritten from the OpenRouter images SDK page (images.generate), 2026-11-22; path [verify] by the live smoke",
+  "provider": {"api_type": "openrouter", "base_path": "/api/v1", "settings": {}},
+  "model": "google/gemini-2.5-flash-image",
+  "endpoint": "/ai/v1/images/generations",
+  "client_request": {"prompt": "a red fox in the snow", "size": "1024x1024"},
+  "upstream_request": {
+    "path": "/api/v1/images/generations",
+    "body": {"model": "google/gemini-2.5-flash-image", "prompt": "a red fox in the snow", "size": "1024x1024"}
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {"created": 1763800000, "data": [{"b64_json": "iVBORw0KGgo="}], "usage": {"cost": 0.039}}
+  },
+  "client_response": {"created": 1763800000, "data": [{"b64_json": "iVBORw0KGgo="}], "usage": {"cost": 0.039}},
+  "usage": {"input": 0, "output": 0, "images_out": 1, "upstream_cost_micros": 39000},
+  "usage_estimated": false,
+  "cost_variant": "1024x1024"
+}

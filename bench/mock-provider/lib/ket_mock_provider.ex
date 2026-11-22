@@ -11,7 +11,10 @@ defmodule KetMock.Provider do
     * `POST …/responses` (OpenAI Responses)
     * `POST …/messages`, `POST …/messages/count_tokens` (Anthropic Messages)
     * `POST …/models/<model>:generateContent`, `:streamGenerateContent?alt=sse`, `:embedContent`,
-      `:batchEmbedContents`, `:countTokens` (Gemini)
+      `:batchEmbedContents`, `:countTokens` (Gemini); a `generateContent` asking for `IMAGE` in
+      `generationConfig.responseModalities` answers with one PNG `inlineData` part (Gemini image output)
+    * a chat completion with `modalities` containing `image` answers with one PNG in `message.images` (OpenRouter
+      image output)
     * kinds: `POST …/embeddings`, `…/rerank`, `…/images/generations`, `…/audio/speech` (chunked raw bytes),
       `…/audio/transcriptions` (multipart or JSON), `…/decisions` (OpenRouter Decisions)
     * async job mode: `POST …/videos` → `queued`, `GET …/videos/<id>` advances one state per poll
@@ -209,6 +212,10 @@ defmodule KetMock.Provider do
 
   # --- chat -------------------------------------------------------------------------------------------------------
 
+  defp chat(conn, :oa, %{"modalities" => ms} = req) when is_list(ms) do
+    if "image" in ms, do: or_image(conn, knobs(conn, req["model"]), req), else: chat(conn, :oa, Map.delete(req, "modalities"))
+  end
+
   defp chat(conn, fmt, req) do
     model = req["model"]
     k = knobs(conn, model)
@@ -216,11 +223,61 @@ defmodule KetMock.Provider do
     chat_reply(conn, fmt, model, k, stream, req)
   end
 
+  # --- image output in chat formats (Gemini, OpenRouter) -------------------------------------------------------------
+
+  @png <<137, 80, 78, 71, 13, 10, 26, 10>>
+
+  defp image_out?(%{"generationConfig" => %{"responseModalities" => ms}}) when is_list(ms), do: "IMAGE" in ms
+  defp image_out?(_), do: false
+
+  defp gm_image(conn, k) do
+    if (status = int(k, "status", 0)) >= 400 do
+      error(conn, :gm, status, k)
+    else
+      json(conn, 200, %{
+        candidates: [
+          %{
+            content: %{role: "model", parts: [%{text: "a mock image"}, %{inlineData: %{mimeType: "image/png", data: Base.encode64(@png)}}]},
+            finishReason: "STOP"
+          }
+        ],
+        usageMetadata: %{promptTokenCount: 4, candidatesTokenCount: 1290, totalTokenCount: 1294}
+      })
+    end
+  end
+
+  defp or_image(conn, k, req) do
+    if (status = int(k, "status", 0)) >= 400 do
+      error(conn, :oa, status, k)
+    else
+      usage = %{prompt_tokens: 4, completion_tokens: 1290, total_tokens: 1294}
+      usage = if c = k["cost"], do: Map.put(usage, :cost, elem(Float.parse(c), 0)), else: usage
+
+      json(conn, 200, %{
+        id: "gen-mock",
+        object: "chat.completion",
+        model: req["model"],
+        choices: [
+          %{
+            index: 0,
+            message: %{
+              role: "assistant",
+              content: "",
+              images: [%{type: "image_url", image_url: %{url: "data:image/png;base64," <> Base.encode64(@png)}}]
+            },
+            finish_reason: "stop"
+          }
+        ],
+        usage: usage
+      })
+    end
+  end
+
   defp gm(conn, model, action, req) do
     k = knobs(conn, model)
 
     case action do
-      "generateContent" -> chat_reply(conn, :gm, model, k, false, req)
+      "generateContent" -> if image_out?(req), do: gm_image(conn, k), else: chat_reply(conn, :gm, model, k, false, req)
       "streamGenerateContent" -> chat_reply(conn, :gm, model, k, true, req)
       "countTokens" -> json(conn, 200, %{totalTokens: est(req)})
       "embedContent" -> json(conn, 200, %{embedding: %{values: vector(3)}})
@@ -513,9 +570,14 @@ defmodule KetMock.Provider do
   end
 
   defp images(conn, req) do
+    k = knobs(conn, req["model"])
     n = req["n"] || 1
-    png = Base.encode64(<<137, 80, 78, 71, 13, 10, 26, 10>>)
-    json(conn, 200, %{created: 0, data: List.duplicate(%{b64_json: png}, n), usage: %{images: n}})
+
+    cond do
+      (status = int(k, "status", 0)) >= 400 -> error(conn, :oa, status, k)
+      req["response_format"] == "url" -> json(conn, 200, %{created: 0, data: List.duplicate(%{url: "https://mock.invalid/img.png"}, n)})
+      true -> json(conn, 200, %{created: 0, data: List.duplicate(%{b64_json: Base.encode64(@png)}, n), usage: %{images: n}})
+    end
   end
 
   defp speech(conn, req) do

@@ -16,3 +16,6 @@ a provider changes its format.
   `x-mock-fixture: <name>`, the `client_response`, and the normalized `usage` plus `usage_estimated` the request event
   must carry. `provider` (`api_type`, `base_path`, `settings`) and `catalog` (an override for the model) set the case
   up. Asserted in `server/test/ket_web/ai_kinds_test.exs`.
+- `kinds/*_images*.json` (04 §24.3, #141): the image cases; a translated answer has no `created` in
+  `client_response` (Ket stamps its own), `calls` is how many upstream requests the case makes (Google `n`),
+  `cost_variant` the event's unit-price key. Asserted in `server/test/ket_web/ai_images_test.exs`.
