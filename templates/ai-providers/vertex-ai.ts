@@ -103,7 +103,7 @@ function usageOf(format: string, m: J, u: J): J {
     const x = m.usageMetadata;
     const cache = x.cachedContentTokenCount ?? 0;
     return {
-      inputTokens: (x.promptTokenCount ?? 0) - cache,
+      inputTokens: (x.promptTokenCount ?? 0) + (x.toolUsePromptTokenCount ?? 0) - cache,
       outputTokens: (x.candidatesTokenCount ?? 0) + (x.thoughtsTokenCount ?? 0),
       cacheReadTokens: cache,
       reasoningTokens: x.thoughtsTokenCount ?? 0,
@@ -154,26 +154,35 @@ p.convertResponse = (ctx) => {
 p.convertStream = (ctx) => {
   let u = ((ctx.state as J | null) ?? {}) as J;
   const emit = [];
+  // include_usage is forced upstream for accounting; the usage-only chunk reaches only clients that asked for it
+  const wantUsage = (ctx.request.body as J)?.stream_options?.include_usage === true;
   for (const e of ctx.events) {
     if (e.data === undefined) continue;
-    emit.push(e.event ? { event: e.event, data: e.data } : { data: e.data });
-    if (e.data === "[DONE]") continue;
+    let m: J | undefined;
     try {
-      u = usageOf(ctx.clientFormat, JSON.parse(e.data), u);
+      m = e.data === "[DONE]" ? undefined : JSON.parse(e.data);
     } catch {
       // not JSON: relayed as is
     }
+    if (m) u = usageOf(ctx.clientFormat, m, u);
+    const usageOnly =
+      ctx.clientFormat === "openai.chat" &&
+      !!m?.usage &&
+      Array.isArray(m.choices) &&
+      m.choices.length === 0;
+    if (!usageOnly || wantUsage)
+      emit.push(e.event ? { event: e.event, data: e.data } : { data: e.data });
   }
-  const has = Object.keys(u).length > 0;
-  return { emit, state: u, ...(ctx.final && has ? { usage: u } : {}) };
+  // usage on every batch (Ket keeps the latest), so a client abort still records what was already counted
+  return { emit, state: u, ...(Object.keys(u).length ? { usage: u } : {}) };
 };
 
-// an expired or revoked token: drop the cache and retry once more with a fresh JWT
+// a rejected token: a retry would sign the same JWT (same key, same second), so fail; the next request re-signs
 p.convertError = (ctx) => {
   const s = ctx.upstream.status;
-  if (s === 401) {
+  if (s === 401 || s === 403) {
     cached = null;
-    return { action: "retry", code: "provider_auth_failed", retryAfterMs: 0 };
+    return { action: "fatal", code: "provider_auth_failed" };
   }
   if (s === 429) return { action: "retry", code: "rate_limited", retryAfterMs: 1000 };
   return { action: s >= 500 ? "fallback" : "fatal", code: "upstream_error" };

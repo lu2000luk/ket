@@ -46,12 +46,17 @@ async function secret(name: string): Promise<string> {
   }
 }
 
+/** The region of an AWS host (`bedrock-runtime.<r>.amazonaws.com`, VPC endpoints, `.amazonaws.com.cn`), else null. */
+function regionOf(host: string): string | null {
+  if (!/\.amazonaws\.com(\.cn)?$/.test(host)) return null;
+  return /(?:^|\.)([a-z]{2}(?:-[a-z]+)+-\d)\./.exec(host)?.[1] ?? null;
+}
+
 /** Signs `POST <base><segments>` with SigV4; returns the absolute URL and the headers to send. */
 async function sign(baseUrl: string, segments: string[], body: string, now = new Date()) {
   const base = new URL(baseUrl);
-  const region = base.hostname.split(".")[1];
-  if (!region || !base.hostname.includes("amazonaws.com"))
-    throw new Error("base_url must be https://bedrock-runtime.<region>.amazonaws.com");
+  const region = regionOf(base.hostname);
+  if (!region) throw new Error("base_url must be https://bedrock-runtime.<region>.amazonaws.com");
   const keyId = await secret("AWS_ACCESS_KEY_ID");
   const key = await secret("AWS_SECRET_ACCESS_KEY");
   if (!keyId || !key)
@@ -104,7 +109,7 @@ function route(format: string, model: string, stream: boolean, body: J) {
       const { model: _m, stream: _s, ...rest } = body;
       return {
         segments: ["model", model, stream ? "invoke-with-response-stream" : "invoke"],
-        body: { anthropic_version: "bedrock-2023-05-31", ...rest },
+        body: { ...rest, anthropic_version: "bedrock-2023-05-31" },
         accept: stream ? "application/vnd.amazon.eventstream" : "application/json",
       };
     }
@@ -127,6 +132,10 @@ function route(format: string, model: string, stream: boolean, body: J) {
       throw new Error(`the bedrock-sigv4 template does not convert ${format} clients`);
   }
 }
+
+// the openai.chat final chunk that carries only usage (`choices: []`)
+const usageOnly = (format: string, m: J | undefined) =>
+  format === "openai.chat" && !!m?.usage && Array.isArray(m.choices) && m.choices.length === 0;
 
 const accept = (stream: boolean) => (stream ? "text/event-stream" : "application/json");
 
@@ -211,6 +220,9 @@ function frames(bytes: Uint8Array<ArrayBuffer>): {
   return { frames: out, rest: bytes.slice(off) };
 }
 
+// the verdict code Ket records for an exception frame (anything else: upstream_error)
+const ERROR_CODES: Record<string, string> = { throttlingException: "rate_limited" };
+
 const ERROR_TYPES: Record<string, string> = {
   throttlingException: "rate_limit_error",
   serviceUnavailableException: "overloaded_error",
@@ -246,15 +258,19 @@ p.convertStream = (ctx) => {
   const st = ((ctx.state as J | null) ?? { buf: "", u: {} }) as { buf: string; u: J };
   let u = st.u;
   let buf = st.buf ? b64bytes(st.buf) : new Uint8Array(0);
+  let error: { code: string; message: string } | undefined;
   const emit: { event?: string; data?: string }[] = [];
+  // include_usage is forced upstream for accounting; the usage-only chunk reaches only clients that asked for it
+  const wantUsage = (ctx.request.body as J)?.stream_options?.include_usage === true;
   const relay = (event: string | undefined, data: string) => {
-    emit.push(event ? { event, data } : { data });
-    if (data === "[DONE]") return;
+    let m: J | undefined;
     try {
-      u = usageOf(ctx.clientFormat, JSON.parse(data), u);
+      m = data === "[DONE]" ? undefined : JSON.parse(data);
     } catch {
       // not JSON: relayed as is
     }
+    if (m) u = usageOf(ctx.clientFormat, m, u);
+    if (!usageOnly(ctx.clientFormat, m) || wantUsage) emit.push(event ? { event, data } : { data });
   };
 
   for (const e of ctx.events) {
@@ -284,6 +300,7 @@ p.convertStream = (ctx) => {
           // keep the type name
         }
         const type = ERROR_TYPES[kind] ?? "api_error";
+        error = { code: ERROR_CODES[kind] ?? "upstream_error", message };
         emit.push({
           event: "error",
           data: JSON.stringify({ type: "error", error: { type, message } }),
@@ -292,10 +309,12 @@ p.convertStream = (ctx) => {
     }
   }
   // shortcut: a partial frame rides in state (≤ 4 KB with usage); a single frame over ~3 KB split across batches fails
+  // usage on every batch (Ket keeps the latest), so a client abort still records what was already counted
   return {
     emit,
     state: { buf: bytesB64(buf), u },
-    ...(ctx.final && Object.keys(u).length ? { usage: u } : {}),
+    ...(Object.keys(u).length ? { usage: u } : {}),
+    ...(error ? { error } : {}),
   };
 };
 

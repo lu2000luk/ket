@@ -48,6 +48,16 @@ defmodule KetWeb.AICustomTest do
        }}
     end
 
+    # an upstream exception mid-stream, turned into the client's error event and reported as `error`
+    def run("convertStream", %{"model" => %{"upstreamModel" => "midfail"}}) do
+      {:ok,
+       %{
+         "emit" => [%{"data" => ~s({"error":{"message":"throttled"}})}],
+         "usage" => %{"inputTokens" => 3, "outputTokens" => 1},
+         "error" => %{"code" => "rate_limited", "message" => "throttled"}
+       }}
+    end
+
     def run("convertStream", ctx) do
       fmt = ctx["clientFormat"]
       state = ctx["state"] || %{"started" => false}
@@ -357,7 +367,7 @@ defmodule KetWeb.AICustomTest do
     {:ok, k, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
 
     for slug <- ["cst", "syn"],
-        model <- ["m", "boom", "bad", "m;status=503", "m;status=400"],
+        model <- ["m", "boom", "bad", "midfail", "m;status=503", "m;status=400"],
         do: {:ok, _} = Providers.set_direct(env.id, providers[slug], model, true, :cancel)
 
     bandit =
@@ -573,6 +583,21 @@ defmodule KetWeb.AICustomTest do
     assert r.body =~ "event: message_stop\n"
 
     assert r.body |> String.split("event: content_block_delta\n") |> length() == 6
+  end
+
+  test "a convertStream error ends the stream as upstream_error with estimated usage", c do
+    r = chat(c, "cst/midfail", %{stream: true})
+    assert r.status == 200
+    assert r.body =~ ~s(data: {"error":{"message":"throttled"}})
+    refute r.body =~ "[DONE]"
+
+    assert %{status: :upstream_error, error: :rate_limited, usage_estimated: true} = event()
+
+    assert {:ok, %{error: %Ket.Error{code: :upstream_error, message: "m"}}} =
+             Custom.to_stream(%{"emit" => [], "error" => %{"code" => "nope", "message" => "m"}})
+
+    assert {:ok, %{error: nil}} = Custom.to_stream(%{"emit" => []})
+    assert {:error, _} = Custom.to_stream(%{"emit" => [], "error" => "x"})
   end
 
   defp collect_stream_calls(acc) do

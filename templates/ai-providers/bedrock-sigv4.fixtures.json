@@ -98,7 +98,6 @@
         "stream": {
           "emit": [
             { "data": "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}" },
-            {},
             { "data": "[DONE]" }
           ],
           "usage": { "inputTokens": 9, "outputTokens": 2 }
