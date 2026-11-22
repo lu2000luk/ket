@@ -73,7 +73,11 @@ defmodule Ket.BootReadyTest do
     db = "fbo_boot_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     url = "#{@ch}/#{db}"
     boot = [roles: [:api], auto_migrate: true, app_db_url: nil, ch_url: url]
-    on_exit(fn -> Ch.query!(drop_conn(), "DROP DATABASE IF EXISTS #{db}") end)
+
+    on_exit(fn ->
+      Ch.query!(drop_conn(), "DROP DATABASE IF EXISTS #{db}")
+      Ch.query!(drop_conn(), "DROP FUNCTION IF EXISTS ket_canon_#{db}")
+    end)
 
     refute Ket.Boot.migrated?(boot)
 
@@ -82,7 +86,8 @@ defmodule Ket.BootReadyTest do
              |> Keyword.put(:auto_migrate, true)
            )
 
-    Ket.CH.migrate(url, nil)
+    # its own canonical-id function: the default `ket_canon` is server-global and would point at this dropped db
+    Ket.CH.migrate(url, nil, canon_fn: "ket_canon_#{db}")
     assert Ket.Boot.migrated?(boot)
   end
 

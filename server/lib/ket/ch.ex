@@ -88,7 +88,7 @@ defmodule Ket.CH do
   migrator connects to `default`.
   """
   @spec migrate(String.t(), String.t() | nil) :: [pos_integer]
-  def migrate(url, cluster) do
+  def migrate(url, cluster, extra \\ []) do
     opts = conn_opts(url)
     {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
 
@@ -97,7 +97,8 @@ defmodule Ket.CH do
         database: opts[:database],
         cluster: cluster,
         dict_user: opts[:username],
-        dict_password: opts[:password]
+        dict_password: opts[:password],
+        canon_fn: extra[:canon_fn]
       )
     after
       GenServer.stop(conn)
