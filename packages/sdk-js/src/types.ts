@@ -185,6 +185,12 @@ export interface KetOptions {
     /** Plain values, or the `flags` of a server `bootstrap()` payload (05 §6.5). */
     flags?: Record<string, FlagValue | EvaluationDetails<FlagValue>>;
   };
+  /**
+   * A cookie that mirrors the anonymous id (written on init and `reset()` once storage is allowed,
+   * removed on opt-out), e.g. `ket_aid` of `@ket/next`: a server render then bootstraps flags for
+   * the browser's own unit. `<KetNextProvider>` sets it to `ket_aid`.
+   */
+  anonymousIdCookie?: string;
   /** Runs last, for redaction; return null to drop the event. */
   beforeSend?: (e: KetEvent) => KetEvent | null;
   /**

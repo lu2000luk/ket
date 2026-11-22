@@ -392,7 +392,7 @@ export function createCrashes(o: CrashOptions | false | undefined, d: CrashDeps)
       }
       q.push({ id: out.event_id, event: out });
       if (q.length > MAX_QUEUE) {
-        q.shift();
+        q.splice(sending ? 1 : 0, 1); // q[0] is in flight while sending: drop the oldest unsent one
         discard("queue_overflow");
       }
       void flush();

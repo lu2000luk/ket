@@ -214,7 +214,8 @@ export function createCrash(api: KetPluginApi, opts: CrashOptions): Crash {
     if (!out) return api.log("crash dropped by beforeSend");
     queue.push(out);
     // shortcut: drops are not reported as a `client_report` item yet; add one with crash quotas.
-    if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
+    // queue[0] is in flight while sending: drop the oldest unsent crash instead.
+    if (queue.length > MAX_QUEUE) queue.splice(sending ? 1 : 0, queue.length - MAX_QUEUE);
     save();
     void pump();
   };

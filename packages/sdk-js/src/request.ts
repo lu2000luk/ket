@@ -22,8 +22,8 @@ export interface RequestMeta {
 
 export interface RequestMetaOptions {
   /**
-   * Read the client IP from `x-forwarded-for` (first entry), `x-real-ip`, `cf-connecting-ip` or
-   * `fly-client-ip` before the socket address. Default true: most apps sit behind a proxy. Set false
+   * Read the client IP from `cf-connecting-ip`, `fly-client-ip`, `x-real-ip` or `x-forwarded-for`
+   * (the rightmost public entry: proxies append, so the left is client-chosen) before the socket address. Default true: most apps sit behind a proxy. Set false
    * when the app faces the internet directly, since a client can send any of these headers.
    */
   trustProxy?: boolean;
@@ -37,12 +37,24 @@ const header = (r: AnyRequest, name: string): string | undefined => {
   return Array.isArray(v) ? v[0] : v;
 };
 
-const PROXY = ["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "fly-client-ip"];
+// Single-value headers a proxy sets (and overwrites) first; `x-forwarded-for` is client-extendable.
+const PROXY = ["cf-connecting-ip", "fly-client-ip", "x-real-ip"];
+const PRIVATE =
+  /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:|::ffff:(10|127|192\.168)\.)/i;
+
+/** The rightmost non-private `x-forwarded-for` entry (the one our own proxies saw), else the first. */
+const forwardedFor = (v: string | undefined): string | undefined => {
+  const all = (v ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return [...all].reverse().find((x) => !PRIVATE.test(x)) ?? all[0];
+};
 
 /** The end user's IP, user agent, method and URL (without the query, which can carry tokens). */
 export function requestMeta(r: AnyRequest, o: RequestMetaOptions = {}): RequestMeta {
   let ip: string | undefined;
-  if (o.trustProxy !== false)
+  if (o.trustProxy !== false) {
     for (const h of PROXY) {
       const v = header(r, h)?.split(",")[0]?.trim();
       if (v) {
@@ -50,6 +62,8 @@ export function requestMeta(r: AnyRequest, o: RequestMetaOptions = {}): RequestM
         break;
       }
     }
+    ip ??= forwardedFor(header(r, "x-forwarded-for"));
+  }
   const n = r as { ip?: string; socket?: { remoteAddress?: string } };
   ip ??= n.socket?.remoteAddress ?? (typeof n.ip === "string" ? n.ip : undefined);
   const raw = (r as { originalUrl?: string }).originalUrl ?? r.url;
