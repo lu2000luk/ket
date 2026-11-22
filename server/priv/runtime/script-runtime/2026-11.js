@@ -942,10 +942,29 @@ var flags = {
           percent: patch.rollout.percent
         },
         comment: patch.comment
-      }).then(() => void 0)
+      }).then(() => void 0),
+      // incremental rollout plan of one rule (05 §5.1); plan/guards are the stored JSON shape
+      rollout: (ruleId = "$default") => {
+        const ref = { key, rule_id: ruleId };
+        const act = (op) => (comment) => cur().call(op, { ...ref, comment });
+        return {
+          get: () => cur().call("flags.get_rollout_plan", ref),
+          set: (plan, opts) => cur().call("flags.set_rollout_plan", {
+            ...ref,
+            plan,
+            guards: opts?.guards,
+            dry_run: opts?.dryRun
+          }),
+          pause: act("flags.pause_rollout"),
+          resume: act("flags.resume_rollout"),
+          cancel: act("flags.cancel_rollout"),
+          advance: act("flags.advance_rollout")
+        };
+      }
     },
     { evaluate: `flags.evaluate:${key}` }
   ),
+  rolloutPlans: (opts) => cur().call("flags.list_rollout_plans", opts ?? {}),
   async get(key, user) {
     return (await cur().call("flags.evaluate", {
       key,

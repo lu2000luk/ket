@@ -23,7 +23,13 @@ crash.nope = async () => {};
 
 schedules.cron("ramp", "0 9 * * 1").run = async () => {
   const r = flags.flag("checkout").rollout("r2");
-  const p = await r.set({ mode: "linear", from: 1000, to: 100000, step: 10000, every_ms: 86400000 });
+  const p = await r.set({
+    mode: "linear",
+    from: 1000,
+    to: 100000,
+    step: 10000,
+    every_ms: 86400000,
+  });
   expectType<Equal<typeof p.status, "active" | "paused" | "halted" | "completed" | "cancelled">>();
   sink(await r.pause("hold"), await flags.rolloutPlans({ status: "paused" }));
   // @ts-expect-error a plan is steps or linear
