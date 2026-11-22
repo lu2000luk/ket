@@ -2306,7 +2306,8 @@ Risks
 | `script_handlers.reload`, `script_breakers.reset` **[added]** | `scripts:deploy` | never | re-read the env's registry on every node; close one breaker |
 | `script_schedules.list` **[added]** | `scripts:read` | never | cron schedules of the env: cron, tz, enabled, catch-up, next/last run |
 | `script_schedules.update`, `script_schedules.run` **[added]** | `scripts:deploy` | never | per-env enable toggle (a resumed schedule skips what it missed); run once now as a durable job |
-| `scripts.types.generate` | `scripts:read` | never | |
+| `script_types.generate` (named `scripts.types.generate` before the one-dot Op grammar) | `scripts:read` | never | `ket types` |
+| `script_runtime.get` **[added, Milestone B]** | `scripts:read` | never | workerd / compat date / API versions for `ket dev` |
 | `scripts.dev_bridge` | `scripts:write` | never | prod = read-only |
 | `config_vars.*` | `config:write` / `config:read` | `:production` for set_value | |
 | `secrets.create/rotate/delete` | `secrets:write` | `:production` | |
