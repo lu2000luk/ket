@@ -287,7 +287,8 @@ defmodule Ket.AI.Catalog do
     missing = Enum.any?(parts, fn {n, p} -> n > 0 and not is_integer(p) end)
     sum = Enum.reduce(parts, 0, fn {n, p}, acc -> acc + n * if(is_integer(p), do: p, else: 0) end)
     request = if is_integer(data["price_request"]), do: data["price_request"], else: 0
-    {div(sum + 500_000, 1_000_000) + request, missing}
+    # never 0 for a priced token count, so a stream of tiny requests still reaches a budget
+    {max(div(sum + 500_000, 1_000_000), min(sum, 1)) + request, missing}
   end
 
   @doc """
@@ -435,7 +436,7 @@ defmodule Ket.AI.Catalog do
   end
 
   defp provider_of(prj, provider_id) do
-    case Repo.get(ProviderRow, provider_id) do
+    case Ket.ID.decode(provider_id, "prv") != :error and Repo.get(ProviderRow, provider_id) do
       %ProviderRow{deleted_at: nil, org_id: org, project_id: pid}
       when org == prj.org_id and pid in [nil, prj.id] ->
         :ok
@@ -575,11 +576,18 @@ defmodule Ket.AI.Catalog do
     changed =
       for {m, d} <- models, Map.get(current, m) != d, do: row(source, m, d, now)
 
+    listed = for {m, d} <- current, d["removed"] != true, do: m
+
+    # a list under half the current one looks truncated: keep the models it omits until a full list arrives
     removed =
-      for {m, d} <- current,
-          d["removed"] != true,
-          not Map.has_key?(models, m),
-          do: row(source, m, %{"removed" => true}, now)
+      if map_size(models) * 2 < length(listed),
+        do: [],
+        else:
+          for(
+            m <- listed,
+            not Map.has_key?(models, m),
+            do: row(source, m, %{"removed" => true}, now)
+          )
 
     rows = changed ++ removed
 
