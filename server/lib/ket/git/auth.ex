@@ -3,7 +3,10 @@ defmodule Ket.Git.Auth do
   HTTP Basic auth for git (03 §21.5, R-18, R-19):
 
   - an API key as the password (any username): `ket_pat_` / `ket_sat_` of the path's org whose `surfaces` contain
-    `git`. shortcut: key grants (`match.branch`, #145) are not checked yet; they plug in after `Ket.Keys.authenticate/2`.
+    `git` and whose IP allowlist holds the peer (R-19, `Ket.Keys.authenticate/3`). Its grants apply like on every
+    surface: `scripts:read`/`scripts:write` on the project for the transport (`Ket.Git.can_read?/2`,
+    `can_write?/2`), `match.branch` per ref (`Ket.Git.visible_refs/3`, `Ket.Git.Apply`), `scripts:deploy` on the
+    env for an `env/*` push (`Ket.Scripts.GitDeploy`).
   - the member's login email and password (Argon2id), refused when the org requires 2FA or SSO (org settings
     `require_2fa` / `require_sso`, 01 §4.4): git can do neither, so such orgs use keys. A verified password is cached
     for 5 minutes in ETS under `sha256(email ‖ password ‖ org)`, so a clone's 2–3 requests hash once; a hit still
@@ -58,7 +61,7 @@ defmodule Ket.Git.Auth do
   def authenticate(header, org, ip) do
     with {:ok, user, pass} <- basic(header),
          :ok <- not_limited(ip, user) do
-      user |> login(pass, org) |> count_failure(ip, user)
+      user |> login(pass, org, ip) |> count_failure(ip, user)
     end
   end
 
@@ -83,8 +86,8 @@ defmodule Ket.Git.Auth do
 
   defp basic(_), do: {:error, :missing}
 
-  defp login(_user, "ket_" <> _ = token, org) do
-    case Keys.authenticate(token, "git") do
+  defp login(_user, "ket_" <> _ = token, org, ip) do
+    case Keys.authenticate(token, "git", ip) do
       {:ok, %Actor{key_kind: kind, org_id: org_id} = actor}
       when kind in [:pat, :sat] and org_id == org.id ->
         {:ok, actor}
@@ -94,7 +97,7 @@ defmodule Ket.Git.Auth do
     end
   end
 
-  defp login(email, password, org) do
+  defp login(email, password, org, _ip) do
     settings = org.settings || %{}
 
     if settings["require_2fa"] == true or settings["require_sso"] == true,
@@ -156,7 +159,8 @@ defmodule Ket.Git.Auth do
     end
   end
 
-  defp member_actor(member_id, org), do: %Actor{kind: :member, id: member_id, org_id: org.id}
+  defp member_actor(member_id, org),
+    do: %Actor{kind: :member, id: member_id, org_id: org.id, via: :git}
 
   defp not_limited(ip, user) do
     if over?({:fail, ip, user}, @max_failures) or over?({:fail_ip, ip}, @max_ip_failures),

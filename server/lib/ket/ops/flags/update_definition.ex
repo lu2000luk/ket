@@ -34,6 +34,7 @@ defmodule Ket.Ops.Flags.UpdateDefinition do
     prerequisite cannot be renamed.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :project,
     input: Input,
     output: Definition,

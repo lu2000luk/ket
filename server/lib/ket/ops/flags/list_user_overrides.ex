@@ -62,6 +62,7 @@ defmodule Ket.Ops.Flags.ListUserOverrides do
     that honour overrides here; can_write says whether the caller may edit them.
     """,
     permission: "flags:read",
+    resource_key: {:flag, :list},
     scope: :environment,
     input: Input,
     output: Output,
@@ -112,6 +113,8 @@ defmodule Ket.Ops.Flags.ListUserOverrides do
 
     with {:ok, usr} <- Overrides.user_id(env_id, user),
          {:ok, list} <- Overrides.list(env_id, user),
+         # R-19: a key whose grants match flag keys sees only those overrides
+         list = Ket.Authz.filter_keys(actor, "flags:read", target, "flag", list, & &1.flag_key),
          {:ok, {page, next}} <- Ket.Repo.Page.list(list, & &1.flag_key, input.limit, input.after) do
       {:ok,
        %{

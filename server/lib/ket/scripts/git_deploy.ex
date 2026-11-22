@@ -755,7 +755,8 @@ defmodule Ket.Scripts.GitDeploy do
   defp option(options, key), do: Map.get(options, key, Map.get(options, Atom.to_string(key)))
 
   defp approval(actor, project, env, cap_diff, options) do
-    res = Git.resource(project, env.id)
+    # R-19: a key whose grants match branch names deploys through the env branches they match
+    res = Map.put(Git.resource(project, env.id), :key, {"branch", "env/" <> env.slug})
 
     cond do
       protected?(env) ->

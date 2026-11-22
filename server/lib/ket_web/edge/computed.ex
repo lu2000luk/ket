@@ -52,9 +52,13 @@ defmodule KetWeb.Edge.Computed do
   end
 
   defp authenticate(conn) do
+    ip = client_ip(conn)
+
     with "Bearer " <> token <- header(conn, "authorization"),
-         {:ok, key} <- Keys.authenticate_public(token),
-         do: {:ok, Map.merge(key, %{token: token, user_token: header(conn, "ket-user-token")})},
+         {:ok, key} <- Keys.authenticate_public(token, ip),
+         do:
+           {:ok,
+            Map.merge(key, %{token: token, ip: ip, user_token: header(conn, "ket-user-token")})},
          else: (_ -> :error)
   end
 
@@ -274,7 +278,7 @@ defmodule KetWeb.Edge.Computed do
   defp reserved?(_), do: false
 
   defp actor(a) do
-    case Keys.authenticate(a.token) do
+    case Keys.authenticate(a.token, "sdk", a[:ip]) do
       {:ok, actor} -> {:ok, actor}
       :error -> {:error, Error.new(:unauthenticated, "the key is no longer valid")}
     end

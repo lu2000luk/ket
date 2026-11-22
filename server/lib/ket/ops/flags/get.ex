@@ -30,6 +30,7 @@ defmodule Ket.Ops.Flags.Get do
     locality and version. Archived flags are returned too (archived_at set).
     """,
     permission: "flags:read",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: EnvFlag,

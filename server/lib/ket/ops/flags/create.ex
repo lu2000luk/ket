@@ -36,6 +36,7 @@ defmodule Ket.Ops.Flags.Create do
     types need variants, each value matching the type. Targeting and rollout are per environment: flags.update.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :project,
     input: Input,
     output: Definition,

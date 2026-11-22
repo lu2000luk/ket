@@ -51,7 +51,7 @@ defmodule Ket.Ops.Approvals do
     # an unknown target or a missing permission fails on the normal path, with the normal error
     with {:ok, %{env: %{} = env} = t} <- Ket.Ops.resolve(op.scope, input),
          true <- op.permission in protected(env),
-         :ok <- Ket.Ops.authorize(actor, op, t) do
+         :ok <- Ket.Ops.authorize(actor, op, t, input) do
       request(op, actor, params, input, t)
     else
       _ -> :ok

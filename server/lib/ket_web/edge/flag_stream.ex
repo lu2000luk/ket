@@ -74,9 +74,11 @@ defmodule KetWeb.Edge.FlagStream do
   end
 
   defp authenticate(conn) do
+    ip = Ket.Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+
     with "Bearer " <> token <- header(conn, "authorization"),
-         {:ok, key} <- Keys.authenticate_public(token) do
-      {:ok, Map.merge(key, %{token: token, user_token: header(conn, "ket-user-token")})}
+         {:ok, key} <- Keys.authenticate_public(token, ip) do
+      {:ok, Map.merge(key, %{token: token, ip: ip, user_token: header(conn, "ket-user-token")})}
     else
       _ -> {:error, Error.new(:unauthenticated, "a ket_pk_ or ket_sk_ key is required")}
     end
@@ -276,7 +278,7 @@ defmodule KetWeb.Edge.FlagStream do
     env = a.env_id
 
     cond do
-      not match?({:ok, %{env_id: ^env}}, Keys.authenticate_public(a.token)) ->
+      not match?({:ok, %{env_id: ^env}}, Keys.authenticate_public(a.token, a[:ip])) ->
         {:error, %{code: :unauthenticated, message: "the key is no longer valid"}}
 
       a.kind == :pk and c != nil and c.verified and not Keys.verified?(a, a.user_token, c.app) ->

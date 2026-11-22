@@ -506,6 +506,36 @@
         "x-struct": "Elixir.Ket.Ops.ApprovalRequests.List.Output",
         "x-validate": null
       },
+      "KeysCheckOutput": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "permission": {
+            "description": "the Op's permission",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "description": "why not, when denied",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "allowed",
+          "permission"
+        ],
+        "title": "KeysCheckOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Keys.Check.Output",
+        "x-validate": null
+      },
       "GitRef": {
         "properties": {
           "name": {
@@ -1322,6 +1352,29 @@
         "x-struct": "Elixir.Ket.Ops.Plugins.Reload.Output",
         "x-validate": null
       },
+      "KeysListOutput": {
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/ApiKey"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KeysListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Keys.List.Output",
+        "x-validate": null
+      },
       "GroupType": {
         "properties": {
           "display_name": {
@@ -2089,6 +2142,224 @@
         "title": "CrashSettings",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashSettings.Settings",
+        "x-validate": null
+      },
+      "ApiKey": {
+        "description": "an API key's metadata (01 §4.3); the token is never part of it",
+        "properties": {
+          "client_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "description": "`mem_` id of the creating member",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "display_prefix": {
+            "description": "the token's first 12 characters",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "exceeds_creator": {
+            "description": "a sat whose grants its creating member no longer holds (01 §4.5)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "description": "null = never",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "family_id": {
+            "description": "first key of the rotation chain",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "grants": {
+            "description": "R-19 grants; null = legacy `scopes` (a sat always has grants)",
+            "items": {
+              "additionalProperties": false,
+              "description": "R-19 grant (01 §4.5): exactly one of `perm` / `role`, exactly one of `envs` / `projects`, optional `match`",
+              "properties": {
+                "envs": {
+                  "description": "`[env_…]` or `\"*\"` (every environment of the org)",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "match": {
+                  "description": "name patterns (glob, `*` only) per matcher: flag (key), script (slug), branch (git), insight, dashboard (name); a string or a list",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "perm": {
+                  "description": "`<resource>:<action>` or `<resource>:*`, e.g. `flags:write`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "projects": {
+                  "description": "`[prj_…]` (every environment of those projects) or `\"*\"`",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "role": {
+                  "description": "a built-in role whose matrix applies (owner, admin, member, viewer, project_admin, developer, analyst)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`key_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ip_allow": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "pk",
+              "sk",
+              "vk",
+              "pat",
+              "sat",
+              "mcp",
+              "agt"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_used_ip": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "member_id": {
+            "description": "the member a pat/mcp/agt token acts for",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rotated_from": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scopes": {
+            "description": "legacy scopes; [\"all\"] = unrestricted",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "surfaces": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token": {
+            "description": "the plaintext token: only in the keys.create / keys.rotate result, shown once",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ApiKey",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Keys.Key",
         "x-validate": null
       },
       "CohortsSizeHistoryOutput": {
@@ -14357,6 +14628,292 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/orgs/{org_id}/keys/{key_id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Revokes a key on every node (within about a second); its token never authenticates again. Revoking cannot be\nundone: issue a new key instead.\n",
+        "operationId": "keys.revoke",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`key_` id",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "`key_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            },
+            "description": "Revoke an API key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Revoke an API key",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "irreversible",
+        "x-ket-scope": "org"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One API key's metadata (never its token): kind, grants, IP allowlist, surfaces, expiry, rotation chain, last\nuse and `exceeds_creator`.\n",
+        "operationId": "keys.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`key_` id",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "`key_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            },
+            "description": "Get an API key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an API key",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\n",
+        "operationId": "keys.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`key_` id",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "`key_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "grants": {
+                    "items": {
+                      "additionalProperties": false,
+                      "description": "R-19 grant (01 §4.5): exactly one of `perm` / `role`, exactly one of `envs` / `projects`, optional `match`",
+                      "properties": {
+                        "envs": {
+                          "description": "`[env_…]` or `\"*\"` (every environment of the org)",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "match": {
+                          "description": "name patterns (glob, `*` only) per matcher: flag (key), script (slug), branch (git), insight, dashboard (name); a string or a list",
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "perm": {
+                          "description": "`<resource>:<action>` or `<resource>:*`, e.g. `flags:write`",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "projects": {
+                          "description": "`[prj_…]` (every environment of those projects) or `\"*\"`",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "role": {
+                          "description": "a built-in role whose matrix applies (owner, admin, member, viewer, project_admin, developer, analyst)",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ip_allow": {
+                    "description": "CIDRs (`10.0.0.0/8`, `2001:db8::/32`, a bare address); empty = any address",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "surfaces": {
+                    "description": "where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys)",
+                    "items": {
+                      "enum": [
+                        "rest",
+                        "mcp",
+                        "git",
+                        "sdk"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Keys.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            },
+            "description": "Update an API key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an API key",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/scripts/runtime": {
       "get": {
         "callbacks": {},
@@ -22346,6 +22903,314 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/keys": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass\n`next` as `after`. Filter by `kind` or `env_id` (that environment's keys). Each key shows its R-19 grants, IP\nallowlist, surfaces, expiry, last use, and `exceeds_creator`: a service account token whose grants its creating\nmember no longer holds (01 §4.5). Revoked keys only with `include_revoked`.\n",
+        "operationId": "keys.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this environment's keys (pk, sk, vk)",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "only this environment's keys (pk, sk, vk)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default false",
+            "in": "query",
+            "name": "include_revoked",
+            "required": false,
+            "schema": {
+              "description": "default false",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pk",
+                "sk",
+                "vk",
+                "pat",
+                "sat",
+                "mcp",
+                "agt"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeysListOutput"
+                }
+              }
+            },
+            "description": "List API keys"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List API keys",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "keys"
+        },
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\nnon-expiring key.\n",
+        "operationId": "keys.create",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "client_id": {
+                    "description": "pk / sk only: bind the key to a client (`cli_`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "pk / sk only: the key's environment",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expires_at": {
+                    "description": "omit for a non-expiring key (not pat: at most 1 year); 90 days is the suggested default",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "grants": {
+                    "items": {
+                      "additionalProperties": false,
+                      "description": "R-19 grant (01 §4.5): exactly one of `perm` / `role`, exactly one of `envs` / `projects`, optional `match`",
+                      "properties": {
+                        "envs": {
+                          "description": "`[env_…]` or `\"*\"` (every environment of the org)",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "match": {
+                          "description": "name patterns (glob, `*` only) per matcher: flag (key), script (slug), branch (git), insight, dashboard (name); a string or a list",
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "perm": {
+                          "description": "`<resource>:<action>` or `<resource>:*`, e.g. `flags:write`",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "projects": {
+                          "description": "`[prj_…]` (every environment of those projects) or `\"*\"`",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "role": {
+                          "description": "a built-in role whose matrix applies (owner, admin, member, viewer, project_admin, developer, analyst)",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ip_allow": {
+                    "description": "CIDRs (`10.0.0.0/8`, `2001:db8::/32`, a bare address); empty = any address",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "pk",
+                      "sk",
+                      "sat",
+                      "pat"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "surfaces": {
+                    "description": "where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys)",
+                    "items": {
+                      "enum": [
+                        "rest",
+                        "mcp",
+                        "git",
+                        "sdk"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Keys.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            },
+            "description": "Create an API key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an API key",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/models": {
       "get": {
         "callbacks": {},
@@ -25109,6 +25974,92 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/keys/{key_id}/rotate": {
+      "post": {
+        "callbacks": {},
+        "description": "Issues a new token for a pk, sk, sat or pat key with the same grants, restrictions, expiry and rotation family\n(audit identity), and returns it once (`token`). The old token keeps working for `grace_s` seconds (default one\nday), then expires. The caller must be able to issue the key's grants (as for keys.create); a pat is rotated\nonly by its member or the org owner.\n",
+        "operationId": "keys.rotate",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`key_` id",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "`key_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "grace_s": {
+                    "description": "how long the old token keeps working (default 86400 = 1 day, at most 30 days)",
+                    "maximum": 2592000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Keys.Rotate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            },
+            "description": "Rotate an API key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rotate an API key",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/exports/{id}/cancel": {
       "post": {
         "callbacks": {},
@@ -26034,6 +26985,128 @@
         "x-ket-permission": "scripts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/keys/{key_id}/check": {
+      "post": {
+        "callbacks": {},
+        "description": "Answers whether key `key_id` would be allowed Op `op` on `target_env_id` (or `project_id`, or the org), for\n`name` when the Op matches names (flag key, script slug, branch, insight name), from `surface` and `ip` when\ngiven. Evaluates the key's grants, kind and, for a pat, its member's current roles, like a real call; nothing\nruns.\n",
+        "operationId": "keys.check",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`key_` id",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "`key_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ip": {
+                    "description": "the caller address to check against the IP allowlist",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "the name a grant `match` checks (flag key, script slug, branch, ...)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "op": {
+                    "description": "an Op name, e.g. `flags.update`",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "the project the call would target",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "surface": {
+                    "enum": [
+                      "rest",
+                      "mcp",
+                      "git",
+                      "sdk"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "target_env_id": {
+                    "description": "the environment the call would target",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "op"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Keys.Check.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeysCheckOutput"
+                }
+              }
+            },
+            "description": "Check what an API key may do"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check what an API key may do",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/vault": {
@@ -45643,6 +46716,9 @@
     },
     {
       "name": "insights"
+    },
+    {
+      "name": "keys"
     },
     {
       "name": "projects"

@@ -71,6 +71,7 @@ defmodule Ket.Ops.Flags.Evaluate do
     is false. Records no exposure. Unknown keys are left out.
     """,
     permission: "flags:read",
+    resource_key: {:flag, :list},
     scope: :environment,
     input: Input,
     output: Output,
@@ -101,12 +102,16 @@ defmodule Ket.Ops.Flags.Evaluate do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     with {:ok, version, results} <-
            Snapshot.evaluate_all(opts[:target].env_id, json(input.context),
              keys: input.keys,
              hook: hook(opts[:target].env_id, input)
            ) do
+      # R-19: a key whose grants match flag keys evaluates only those
+      results =
+        Ket.Authz.filter_keys(actor, "flags:read", opts[:target], "flag", results, &elem(&1, 0))
+
       {:ok, %{version: version, flags: Map.new(results, fn {k, r} -> {k, Result.json(r)} end)}}
     end
   end

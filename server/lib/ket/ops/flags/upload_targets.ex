@@ -72,6 +72,7 @@ defmodule Ket.Ops.Flags.UploadTargets do
     evaluated by Ket instead of SDKs.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: Output,

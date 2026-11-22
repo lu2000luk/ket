@@ -32,6 +32,7 @@ defmodule Ket.Ops.Flags.CopyState do
     flags.dry_run (from_env_id) or compare first with flags.diff (other_env_id).
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: EnvFlag,
@@ -93,7 +94,7 @@ defmodule Ket.Ops.Flags.CopyState do
   def run(actor, input, opts) do
     t = opts[:target]
 
-    with :ok <- Definition.can_read(actor, t, input.from_env_id),
+    with :ok <- Definition.can_read(actor, t, input.from_env_id, input.key),
          {:ok, old} <- Store.get(t.env_id, input.key),
          {:ok, new} <- Store.copy_state(input.from_env_id, t.env_id, input.key, actor) do
       {:ok, EnvFlag.render(new),

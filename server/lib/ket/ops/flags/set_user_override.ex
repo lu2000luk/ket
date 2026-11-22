@@ -39,6 +39,7 @@ defmodule Ket.Ops.Flags.SetUserOverride do
     Scripts' ctx.user.flags.set runs this Op.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: OverrideView,

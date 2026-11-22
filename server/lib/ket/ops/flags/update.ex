@@ -34,6 +34,7 @@ defmodule Ket.Ops.Flags.Update do
     with flags.toggle.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: EnvFlag,

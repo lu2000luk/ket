@@ -89,6 +89,7 @@ defmodule Ket.Ops.Flags.Explain do
     error_code FLAG_NOT_FOUND.
     """,
     permission: "flags:read",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: Output,

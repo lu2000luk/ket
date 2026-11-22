@@ -6,7 +6,8 @@ defmodule Ket.Ops do
   1. cast `params` to the Op's `input` schema (`invalid_input` with `details.errors [{path, message}]`)
   2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live); an
      `:org` Op whose input also has `env_id` set targets that environment of the org instead
-  3. `Ket.Authz.can?/3` (`forbidden`, nothing audited)
+  3. `Ket.Authz.can?/3` (`forbidden`, nothing audited); an Op's `resource_key` adds the name a key grant's `match`
+     is checked against (R-19)
   4. for `:agent`/`:mcp` actors: Ops whose `exposure` lacks that kind are refused first (`forbidden`, 07 §2.2),
      `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
@@ -281,6 +282,13 @@ defmodule Ket.Ops do
     Ket.Ops.Insights.Update,
     Ket.Ops.Insights.Web,
     Ket.Ops.Insights.WebLive,
+    Ket.Ops.Keys.Check,
+    Ket.Ops.Keys.Create,
+    Ket.Ops.Keys.Get,
+    Ket.Ops.Keys.List,
+    Ket.Ops.Keys.Revoke,
+    Ket.Ops.Keys.Rotate,
+    Ket.Ops.Keys.Update,
     Ket.Ops.Layers.Create,
     Ket.Ops.Layers.Delete,
     Ket.Ops.Layers.Get,
@@ -470,7 +478,7 @@ defmodule Ket.Ops do
 
   defp run_prepare(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
-         :ok <- authorize(actor, op, target),
+         :ok <- authorize(actor, op, target, input),
          :ok <- confirm(actor, op, target),
          {:ok, opts} <- op.module.prepare(actor, input, Keyword.put(opts, :target, target)),
          do: {:ok, Keyword.delete(opts, :target)}
@@ -526,7 +534,7 @@ defmodule Ket.Ops do
 
   defp call(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
-         :ok <- authorize(actor, op, target),
+         :ok <- authorize(actor, op, target, input),
          :ok <- confirm(actor, op, target),
          opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
          {:ok, result, changes} <- run_op(op, actor, input, opts),
@@ -576,13 +584,24 @@ defmodule Ket.Ops do
   defp found(record, fun), do: {:ok, fun.(record)}
 
   @doc false
-  def authorize(actor, op, target) do
-    if Ket.Authz.can?(actor, op.permission, target),
+  def authorize(actor, op, target, input) do
+    if Ket.Authz.can?(actor, op.permission, keyed(actor, op.resource_key, target, input)),
       do: :ok,
       else:
         {:error,
          Error.new(:forbidden, "missing permission #{op.permission}", %{permission: op.permission})}
   end
+
+  # R-19: the name a key grant's `match` is checked against (01 §4.5); actors without key grants skip the lookup
+  defp keyed(%Actor{grants: :all}, _rk, target, _input), do: target
+  defp keyed(_actor, nil, target, _input), do: target
+  defp keyed(_actor, {m, :list}, target, _input), do: Map.put(target, :key, {"#{m}", :any})
+
+  defp keyed(_actor, {m, {mod, fun}}, target, input),
+    do: Map.put(target, :key, {"#{m}", apply(mod, fun, [input, target])})
+
+  defp keyed(_actor, {m, field}, target, input),
+    do: Map.put(target, :key, {"#{m}", Map.get(input, field)})
 
   # 01 §9.3 confirm gate, 07 §4.7 matrix. Ops not scoped to an environment have no env kind: treated as production.
   defp confirm(%Actor{kind: kind}, op, target) when kind in [:agent, :mcp] do
@@ -637,6 +656,8 @@ defmodule Ket.Ops do
       actor_kind: Atom.to_string(actor.kind),
       actor_id: actor.id,
       on_behalf_of: actor.on_behalf_of,
+      key_id: actor.key_id,
+      via: actor.via && Atom.to_string(actor.via),
       op: if(op.risk == :read, do: "read:" <> op.name, else: op.name),
       resource_type: op.name |> String.split(".") |> hd(),
       resource_id: resource_id(result),

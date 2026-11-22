@@ -105,6 +105,7 @@ defmodule Ket.Git.Apply do
   defp check(u, ctx) do
     with :ok <- name_ok(u.name),
          :ok <- namespace(u.name, ctx),
+         :ok <- granted(u.name, ctx),
          :ok <- mirrored(u.name, ctx),
          {:ok, before} <- expected(u, ctx),
          :ok <- target(u, before, ctx) do
@@ -122,6 +123,33 @@ defmodule Ket.Git.Apply do
   defp namespace("refs/heads/" <> _, _ctx), do: :ok
   defp namespace("refs/tags/" <> _, _ctx), do: :ok
   defp namespace(_, _ctx), do: {:ng, "only refs/heads/* and refs/tags/* can be updated"}
+
+  # R-19: a key whose grants match branch names (`match.branch`, 01 §4.5) moves only those refs
+  # an env branch is checked on its environment, so an env-scoped grant moves only its own env's branch
+  defp granted("refs/heads/env/" <> slug = name, ctx) do
+    case Enum.find(Ket.Tenancy.list_environments(ctx.project.id), &(&1.slug == slug)) do
+      %{id: env_id} ->
+        if Ket.Authz.key_allowed?(
+             ctx.actor,
+             "scripts:write",
+             Git.resource(ctx.project, env_id),
+             {"branch", "env/" <> slug}
+           ),
+           do: :ok,
+           else: {:ng, "the key's grants do not cover this ref"}
+
+      nil ->
+        granted_project(name, ctx)
+    end
+  end
+
+  defp granted(name, ctx), do: granted_project(name, ctx)
+
+  defp granted_project(name, ctx) do
+    if Git.branch_allowed?(ctx.actor, ctx.project, "scripts:write", name),
+      do: :ok,
+      else: {:ng, "the key's grants do not cover this ref"}
+  end
 
   defp mirrored(name, ctx) do
     case Map.get(ctx.mirrored, name) do

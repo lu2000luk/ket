@@ -38,14 +38,21 @@ defmodule KetWeb.EventsTail do
     conn = fetch_query_params(conn)
     token = bearer(conn)
 
+    ip =
+      Ket.Ingest.client_ip(
+        conn.remote_ip,
+        conn |> get_req_header("x-forwarded-for") |> List.first()
+      )
+
     params =
       conn.query_params |> wrap("event") |> json_param("props") |> Map.put("env_id", env_id)
 
-    with {:ok, actor} <- authorize(token, request_id),
+    with {:ok, actor} <- authorize(token, ip, request_id),
          {:ok, filter} <- run(actor, params),
          :ok <- Tail.admit(filter.env_id, {actor.kind, actor.id}, filter.stream) do
       stream(conn, %{
         token: token,
+        ip: ip,
         params: params,
         filter: filter,
         cap: max(div(rate(filter.stream) * config(:flush_ms), 1000), 1),
@@ -100,9 +107,9 @@ defmodule KetWeb.EventsTail do
     end
   end
 
-  # the `rest` surface, like every other /api/v1 route (R-19)
-  defp authorize(token, request_id) do
-    case Keys.authenticate(token, "rest") do
+  # the app API surface (R-19 `rest`) and the key's IP allowlist
+  defp authorize(token, ip, request_id) do
+    case Keys.authenticate(token, "rest", ip) do
       {:ok, actor} -> {:ok, %{actor | request_id: request_id}}
       :error -> {:error, Error.new(:unauthenticated, "missing or invalid token")}
     end
@@ -111,8 +118,8 @@ defmodule KetWeb.EventsTail do
   defp run(actor, params), do: Ops.run("events.tail", actor, params)
 
   # the heartbeat re-check: the token still authenticates and still grants the tail
-  defp recheck(token, params) do
-    with {:ok, actor} <- authorize(token, nil), do: run(actor, params)
+  defp recheck(token, ip, params) do
+    with {:ok, actor} <- authorize(token, ip, nil), do: run(actor, params)
   end
 
   defp stream(conn, st) do
@@ -154,7 +161,7 @@ defmodule KetWeb.EventsTail do
       :ket_tail_heartbeat ->
         timer(:ket_tail_heartbeat, config(:heartbeat_ms))
 
-        case recheck(st.token, st.params) do
+        case recheck(st.token, st.ip, st.params) do
           {:ok, _} ->
             send_or_stop(conn, st, ": ping\n\n", false)
 

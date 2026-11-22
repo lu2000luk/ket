@@ -93,6 +93,7 @@ defmodule Ket.Ops.Git.RefsUpdate do
     answers ok or ng with a reason and messages; `atomic` fails all refs together (409 with details.refs).
     """,
     permission: "scripts:write",
+    resource_key: {:branch, :list},
     scope: :project,
     input: Input,
     output: Output,
@@ -239,6 +240,7 @@ defmodule Ket.Ops.Git.BranchesCreate do
     Script directories of the commit are built first (deduped by tree); a failed build refuses the branch.
     """,
     permission: "scripts:write",
+    resource_key: {:branch, :list},
     scope: :project,
     input: Input,
     output: Schemas.Ref,
@@ -316,6 +318,7 @@ defmodule Ket.Ops.Git.BranchesDelete do
     stay reachable from the ref log for 90 days before GC.
     """,
     permission: "scripts:write",
+    resource_key: {:branch, :list},
     scope: :project,
     input: Input,
     output: Schemas.Ref,
@@ -565,6 +568,7 @@ defmodule Ket.Ops.Git.CommitsCreate do
     scripts:deploy or scripts:grant; env branches are never created here.
     """,
     permission: "scripts:write",
+    resource_key: {:branch, :list},
     scope: :project,
     input: Input,
     output: Output,

@@ -2,7 +2,17 @@ defmodule Ket.Ops.Insights.Insight do
   @moduledoc false
   # the saved insight (`ins_`) and the shared input fields of `insights.create/update/delete/get/list/run`
   require OpenApiSpex
+  alias Ket.Insights.Saved
   alias OpenApiSpex.Schema
+
+  @doc false
+  # R-19 `resource_key`: the name of the saved insight `input.id` names (nil when there is none)
+  def name_of(input, target) do
+    case Saved.get(target.project_id, input.id) do
+      {:ok, i} -> i.name
+      _ -> nil
+    end
+  end
 
   OpenApiSpex.schema(%{
     title: "Insight",
@@ -85,6 +95,7 @@ defmodule Ket.Ops.Insights.Create do
     Run it with insights.run.
     """,
     permission: "insights:write",
+    resource_key: {:insight, :name},
     scope: :project,
     input: Input,
     output: Insight,
@@ -169,6 +180,7 @@ defmodule Ket.Ops.Insights.Update do
     removes the view).
     """,
     permission: "insights:write",
+    resource_key: {:insight, {Ket.Ops.Insights.Insight, :name_of}},
     scope: :project,
     input: Input,
     output: Insight,
@@ -203,15 +215,25 @@ defmodule Ket.Ops.Insights.Update do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     project_id = opts[:target].project_id
     attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :id])
 
     with {:ok, old} <- Saved.get(project_id, input.id),
+         :ok <- renamable(actor, input.name, opts[:target]),
          {:ok, i} <- Saved.update(project_id, input.id, attrs) do
       {:ok, Insight.render(i),
        Map.new(attrs, fn {k, _} -> {k, [Map.get(old, k), Map.get(i, k)]} end)}
     end
+  end
+
+  # R-19: a key matched to some names cannot rename an insight out of its reach
+  defp renamable(_actor, nil, _target), do: :ok
+
+  defp renamable(actor, name, target) do
+    if Ket.Authz.key_allowed?(actor, "insights:write", target, {"insight", name}),
+      do: :ok,
+      else: {:error, Ket.Error.new(:forbidden, "the key's grants do not cover name #{name}")}
   end
 end
 
@@ -245,6 +267,7 @@ defmodule Ket.Ops.Insights.Delete do
     Deletes a saved insight; a saved SQL view goes with it, so KetQL queries naming it fail afterwards.
     """,
     permission: "insights:write",
+    resource_key: {:insight, {Ket.Ops.Insights.Insight, :name_of}},
     scope: :project,
     input: Input,
     output: Insight,
@@ -295,6 +318,7 @@ defmodule Ket.Ops.Insights.Get do
     summary: "Get a saved insight",
     description: "Returns one saved insight of the project with its query.",
     permission: "insights:read",
+    resource_key: {:insight, {Ket.Ops.Insights.Insight, :name_of}},
     scope: :project,
     input: Delete.Input,
     output: Insight,
@@ -376,6 +400,7 @@ defmodule Ket.Ops.Insights.List do
     description:
       "Lists the project's saved insights, newest first; `kind` narrows to one kind (`sql` for saved queries).",
     permission: "insights:read",
+    resource_key: {:insight, :list},
     scope: :project,
     input: Input,
     output: Output,
@@ -409,9 +434,18 @@ defmodule Ket.Ops.Insights.List do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    {:ok,
-     %{insights: Enum.map(Saved.list(opts[:target].project_id, input.kind), &Insight.render/1)}}
+  def run(actor, input, opts) do
+    insights =
+      opts[:target].project_id
+      |> Saved.list(input.kind)
+      # R-19: a key whose grants match insight names sees only those
+      |> then(
+        &Ket.Authz.filter_keys(actor, "insights:read", opts[:target], "insight", &1, fn i ->
+          i.name
+        end)
+      )
+
+    {:ok, %{insights: Enum.map(insights, &Insight.render/1)}}
   end
 end
 
@@ -460,6 +494,7 @@ defmodule Ket.Ops.Insights.Run do
     params (`params` overrides their defaults) and dashboard `variables`. Cached like the direct calls.
     """,
     permission: "insights:read",
+    resource_key: {:insight, {Ket.Ops.Insights.Insight, :name_of}},
     scope: :environment,
     input: Input,
     output: Query.Output,

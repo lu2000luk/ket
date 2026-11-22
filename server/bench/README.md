@@ -22,3 +22,4 @@ request, 03 §6.2): a 20-key evaluation with no hook, one hooked flag (cache mis
 `.background` observer, through Dispatch and the Runtime against a stand-in workerd (Ket's overhead only). Not in the
 `bench-micro` gate; run on request: `cd server && MIX_ENV=test mix run bench/flags/hook_latency.exs` (Windows:
 `MIX_ENV=test scripts/dmix run bench/flags/hook_latency.exs`).
+`authz.exs`: P29 (R-19, #145) API key authenticate + grant check for a key with 50 grants and a 20-CIDR allowlist, in memory (no DB). `cd server && MIX_ENV=test mix run --no-start bench/authz.exs` (Windows: `MIX_ENV=test scripts/dmix run --no-start bench/authz.exs`).

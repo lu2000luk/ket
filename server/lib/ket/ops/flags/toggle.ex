@@ -30,6 +30,7 @@ defmodule Ket.Ops.Flags.Toggle do
     switch); enabling it applies its rules again. Nothing else changes.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: EnvFlag,

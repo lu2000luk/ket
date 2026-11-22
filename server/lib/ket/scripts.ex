@@ -43,6 +43,7 @@ defmodule Ket.Scripts do
       Ket.Hooks,
       Ket.ID,
       Ket.Ingest,
+      Ket.Keys,
       Ket.Repo,
       Ket.Secrets,
       Ket.Shard,

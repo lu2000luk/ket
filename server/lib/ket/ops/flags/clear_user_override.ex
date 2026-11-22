@@ -32,6 +32,7 @@ defmodule Ket.Ops.Flags.ClearUserOverride do
     ctx.user.flags.clear runs this Op.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: OverrideView,

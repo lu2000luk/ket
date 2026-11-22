@@ -138,7 +138,7 @@ defmodule KetWeb.Edge.Router do
   defp ingest(conn, endpoint) do
     token = token(conn)
 
-    with {:ok, auth} <- Ingest.early_auth(token, endpoint),
+    with {:ok, auth} <- Ingest.early_auth(token, endpoint, client_ip(conn)),
          {conn, after_ack} <- Inflight.run(fn -> do_ingest(conn, endpoint, token, auth) end) do
       after_ack.()
       conn
@@ -248,6 +248,8 @@ defmodule KetWeb.Edge.Router do
   end
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
+
+  defp client_ip(conn), do: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
 
   defp json(conn, status, body) do
     conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(body))
