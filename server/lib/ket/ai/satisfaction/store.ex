@@ -53,7 +53,7 @@ defmodule Ket.AI.Satisfaction.Store do
   @doc "The row retention (400 days: 90 days of training plus a year of dashboards)."
   def retention_days, do: @retention_days
 
-  # --- writes ----------------------------------------------------------------------------------------------------------
+  # --- writes ---------------------------------------------------------------------------------------------------------
 
   @doc "Inserts estimate rows (one RowBinary insert)."
   @spec insert([map()], keyword()) :: :ok | {:error, term()}
@@ -66,7 +66,9 @@ defmodule Ket.AI.Satisfaction.Store do
     Ket.CH.insert_rowbinary(table(opts), @columns, data, conn: conn(opts, Ket.CH.Write))
   end
 
-  defp encode(r) do
+  defp encode(r), do: encode_message(r) ++ encode_estimate(r)
+
+  defp encode_message(r) do
     [
       uuid(r.env_id),
       uuid(r[:project_id]),
@@ -78,7 +80,12 @@ defmodule Ket.AI.Satisfaction.Store do
       r[:upstream_model] || "",
       ms(r[:msg_ts] || r[:ts] || System.os_time(:millisecond)),
       r.stage,
-      r.model_version,
+      r.model_version
+    ]
+  end
+
+  defp encode_estimate(r) do
+    [
       r.score / 1,
       r.predicted_rating,
       r[:predicted_value] || "",
@@ -109,7 +116,7 @@ defmodule Ket.AI.Satisfaction.Store do
   defp floats(nil), do: %{}
   defp floats(m), do: Map.new(m, fn {k, v} -> {to_string(k), v / 1} end)
 
-  # --- reads -----------------------------------------------------------------------------------------------------------
+  # --- reads ----------------------------------------------------------------------------------------------------------
 
   @doc "The current row of each of `message_ids` of `env_id`: `%{msg_id => row}`."
   @spec latest(String.t(), [String.t()], keyword()) ::
@@ -138,17 +145,30 @@ defmodule Ket.AI.Satisfaction.Store do
     sql = """
     SELECT #{@select} FROM #{table(opts)} FINAL
     WHERE env_id = {env:UUID}
+      #{list_filters(f)}
+    ORDER BY message_id
+    LIMIT {limit:UInt32}
+    """
+
+    with {:ok, rows} <- query(sql, list_params(env_id, f, limit), opts) do
+      {page, rest} = Enum.split(rows, limit)
+      {:ok, {page, if(rest != [], do: List.last(page).message_id)}}
+    end
+  end
+
+  defp list_filters(f) do
+    """
       #{if f[:message_ids], do: "AND message_id IN {ids:Array(String)}"}
       #{if f[:conversation_id], do: "AND conversation_id = {cnv:String}"}
       #{if f[:stage], do: "AND stage = {stage:String}"}
       #{if f[:from], do: "AND msg_ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')"}
       #{if f[:to], do: "AND msg_ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')"}
       #{if f[:after], do: "AND message_id > {after:String}"}
-    ORDER BY message_id
-    LIMIT {limit:UInt32}
     """
+  end
 
-    params = %{
+  defp list_params(env_id, f, limit) do
+    %{
       "env" => uuid_text(env_id),
       "ids" => f[:message_ids] || [],
       "cnv" => f[:conversation_id] || "",
@@ -158,11 +178,6 @@ defmodule Ket.AI.Satisfaction.Store do
       "after" => f[:after] || "",
       "limit" => limit + 1
     }
-
-    with {:ok, rows} <- query(sql, params, opts) do
-      {page, rest} = Enum.split(rows, limit)
-      {:ok, {page, if(rest != [], do: List.last(page).message_id)}}
-    end
   end
 
   @doc "Labelled current rows of `project_id` with messages since `since`: `[%{features, label, weight, msg_ts}]`."
@@ -315,15 +330,7 @@ defmodule Ket.AI.Satisfaction.Store do
   @spec summary(String.t(), DateTime.t(), DateTime.t(), String.t(), keyword()) ::
           {:ok, map()} | {:error, Error.t()}
   def summary(env_id, from, to, group, opts) do
-    g =
-      case group do
-        "alias" -> "toString(alias_id)"
-        "model" -> "toString(upstream_model)"
-        "day" -> "toString(toDate(msg_ts))"
-        "stage" -> "toString(stage)"
-        "model_version" -> "toString(model_version)"
-        _ -> "''"
-      end
+    g = group_column(group)
 
     where = """
     WHERE env_id = {env:UUID} AND msg_ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')
@@ -358,25 +365,33 @@ defmodule Ket.AI.Satisfaction.Store do
          {:ok, worst} <- raw(worst, params, opts) do
       {:ok,
        %{
-         groups:
-           for [key, n, s, labels, l, dist, copy, regen, abandon, confident] <- rows do
-             %{
-               key: group_key(group, key),
-               messages: n,
-               mean_score: round4(s),
-               labelled: labels,
-               mean_label: if(labels > 0, do: round4(l)),
-               predicted_ratings: dist,
-               copy_rate: rate(copy, n),
-               regenerate_rate: rate(regen, n),
-               abandon_rate: rate(abandon, n),
-               coverage: rate(confident, n)
-             }
-           end,
+         groups: Enum.map(rows, &group_row(group, &1)),
          worst_conversations:
            for([c, s, n] <- worst, do: %{conversation_id: c, mean_score: round4(s), messages: n})
        }}
     end
+  end
+
+  defp group_column("alias"), do: "toString(alias_id)"
+  defp group_column("model"), do: "toString(upstream_model)"
+  defp group_column("day"), do: "toString(toDate(msg_ts))"
+  defp group_column("stage"), do: "toString(stage)"
+  defp group_column("model_version"), do: "toString(model_version)"
+  defp group_column(_), do: "''"
+
+  defp group_row(group, [key, n, s, labels, l, dist, copy, regen, abandon, confident]) do
+    %{
+      key: group_key(group, key),
+      messages: n,
+      mean_score: round4(s),
+      labelled: labels,
+      mean_label: if(labels > 0, do: round4(l)),
+      predicted_ratings: dist,
+      copy_rate: rate(copy, n),
+      regenerate_rate: rate(regen, n),
+      abandon_rate: rate(abandon, n),
+      coverage: rate(confident, n)
+    }
   end
 
   defp group_key("alias", u), do: id_of("mdl", u)
@@ -389,7 +404,7 @@ defmodule Ket.AI.Satisfaction.Store do
   defp round4(x) when is_number(x), do: Float.round(x / 1, 4)
   defp round4(_), do: nil
 
-  # --- plumbing --------------------------------------------------------------------------------------------------------
+  # --- plumbing -------------------------------------------------------------------------------------------------------
 
   defp query(sql, params, opts) do
     with {:ok, rows} <- raw(sql, params, opts), do: {:ok, Enum.map(rows, &row/1)}

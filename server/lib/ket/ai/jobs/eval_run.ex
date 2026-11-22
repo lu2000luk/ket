@@ -5,6 +5,8 @@ defmodule Ket.AI.Jobs.EvalRun do
   """
   use Oban.Worker, queue: :ai_async, max_attempts: 1, unique: [keys: [:run_id], period: :infinity]
 
+  alias Ket.AI.Evals.Runner
+
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"run_id" => id}}), do: Ket.AI.Evals.Runner.run(id)
+  def perform(%Oban.Job{args: %{"run_id" => id}}), do: Runner.run(id)
 end

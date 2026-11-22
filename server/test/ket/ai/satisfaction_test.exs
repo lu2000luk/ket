@@ -6,7 +6,7 @@ defmodule Ket.AI.SatisfactionTest do
   use ExUnit.Case, async: true
 
   alias Ket.AI.Satisfaction, as: S
-  alias Ket.AI.Satisfaction.{Estimator, Learn}
+  alias Ket.AI.Satisfaction.{Estimator, Judge, Learn}
 
   @fixture Path.expand("../../../../bench/fixtures/ai/satisfaction_labelled.json", __DIR__)
 
@@ -323,17 +323,17 @@ defmodule Ket.AI.SatisfactionTest do
       bogus = %{"x" => %{id: "prv_other"}}
       down = %{slug: "ket.judge", mapping: %{targets: [%{"provider_id" => "prv_gone"}]}}
 
-      assert Ket.AI.Satisfaction.Judge.targets(%{
+      assert Judge.targets(%{
                aliases: %{"ket.judge" => down},
                providers: bogus,
                overrides: %{}
              }) == []
 
-      assert Ket.AI.Satisfaction.Judge.targets(%{aliases: %{}, providers: %{}, overrides: %{}}) ==
+      assert Judge.targets(%{aliases: %{}, providers: %{}, overrides: %{}}) ==
                []
 
       assert_raise KeyError, fn ->
-        Ket.AI.Satisfaction.Judge.targets(%{aliases: %{}, providers: bogus, overrides: %{}})
+        Judge.targets(%{aliases: %{}, providers: bogus, overrides: %{}})
       end
     end
   end

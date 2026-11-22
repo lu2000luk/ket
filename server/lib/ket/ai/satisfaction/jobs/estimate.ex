@@ -7,9 +7,11 @@ defmodule Ket.AI.Satisfaction.Jobs.Estimate do
   """
   use Oban.Worker, queue: :ai_async, max_attempts: 5
 
+  alias Ket.AI.Satisfaction.Estimator
+
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"env_id" => env_id, "items" => items}}) when is_list(items) do
-    case Ket.AI.Satisfaction.Estimator.estimate(env_id, items, []) do
+    case Estimator.estimate(env_id, items, []) do
       {:ok, _} -> :ok
       {:error, e} -> {:error, e.message}
     end

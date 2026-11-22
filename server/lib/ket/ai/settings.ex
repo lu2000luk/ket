@@ -10,6 +10,7 @@ defmodule Ket.AI.Settings do
 
   `changed/1` drops the env's snapshot on every node after the outermost commit.
   """
+  alias Ket.AI.Snapshot
   alias Ket.Error
 
   @levels ["none", "metadata", "full"]
@@ -38,22 +39,26 @@ defmodule Ket.AI.Settings do
       end
 
     %{
-      "log_level" =>
-        if(stored["log_level"] in @levels, do: stored["log_level"], else: "metadata"),
-      "body_retention_days" =>
-        case stored["body_retention_days"] do
-          n when is_integer(n) and n in 1..3650 -> n
-          _ -> 30
-        end,
-      "redact_patterns" =>
-        case validate_patterns(stored["redact_patterns"] || []) do
-          {:ok, p} -> p
-          {:error, _} -> []
-        end
+      "log_level" => log_level(stored["log_level"]),
+      "body_retention_days" => retention_days(stored["body_retention_days"]),
+      "redact_patterns" => stored_patterns(stored["redact_patterns"])
     }
   end
 
-  @doc "Validates custom detectors (strings or `%{name, pattern}`), normalized to `%{\"name\", \"pattern\"}`."
+  defp log_level(l) when l in @levels, do: l
+  defp log_level(_), do: "metadata"
+
+  defp retention_days(n) when is_integer(n) and n in 1..3650, do: n
+  defp retention_days(_), do: 30
+
+  defp stored_patterns(list) do
+    case validate_patterns(list || []) do
+      {:ok, p} -> p
+      {:error, _} -> []
+    end
+  end
+
+  @doc ~s[Validates custom detectors (strings or `%{name, pattern}`), normalized to `%{"name", "pattern"}`.]
   @spec validate_patterns(term()) :: {:ok, [map()]} | {:error, Error.t()}
   def validate_patterns(list) when is_list(list) and length(list) <= @max_patterns do
     Enum.reduce_while(list, {:ok, []}, fn p, {:ok, acc} ->
@@ -78,10 +83,23 @@ defmodule Ket.AI.Settings do
     name = p["name"] || p[:name] || "CUSTOM"
     re = p["pattern"] || p[:pattern]
 
-    cond do
-      not (is_binary(name) and name =~ @name) ->
-        {:error, "a redact pattern name is [A-Z][A-Z0-9_]{0,23}"}
+    with :ok <- check_name(name),
+         :ok <- check_pattern(name, re),
+         do: {:ok, %{"name" => name, "pattern" => re}}
+  end
 
+  defp pattern(_), do: {:error, "a redact pattern is a string or {name, pattern}"}
+
+  defp check_name(name) when is_binary(name) do
+    if name =~ @name, do: :ok, else: check_name(nil)
+  end
+
+  defp check_name(_), do: {:error, "a redact pattern name is [A-Z][A-Z0-9_]{0,23}"}
+
+  # an admin-configured pattern, bounded to 200 characters and checked against the RE2-safe subset first
+  # sobelow_skip ["DOS.Regex"]
+  defp check_pattern(name, re) do
+    cond do
       not (is_binary(re) and byte_size(re) in 1..200) ->
         {:error, "a redact pattern is 1..200 characters"}
 
@@ -96,14 +114,14 @@ defmodule Ket.AI.Settings do
         {:error, "redact pattern #{name} matches the empty string"}
 
       true ->
-        {:ok, %{"name" => name, "pattern" => re}}
+        :ok
     end
   end
 
-  defp pattern(_), do: {:error, "a redact pattern is a string or {name, pattern}"}
-
   @doc "Compiled custom detectors `[{name, mp}]` (patterns already validated)."
   @spec compile([map()]) :: [{String.t(), term()}]
+  # patterns passed validate_patterns/1 (admin-configured, bounded, RE2-safe subset)
+  # sobelow_skip ["DOS.Regex"]
   def compile(patterns) do
     for %{"name" => n, "pattern" => p} <- patterns,
         {:ok, mp} <- [:re.compile(p, [:unicode])],
@@ -113,7 +131,7 @@ defmodule Ket.AI.Settings do
   @doc "After the outermost commit: the env's AI snapshot (and so these settings) reloads on every node."
   @spec changed(String.t()) :: :ok
   def changed(env_id) do
-    Ket.Repo.after_commit(fn -> Ket.AI.Snapshot.flush(env_id, nil) end)
+    Ket.Repo.after_commit(fn -> Snapshot.flush(env_id, nil) end)
     :ok
   end
 end

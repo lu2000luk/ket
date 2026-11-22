@@ -11,7 +11,7 @@ defmodule KetWeb.AIVideosTest do
   import Ecto.Query
 
   alias Ket.{Actor, Keys, Ops, Repo, Secrets, Tenancy}
-  alias Ket.AI.{Aliases, Catalog, Job, Providers, Snapshot, Videos}
+  alias Ket.AI.{Aliases, Budgets, Catalog, Job, Providers, Relay, Snapshot, Videos}
   alias Ket.AI.Jobs.{Video, VideoCallback}
   alias Ket.Tenancy.{Member, Membership}
 
@@ -103,7 +103,7 @@ defmodule KetWeb.AIVideosTest do
     {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
     # a vk key may use only the aliases its settings list (#82)
     {:ok, vk, _, _} =
-      Ket.AI.Budgets.create_virtual_key(
+      Budgets.create_virtual_key(
         env,
         org.id,
         %{name: "vk", allowed_aliases: ["video"]},
@@ -736,7 +736,7 @@ defmodule KetWeb.AIVideosTest do
     end
 
     r = Videos.content_request(p, j, %{"index" => 0, "url" => "http://10.0.0.5:8080/internal"})
-    assert {:error, {:blocked, _}} = Ket.AI.Relay.open(r, ttfb_ms: 1_000)
+    assert {:error, {:blocked, _}} = Relay.open(r, ttfb_ms: 1_000)
   end
 
   test "outputs capped at 10; stored params redacted and bounded; OpenAI seconds/size from the priced fields" do

@@ -106,13 +106,17 @@ defmodule Ket.AI.Satisfaction.Judge do
           {:error, why, format} ->
             Health.record(hkey, :error)
             emit(env_id, t, format, nil, :error, t0, opts)
-
-            if why == :timeout,
-              do: {:error, :timeout},
-              else: try_targets(rest, env_id, user, snap, deadline, opts)
+            next_target(why, rest, env_id, user, snap, deadline, opts)
         end
     end
   end
+
+  # a timed-out target used up the deadline: no fallback
+  defp next_target(:timeout, _rest, _env_id, _user, _snap, _deadline, _opts),
+    do: {:error, :timeout}
+
+  defp next_target(_why, rest, env_id, user, snap, deadline, opts),
+    do: try_targets(rest, env_id, user, snap, deadline, opts)
 
   defp once(t, user, snap, left) do
     p = t.provider

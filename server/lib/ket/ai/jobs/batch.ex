@@ -8,9 +8,11 @@ defmodule Ket.AI.Jobs.Batch do
     max_attempts: 20,
     unique: [keys: [:batch_id], states: [:available, :scheduled, :executing, :retryable]]
 
+  alias Ket.AI.Batches
+
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"batch_id" => id}}) do
-    case Ket.AI.Batches.step(id) do
+    case Batches.step(id) do
       :done -> :ok
       {:again, s} -> {:snooze, s}
     end

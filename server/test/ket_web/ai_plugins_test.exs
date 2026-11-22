@@ -11,7 +11,7 @@ defmodule KetWeb.AIPluginsTest do
   import Ecto.Query
 
   alias Ket.{Actor, Keys, Ops, Repo, Secrets, Tenancy}
-  alias Ket.AI.{FileParse, Providers, Search}
+  alias Ket.AI.{FileParse, Providers, Redacted, Search, SearchProvider}
 
   @pdf Path.expand("../fixtures/ai/plugins/hello.pdf", __DIR__)
   @link "[ket.example](https://ket.example/docs)"
@@ -691,7 +691,7 @@ defmodule KetWeb.AIPluginsTest do
   test "a kind change moves a row on the old default URL to the new kind's default", c do
     {:ok, _} = Search.create(c.prj.id, %{slug: "k", kind: :exa, api_key: "x"}, "t")
     {:ok, row, _} = Search.update(c.prj.id, "k", %{kind: :brave}, "t")
-    assert row.base_url == Ket.AI.SearchProvider.default_url(:brave)
+    assert row.base_url == SearchProvider.default_url(:brave)
 
     # a custom URL is kept
     {:ok, row, _} = Search.update(c.prj.id, "k", %{base_url: c.up}, "t")
@@ -705,7 +705,7 @@ defmodule KetWeb.AIPluginsTest do
         slug: "s",
         kind: kind,
         base_url: c.up,
-        api_key: Ket.AI.Redacted.wrap("k"),
+        api_key: Redacted.wrap("k"),
         price_micros: 0,
         project_id: c.prj.id
       }

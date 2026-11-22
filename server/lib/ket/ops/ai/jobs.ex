@@ -136,6 +136,8 @@ end
 
 defmodule Ket.Ops.AI.Jobs.List do
   @moduledoc "Op `ai_jobs.list` (04 §24.4, §18.1)."
+  alias Ket.AI.Job, as: JobRecord
+  alias Ket.AI.Videos
   alias Ket.Ops.AI.Job
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -153,7 +155,7 @@ defmodule Ket.Ops.AI.Jobs.List do
             env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
             status: %Schema{
               type: :string,
-              enum: Enum.map(Ket.AI.Job.statuses(), &to_string/1)
+              enum: Enum.map(JobRecord.statuses(), &to_string/1)
             },
             key_id: %Schema{type: :string, description: "only the jobs of this key (`key_...`)"}
           },
@@ -202,7 +204,7 @@ defmodule Ket.Ops.AI.Jobs.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Videos.list(
+           Videos.list(
              opts[:target].env_id,
              [status: input.status, key_id: input.key_id] ++ Page.opts(input)
            ),
@@ -212,6 +214,7 @@ end
 
 defmodule Ket.Ops.AI.Jobs.Get do
   @moduledoc "Op `ai_jobs.get` (04 §24.4, §18.1)."
+  alias Ket.AI.Videos
   alias Ket.Ops.AI.Job
   alias OpenApiSpex.Schema
 
@@ -255,12 +258,13 @@ defmodule Ket.Ops.AI.Jobs.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, j} <- Ket.AI.Videos.get(opts[:target].env_id, input.id), do: {:ok, Job.view(j)}
+    with {:ok, j} <- Videos.get(opts[:target].env_id, input.id), do: {:ok, Job.view(j)}
   end
 end
 
 defmodule Ket.Ops.AI.Jobs.Cancel do
   @moduledoc "Op `ai_jobs.cancel` (04 §24.4, §18.1)."
+  alias Ket.AI.Videos
   alias Ket.Ops.AI.Job
   alias OpenApiSpex.Schema
 
@@ -312,7 +316,7 @@ defmodule Ket.Ops.AI.Jobs.Cancel do
   @impl true
   def prepare(_actor, input, opts) do
     with {:ok, j} <-
-           Ket.AI.Videos.cancel(opts[:target].env_id, input.id,
+           Videos.cancel(opts[:target].env_id, input.id,
              delete_outputs: input.delete_outputs == true
            ),
          do: {:ok, Keyword.put(opts, :job, j)}
@@ -328,7 +332,7 @@ defmodule Ket.Ops.AI.Jobs.Cancel do
 
   # inside an outer transaction prepare/3 is skipped
   defp cancel(env_id, input) do
-    case Ket.AI.Videos.cancel(env_id, input.id, delete_outputs: input.delete_outputs == true) do
+    case Videos.cancel(env_id, input.id, delete_outputs: input.delete_outputs == true) do
       {:ok, j} -> j
       e -> e
     end

@@ -1,6 +1,8 @@
 defmodule Ket.Ops.AI.AliasSchemas do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.AI.Aliases
+  alias Ket.AI.Catalog
   alias OpenApiSpex.Schema
 
   @ts "2026-03-01T10:00:00.000Z"
@@ -17,14 +19,14 @@ defmodule Ket.Ops.AI.AliasSchemas do
   def kind,
     do: %Schema{
       type: :string,
-      enum: Ket.AI.Catalog.kinds(),
+      enum: Catalog.kinds(),
       description: "model kind served (04 §24.1), default chat"
     }
 
   def capabilities,
     do: %Schema{
       type: :array,
-      items: %Schema{type: :string, enum: Ket.AI.Catalog.capabilities()},
+      items: %Schema{type: :string, enum: Catalog.capabilities()},
       description: "capabilities every target's catalog row must have"
     }
 
@@ -179,7 +181,7 @@ defmodule Ket.Ops.AI.AliasSchemas do
       requires: a.requires || [],
       default_params: a.default_params || %{},
       tags: a.tags || [],
-      reserved: a.slug in Ket.AI.Aliases.reserved(),
+      reserved: a.slug in Aliases.reserved(),
       mappings: Enum.map(maps, &mapping_view/1),
       inserted_at: a.inserted_at,
       updated_at: a.updated_at
@@ -277,6 +279,7 @@ end
 
 defmodule Ket.Ops.AI.Aliases.List do
   @moduledoc "Op `ai_aliases.list` (04 §6.2, §18.1)."
+  alias Ket.AI.Aliases
   alias Ket.Ops.AI.Alias
   alias Ket.Ops.AI.AliasSchemas, as: S
   alias Ket.Ops.Page
@@ -337,13 +340,14 @@ defmodule Ket.Ops.AI.Aliases.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Aliases.list(opts[:target].project_id, Page.opts(input)),
+           Aliases.list(opts[:target].project_id, Page.opts(input)),
          do: {:ok, %{aliases: Enum.map(rows, &S.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.Aliases.Get do
   @moduledoc "Op `ai_aliases.get` (04 §6.2)."
+  alias Ket.AI.Aliases
   alias Ket.Ops.AI.Alias
   alias Ket.Ops.AI.AliasSchemas, as: S
   alias OpenApiSpex.Schema
@@ -387,13 +391,14 @@ defmodule Ket.Ops.AI.Aliases.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, v} <- Ket.AI.Aliases.get(opts[:target].project_id, input.alias),
+    with {:ok, v} <- Aliases.get(opts[:target].project_id, input.alias),
          do: {:ok, S.view(v)}
   end
 end
 
 defmodule Ket.Ops.AI.Aliases.Create do
   @moduledoc "Op `ai_aliases.create` (04 §6.2)."
+  alias Ket.AI.Aliases
   alias Ket.Ops.AI.Alias
   alias Ket.Ops.AI.AliasSchemas, as: S
   alias OpenApiSpex.Schema
@@ -453,7 +458,7 @@ defmodule Ket.Ops.AI.Aliases.Create do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, v} <- Ket.AI.Aliases.create(opts[:target].project_id, S.attrs(input)) do
+    with {:ok, v} <- Aliases.create(opts[:target].project_id, S.attrs(input)) do
       view = S.view(v)
       {:ok, view, Map.new([:slug, :kind, :requires], &{&1, [nil, Map.get(view, &1)]})}
     end
@@ -462,6 +467,7 @@ end
 
 defmodule Ket.Ops.AI.Aliases.Update do
   @moduledoc "Op `ai_aliases.update` (04 §6.2)."
+  alias Ket.AI.Aliases
   alias Ket.Ops.AI.Alias
   alias Ket.Ops.AI.AliasSchemas, as: S
   alias OpenApiSpex.Schema
@@ -515,13 +521,14 @@ defmodule Ket.Ops.AI.Aliases.Update do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, v, changes} <-
-           Ket.AI.Aliases.update(opts[:target].project_id, input.alias, S.attrs(input)),
+           Aliases.update(opts[:target].project_id, input.alias, S.attrs(input)),
          do: {:ok, S.view(v), changes}
   end
 end
 
 defmodule Ket.Ops.AI.Aliases.Delete do
   @moduledoc "Op `ai_aliases.delete` (04 §6.2)."
+  alias Ket.AI.Aliases
   alias Ket.Ops.AI.Alias
   alias Ket.Ops.AI.AliasSchemas, as: S
   alias OpenApiSpex.Schema
@@ -568,13 +575,14 @@ defmodule Ket.Ops.AI.Aliases.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, v} <- Ket.AI.Aliases.delete(opts[:target].project_id, input.alias),
+    with {:ok, v} <- Aliases.delete(opts[:target].project_id, input.alias),
          do: {:ok, S.view(v), %{slug: [v.alias.slug, nil]}}
   end
 end
 
 defmodule Ket.Ops.AI.Aliases.SetTargets do
   @moduledoc "Op `ai_aliases.set_targets` (04 §6.2)."
+  alias Ket.AI.Aliases
   alias Ket.Ops.AI.AliasSchemas, as: S
   alias OpenApiSpex.Schema
 
@@ -672,7 +680,7 @@ defmodule Ket.Ops.AI.Aliases.SetTargets do
       end
 
     with {:ok, {row, prev, warnings}} <-
-           Ket.AI.Aliases.set_targets(opts[:target].env_id, input.alias, attrs) do
+           Aliases.set_targets(opts[:target].env_id, input.alias, attrs) do
       {:ok, %{alias: input.alias, mapping: S.mapping_view(row), warnings: warnings},
        %{
          alias: [nil, input.alias],
@@ -684,6 +692,8 @@ end
 
 defmodule Ket.Ops.AI.Aliases.Resolve do
   @moduledoc "Op `ai_aliases.resolve` (04 §2.2, §6.2): the targets a model name resolves to."
+  alias Ket.AI.AbortPolicy
+  alias Ket.AI.Snapshot
   alias Ket.Ops.AI.AliasSchemas, as: S
   alias OpenApiSpex.Schema
 
@@ -778,9 +788,9 @@ defmodule Ket.Ops.AI.Aliases.Resolve do
 
   @impl true
   def run(_actor, input, opts) do
-    snap = Ket.AI.Snapshot.get(opts[:target].env_id)
+    snap = Snapshot.get(opts[:target].env_id)
 
-    with {:ok, targets} <- Ket.AI.Snapshot.resolve(snap, input.model, :sk) do
+    with {:ok, targets} <- Snapshot.resolve(snap, input.model, :sk) do
       {:ok,
        %{
          model: input.model || "default",
@@ -795,7 +805,7 @@ defmodule Ket.Ops.AI.Aliases.Resolve do
                alias: t[:alias],
                weight: t[:weight],
                priority: t[:priority],
-               on_client_abort: Ket.AI.AbortPolicy.label(t.on_client_abort)
+               on_client_abort: AbortPolicy.label(t.on_client_abort)
              }
            end)
        }}
