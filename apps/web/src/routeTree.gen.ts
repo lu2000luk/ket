@@ -37,6 +37,7 @@ import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.m
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
 import { Route as OrgProjectEnvConfigsRouteImport } from './routes/$org.$project.$env.configs'
+import { Route as OrgProjectEnvGitRouteImport } from './routes/$org.$project.$env.git'
 import { Route as OrgProjectEnvHooksRouteImport } from './routes/$org.$project.$env.hooks'
 import { Route as OrgProjectEnvJobsRouteImport } from './routes/$org.$project.$env.jobs'
 import { Route as OrgProjectEnvPropertiesRouteImport } from './routes/$org.$project.$env.properties'
@@ -236,6 +237,11 @@ const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
 const OrgProjectEnvConfigsRoute = OrgProjectEnvConfigsRouteImport.update({
   id: '/configs',
   path: '/configs',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvGitRoute = OrgProjectEnvGitRouteImport.update({
+  id: '/git',
+  path: '/git',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
 const OrgProjectEnvHooksRoute = OrgProjectEnvHooksRouteImport.update({
@@ -616,6 +622,7 @@ export interface FileRoutesByFullPath {
   '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
+  '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
   '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
@@ -701,6 +708,7 @@ export interface FileRoutesByTo {
   '/$org/settings': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
+  '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
   '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
@@ -790,6 +798,7 @@ export interface FileRoutesById {
   '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
+  '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
   '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
@@ -882,6 +891,7 @@ export interface FileRouteTypes {
     | '/$org/settings/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/configs'
+    | '/$org/$project/$env/git'
     | '/$org/$project/$env/hooks'
     | '/$org/$project/$env/jobs'
     | '/$org/$project/$env/properties'
@@ -967,6 +977,7 @@ export interface FileRouteTypes {
     | '/$org/settings'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/configs'
+    | '/$org/$project/$env/git'
     | '/$org/$project/$env/hooks'
     | '/$org/$project/$env/jobs'
     | '/$org/$project/$env/properties'
@@ -1055,6 +1066,7 @@ export interface FileRouteTypes {
     | '/$org/settings/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/configs'
+    | '/$org/$project/$env/git'
     | '/$org/$project/$env/hooks'
     | '/$org/$project/$env/jobs'
     | '/$org/$project/$env/properties'
@@ -1324,6 +1336,13 @@ declare module '@tanstack/react-router' {
       path: '/configs'
       fullPath: '/$org/$project/$env/configs'
       preLoaderRoute: typeof OrgProjectEnvConfigsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/git': {
+      id: '/$org/$project/$env/git'
+      path: '/git'
+      fullPath: '/$org/$project/$env/git'
+      preLoaderRoute: typeof OrgProjectEnvGitRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/hooks': {
@@ -1810,6 +1829,7 @@ const OrgProjectEnvScriptsScriptIdRouteWithChildren =
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
   OrgProjectEnvConfigsRoute: typeof OrgProjectEnvConfigsRoute
+  OrgProjectEnvGitRoute: typeof OrgProjectEnvGitRoute
   OrgProjectEnvHooksRoute: typeof OrgProjectEnvHooksRoute
   OrgProjectEnvJobsRoute: typeof OrgProjectEnvJobsRoute
   OrgProjectEnvPropertiesRoute: typeof OrgProjectEnvPropertiesRoute
@@ -1862,6 +1882,7 @@ interface OrgProjectEnvRouteChildren {
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
   OrgProjectEnvConfigsRoute: OrgProjectEnvConfigsRoute,
+  OrgProjectEnvGitRoute: OrgProjectEnvGitRoute,
   OrgProjectEnvHooksRoute: OrgProjectEnvHooksRoute,
   OrgProjectEnvJobsRoute: OrgProjectEnvJobsRoute,
   OrgProjectEnvPropertiesRoute: OrgProjectEnvPropertiesRoute,

@@ -57,7 +57,11 @@ function GitSettings() {
   if (repo.isError) return <QueryError error={repo.error} retry={() => repo.refetch()} />;
   return (
     <Page>
-      <PageHeader title={t("git.title")} description={t("git.description")} />
+      <PageHeader
+        title={t("git.title")}
+        description={t("git.description")}
+        actions={<EnvLink to="/git">{t("repo.browse")}</EnvLink>}
+      />
       {!repo.data ? (
         <Skeleton className="h-40 w-full" />
       ) : (

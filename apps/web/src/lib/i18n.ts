@@ -14,6 +14,25 @@ export function t(key: MessageKey, vars?: Record<string, string | number>): stri
 const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso));
 
+const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["second", 60],
+  ["minute", 60],
+  ["hour", 24],
+  ["day", 30],
+  ["month", 12],
+  ["year", Number.POSITIVE_INFINITY],
+];
+/** "3 days ago" for an ISO time (`now` for tests). */
+export function formatAgo(iso: string, now = Date.now()): string {
+  let v = (new Date(iso).getTime() - now) / 1000;
+  for (const [unit, size] of STEPS) {
+    if (Math.abs(v) < size) return relative.format(Math.round(v), unit);
+    v /= size;
+  }
+  return relative.format(Math.round(v), "year");
+}
+
 const number = new Intl.NumberFormat(locale);
 export const formatNumber = (n: number) => number.format(n);
 
