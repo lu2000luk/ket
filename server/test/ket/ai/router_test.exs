@@ -478,4 +478,116 @@ defmodule Ket.AI.RouterTest do
                "input" => "x"
              })
   end
+
+  # --- review D #76 regressions -------------------------------------------------------------------------------------
+
+  defp plan(c, body) do
+    {:ok, req} = Ket.AI.Formats.parse(:oa_chat, JSON.encode!(body), [])
+
+    Router.plan(Snapshot.get(c.env), %{
+      env_id: c.env,
+      rid: "req_test",
+      req: req,
+      headers: [],
+      auth: %{kind: :vk, key_id: nil}
+    })
+  end
+
+  test "plan: odd body shapes, rules route unknown names and direct models, context errors", c do
+    alias!(c, "smart", [{"oai", "gpt", %{}}])
+    {:ok, _} = Providers.set_direct(c.env, c.providers["or"], "direct-m", true, :cancel)
+
+    {:ok, _} =
+      Catalog.override(c.prj.id, c.providers["oai"], "tiny", %{
+        "kind" => "chat",
+        "context_window" => 50,
+        "capabilities" => ["vision"]
+      })
+
+    Snapshot.flush(:all, c.org.id)
+    alias!(c, "tiny", [{"oai", "tiny", %{}}])
+
+    {:ok, _} =
+      RoutingRules.create(c.env, %{
+        name: "legacy",
+        when: ~s|request.model == "gpt-4o"|,
+        then: %{route: "smart"}
+      })
+
+    {:ok, _} =
+      RoutingRules.create(c.env, %{
+        name: "raw",
+        when: ~s|request.model == "rawme"|,
+        then: %{route: "or/direct-m"}
+      })
+
+    msgs = [%{"role" => "user", "content" => "hi"}]
+
+    # strings where maps are expected no longer crash facts/user
+    assert {:ok, %{model: "smart"}} =
+             plan(c, %{
+               "model" => "smart",
+               "messages" => msgs,
+               "reasoning" => "high",
+               "metadata" => "x"
+             })
+
+    # a name that does not resolve is routed by a rule; without a matching rule it still fails
+    assert {:ok, %{model: "smart", reason: "rule:" <> _}} =
+             plan(c, %{"model" => "gpt-4o", "messages" => msgs})
+
+    assert {:error, %{code: :model_not_allowed}} =
+             plan(c, %{"model" => "nope", "messages" => msgs})
+
+    # an admin-authored rule routes a vk caller to a direct model
+    assert {:ok, %{targets: [%{upstream_model: "direct-m"}]}} =
+             plan(c, %{"model" => "rawme", "messages" => msgs})
+
+    # over the window: a context error, not no_healthy_target; inline images do not count
+    long = [%{"role" => "user", "content" => String.duplicate("word ", 200)}]
+
+    assert {:error, %{code: :context_length_exceeded}} =
+             plan(c, %{"model" => "tiny", "messages" => long})
+
+    img = [
+      %{
+        "role" => "user",
+        "content" => [
+          %{
+            "type" => "image_url",
+            "image_url" => %{"url" => "data:image/png;base64," <> String.duplicate("A", 2000)}
+          }
+        ]
+      }
+    ]
+
+    assert {:ok, %{targets: [%{upstream_model: "tiny"}]}} =
+             plan(c, %{"model" => "tiny", "messages" => img})
+  end
+
+  test "smartDecide: a cached answer still honours each call's min_confidence", c do
+    alias!(c, "cheaper", [{"oai", "gpt", %{}}], %{usage_description: "cheap"})
+    alias!(c, "smart", [{"oai", "gpt", %{}}], %{usage_description: "smart"})
+    decider!(c, "oai", "dec;choice=cheaper;confidence=0.3")
+    args = %{"mode" => "pickModel", "input" => "cache me"}
+
+    assert {:ok, %{choice: "cheaper", status: "ok"}} = Decide.run(c.env, args)
+
+    assert {:ok, %{choice: nil, status: "low_confidence"}} =
+             Decide.run(c.env, Map.put(args, "min_confidence", 0.8))
+
+    assert {:ok, %{choice: "cheaper", status: "cached"}} = Decide.run(c.env, args)
+  end
+
+  test "hook tags stringify any JSON value" do
+    acc = %{params: %{}, tags: %{}, log_mode: nil, abort: nil, ignored: []}
+
+    effects = [
+      %{"t" => "ai.tag", "key" => "a", "value" => %{"x" => 1}},
+      %{"t" => "ai.tag", "v" => %{"b" => [1], "c" => 2}}
+    ]
+
+    assert Ket.AI.Hooks.apply_effects(effects, :oa_chat, acc).tags ==
+             %{"a" => ~s({"x":1}), "b" => "[1]", "c" => "2"}
+  end
 end
