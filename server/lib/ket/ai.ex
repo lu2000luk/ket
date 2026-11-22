@@ -13,7 +13,9 @@ defmodule Ket.AI do
   daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and
   per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`. Generated media (#141):
   `Ket.AI.Media` (env media settings, stored outputs, `/ai/v1/outputs`) and its daily retention job
-  `Ket.AI.Jobs.PruneMedia`.
+  `Ket.AI.Jobs.PruneMedia`. Files and batches (#166): `Ket.AI.Files` (`ai_files`, `Ket.AI.Jobs.PruneFiles`) and
+  `Ket.AI.Batches` (`ai_batches`, native through `Ket.AI.Batches.Upstream` or emulated, `Ket.AI.Jobs.Batch`); Ops
+  `ai_files.*` and `ai_batches.*`.
   """
   use Boundary,
     deps: [
@@ -35,13 +37,18 @@ defmodule Ket.AI do
       Aliases,
       Attempt,
       Audio,
+      Batch,
+      Batches,
       Catalog,
       CatalogEntry,
       CatalogOverride,
       Conns,
       DirectModel,
+      Files,
       Formats,
+      Jobs.Batch,
       Jobs.CatalogSync,
+      Jobs.PruneFiles,
       Jobs.PruneMedia,
       Media,
       ModelAlias,
@@ -55,10 +62,20 @@ defmodule Ket.AI do
       Relay,
       Snapshot,
       SSE.Scan,
+      StoredFile,
       Usage
     ]
 
   @doc false
-  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC) and media retention (§24.8)
-  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.PruneMedia.cron()]]
+  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), media retention (§24.8),
+  # file retention and the batch workers on `ai_async` (§25.6)
+  def jobs,
+    do: [
+      queues: [ai_async: 10],
+      crontab: [
+        Ket.AI.Jobs.CatalogSync.cron(),
+        Ket.AI.Jobs.PruneMedia.cron(),
+        Ket.AI.Jobs.PruneFiles.cron()
+      ]
+    ]
 end

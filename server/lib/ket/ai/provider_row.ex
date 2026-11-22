@@ -16,6 +16,7 @@ defmodule Ket.AI.ProviderRow do
     "supports_responses" => :boolean,
     "supports_rerank" => :boolean,
     "supports_video" => :boolean,
+    "supports_batch" => :boolean,
     "h2_ok" => :boolean,
     "zdr" => :boolean,
     "supports_stream" => :boolean,

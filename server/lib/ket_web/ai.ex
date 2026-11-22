@@ -13,6 +13,9 @@ defmodule KetWeb.AI do
       environment or the `vk` key that made the request
     * `POST /ai/v1/audio/speech` (OpenAI speech, kind `tts`) and `POST /ai/v1/audio/transcriptions` (OpenAI
       multipart or OpenRouter JSON, kind `stt`) (04 §24.5, §24.6)
+    * **[added]** (04 §25.6, #166) `POST /ai/v1/images/edits` and `/ai/v1/images/variations` (multipart, kind
+      `image`), `POST /ai/v1/audio/translations` (kind `stt`), `POST /ai/v1beta/interactions` (Gemini Interactions,
+      chat), the Files API `/ai/v1/files` and the Batch API `/ai/v1/batches` (`KetWeb.AI.Batches`)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
 
@@ -49,6 +52,9 @@ defmodule KetWeb.AI do
       {:output, id, index} ->
         with_auth(conn, :oa_image, rid, &output(&1, &2, id, index, rid))
 
+      {:files, action} ->
+        with_auth(conn, :oa_chat, rid, &KetWeb.AI.Batches.call(&1, &2, action, rid))
+
       {:proxy, format, opts} ->
         with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
 
@@ -66,6 +72,29 @@ defmodule KetWeb.AI do
   defp route("POST", ["ai", "v1", "images", "generations"], _q), do: {:proxy, :oa_image, []}
   defp route("GET", ["ai", "v1", "outputs", id, index], _q), do: {:output, id, index}
   defp route("POST", ["ai", "v1", "audio", "speech"], _q), do: {:proxy, :oa_speech, []}
+
+  defp route("POST", ["ai", "v1", "images", "edits"], _q), do: {:proxy, :oa_image, [op: :edit]}
+
+  defp route("POST", ["ai", "v1", "images", "variations"], _q),
+    do: {:proxy, :oa_image, [op: :variation]}
+
+  defp route("POST", ["ai", "v1", "audio", "translations"], _q),
+    do: {:proxy, :oa_transcribe, [op: :translate]}
+
+  defp route("POST", ["ai", v, "interactions"], _q) when v in ["v1beta", "v1"],
+    do: {:proxy, :gm_int, []}
+
+  defp route("POST", ["ai", "v1", "files"], _q), do: {:files, :file_create}
+  defp route("GET", ["ai", "v1", "files"], _q), do: {:files, :file_list}
+  defp route("GET", ["ai", "v1", "files", id], _q), do: {:files, {:file_get, id}}
+  defp route("GET", ["ai", "v1", "files", id, "content"], _q), do: {:files, {:file_content, id}}
+  defp route("DELETE", ["ai", "v1", "files", id], _q), do: {:files, {:file_delete, id}}
+  defp route("POST", ["ai", "v1", "batches"], _q), do: {:files, :batch_create}
+  defp route("GET", ["ai", "v1", "batches"], _q), do: {:files, :batch_list}
+  defp route("GET", ["ai", "v1", "batches", id], _q), do: {:files, {:batch_get, id}}
+
+  defp route("POST", ["ai", "v1", "batches", id, "cancel"], _q),
+    do: {:files, {:batch_cancel, id}}
 
   defp route("POST", ["ai", "v1", "audio", "transcriptions"], _q),
     do: {:proxy, :oa_transcribe, []}
@@ -235,7 +264,7 @@ defmodule KetWeb.AI do
   defp cors(conn) do
     conn
     |> put_resp_header("access-control-allow-origin", "*")
-    |> put_resp_header("access-control-allow-methods", "GET, POST, OPTIONS")
+    |> put_resp_header("access-control-allow-methods", "GET, POST, DELETE, OPTIONS")
     |> put_resp_header("access-control-allow-headers", @allow_headers)
     |> put_resp_header("access-control-expose-headers", @expose_headers)
     |> put_resp_header("access-control-max-age", "86400")

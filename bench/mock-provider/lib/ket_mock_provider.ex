@@ -130,6 +130,23 @@ defmodule KetMock.Provider do
   end
 
   # path_info reversed: the route is the tail, any base-URL prefix is ignored
+  # batch mode (04 §25.6): OpenAI Files + Batch, Anthropic Message Batches, Gemini batch mode
+  defp route(conn, "POST", ["batches", "messages" | _], body, o), do: an_batch_submit(conn, decode(body), o)
+  defp route(conn, "GET", ["results", id, "batches", "messages" | _], _b, o), do: an_batch_results(conn, id, o)
+  defp route(conn, "GET", [id, "batches", "messages" | _], _b, o), do: batch_poll(conn, id, o)
+  defp route(conn, "POST", ["cancel", id, "batches", "messages" | _], _b, o), do: batch_cancel(conn, id, o)
+  defp route(conn, "POST", ["files" | _], body, o), do: file_upload(conn, body, o)
+  defp route(conn, "GET", ["content", id, "files" | _], _b, o), do: file_content(conn, id, o)
+  defp route(conn, "POST", ["batches" | _], body, o), do: oa_batch_submit(conn, decode(body), o)
+  defp route(conn, "POST", ["cancel", id, "batches" | _], _b, o), do: batch_cancel(conn, id, o)
+  defp route(conn, "GET", [id, "batches" | _], _b, o), do: batch_poll(conn, id, o)
+
+  defp route(conn, "POST", [last, "batches" | _], _b, o) when binary_part(last, byte_size(last) - 7, 7) == ":cancel",
+    do: batch_cancel(conn, binary_part(last, 0, byte_size(last) - 7), o)
+
+  defp route(conn, "POST", ["edits", "images" | _], body, _o), do: images(conn, form(conn, body))
+  defp route(conn, "POST", ["variations", "images" | _], body, _o), do: images(conn, form(conn, body))
+  defp route(conn, "POST", ["translations", "audio" | _], body, _o), do: transcribe(conn, body)
   defp route(conn, "POST", ["completions", "chat" | _], body, _o), do: chat(conn, :oa, decode(body))
   defp route(conn, "POST", ["generate", "custom" | _], body, _o), do: chat(conn, :ck, decode(body))
   defp route(conn, "POST", ["responses" | _], body, _o), do: chat(conn, :rs, decode(body))
@@ -149,8 +166,9 @@ defmodule KetMock.Provider do
   defp route(conn, "GET", ["models" | _], _b, _o), do: models(conn)
   defp route(conn, "GET", ["key" | _], _b, _o), do: json(conn, 200, %{data: %{label: "mock"}})
 
-  defp route(conn, "POST", rev, body, _o) do
+  defp route(conn, "POST", rev, body, o) do
     case gemini(rev) do
+      {model, "batchGenerateContent"} -> gm_batch_submit(conn, model, decode(body), o)
       {model, action} -> gm(conn, model, action, decode(body))
       nil -> json(conn, 404, %{error: %{message: "no such route"}})
     end
@@ -231,6 +249,8 @@ defmodule KetMock.Provider do
   defp chat(conn, fmt, req) do
     model = req["model"]
     k = knobs(conn, model)
+    # a `mock_status` body field fails one request of a batch (04 §25.6)
+    k = if s = req["mock_status"], do: Map.put(k, "status", to_string(s)), else: k
     stream = req["stream"] == true
     chat_reply(conn, fmt, model, k, stream, req)
   end
@@ -664,8 +684,40 @@ defmodule KetMock.Provider do
     end
   end
 
-  # Gemini Interactions API speech: unary WAV (24 kHz 16-bit mono, 0.1 s) or SSE `content.delta` PCM chunks
+  # Gemini Interactions API: text (the chat ingress of 04 §25.6) unless `response_format.type` is `audio`
+  defp interactions(conn, %{"response_format" => %{"type" => "audio"}} = req), do: interactions_audio(conn, req)
+
   defp interactions(conn, req) do
+    k = knobs(conn, req["model"])
+    n = int(k, "chunks", 5)
+    t = text(k)
+    usage = %{total_input_tokens: est(req), total_output_tokens: n}
+
+    cond do
+      (status = int(k, "status", 0)) >= 400 ->
+        error(conn, :gm, status, k)
+
+      req["stream"] == true ->
+        events =
+          [%{event_type: "interaction.start", interaction: %{id: "int_mock", status: "in_progress"}}] ++
+            List.duplicate(%{event_type: "content.delta", delta: %{type: "text", text: t}}, n) ++
+            [%{event_type: "interaction.complete", interaction: %{id: "int_mock", status: "completed", usage: usage}}]
+
+        sse(conn, 200, events)
+
+      true ->
+        json(conn, 200, %{
+          id: "int_mock",
+          model: req["model"],
+          status: "completed",
+          outputs: [%{type: "text", text: String.duplicate(t, n)}],
+          usage: usage
+        })
+    end
+  end
+
+  # Gemini Interactions API speech: unary WAV (24 kHz 16-bit mono, 0.1 s) or SSE `content.delta` PCM chunks
+  defp interactions_audio(conn, req) do
     k = knobs(conn, req["model"])
     pcm = :binary.copy(<<0, 0>>, 2400)
     usage = %{total_input_tokens: 3, total_output_tokens: 60}
@@ -710,6 +762,222 @@ defmodule KetMock.Provider do
       end)
 
     json(conn, 200, Map.put(answers, :usage, %{prompt_tokens: est(req), cost: 0.0}))
+  end
+
+  # --- batch mode (04 §25.6) ---------------------------------------------------------------------------------------
+  # Each poll advances a batch one state (OpenAI validating → in_progress → completed, Anthropic in_progress →
+  # ended, Gemini PENDING → RUNNING → SUCCEEDED). Items answer like the unary routes; an item whose model carries
+  # `;status=<code>` (or a `mock_status` body field) fails with that status.
+
+  # a multipart form as a map (file parts as their bytes, `n` as an integer)
+  defp form(conn, body) do
+    with [ctype | _] <- get_req_header(conn, "content-type"),
+         [_, boundary] <- Regex.run(~r/boundary=([^;]+)/, ctype) do
+      body
+      |> String.split("--" <> boundary)
+      |> Enum.flat_map(fn part ->
+        with [head, value] <- :binary.split(part, "\r\n\r\n"),
+             [_, name] <- Regex.run(~r/name="([^"]+)"/, head) do
+          [{String.trim_trailing(name, "[]"), String.replace_suffix(value, "\r\n", "")}]
+        else
+          _ -> []
+        end
+      end)
+      |> Map.new(fn
+        {"n", v} -> {"n", String.to_integer(v)}
+        kv -> kv
+      end)
+    else
+      _ -> %{}
+    end
+  end
+
+  defp file_upload(conn, body, o) do
+    f = form(conn, body)
+    data = f["file"] || ""
+    id = "file-mock-#{System.unique_integer([:positive])}"
+    Agent.update(o.jobs, &Map.put(&1, id, %{kind: :file, data: data}))
+    json(conn, 200, %{id: id, object: "file", purpose: f["purpose"], bytes: byte_size(data)})
+  end
+
+  defp file_content(conn, id, o) do
+    case Agent.get(o.jobs, & &1[id]) do
+      %{kind: :file, data: d} -> raw(conn, 200, "application/jsonl", d)
+      _ -> json(conn, 404, %{error: %{message: "no such file"}})
+    end
+  end
+
+  defp oa_batch_submit(conn, req, o) do
+    case Agent.get(o.jobs, & &1[req["input_file_id"]]) do
+      %{kind: :file, data: d} ->
+        lines = for l <- String.split(d, "\n"), l != "", do: JSON.decode!(l)
+        id = put_batch(o, %{kind: :oa, status: "validating", lines: lines, endpoint: req["endpoint"], out: nil, err: nil})
+        json(conn, 200, view_batch(id, batch(o, id)))
+
+      _ ->
+        json(conn, 400, %{error: %{message: "no such input file", type: "invalid_request_error"}})
+    end
+  end
+
+  defp an_batch_submit(conn, req, o) do
+    lines = for r <- req["requests"] || [], do: %{"custom_id" => r["custom_id"], "body" => r["params"]}
+    id = put_batch(o, %{kind: :an, status: "in_progress", lines: lines})
+    json(conn, 200, view_batch(id, batch(o, id)))
+  end
+
+  defp gm_batch_submit(conn, model, req, o) do
+    lines =
+      for r <- get_in(req, ["batch", "input_config", "requests", "requests"]) || [],
+          do: %{"custom_id" => get_in(r, ["metadata", "key"]), "body" => Map.put(r["request"] || %{}, "model", model)}
+
+    id = put_batch(o, %{kind: :gm, status: "BATCH_STATE_PENDING", lines: lines})
+    json(conn, 200, view_batch(id, batch(o, id)))
+  end
+
+  defp put_batch(o, b) do
+    id = "batchmock#{System.unique_integer([:positive])}"
+    Agent.update(o.jobs, &Map.put(&1, id, b))
+    id
+  end
+
+  defp batch(o, id), do: Agent.get(o.jobs, & &1[id])
+
+  defp batch_poll(conn, id, o) do
+    b =
+      Agent.get_and_update(o.jobs, fn jobs ->
+        case jobs[id] do
+          %{lines: _} = b ->
+            b = %{b | status: next_state(b.status)}
+            jobs = jobs |> Map.put(id, b) |> put_outputs(id, b)
+            {jobs[id], jobs}
+
+          other ->
+            {other, jobs}
+        end
+      end)
+
+    case b do
+      %{lines: _} -> json(conn, 200, view_batch(id, b))
+      _ -> json(conn, 404, %{error: %{message: "no such batch"}})
+    end
+  end
+
+  # OpenAI: a finished batch's output and error files
+  defp put_outputs(jobs, id, %{kind: :oa, status: "completed"} = b) do
+    fmt = %{"/v1/embeddings" => :emb, "/v1/responses" => :rs}[b.endpoint] || :oa
+
+    {out, err} =
+      b.lines
+      |> Enum.with_index()
+      |> Enum.map(fn {l, i} ->
+        {s, body} = item(fmt, l["body"])
+        %{id: "batch_req_#{i}", custom_id: l["custom_id"], response: %{status_code: s, request_id: "req_#{i}", body: body}, error: nil}
+      end)
+      |> Enum.split_with(&(&1.response.status_code == 200))
+
+    put = fn jobs, _name, [] -> {jobs, nil}
+             jobs, name, lines -> {Map.put(jobs, name, %{kind: :file, data: Enum.map_join(lines, "\n", &JSON.encode!/1)}), name}
+          end
+
+    {jobs, out_id} = put.(jobs, id <> "-out", out)
+    {jobs, err_id} = put.(jobs, id <> "-err", err)
+    Map.put(jobs, id, %{b | out: out_id, err: err_id})
+  end
+
+  defp put_outputs(jobs, _id, _b), do: jobs
+
+  defp next_state("validating"), do: "in_progress"
+  defp next_state("in_progress"), do: "completed"
+  defp next_state("cancelling"), do: "cancelled"
+  defp next_state("canceling"), do: "ended"
+  defp next_state("BATCH_STATE_PENDING"), do: "BATCH_STATE_RUNNING"
+  defp next_state("BATCH_STATE_RUNNING"), do: "BATCH_STATE_SUCCEEDED"
+  defp next_state(s), do: s
+
+  defp batch_cancel(conn, id, o) do
+    b =
+      Agent.get_and_update(o.jobs, fn jobs ->
+        case jobs[id] do
+          %{lines: _} = b ->
+            b = %{b | status: %{oa: "cancelling", an: "canceling", gm: "BATCH_STATE_CANCELLED"}[b.kind]}
+            {b, Map.put(jobs, id, b)}
+
+          other ->
+            {other, jobs}
+        end
+      end)
+
+    case b do
+      %{lines: _} -> json(conn, 200, view_batch(id, b))
+      _ -> json(conn, 404, %{error: %{message: "no such batch"}})
+    end
+  end
+
+  # one item's answer `{status, body}`; `;status=<code>` on the item's model or a `mock_status` field fails it
+  defp item(fmt, body) do
+    k = knobs(%Plug.Conn{}, body["model"])
+
+    case body["mock_status"] || int(k, "status", 0) do
+      s when s >= 400 -> {s, %{error: %{message: "mock error #{s}", type: oa_type(s)}}}
+      _ when fmt == :emb -> {200, %{object: "list", data: [%{object: "embedding", index: 0, embedding: vector(3)}], model: body["model"], usage: %{prompt_tokens: est(body), total_tokens: est(body)}}}
+      _ -> {200, whole(fmt, body["model"], k, body)}
+    end
+  end
+
+  defp view_batch(id, %{kind: :oa} = b) do
+    n = length(b.lines)
+    failed = if b.status == "completed", do: Enum.count(b.lines, &(elem(item(:oa, &1["body"]), 0) != 200)), else: 0
+    done = if b.status == "completed", do: n - failed, else: 0
+
+    %{id: id, object: "batch", endpoint: b.endpoint, status: b.status, output_file_id: b.out, error_file_id: b.err,
+      request_counts: %{total: n, completed: done, failed: failed}}
+  end
+
+  defp view_batch(id, %{kind: :an} = b) do
+    ended = b.status in ["completed", "ended"]
+    n = length(b.lines)
+
+    %{id: id, type: "message_batch", processing_status: if(ended, do: "ended", else: b.status),
+      request_counts: %{processing: if(ended, do: 0, else: n), succeeded: if(ended, do: n, else: 0), errored: 0, canceled: 0, expired: 0},
+      results_url: if(ended, do: "https://mock.invalid/results")}
+  end
+
+  defp view_batch(id, %{kind: :gm} = b) do
+    done = b.status == "BATCH_STATE_SUCCEEDED"
+    n = length(b.lines)
+
+    responses =
+      for l <- b.lines do
+        case item(:gm, l["body"]) do
+          {200, r} -> %{response: r, metadata: %{key: l["custom_id"]}}
+          {s, _} -> %{error: %{code: s, message: "mock error #{s}", status: gm_status(s)}, metadata: %{key: l["custom_id"]}}
+        end
+      end
+
+    %{
+      name: "batches/" <> id,
+      metadata: %{state: b.status, batchStats: %{requestCount: n, successfulRequestCount: if(done, do: n, else: 0), failedRequestCount: 0}},
+      done: b.status in ["BATCH_STATE_SUCCEEDED", "BATCH_STATE_CANCELLED"],
+      response: if(done, do: %{inlinedResponses: %{inlinedResponses: responses}})
+    }
+  end
+
+  defp an_batch_results(conn, id, o) do
+    case batch(o, id) do
+      %{kind: :an} = b ->
+        body =
+          Enum.map_join(b.lines, "\n", fn l ->
+            case item(:an, l["body"]) do
+              {200, m} -> JSON.encode!(%{custom_id: l["custom_id"], result: %{type: "succeeded", message: m}})
+              {s, _} -> JSON.encode!(%{custom_id: l["custom_id"], result: %{type: "errored", error: %{type: "error", error: %{type: an_type(s), message: "mock error #{s}"}}}})
+            end
+          end)
+
+        raw(conn, 200, "application/binary", body)
+
+      _ ->
+        json(conn, 404, %{type: "error", error: %{type: "not_found_error", message: "no such batch"}})
+    end
   end
 
   # --- async video jobs -------------------------------------------------------------------------------------------

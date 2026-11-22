@@ -61,6 +61,11 @@ defmodule Ket.Ops.AI.Schemas do
           type: :boolean,
           description: "openai: the server exposes the OpenAI Videos job API"
         },
+        supports_batch: %Schema{
+          type: :boolean,
+          description:
+            "openai: the server has the OpenAI Batch API (default off); anthropic/google: false turns their native batch API off (batches then run emulated)"
+        },
         image_route: %Schema{
           type: :string,
           enum: ["images", "chat"],

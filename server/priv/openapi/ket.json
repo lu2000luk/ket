@@ -291,6 +291,12 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "supports_batch": {
+                "description": "openai: the server has the OpenAI Batch API (default off); anthropic/google: false turns their native batch API off (batches then run emulated)",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
               "supports_rerank": {
                 "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
                 "type": "boolean",
@@ -1237,6 +1243,63 @@
         "x-struct": "Elixir.Ket.Ops.Plugins.Reload.Output",
         "x-validate": null
       },
+      "AiFile": {
+        "description": "a file of the AI Files API (04 §25.6), OpenAI's file object",
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "description": "unix seconds",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filename": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "object": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "purpose": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status_details": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiFile",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.AiFile",
+        "x-validate": null
+      },
       "GroupType": {
         "properties": {
           "display_name": {
@@ -1721,6 +1784,12 @@
                       "x-struct": null,
                       "x-validate": null
                     },
+                    "supports_batch": {
+                      "description": "openai: the server has the OpenAI Batch API (default off); anthropic/google: false turns their native batch API off (batches then run emulated)",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
                     "supports_rerank": {
                       "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
                       "type": "boolean",
@@ -1783,6 +1852,29 @@
         "title": "RevenueCustomersListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Revenue.CustomersList.Output",
+        "x-validate": null
+      },
+      "AiBatchesListOutput": {
+        "properties": {
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/AiBatch"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiBatchesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Batches.List.Output",
         "x-validate": null
       },
       "Problem": {
@@ -5015,6 +5107,200 @@
         "x-struct": "Elixir.Ket.Ops.ConsentConfigs.Config",
         "x-validate": null
       },
+      "AiBatch": {
+        "description": "a batch of the AI Batch API (04 §25.6), OpenAI's batch object plus Ket's `ket` details",
+        "properties": {
+          "cancelled_at": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cancelling_at": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "completed_at": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "completion_window": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "endpoint": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error_file_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expired_at": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "failed_at": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finalizing_at": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "in_progress_at": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "input_file_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ket": {
+            "properties": {
+              "cost_micros": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "est_cost_micros": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "mode": {
+                "enum": [
+                  "native",
+                  "emulated"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "provider_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_model": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "object": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "output_file_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "request_counts": {
+            "additionalProperties": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "total, completed, failed",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "validating",
+              "in_progress",
+              "finalizing",
+              "completed",
+              "failed",
+              "expired",
+              "cancelling",
+              "cancelled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "usage": {
+            "additionalProperties": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "summed item tokens at completion",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiBatch",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.AiBatch",
+        "x-validate": null
+      },
       "InsightFunnelExclusion": {
         "additionalProperties": false,
         "description": "an attempt that does `event` after reaching step `from_step` and before `to_step` (0-based) is broken",
@@ -6394,6 +6680,29 @@
         "title": "SqlHistoryOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.History.Output",
+        "x-validate": null
+      },
+      "AiFilesListOutput": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/AiFile"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiFilesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Files.List.Output",
         "x-validate": null
       },
       "ExportDestinationsTestOutput": {
@@ -17099,6 +17408,207 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/batches": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the environment's AI batches (04 §25.6), newest first, with status, request counts, output and error\nfile ids, and Ket's mode (native provider batch or emulated) and cost. `status` narrows the list. Paged with\n`limit` (default 50) and `after`.\n",
+        "operationId": "ai_batches.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "validating",
+                "in_progress",
+                "finalizing",
+                "completed",
+                "failed",
+                "expired",
+                "cancelling",
+                "cancelled"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBatchesListOutput"
+                }
+              }
+            },
+            "description": "List AI batches"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI batches",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Starts a batch over a `batch` file (04 §25.6), as `POST /ai/v1/batches`: every line goes to the model's target,\nthrough the provider's own batch API when it has one (OpenAI with supports_batch, Anthropic Message Batches,\nGemini batch mode), else emulated by Ket one request at a time. Results arrive as output and error files; one\nAI request row per item is written when the batch completes. Line bodies are in the endpoint's format.\n",
+        "operationId": "ai_batches.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "completion_window": {
+                    "enum": [
+                      "24h"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "endpoint": {
+                    "enum": [
+                      "/v1/chat/completions",
+                      "/v1/embeddings",
+                      "/v1/messages",
+                      "/v1/responses",
+                      "/v1beta/generateContent"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "input_file_id": {
+                    "description": "a `batch` file (`file_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metadata": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "alias or `<slug>/<model>` for every request (default: the lines' body.model)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "input_file_id",
+                  "endpoint"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Batches.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBatch"
+                }
+              }
+            },
+            "description": "Start an AI batch"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start an AI batch",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/behavior_spaces/{id}/models": {
       "get": {
         "callbacks": {},
@@ -21448,6 +21958,66 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/batches/{batch_id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Stops a running AI batch (04 §25.6): the provider is asked to cancel (native batches), the batch goes to\ncancelling and then cancelled, with the items that finished in its output and error files. A finished batch is\nreturned unchanged.\n",
+        "operationId": "ai_batches.cancel",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "batch id (`batch_...`)",
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "description": "batch id (`batch_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBatch"
+                }
+              }
+            },
+            "description": "Cancel an AI batch"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel an AI batch",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/cohorts/{id}": {
       "delete": {
         "callbacks": {},
@@ -23285,6 +23855,66 @@
         "summary": "Update the project's connector settings",
         "tags": [
           "connectors"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/batches/{batch_id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One AI batch (04 §25.6): status, timestamps, request counts, the output and error file ids (read them with\nai_files.get or `GET /ai/v1/files/{id}/content`), summed usage and cost.\n",
+        "operationId": "ai_batches.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "batch id (`batch_...`)",
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "description": "batch id (`batch_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBatch"
+                }
+              }
+            },
+            "description": "Get an AI batch"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI batch",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -30828,6 +31458,12 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "supports_batch": {
+                        "description": "openai: the server has the OpenAI Batch API (default off); anthropic/google: false turns their native batch API off (batches then run emulated)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "supports_rerank": {
                         "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
                         "type": "boolean",
@@ -32005,6 +32641,124 @@
         "summary": "Download a stored object (presigned link)",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/files/{file_id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes a file of the AI Files API (04 §25.6) and its stored bytes. A batch reading it as input then fails.",
+        "operationId": "ai_files.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "file id (`file_...`)",
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "description": "file id (`file_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiFile"
+                }
+              }
+            },
+            "description": "Delete an AI file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI file",
+        "tags": [
+          "ai"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One file of the AI Files API (04 §25.6): name, size, purpose and expiry, not its content.",
+        "operationId": "ai_files.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "file id (`file_...`)",
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "description": "file id (`file_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiFile"
+                }
+              }
+            },
+            "description": "Get an AI file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI file",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -33924,6 +34678,203 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/files": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the files of the environment's AI Files API (04 §25.6): batch inputs, batch outputs Ket wrote, and uploads\nfor vision or user data, newest first. `purpose` narrows to one purpose. Paged with `limit` (default 50) and\n`after`.\n",
+        "operationId": "ai_files.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only files of this purpose",
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "description": "only files of this purpose",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiFilesListOutput"
+                }
+              }
+            },
+            "description": "List AI files"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI files",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Stores a file in the environment's AI Files API (04 §25.6), as `POST /ai/v1/files` does for keys: a `batch` file\n(JSONL, one `{custom_id, method: \"POST\", url, body}` request per line, validated now) is the input of\nai_batches.create. Content up to 8 MB inline (text, or base64 with `encoding: base64`).\n",
+        "operationId": "ai_files.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "content": {
+                    "description": "the file content (UTF-8 text, or base64 with encoding base64)",
+                    "maxLength": 8388608,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "encoding": {
+                    "description": "default utf8",
+                    "enum": [
+                      "utf8",
+                      "base64"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expires_after_seconds": {
+                    "description": "delete the file this long after creation (default: the env's retention)",
+                    "maximum": 2592000,
+                    "minimum": 3600,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filename": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "purpose": {
+                    "enum": [
+                      "batch",
+                      "vision",
+                      "user_data",
+                      "assistants",
+                      "fine-tune",
+                      "evals"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "filename",
+                  "purpose",
+                  "content"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Files.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiFile"
+                }
+              }
+            },
+            "description": "Upload an AI file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Upload an AI file",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/scripts/{id}": {
       "delete": {
         "callbacks": {},
@@ -35492,6 +36443,12 @@
                         "maximum": 250,
                         "minimum": 1,
                         "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "supports_batch": {
+                        "description": "openai: the server has the OpenAI Batch API (default off); anthropic/google: false turns their native batch API off (batches then run emulated)",
+                        "type": "boolean",
                         "x-struct": null,
                         "x-validate": null
                       },
