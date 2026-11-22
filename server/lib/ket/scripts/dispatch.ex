@@ -856,6 +856,7 @@ defmodule Ket.Scripts.Dispatch do
     if elixir?(t) do
       ElixirHooks.Runner.invoke(t.version_key, s.hook, ctx,
         deadline_ms: remaining,
+        inv: inv,
         request_id: s.opts[:request_id],
         bridge_ctx: Map.put(bridge, :version_key, t.version_key),
         idempotency_key: idem

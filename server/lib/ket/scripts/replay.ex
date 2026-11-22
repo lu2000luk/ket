@@ -22,12 +22,14 @@ defmodule Ket.Scripts.Replay do
   captured output of a replayed invocation (`status, result, effects, error`) and `matches` per field whether
   this run reproduced it (`reproduced` all of them).
 
-  Runs on a `scripts` node: forwarded with `:erpc` from a node without the runtime (the would-do messages come
-  back to the caller's process).
+  Runs on a `scripts` node: forwarded with `:erpc` from a node without the runtime. The would-do and late-log
+  messages go to the process that invokes (on the scripts node) and are drained there; late logs of floating
+  calls that finish after the response are dropped. `result`, `effects`, `would_do` and logs are scrubbed of the
+  secret values the invocation received (03 §11).
   """
 
   alias Ket.Error
-  alias Ket.Scripts.{Dispatch, HookCatalog, Observe, Runtime}
+  alias Ket.Scripts.{Bridge, Dispatch, HookCatalog, Observe, Runtime}
   alias Ket.Scripts.Dispatch.{Effects, Result}
   alias Ket.Scripts.Observe.{Read, Redact, Writer}
 
@@ -60,8 +62,7 @@ defmodule Ket.Scripts.Replay do
         ctx: ctx,
         mode: mode,
         mocks: stringify(input[:mocks] || %{}),
-        deadline: deadline,
-        sink: self()
+        deadline: deadline
       }
 
       with {:ok, out} <- execute(job), do: {:ok, compare(out, base[:original])}
@@ -319,7 +320,7 @@ defmodule Ket.Scripts.Replay do
   # --- the invocation ---------------------------------------------------------------------------------------------
 
   @doc false
-  # runs on a scripts node; `job.sink` (the caller) receives the would-do messages
+  # runs on a scripts node; the invoking process receives the would-do and late messages
   def execute(job) do
     if :ets.whereis(:ket_wd_procs) != :undefined do
       invoke(job)
@@ -363,7 +364,7 @@ defmodule Ket.Scripts.Replay do
         deployment_id: t[:deployment_id],
         idempotency_key: idem,
         app_user: nil,
-        test: %{mode: job.mode, mocks: job.mocks, sink: job.sink}
+        test: %{mode: job.mode, mocks: job.mocks, sink: self()}
       })
 
     ctx =
@@ -392,6 +393,17 @@ defmodule Ket.Scripts.Replay do
         _ -> %{}
       end
 
+    {would_do, late} = drain(inv, [], [])
+
+    # 03 §11: nothing a secret value reached leaves the test (the bridge still holds this invocation's secrets)
+    %{"result" => result, "effects" => effects, "would_do" => would_do, "late" => late} =
+      Bridge.scrub(inv, %{
+        "result" => result,
+        "effects" => effects,
+        "would_do" => would_do,
+        "late" => late
+      })
+
     {:ok,
      %{
        inv_id: inv,
@@ -402,8 +414,8 @@ defmodule Ket.Scripts.Replay do
        status: status,
        result: result,
        effects: effects,
-       would_do: drain(inv),
-       logs: List.wrap(body["logs"]),
+       would_do: would_do,
+       logs: List.wrap(body["logs"]) ++ late,
        spans: List.wrap(body["spans"]),
        error: error,
        wall_us: wall,
@@ -414,12 +426,22 @@ defmodule Ket.Scripts.Replay do
      }}
   end
 
-  # what the bridge reported for `inv` (its calls finished before the response came back)
-  defp drain(inv) do
+  # what the bridge reported for `inv` (its calls finished before the response came back): would-do entries and
+  # late log lines (late errors as `error` lines) already here
+  defp drain(inv, wd, late) do
     receive do
-      {:ket_would_do, ^inv, entry} -> [entry | drain(inv)]
+      {:ket_would_do, ^inv, entry} ->
+        drain(inv, [entry | wd], late)
+
+      {:ket_late, ^inv, %{logs: logs, errors: errors}} ->
+        errs =
+          for e <- List.wrap(errors),
+              is_map(e),
+              do: %{"lvl" => "error", "msg" => "late error #{e["name"]}: #{e["message"]}"}
+
+        drain(inv, wd, Enum.reverse(List.wrap(logs) ++ errs, late))
     after
-      0 -> []
+      0 -> {Enum.reverse(wd), Enum.reverse(late)}
     end
   end
 

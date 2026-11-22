@@ -27,6 +27,7 @@ defmodule Ket.Scripts.Observe do
   """
 
   alias Ket.Ingest.Tail
+  alias Ket.Scripts.Bridge
   alias Ket.Scripts.Observe.{Read, Redact, Writer}
 
   @failures [:error, :timeout, :killed, :effect_rejected, :invalid_result]
@@ -35,6 +36,7 @@ defmodule Ket.Scripts.Observe do
   @max_attrs 16_384
   @max_lines 512
   @max_spans 256
+  @span_chunk 64
   @levels %{"debug" => "debug", "info" => "info", "warn" => "warn", "error" => "error"}
   @telemetry_keys [
     :env_id,
@@ -214,6 +216,11 @@ defmodule Ket.Scripts.Observe do
       )
 
   defp capture(inv, row, resp) do
+    # 03 §11: the capture never keeps a secret value the bridge gave this invocation (still tracked: record/1 runs
+    # right after the invoke returned)
+    out =
+      Bridge.scrub(row.inv_id, %{"result" => resp["result"], "effects" => list(resp["effects"])})
+
     %{
       project_id: inv.project_id,
       pii?: Enum.any?(inv[:capabilities] || [], &(&1 in ["pii", "pii:read"])),
@@ -237,8 +244,8 @@ defmodule Ket.Scripts.Observe do
         "ctx" => inv.ctx,
         "output" => %{
           "status" => Atom.to_string(inv.status),
-          "result" => resp["result"],
-          "effects" => list(resp["effects"]),
+          "result" => out["result"],
+          "effects" => out["effects"],
           "error" => error_view(row)
         }
       }
@@ -263,10 +270,10 @@ defmodule Ket.Scripts.Observe do
 
     spans = Enum.take(for(s <- spans, is_map(s), do: s), @max_spans)
 
+    # several lines of @span_chunk, so one line's attrs stay under @max_attrs and decode whole
     span_line =
-      if spans == [],
-        do: [],
-        else: [%{ts: now, level: "debug", message: "bridge spans", attrs: attrs(%{spans: spans})}]
+      for chunk <- Enum.chunk_every(spans, @span_chunk),
+          do: %{ts: now, level: "debug", message: "bridge spans", attrs: attrs(%{spans: chunk})}
 
     (lines ++ span_line)
     |> Enum.with_index(seq0)
@@ -291,7 +298,7 @@ defmodule Ket.Scripts.Observe do
 
   defp attrs(a) do
     case Jason.encode(a) do
-      {:ok, json} -> json |> Redact.scrub() |> trunc(@max_attrs)
+      {:ok, json} -> json |> Redact.scrub() |> fit_attrs()
       _ -> ""
     end
   end
@@ -429,6 +436,11 @@ defmodule Ket.Scripts.Observe do
 
   defp list(l) when is_list(l), do: l
   defp list(_), do: []
+
+  # attrs past @max_attrs keep a valid JSON object (a prefix of the JSON text as a string), never cut mid-value;
+  # half the limit leaves room for the escaping of quotes and backslashes
+  defp fit_attrs(json) when byte_size(json) <= @max_attrs, do: json
+  defp fit_attrs(json), do: Jason.encode!(%{"truncated" => trunc(json, div(@max_attrs, 2))})
 
   defp trunc(s, n) when byte_size(s) <= n, do: s
 

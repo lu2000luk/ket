@@ -305,19 +305,19 @@ defmodule Ket.Ops.ScriptInvocations.Get do
 
   defp capture(%{ctx_ref: nil}, _keys), do: nil
 
-  defp capture(%{ctx_ref: ref}, keys) do
-    case Observe.load_capture(ref) do
-      {:ok, snap} ->
-        %{
-          ctx: Redact.mask_pii(snap["ctx"], keys),
-          output: Redact.mask_pii(snap["output"], keys),
-          version_key: snap["version_key"],
-          capabilities: snap["capabilities"],
-          pii_masked: snap["pii_masked"] == true or MapSet.size(keys) > 0
-        }
-
-      {:error, _} ->
-        nil
+  defp capture(%{ctx_ref: ref, ts: ts}, keys) do
+    # the 7-day capture lifecycle (03 §14.3): an older snapshot the pruner missed is not served
+    with true <- DateTime.diff(DateTime.utc_now(), ts, :day) < 7,
+         {:ok, snap} <- Observe.load_capture(ref) do
+      %{
+        ctx: Redact.mask_pii(snap["ctx"], keys),
+        output: Redact.mask_pii(snap["output"], keys),
+        version_key: snap["version_key"],
+        capabilities: snap["capabilities"],
+        pii_masked: snap["pii_masked"] == true or MapSet.size(keys) > 0
+      }
+    else
+      _ -> nil
     end
   end
 end

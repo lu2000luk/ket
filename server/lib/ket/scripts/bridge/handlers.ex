@@ -304,7 +304,16 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
   # script_logs (03 §14.1); a scripts.test invocation reports to its caller instead
   defp late(%{test: %{sink: sink}} = call, logs, errors, spans) do
-    send(sink, {:ket_late, call.inv, %{logs: logs, errors: errors, spans: spans}})
+    send(
+      sink,
+      {:ket_late, call.inv,
+       %{
+         logs: Secrets.scrub(call.inv, logs),
+         errors: Secrets.scrub(call.inv, errors),
+         spans: spans
+       }}
+    )
+
     :ok
   end
 

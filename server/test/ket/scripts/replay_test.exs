@@ -7,6 +7,7 @@ defmodule Ket.Scripts.ReplayTest do
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.QueryFixture, as: F
   alias Ket.Scripts.{Bridge, Dispatch, Runtime}
+  alias Ket.Scripts.Bridge.{Grants, TestMode}
   alias Ket.Scripts.Observe.Writer
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
@@ -176,6 +177,8 @@ defmodule Ket.Scripts.ReplayTest do
 
     %{
       env: env,
+      org: org,
+      prj: prj,
       owner: %Actor{kind: :member, id: owner.id, org_id: org.id, request_id: "r1"},
       viewer: %Actor{kind: :member, id: viewer.id, org_id: org.id, request_id: "r2"},
       o: [conn: fx.r]
@@ -329,6 +332,87 @@ defmodule Ket.Scripts.ReplayTest do
     assert [%{op: "events.trigger", name: "x"}] = out.would_do
     # the deployed handler of the hook was picked
     assert out.version_key == @calc and out.script == "calc"
+  end
+
+  test "secret values are scrubbed from captures and test output; late logs reach the test output",
+       c do
+    secret = "vendor-key-0123456789abcdef"
+
+    {:ok, _} =
+      Ket.Secrets.create(
+        %{org_id: c.org.id, project_id: c.prj.id},
+        %{name: "VENDOR", values: %{c.env.id => secret}},
+        "test"
+      )
+
+    assert {:ok, _} =
+             Ops.run("script_settings.update", c.owner, %{
+               "env_id" => c.env.id,
+               "capture_ok_rate" => 1
+             })
+
+    Writer.capture_ok_rate(c.env.id)
+    :sys.get_state(Writer)
+
+    calls = [
+      ["secrets.get", %{"name" => "VENDOR"}],
+      ["events.trigger", %{"name" => "x", "props" => %{"k" => secret}}],
+      [
+        "invocation.complete",
+        %{
+          "logs" => [%{"lvl" => "info", "msg" => "late with " <> secret}],
+          "errors" => [%{"name" => "E", "message" => "boom"}]
+        }
+      ]
+    ]
+
+    # the capture of a deployed invocation keeps no secret value
+    assert {:ok, _} = dispatch!(c, "crash.report", %{"calls" => [hd(calls)]})
+    row = captured(c, "crash.report")
+
+    assert {:ok, %{capture: cap}} =
+             Ops.run(
+               "script_invocations.get",
+               c.owner,
+               %{"env_id" => c.env.id, "inv_id" => row.inv_id},
+               c.o
+             )
+
+    refute Jason.encode!(cap.output) =~ secret
+    assert Jason.encode!(cap.output) =~ "[secret:VENDOR]"
+
+    # nor does scripts.test output; late lines of invocation.complete join its logs
+    assert {:ok, out} =
+             test_op(c, c.owner, %{
+               "hook" => "crash.report",
+               "fixture" => %{"calls" => calls},
+               "bridge" => "live_read"
+             })
+
+    text = Jason.encode!(Map.take(out, [:result, :effects, :would_do, :logs]))
+    refute text =~ secret
+    assert [%{op: "events.trigger", props: %{"k" => "[secret:VENDOR]"}}] = out.would_do
+    assert Enum.any?(out.logs, &(&1["msg"] == "late with [secret:VENDOR]"))
+    assert Enum.any?(out.logs, &(&1["msg"] == "late error E: boom"))
+  end
+
+  test "a test invocation never writes through a connector, and ext.call is a would-do" do
+    call = %{capabilities: ["connectors:write"]}
+    assert {:ok, :prefer_write} = Grants.connector(call, "main")
+    assert {:ok, :read} = Grants.connector(Map.put(call, :test, %{mode: :live_read}), "main")
+
+    granted = %{grants: %{"connectors" => %{"main" => "write"}}, test: %{mode: :mock}}
+    assert {:ok, :read} = Grants.connector(granted, "main")
+
+    for mode <- [:live_read, :mock] do
+      test = %{mode: mode, mocks: %{"ops" => %{"ext.call" => %{"v" => 1}}}, sink: self()}
+      real = fn -> flunk("ext.call ran in a test") end
+
+      assert {:ok, %{"v" => 1}} =
+               TestMode.run(test, %{inv: "inv_t"}, "ext.call", %{"name" => "f"}, real)
+
+      assert_received {:ket_would_do, "inv_t", %{op: "ext.call", args: %{"name" => "f"}}}
+    end
   end
 
   test "replay from a stored event rebuilds the ctx", %{fx: fx} = c do
