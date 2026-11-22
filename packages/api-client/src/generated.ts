@@ -631,6 +631,8 @@ export interface Schemas {
     allow_script_control?: boolean;
     allow_user_overrides?: boolean;
     archived_at?: string | null;
+    branch_priority?: number | null;
+    branch_scope?: Array<string> | null;
     bucket_by?: string;
     client_visible?: boolean;
     default_serve?: { [key: string]: unknown };
@@ -661,7 +663,7 @@ export interface Schemas {
     updated_at?: string;
     updated_by?: string | null;
     value_schema?: { [key: string]: unknown } | null;
-    value_type?: "boolean" | "string" | "number" | "integer" | "enum" | "json";
+    value_type?: "boolean" | "string" | "number" | "integer" | "enum" | "json" | "branch";
     variants?: Array<{ [key: string]: unknown }>;
     /** state version, bumped on every change */
     version?: number;
@@ -1026,6 +1028,8 @@ export interface Schemas {
   };
   FlagDefinition: {
     archived_at?: string | null;
+    branch_priority?: number | null;
+    branch_scope?: Array<string> | null;
     client_visible?: boolean;
     created_at?: string;
     description?: string | null;
@@ -1041,7 +1045,7 @@ export interface Schemas {
     tags?: Array<string>;
     updated_at?: string;
     value_schema?: { [key: string]: unknown } | null;
-    value_type?: "boolean" | "string" | "number" | "integer" | "enum" | "json";
+    value_type?: "boolean" | "string" | "number" | "integer" | "enum" | "json" | "branch";
     variants?: Array<{ [key: string]: unknown }>;
   };
   FlagRolloutPlan: {
@@ -4631,6 +4635,10 @@ export interface Ops {
   /** Create a feature flag */
   "flags.create": {
     input: {
+      /** branch flags: unique in the project; the lower wins among equally specific scopes */
+      branch_priority?: number;
+      /** branch flags: the scripts/hooks routed, `<script-glob>` or `<script-glob>#<hook-glob>` (glob `*`) */
+      branch_scope?: Array<string>;
       /** may be served to pk (client) SDKs */
       client_visible?: boolean;
       description?: string;
@@ -4649,7 +4657,7 @@ export interface Ops {
       /** json flags: JSON Schema (stored) */
       value_schema?: { [key: string]: unknown };
       /** fixed at create */
-      value_type: "boolean" | "string" | "number" | "integer" | "enum" | "json";
+      value_type: "boolean" | "string" | "number" | "integer" | "enum" | "json" | "branch";
       /** 1..20 variants; the first is the default off variant */
       variants?: Array<{
         description?: string;
@@ -5105,6 +5113,10 @@ export interface Ops {
   /** Change a flag's definition */
   "flags.update_definition": {
     input: {
+      /** branch flags: unique in the project; the lower wins among equally specific scopes */
+      branch_priority?: number;
+      /** branch flags: the scripts/hooks routed, `<script-glob>` or `<script-glob>#<hook-glob>` (glob `*`) */
+      branch_scope?: Array<string>;
       /** optional fields to unset */
       clear?: Array<"owner_member_id" | "expires_on" | "description" | "value_schema">;
       /** may be served to pk (client) SDKs */

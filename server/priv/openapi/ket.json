@@ -1606,8 +1606,41 @@
       "EnvFlag": {
         "description": "A flag's definition plus its state in one environment (`id` = flag id); field names follow 05 §2.1",
         "properties": {
-          "allow_script_control": {
+          "enabled": {
+            "description": "false = kill switch: off_variant is served",
             "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "branch_priority": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "off_variant": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "targets": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variants": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           },
@@ -1616,8 +1649,13 @@
             "x-struct": null,
             "x-validate": null
           },
-          "archived_at": {
-            "format": "date-time",
+          "owner_member_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -1628,8 +1666,10 @@
             "x-struct": null,
             "x-validate": null
           },
-          "client_visible": {
-            "type": "boolean",
+          "archived_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -1638,110 +1678,13 @@
             "x-struct": null,
             "x-validate": null
           },
-          "description": {
-            "nullable": true,
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "enabled": {
-            "description": "false = kill switch: off_variant is served",
-            "type": "boolean",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "enum_values": {
+          "tags": {
             "items": {
               "type": "string",
               "x-struct": null,
               "x-validate": null
             },
-            "nullable": true,
             "type": "array",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "env_id": {
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "expires_on": {
-            "format": "date",
-            "nullable": true,
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "hook_enabled": {
-            "type": "boolean",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "id": {
-            "description": "`flg_` id",
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "key": {
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "lifecycle": {
-            "enum": [
-              "temporary",
-              "permanent"
-            ],
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "lifecycle_status": {
-            "description": "flags.list / flags.get: the status of the last daily lifecycle check (new, active, launched, inactive, expired, stale; archived once archived), null before the first (05 §7.2)",
-            "nullable": true,
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "locality": {
-            "enum": [
-              "local",
-              "server"
-            ],
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "name": {
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "off_variant": {
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "owner_member_id": {
-            "nullable": true,
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "prerequisites": {
-            "items": {
-              "type": "object",
-              "x-struct": null,
-              "x-validate": null
-            },
-            "type": "array",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "project_id": {
-            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -1756,29 +1699,56 @@
             "x-struct": null,
             "x-validate": null
           },
-          "tags": {
+          "lifecycle": {
+            "enum": [
+              "temporary",
+              "permanent"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "branch_scope": {
             "items": {
               "type": "string",
               "x-struct": null,
               "x-validate": null
             },
+            "nullable": true,
             "type": "array",
             "x-struct": null,
             "x-validate": null
           },
-          "targets": {
-            "type": "object",
+          "expires_on": {
+            "format": "date",
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
-          "track_exposures": {
+          "allow_script_control": {
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string",
+          "client_visible": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "value_schema": {
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hook_enabled": {
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
@@ -1788,9 +1758,56 @@
             "x-struct": null,
             "x-validate": null
           },
-          "value_schema": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "lifecycle_status": {
+            "description": "flags.list / flags.get: the status of the last daily lifecycle check (new, active, launched, inactive, expired, stale; archived once archived), null before the first (05 §7.2)",
             "nullable": true,
-            "type": "object",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "locality": {
+            "enum": [
+              "local",
+              "server"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "state version, bumped on every change",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`flg_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "prerequisites": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           },
@@ -1801,25 +1818,26 @@
               "number",
               "integer",
               "enum",
-              "json"
+              "json",
+              "branch"
             ],
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
-          "variants": {
+          "enum_values": {
             "items": {
-              "type": "object",
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             },
+            "nullable": true,
             "type": "array",
             "x-struct": null,
             "x-validate": null
           },
-          "version": {
-            "description": "state version, bumped on every change",
-            "type": "integer",
+          "track_exposures": {
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           }
@@ -13171,6 +13189,23 @@
             "x-struct": null,
             "x-validate": null
           },
+          "branch_priority": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "branch_scope": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "client_visible": {
             "type": "boolean",
             "x-struct": null,
@@ -13271,7 +13306,8 @@
               "number",
               "integer",
               "enum",
-              "json"
+              "json",
+              "branch"
             ],
             "type": "string",
             "x-struct": null,
@@ -35686,6 +35722,26 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "branch_priority": {
+                    "description": "branch flags: unique in the project; the lower wins among equally specific scopes",
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branch_scope": {
+                    "description": "branch flags: the scripts/hooks routed, `<script-glob>` or `<script-glob>#<hook-glob>` (glob `*`)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "clear": {
                     "description": "optional fields to unset",
                     "items": {
@@ -48451,7 +48507,7 @@
     "/api/v1/projects/{project_id}/flags": {
       "post": {
         "callbacks": {},
-        "description": "Creates a flag in the project, disabled in every environment (serving its first variant). value_type is\nboolean, string, number, integer (whole numbers within ±(2^53-1)), enum (one of enum_values) or json (remote\nconfig, values ≤ 32 KB, ≤ 512 KB per project). Boolean flags default to variants off=false, on=true; other\ntypes need variants, each value matching the type. Targeting and rollout are per environment: flags.update.\n",
+        "description": "Creates a flag in the project, disabled in every environment (serving its first variant). value_type is\nboolean, string, number, integer (whole numbers within ±(2^53-1)), enum (one of enum_values) or json (remote\nconfig, values ≤ 32 KB, ≤ 512 KB per project). Boolean flags default to variants off=false, on=true; other\ntypes need variants, each value matching the type. Targeting and rollout are per environment: flags.update.\nbranch flags route scripts to git branch deployments: branch_scope (selectors), a unique branch_priority,\nvalues null, a branch name or {base, scripts: {slug: branch}}; never client-visible; changing their state\nneeds scripts:deploy too.\n",
         "operationId": "flags.create",
         "parameters": [
           {
@@ -48473,6 +48529,26 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "branch_priority": {
+                    "description": "branch flags: unique in the project; the lower wins among equally specific scopes",
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branch_scope": {
+                    "description": "branch flags: the scripts/hooks routed, `<script-glob>` or `<script-glob>#<hook-glob>` (glob `*`)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "client_visible": {
                     "description": "may be served to pk (client) SDKs",
                     "type": "boolean",
@@ -48554,7 +48630,8 @@
                       "number",
                       "integer",
                       "enum",
-                      "json"
+                      "json",
+                      "branch"
                     ],
                     "type": "string",
                     "x-struct": null,
