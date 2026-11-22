@@ -34,7 +34,8 @@ defmodule Ket.Revenue.JWS do
   @spec verify_x5c(term(), [binary()]) :: {:ok, map()} | {:error, atom()}
   def verify_x5c(jws, roots) when is_binary(jws) and byte_size(jws) <= @max_bytes do
     with [h, p, s] <- String.split(jws, "."),
-         {:ok, %{"alg" => "ES256", "x5c" => [leaf_b64, inter_b64 | _]}} <- json(h),
+         {:ok, %{"alg" => "ES256", "x5c" => [leaf_b64, inter_b64 | _]}}
+         when is_binary(leaf_b64) and is_binary(inter_b64) <- json(h),
          {:ok, leaf} <- Base.decode64(leaf_b64),
          {:ok, inter} <- Base.decode64(inter_b64),
          {:ok, key} <- chain(roots, inter, leaf),

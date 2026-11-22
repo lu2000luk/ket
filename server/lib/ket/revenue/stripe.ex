@@ -357,7 +357,8 @@ defmodule Ket.Revenue.Stripe do
   defp item_part(item, price, cur) do
     {interval, count} = recurring(price)
     qty = if is_integer(item["quantity"]), do: item["quantity"], else: 1
-    micros = Money.from_minor(unit_amount(price) * qty, up(price["currency"] || cur))
+    # multiply before rounding: a sub-cent unit_amount_decimal × many seats is real money
+    micros = Money.from_minor(round(unit_amount(price) * qty), up(price["currency"] || cur))
 
     %{
       price: price,
@@ -380,7 +381,7 @@ defmodule Ket.Revenue.Stripe do
 
   defp unit_amount(%{"unit_amount_decimal" => d}) when is_binary(d) do
     case Float.parse(d) do
-      {f, _} -> round(f)
+      {f, _} -> f
       :error -> 0
     end
   end
