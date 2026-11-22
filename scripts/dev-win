@@ -1,0 +1,89 @@
+#!/usr/bin/env sh
+# Run Ket in dev mode on Windows (Git Bash): the server in the pinned Linux image (scripts/dmix), the dashboard on
+# the Vite dev server with a proxy to it. Data lives in the dev Postgres (ket_dev) and ClickHouse (ket_dev).
+#   scripts/dev-win          start deps, the server (container ket-dev-server, log .dev/server.log) and Vite; Ctrl-C stops both
+#   scripts/dev-win seed     fill ket_dev with demo data (priv/repo/seeds.exs; SEED_USERS, SEED_DAYS)
+#   scripts/dev-win iex      remote IEx shell on the running server
+#   scripts/dev-win logs     follow the server log
+#   scripts/dev-win stop     stop the server container
+#   scripts/dev-win reset    stop, then drop and recreate ket_dev in Postgres and ClickHouse (asks first)
+# Ports: dashboard KET_DEV_WEB_PORT (5180), server KET_DEV_PORT (18090); not 5173/18080, which a try instance may use.
+set -e
+cd "$(dirname "$0")/.."
+web_port=${KET_DEV_WEB_PORT:-5180}
+port=${KET_DEV_PORT:-18090}
+name=ket-dev-server
+node=ket@ket-dev
+cookie=ket-dev
+deps="docker compose -f deploy/compose/dev-deps.yml"
+ch="http://ket:ket@127.0.0.1:18123/"
+
+# the deps may already run under another compose project name; only start them when they do not answer
+# psql against the dev Postgres whatever its container is called
+pg() { MSYS_NO_PATHCONV=1 docker run --rm -e PGPASSWORD=ket postgres:17.12 "$@" -h host.docker.internal -p 15432 -U ket; }
+deps_up() { curl -sf "${ch}ping" >/dev/null && pg pg_isready -q 2>/dev/null || $deps up -d --wait; }
+running() { [ "$(docker inspect -f '{{.State.Running}}' $name 2>/dev/null)" = true ]; }
+rpc() { MSYS_NO_PATHCONV=1 docker exec -i $name elixir --sname "c$$" --cookie $cookie "$@"; }
+
+case "${1:-up}" in
+  up)
+    deps_up
+    curl -sf "$ch" --data-binary "CREATE DATABASE IF NOT EXISTS ket_dev" >/dev/null
+    mkdir -p .dev
+    started=
+    if ! running; then
+      docker rm -f $name >/dev/null 2>&1 || true
+      # the WAL and stored objects live in the per-checkout _build volume, so restarts keep them
+      KET_PUBLIC_URL="http://localhost:$web_port" \
+      KET_APP_DB_URL="postgres://ket:ket@host.docker.internal:15432/ket_dev" \
+      KET_CH_URL="http://ket:ket@host.docker.internal:18123/ket_dev" \
+      KET_CH_CANON_FN=ket_canon_dev \
+      KET_SECRET_KEY_BASE="ket-dev-secret-key-base-not-for-production-use-0123456789abcdefghijklmnop" \
+      KET_WAL_DIR=/repo/server/_build/dev-data/wal \
+      KET_STORAGE_URL=file:///repo/server/_build/dev-data/objects \
+      KET_GEOIP_AUTO_UPDATE=false \
+      DMIX_BIN=elixir \
+      DMIX_DOCKER_ARGS="--name $name --hostname ket-dev -p 127.0.0.1:$port:8080" \
+        scripts/dmix --sname ket --cookie $cookie -S mix run --no-halt >.dev/server.log 2>&1 &
+      started=$!
+      trap 'docker stop $name >/dev/null 2>&1' EXIT INT TERM
+      echo "server starting, log in .dev/server.log (first boot compiles and migrates: minutes)"
+      i=0
+      until curl -sf "http://127.0.0.1:$port/api/v1/instance" >/dev/null; do
+        kill -0 $started 2>/dev/null || { tail -40 .dev/server.log; echo "server exited"; exit 1; }
+        i=$((i + 1)); [ $i -gt 900 ] && { echo "server not up after 15 min"; exit 1; }
+        sleep 1
+      done
+    fi
+    echo "server: http://127.0.0.1:$port   dashboard: http://localhost:$web_port"
+    [ -s .dev/keys.txt ] || echo "no demo data yet: run 'just dev-seed' in another terminal"
+    # Ctrl-C stops Vite and, when this run started it, the server
+    KET_DEV_API="http://127.0.0.1:$port" pnpm --filter web exec vite dev --port "$web_port" --strictPort
+    ;;
+  seed)
+    running || { echo "server not running: start it with 'just dev-win'"; exit 1; }
+    users=${SEED_USERS:-200} days=${SEED_DAYS:-30}
+    case "$users$days" in *[!0-9]*) echo "SEED_USERS and SEED_DAYS must be numbers"; exit 1 ;; esac
+    # the eval runs in the server node, so the counts go in the call, not in its environment
+    rpc --rpc-eval $node "System.put_env(%{\"SEED_USERS\" => \"$users\", \"SEED_DAYS\" => \"$days\"}); Code.eval_file(\"priv/repo/seeds.exs\")"
+    ;;
+  iex)
+    MSYS_NO_PATHCONV=1 exec docker exec -it $name iex --sname "c$$" --cookie $cookie --remsh $node
+    ;;
+  logs) exec tail -f .dev/server.log ;;
+  stop) if running; then docker stop $name >/dev/null && echo stopped; else echo "not running"; fi ;;
+  reset)
+    printf 'drop all data in ket_dev (Postgres and ClickHouse)? [y/N] '
+    read -r ok
+    [ "$ok" = y ] || exit 1
+    docker stop $name >/dev/null 2>&1 || true
+    deps_up
+    pg psql -q -d postgres -c "DROP DATABASE IF EXISTS ket_dev WITH (FORCE)" -c "CREATE DATABASE ket_dev"
+    curl -sf "$ch" --data-binary "DROP DATABASE IF EXISTS ket_dev SYNC" >/dev/null
+    curl -sf "$ch" --data-binary "DROP FUNCTION IF EXISTS ket_canon_dev" >/dev/null || true
+    DMIX_BIN=rm scripts/dmix -rf _build/dev-data
+    rm -f .dev/keys.txt
+    echo "reset; 'just dev-win' then 'just dev-seed'"
+    ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
+esac
