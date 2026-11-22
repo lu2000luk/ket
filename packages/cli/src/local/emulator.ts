@@ -64,6 +64,8 @@ export class World {
   ops: Record<string, OpMock> = {};
   users: Record<string, Obj> = {};
   flags: Record<string, unknown> = {};
+  /** env-level changes scripts made with `flags.flag(k).setState` */
+  flagStates: Record<string, { enabled?: boolean; rollout?: Obj; comment?: string }> = {};
   /** writes become would-do entries (`ket dev --shadow`, live replays) */
   dryRun = false;
   remote?: RemoteBridge;
@@ -302,8 +304,48 @@ async function execute(inv: Invocation, op: string, args: Obj): Promise<unknown>
       return { keys: [...w.computed.keys()] };
     case "flags.evaluate": {
       const key = String(args.key);
+      const o = args.user
+        ? (w.kvOf(args.user).get(`$flags.${key}`)?.v as Obj | undefined)
+        : undefined;
+      if (o)
+        return {
+          key,
+          value: o.variant,
+          variant: o.variant,
+          reason: "TARGETING_MATCH",
+          reasonDetail: "OVERRIDE",
+        };
+      if (w.flagStates[key]?.enabled === false)
+        return { key, value: null, variant: null, reason: "DISABLED" };
       const value = key in w.flags ? w.flags[key] : null;
       return { key, value, variant: typeof value === "string" ? value : null, reason: "ket dev" };
+    }
+    case "flags.override": {
+      const kv = w.kvOf(args.user);
+      const key = `$flags.${args.key}`;
+      if (args.variant == null) kv.delete(key);
+      else {
+        const ttl = typeof args.ttl_ms === "number" ? args.ttl_ms : null;
+        const v = { variant: args.variant, expiresAt: ttl && Date.now() + ttl };
+        kv.set(key, { v, ver: (kv.get(key)?.ver ?? 0) + 1 });
+      }
+      return {};
+    }
+    case "flags.get_override":
+      return { override: w.kvOf(args.user).get(`$flags.${args.key}`)?.v ?? null };
+    case "flags.set_state": {
+      // like the server: a comment is required and something must change; the state is kept for flags.evaluate
+      if (typeof args.comment !== "string" || args.comment === "")
+        throw new BridgeError("invalid_input", "setState needs a comment");
+      if (args.enabled === undefined && args.rollout === undefined)
+        throw new BridgeError("invalid_input", "pass enabled and/or rollout");
+      const key = String(args.key);
+      const s = { ...w.flagStates[key] };
+      if (typeof args.enabled === "boolean") s.enabled = args.enabled;
+      if (args.rollout) s.rollout = args.rollout as Obj;
+      s.comment = args.comment;
+      w.flagStates[key] = s;
+      return {};
     }
     case "ai.smart_decide": {
       // like the server, a decision that misses its timeout (default 300 ms) is "no decision" (deadline_exceeded)

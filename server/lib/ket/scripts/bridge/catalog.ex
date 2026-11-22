@@ -51,7 +51,8 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "flags.override" => {"flags:write", {H, :flags_override}},
     "flags.get" => {"flags:read", {:op, "flags.get"}},
     "flags.list" => {"flags:read", {:op, "flags.list"}},
-    "flags.set_state" => {"flags:write", {:unavailable, "toggling flags from scripts, #67"}},
+    "flags.set_state" => {"flags:write", {:op, "flags.set_state"}},
+    "flags.get_override" => {"flags:read", {H, :flags_get_override}},
     # incremental rollouts (05 §5.1); writes are audited as the script actor
     "flags.get_rollout_plan" => {"flags:read", {:op, "flags.get_rollout_plan"}},
     "flags.list_rollout_plans" => {"flags:read", {:op, "flags.list_rollout_plans"}},

@@ -34696,6 +34696,122 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/flags/{key}/state": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The scripts' setState on the app API: enabled (false = kill switch) and/or rollout {rule_id?, percent 0..100}\nof one rule, in one new state version whose revision and audit entry keep comment. Without rule_id the rollout\ngoes to the only rule that splits traffic; rule_id \"$default\" is the default serve; a fixed-serve rule becomes a\nrollout of its variant. A change that changes nothing writes nothing. Scripts need allow_script_control on the\nflag and are refused where the environment requires approval for flags:write.\n",
+        "operationId": "flags.set_state",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "description": "Why: kept in the revision log and the audit entry",
+                    "maxLength": 1000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "false = kill switch: serve off_variant",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rollout": {
+                    "additionalProperties": false,
+                    "description": "Percentage of a rule's units that get its split: `rule_id` (a rule id, `$default` for the default serve, or omitted for the only rule with a rollout), `percent` 0..100",
+                    "properties": {
+                      "percent": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "rule_id": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "percent"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "comment"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.SetState.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvFlag"
+                }
+              }
+            },
+            "description": "Turn a flag on or off or change a rollout, with a comment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Turn a flag on or off or change a rollout, with a comment",
+        "tags": [
+          "flags"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/export_destinations": {
       "get": {
         "callbacks": {},
