@@ -522,7 +522,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `plm` | policy model (05 §8.6) | `rpt` | scheduled report (02 §10.9) |
 | `repo` | git repository, one per project (03 §21) | `rmt` | linked git remote (03 §21.6) |
 | `dpr` | deploy request: a deploy waiting for env approval (03 §21.4) | `sqh` | SQL editor query history entry (02 §10.7) |
-| `apr` | approval request: an Op waiting for a second member on a protected env (05 §5.3) | | |
+| `apr` | approval request: an Op waiting for a second member on a protected env (05 §5.3) | `mss` | member (dashboard) session, `member_sessions` (§4.4) |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 
@@ -553,6 +553,7 @@ Key revocation: DB update + PubSub `keys:<hash_prefix>` broadcast; nodes drop th
 
 - Dashboard: email + password (Argon2id), magic link, OAuth (Google, GitHub), TOTP 2FA, WebAuthn passkeys, OIDC SSO — v1. SAML + SCIM — later. Because every member is a trusted admin who can deploy code (R-1), the install owner can require 2FA or SSO for all members (org setting).
 - Sessions: server-side `member_sessions` table (token hash, member, ip, ua, expires), cookie `ket_session` (`HttpOnly; Secure; SameSite=Lax`), CSRF double-submit token header `x-ket-csrf` for cookie-authenticated mutations. Session cache in ETS (60 s TTL) so `/api/v1` calls do not hit the DB.
+- **As built (Milestone B, #98)**: `Ket.Accounts` (password sign-in only): table `member_sessions` (`mss_` ids; `token_hash` = hex SHA-256 of the 32-byte cookie value, `ip`, `user_agent`, `sudo_at`, `last_seen_at` written at most every 5 min, `expires_at` = sign-in + 14 days; logout and revoke delete the row). Each authenticated request reads the session row (no ETS cache yet, so revocation is immediate). CSRF token = base64url SHA-256 of `"ket-csrf" ‖ cookie value`, returned by `/api/v1/me`, required as `x-ket-csrf` on cookie mutations; bodies must be `application/json`. Login and re-auth are limited like git passwords (10 failures per ip+email, 30 per ip in 5 min, bounded concurrent Argon2 checks; `rate_limited` with `retry-after`); unknown email, wrong password and disabled member all answer `invalid_credentials`. A member with a `totp_secret` is refused (`totp_required`) until 2FA lands (#126). The REST layer (#106) builds the member actor with `Ket.Accounts.authenticate/1` + `actor/3`. Org/project/env slugs reserved by the dashboard URL scheme are rejected (08 §2.5).
 - Programmatic: `Authorization: Bearer ket_...`. Edge endpoints additionally accept the public key in the body/query (`api_key`) for `sendBeacon` and `<img>` fallbacks.
 - MCP: OAuth 2.1 authorization server built into Ket (authorization code + PKCE, dynamic client registration, protected resource metadata) as the MCP authorization spec requires for remote servers. Decision (D17): in-house `Ket.OAuth` (authorization code + PKCE S256, Client ID Metadata Documents, DCR for compatibility, RFC 9728/8414/8707/9207), designed in 07 §4.10. `boruta` was evaluated and not adopted (3.x beta, CIMD unverified).
 
@@ -1216,6 +1217,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_WORKERD_MODE` | `process` (the image and compose set `nocgroup`) | `process`, `sidecar` (k8s, accepted once the Helm chart lands), `nocgroup` (no cgroup delegation; the non-root image) |
 | `KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK` | `false` | outbound webhooks may reach RFC 1918 / CGNAT / ULA targets; loopback and metadata stay blocked (§13) |
 | `KET_EXPORTS_ALLOW_PRIVATE_NETWORK` | `false` | batch export destinations (02 §12.1) may be RFC 1918 / CGNAT / ULA hosts, e.g. a MinIO on the same network; loopback and metadata stay blocked (§13) |
+| `KET_SOURCE_URL` | — (not shown) | AGPL §13 source link of the running build (08 §9.8): `GET /api/v1/instance` `source_url`, login page, dashboard footer. Added (Milestone B, #98): no upstream default yet, unset hides the link |
 | `KET_DOCS_URL` | `<KET_PUBLIC_URL>/docs` | base of the bundled markdown docs for error `type` URLs and UI links (R-4, OD-75) |
 | `KET_AUTO_MIGRATE` | `true` | run app-DB/CH migrations at boot (08 §6) |
 | `KET_STOP_ON_ROLE_FAILURE` | `true` | stop the BEAM (exit 1) when the role keeper gives up on a role, so the restart policy starts a fresh node (§12) |

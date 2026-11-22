@@ -6,6 +6,7 @@ defmodule Ket.Application do
 
   use Boundary,
     deps: [
+      Ket.Accounts,
       Ket.Behavior,
       Ket.Boot,
       Ket.Cluster,
@@ -82,6 +83,8 @@ defmodule Ket.Application do
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
+      # dashboard login rate limits and Argon2 slots (01 §4.4)
+      Ket.Accounts,
       # decrypted secret values for the scripts bridge, 60 s (03 §11)
       Ket.Secrets.Cache,
       # unwrapped data keys of the KMS/Vault backend, 10 min (01 §13)

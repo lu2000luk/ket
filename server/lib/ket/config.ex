@@ -15,6 +15,7 @@ defmodule Ket.Config do
   @schema [
     roles: [type: {:list, {:in, @roles}}, default: @roles],
     public_url: [type: {:or, [:string, nil]}],
+    source_url: [type: {:or, [:string, nil]}],
     http_port: [type: :non_neg_integer, default: 8080],
     admin_port: [type: :non_neg_integer, default: 9090],
     secret_key_base: [type: {:or, [:string, nil]}],
@@ -70,6 +71,8 @@ defmodule Ket.Config do
   @vars [
     {:roles, "KET_ROLES", :roles, false},
     {:public_url, "KET_PUBLIC_URL", :url, true},
+    # AGPL §13 source link (08 §9.8): `/api/v1/instance` `source_url`, the login page and the dashboard footer
+    {:source_url, "KET_SOURCE_URL", :url, false},
     {:http_port, "KET_HTTP_PORT", :port, false},
     {:admin_port, "KET_ADMIN_PORT", :port, false},
     {:secret_key_base, "KET_SECRET_KEY_BASE", :secret, true},

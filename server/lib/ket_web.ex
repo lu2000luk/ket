@@ -4,6 +4,7 @@ defmodule KetWeb do
   """
   use Boundary,
     deps: [
+      Ket.Accounts,
       Ket.Actor,
       Ket.Cluster,
       Ket.Computed,
@@ -23,6 +24,7 @@ defmodule KetWeb do
       Ket.Scripts,
       Ket.Shard,
       Ket.Storage,
+      Ket.Tenancy,
       Ket.Telemetry,
       Ket.UserKV,
       Ket.Webhooks

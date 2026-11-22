@@ -16,6 +16,10 @@ defmodule Ket.Error do
     invalid_id: 400,
     input_required: 400,
     unauthenticated: 401,
+    # dashboard sign-in (01 §4.4, 08 §2.8)
+    invalid_credentials: 401,
+    totp_required: 401,
+    reauth_required: 403,
     forbidden: 403,
     identity_unverified: 403,
     not_found: 404,
