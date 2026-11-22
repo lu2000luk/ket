@@ -611,17 +611,26 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  # 04 §24.3: a translated target answers base64 only, so `url` needs stored outputs to link to
-  defp images_ok(%{kind: :image, body: %{"response_format" => "url"}}, egress, snap)
-       when egress in [:gm_image, :or_image] do
-    if Map.get(snap, :media, Media.defaults()).store,
-      do: :ok,
-      else:
+  # 04 §24.3: a translated target makes one call per image (capped) and answers base64 only, so `url` needs stored
+  # outputs to link to
+  defp images_ok(%{kind: :image} = req, egress, snap) when egress in [:gm_image, :or_image] do
+    max = Adapter.calls(egress, %{"n" => 1_000_000})
+
+    cond do
+      is_integer(req.items) and req.items > max ->
+        {:error,
+         Error.new(:invalid_input, "this target generates at most #{max} images per request (n)")}
+
+      req.body["response_format"] == "url" and not Map.get(snap, :media, Media.defaults()).store ->
         {:error,
          Error.new(
            :unsupported_feature,
            "response_format url needs media storage (ai_store_media) on this target; use b64_json"
          )}
+
+      true ->
+        :ok
+    end
   end
 
   defp images_ok(_req, _egress, _snap), do: :ok
@@ -630,9 +639,13 @@ defmodule KetWeb.AI.Proxy do
   defp base_url(conn) do
     case Application.get_env(:ket, :boot, [])[:public_url] do
       url when is_binary(url) and url != "" -> String.trim_trailing(url, "/")
-      _ -> "#{conn.scheme}://#{conn.host}:#{conn.port}"
+      _ -> "#{conn.scheme}://#{conn.host}#{port(conn)}"
     end
   end
+
+  defp port(%{scheme: :http, port: 80}), do: ""
+  defp port(%{scheme: :https, port: 443}), do: ""
+  defp port(conn), do: ":#{conn.port}"
 
   # rerank: the catalog's `max_documents` (04 §24.2)
   defp documents_ok(%{kind: :rerank, items: n}, t, snap) do
@@ -1191,7 +1204,9 @@ defmodule KetWeb.AI.Proxy do
         {body, image} = images(ctx, body)
 
         if image && ctx.translated && image.count == 0 do
-          fail(conn, ctx, Error.new(:upstream_error, "the provider returned no image"), n)
+          # a blocked prompt is still billed upstream: record its usage
+          e = Error.new(:upstream_error, "the provider returned no image")
+          fail(conn, ctx, e, n, Map.delete(billed(ctx, image.usage, exact, image), :raw_usage))
         else
           {u, finish} = if image, do: {image.usage, nil}, else: Usage.extract(ctx.egress, body)
 
@@ -1448,6 +1463,13 @@ defmodule KetWeb.AI.Proxy do
 
   defp image_warning(%{req: %{items: n}}, %{count: c}) when c < n,
     do: [{"ket-warning", "images: #{c} of #{n} generated"}]
+
+  defp image_warning(%{req: %{body: %{"response_format" => "url"}}}, %{outputs: outs}) do
+    case Enum.count(outs, & &1[:not_stored]) do
+      0 -> []
+      c -> [{"ket-warning", "images: #{c} not stored, answered as b64_json"}]
+    end
+  end
 
   defp image_warning(_ctx, _image), do: []
 
