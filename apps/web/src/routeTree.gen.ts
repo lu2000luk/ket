@@ -40,6 +40,7 @@ import { Route as OrgProjectEnvJobsRouteImport } from './routes/$org.$project.$e
 import { Route as OrgProjectEnvPropertiesRouteImport } from './routes/$org.$project.$env.properties'
 import { Route as OrgProjectEnvRevenueRouteImport } from './routes/$org.$project.$env.revenue'
 import { Route as OrgProjectEnvSecretsRouteImport } from './routes/$org.$project.$env.secrets'
+import { Route as OrgProjectEnvSqlRouteImport } from './routes/$org.$project.$env.sql'
 import { Route as OrgProjectEnvUserStoreRouteImport } from './routes/$org.$project.$env.user-store'
 import { Route as OrgProjectEnvWebRouteImport } from './routes/$org.$project.$env.web'
 import { Route as OrgSettingsWebhooksIndexRouteImport } from './routes/$org.settings.webhooks.index'
@@ -248,6 +249,11 @@ const OrgProjectEnvRevenueRoute = OrgProjectEnvRevenueRouteImport.update({
 const OrgProjectEnvSecretsRoute = OrgProjectEnvSecretsRouteImport.update({
   id: '/secrets',
   path: '/secrets',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvSqlRoute = OrgProjectEnvSqlRouteImport.update({
+  id: '/sql',
+  path: '/sql',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
 const OrgProjectEnvUserStoreRoute = OrgProjectEnvUserStoreRouteImport.update({
@@ -601,6 +607,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
+  '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/$project/$env/web': typeof OrgProjectEnvWebRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
@@ -683,6 +690,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
+  '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/$project/$env/web': typeof OrgProjectEnvWebRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
@@ -769,6 +777,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
+  '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/$project/$env/web': typeof OrgProjectEnvWebRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
@@ -858,6 +867,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/properties'
     | '/$org/$project/$env/revenue'
     | '/$org/$project/$env/secrets'
+    | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
     | '/$org/$project/$env/web'
     | '/$org/settings/webhooks/$webhookId'
@@ -940,6 +950,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/properties'
     | '/$org/$project/$env/revenue'
     | '/$org/$project/$env/secrets'
+    | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
     | '/$org/$project/$env/web'
     | '/$org/settings/webhooks/$webhookId'
@@ -1025,6 +1036,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/properties'
     | '/$org/$project/$env/revenue'
     | '/$org/$project/$env/secrets'
+    | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
     | '/$org/$project/$env/web'
     | '/$org/settings/webhooks/$webhookId'
@@ -1309,6 +1321,13 @@ declare module '@tanstack/react-router' {
       path: '/secrets'
       fullPath: '/$org/$project/$env/secrets'
       preLoaderRoute: typeof OrgProjectEnvSecretsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/sql': {
+      id: '/$org/$project/$env/sql'
+      path: '/sql'
+      fullPath: '/$org/$project/$env/sql'
+      preLoaderRoute: typeof OrgProjectEnvSqlRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/user-store': {
@@ -1758,6 +1777,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvPropertiesRoute: typeof OrgProjectEnvPropertiesRoute
   OrgProjectEnvRevenueRoute: typeof OrgProjectEnvRevenueRoute
   OrgProjectEnvSecretsRoute: typeof OrgProjectEnvSecretsRoute
+  OrgProjectEnvSqlRoute: typeof OrgProjectEnvSqlRoute
   OrgProjectEnvUserStoreRoute: typeof OrgProjectEnvUserStoreRoute
   OrgProjectEnvWebRoute: typeof OrgProjectEnvWebRoute
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
@@ -1809,6 +1829,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvPropertiesRoute: OrgProjectEnvPropertiesRoute,
   OrgProjectEnvRevenueRoute: OrgProjectEnvRevenueRoute,
   OrgProjectEnvSecretsRoute: OrgProjectEnvSecretsRoute,
+  OrgProjectEnvSqlRoute: OrgProjectEnvSqlRoute,
   OrgProjectEnvUserStoreRoute: OrgProjectEnvUserStoreRoute,
   OrgProjectEnvWebRoute: OrgProjectEnvWebRoute,
   OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
