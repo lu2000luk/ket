@@ -1,0 +1,12 @@
+{
+  "description": "A Google error on a translated embeddings request reaches the client in the OpenAI envelope with the upstream status",
+  "source": "handwritten from the Gemini API error format, 2026-11-22",
+  "provider": {"api_type": "google", "base_path": "", "settings": {}},
+  "model": "gemini-embedding-001",
+  "endpoint": "/ai/v1/embeddings",
+  "client_request": {"input": "hello"},
+  "upstream_response": {
+    "status": 400,
+    "body": {"error": {"code": 400, "message": "Request contains an invalid argument.", "status": "INVALID_ARGUMENT"}}
+  }
+}

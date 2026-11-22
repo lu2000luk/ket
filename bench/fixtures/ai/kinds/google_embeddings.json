@@ -1,0 +1,32 @@
+{
+  "description": "Google embeddings translated (04 §24.2): OpenAI input[] to batchEmbedContents (dimensions to outputDimensionality, Voyage-style input_type to taskType), values back to data[i].embedding, usage estimated as input bytes / 4",
+  "source": "handwritten from the Gemini API reference (models.batchEmbedContents), 2026-11-22",
+  "provider": {"api_type": "google", "base_path": "", "settings": {}},
+  "model": "gemini-embedding-001",
+  "endpoint": "/ai/v1/embeddings",
+  "client_request": {"input": ["hello world", "ket"], "dimensions": 3, "input_type": "query"},
+  "upstream_request": {
+    "path": "/v1beta/models/gemini-embedding-001:batchEmbedContents",
+    "body": {
+      "requests": [
+        {"model": "models/gemini-embedding-001", "content": {"parts": [{"text": "hello world"}]}, "outputDimensionality": 3, "taskType": "RETRIEVAL_QUERY"},
+        {"model": "models/gemini-embedding-001", "content": {"parts": [{"text": "ket"}]}, "outputDimensionality": 3, "taskType": "RETRIEVAL_QUERY"}
+      ]
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {"embeddings": [{"values": [0.0125, -0.0342, 0.0071]}, {"values": [0.4, 0.5, -0.6]}]}
+  },
+  "client_response": {
+    "object": "list",
+    "data": [
+      {"object": "embedding", "index": 0, "embedding": [0.0125, -0.0342, 0.0071]},
+      {"object": "embedding", "index": 1, "embedding": [0.4, 0.5, -0.6]}
+    ],
+    "model": "gemini-embedding-001",
+    "usage": {"prompt_tokens": 4, "total_tokens": 4}
+  },
+  "usage": {"input": 4, "output": 0, "search_units": 0, "upstream_cost_micros": null},
+  "usage_estimated": true
+}

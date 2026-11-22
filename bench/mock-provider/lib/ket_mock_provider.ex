@@ -28,6 +28,8 @@ defmodule KetMock.Provider do
     * `status` an error status in the format's native envelope, `retry_after` seconds for it
     * `fail_after` N: close the connection after N content chunks (mid-stream failure)
     * `cost` OpenRouter `usage.cost` in USD, `no_usage=1` leaves usage out, `video_fail=1`
+    * `fixture` (header only): answer any route with the `upstream_response` (`status`, `body`) of
+      `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2)
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -35,6 +37,8 @@ defmodule KetMock.Provider do
   """
   @behaviour Plug
   import Plug.Conn
+
+  @fixtures Path.expand("../../fixtures/ai", __DIR__)
 
   @doc "Starts the mock (an Agent for video jobs plus Bandit). Opts: `port` (0), `ip` (:loopback), `notify`."
   def start_link(opts \\ []) do
@@ -87,7 +91,22 @@ defmodule KetMock.Provider do
       )
     end
 
-    route(conn, conn.method, Enum.reverse(conn.path_info), body, opts)
+    case golden(conn) do
+      {status, reply} -> json(conn, status, reply)
+      nil -> route(conn, conn.method, Enum.reverse(conn.path_info), body, opts)
+    end
+  end
+
+  # `x-mock-fixture: <name>` answers with `upstream_response` of bench/fixtures/ai/kinds/<name>.json (golden tests)
+  defp golden(conn) do
+    with [name] <- get_req_header(conn, "x-mock-fixture"),
+         true <- Regex.match?(~r/\A[a-z0-9_]{1,64}\z/, name),
+         {:ok, raw} <- File.read(Path.join([@fixtures, "kinds", name <> ".json"])),
+         {:ok, %{"upstream_response" => %{"status" => status, "body" => reply}}} <- JSON.decode(raw) do
+      {status, reply}
+    else
+      _ -> nil
+    end
   end
 
   defp read_all(conn, acc) do
@@ -123,8 +142,6 @@ defmodule KetMock.Provider do
   end
 
   defp route(conn, _m, _rev, _b, _o), do: json(conn, 404, %{error: %{message: "no such route"}})
-
-  @fixtures Path.expand("../../fixtures/ai", __DIR__)
 
   # an OpenRouter-shaped models list (the catalog sync's source, 04 §6.1); `?catalog=v2` serves the changed one
   defp models(conn) do
