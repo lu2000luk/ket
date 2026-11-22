@@ -2,6 +2,7 @@ import { waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { OpInput } from "@/lib/api";
 import {
+  crumbTime,
   exceptionChain,
   formatBytes,
   frameLocation,
@@ -144,6 +145,12 @@ describe("crash helpers", () => {
     expect(title({ exception_type: "E", message: "m" })).toBe("E: m");
   });
 
+  it("formats breadcrumb times and survives out-of-range ones", () => {
+    expect(crumbTime(9007199254740991)).toBeNull();
+    expect(crumbTime(null)).toBeNull();
+    expect(crumbTime(1763632799000)?.iso).toBe("2025-11-20T09:59:59.000Z");
+  });
+
   it("drops invalid search params", () => {
     expect(
       parseCrashSearch({ level: "loud", from: "nope", release: "web@1", platform: "" }),
@@ -194,6 +201,37 @@ describe("crashes list (08 §2.5)", () => {
     expect(await findByText("2 shown")).toBeTruthy();
   });
 
+  it("keeps loaded rows when the next page fails", async () => {
+    const a = api({
+      "crashes.list": (i) => {
+        if (i.after === "cur1") throw new Error("clickhouse timeout");
+        return { occurrences: [occ("c1")], next: "cur1" };
+      },
+    });
+    const { findByRole, findByText, getByText, user } = renderRoute(`${BASE}/crashes`, {
+      api: a,
+    });
+    await user.click(await findByRole("button", { name: "Load more" }));
+    expect(await findByText("clickhouse timeout")).toBeTruthy();
+    expect(getByText("TypeError: boom c1")).toBeTruthy();
+  });
+
+  it("keeps an unknown platform from the URL selectable", async () => {
+    const { findByRole } = renderRoute(`${BASE}/crashes?platform=unity`, { api: api() });
+    expect((await findByRole("combobox", { name: "Platform" })).textContent).toContain("unity");
+  });
+
+  it("returns from a crash to the same filters", async () => {
+    const { findByRole, user, router } = renderRoute(`${BASE}/crashes?level=fatal`, {
+      api: api(),
+    });
+    await user.click(await findByRole("link", { name: "TypeError: boom c1" }));
+    const back = await findByRole("link", { name: "All crashes" });
+    expect(back.getAttribute("href")).toBe(`${BASE}/crashes?level=fatal`);
+    await user.click(back);
+    await waitFor(() => expect(router.state.location.search).toEqual({ level: "fatal" }));
+  });
+
   it("shows an empty state", async () => {
     const { findByText } = renderRoute(`${BASE}/crashes`, {
       api: api({ "crashes.list": () => ({ occurrences: [], next: null }) }),
@@ -235,11 +273,15 @@ describe("crash detail", () => {
     const outer = getByRole("region", { name: "TypeError: x is undefined" });
     // app frames only by default: the library frame is hidden
     expect(within(outer).queryByText("libCall")).toBeNull();
-    expect(within(outer).getByText("1 library frames hidden")).toBeTruthy();
-    await user.click(within(outer).getByRole("switch", { name: "Only app frames" }));
-    expect(within(outer).getByText("libCall")).toBeTruthy();
+    expect(within(outer).getByText("1 library frame hidden")).toBeTruthy();
+    expect(within(outer).getByText("2 frames")).toBeTruthy();
     await user.click(within(outer).getByRole("button", { name: /checkout/ }));
     expect(await within(outer).findByText("x.y();")).toBeTruthy();
+    // the open frame stays open when the filter changes
+    await user.click(within(outer).getByRole("switch", { name: "Only app frames" }));
+    expect(within(outer).getByText("libCall")).toBeTruthy();
+    expect(within(outer).getByText("x.y();")).toBeTruthy();
+    expect(within(outer).getByTitle("node_modules/lib.js:3")).toBeTruthy();
     expect(queryByText("unhandled")).toBeTruthy();
   });
 
@@ -255,6 +297,47 @@ describe("crash detail", () => {
     const att = await findByRole("table", { name: "Attachments" });
     expect(within(att).getByText("log.txt")).toBeTruthy();
     expect(within(att).getByText("2 KiB")).toBeTruthy();
+  });
+
+  it("survives worst-case payloads", async () => {
+    const bad = {
+      ...detail,
+      payload: {
+        ...detail.payload,
+        breadcrumbs: [{ ts: 9007199254740991, message: "far future" }],
+        extra: { token: "x".repeat(500) },
+      },
+    };
+    const { findByRole, findByText, user } = renderRoute(`${BASE}/crashes/c1`, {
+      api: api({ "crashes.get": () => bad }),
+    });
+    await user.click(await findByRole("tab", { name: /Breadcrumbs/ }));
+    expect(await findByText("far future")).toBeTruthy();
+    await user.click(await findByRole("tab", { name: /Context/ }));
+    expect(await findByRole("heading", { name: "Extra" })).toBeTruthy();
+  });
+
+  it("renders a crash without a payload", async () => {
+    const { findByRole, findByText } = renderRoute(`${BASE}/crashes/c1`, {
+      api: api({ "crashes.get": () => ({ ...detail, payload: undefined }) }),
+    });
+    expect(await findByRole("heading", { name: "TypeError: boom c1" })).toBeTruthy();
+    expect(await findByText("This crash has no exception or thread stack.")).toBeTruthy();
+  });
+
+  it("hides Copy JSON where the Clipboard API is missing", async () => {
+    const { findByRole, queryByRole, user } = renderRoute(`${BASE}/crashes/c1`, { api: api() });
+    const tab = await findByRole("tab", { name: "Raw event" });
+    const had = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    try {
+      await user.click(tab);
+      expect(await findByRole("region", { name: "Raw event" })).toBeTruthy();
+      expect(queryByRole("button", { name: "Copy JSON" })).toBeNull();
+    } finally {
+      if (had) Object.defineProperty(navigator, "clipboard", had);
+      else delete (navigator as { clipboard?: unknown }).clipboard;
+    }
   });
 
   it("answers a missing crash with the error", async () => {
@@ -305,6 +388,23 @@ describe("crash settings", () => {
     expect(within(spool).getByText("1 MiB of 5 GiB")).toBeTruthy();
     expect(within(spool).getByText("7 days")).toBeTruthy();
     expect(await findByText("did not answer: timeout")).toBeTruthy();
+  });
+
+  it("keeps the spool table when a refresh fails", async () => {
+    let calls = 0;
+    const { findByRole, findByText, user } = renderRoute(`${BASE}/settings/crashes`, {
+      api: api({
+        "crashes.spool_status": () => {
+          calls += 1;
+          if (calls > 1) throw new Error("node down");
+          return { nodes: [{ node: "ket@10.0.0.5", used_bytes: 0, max_bytes: 1, files: 0 }] };
+        },
+      }),
+    });
+    const spool = await findByRole("table", { name: "Attachment spool" });
+    await user.click(await findByRole("button", { name: "Refresh" }));
+    expect(await findByText("node down")).toBeTruthy();
+    expect(within(spool).getByText("ket@10.0.0.5")).toBeTruthy();
   });
 
   it("hides the spool without instance:read", async () => {

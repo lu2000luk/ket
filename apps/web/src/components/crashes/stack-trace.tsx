@@ -32,11 +32,17 @@ export function StackTrace({
   const id = useId();
   if (frames.length === 0)
     return <p className="text-muted-foreground text-sm">{t("crashes.no_frames")}</p>;
-  const shown = appOnly ? frames.filter((f) => f.in_app) : frames;
+  // keyed by position in the full stack so toggling the filter keeps the same frames open
+  const indexed = frames.map((f, i) => ({ f, key: String(i) }));
+  const shown = appOnly ? indexed.filter(({ f }) => f.in_app) : indexed;
   return (
     <section className="flex flex-col gap-2" aria-label={label}>
       <div className="flex items-center gap-3 text-muted-foreground text-sm">
-        <span>{t("crashes.frames_count", { n: formatNumber(frames.length) })}</span>
+        <span>
+          {t(frames.length === 1 ? "crashes.frames_count_one" : "crashes.frames_count", {
+            n: formatNumber(frames.length),
+          })}
+        </span>
         {hasApp && (
           <Label htmlFor={id} className="flex items-center gap-2">
             <Switch id={id} checked={appOnly} onCheckedChange={setAppOnly} />
@@ -45,15 +51,19 @@ export function StackTrace({
         )}
         {appOnly && frames.length > shown.length && (
           <span>
-            {t("crashes.frames_hidden", { n: formatNumber(frames.length - shown.length) })}
+            {t(
+              frames.length - shown.length === 1
+                ? "crashes.frames_hidden_one"
+                : "crashes.frames_hidden",
+              { n: formatNumber(frames.length - shown.length) },
+            )}
           </span>
         )}
       </div>
       <Accordion multiple className="rounded-lg border">
-        {shown.map((f, i) => (
+        {shown.map(({ f, key }) => (
           // frames have no id; position in the stack is stable for one payload
-          // biome-ignore lint/suspicious/noArrayIndexKey: see above
-          <FrameRow key={i} frame={f} value={String(i)} />
+          <FrameRow key={key} frame={f} value={key} />
         ))}
       </Accordion>
     </section>
@@ -65,7 +75,9 @@ function FrameRow({ frame: f, value }: { frame: Frame; value: string }) {
   const head = (
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 font-mono text-xs">
       <span className="font-semibold">{frameFunction(f)}</span>
-      <span className="truncate text-muted-foreground">{frameLocation(f)}</span>
+      <span className="min-w-0 truncate text-muted-foreground" title={frameLocation(f)}>
+        {frameLocation(f)}
+      </span>
       {f.in_app && (
         <Badge variant="info" size="sm">
           {t("crashes.in_app")}
@@ -87,8 +99,8 @@ function FrameRow({ frame: f, value }: { frame: Frame; value: string }) {
               // biome-ignore lint/suspicious/noArrayIndexKey: source lines are positional
               key={i}
               className={i === at ? "bg-destructive/10 font-semibold" : undefined}
-              aria-current={i === at ? "true" : undefined}
             >
+              {i === at && <span className="sr-only">{t("crashes.crashing_line")} </span>}
               <span className="inline-block w-12 select-none pe-3 text-end text-muted-foreground">
                 {f.lineno != null ? first + i : ""}
               </span>

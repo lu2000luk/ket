@@ -1,7 +1,7 @@
 // One crash occurrence (08 §2.5 `/issues/$issueId/occurrences/$crashId`, here under `/crashes` until issues exist):
 // `crashes.get` with the full normalized event: exception chain, threads, breadcrumbs, contexts, tags, request,
 // extra, debug images, attachments and the raw JSON.
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { ArrowLeft, Copy, Paperclip } from "lucide-react";
 import type { ReactNode } from "react";
 import { StackTrace } from "@/components/crashes/stack-trace";
@@ -23,6 +23,7 @@ import { ApiError, useOpQuery } from "@/lib/api";
 import {
   type Breadcrumb,
   type CrashPayload,
+  crumbTime,
   exceptionChain,
   formatBytes,
   levelVariant,
@@ -32,6 +33,7 @@ import {
 import { formatDateTime, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import type { ListState } from "./$org.$project.$env.crashes.index";
 
 export const Route = createFileRoute("/$org/$project/$env/crashes/$crashId")({
   head: () => ({ meta: [{ title: `${t("crashes.title")} · Ket` }] }),
@@ -48,11 +50,13 @@ function Crash() {
   const { env } = Route.useRouteContext();
   const params = Route.useParams();
   const q = useOpQuery<OccurrenceDetail>("crashes.get", { env_id: env.id, id: params.crashId });
+  // the list puts its filters in history state, so "All crashes" returns to the same view
+  const listSearch = useLocation({ select: (l) => (l.state as ListState).crashList });
   const back = (
     <Button
       variant="ghost"
       size="sm"
-      render={<Link to="/$org/$project/$env/crashes" params={params} search={{}} />}
+      render={<Link to="/$org/$project/$env/crashes" params={params} search={listSearch ?? {}} />}
     >
       <ArrowLeft aria-hidden />
       {t("crashes.back")}
@@ -93,7 +97,7 @@ function Crash() {
       </header>
       <Summary c={c} p={p} />
       <Tabs defaultValue="stack">
-        <TabsList>
+        <TabsList className="max-w-full overflow-x-auto">
           <TabsTab value="stack">{t("crashes.stack")}</TabsTab>
           <TabsTab value="breadcrumbs">
             {t("crashes.breadcrumbs")} ({p.breadcrumbs?.length ?? 0})
@@ -257,7 +261,7 @@ function Breadcrumbs({ items }: { items: Breadcrumb[] }) {
           // biome-ignore lint/suspicious/noArrayIndexKey: breadcrumbs are an ordered log without ids
           <TableRow key={i}>
             <TableCell className="whitespace-nowrap tabular-nums">
-              {b.ts != null ? new Date(b.ts).toISOString().slice(11, 23) : ""}
+              <CrumbTime ts={b.ts} />
             </TableCell>
             <TableCell>{b.type}</TableCell>
             <TableCell>{b.category}</TableCell>
@@ -275,12 +279,22 @@ function Breadcrumbs({ items }: { items: Breadcrumb[] }) {
   );
 }
 
+function CrumbTime({ ts }: { ts: Breadcrumb["ts"] }) {
+  const v = crumbTime(ts);
+  return v ? (
+    <time dateTime={v.iso} title={v.iso}>
+      {v.text}
+    </time>
+  ) : null;
+}
+
 function Section({ title: heading, children }: { title: string; children: ReactNode }) {
   return (
-    <Card>
+    // min-w-0: a long unbreakable value must not widen its grid column
+    <Card className="min-w-0">
       <CardHeader>
         <CardTitle>
-          <h2>{heading}</h2>
+          <h2 className="break-words">{heading}</h2>
         </CardTitle>
       </CardHeader>
       <CardPanel>{children}</CardPanel>
@@ -295,9 +309,9 @@ function Context({ p }: { p: CrashPayload }) {
   const images = p.debug_meta?.images ?? [];
   const extra = p.extra && Object.keys(p.extra).length ? p.extra : null;
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {contexts.length === 0 && (
-        <p className="col-span-2 text-muted-foreground text-sm">{t("crashes.contexts_none")}</p>
+        <p className="text-muted-foreground text-sm md:col-span-2">{t("crashes.contexts_none")}</p>
       )}
       {contexts.map(([name, v]) => (
         <Section key={name} title={name}>
@@ -327,7 +341,7 @@ function Context({ p }: { p: CrashPayload }) {
         </Section>
       )}
       {images.length > 0 && (
-        <div className="col-span-2">
+        <div className="min-w-0 md:col-span-2">
           <Section title={t("crashes.debug_images")}>
             <Table aria-label={t("crashes.debug_images")}>
               <TableHeader>
@@ -397,6 +411,8 @@ function Attachments({ p }: { p: CrashPayload }) {
 
 function Raw({ p }: { p: CrashPayload }) {
   const json = JSON.stringify(p, null, 2);
+  // the Clipboard API exists only on secure origins; plain-http installs select the text by hand
+  const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard?.writeText;
   async function copy() {
     try {
       await navigator.clipboard.writeText(json);
@@ -407,12 +423,14 @@ function Raw({ p }: { p: CrashPayload }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <div>
-        <Button variant="outline" size="sm" onClick={() => void copy()}>
-          <Copy aria-hidden />
-          {t("crashes.copy_json")}
-        </Button>
-      </div>
+      {canCopy && (
+        <div>
+          <Button variant="outline" size="sm" onClick={() => void copy()}>
+            <Copy aria-hidden />
+            {t("crashes.copy_json")}
+          </Button>
+        </div>
+      )}
       <section
         className="max-h-[60vh] overflow-auto rounded-lg border bg-muted/40 p-3"
         aria-label={t("crashes.raw")}

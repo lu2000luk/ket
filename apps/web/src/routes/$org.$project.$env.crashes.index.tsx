@@ -45,6 +45,11 @@ export interface CrashSearch {
   to?: string;
 }
 
+/** History state the list leaves on links to a crash, read back by its "All crashes" link. */
+export interface ListState {
+  crashList?: CrashSearch;
+}
+
 const str = (v: unknown, max: number) =>
   typeof v === "string" && v !== "" && v.length <= max ? v : undefined;
 const iso = (v: unknown) => {
@@ -87,7 +92,7 @@ function CrashesPage() {
   if (!can(project, "crashes:read")) return <NoAccess />;
   return (
     <div className="flex flex-col gap-4 p-6">
-      <header className="flex items-start justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-semibold text-2xl">{t("crashes.title")}</h1>
           <p className="text-muted-foreground text-sm">{t("crashes.subtitle")}</p>
@@ -132,6 +137,10 @@ function Filters({ search }: { search: CrashSearch }) {
   const platforms = [
     { value: ALL, label: t("crashes.all_platforms") },
     ...PLATFORMS.map((p) => ({ value: p, label: p })),
+    // a link may carry a platform the list does not know (free text in the URL)
+    ...(search.platform && !(PLATFORMS as readonly string[]).includes(search.platform)
+      ? [{ value: search.platform, label: search.platform }]
+      : []),
   ];
 
   return (
@@ -214,9 +223,12 @@ function CrashTable({ search }: { search: CrashSearch }) {
     getNextPageParam: (last) => last.next ?? undefined,
     // live data (08 §2.6)
     staleTime: 0,
+    // a focus refetch would re-run every loaded page, one ClickHouse query each
+    refetchOnWindowFocus: false,
   });
 
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  // a failed next page or refetch keeps the rows already loaded (error shown under them)
+  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (q.isPending) return <Skeleton className="h-64 w-full" />;
   const rows = q.data.pages.flatMap((p) => p.occurrences);
   if (rows.length === 0)
@@ -259,6 +271,7 @@ function CrashTable({ search }: { search: CrashSearch }) {
                 <Link
                   to="/$org/$project/$env/crashes/$crashId"
                   params={{ ...params, crashId: r.id }}
+                  state={(prev) => ({ ...prev, crashList: search }) as typeof prev}
                   className="block truncate font-medium underline-offset-2 hover:underline focus-visible:underline"
                 >
                   {title(r)}
@@ -281,6 +294,12 @@ function CrashTable({ search }: { search: CrashSearch }) {
           ))}
         </TableBody>
       </Table>
+      {q.isError && (
+        <QueryError
+          error={q.error}
+          retry={() => void (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())}
+        />
+      )}
       <div className="flex items-center gap-3">
         <span className="text-muted-foreground text-sm" aria-live="polite">
           {t("crashes.loaded", { n: formatNumber(rows.length) })}

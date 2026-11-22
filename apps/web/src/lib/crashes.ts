@@ -1,7 +1,7 @@
 // Crash occurrence shapes of `crashes.list` / `crashes.get` (06 §2.2.2 normalized event, §2.3 raw reads) and the
 // small helpers the crash pages share.
 import type { BadgeProps } from "@/components/ui/badge";
-import { t } from "./i18n";
+import { locale, t } from "./i18n";
 
 export const LEVELS = ["debug", "info", "warning", "error", "fatal"] as const;
 export type Level = (typeof LEVELS)[number];
@@ -191,4 +191,20 @@ export const frameFunction = (f: Frame) => f.function || f.raw_function || f.sym
 export function title(o: Pick<Occurrence, "exception_type" | "message">): string {
   if (o.exception_type && o.message) return `${o.exception_type}: ${o.message}`;
   return o.exception_type || o.message || t("crashes.no_message");
+}
+
+const clock = new Intl.DateTimeFormat(locale, {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  fractionalSecondDigits: 3,
+  hour12: false,
+});
+
+/** Local `HH:MM:SS.mmm` and full ISO of a breadcrumb's epoch-ms time; null when missing or out of Date range (SDK input). */
+export function crumbTime(ts: number | null | undefined): { text: string; iso: string } | null {
+  if (ts == null) return null;
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return null;
+  return { text: clock.format(d), iso: d.toISOString() };
 }

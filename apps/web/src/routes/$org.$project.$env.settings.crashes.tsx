@@ -4,7 +4,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -180,9 +179,9 @@ function Spool({ orgId }: { orgId: string }) {
             {t("crash_settings.refresh")}
           </Button>
         </div>
-        {q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : q.isPending ? (
+        {/* a failed Refresh keeps the last answer on screen */}
+        {q.isError && <QueryError error={q.error} retry={() => q.refetch()} />}
+        {q.isError && !q.data ? null : q.isPending ? (
           <Skeleton className="h-24 w-full" />
         ) : q.data.nodes.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("crash_settings.spool_none")}</p>
@@ -215,7 +214,10 @@ function SpoolRow({ n }: { n: SpoolNode }) {
       <TableRow>
         <TableCell className="font-mono text-xs">{n.node}</TableCell>
         <TableCell colSpan={4}>
-          <Badge variant="error">{t("crash_settings.spool_error", { error: n.error })}</Badge>
+          {/* node errors are arbitrary Erlang terms: wrap them, a nowrap badge overflows the cell */}
+          <span className="break-all text-destructive-foreground text-xs">
+            {t("crash_settings.spool_error", { error: n.error })}
+          </span>
         </TableCell>
       </TableRow>
     );
