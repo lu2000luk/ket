@@ -713,8 +713,13 @@ defmodule Ket.AI.Guardrails do
 
   defp classify(%{cfg: c}, text, ctx) do
     with {:ok, snap, who} <- call_ctx(ctx),
-         {:ok, answer} <- Internal.classify(snap, who, c.model, c.prompt, text, c.timeout_ms),
-         do: {:ok, unsafe?(answer)}
+         {:ok, answer} <- Internal.classify(snap, who, c.model, c.prompt, text, c.timeout_ms) do
+      # no verdict (empty, a refusal, thinking that used the budget) is a failed check: `on_error` decides
+      case verdict(answer) do
+        nil -> {:error, Error.new(:upstream_error, "the classifier gave no safe/unsafe verdict")}
+        hit -> {:ok, hit}
+      end
+    end
   end
 
   defp call_ctx(%{snap: %{} = snap} = ctx),
@@ -728,12 +733,26 @@ defmodule Ket.AI.Guardrails do
   `{"flagged": true}`.
   """
   @spec unsafe?(String.t()) :: boolean()
-  def unsafe?(answer) do
+  def unsafe?(answer), do: verdict(answer) == true
+
+  @doc """
+  A classifier answer's verdict: true (a hit, see `unsafe?/1`), false (it starts with `safe`, `no`, `clean`,
+  `benign` or `not`, or is `{"flagged": false}`) or nil (no recognisable verdict).
+  """
+  @spec verdict(String.t()) :: boolean() | nil
+  def verdict(answer) do
     a = answer |> String.trim() |> String.downcase()
 
     case Ket.AI.Usage.decode(a) do
-      %{"flagged" => f} -> f == true
-      _ -> String.starts_with?(a, ["unsafe", "yes", "flagged", "injection"])
+      %{"flagged" => f} when is_boolean(f) ->
+        f
+
+      _ ->
+        cond do
+          String.starts_with?(a, ["unsafe", "yes", "flagged", "injection"]) -> true
+          String.starts_with?(a, ["safe", "no", "clean", "benign"]) -> false
+          true -> nil
+        end
     end
   end
 
@@ -778,6 +797,8 @@ defmodule Ket.AI.Guardrails do
   def post([], _format, body, back, _ctx) when map_size(back) == 0, do: {:ok, body, []}
 
   def post(guards, format, body, back, ctx) do
+    ctx = Map.put(ctx, :back, back)
+
     case Ket.AI.Usage.decode(body) do
       %{} = decoded ->
         guards
@@ -814,6 +835,19 @@ defmodule Ket.AI.Guardrails do
     end
   end
 
+  # seeded with the pre placeholders, so post numbering never reuses one that rehydration turns into a pre value
+  defp post_one(%{check: c, action: :redact} = g, format, d, ctx) when c in @rewrites do
+    {d2, _} =
+      Text.map_response(
+        format,
+        d,
+        Redact.seed(ctx[:back] || %{}),
+        &Redact.redact(&1, g.cfg.redact, &2)
+      )
+
+    if d2 == d, do: {:ok, d}, else: {:flag, d2}
+  end
+
   defp post_one(g, format, d, _ctx), do: post_one(g, format, d)
 
   # a moderation post check: {:ok, hit?} with `on_error: allow` applied, or the block
@@ -830,17 +864,8 @@ defmodule Ket.AI.Guardrails do
   end
 
   defp post_one(%{check: c} = g, format, d) when c in @rewrites do
-    case g.action do
-      :redact ->
-        {d2, _} =
-          Text.map_response(format, d, Redact.new(), &Redact.redact(&1, g.cfg.redact, &2))
-
-        if d2 == d, do: {:ok, d}, else: {:flag, d2}
-
-      _ ->
-        {_, hit} = Text.map_response(format, d, false, fn s, acc -> {s, acc or hit?(s, g)} end)
-        if hit, do: post_act(g, d, format), else: {:ok, d}
-    end
+    {_, hit} = Text.map_response(format, d, false, fn s, acc -> {s, acc or hit?(s, g)} end)
+    if hit, do: post_act(g, d, format), else: {:ok, d}
   end
 
   defp post_one(_g, _format, d), do: {:ok, d}

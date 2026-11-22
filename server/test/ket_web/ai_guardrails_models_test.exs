@@ -151,6 +151,26 @@ defmodule KetWeb.AIGuardrailsModelsTest do
 
   # --- moderation -------------------------------------------------------------------------------------------------
 
+  # review D #167-9: Gemini bodies are any JSON value; a pre check on a non-object is invalid input, not a crash
+  test "a non-object Gemini body with a pre guardrail is invalid input", c do
+    guard(c, %{
+      check_kind: "max_cost_micros",
+      config: %{"max" => 1000, "input_micros_per_mtok" => 1, "output_micros_per_mtok" => 1}
+    })
+
+    headers = [{"content-type", "application/json"}, {"authorization", "Bearer " <> c.sk}]
+    {:ok, conn} = Mint.HTTP.connect(:http, "127.0.0.1", c.port, mode: :passive)
+
+    {:ok, conn, ref} =
+      Mint.HTTP.request(conn, "POST", "/ai/v1beta/models/chat:generateContent", headers, "[1]")
+
+    r = collect(conn, ref, %{status: nil, headers: [], body: "", done: false})
+    assert r.status == 400
+
+    assert %{"error" => %{"message" => "the request body is not a JSON object"}} =
+             JSON.decode!(r.body)
+  end
+
   test "moderation with the ket-guard classifier blocks unsafe fixture texts before the provider",
        c do
     g = guard(c, %{check_kind: "moderation"})

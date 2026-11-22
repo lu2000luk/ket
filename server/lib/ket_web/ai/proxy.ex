@@ -476,7 +476,7 @@ defmodule KetWeb.AI.Proxy do
          },
          {:ok, ctx} <- for_target(ctx, t) do
       {cache, semantic, req} =
-        if ctx.native, do: cache_opts(conn, ctx.req, t, auth.env_id), else: {nil, nil, ctx.req}
+        if ctx.native, do: cache_opts(conn, ctx.req, t, auth), else: {nil, nil, ctx.req}
 
       {:ok, %{ctx | cache: cache, semantic: semantic, req: req}}
     end
@@ -800,7 +800,8 @@ defmodule KetWeb.AI.Proxy do
 
   # {exact cache opts | nil, semantic plan | nil, req}: the `ket-cache` header, else the alias's `response_cache`
   # (exact: not for requests with tools, 04 §8.7); the semantic plan only for aliases that opted in (§8.8)
-  defp cache_opts(conn, req, t, env_id) do
+  defp cache_opts(conn, req, t, auth) do
+    env_id = auth.env_id
     header = Cache.options(AI.header(conn, "ket-cache"))
 
     semantic? =
@@ -812,7 +813,8 @@ defmodule KetWeb.AI.Proxy do
     req = if semantic? or alias_exact? or header not in [nil, :off], do: decoded(req), else: req
     o = if alias_exact?, do: alias_cache(t, req.body), else: header
 
-    {exact_opts(o, conn, req, t, env_id), if(semantic?, do: semantic_plan(conn, req, t, env_id)), req}
+    {exact_opts(o, conn, req, t, env_id),
+     if(semantic?, do: semantic_plan(conn, req, t, auth, header)), req}
   end
 
   defp alias_cache(%{mapping: %{response_cache: rc}}, body) do
@@ -850,16 +852,35 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp semantic_plan(conn, req, t, env_id) do
-    case SemanticCache.plan(req, t, env_id, end_user(conn, req.body)) do
-      nil -> nil
-      {:bypass, why} -> %{status: :bypass, warning: why}
-      plan -> Map.merge(plan, %{status: :miss, warning: nil})
+  defp semantic_plan(conn, req, t, auth, header) do
+    case SemanticCache.plan(req, t, auth.env_id, end_user(conn, auth, req.body)) do
+      nil ->
+        nil
+
+      {:bypass, why} ->
+        %{status: :bypass, warning: why}
+
+      # a `ket-cache` header applies to the semantic cache too: `refresh` reads nothing, an explicit `ttl=` wins
+      plan when is_map(header) ->
+        ttl? = String.contains?(String.downcase(AI.header(conn, "ket-cache")), "ttl=")
+
+        Map.merge(plan, %{
+          status: :miss,
+          warning: nil,
+          read: header.read,
+          ttl_ms: if(ttl?, do: header.ttl_ms, else: plan.ttl_ms)
+        })
+
+      plan ->
+        Map.merge(plan, %{status: :miss, warning: nil})
     end
   end
 
-  # the end user a semantic cache entry is scoped to (§8.8): `ket-user-id`, else the body's own user fields
-  defp end_user(conn, body) do
+  # the end user a semantic cache entry is scoped to (§8.8). An end-user key (`vk`) is untrusted and could claim any
+  # id, so its scope is the key itself; a server key (`sk`) names its user: `ket-user-id`, else the body's fields
+  defp end_user(_conn, %{kind: :vk, key_id: key_id}, _body), do: "vk:#{key_id}"
+
+  defp end_user(conn, _auth, body) do
     b = if is_map(body), do: body, else: %{}
     meta = if is_map(b["metadata"]), do: b["metadata"], else: %{}
 
@@ -2269,6 +2290,10 @@ defmodule KetWeb.AI.Proxy do
   defp finish_stream(%{hold: false} = acc, ctx, _r, _n, _t_sent, _t_head, status) do
     flags =
       case {ctx.guard.post, acc.buf} do
+        # too long to check: every post guardrail counts as hit (a check that could not run is a hit)
+        {[_ | _] = post, :overflow} ->
+          Enum.map(post, & &1.id)
+
         {[_ | _] = post, buf} when is_list(buf) ->
           {:ok, flags} = Guardrails.post_text(post, stream_text(ctx, buf), guard_ctx(ctx))
           flags

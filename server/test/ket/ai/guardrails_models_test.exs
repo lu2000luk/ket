@@ -158,6 +158,79 @@ defmodule Ket.AI.GuardrailsModelsTest do
 
       for a <- ["safe", "no", ~s({"flagged": false}), ""], do: refute(Guardrails.unsafe?(a), a)
     end
+
+    # review D #167-4: an answer without a verdict is a failed check, not "safe"
+    test "an answer without a verdict has none" do
+      for a <- ["safe", " Safe.", "no", "clean", ~s({"flagged": false})],
+          do: assert(Guardrails.verdict(a) == false, a)
+
+      for a <- ["", "  ", "I can't help with that.", ~s({"flagged": "maybe"})],
+          do: assert(Guardrails.verdict(a) == nil, a)
+
+      assert Guardrails.verdict("unsafe S1")
+    end
+  end
+
+  # review D #167-6: post placeholders continue after the pre ones, so rehydration cannot swap values
+  test "a post redaction never reuses a pre placeholder" do
+    {:ok, g} = compile("pii", %{"detectors" => ["email"]}, :post, "redact")
+
+    reply =
+      JSON.encode!(%{
+        "choices" => [%{"message" => %{"role" => "assistant", "content" => "mail bob@x.io"}}]
+      })
+
+    assert {:ok, out, [_]} =
+             Guardrails.post([g], :oa_chat, reply, %{"[EMAIL_1]" => "alice@a.io"})
+
+    text = JSON.decode!(out)["choices"] |> hd() |> get_in(["message", "content"])
+    assert text == "mail [EMAIL_2]"
+  end
+
+  # review D #167-3: content under structural key names is still scanned in documents and tool payloads
+  test "Text scans plain-text documents and free-form tool payloads" do
+    an = %{
+      "messages" => [
+        %{
+          "role" => "user",
+          "content" => [
+            %{
+              "type" => "document",
+              "source" => %{"type" => "text", "media_type" => "text/plain", "data" => "doc text"}
+            },
+            %{"type" => "image", "source" => %{"type" => "base64", "data" => "QUJD"}}
+          ]
+        },
+        %{
+          "role" => "assistant",
+          "content" => [
+            %{"type" => "tool_use", "id" => "t", "name" => "f", "input" => %{"url" => "in url"}}
+          ]
+        }
+      ]
+    }
+
+    strings = Text.request_strings(:an_msg, an)
+    assert "doc text" in strings and "in url" in strings
+    refute "QUJD" in strings
+
+    gm = %{
+      "contents" => [
+        %{
+          "role" => "user",
+          "parts" => [
+            %{
+              "functionResponse" => %{
+                "name" => "f",
+                "response" => %{"data" => "tool data", "name" => "n"}
+              }
+            }
+          ]
+        }
+      ]
+    }
+
+    assert ["tool data", "n"] -- Text.request_strings(:gm_gen, gm) == []
   end
 
   test "Text.turns/2 per format" do
@@ -221,8 +294,19 @@ defmodule Ket.AI.GuardrailsModelsTest do
         mapping: %{response_cache: %{"semantic" => Map.put(semantic, "enabled", true)}}
       }
 
+    # an explicit cold temperature: an absent one is the provider default (hot)
     defp req(body, extra \\ %{}),
-      do: Map.merge(%{kind: :chat, op: :chat, format: :oa_chat, stream: false, body: body}, extra)
+      do:
+        Map.merge(
+          %{
+            kind: :chat,
+            op: :chat,
+            format: :oa_chat,
+            stream: false,
+            body: Map.put_new(body, "temperature", 0)
+          },
+          extra
+        )
 
     defp msgs(texts), do: Enum.map(texts, &%{"role" => "user", "content" => &1})
 
@@ -279,6 +363,42 @@ defmodule Ket.AI.GuardrailsModelsTest do
 
       assert {:bypass, "no end-user id" <> _} =
                SemanticCache.plan(req(%{"messages" => one}), t, "e", nil)
+
+      # review D #167-7: no temperature is the provider default 1.0
+      assert {:bypass, "temperature > 0.5"} =
+               SemanticCache.plan(
+                 req(%{"messages" => one}, %{body: %{"messages" => one}}),
+                 t,
+                 "e",
+                 "u"
+               )
+
+      # review D #167-1: media is invisible to the text partition and vector
+      for part <- [
+            %{"type" => "image_url", "image_url" => %{"url" => "https://x/a.png"}},
+            %{"type" => "input_audio", "input_audio" => %{"data" => "QUJD"}},
+            %{"type" => "file", "file" => %{"file_id" => "f1"}}
+          ] do
+        body = %{
+          "messages" => [
+            %{"role" => "user", "content" => [%{"type" => "text", "text" => "what?"}, part]}
+          ]
+        }
+
+        assert {:bypass, "non-text content"} = SemanticCache.plan(req(body), t, "e", "u")
+      end
+
+      gm = %{
+        "contents" => [
+          %{
+            "role" => "user",
+            "parts" => [%{"text" => "what?"}, %{"inlineData" => %{"data" => "QUJD"}}]
+          }
+        ]
+      }
+
+      assert {:bypass, "non-text content"} =
+               SemanticCache.plan(req(gm, %{format: :gm_gen}), t, "e", "u")
 
       assert {:bypass, "no user message"} =
                SemanticCache.plan(req(%{"messages" => []}), t, "e", "u")

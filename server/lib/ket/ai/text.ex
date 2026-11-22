@@ -14,8 +14,9 @@ defmodule Ket.AI.Text do
 
   @skip ~w(role type id tool_call_id tool_use_id call_id name media_type mime_type mimeType url
     image_url file_id signature model cache_control finish_reason stop_reason finishReason object status)
-  # objects whose strings are all caller data: walked without skipping any key
-  @raw ~w(input args arguments)
+  # objects whose strings are all caller data (tool `input` / `args` / `arguments`, Gemini functionResponse
+  # `response`): walked without skipping any key
+  @raw ~w(input args arguments response)
   @signed ~w(thinking redacted_thinking reasoning)
 
   @request_roots %{
