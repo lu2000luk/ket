@@ -6,6 +6,7 @@ defmodule KetWeb do
     deps: [
       Ket.Accounts,
       Ket.Actor,
+      Ket.Audit,
       Ket.Cluster,
       Ket.Computed,
       Ket.Config,

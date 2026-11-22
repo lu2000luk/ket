@@ -21,6 +21,15 @@ defmodule Ket.Secrets.Jobs.Rewrap do
     purged = Ket.Secrets.purge_revoked()
     r = run(%{rewrapped: 0, failed: 0, remaining: 0})
 
+    # the object data keys of 06 §5.8 are vault envelopes too: same rotation (payload objects untouched)
+    dk = Ket.Storage.rewrap_data_keys(10_000)
+
+    if dk.rewrapped + dk.failed > 0,
+      do:
+        Logger.info(
+          "vault.rewrap: #{dk.rewrapped} object data keys rewrapped, #{dk.failed} failed, #{dk.remaining} left"
+        )
+
     if purged + r.rewrapped + r.failed > 0,
       do:
         Logger.info(

@@ -26,7 +26,7 @@ defmodule Ket.Secrets do
   they create (`ai_provider_<slug>_key`), and project members never read or replace them.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Vault],
+    deps: [Ket.Error, Ket.ID, Ket.Repo, Ket.Storage, Ket.Tenancy, Ket.Vault],
     exports: [Cache, Jobs.Rewrap, Secret, Value]
 
   import Ecto.Query
