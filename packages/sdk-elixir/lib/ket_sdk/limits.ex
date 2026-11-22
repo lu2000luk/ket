@@ -31,7 +31,7 @@ defmodule KetSdk.Limits do
       Enum.reduce([:context, :properties, :set, :set_once], e, fn f, e ->
         case e[f] do
           nil -> e
-          m -> Map.put(e, f, if(object?(m), do: map(m, 0, f != :context), else: nil))
+          m -> Map.put(e, f, if(object?(m), do: map(m, 0, cap(f, e)), else: nil))
         end
       end)
 
@@ -74,14 +74,19 @@ defmodule KetSdk.Limits do
   defp key(k) when is_atom(k) or is_number(k), do: to_string(k)
   defp key(_), do: nil
 
-  defp map(o, depth, top?) do
+  # the server merges context into properties under one 512-key cap, so properties leave room for the context keys
+  defp cap(:context, _), do: nil
+  defp cap(:properties, e), do: @max_props - Enum.count(e[:context] || [])
+  defp cap(_, _), do: @max_props
+
+  defp map(o, depth, cap) do
     {out, _} =
       Enum.reduce_while(o, {[], 0}, fn {k, v}, {out, n} ->
         k = key(k)
 
         cond do
           not is_binary(k) or byte_size(k) > @max_name -> {:cont, {out, n}}
-          top? and n >= @max_props -> {:halt, {out, n}}
+          cap != nil and n >= cap -> {:halt, {out, n}}
           true -> keep(k, plain(v, depth), out, n)
         end
       end)
@@ -108,11 +113,11 @@ defmodule KetSdk.Limits do
     end
   end
 
-  defp plain(m, depth) when is_map(m), do: map(m, depth + 1, false)
+  defp plain(m, depth) when is_map(m), do: map(m, depth + 1, nil)
 
   defp plain(l, depth) when is_list(l) do
     if JSON.kv?(l),
-      do: map(l, depth + 1, false),
+      do: map(l, depth + 1, nil),
       else: Enum.map(l, fn x -> with(:drop <- plain(x, depth + 1), do: nil) end)
   end
 
