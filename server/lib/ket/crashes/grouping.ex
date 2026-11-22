@@ -209,12 +209,14 @@ defmodule Ket.Crashes.Grouping do
     strip_templates(s)
   end
 
-  defp strip_templates(s) do
-    case String.replace(s, ~r/<[^<>]*>/, "") do
-      ^s -> String.trim(s)
-      t -> strip_templates(t)
-    end
-  end
+  @doc false
+  # removes every balanced `<…>` (nested ones too), unmatched brackets stay; one linear pass (a stack of outputs)
+  def strip_templates(s), do: s |> strip(<<>>, []) |> String.trim()
+
+  defp strip(<<?<, rest::binary>>, out, stack), do: strip(rest, [out, ?<], [out | stack])
+  defp strip(<<?>, rest::binary>>, _out, [out | stack]), do: strip(rest, out, stack)
+  defp strip(<<c, rest::binary>>, out, stack), do: strip(rest, [out, c], stack)
+  defp strip(<<>>, out, _stack), do: IO.iodata_to_binary(out)
 
   defp basename(p), do: p |> String.split(["/", "\\"]) |> List.last()
 

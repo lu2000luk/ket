@@ -119,7 +119,9 @@ defmodule Ket.Crashes.Pipeline do
     end
   end
 
-  defp storm(env_id, id) do
+  @doc false
+  # `:ok` or `:overflow` for issue `id` of `env_id`; a hit refreshes the id, so the sweep expires by last use
+  def storm(env_id, id) do
     now = System.monotonic_time(:millisecond)
 
     if :ets.insert_new(@known, {id, now}) do
@@ -133,6 +135,7 @@ defmodule Ket.Crashes.Pipeline do
         :ok
       end
     else
+      :ets.insert(@known, {id, now})
       :ok
     end
   rescue
@@ -155,7 +158,7 @@ defmodule Ket.Crashes.Pipeline do
     :ets.new(@storm, [:set, :public, :named_table])
   end
 
-  @doc "Drops known ids older than an hour and storm counters of past minutes (the janitor's sweep)."
+  @doc "Drops known ids unused for an hour and storm counters of past minutes (the janitor's sweep)."
   @spec sweep() :: :ok
   def sweep do
     cutoff = System.monotonic_time(:millisecond) - @known_ttl_ms

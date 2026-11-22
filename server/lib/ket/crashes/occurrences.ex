@@ -274,7 +274,7 @@ defmodule Ket.Crashes.Occurrences do
       GROUP BY issue_id LIMIT {limit:UInt32}
       """
 
-      params = %{"env" => env, "since" => ms(since), "limit" => Keyword.get(opts, :limit, 1000)}
+      params = %{"env" => env, "since" => ms(since), "limit" => Keyword.get(opts, :limit, 200)}
 
       with {:ok, rows} <- query(opts, sql, params),
            do: {:ok, for([id, hex] <- rows, do: {issue_id(id), payload(hex, mask_pii: false)})}

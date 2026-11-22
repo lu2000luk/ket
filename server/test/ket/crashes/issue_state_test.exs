@@ -210,6 +210,21 @@ defmodule Ket.Crashes.IssueStateTest do
     assert length(rows) == 1000 and dropped == 1_000_000_000 - 1000
   end
 
+  test "the session row budget is per envelope, not per item" do
+    received = DateTime.to_unix(~U[2026-11-21 20:00:00Z], :millisecond)
+
+    items =
+      for i <- 1..100,
+          do: %{
+            type: "sessions",
+            payload:
+              ~s({"attrs":{"release":"r#{i}"},"aggregates":[{"started":"2026-11-21T19:58:00.000Z","exited":1000}]})
+          }
+
+    {rows, dropped, _} = Sessions.entries(@env, items, received, true)
+    assert length(rows) == 1000 and dropped == 99
+  end
+
   test "default priority" do
     assert Pipeline.default_priority(%{
              "level" => "fatal",
