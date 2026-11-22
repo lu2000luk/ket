@@ -48,6 +48,49 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.List.Output",
         "x-validate": null
       },
+      "AiCacheNodeStats": {
+        "properties": {
+          "bypasses": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "entries": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hits": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "misses": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "writes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCacheNodeStats",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Cache.Stats.NodeStats",
+        "x-validate": null
+      },
       "ScriptVersionsListOutput": {
         "properties": {
           "next": {
@@ -327,6 +370,29 @@
         "x-struct": "Elixir.Ket.Ops.AI.Provider",
         "x-validate": null
       },
+      "AiEvalRunsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/AiEvalRun"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalRunsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.EvalRuns.List.Output",
+        "x-validate": null
+      },
       "ScriptDeadLettersRetryOutput": {
         "description": "{id, state}",
         "properties": {},
@@ -479,6 +545,29 @@
         "title": "EnvironmentIdentity",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Environments.IdentityGet.Output",
+        "x-validate": null
+      },
+      "AiPromptsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "prompts": {
+            "items": {
+              "$ref": "#/components/schemas/AiPrompt"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPromptsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Prompts.List.Output",
         "x-validate": null
       },
       "InsightsCacheStatsOutput": {
@@ -737,6 +826,66 @@
         "title": "IngestListWarningsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Ingest.ListWarnings.Output",
+        "x-validate": null
+      },
+      "AiEvaluator": {
+        "description": "an evaluator (04 §15.3)",
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "exact",
+              "regex",
+              "contains",
+              "json_schema",
+              "llm_judge",
+              "script"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvaluator",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Eval.Evaluator",
         "x-validate": null
       },
       "FlagsListOutput": {
@@ -1245,6 +1394,22 @@
         "x-struct": "Elixir.Ket.Ops.Plugins.Reload.Output",
         "x-validate": null
       },
+      "AiGuardrailsReorderOutput": {
+        "properties": {
+          "guardrails": {
+            "items": {
+              "$ref": "#/components/schemas/AiGuardrail"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiGuardrailsReorderOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Guardrails.Reorder.Output",
+        "x-validate": null
+      },
       "GroupType": {
         "properties": {
           "display_name": {
@@ -1585,6 +1750,53 @@
         "x-struct": "Elixir.Ket.Ops.Flags.EnvFlag",
         "x-validate": null
       },
+      "AiEvalScore": {
+        "description": "one evaluator's score of one output",
+        "properties": {
+          "cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "evaluator_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "passed": {
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "score": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalScore",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Eval.Score",
+        "x-validate": null
+      },
       "PluginsListOutput": {
         "properties": {
           "dir": {
@@ -1620,6 +1832,29 @@
         "title": "ScriptHandlersStatsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptHandlers.Stats.Output",
+        "x-validate": null
+      },
+      "AiEvaluatorsListOutput": {
+        "properties": {
+          "evaluators": {
+            "items": {
+              "$ref": "#/components/schemas/AiEvaluator"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvaluatorsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Evaluators.List.Output",
         "x-validate": null
       },
       "AiProvidersPresetsOutput": {
@@ -1776,6 +2011,22 @@
         "title": "RevenueCustomersListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Revenue.CustomersList.Output",
+        "x-validate": null
+      },
+      "AiEvalsScoreOutput": {
+        "properties": {
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/AiEvalScore"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalsScoreOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Evals.Score.Output",
         "x-validate": null
       },
       "Problem": {
@@ -1982,6 +2233,86 @@
         "x-struct": "Elixir.Ket.Ops.ScriptTypes.Generate.Output",
         "x-validate": null
       },
+      "AiPlaygroundResult": {
+        "properties": {
+          "cost_micros": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finish_reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "format": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "text": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_model": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "usage": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPlaygroundResult",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Playground.Run.Result",
+        "x-validate": null
+      },
       "RegistriesListOutput": {
         "properties": {
           "entries": {
@@ -2090,6 +2421,61 @@
         "x-struct": "Elixir.Ket.Ops.CrashSettings.Settings",
         "x-validate": null
       },
+      "AiPrompt": {
+        "description": "a managed prompt (04 §15.1)",
+        "properties": {
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/AiPromptLabel"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latest_version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPrompt",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Prompt",
+        "x-validate": null
+      },
       "CohortsSizeHistoryOutput": {
         "properties": {
           "points": {
@@ -2107,6 +2493,53 @@
         "title": "CohortsSizeHistoryOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Cohorts.SizeHistory.Output",
+        "x-validate": null
+      },
+      "AiPromptLabel": {
+        "description": "a prompt label in one environment, pointing at a version",
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "label": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "previous_version_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "prompt_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPromptLabel",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Prompt.Label",
         "x-validate": null
       },
       "ExportDestination": {
@@ -2914,6 +3347,99 @@
         "x-struct": "Elixir.Ket.Ops.Users.KvEntry",
         "x-validate": null
       },
+      "AiGuardrail": {
+        "description": "an environment guardrail (04 §14), run in position order",
+        "properties": {
+          "action": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "applies_to": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "check_kind": {
+            "enum": [
+              "pii",
+              "regex_deny",
+              "max_input_tokens",
+              "max_cost_micros",
+              "json_schema"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "position": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stage": {
+            "enum": [
+              "pre",
+              "post"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stream_mode": {
+            "enum": [
+              "flag",
+              "buffered"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiGuardrail",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Guardrail",
+        "x-validate": null
+      },
       "IngestSettings": {
         "properties": {
           "blocked_events": {
@@ -3134,6 +3660,89 @@
         "title": "GitCommitsCreateOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.CommitsCreate.Output",
+        "x-validate": null
+      },
+      "AiPromptVersion": {
+        "description": "an immutable prompt version (04 §15.1)",
+        "properties": {
+          "cache_breakpoints": {
+            "items": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "number": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "prompt_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "template": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variables_schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPromptVersion",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Prompt.Version",
         "x-validate": null
       },
       "ScriptEgressSettings": {
@@ -3560,6 +4169,22 @@
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Replay.Output",
         "x-validate": null
       },
+      "AiEvalDatasetsDeleteItemsOutput": {
+        "properties": {
+          "dataset": {
+            "$ref": "#/components/schemas/AiEvalDataset"
+          },
+          "deleted": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalDatasetsDeleteItemsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.DeleteItems.Output",
+        "x-validate": null
+      },
       "ScriptRuntime": {
         "properties": {
           "api_versions": {
@@ -3646,6 +4271,95 @@
         "title": "UsersMergeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Users.Merge.Output",
+        "x-validate": null
+      },
+      "AiPromptsListVersionsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/AiPromptVersion"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPromptsListVersionsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Prompts.ListVersions.Output",
+        "x-validate": null
+      },
+      "AiOnlineEval": {
+        "description": "an online eval: a sampled share of live requests scored asynchronously (04 §15.3)",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "evaluator_ids": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "models": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample_rate": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiOnlineEval",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Eval.Online",
         "x-validate": null
       },
       "BehaviorSpacesModelsOutput": {
@@ -4492,6 +5206,54 @@
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Endpoint",
         "x-validate": null
       },
+      "AiEvalItem": {
+        "description": "a dataset item: input messages and/or prompt variables, expected output, metadata",
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expected": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "input": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalItem",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Eval.Item",
+        "x-validate": null
+      },
       "ExportsListOutput": {
         "properties": {
           "next": {
@@ -5066,6 +5828,29 @@
         "x-struct": "Elixir.Ket.Query.Ast.Exclusion",
         "x-validate": null
       },
+      "AiGuardrailsListOutput": {
+        "properties": {
+          "guardrails": {
+            "items": {
+              "$ref": "#/components/schemas/AiGuardrail"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiGuardrailsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Guardrails.List.Output",
+        "x-validate": null
+      },
       "SqlColumnValuesOutput": {
         "properties": {
           "values": {
@@ -5362,6 +6147,58 @@
         "title": "AiProvidersTestOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Providers.Test.Output",
+        "x-validate": null
+      },
+      "AiEvalDataset": {
+        "description": "an eval dataset (04 §15.3)",
+        "properties": {
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalDataset",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Eval.Dataset",
         "x-validate": null
       },
       "BehaviorSpacesRecomputeOutput": {
@@ -5681,6 +6518,108 @@
         "title": "GitRemotesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.GitRemotes.List.Output",
+        "x-validate": null
+      },
+      "AiEvalResult": {
+        "description": "one ClickHouse ai_eval_results row",
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "eval_cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "evaluator_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "evaluator_kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "item_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "online_eval_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "output": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "passed": {
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "request_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "score": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "subject": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "subject_cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "subject_index": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalResult",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Eval.Result",
         "x-validate": null
       },
       "WebhookDelivery": {
@@ -6038,6 +6977,46 @@
         "title": "ScriptVersionsDiffOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptVersions.Diff.Output",
+        "x-validate": null
+      },
+      "AiPromptsRenderOutput": {
+        "properties": {
+          "body": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "messages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPromptsRenderOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Prompts.Render.Output",
         "x-validate": null
       },
       "AiConversation": {
@@ -7017,6 +7996,27 @@
         "x-struct": "Elixir.Ket.Ops.AI.Catalog.Sync.Output",
         "x-validate": null
       },
+      "AiPlaygroundRunOutput": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/AiPlaygroundResult"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPlaygroundRunOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Playground.Run.Output",
+        "x-validate": null
+      },
       "GroupsListOutput": {
         "properties": {
           "groups": {
@@ -7080,6 +8080,29 @@
         "title": "GroupsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Groups.List.Output",
+        "x-validate": null
+      },
+      "AiOnlineEvalsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "online_evals": {
+            "items": {
+              "$ref": "#/components/schemas/AiOnlineEval"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiOnlineEvalsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.OnlineEvals.List.Output",
         "x-validate": null
       },
       "InsightPaths": {
@@ -7681,6 +8704,27 @@
         "title": "SqlQueryOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.Query.Output",
+        "x-validate": null
+      },
+      "AiPromptsCreateOutput": {
+        "properties": {
+          "prompt": {
+            "$ref": "#/components/schemas/AiPrompt"
+          },
+          "version": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiPromptVersion"
+              }
+            ],
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPromptsCreateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Prompts.Create.Output",
         "x-validate": null
       },
       "ScriptDeployment": {
@@ -8958,6 +10002,27 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.CanaryStatus.Stats",
         "x-validate": null
       },
+      "AiEvalDatasetsAddItemsOutput": {
+        "properties": {
+          "dataset": {
+            "$ref": "#/components/schemas/AiEvalDataset"
+          },
+          "item_ids": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalDatasetsAddItemsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.AddItems.Output",
+        "x-validate": null
+      },
       "InsightsWebOutput": {
         "properties": {
           "compare": {
@@ -9379,6 +10444,29 @@
         "x-struct": "Elixir.Ket.Ops.Secrets.Reveal.Output",
         "x-validate": null
       },
+      "AiEvalDatasetsListItemsOutput": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AiEvalItem"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalDatasetsListItemsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.ListItems.Output",
+        "x-validate": null
+      },
       "FlagsStaleReportOutput": {
         "properties": {
           "flags": {
@@ -9426,6 +10514,139 @@
         "title": "RevenueSettings",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Revenue.SettingsOut",
+        "x-validate": null
+      },
+      "AiEvalRun": {
+        "description": "an eval run (04 §15.3); summary per subject index and evaluator id",
+        "properties": {
+          "cost_cap_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dataset_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "evaluator_ids": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "items_done": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "items_total": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_items": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "capped",
+              "canceled",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "subjects": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalRun",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Eval.Run",
         "x-validate": null
       },
       "ExportsBackfillOutput": {
@@ -10218,6 +11439,29 @@
         "x-struct": "Elixir.Ket.Ops.Flags.ListRevisions.Output",
         "x-validate": null
       },
+      "AiEvalResultsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/AiEvalResult"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalResultsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.EvalResults.List.Output",
+        "x-validate": null
+      },
       "RevenueWhere": {
         "additionalProperties": false,
         "description": "keep only these values (any listed value matches)",
@@ -10960,6 +12204,27 @@
         "x-struct": "Elixir.Ket.Ops.AI.CatalogModel",
         "x-validate": null
       },
+      "AiPromptsGetOutput": {
+        "properties": {
+          "prompt": {
+            "$ref": "#/components/schemas/AiPrompt"
+          },
+          "version": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiPromptVersion"
+              }
+            ],
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPromptsGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Prompts.Get.Output",
+        "x-validate": null
+      },
       "FlagsListUserOverridesOutput": {
         "properties": {
           "overrides": {
@@ -11171,6 +12436,49 @@
         "title": "AdhocExport",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Exports.Adhoc",
+        "x-validate": null
+      },
+      "AiCacheStatsOutput": {
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "entries": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hit_rate": {
+            "description": "hits / (hits + misses)",
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hits": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "misses": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/AiCacheNodeStats"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCacheStatsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Cache.Stats.Output",
         "x-validate": null
       },
       "InsightDateRange": {
@@ -11581,6 +12889,20 @@
         "x-struct": "Elixir.Ket.Ops.ScriptBreakers.Reset.Output",
         "x-validate": null
       },
+      "AiCachePurgeOutput": {
+        "properties": {
+          "purged": {
+            "description": "entries dropped on this node and in the shared L2; other nodes drop theirs too",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCachePurgeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Cache.Purge.Output",
+        "x-validate": null
+      },
       "ExportsDownloadOutput": {
         "properties": {
           "expires_at": {
@@ -11599,6 +12921,29 @@
         "title": "ExportsDownloadOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Exports.Download.Output",
+        "x-validate": null
+      },
+      "AiEvalDatasetsListOutput": {
+        "properties": {
+          "datasets": {
+            "items": {
+              "$ref": "#/components/schemas/AiEvalDataset"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEvalDatasetsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.List.Output",
         "x-validate": null
       }
     },
@@ -11769,6 +13114,225 @@
         "summary": "List the project's group types",
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/eval-runs": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the eval runs of this environment, newest first, optionally by status. Paged by limit and after.",
+        "operationId": "ai_eval_runs.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "queued",
+                "running",
+                "completed",
+                "capped",
+                "canceled",
+                "failed"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalRunsListOutput"
+                }
+              }
+            },
+            "description": "List AI eval runs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI eval runs",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs 1 to 4 subjects over a dataset's items in the background and scores every output with the evaluators\n(04 §15.3), e.g. \"prompt v3 vs v2 on dataset X\": subjects [{prompt: \"x\", version: 3}, {prompt: \"x\",\nversion: 2}]. A subject is an alias or <provider>/<model> (items need messages) or a managed prompt by label or\nversion (rendered with the item's variables). Calls are real provider requests counted in spend; the run stops\nas capped before passing cost_cap_micros. Poll ai_eval_runs.get; rows via ai_eval_results.list.\n",
+        "operationId": "ai_eval_runs.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cost_cap_micros": {
+                    "description": "the run stops before it would spend more (micro-USD, subject and judge calls)",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "dataset": {
+                    "description": "Dataset id (`dst_...`) or slug",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "evaluators": {
+                    "description": "evaluator ids or slugs",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_items": {
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "request fields in OpenAI Chat names (temperature, max_tokens, ...)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "subjects": {
+                    "description": "[{model: alias | <provider>/<model>}] or [{prompt: slug, label?: (default production) | version?: n, model?: override}]",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 4,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "dataset",
+                  "subjects",
+                  "evaluators",
+                  "cost_cap_micros"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.EvalRuns.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalRun"
+                }
+              }
+            },
+            "description": "Start an AI eval run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start an AI eval run",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -15448,6 +17012,124 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/prompts/{prompt}/render": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Renders a managed prompt without calling a model: the version a label points at in this environment (default\nproduction) or a given version number, with variables validated against its variables_schema. Returns the\nrendered messages and the request body of one wire format (oa_chat, oa_resp, an_msg, gm_gen) with the version's\nmodel and params, ready to send to the AI proxy or a provider.\n",
+        "operationId": "ai_prompts.render",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Prompt id (`prm_...`) or slug",
+            "in": "path",
+            "name": "prompt",
+            "required": true,
+            "schema": {
+              "description": "Prompt id (`prm_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "format": {
+                    "description": "also build the request body of this wire format (default oa_chat)",
+                    "enum": [
+                      "oa_chat",
+                      "oa_resp",
+                      "an_msg",
+                      "gm_gen"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "label": {
+                    "description": "default production; ignored when version is given",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "messages": {
+                    "description": "extra turns appended after the prompt, in the format's own shape",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "description": "render this version instead of a label's",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Prompts.Render.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPromptsRenderOutput"
+                }
+              }
+            },
+            "description": "Render a managed AI prompt"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Render a managed AI prompt",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/ai/direct-models": {
       "get": {
         "callbacks": {},
@@ -15963,6 +17645,210 @@
         "summary": "Evaluate flags",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes an eval dataset (soft: its slug can be reused; past runs keep their results and summary).",
+        "operationId": "ai_eval_datasets.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDataset"
+                }
+              }
+            },
+            "description": "Delete an AI eval dataset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI eval dataset",
+        "tags": [
+          "ai"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One eval dataset of the project by id or slug, with its item count (04 §15.3).",
+        "operationId": "ai_eval_datasets.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDataset"
+                }
+              }
+            },
+            "description": "Get an AI eval dataset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI eval dataset",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Renames an eval dataset or changes its description; omitted fields keep their value.",
+        "operationId": "ai_eval_datasets.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDataset"
+                }
+              }
+            },
+            "description": "Update an AI eval dataset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an AI eval dataset",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -20400,6 +22286,173 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/prompts/{prompt}/labels/{label}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Removes a prompt label from this environment: requests for \"ket/prompt:<slug>@<label>\" fail with unknown_model\nuntil it is set again.\n",
+        "operationId": "ai_prompts.delete_label",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Prompt id (`prm_...`) or slug",
+            "in": "path",
+            "name": "prompt",
+            "required": true,
+            "schema": {
+              "description": "Prompt id (`prm_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPromptLabel"
+                }
+              }
+            },
+            "description": "Remove a prompt label"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove a prompt label",
+        "tags": [
+          "ai"
+        ]
+      },
+      "put": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Points a label of a managed prompt (production, staging or a custom name) in this environment at a version\n(by number or id; default latest). Requests for \"ket/prompt:<slug>@<label>\" use it within seconds. The version\nit replaced is kept, so ai_prompts.rollback_label moves it back. Audited; in production it needs a human\nconfirmation for agents.\n",
+        "operationId": "ai_prompts.set_label",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Prompt id (`prm_...`) or slug",
+            "in": "path",
+            "name": "prompt",
+            "required": true,
+            "schema": {
+              "description": "Prompt id (`prm_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "version": {
+                    "description": "version number",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version_id": {
+                    "description": "or the version id (`pmv_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Prompts.SetLabel.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPromptLabel"
+                }
+              }
+            },
+            "description": "Point a prompt label at a version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Point a prompt label at a version",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/behavior_spaces/{id}": {
       "delete": {
         "callbacks": {},
@@ -20607,6 +22660,205 @@
         "summary": "Update a behavior space",
         "tags": [
           "experiments"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/prompts": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the managed prompts of a project (04 §15.1) by slug, each with its latest version number and its labels\nper environment (production, staging, custom). Paged by slug, limit (default 50) and after. A labelled prompt\nis called through the AI proxy as model \"ket/prompt:<slug>@<label>\".\n",
+        "operationId": "ai_prompts.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPromptsListOutput"
+                }
+              }
+            },
+            "description": "List managed AI prompts"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List managed AI prompts",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates a managed prompt in a project (04 §15.1). With template (and model, optional variables_schema, params,\ncache_breakpoints) it also creates version 1; the output then carries editor warnings, such as a {{variable}}\ninside the cached prefix (variables belong after the last breakpoint). Point a label at a version with\nai_prompts.set_label before calling it as model \"ket/prompt:<slug>@<label>\".\n",
+        "operationId": "ai_prompts.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cache_breakpoints": {
+                    "description": "template message indexes that end a cached prefix",
+                    "items": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 4,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "alias slug or <provider>/<model> the prompt runs on",
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "request defaults in OpenAI Chat names (temperature, top_p, max_tokens, stop, ...)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "template": {
+                    "description": "messages {role: system|developer|user|assistant, content: text with {{variable}} placeholders}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables_schema": {
+                    "additionalProperties": true,
+                    "description": "JSON Schema (subset) for the variables; properties.*.default fills missing ones",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slug"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Prompts.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPromptsCreateOutput"
+                }
+              }
+            },
+            "description": "Create a managed AI prompt"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a managed AI prompt",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -21337,6 +23589,112 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/evals/score": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Scores one output with evaluators now, without a dataset or run (04 §15.3): useful to try an evaluator or\nto score an answer an agent produced. llm_judge evaluators make a real (counted) judge call; script ones run\nhook ai.eval.score in this environment. Nothing is stored.\n",
+        "operationId": "ai_evals.score",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "evaluators": {
+                    "description": "evaluator ids or slugs",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expected": {
+                    "maxLength": 262144,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "input": {
+                    "description": "the prompt text, for judges",
+                    "maxLength": 262144,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metadata": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "output": {
+                    "description": "the model output to score",
+                    "maxLength": 262144,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "evaluators",
+                  "output"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Evals.Score.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalsScoreOutput"
+                }
+              }
+            },
+            "description": "Score an AI output"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Score an AI output",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/ai/providers/{id}/test": {
       "post": {
         "callbacks": {},
@@ -21808,6 +24166,66 @@
         "summary": "Batch-read computed values",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/eval-runs/{id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One eval run: status (queued, running, completed, capped, canceled, failed), progress (items_done of\nitems_total pairs), cost so far and the summary per subject index and evaluator id (count, scored, passed,\nmean score).\n",
+        "operationId": "ai_eval_runs.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Run id (`evr_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Run id (`evr_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalRun"
+                }
+              }
+            },
+            "description": "Get an AI eval run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI eval run",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -22938,6 +25356,224 @@
         "summary": "Show the encryption key inventory",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/evaluators/{evaluator}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes an evaluator (soft). Online evals that list it skip it; finished runs keep their scores.",
+        "operationId": "ai_evaluators.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Evaluator id (`evl_...`) or slug",
+            "in": "path",
+            "name": "evaluator",
+            "required": true,
+            "schema": {
+              "description": "Evaluator id (`evl_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvaluator"
+                }
+              }
+            },
+            "description": "Delete an AI evaluator"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI evaluator",
+        "tags": [
+          "ai"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One evaluator of the project by id or slug, with its kind and config (04 §15.3).",
+        "operationId": "ai_evaluators.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Evaluator id (`evl_...`) or slug",
+            "in": "path",
+            "name": "evaluator",
+            "required": true,
+            "schema": {
+              "description": "Evaluator id (`evl_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvaluator"
+                }
+              }
+            },
+            "description": "Get an AI evaluator"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI evaluator",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes an evaluator's name, kind or config (checked again); omitted fields keep their value. Runs already finished keep their scores.",
+        "operationId": "ai_evaluators.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Evaluator id (`evl_...`) or slug",
+            "in": "path",
+            "name": "evaluator",
+            "required": true,
+            "schema": {
+              "description": "Evaluator id (`evl_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "exact {expected?, trim?, case_sensitive?}; regex {pattern, case_insensitive?, negate?}; contains {values?, mode: all|any, case_sensitive?}; json_schema {schema}; llm_judge {rubric, model? (default ket.judge), labels? [{label, score}], pass_threshold?}; script {any: passed to hook ai.eval.score}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "exact",
+                      "regex",
+                      "contains",
+                      "json_schema",
+                      "llm_judge",
+                      "script"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Evaluators.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvaluator"
+                }
+              }
+            },
+            "description": "Update an AI evaluator"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an AI evaluator",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -24433,6 +27069,54 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/cache/stats": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The exact-match AI response cache of this environment (opt in per request with the ket-cache header: on,\non;ttl=<seconds>, refresh): entries and bytes held per node, and lookup counters since each node started (hits,\nmisses, writes, bypasses for n > 1 or refresh). hit_rate is hits / (hits + misses) over all nodes. Cache entries\nare keyed by provider and upstream model after routing, so an alias remap starts a fresh cache.\n",
+        "operationId": "ai_cache.stats",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCacheStatsOutput"
+                }
+              }
+            },
+            "description": "Show AI response cache statistics"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Show AI response cache statistics",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/sql/translate": {
       "post": {
         "callbacks": {},
@@ -25376,6 +28060,178 @@
         "summary": "Turn verified identity on or off for an environment",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/eval-datasets": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the eval datasets of a project (04 §15.3) by slug with their item counts. Paged by limit (default 50) and after.",
+        "operationId": "ai_eval_datasets.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDatasetsListOutput"
+                }
+              }
+            },
+            "description": "List AI eval datasets"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI eval datasets",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates an eval dataset in a project (04 §15.3), optionally with its first items (up to 1000; more with\nai_eval_datasets.add_items or ai_eval_datasets.import). An item is {input: text} (one user message) or\n{messages: [{role, content}]} for model subjects, and/or {variables: {}} for prompt subjects, with an optional\nexpected output text and metadata.\n",
+        "operationId": "ai_eval_datasets.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "items": {
+                    "description": "[{input: text | messages: [{role, content}], variables?: {}, expected?: text, metadata?: {}}]",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "default: the slug",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slug"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDataset"
+                }
+              }
+            },
+            "description": "Create an AI eval dataset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI eval dataset",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -28510,7 +31366,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Reads one conversation by `cnv_` id or by the app's own conversation id, live from its state owner (the\r\ncounters and overrides the next request will see).\r\n",
+        "description": "Reads one conversation by `cnv_` id or by the app's own conversation id, live from its state owner (the\ncounters and overrides the next request will see).\n",
         "operationId": "ai_conversations.get",
         "parameters": [
           {
@@ -29046,6 +31902,544 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/prompts/{prompt}/labels/{label}/rollback": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Moves a prompt label in this environment back to the version it pointed at before its last move (like a script\ndeployment rollback). Rolling back twice returns to where it started.\n",
+        "operationId": "ai_prompts.rollback_label",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Prompt id (`prm_...`) or slug",
+            "in": "path",
+            "name": "prompt",
+            "required": true,
+            "schema": {
+              "description": "Prompt id (`prm_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPromptLabel"
+                }
+              }
+            },
+            "description": "Roll a prompt label back"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Roll a prompt label back",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/guardrails/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Removes an AI proxy guardrail from this environment; the ones after it move up (04 §14).",
+        "operationId": "ai_guardrails.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Guardrail id (`grd_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Guardrail id (`grd_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGuardrail"
+                }
+              }
+            },
+            "description": "Delete an AI guardrail"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI guardrail",
+        "tags": [
+          "ai"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One AI proxy guardrail of this environment: its check, config, action, stage and filters (04 §14).",
+        "operationId": "ai_guardrails.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Guardrail id (`grd_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Guardrail id (`grd_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGuardrail"
+                }
+              }
+            },
+            "description": "Get an AI guardrail"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI guardrail",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes fields of an AI proxy guardrail (name, stage, check_kind, config, action, applies_to, stream_mode,\nenabled); omitted fields keep their value and the combination is validated again. Order is changed with\nai_guardrails.reorder.\n",
+        "operationId": "ai_guardrails.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Guardrail id (`grd_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Guardrail id (`grd_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "description": "block | redact (pii, regex_deny) | flag | route:<model> (pre only)",
+                    "maxLength": 520,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "applies_to": {
+                    "additionalProperties": true,
+                    "description": "{models: [requested model names], keys: [key ids]}; empty = every request",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "check_kind": {
+                    "enum": [
+                      "pii",
+                      "regex_deny",
+                      "max_input_tokens",
+                      "max_cost_micros",
+                      "json_schema"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stage": {
+                    "description": "pre: on the request; post: on the response",
+                    "enum": [
+                      "pre",
+                      "post"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stream_mode": {
+                    "description": "post checks on streams: flag after the stream (default) or hold the stream and check first",
+                    "enum": [
+                      "flag",
+                      "buffered"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Guardrails.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGuardrail"
+                }
+              }
+            },
+            "description": "Update an AI guardrail"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an AI guardrail",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/prompts/{prompt}/versions": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The versions of a managed prompt, newest first, paged with limit (default 50) and after.",
+        "operationId": "ai_prompts.list_versions",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Prompt id (`prm_...`) or slug",
+            "in": "path",
+            "name": "prompt",
+            "required": true,
+            "schema": {
+              "description": "Prompt id (`prm_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPromptsListVersionsOutput"
+                }
+              }
+            },
+            "description": "List versions of a managed AI prompt"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List versions of a managed AI prompt",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Adds the next immutable version of a managed prompt: template messages with {{variable}} placeholders, the\nmodel (alias or <provider>/<model>), optional variables_schema, params and cache_breakpoints (template message\nindexes ending a cached prefix, at most 4). Labels do not move: use ai_prompts.set_label. The output lists\neditor warnings (variables inside the cached prefix, variables missing from the schema).\n",
+        "operationId": "ai_prompts.create_version",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Prompt id (`prm_...`) or slug",
+            "in": "path",
+            "name": "prompt",
+            "required": true,
+            "schema": {
+              "description": "Prompt id (`prm_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cache_breakpoints": {
+                    "description": "template message indexes that end a cached prefix",
+                    "items": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 4,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "alias slug or <provider>/<model> the prompt runs on",
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "request defaults in OpenAI Chat names (temperature, top_p, max_tokens, stop, ...)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "template": {
+                    "description": "messages {role: system|developer|user|assistant, content: text with {{variable}} placeholders}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables_schema": {
+                    "additionalProperties": true,
+                    "description": "JSON Schema (subset) for the variables; properties.*.default fills missing ones",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "template",
+                  "model"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Prompts.CreateVersion.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPromptVersion"
+                }
+              }
+            },
+            "description": "Add a version to a managed AI prompt"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Add a version to a managed AI prompt",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/elixir_hooks/{id}/unload": {
       "post": {
         "callbacks": {},
@@ -29321,6 +32715,242 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/online-evals/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Stops and removes an online eval; its result rows stay until they expire (90 days).",
+        "operationId": "ai_online_evals.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Online eval id (`evo_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Online eval id (`evo_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiOnlineEval"
+                }
+              }
+            },
+            "description": "Delete an AI online eval"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI online eval",
+        "tags": [
+          "ai"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One online eval of this environment: its evaluators, sample rate and model filter.",
+        "operationId": "ai_online_evals.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Online eval id (`evo_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Online eval id (`evo_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiOnlineEval"
+                }
+              }
+            },
+            "description": "Get an AI online eval"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI online eval",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes an online eval's name, evaluators, sample rate, model filter or enabled flag.",
+        "operationId": "ai_online_evals.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Online eval id (`evo_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Online eval id (`evo_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "evaluators": {
+                    "description": "evaluator ids or slugs",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "models": {
+                    "description": "requested models or aliases sampled; empty = every request",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample_rate": {
+                    "description": "share of served requests scored (0 < rate ≤ 1)",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.OnlineEvals.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiOnlineEval"
+                }
+              }
+            },
+            "description": "Update an AI online eval"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an AI online eval",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/i/v1/envelope": {
       "post": {
         "callbacks": {},
@@ -29463,6 +33093,286 @@
         "summary": "Preview a webhook request",
         "tags": [
           "webhooks"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/online-evals": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists this environment's online evals (sampled live-request scoring, 04 §15.3). Paged by limit and after.",
+        "operationId": "ai_online_evals.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiOnlineEvalsListOutput"
+                }
+              }
+            },
+            "description": "List AI online evals"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI online evals",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Scores a sampled share of this environment's served chat requests (sample_rate, 0 < rate ≤ 1; models limits it\nto requested models or aliases) with evaluators, asynchronously after each sampled response (04 §15.3).\nRequests a hook set to log mode none or metadata are never sampled. llm_judge evaluators make counted judge\ncalls per sample. Rows via ai_eval_results.list with online_eval_id. Takes effect within seconds.\n",
+        "operationId": "ai_online_evals.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "evaluators": {
+                    "description": "evaluator ids or slugs",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "models": {
+                    "description": "requested models or aliases sampled; empty = every request",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample_rate": {
+                    "description": "share of served requests scored (0 < rate ≤ 1)",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "evaluators",
+                  "sample_rate"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.OnlineEvals.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiOnlineEval"
+                }
+              }
+            },
+            "description": "Create an AI online eval"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI online eval",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}/import": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Imports up to 1000 items into an eval dataset from CSV or JSONL text (8 MB max). CSV: a header row; columns\ninput (one user message), messages (JSON), variables (JSON), expected, metadata (JSON); any other column is a\nprompt variable of that name. JSONL: one item object per line, as ai_eval_datasets.add_items takes.\n",
+        "operationId": "ai_eval_datasets.import",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "data": {
+                    "description": "the file's text",
+                    "maxLength": 8388608,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "enum": [
+                      "csv",
+                      "jsonl"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "format",
+                  "data"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.Import.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDatasetsAddItemsOutput"
+                }
+              }
+            },
+            "description": "Import AI eval dataset items"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Import AI eval dataset items",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -29826,6 +33736,84 @@
         "summary": "Reset a circuit breaker",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/guardrails/order": {
+      "put": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Sets the order AI proxy guardrails run in: ids must list every guardrail of the environment exactly once, first\nruns first. Order matters: a redact before a block check means the block check sees placeholders.\n",
+        "operationId": "ai_guardrails.reorder",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ids": {
+                    "description": "every guardrail id of the environment, first runs first",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Guardrails.Reorder.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGuardrailsReorderOutput"
+                }
+              }
+            },
+            "description": "Reorder AI guardrails"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reorder AI guardrails",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -30527,6 +34515,217 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/ai/prompts/{prompt}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes a managed prompt and removes its labels in every environment: requests for \"ket/prompt:<slug>\" fail\nwith unknown_model from then on. Its versions stay for the audit trail; the slug can be reused.\n",
+        "operationId": "ai_prompts.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Prompt id (`prm_...`) or slug",
+            "in": "path",
+            "name": "prompt",
+            "required": true,
+            "schema": {
+              "description": "Prompt id (`prm_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPrompt"
+                }
+              }
+            },
+            "description": "Delete a managed AI prompt"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a managed AI prompt",
+        "tags": [
+          "ai"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One managed prompt by id or slug with its labels, and one version in full (template, variables schema, model,\nparams, cache breakpoints): the given version number or the latest; null when it has none yet.\n",
+        "operationId": "ai_prompts.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Prompt id (`prm_...`) or slug",
+            "in": "path",
+            "name": "prompt",
+            "required": true,
+            "schema": {
+              "description": "Prompt id (`prm_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also return this version (default latest)",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "also return this version (default latest)",
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPromptsGetOutput"
+                }
+              }
+            },
+            "description": "Get a managed AI prompt"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a managed AI prompt",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes a managed prompt's description. Its slug is fixed, and its content changes only through new versions\n(ai_prompts.create_version) so that labels keep pointing at exactly what was reviewed.\n",
+        "operationId": "ai_prompts.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Prompt id (`prm_...`) or slug",
+            "in": "path",
+            "name": "prompt",
+            "required": true,
+            "schema": {
+              "description": "Prompt id (`prm_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Prompts.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPrompt"
+                }
+              }
+            },
+            "description": "Update a managed AI prompt"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a managed AI prompt",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/{script_id}/resume": {
       "post": {
         "callbacks": {},
@@ -30689,6 +34888,104 @@
         "summary": "Behavior space status in an environment",
         "tags": [
           "experiments"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/eval-results": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The per-item score rows (ClickHouse ai_eval_results) of one eval run (run_id) or one online eval\n(online_eval_id): item or request, subject, evaluator, score, passed, reason or error, the scored output, the\nsubject call's and the evaluator's cost and the latency. Oldest first, paged by limit and after.\n",
+        "operationId": "ai_eval_results.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Online eval id (`evo_...`)",
+            "in": "query",
+            "name": "online_eval_id",
+            "required": false,
+            "schema": {
+              "description": "Online eval id (`evo_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Run id (`evr_...`)",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "description": "Run id (`evr_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalResultsListOutput"
+                }
+              }
+            },
+            "description": "List AI eval results"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI eval results",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -32388,6 +36685,219 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/guardrails": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the AI proxy guardrails of this environment in the order they run (position 0 first): pre checks on the\nrequest (pii, regex_deny, max_input_tokens, max_cost_micros) and post checks on the response (pii, regex_deny,\njson_schema), each with its action (block, redact, flag, route:<model>) and applies_to filter. Paged by\nposition, limit (default 50) and after.\n",
+        "operationId": "ai_guardrails.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGuardrailsListOutput"
+                }
+              }
+            },
+            "description": "List AI guardrails"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI guardrails",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Adds an AI proxy guardrail to this environment (04 §14). check_kind: pii (pre or post; config detectors among\nemail phone card iban ssn ip secret, plus custom patterns), regex_deny (patterns), max_input_tokens (pre, max),\nmax_cost_micros (pre, max and the target's input/output price in USD micros per 1M tokens), json_schema (post,\nschema: the assistant text must be JSON matching it). action: block (400 guardrail_blocked), redact (pii and\nregex_deny: placeholders like [EMAIL_1], put back in non-streamed responses), flag (tags the request row),\nroute:<model> (pre: serve with that alias or <provider>/<model>). Takes effect within seconds.\n",
+        "operationId": "ai_guardrails.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "description": "block | redact (pii, regex_deny) | flag | route:<model> (pre only)",
+                    "maxLength": 520,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "applies_to": {
+                    "additionalProperties": true,
+                    "description": "{models: [requested model names], keys: [key ids]}; empty = every request",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "check_kind": {
+                    "enum": [
+                      "pii",
+                      "regex_deny",
+                      "max_input_tokens",
+                      "max_cost_micros",
+                      "json_schema"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "position": {
+                    "description": "default: last",
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stage": {
+                    "description": "pre: on the request; post: on the response",
+                    "enum": [
+                      "pre",
+                      "post"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stream_mode": {
+                    "description": "post checks on streams: flag after the stream (default) or hold the stream and check first",
+                    "enum": [
+                      "flag",
+                      "buffered"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "stage",
+                  "check_kind",
+                  "action"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Guardrails.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGuardrail"
+                }
+              }
+            },
+            "description": "Create an AI guardrail"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI guardrail",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/identity_link": {
       "put": {
         "callbacks": {},
@@ -33194,6 +37704,182 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}/items": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists a dataset's items in insertion order. Paged by limit (default 50) and after.",
+        "operationId": "ai_eval_datasets.list_items",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDatasetsListItemsOutput"
+                }
+              }
+            },
+            "description": "List AI eval dataset items"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI eval dataset items",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Adds up to 1000 items to an eval dataset (at most 100 000 per dataset, 64 KB each). An item is {input: text}\nor {messages: [{role, content}]} (model subjects) and/or {variables: {}} (prompt subjects), with optional\nexpected (text; JSON is stored as its text) and metadata. Use it for \"add to dataset\" from the playground.\n",
+        "operationId": "ai_eval_datasets.add_items",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "items": {
+                    "description": "[{input: text | messages: [{role, content}], variables?: {}, expected?: text, metadata?: {}}]",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.AddItems.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDatasetsAddItemsOutput"
+                }
+              }
+            },
+            "description": "Add items to an AI eval dataset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Add items to an AI eval dataset",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/ai/catalog/overrides": {
       "put": {
         "callbacks": {},
@@ -33741,7 +38427,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, and the\r\nmodel / effort / params overrides set by conversation hooks (setModel, setModelReasoningEffort) or by\r\nai_conversations.set_override. Rows trail the live state by about a second. Paged by `limit` and `after`.\r\n",
+        "description": "Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, and the\nmodel / effort / params overrides set by conversation hooks (setModel, setModelReasoningEffort) or by\nai_conversations.set_override. Rows trail the live state by about a second. Paged by `limit` and `after`.\n",
         "operationId": "ai_conversations.list",
         "parameters": [
           {
@@ -33818,6 +38504,97 @@
           }
         },
         "summary": "List AI conversations",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/eval-datasets/{dataset}/items/delete": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes items of a dataset by id; ids of other datasets are ignored. Past run results stay.",
+        "operationId": "ai_eval_datasets.delete_items",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Dataset id (`dst_...`) or slug",
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "description": "Dataset id (`dst_...`) or slug",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "item_ids": {
+                    "description": "item ids (`dsi_...`)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "item_ids"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.DeleteItems.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalDatasetsDeleteItemsOutput"
+                }
+              }
+            },
+            "description": "Delete AI eval dataset items"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete AI eval dataset items",
         "tags": [
           "ai"
         ]
@@ -34314,6 +39091,128 @@
         "summary": "Describe, tag or mark a property as PII",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/playground/runs": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Sends one conversation to 1 to 4 models side by side (aliases or <provider>/<model> with direct access on)\nand returns each answer with usage, cache tokens, cost (when the provider reports it) and latency (04 §15.2).\nGive messages ([{role, content}]) or prompt {slug, label | version, variables} to render a managed prompt.\nCalls are real provider requests: they count toward the environment's spend and budgets\n(origin ket_feature, purpose playground). Results are also streamed on topic ai_playground:<run_id>.\n",
+        "operationId": "ai_playground.run",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "messages": {
+                    "description": "[{role, content}] (or use prompt)",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "request fields in OpenAI Chat names (temperature, max_tokens, ...)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prompt": {
+                    "additionalProperties": true,
+                    "description": "{slug, label?, version?, variables?}: render a managed prompt as the messages",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "run_id": {
+                    "description": "client-chosen id for the ai_playground:<run_id> stream; default generated",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "targets": {
+                    "description": "1 to 4 models to compare: aliases or <provider>/<model>",
+                    "items": {
+                      "maxLength": 512,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 4,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "maximum": 300000,
+                    "minimum": 1000,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "targets"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Playground.Run.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPlaygroundRunOutput"
+                }
+              }
+            },
+            "description": "Compare AI models in the playground"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Compare AI models in the playground",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -35559,7 +40458,7 @@
       "delete": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Removes a conversation's model, effort and params overrides (the script API's clearOverrides): the following\r\nrequests route by the requested model, rules and hooks again.\r\n",
+        "description": "Removes a conversation's model, effort and params overrides (the script API's clearOverrides): the following\nrequests route by the requested model, rules and hooks again.\n",
         "operationId": "ai_conversations.clear_override",
         "parameters": [
           {
@@ -35619,7 +40518,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The app-API equivalent of a conversation hook's setModel / setModelReasoningEffort (04 §9.3): the given\r\noverrides apply to every following request of the conversation (it may not have started yet: name it by the\r\napp's id). `model` must resolve in the environment; switching provider or model resets that conversation's\r\nprovider prompt cache. Omitted fields keep their value; ai_conversations.clear_override removes them.\r\nDurable before it returns.\r\n",
+        "description": "The app-API equivalent of a conversation hook's setModel / setModelReasoningEffort (04 §9.3): the given\noverrides apply to every following request of the conversation (it may not have started yet: name it by the\napp's id). `model` must resolve in the environment; switching provider or model resets that conversation's\nprovider prompt cache. Omitted fields keep their value; ai_conversations.clear_override removes them.\nDurable before it returns.\n",
         "operationId": "ai_conversations.set_override",
         "parameters": [
           {
@@ -37502,6 +42401,85 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/cache/purge": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Drops cached AI responses of this environment: all of them, those of requests that named one model (an alias,\na ket/prompt reference or <provider>/<model>), or those whose cache key starts with key_prefix. Every node drops\nits entries and the optional Valkey L2 is cleared too. The next matching request goes to the provider again.\n",
+        "operationId": "ai_cache.purge",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "key_prefix": {
+                    "description": "only entries whose cache key (hex sha256) starts with this",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "pattern": "^[0-9a-f]+$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "only entries of requests that named this model (alias, prompt or <provider>/<model>)",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Cache.Purge.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCachePurgeOutput"
+                }
+              }
+            },
+            "description": "Purge the AI response cache"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Purge the AI response cache",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/users/{user_id}/kv": {
       "get": {
         "callbacks": {},
@@ -38626,6 +43604,178 @@
         "summary": "Create a batch export",
         "tags": [
           "exports"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/evaluators": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the eval evaluators of a project by slug (04 §15.3). Paged by limit and after.",
+        "operationId": "ai_evaluators.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvaluatorsListOutput"
+                }
+              }
+            },
+            "description": "List AI evaluators"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI evaluators",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates an evaluator (04 §15.3). kind: exact (output equals expected), regex (pattern matches), contains\n(values or expected found; share as score), json_schema (output is JSON matching schema), llm_judge (a judge\nmodel, default alias ket.judge, classifies the output with the rubric; labels map verdicts to scores; the call\ncosts money and counts toward spend and run caps) or script (hook ai.eval.score of the env's scripts returns\na number, boolean or {score, passed, reason}). Scores are 0..1.\n",
+        "operationId": "ai_evaluators.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "exact {expected?, trim?, case_sensitive?}; regex {pattern, case_insensitive?, negate?}; contains {values?, mode: all|any, case_sensitive?}; json_schema {schema}; llm_judge {rubric, model? (default ket.judge), labels? [{label, score}], pass_threshold?}; script {any: passed to hook ai.eval.score}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "exact",
+                      "regex",
+                      "contains",
+                      "json_schema",
+                      "llm_judge",
+                      "script"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slug",
+                  "kind"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Evaluators.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvaluator"
+                }
+              }
+            },
+            "description": "Create an AI evaluator"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI evaluator",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -40225,6 +45375,66 @@
         "summary": "Change an environment's crash attachment limits",
         "tags": [
           "crashes"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/eval-runs/{id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Cancels a queued or running eval run; a running one stops before its next batch of 4 items. Scores so far stay.",
+        "operationId": "ai_eval_runs.cancel",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Run id (`evr_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Run id (`evr_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEvalRun"
+                }
+              }
+            },
+            "description": "Cancel an AI eval run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel an AI eval run",
+        "tags": [
+          "ai"
         ]
       }
     },
