@@ -5,8 +5,9 @@ defmodule Ket.Connectors.EnvConfig do
   the last test result. `version` bumps on every change: pools are keyed by it, so a changed target or credential
   never reuses an old connection (the old pool idles out).
 
-  shortcut: `credentials` is plain JSON text until `Ket.Vault` exists (01 §13); move it to `credentials_enc` + `kid`
-  with the vault.
+  Credentials are a `Ket.Vault` envelope of their JSON in `credentials_enc` (AAD `cnn:<connector>:<env>`, data key
+  wrapped by `kid`); `Ket.Connectors.credentials/1` opens them. `legacy_credentials` is the plaintext column of rows
+  written before the vault (#53): still read, then sealed and cleared by the `vault.rewrap` job.
   """
   use Ecto.Schema
   import Ecto.Changeset
@@ -15,12 +16,14 @@ defmodule Ket.Connectors.EnvConfig do
 
   @primary_key false
   @timestamps_opts [type: :utc_datetime_usec]
-  @derive {Inspect, except: [:credentials]}
+  @derive {Inspect, except: [:legacy_credentials, :credentials_enc]}
   schema "connector_env_configs" do
     field :connector_id, Ket.ID.Type, prefix: "cnn", primary_key: true
     field :env_id, Ket.ID.Type, prefix: "env", primary_key: true
     field :settings, Ket.Types.JSON
-    field :credentials, Ket.Types.JSON, redact: true
+    field :credentials_enc, :binary, redact: true
+    field :kid, :string
+    field :legacy_credentials, Ket.Types.JSON, source: :credentials, redact: true
     field :fingerprint, :string
     field :mode, Ecto.Enum, values: [:read_only, :read_write], default: :read_only
     field :private_network, :boolean, default: true
@@ -41,7 +44,9 @@ defmodule Ket.Connectors.EnvConfig do
     c
     |> cast(attrs, [
       :settings,
-      :credentials,
+      :credentials_enc,
+      :kid,
+      :legacy_credentials,
       :fingerprint,
       :mode,
       :private_network,

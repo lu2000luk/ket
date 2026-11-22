@@ -45,6 +45,13 @@ defmodule Ket.Ops.Connectors.EnvConfig do
 
   @doc false
   def render(e) do
+    # a config whose key was dropped too early still renders (without its username)
+    creds =
+      case Ket.Connectors.credentials(e) do
+        {:ok, m} -> m
+        {:error, _} -> %{}
+      end
+
     %{
       env_id: e.env_id,
       settings: e.settings,
@@ -57,8 +64,8 @@ defmodule Ket.Ops.Connectors.EnvConfig do
       last_tested_at: e.last_tested_at,
       last_latency_ms: e.last_latency_ms,
       last_error: e.last_error,
-      username: (e.credentials || %{})["username"],
-      has_credentials: (e.credentials || %{}) != %{},
+      username: creds["username"],
+      has_credentials: e.credentials_enc != nil or creds != %{},
       fingerprint: e.fingerprint,
       version: e.version,
       breaker: Ket.Connectors.breaker(e.connector_id, e.env_id),

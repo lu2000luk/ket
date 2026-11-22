@@ -257,7 +257,7 @@ defmodule Ket.Secrets do
           remaining: non_neg_integer()
         }
   def rewrap(limit \\ 500) do
-    stale = stale_kids()
+    stale = Vault.stale_kids()
 
     rows =
       if stale == [],
@@ -278,10 +278,6 @@ defmodule Ket.Secrets do
       end)
 
     %{rewrapped: ok, failed: failed, remaining: count_kids(stale)}
-  end
-
-  defp stale_kids do
-    for {kid, _} <- Vault.keys(), not Vault.current?(kid), do: kid
   end
 
   defp count_kids([]), do: 0

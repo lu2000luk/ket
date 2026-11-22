@@ -13,7 +13,7 @@ defmodule Ket.Scripts.Bridge.AppDb do
   `capabilities({connectors: {main: "read"}})` decides instead (`Ket.Scripts.Bridge.Grants.connector/2`).
   """
   alias Ket.{Connectors, Error}
-  alias Ket.Scripts.Bridge.Grants
+  alias Ket.Scripts.Bridge.{Grants, Secrets}
 
   def query(call, %{"connector" => ref, "kind_op" => op} = args)
       when is_binary(ref) and is_binary(op) do
@@ -27,7 +27,9 @@ defmodule Ket.Scripts.Bridge.AppDb do
         timeout_ms: int(args["timeout_ms"]),
         max_rows: int(args["max_rows"]),
         cache_ttl_ms: int(args["cache_ttl_ms"]),
-        deadline_mono_ms: call.deadline_mono_ms
+        deadline_mono_ms: call.deadline_mono_ms,
+        # credential plaintexts (secret-ref values included) are scrubbed from the invocation's logs (03 §11)
+        on_secrets: if(Map.get(call, :inv), do: &Secrets.track(call, &1))
       )
     end
   end

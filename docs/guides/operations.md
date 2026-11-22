@@ -144,8 +144,9 @@ Script secrets are stored encrypted with a per-record data key, wrapped by a key
 Rotating the keyring (or moving to a KMS):
 
 1. Prepend the new key (`KET_ENCRYPTION_KEYS=k2:…,k1:…`) or set `KET_KMS_URI`, and restart every node.
-2. Call `POST /api/v1/orgs/<org>/vault/rewrap` (Op `vault.rewrap`; it also runs daily at 04:41 UTC). It re-wraps the
-   data keys only; payloads are untouched.
+2. Call `POST /api/v1/orgs/<org>/vault/rewrap` (Op `vault.rewrap`; it also runs daily at 04:41 UTC for secrets and
+   04:43 UTC for connector credentials). It re-wraps the data keys only; payloads are untouched. It also encrypts
+   connector credentials stored before the vault existed (`unsealed` in `vault.status`).
 3. Check `GET /api/v1/orgs/<org>/vault` (Op `vault.status`) until `rewrap_pending` is 0 and the old kid wraps no
    values, then drop the old key and restart.
 
