@@ -40,11 +40,12 @@ defmodule Ket.Git do
       Walk
     ]
 
+  alias Ket.Git.Jobs.GC
   alias Ket.Git.{Object, Ref, Store}
   alias Ket.Tenancy
 
   @doc "Oban crontab of `Ket.Jobs`: the weekly GC (on the `default` queue)."
-  def jobs, do: [crontab: [Ket.Git.Jobs.GC.cron()]]
+  def jobs, do: [crontab: [GC.cron()]]
 
   @doc "Per-node children: the auth cache and failure counters."
   def child_specs, do: [Ket.Git.Auth]
@@ -78,30 +79,15 @@ defmodule Ket.Git do
   def visible_refs(actor, project, repo) do
     refs = Store.refs(repo)
     envs = Map.new(Tenancy.list_environments(project.id), &{&1.slug, &1.id})
+    # one authz check per environment, whatever the number of its refs
+    readable =
+      for ref <- refs,
+          env_id = Map.get(envs, env_slug(ref.name)),
+          uniq: true,
+          into: %{},
+          do: {env_id, Ket.Authz.can?(actor, "scripts:read", resource(project, env_id))}
 
-    {refs, _} =
-      Enum.flat_map_reduce(refs, %{}, fn ref, memo ->
-        case env_slug(ref.name) do
-          nil ->
-            {[ref], memo}
-
-          slug ->
-            case envs do
-              %{^slug => env_id} ->
-                ok =
-                  Map.get_lazy(memo, env_id, fn ->
-                    Ket.Authz.can?(actor, "scripts:read", resource(project, env_id))
-                  end)
-
-                {if(ok, do: [ref], else: []), Map.put(memo, env_id, ok)}
-
-              _ ->
-                {[ref], memo}
-            end
-        end
-      end)
-
-    refs
+    Enum.filter(refs, fn ref -> Map.get(readable, Map.get(envs, env_slug(ref.name)), true) end)
   end
 
   @doc "The environment slug an env ref belongs to (`refs/heads/env/<slug>`, `refs/ket/deployed/<slug>`), else nil."
@@ -129,12 +115,7 @@ defmodule Ket.Git do
             do: ["refs/heads/" <> repo.default_branch],
             else: [rev, "refs/heads/" <> rev, "refs/tags/" <> rev]
 
-        Enum.find_value(names, :error, fn n ->
-          case Store.ref(repo, n) do
-            %Ref{sha: sha} -> {:ok, sha}
-            nil -> nil
-          end
-        end)
+        Enum.find_value(names, :error, &ref_sha(repo, &1))
     end
   end
 
@@ -154,6 +135,13 @@ defmodule Ket.Git do
 
       :error ->
         :error
+    end
+  end
+
+  defp ref_sha(repo, name) do
+    case Store.ref(repo, name) do
+      %Ref{sha: sha} -> {:ok, sha}
+      nil -> nil
     end
   end
 

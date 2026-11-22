@@ -5,9 +5,11 @@ defmodule Ket.Git.OpsTest do
 
   import Ket.GitFixture
 
-  alias Ket.{Actor, Ops, Tenancy}
-  alias Ket.Git.{Object, Store}
+  alias Ket.Actor
   alias Ket.Git.Jobs.GC
+  alias Ket.Git.{Object, Store}
+  alias Ket.Ops
+  alias Ket.Tenancy
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   setup do

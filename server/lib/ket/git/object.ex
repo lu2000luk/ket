@@ -106,7 +106,7 @@ defmodule Ket.Git.Object do
 
   # -- trees --------------------------------------------------------------------------------------------------------
 
-  @doc "Tree entries `[{mode, name, sha}]` in stored order (`mode` the octal string, e.g. `\"100644\"`, `\"40000\"`)."
+  @doc "Tree entries `[{mode, name, sha}]` in stored order (`mode` the octal string, e.g. `100644`, `40000`)."
   @spec parse_tree(binary()) :: {:ok, [{String.t(), binary(), sha()}]} | {:error, String.t()}
   def parse_tree(body), do: tree_entries(body, [])
 

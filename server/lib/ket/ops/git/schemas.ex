@@ -4,15 +4,16 @@ defmodule Ket.Ops.Git.Schemas do
   alias Ket.Error
   alias Ket.Git
   alias Ket.Git.{Object, Store}
+  alias Ket.Ops.Scripts.Schemas, as: ScriptSchemas
   alias OpenApiSpex.Schema
 
-  defdelegate project_input(title, extra, required \\ []), to: Ket.Ops.Scripts.Schemas
+  defdelegate project_input(title, extra, required \\ []), to: ScriptSchemas
 
   @t "2026-11-20T10:00:00.000000Z"
   @sha "3b18e512dba79e4c8300dd08aeb37f8e728b8dad"
   @sha2 "ce013625030ba8dba906f756967f9e9ca394464a"
 
-  def ids, do: Ket.Ops.Scripts.Schemas.ids()
+  def ids, do: ScriptSchemas.ids()
   def sha, do: @sha
   def sha2, do: @sha2
   def time, do: @t
@@ -218,16 +219,20 @@ defmodule Ket.Ops.Git.Schemas do
     path
     |> String.split("/", trim: true)
     |> Enum.reduce_while({:ok, "40000", tree}, fn seg, {:ok, mode, sha} ->
-      with "40000" <- mode,
-           {:ok, :tree, body} <- Store.body(project_id, sha),
-           {:ok, entries} <- Object.parse_tree(body),
-           {m, _, s} <- Enum.find(entries, fn {_, n, _} -> n == seg end) do
-        {:cont, {:ok, m, s}}
-      else
+      case child(project_id, mode, sha, seg) do
+        {m, _, s} -> {:cont, {:ok, m, s}}
         _ -> {:halt, {:error, Error.new(:not_found, "no such path #{inspect(path)}")}}
       end
     end)
   end
+
+  defp child(project_id, "40000", sha, name) do
+    with {:ok, :tree, body} <- Store.body(project_id, sha),
+         {:ok, entries} <- Object.parse_tree(body),
+         do: Enum.find(entries, fn {_, n, _} -> n == name end)
+  end
+
+  defp child(_project_id, _mode, _sha, _name), do: nil
 
   @doc false
   def hex_or_nil(nil), do: {:ok, nil}

@@ -6,8 +6,9 @@ defmodule KetWeb.GitTest do
 
   import Ket.GitFixture
 
-  alias Ket.{Keys, Tenancy}
   alias Ket.Git.{Auth, Object, Pack, PktLine, Store}
+  alias Ket.Keys
+  alias Ket.Tenancy
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   @pw "correct horse battery"

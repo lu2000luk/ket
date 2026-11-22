@@ -174,21 +174,20 @@ defmodule Ket.Git.Apply do
         match?({:ok, %Ref{}}, s) and u.new == nil and branch?(u.name)
       end)
 
-    {checked, _} =
-      Enum.map_reduce(checked, heads - deletes, fn
-        {u, {:ok, nil}} = c, n ->
-          if branch?(u.name) and u.new != nil do
-            if n + 1 > max, do: {{u, {:ng, "branch limit (#{max}) reached"}}, n}, else: {c, n + 1}
-          else
-            {c, n}
-          end
-
-        c, n ->
-          {c, n}
-      end)
-
+    {checked, _} = Enum.map_reduce(checked, heads - deletes, &count_create(&1, &2, max))
     checked
   end
+
+  # a branch create past the limit is refused; other updates leave the count alone
+  defp count_create({u, {:ok, nil}} = c, n, max) do
+    cond do
+      not branch?(u.name) or u.new == nil -> {c, n}
+      n + 1 > max -> {{u, {:ng, "branch limit (#{max}) reached"}}, n}
+      true -> {c, n + 1}
+    end
+  end
+
+  defp count_create(c, n, _max), do: {c, n}
 
   defp branch?(name), do: String.starts_with?(name, "refs/heads/")
 

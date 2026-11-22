@@ -140,25 +140,22 @@ defmodule Ket.Git.Walk do
     commits =
       for {s, {:commit, b}} <- load.(level), {:ok, c} <- [Object.parse_commit(b)], do: {s, c}
 
+    cut? = cut(load, commits, d, deepen)
+
     {next, shallow} =
-      case deepen do
-        {:depth, n} ->
-          Enum.reduce(commits, {[], shallow}, fn {s, c}, {next, sh} ->
-            if d >= n and c.parents != [],
-              do: {next, MapSet.put(sh, s)},
-              else: {c.parents ++ next, sh}
-          end)
-
-        {:since, ts} ->
-          times = load.(Enum.flat_map(commits, fn {_, c} -> c.parents end))
-
-          Enum.reduce(commits, {[], shallow}, fn {s, c}, {next, sh} ->
-            old? = Enum.any?(c.parents, &(commit_time(Map.get(times, &1)) < ts))
-            if old?, do: {next, MapSet.put(sh, s)}, else: {c.parents ++ next, sh}
-          end)
-      end
+      Enum.reduce(commits, {[], shallow}, fn {s, c}, {next, sh} ->
+        if cut?.(c), do: {next, MapSet.put(sh, s)}, else: {c.parents ++ next, sh}
+      end)
 
     depth_walk(load, next, d + 1, deepen, visited, shallow)
+  end
+
+  # whether a commit of this level becomes a shallow boundary (its parents are not sent)
+  defp cut(_load, _commits, d, {:depth, n}), do: &(d >= n and &1.parents != [])
+
+  defp cut(load, commits, _d, {:since, ts}) do
+    times = load.(Enum.flat_map(commits, fn {_, c} -> c.parents end))
+    &Enum.any?(&1.parents, fn p -> commit_time(Map.get(times, p)) < ts end)
   end
 
   defp commit_time({:commit, body}) do

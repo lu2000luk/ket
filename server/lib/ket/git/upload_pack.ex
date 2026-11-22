@@ -58,34 +58,10 @@ defmodule Ket.Git.UploadPack do
 
   defp ls_refs(args, project, repo, refs) do
     prefixes = for "ref-prefix " <> p <- args, do: p
-    peel? = "peel" in args
-    symrefs? = "symrefs" in args
-    unborn? = "unborn" in args
     want? = fn name -> prefixes == [] or Enum.any?(prefixes, &String.starts_with?(name, &1)) end
-    head_ref = "refs/heads/" <> repo.default_branch
     shown = Enum.filter(refs, &want?.(&1.name))
-    peeled = if peel?, do: peeled(project.id, shown), else: %{}
-
-    head =
-      cond do
-        not want?.("HEAD") ->
-          []
-
-        ref = Enum.find(refs, &(&1.name == head_ref)) ->
-          [
-            [
-              Object.hex(ref.sha),
-              " HEAD",
-              if(symrefs?, do: [" symref-target:", head_ref], else: [])
-            ]
-          ]
-
-        unborn? and symrefs? ->
-          [["unborn HEAD symref-target:", head_ref]]
-
-        true ->
-          []
-      end
+    peeled = if "peel" in args, do: peeled(project.id, shown), else: %{}
+    head = if want?.("HEAD"), do: head_line(args, repo, refs), else: []
 
     lines =
       head ++
@@ -97,6 +73,18 @@ defmodule Ket.Git.UploadPack do
         end
 
     [Enum.map(lines, &PktLine.line/1), PktLine.flush()]
+  end
+
+  # HEAD is the default branch; `unborn` reports it while that branch does not exist yet (an empty repo)
+  defp head_line(args, repo, refs) do
+    head_ref = "refs/heads/" <> repo.default_branch
+    symrefs? = "symrefs" in args
+    target = if symrefs?, do: [" symref-target:", head_ref], else: []
+
+    case Enum.find(refs, &(&1.name == head_ref)) do
+      nil -> if "unborn" in args and symrefs?, do: [["unborn HEAD" | target]], else: []
+      ref -> [[Object.hex(ref.sha), " HEAD" | target]]
+    end
   end
 
   defp peeled(project_id, refs) do
@@ -196,51 +184,51 @@ defmodule Ket.Git.UploadPack do
   defp respond(req, project, refs) do
     common = Store.existing(project.id, req.haves) |> MapSet.to_list()
 
-    if not req.done and common == [] do
-      [[PktLine.line("acknowledgments"), PktLine.line("NAK"), PktLine.flush()]]
-    else
-      acks =
-        if req.done,
-          do: [],
-          else: [
-            PktLine.line("acknowledgments"),
-            Enum.map(common, &PktLine.line("ACK " <> Object.hex(&1))),
-            PktLine.line("ready"),
-            PktLine.delim()
-          ]
+    if not req.done and common == [],
+      do: [[PktLine.line("acknowledgments"), PktLine.line("NAK"), PktLine.flush()]],
+      else: packfile(req, project, refs, common)
+  end
 
-      load = &Store.bodies(project.id, &1)
+  defp packfile(req, project, refs, common) do
+    load = &Store.bodies(project.id, &1)
+    plan = Walk.plan(load, Enum.uniq(req.wants), common, req.shallow, deepen(req))
+    send = if req.tags, do: include_tags(plan.send, refs, load), else: plan.send
 
-      deepen =
-        case req.deepen do
-          {:depth, n} when req.relative -> {:relative, n}
-          other -> other
-        end
+    progress =
+      if req.progress,
+        do: [PktLine.side_band(2, "Enumerating objects: #{MapSet.size(send)}, done.\n")],
+        else: []
 
-      plan = Walk.plan(load, Enum.uniq(req.wants), common, req.shallow, deepen)
-      send = if req.tags, do: include_tags(plan.send, refs, load), else: plan.send
+    Stream.concat([
+      [[acks(req, common), shallow_info(req, plan), PktLine.line("packfile"), progress]],
+      send |> pack(project.id) |> Stream.map(&PktLine.side_band(1, &1)),
+      [PktLine.flush()]
+    ])
+  end
 
-      shallow_info =
-        if req.deepen || plan.unshallow != [],
-          do: [
-            PktLine.line("shallow-info"),
-            Enum.map(plan.shallow, &PktLine.line("shallow " <> Object.hex(&1))),
-            Enum.map(plan.unshallow, &PktLine.line("unshallow " <> Object.hex(&1))),
-            PktLine.delim()
-          ],
-          else: []
+  defp deepen(%{deepen: {:depth, n}, relative: true}), do: {:relative, n}
+  defp deepen(req), do: req.deepen
 
-      progress =
-        if req.progress,
-          do: [PktLine.side_band(2, "Enumerating objects: #{MapSet.size(send)}, done.\n")],
-          else: []
+  # after `done` there is no acknowledgments section; otherwise the common haves and `ready`
+  defp acks(%{done: true}, _common), do: []
 
-      Stream.concat([
-        [[acks, shallow_info, PktLine.line("packfile"), progress]],
-        send |> pack(project.id) |> Stream.map(&PktLine.side_band(1, &1)),
-        [PktLine.flush()]
-      ])
-    end
+  defp acks(_req, common),
+    do: [
+      PktLine.line("acknowledgments"),
+      Enum.map(common, &PktLine.line("ACK " <> Object.hex(&1))),
+      PktLine.line("ready"),
+      PktLine.delim()
+    ]
+
+  defp shallow_info(req, plan) do
+    if req.deepen || plan.unshallow != [],
+      do: [
+        PktLine.line("shallow-info"),
+        Enum.map(plan.shallow, &PktLine.line("shallow " <> Object.hex(&1))),
+        Enum.map(plan.unshallow, &PktLine.line("unshallow " <> Object.hex(&1))),
+        PktLine.delim()
+      ],
+      else: []
   end
 
   # annotated tags (and tags of tags) whose target is being sent

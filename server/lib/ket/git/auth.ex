@@ -54,16 +54,17 @@ defmodule Ket.Git.Auth do
   def authenticate(header, org, ip) do
     with {:ok, user, pass} <- basic(header),
          :ok <- not_limited(ip, user) do
-      case login(user, pass, org) do
-        {:ok, actor} ->
-          {:ok, actor}
-
-        {:error, reason} = error ->
-          if reason != :password_refused, do: failed(ip, user)
-          error
-      end
+      user |> login(pass, org) |> count_failure(ip, user)
     end
   end
+
+  # a refused password is a policy answer, not a guess: it does not count
+  defp count_failure({:error, reason} = error, ip, user) when reason != :password_refused do
+    failed(ip, user)
+    error
+  end
+
+  defp count_failure(result, _ip, _user), do: result
 
   defp basic("Basic " <> b64) do
     with {:ok, pair} <- Base.decode64(String.trim(b64)),

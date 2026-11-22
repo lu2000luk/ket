@@ -52,6 +52,8 @@ defmodule Ket.Git.Store do
 
   # -- refs ---------------------------------------------------------------------------------------------------------
 
+  # shortcut: one DB read per advertisement; R17 plans an ETS snapshot of git_refs, add it if bench/git/advertise.exs
+  # misses the budget
   @spec refs(Repository.t()) :: [Ref.t()]
   def refs(%Repository{id: id}),
     do: Repo.all(from(r in Ref, where: r.repo_id == ^id, order_by: r.name))

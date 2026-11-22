@@ -140,6 +140,37 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.DeployResult",
         "x-validate": null
       },
+      "GitRef": {
+        "properties": {
+          "name": {
+            "description": "full ref name, e.g. `refs/heads/main`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sha": {
+            "description": "40-hex object id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitRef",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.Schemas.Ref",
+        "x-validate": null
+      },
       "CohortsListOutput": {
         "properties": {
           "cohorts": {
@@ -329,6 +360,57 @@
         "title": "ScriptsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Scripts.List.Output",
+        "x-validate": null
+      },
+      "GitRepo": {
+        "properties": {
+          "branches": {
+            "description": "current number of branches",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "clone_path": {
+            "description": "`/<org>/<project>.git` on the public URL",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "default_branch": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_branches": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "protected": {
+            "description": "branch globs that refuse non-fast-forward pushes and deletes",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitRepo",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.Schemas.RepoInfo",
         "x-validate": null
       },
       "InsightsListOutput": {
@@ -594,6 +676,43 @@
         "title": "IncomingWebhooksDeliveriesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Deliveries.Output",
+        "x-validate": null
+      },
+      "GitTreesGetOutput": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/GitTreeEntry"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sha": {
+            "description": "the tree",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitTreesGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.TreesGet.Output",
         "x-validate": null
       },
       "EnvFlag": {
@@ -2034,6 +2153,22 @@
         "x-struct": "Elixir.Ket.Ops.ScriptLogs.Query.Output",
         "x-validate": null
       },
+      "GitCommitsCreateOutput": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "commit": {
+            "$ref": "#/components/schemas/GitCommit"
+          }
+        },
+        "title": "GitCommitsCreateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.CommitsCreate.Output",
+        "x-validate": null
+      },
       "ScriptEgressSettings": {
         "properties": {
           "allow_hosts": {
@@ -3077,6 +3212,44 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.Occurrence",
         "x-validate": null
       },
+      "GitBlobsGetOutput": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "encoding": {
+            "enum": [
+              "utf-8",
+              "base64"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sha": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "size": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitBlobsGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.BlobsGet.Output",
+        "x-validate": null
+      },
       "ConsentConfig": {
         "properties": {
           "enforcement": {
@@ -3272,6 +3445,29 @@
         "title": "SqlColumnValuesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.ColumnValues.Output",
+        "x-validate": null
+      },
+      "GitLogOutput": {
+        "properties": {
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/GitCommit"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitLogOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.Log.Output",
         "x-validate": null
       },
       "GroupsListTypesOutput": {
@@ -4103,6 +4299,46 @@
         "x-struct": "Elixir.Ket.Ops.Insights.Handle.Output",
         "x-validate": null
       },
+      "GitRefResult": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "new": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "old": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "ng"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitRefResult",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.Schemas.RefResult",
+        "x-validate": null
+      },
       "SqlHistoryOutput": {
         "properties": {
           "next": {
@@ -4235,6 +4471,61 @@
         "x-struct": "Elixir.Ket.Ops.Connectors.Connector",
         "x-validate": null
       },
+      "GitTreeEntry": {
+        "properties": {
+          "mode": {
+            "description": "`100644` file, `100755` executable, `120000` symlink, `40000` dir",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sha": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "enum": [
+              "blob",
+              "tree",
+              "commit"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitTreeEntry",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.TreesGet.Entry",
+        "x-validate": null
+      },
+      "GitRefsUpdateOutput": {
+        "properties": {
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/GitRefResult"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitRefsUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.RefsUpdate.Output",
+        "x-validate": null
+      },
       "Plugin": {
         "properties": {
           "app": {
@@ -4303,6 +4594,45 @@
         "title": "Plugin",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Plugins.Schemas",
+        "x-validate": null
+      },
+      "GitCommit": {
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/GitIdent"
+          },
+          "committer": {
+            "$ref": "#/components/schemas/GitIdent"
+          },
+          "message": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "parents": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sha": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tree": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitCommit",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.Schemas.Commit",
         "x-validate": null
       },
       "Script": {
@@ -5428,6 +5758,30 @@
         "x-struct": "Elixir.Ket.Ops.SQL.Download.Output",
         "x-validate": null
       },
+      "GitIdent": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitIdent",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.Schemas.Ident",
+        "x-validate": null
+      },
       "ScriptVersion": {
         "properties": {
           "api_version": {
@@ -5991,6 +6345,29 @@
         "title": "CohortsMembersOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Cohorts.Members.Output",
+        "x-validate": null
+      },
+      "GitRefsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/GitRef"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitRefsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.RefsList.Output",
         "x-validate": null
       },
       "SecretsRevealOutput": {
@@ -9218,6 +9595,106 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/git/log": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Commits reachable from `ref` (default `HEAD`) along first parents, newest first, `limit` per page (default 50);\npass `next` as `after`. `path` keeps only commits that changed that file or directory compared with their first\nparent. At most 10,000 commits are scanned per call.\n",
+        "operationId": "git.log",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only commits that changed this file or directory (vs. their first parent)",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "description": "only commits that changed this file or directory (vs. their first parent)",
+              "maxLength": 4096,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitLogOutput"
+                }
+              }
+            },
+            "description": "Commit history"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Commit history",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/c/v1/compute/{key}": {
       "get": {
         "callbacks": {},
@@ -10478,6 +10955,230 @@
         "summary": "Ingest capabilities (codecs, limits)",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/git/refs": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Branches (`refs/heads/*`), tags (`refs/tags/*`) and Ket's `refs/ket/deployed/<env>` of the project's repository,\nby name, `limit` per page; the REST twin of `git ls-remote`. Env refs of environments the caller cannot read are\nleft out. Filter with `prefix`.\n",
+        "operationId": "git_refs.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only refs starting with this, e.g. `refs/heads/` or `refs/tags/`",
+            "in": "query",
+            "name": "prefix",
+            "required": false,
+            "schema": {
+              "description": "only refs starting with this, e.g. `refs/heads/` or `refs/tags/`",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRefsListOutput"
+                }
+              }
+            },
+            "description": "List git refs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List git refs",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates, moves or deletes refs (`refs/heads/*`, `refs/tags/*`) to objects already in the repository, like a git\npush without a pack. Per ref: `old` (expected current id, 40 zeros = must not exist), `new` (null deletes).\nNon-fast-forward moves need `force` and never pass on protected branches; the default branch cannot be deleted;\n`env/*` branches and `refs/ket/*` are refused. Each ref answers `ok` or `ng` with a reason; `atomic` fails all\nrefs together (409 with details.refs).\n",
+        "operationId": "git_refs.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "atomic": {
+                    "description": "all refs or none (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "force": {
+                    "description": "allow non-fast-forward updates of free branches",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "options": {
+                    "additionalProperties": false,
+                    "description": "push options (`message`, `canary`), recorded in audit",
+                    "properties": {
+                      "canary": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "message": {
+                        "maxLength": 1000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refs": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "description": "full ref name",
+                          "maxLength": 1024,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "new": {
+                          "description": "target id; null or 40 zeros deletes",
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "old": {
+                          "description": "expected current id; 40 zeros = must not exist; omitted = not checked",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "new"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "refs"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Git.RefsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRefsUpdateOutput"
+                }
+              }
+            },
+            "description": "Update git refs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update git refs",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -14096,6 +14797,182 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/git/commits": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Writes files (`content` utf-8 or base64, optional `mode`) or removes them (`delete: true`) on `branch` as one\ncommit; the REST alternative to a push. The parent is the branch head; pass `parent` to fail (409) if it moved.\nA missing branch is created from `from` (a revision; omitted = a root commit). Author defaults to the caller.\n`env/*` branches are refused until environment deploys through git exist.\n",
+        "operationId": "git_commits.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "author": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "email": {
+                        "maxLength": 320,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "name": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "email"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branch": {
+                    "description": "branch name; created when missing",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "content": {
+                          "description": "new content (omit with delete)",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "delete": {
+                          "description": "remove this file (or directory)",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "encoding": {
+                          "description": "default utf-8",
+                          "enum": [
+                            "utf-8",
+                            "base64"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "mode": {
+                          "description": "default 100644",
+                          "enum": [
+                            "100644",
+                            "100755",
+                            "120000"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "path": {
+                          "maxLength": 4096,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 1000,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+                    "maxLength": 1024,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "maxLength": 65536,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parent": {
+                    "description": "expected head of the branch (40-hex); the commit fails with 409 when it moved",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "branch",
+                  "message",
+                  "files"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Git.CommitsCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitCommitsCreateOutput"
+                }
+              }
+            },
+            "description": "Commit files to a branch"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Commit files to a branch",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/queries/{query_id}": {
       "delete": {
         "callbacks": {},
@@ -15630,6 +16507,183 @@
         "summary": "Serve one user a chosen variant of a flag",
         "tags": [
           "flags"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/git/settings": {
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Sets the repository's protected branch globs (`*` only, e.g. `main`, `release/*`: no force push, no delete), the\nbranch limit `max_branches` (default 100) and the default branch (what `HEAD` and clones check out). Omitted\nfields keep their value.\n",
+        "operationId": "git_settings.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_branch": {
+                    "description": "`HEAD` of clones (not `env/*`)",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_branches": {
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "protected": {
+                    "description": "branch globs (`*` only) that refuse non-fast-forward pushes and deletes",
+                    "items": {
+                      "maxLength": 100,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Git.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRepo"
+                }
+              }
+            },
+            "description": "Update git settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update git settings",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/git/trees": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The entries of directory `path` (default the root) at `ref` (default `HEAD`): name, full path, mode, type and\nobject id. `recursive: true` lists every file below it (at most 10,000; `truncated` says when more exist). Read\na file with git_blobs.get.\n",
+        "operationId": "git_trees.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "directory, default the root",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "description": "directory, default the root",
+              "maxLength": 4096,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "list every file below `path` (at most 10,000 entries)",
+            "in": "query",
+            "name": "recursive",
+            "required": false,
+            "schema": {
+              "description": "list every file below `path` (at most 10,000 entries)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitTreesGetOutput"
+                }
+              }
+            },
+            "description": "List a directory"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a directory",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -17488,6 +18542,92 @@
         "summary": "Estimate what a SQL query reads",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/git/blobs": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The content of the file at `path` in `ref` (default `HEAD`), or of blob `sha`. Text comes back as `utf-8`, binary\ncontent as `base64`. Files over 5 MiB are refused.\n",
+        "operationId": "git_blobs.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "file path at `ref`",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "description": "file path at `ref`",
+              "maxLength": 4096,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a blob id instead of `ref` + `path`",
+            "in": "query",
+            "name": "sha",
+            "required": false,
+            "schema": {
+              "description": "a blob id instead of `ref` + `path`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitBlobsGetOutput"
+                }
+              }
+            },
+            "description": "Read a file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a file",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -21744,6 +22884,54 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/git": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The project's git repository (03 §21): default branch, protected branch globs, the branch limit, the current\nnumber of branches and the clone path (`git clone <public url>/<org>/<project>.git`, HTTP Basic with the login\nemail and password or an API key with the git surface). The repository is created empty on first use.\n",
+        "operationId": "git_repos.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRepo"
+                }
+              }
+            },
+            "description": "Get the git repository"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the git repository",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/flag_overrides": {
       "get": {
         "callbacks": {},
@@ -23943,6 +25131,67 @@
         "summary": "Change an environment's consent config",
         "tags": [
           "compliance"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/git/branches/{name}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes branch `name`. The default branch, protected branches and `env/*` branches cannot be deleted. Its commits\nstay reachable from the ref log for 90 days before GC.\n",
+        "operationId": "git_branches.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "branch name without `refs/heads/`",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "branch name without `refs/heads/`",
+              "maxLength": 100,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRef"
+                }
+              }
+            },
+            "description": "Delete a git branch"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a git branch",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -28175,6 +29424,86 @@
         "summary": "Rotate an environment's identity secret",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/git/branches": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates branch `name` at revision `from` (default `HEAD`). Names follow `git check-ref-format`, at most 100\nbytes; `env/` is reserved for environments. The repository holds at most `max_branches` branches (default 100).\n",
+        "operationId": "git_branches.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+                    "maxLength": 1024,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "branch name without `refs/heads/`",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Git.BranchesCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRef"
+                }
+              }
+            },
+            "description": "Create a git branch"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a git branch",
+        "tags": [
+          "scripts"
         ]
       }
     },

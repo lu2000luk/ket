@@ -54,41 +54,26 @@ defmodule Ket.Git.ReceivePack do
 
   defp commands(lines) do
     # `shallow <sha>` lines (pushes from shallow clones) come first; the objects they name are ours already
-    lines = Enum.reject(lines, &String.starts_with?(&1, "shallow "))
+    case Enum.reject(lines, &String.starts_with?(&1, "shallow ")) do
+      [] -> {:error, "no commands"}
+      cmds when length(cmds) > @max_commands -> {:error, "too many ref updates"}
+      [first | rest] -> parse_commands(first, rest)
+    end
+  end
 
-    {first, caps} =
-      case lines do
-        [l | _] ->
-          case :binary.split(l, <<0>>) do
-            [cmd, caps] -> {cmd, String.split(caps, " ", trim: true)}
-            [cmd] -> {cmd, []}
-          end
-
-        [] ->
-          {nil, []}
+  # the first command carries the capabilities after a NUL
+  defp parse_commands(first, rest) do
+    {cmd, caps} =
+      case :binary.split(first, <<0>>) do
+        [cmd, caps] -> {cmd, String.split(caps, " ", trim: true)}
+        [cmd] -> {cmd, []}
       end
 
-    cmds = if first, do: [first | tl(lines)], else: []
+    parsed = Enum.map([cmd | rest], &command/1)
 
-    cond do
-      cmds == [] ->
-        {:error, "no commands"}
-
-      length(cmds) > @max_commands ->
-        {:error, "too many ref updates"}
-
-      true ->
-        Enum.reduce_while(cmds, {:ok, [], caps}, fn line, {:ok, acc, caps} ->
-          case command(line) do
-            {:ok, c} -> {:cont, {:ok, [c | acc], caps}}
-            :error -> {:halt, {:error, "malformed command"}}
-          end
-        end)
-        |> case do
-          {:ok, acc, caps} -> {:ok, Enum.reverse(acc), caps}
-          e -> e
-        end
-    end
+    if :error in parsed,
+      do: {:error, "malformed command"},
+      else: {:ok, for({:ok, c} <- parsed, do: c), caps}
   end
 
   defp command(line) do
@@ -104,23 +89,20 @@ defmodule Ket.Git.ReceivePack do
   defp nil_zero(sha), do: if(sha == Object.zero(), do: nil, else: sha)
 
   defp options(rest, caps) do
-    if "push-options" in caps do
-      case PktLine.read_section(rest, @max_options + 1) do
-        {:ok, opts, :flush, rest} when length(opts) <= @max_options ->
-          if Enum.all?(opts, &(byte_size(&1) <= @max_option_bytes)),
-            do: {:ok, opts, rest},
-            else: {:error, "push option too long"}
+    if "push-options" in caps,
+      do: rest |> PktLine.read_section(@max_options + 1) |> option_lines(),
+      else: {:ok, [], rest}
+  end
 
-        {:ok, _, :flush, _} ->
-          {:error, "too many push options"}
-
-        _ ->
-          {:error, "malformed push options"}
-      end
-    else
-      {:ok, [], rest}
+  defp option_lines({:ok, opts, :flush, rest}) do
+    cond do
+      length(opts) > @max_options -> {:error, "too many push options"}
+      Enum.any?(opts, &(byte_size(&1) > @max_option_bytes)) -> {:error, "push option too long"}
+      true -> {:ok, opts, rest}
     end
   end
+
+  defp option_lines(_), do: {:error, "malformed push options"}
 
   @doc """
   Validates the `ket.*` push options (03 §21.4 step 6): `ket.message=<text>` (≤ 1000 chars) and `ket.canary=<1..100>`
@@ -129,24 +111,26 @@ defmodule Ket.Git.ReceivePack do
   @spec push_options([String.t()]) :: {:ok, map()} | {:error, String.t()}
   def push_options(options) do
     Enum.reduce_while(options, {:ok, %{}}, fn opt, {:ok, acc} ->
-      case String.split(opt, "=", parts: 2) do
-        ["ket.message", msg] when byte_size(msg) <= 1000 ->
-          {:cont, {:ok, Map.put(acc, "message", msg)}}
-
-        ["ket.canary", pct] ->
-          case Integer.parse(pct) do
-            {n, ""} when n in 1..100 -> {:cont, {:ok, Map.put(acc, "canary", n)}}
-            _ -> {:halt, {:error, "ket.canary must be 1..100"}}
-          end
-
-        ["ket." <> _ | _] ->
-          {:halt, {:error, "unknown push option #{String.slice(opt, 0, 60)}"}}
-
-        _ ->
-          {:cont, {:ok, acc}}
+      case push_option(String.split(opt, "=", parts: 2)) do
+        {:ok, nil} -> {:cont, {:ok, acc}}
+        {:ok, {k, v}} -> {:cont, {:ok, Map.put(acc, k, v)}}
+        :error -> {:halt, {:error, "unknown push option #{String.slice(opt, 0, 60)}"}}
+        {:error, _} = e -> {:halt, e}
       end
     end)
   end
+
+  defp push_option(["ket.message", msg]) when byte_size(msg) <= 1000, do: {:ok, {"message", msg}}
+
+  defp push_option(["ket.canary", pct]) do
+    case Integer.parse(pct) do
+      {n, ""} when n in 1..100 -> {:ok, {"canary", n}}
+      _ -> {:error, "ket.canary must be 1..100"}
+    end
+  end
+
+  defp push_option(["ket." <> _ | _]), do: :error
+  defp push_option(_), do: {:ok, nil}
 
   @doc """
   Indexes and stores the pack of a request for `project_id`: every pushed object passes `Ket.Git.Object.check/2`,
@@ -175,16 +159,19 @@ defmodule Ket.Git.ReceivePack do
         read_opts = Keyword.put(opts, :base, &Store.body(project_id, &1))
 
         with {:ok, objects} <- Pack.read(req.pack, read_opts),
-             :ok <- fsck(objects) do
-          by_sha = Map.new(objects, &{&1.sha, &1})
-          {reach, missing} = reachable(project_id, tips, by_sha)
-          keep = for sha <- reach, do: Map.fetch!(by_sha, sha)
+             :ok <- fsck(objects),
+             do: store(project_id, tips, objects)
+    end
+  end
 
-          case Store.put(project_id, keep) do
-            :ok -> {:ok, %{objects: length(keep), missing: missing}}
-            {:error, _} -> {:error, "object storage failed"}
-          end
-        end
+  defp store(project_id, tips, objects) do
+    by_sha = Map.new(objects, &{&1.sha, &1})
+    {reach, missing} = reachable(project_id, tips, by_sha)
+    keep = for sha <- reach, do: Map.fetch!(by_sha, sha)
+
+    case Store.put(project_id, keep) do
+      :ok -> {:ok, %{objects: length(keep), missing: missing}}
+      {:error, _} -> {:error, "object storage failed"}
     end
   end
 

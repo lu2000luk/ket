@@ -112,21 +112,17 @@ defmodule Ket.Ops.Git.RefsUpdate do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, updates} <- updates(input.refs) do
-      apply_opts = [
-        atomic: input.atomic == true,
-        force: input.force == true,
-        via: Keyword.get(opts, :via, :api)
-      ]
+    apply_opts = [
+      atomic: input.atomic == true,
+      force: input.force == true,
+      via: Keyword.get(opts, :via, :api)
+    ]
 
-      case Apply.ref_update(actor, Schemas.project(opts[:target]), updates, apply_opts) do
-        {:ok, results} ->
-          moved = for r <- results, r.status == "ok", do: Map.take(r, [:name, :old, :new])
-          {:ok, %{refs: results}, %{refs: [nil, moved], options: [nil, input.options]}}
-
-        error ->
-          error
-      end
+    with {:ok, updates} <- updates(input.refs),
+         {:ok, results} <-
+           Apply.ref_update(actor, Schemas.project(opts[:target]), updates, apply_opts) do
+      moved = for r <- results, r.status == "ok", do: Map.take(r, [:name, :old, :new])
+      {:ok, %{refs: results}, %{refs: [nil, moved], options: [nil, input.options]}}
     end
   end
 
@@ -526,26 +522,36 @@ defmodule Ket.Ops.Git.CommitsCreate do
   end
 
   # path => {:put, mode, sha} | :delete, plus the blob objects to store
+  defp changes(files) when length(files) > @max_files,
+    do: {:error, Error.new(:invalid_input, "at most #{@max_files} files")}
+
   defp changes(files) do
     files
     |> Enum.reduce_while({:ok, %{}, [], 0}, fn f, {:ok, acc, blobs, total} ->
       path = String.trim(f.path, "/")
 
-      with :ok <- valid_path(path),
-           {:ok, change, blob} <- change(f) do
-        total = total + if(blob, do: byte_size(elem(blob, 1)), else: 0)
+      case path_change(path, f, total) do
+        {:ok, change, blob, total} ->
+          {:cont, {:ok, Map.put(acc, path, change), List.wrap(blob) ++ blobs, total}}
 
-        if total > @max_total,
-          do: {:halt, {:error, Error.new(:invalid_input, "files over 50 MiB in total")}},
-          else: {:cont, {:ok, Map.put(acc, path, change), List.wrap(blob) ++ blobs, total}}
-      else
-        {:error, _} = e -> {:halt, e}
+        {:error, _} = e ->
+          {:halt, e}
       end
     end)
     |> case do
-      {:ok, acc, blobs, _} when map_size(acc) <= @max_files -> {:ok, acc, blobs}
-      {:ok, _, _, _} -> {:error, Error.new(:invalid_input, "at most #{@max_files} files")}
+      {:ok, acc, blobs, _} -> {:ok, acc, blobs}
       e -> e
+    end
+  end
+
+  defp path_change(path, f, total) do
+    with :ok <- valid_path(path),
+         {:ok, change, blob} <- change(f) do
+      total = total + if(blob, do: byte_size(elem(blob, 1)), else: 0)
+
+      if total > @max_total,
+        do: {:error, Error.new(:invalid_input, "files over 50 MiB in total")},
+        else: {:ok, change, blob, total}
     end
   end
 
@@ -603,20 +609,11 @@ defmodule Ket.Ops.Git.CommitsCreate do
 
   # the new tree for `changes` (paths relative to this tree) over `tree` (nil = empty); nil when it ends up empty
   defp build(pid, tree, changes) do
-    entries =
-      case tree && Store.body(pid, tree) do
-        {:ok, :tree, body} ->
-          body |> Object.parse_tree() |> elem(1) |> Map.new(fn {m, n, s} -> {n, {m, s}} end)
-
-        _ ->
-          %{}
-      end
-
     {direct, nested} =
       Enum.split_with(changes, fn {path, _} -> not String.contains?(path, "/") end)
 
     entries =
-      Enum.reduce(direct, entries, fn
+      Enum.reduce(direct, entries(pid, tree), fn
         {name, :delete}, acc -> Map.delete(acc, name)
         {name, {:put, mode, sha}}, acc -> Map.put(acc, name, {mode, sha})
       end)
@@ -626,35 +623,49 @@ defmodule Ket.Ops.Git.CommitsCreate do
       {p |> String.split("/", parts: 2) |> List.last(), c}
     end)
     |> Enum.reduce_while({:ok, entries, []}, fn {dir, sub}, {:ok, acc, objs} ->
-      case Map.get(acc, dir) do
-        {mode, _} when mode != "40000" ->
-          if Enum.all?(sub, &(elem(&1, 1) == :delete)),
-            do: {:cont, {:ok, acc, objs}},
-            else:
-              {:halt, {:error, Error.new(:invalid_input, "#{dir} is a file, not a directory")}}
-
-        current ->
-          sub_tree = if match?({"40000", _}, current), do: elem(current, 1)
-
-          case build(pid, sub_tree, Map.new(sub)) do
-            {:ok, nil, more} -> {:cont, {:ok, Map.delete(acc, dir), more ++ objs}}
-            {:ok, sha, more} -> {:cont, {:ok, Map.put(acc, dir, {"40000", sha}), more ++ objs}}
-            e -> {:halt, e}
-          end
+      case subdir(pid, acc, dir, sub) do
+        {:ok, acc, more} -> {:cont, {:ok, acc, more ++ objs}}
+        e -> {:halt, e}
       end
     end)
-    |> case do
-      {:ok, acc, _objs} when map_size(acc) == 0 ->
-        {:ok, nil, []}
+    |> encode_dir()
+  end
 
-      {:ok, acc, objs} ->
-        body = Object.encode_tree(for {n, {m, s}} <- acc, do: {m, n, s})
-        {:ok, Object.sha(:tree, body), [{:tree, body} | objs]}
+  defp entries(_pid, nil), do: %{}
 
-      e ->
-        e
+  defp entries(pid, tree) do
+    {:ok, :tree, body} = Store.body(pid, tree)
+    {:ok, items} = Object.parse_tree(body)
+    Map.new(items, fn {m, n, s} -> {n, {m, s}} end)
+  end
+
+  # applies `sub` (paths below `dir`) to the entry `dir` of `acc`
+  defp subdir(pid, acc, dir, sub) do
+    case Map.get(acc, dir) do
+      {mode, _} when mode != "40000" ->
+        if Enum.all?(sub, &(elem(&1, 1) == :delete)),
+          do: {:ok, acc, []},
+          else: {:error, Error.new(:invalid_input, "#{dir} is a file, not a directory")}
+
+      current ->
+        sub_tree = if match?({"40000", _}, current), do: elem(current, 1)
+
+        case build(pid, sub_tree, Map.new(sub)) do
+          {:ok, nil, more} -> {:ok, Map.delete(acc, dir), more}
+          {:ok, sha, more} -> {:ok, Map.put(acc, dir, {"40000", sha}), more}
+          e -> e
+        end
     end
   end
+
+  defp encode_dir({:ok, acc, _objs}) when map_size(acc) == 0, do: {:ok, nil, []}
+
+  defp encode_dir({:ok, acc, objs}) do
+    body = Object.encode_tree(for {n, {m, s}} <- acc, do: {m, n, s})
+    {:ok, Object.sha(:tree, body), [{:tree, body} | objs]}
+  end
+
+  defp encode_dir(error), do: error
 
   # an empty root is the empty tree, which git does store
   defp root(nil, _trees), do: {:ok, Object.sha(:tree, ""), [{:tree, ""}]}

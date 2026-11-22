@@ -148,7 +148,7 @@ defmodule Ket.KeysTest do
 
     assert token =~ ~r/\Aket_mcr_/
     assert Keys.authenticate(token) == :error
-    assert Keys.load() |> Enum.all?(fn {_, %{id: id}, _, _, _, _, _} -> id != key.id end)
+    assert Keys.load() |> Enum.all?(fn {_, %{id: id}, _, _, _, _, _, _} -> id != key.id end)
   end
 
   test "a deleted environment leaves no row behind", ctx do
@@ -216,10 +216,31 @@ defmodule Ket.KeysTest do
       set: [deleted_at: DateTime.utc_now()]
     )
 
-    ids = for {_, %{id: id}, _, _, _, _, _} <- Keys.load(), do: id
+    ids = for {_, %{id: id}, _, _, _, _, _, _} <- Keys.load(), do: id
     assert live.id in ids
     refute revoked.id in ids
     refute gone.id in ids
+  end
+
+  test "surfaces (R-19): a key authenticates on a surface only when it lists it", ctx do
+    {all, _} = sk(ctx)
+    {rest_only, key} = sk(ctx, %{surfaces: ["rest"]})
+    assert key.surfaces == ["rest"]
+    assert {:ok, _} = Keys.authenticate(all, "git")
+    assert {:ok, _} = Keys.authenticate(rest_only, "rest")
+    assert {:ok, _} = Keys.authenticate(rest_only)
+    assert Keys.authenticate(rest_only, "git") == :error
+
+    for bad <- [[], ["ssh"], "git"] do
+      assert {:error, %Ecto.Changeset{errors: [surfaces: _]}} =
+               Keys.issue(%{
+                 kind: :sk,
+                 org_id: ctx.org.id,
+                 env_id: ctx.env.id,
+                 name: "k",
+                 surfaces: bad
+               })
+    end
   end
 
   test "authenticate makes no DB call", ctx do

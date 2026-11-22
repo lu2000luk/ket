@@ -23,7 +23,7 @@ defmodule KetWeb.Git do
   require Logger
 
   alias Ket.{Error, Git, Ingest, Ops}
-  alias Ket.Git.{Auth, Object, ReceivePack, Store, UploadPack}
+  alias Ket.Git.{Auth, Object, PktLine, ReceivePack, Store, UploadPack}
 
   @defaults [
     max_pack_bytes: 50 * 1024 * 1024,
@@ -146,9 +146,9 @@ defmodule KetWeb.Git do
       if v2?(conn),
         do: UploadPack.advertise(),
         else: [
-          Ket.Git.PktLine.line("# service=git-upload-pack"),
-          Ket.Git.PktLine.flush(),
-          Ket.Git.PktLine.line("ERR " <> @v2_only)
+          PktLine.line("# service=git-upload-pack"),
+          PktLine.flush(),
+          PktLine.line("ERR " <> @v2_only)
         ]
 
     conn |> git_resp("git-upload-pack-advertisement") |> send_all([body])
@@ -260,41 +260,39 @@ defmodule KetWeb.Git do
     atomic = "atomic" in req.caps
     {lost, cmds} = Enum.split_with(req.commands, &(&1.name in missing))
 
-    if (atomic and lost != []) or cmds == [] do
-      for c <- req.commands,
-          do: %{
-            name: c.name,
-            status: "ng",
-            reason: if(c in lost, do: "missing necessary objects", else: "atomic push failed")
-          }
-    else
-      params = %{
-        project_id: ctx.project.id,
-        refs: for(c <- cmds, do: %{name: c.name, old: hex(c.old), new: hex(c.new)}),
-        atomic: atomic,
-        force: true,
-        options: options
-      }
+    by_name =
+      if (atomic and lost != []) or cmds == [],
+        do: %{},
+        else: run_update(ctx, cmds, atomic, options, meta)
 
-      by_name =
-        case Ops.run("git_refs.update", ctx.actor, params, [via: :push] ++ meta) do
-          {:ok, %{refs: refs}} ->
-            Map.new(refs, &{&1.name, &1})
+    # a ref left out of the update: its objects are missing, or (atomic) another ref's are
+    fallback =
+      if atomic and lost != [], do: "atomic push failed", else: "missing necessary objects"
 
-          {:error, %Error{details: %{refs: refs}}} ->
-            Map.new(refs, &{&1.name, &1})
+    for c <- req.commands do
+      reason = if c in lost, do: "missing necessary objects", else: fallback
+      Map.get(by_name, c.name, %{name: c.name, status: "ng", reason: reason})
+    end
+  end
 
-          {:error, %Error{message: m}} ->
-            Map.new(cmds, &{&1.name, %{name: &1.name, status: "ng", reason: m}})
-        end
+  defp run_update(ctx, cmds, atomic, options, meta) do
+    params = %{
+      project_id: ctx.project.id,
+      refs: for(c <- cmds, do: %{name: c.name, old: hex(c.old), new: hex(c.new)}),
+      atomic: atomic,
+      force: true,
+      options: options
+    }
 
-      for c <- req.commands do
-        Map.get(by_name, c.name, %{
-          name: c.name,
-          status: "ng",
-          reason: "missing necessary objects"
-        })
-      end
+    case Ops.run("git_refs.update", ctx.actor, params, [via: :push] ++ meta) do
+      {:ok, %{refs: refs}} ->
+        Map.new(refs, &{&1.name, &1})
+
+      {:error, %Error{details: %{refs: refs}}} ->
+        Map.new(refs, &{&1.name, &1})
+
+      {:error, %Error{message: m}} ->
+        Map.new(cmds, &{&1.name, %{name: &1.name, status: "ng", reason: m}})
     end
   end
 
