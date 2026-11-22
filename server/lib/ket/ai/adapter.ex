@@ -91,6 +91,14 @@ defmodule Ket.AI.Adapter do
   @spec with_model(map(), Attempt.t()) :: map()
   def with_model(body, %Attempt{upstream_model: m}), do: Map.put(body, "model", m)
 
+  @doc "The auto `prompt_cache_key` (04 §8.3) on OA chat bodies whose client set none."
+  @spec cache_key(map(), Attempt.t()) :: map()
+  def cache_key(body, %Attempt{format: f, prompt_cache_key: k})
+      when f in [:oa_chat, :oa_resp] and is_binary(k),
+      do: Map.put_new(body, "prompt_cache_key", k)
+
+  def cache_key(body, _attempt), do: body
+
   @doc """
   OpenAI Chat streams always ask for usage (04 §3.4: `stream_options.include_usage = true`, as OpenRouter does).
   """

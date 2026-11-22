@@ -5,10 +5,14 @@ defmodule Ket.AI.Adapter.OpenAI do
   `oa_chat`, plus `oa_resp` when `settings.supports_responses`; kinds per §24.1 (`rerank` needs
   `settings.supports_rerank`, `video` `settings.supports_video`). Bearer auth, or the provider's `headers` with
   `auth: none`. The body is the client's with `model` patched and, for streams, usage forced on.
+
+  Prompt cache (04 §8.3, #77): OpenRouter-style content-part `cache_control` is removed (OpenAI caches
+  automatically) or, for models in `settings.prompt_cache_breakpoint_models` (id prefixes), becomes
+  `prompt_cache_breakpoint{ttl}`; the auto `prompt_cache_key` is set when the client sent none.
   """
   @behaviour Ket.AI.Adapter
 
-  alias Ket.AI.Adapter
+  alias Ket.AI.{Adapter, PromptCache}
 
   @paths %{
     oa_chat: "/chat/completions",
@@ -41,7 +45,21 @@ defmodule Ket.AI.Adapter.OpenAI do
   end
 
   @impl true
-  def build(p, a, raw), do: build(p, a, raw, @paths)
+  def build(p, a, raw) do
+    a =
+      if is_map(a.body) and a.format in [:oa_chat, :oa_resp] and PromptCache.markers?(raw),
+        do: %{a | body: PromptCache.for_openai(a.body, breakpoints?(p, a.upstream_model))},
+        else: a
+
+    build(p, a, raw, @paths)
+  end
+
+  defp breakpoints?(p, model) do
+    case p.settings["prompt_cache_breakpoint_models"] do
+      l when is_list(l) -> Enum.any?(l, &String.starts_with?(model, &1))
+      _ -> false
+    end
+  end
 
   @doc false
   # shared with OpenRouter: `paths` maps each served format to its path under `base_url`
@@ -50,7 +68,11 @@ defmodule Ket.AI.Adapter.OpenAI do
       {:ok, path} ->
         body =
           if is_map(a.body),
-            do: a.body |> Adapter.with_model(a) |> Adapter.include_usage(a),
+            do:
+              a.body
+              |> Adapter.with_model(a)
+              |> Adapter.include_usage(a)
+              |> Adapter.cache_key(a),
             else: raw
 
         Adapter.post(p, Adapter.join(p.base_url, path), [], body, a.stream)
@@ -65,7 +87,13 @@ defmodule Ket.AI.Adapter.OpenAI do
 
   # automatic prefix caching; `prompt_cache_key` routes to a warm cache (04 §8.3)
   @impl true
-  def cache_profile(_p, _model), do: %{mode: :implicit, markers: false, prompt_cache_key: true}
+  def cache_profile(p, model),
+    do: %{
+      mode: :implicit,
+      markers: false,
+      prompt_cache_key: true,
+      prompt_cache_breakpoint: breakpoints?(p, model)
+    }
 
   @impl true
   def health_probe(p), do: Adapter.probe(p)

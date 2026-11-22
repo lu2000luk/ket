@@ -4,7 +4,8 @@ defmodule Ket.AI.Usage do
   Gemini) object of a non-streamed body with `:binary.matches/2` and decodes only that subtree, falling back to a full
   decode; `normalize/2` maps a provider's usage object to the IR fields:
 
-    * `input` (uncached prompt tokens), `output`, `cache_read`, `cache_write_5m`, `cache_write_1h`, `reasoning`,
+    * `input` (uncached prompt tokens), `output`, `cache_read`, `cache_write_5m`, `cache_write_1h`,
+      `cache_write_30m`, `cache_write_12h` (OpenAI explicit cache TTLs), `reasoning`,
       `upstream_cost_micros` (OpenRouter `usage.cost` in USD), all non-negative integers (`upstream_cost_micros`
       nil when not reported).
 
@@ -17,6 +18,8 @@ defmodule Ket.AI.Usage do
           cache_read: non_neg_integer(),
           cache_write_5m: non_neg_integer(),
           cache_write_1h: non_neg_integer(),
+          cache_write_30m: non_neg_integer(),
+          cache_write_12h: non_neg_integer(),
           reasoning: non_neg_integer(),
           upstream_cost_micros: non_neg_integer() | nil
         }
@@ -33,6 +36,23 @@ defmodule Ket.AI.Usage do
       end
 
     {usage, string_after(body, finish_key)}
+  end
+
+  @doc """
+  `{start, length}` of the usage object (`usageMetadata` for Gemini) of a non-streamed body, the same one `extract/2`
+  reads, or nil (cache reporting rewrites it in place, 04 §8.5).
+  """
+  @spec locate(atom(), binary()) :: {non_neg_integer(), pos_integer()} | nil
+  def locate(format, body) do
+    {key, _} = keys(format)
+
+    with [_ | _] = matches <- :binary.matches(body, key),
+         start = (matches |> List.last() |> elem(0)) + byte_size(key) - 1,
+         {:ok, len} <- object_len(body, start) do
+      {start, len}
+    else
+      _ -> nil
+    end
   end
 
   defp keys(:gm_gen), do: {"\"usageMetadata\":{", "\"finishReason\":\""}
@@ -158,9 +178,16 @@ defmodule Ket.AI.Usage do
     cached = int(d, "cached_tokens")
     written = int(d, "cache_write_tokens") + int(u, "cache_write_tokens")
 
+    # OpenAI explicit caching splits writes by TTL (04 §5.5); the rest counts as the default 5 min bucket
+    ttl = u["cache_write_tokens_details"] || (is_map(d) && d["cache_write_tokens_details"])
+    w30 = int(ttl, "ttl_30m_tokens")
+    w12 = int(ttl, "ttl_12h_tokens")
+
     usage(max(int(u, "prompt_tokens") - cached - written, 0), int(u, "completion_tokens"),
       cache_read: cached,
-      cache_write_5m: written,
+      cache_write_5m: max(written - w30 - w12, 0),
+      cache_write_30m: w30,
+      cache_write_12h: w12,
       reasoning: int(u["completion_tokens_details"], "reasoning_tokens"),
       upstream_cost_micros: cost(u["cost"])
     )
@@ -180,6 +207,8 @@ defmodule Ket.AI.Usage do
         cache_read: 0,
         cache_write_5m: 0,
         cache_write_1h: 0,
+        cache_write_30m: 0,
+        cache_write_12h: 0,
         reasoning: 0,
         upstream_cost_micros: nil
       },

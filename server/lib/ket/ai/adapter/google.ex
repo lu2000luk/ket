@@ -10,6 +10,7 @@ defmodule Ket.AI.Adapter.Google do
   @behaviour Ket.AI.Adapter
 
   alias Ket.AI.Adapter
+  alias Ket.AI.Adapter.Google.CacheManager
 
   @impl true
   def api_type, do: :google
@@ -53,10 +54,16 @@ defmodule Ket.AI.Adapter.Google do
   @impl true
   def classify_error(status, headers, body), do: Adapter.classify(status, headers, body)
 
-  # implicit caching on 2.5+; explicit `cachedContents` resources are managed by #77 (04 §8.6)
+  # implicit caching on 2.5+; explicit `cachedContents` resources for listed models (04 §8.6, CacheManager)
   @impl true
-  def cache_profile(_p, _model),
-    do: %{mode: :implicit, markers: false, explicit_resource: true, prompt_cache_key: false}
+  def cache_profile(p, model),
+    do: %{
+      mode: if(CacheManager.explicit?(p, model), do: :explicit, else: :implicit),
+      markers: false,
+      explicit_resource: true,
+      cache_min_tokens: CacheManager.min_tokens(p),
+      prompt_cache_key: false
+    }
 
   @impl true
   def health_probe(p), do: Adapter.probe(p)
