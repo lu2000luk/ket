@@ -6,11 +6,11 @@ defmodule Ket.AI do
   `Ket.AI.Presets` (`priv/ai/presets.json`) and `Ket.AI.Probe` (the test call); the hot path (#73): `Ket.AI.Snapshot`
   (env AI snapshot, §4.3), `Ket.AI.Adapter` and its four apiType adapters (§4.2), `Ket.AI.Relay` and `Ket.AI.Conns`
   (upstream HTTP/1.1 on Mint, §3.3), `Ket.AI.Formats` (ingress parse and error envelopes), `Ket.AI.SSE.Scan` and
-  `Ket.AI.Usage` (passthrough usage, Â§3.4, Â§5.5). Model registry (#75): `Ket.AI.Catalog` (shipped
+  `Ket.AI.Usage` (passthrough usage, §3.4, §5.5). Model registry (#75): `Ket.AI.Catalog` (shipped
   `priv/ai/catalog.json`, the daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and
   `Ket.AI.Aliases` (alias definitions and per-env mappings, resolved by `Ket.AI.Snapshot`). #83: `Ket.AI.Cache`
-  (exact-match response cache, Â§8.7), `Ket.AI.Guardrails` and `Ket.AI.Redact` (Â§14, Â§12.3), `Ket.AI.Prompts` (managed
-  prompts, Â§15.1), `Ket.AI.Playground` (Â§15.2) and `Ket.AI.Text` (content strings per format). The `/ai/` routes are
+  (exact-match response cache, §8.7), `Ket.AI.Guardrails` and `Ket.AI.Redact` (§14, §12.3), `Ket.AI.Prompts` (managed
+  prompts, §15.1), `Ket.AI.Playground` (§15.2) and `Ket.AI.Text` (content strings per format). The `/ai/` routes are
   `KetWeb.AI`. Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_aliases.*`, `ai_catalog.*`, `ai_cache.*`,
   `ai_guardrails.*`, `ai_prompts.*`, `ai_playground.run` (`Ket.Ops.AI.*`).
   """

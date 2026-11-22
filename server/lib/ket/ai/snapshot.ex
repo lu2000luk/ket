@@ -2,9 +2,9 @@ defmodule Ket.AI.Snapshot do
   @moduledoc """
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
-  models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 Â§6.2), its
-  catalog overrides, the default `ket.decider` target (Â§7.5) when that alias has no mapping, its compiled guardrails
-  (`Ket.AI.Guardrails.load/1`, Â§14) and its labelled prompt versions (`Ket.AI.Prompts.load/1`, Â§15.1). A request reads
+  models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
+  catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, its compiled guardrails
+  (`Ket.AI.Guardrails.load/1`, §14) and its labelled prompt versions (`Ket.AI.Prompts.load/1`, §15.1). A request reads
   it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
