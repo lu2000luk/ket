@@ -6,8 +6,8 @@ defmodule Ket.AI.Adapter do
   cache (`cache_profile/2`, read by #77) and runs the half-open probe (`health_probe/1`).
 
   As built (Milestone D): `build/3` returns a plain `t:request/0` map instead of a `%Finch.Request{}`, because the
-  relay is `Ket.AI.Relay` on `Mint.HTTP1` (§3.3 step 9). `custom` providers have no adapter here: their conversion
-  script (#139) replaces `build/3`.
+  relay is `Ket.AI.Relay` on `Mint.HTTP1` (§3.3 step 9). `custom` providers are not in this table: their conversion
+  script replaces `build/3` (`Ket.AI.Adapter.Custom`, #139).
 
   Formats: chat `:oa_chat | :oa_resp | :an_msg | :gm_gen`; other kinds `:oa_embed`, `:gm_embed`, `:rerank`,
   `:oa_image`, `:gm_image`, `:oa_video`, `:oa_speech`, `:gm_tts`, `:oa_transcribe`, `:or_stt`, `:gm_stt`,
