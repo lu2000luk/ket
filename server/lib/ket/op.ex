@@ -20,7 +20,7 @@ defmodule Ket.Op do
   `run/3` gets the input cast to the `input` schema's struct and returns `{:ok, result}`, `{:ok, result, changes}`
   (`changes` = the audit row's `{field => [old, new]}`; the default is `{field => [nil, new]}` from the input,
   right for create Ops) or `{:error, %Ket.Error{} | %Ecto.Changeset{}}`. An optional `prepare/3` runs first, outside
-  the write transaction.
+  the write transaction. `approval: true` puts the Op behind its environment's approval gate (`Ket.Ops.Approvals`).
   """
   use Boundary, deps: [Ket.Actor], exports: []
 
@@ -75,7 +75,13 @@ defmodule Ket.Op do
               doc:
                 "a `:read` Op still writes an audit row, op `read:<name>` (06 §5.9 sensitive reads)"
             ],
-            long_running: [type: :boolean, default: false]
+            long_running: [type: :boolean, default: false],
+            approval: [
+              type: :boolean,
+              default: false,
+              doc:
+                "an environment Op whose change waits for a second member where the env's `require_approval` lists its permission (`Ket.Ops.Approvals`)"
+            ]
           )
 
   defstruct [:module | Keyword.keys(@schema.schema)]
@@ -91,7 +97,19 @@ defmodule Ket.Op do
   outer transaction.
   """
   @callback prepare(Ket.Actor.t(), struct(), keyword()) :: {:ok, keyword()} | {:error, term()}
-  @optional_callbacks prepare: 3
+  @doc """
+  Optional, for `approval: true` Ops: true when this input needs no approval even in a protected environment (the
+  kill switch turning a flag off, a staging call). Inputs with `dry_run: true` never need one.
+  """
+  @callback approval_exempt?(struct()) :: boolean()
+
+  @doc """
+  Optional, for `approval: true` Ops: what the change is made against (e.g. the flag state's version), stored with
+  the request; approving it fails when the same call now returns something else, unless the approver forces it.
+  """
+  @callback approval_base(struct(), map()) :: map() | nil
+
+  @optional_callbacks prepare: 3, approval_exempt?: 1, approval_base: 2
 
   defmacro __using__(opts) do
     quote do
@@ -122,9 +140,20 @@ defmodule Ket.Op do
         raise ArgumentError, "#{inspect(module)}: description over 1200 chars"
 
       true ->
-        op
+        approval!(module, op)
     end
   end
+
+  # the request stores the caller's params: never secrets, and only environment changes are gated
+  defp approval!(module, %{approval: true} = op)
+       when op.sensitive_inputs != [] or op.scope != :environment or op.risk == :read,
+       do:
+         raise(
+           ArgumentError,
+           "#{inspect(module)}: approval Ops are environment-scoped writes without sensitive inputs"
+         )
+
+  defp approval!(_module, op), do: op
 
   @doc "The input struct as a map without the fields the caller left out (nil)."
   @spec params(struct()) :: map()

@@ -39,6 +39,7 @@ defmodule Ket.Ops.Flags.CopyState do
     risk: :write,
     toolset: :flags,
     confirm: :production,
+    approval: true,
     examples: [
       %{
         input: %{
@@ -84,6 +85,9 @@ defmodule Ket.Ops.Flags.CopyState do
     ]
 
   @fields [:enabled, :version | Ket.Flags.Check.state_fields()]
+
+  @impl Ket.Op
+  def approval_base(input, t), do: EnvFlag.approval_base(t.env_id, input.key)
 
   @impl true
   def run(actor, input, opts) do

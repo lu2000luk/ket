@@ -2,7 +2,7 @@ defmodule Ket.Ops.Flags.ResumeRollout do
   @moduledoc "Op `flags.resume_rollout` (05 §5.1, §16)."
 
   alias Ket.Flags.Rollouts
-  alias Ket.Ops.Flags.RolloutPlan
+  alias Ket.Ops.Flags.{EnvFlag, RolloutPlan}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -35,6 +35,7 @@ defmodule Ket.Ops.Flags.ResumeRollout do
     risk: :write,
     toolset: :flags,
     confirm: :production,
+    approval: true,
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", key: "new-checkout", rule_id: "r2"},
@@ -42,6 +43,9 @@ defmodule Ket.Ops.Flags.ResumeRollout do
         note: "continue from the current step"
       }
     ]
+
+  @impl Ket.Op
+  def approval_base(input, t), do: EnvFlag.approval_base(t.env_id, input.key)
 
   @impl true
   def run(actor, input, opts) do

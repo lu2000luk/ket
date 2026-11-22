@@ -38,6 +38,7 @@ defmodule Ket.Ops.Flags.RestoreRevision do
     risk: :write,
     toolset: :flags,
     confirm: :production,
+    approval: true,
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", key: "new-checkout", version: 7},
@@ -79,6 +80,9 @@ defmodule Ket.Ops.Flags.RestoreRevision do
     ]
 
   @fields [:enabled, :version | Ket.Flags.Check.state_fields()]
+
+  @impl Ket.Op
+  def approval_base(input, t), do: EnvFlag.approval_base(t.env_id, input.key)
 
   @impl true
   def run(actor, input, opts) do

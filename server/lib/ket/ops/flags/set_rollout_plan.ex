@@ -2,7 +2,7 @@ defmodule Ket.Ops.Flags.SetRolloutPlan do
   @moduledoc "Op `flags.set_rollout_plan` (05 §5.1, §16): an incremental rollout of one rule."
 
   alias Ket.Flags.{Rollouts, Store}
-  alias Ket.Ops.Flags.RolloutPlan
+  alias Ket.Ops.Flags.{EnvFlag, RolloutPlan}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -57,6 +57,7 @@ defmodule Ket.Ops.Flags.SetRolloutPlan do
     risk: :write,
     toolset: :flags,
     confirm: :production,
+    approval: true,
     dry_run: true,
     undo: {:inverse, "flags.cancel_rollout"},
     examples: [
@@ -71,6 +72,9 @@ defmodule Ket.Ops.Flags.SetRolloutPlan do
         note: "1 % now, then +10 % a day"
       }
     ]
+
+  @impl Ket.Op
+  def approval_base(input, t), do: EnvFlag.approval_base(t.env_id, input.key)
 
   @impl true
   def run(actor, input, opts) do
