@@ -50,13 +50,14 @@ defmodule Ket.Crashes.Sinks.Teams do
       [
         %{
           type: "TextBlock",
-          text: heading,
+          text: text(heading),
           weight: "bolder",
           size: "medium",
           wrap: true,
           color: color
         },
-        alert[:culprit] && %{type: "TextBlock", text: alert.culprit, isSubtle: true, wrap: true},
+        alert[:culprit] &&
+          %{type: "TextBlock", text: text(alert.culprit), isSubtle: true, wrap: true},
         %{type: "FactSet", facts: facts(alert)}
       ]
       |> Enum.reject(&is_nil/1)
@@ -87,8 +88,11 @@ defmodule Ket.Crashes.Sinks.Teams do
         ],
         v <- [alert[key]],
         v != nil,
-        do: %{title: title, value: to_string(v)}
+        do: %{title: title, value: text(to_string(v))}
   end
+
+  # crash text comes from the SDK: break Markdown link syntax so a client cannot plant a phishing link in the card
+  defp text(s), do: String.replace(s, "](", "]​(")
 
   defp color(p) when p in [4, 5], do: "attention"
   defp color(3), do: "warning"

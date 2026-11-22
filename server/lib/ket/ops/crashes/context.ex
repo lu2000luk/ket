@@ -108,6 +108,7 @@ defmodule Ket.Ops.Crashes.Context do
     output: Output,
     http: {:get, "/api/v1/environments/:env_id/crashes/:id/context"},
     risk: :read,
+    pii_output: true,
     toolset: :crashes,
     examples: [
       %{
@@ -156,11 +157,14 @@ defmodule Ket.Ops.Crashes.Context do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
+    target = opts[:target]
+
     CrashContext.get(
-      opts[:target].env_id,
+      target.env_id,
       input.id,
-      Keyword.take(opts, [:conn]) ++ [database: Query.database()]
+      Keyword.take(opts, [:conn]) ++
+        [database: Query.database(), mask_pii: not Ket.Authz.can?(actor, "pii:read", target)]
     )
   end
 end
