@@ -9,14 +9,14 @@ defmodule Ket.Webhooks.Verify do
   | `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>` (space-separated list) | HMAC-SHA256 over `<id>.<ts>.<body>` | base64-decoded part of `whsec_…` | ±5 min; the `webhook-id` |
   | `stripe` | `stripe-signature: t=<ts>,v1=<hex>[,v1=<hex>]` | HMAC-SHA256 over `<ts>.<body>` | the `whsec_…` string | ±5 min; the signature |
   | `github` | `x-hub-signature-256: sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; the signature |
-  | `gitlab` | `x-gitlab-token: <secret>` | equality | the secret | none; `x-gitlab-event-uuid` / `idempotency-key` |
+  | `gitlab` | `x-gitlab-token: <secret>` | equality | the secret | none; `idempotency-key` / `x-gitlab-event-uuid` (unsigned: the token is a static secret) |
   | `gitea` | `x-gitea-signature: <hex>` (Forgejo `x-forgejo-signature`) | HMAC-SHA256 over the body | the secret | none; the signature |
   | `slack` | `x-slack-signature: v0=<hex>`, `x-slack-request-timestamp` | HMAC-SHA256 over `v0:<ts>:<body>` | the app's signing secret | ±5 min; the signature |
   | `shopify` | `x-shopify-hmac-sha256: <base64>` | HMAC-SHA256 over the body | the app's client secret | none; the signature |
   | `twilio` | `x-twilio-signature: <base64>` | HMAC-SHA1 over the URL Twilio called, then each form parameter `name ‖ value` sorted by name | the auth token | none; the signature |
-  | `jwt` | `authorization: Bearer <jwt>` | HS256 (HS384, HS512) JWS; `exp` / `nbf` when present (±60 s) | the secret | `exp`; the `jti`, else the signature |
+  | `jwt` | `authorization: Bearer <jwt>` | HS256 (HS384, HS512) JWS; `exp` / `nbf` when present (±60 s) | the secret | `exp`; the `jti`, else the signature, plus the body hash (a token is often reused) |
   | `basic` | `authorization: Basic <base64 user:password>` | equality | `user:password` | none; none |
-  | `hmac` | `signature_header` (default `x-signature`): `<hex>` or `sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; the signature |
+  | `hmac` | `signature_header` (default `x-signature`): `<hex>` or `sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; none (no nonce: equal bodies are distinct requests) |
   | `none` | — | — | — | — |
 
   Twilio signs the public URL it was configured with: `check/5` takes it as `opts[:url]` (the edge passes
@@ -84,7 +84,8 @@ defmodule Ket.Webhooks.Verify do
   def check(%{scheme: :gitlab} = e, h, _body, now, _opts) do
     with {:ok, token} <- present(h["x-gitlab-token"]),
          :ok <- match(e, now, [token], & &1) do
-      key = h["x-gitlab-event-uuid"] || h["idempotency-key"]
+      # `idempotency-key` is the one GitLab keeps across retries of a delivery
+      key = h["idempotency-key"] || h["x-gitlab-event-uuid"]
       {:ok, key && "id:" <> key}
     end
   end
@@ -124,7 +125,7 @@ defmodule Ket.Webhooks.Verify do
     end
   end
 
-  def check(%{scheme: :jwt} = e, h, _body, now, _opts) do
+  def check(%{scheme: :jwt} = e, h, body, now, _opts) do
     with {:ok, "Bearer " <> jwt} <- present(h["authorization"]),
          [head, payload, sig] <- String.split(jwt, "."),
          {:ok, %{"alg" => alg}} <- b64json(head),
@@ -134,7 +135,9 @@ defmodule Ket.Webhooks.Verify do
          :ok <-
            match(e, now, [raw], &:crypto.mac(:hmac, digest, &1, head <> "." <> payload)),
          :ok <- jwt_time(claims, now) do
-      {:ok, if(is_binary(claims["jti"]), do: "id:" <> claims["jti"], else: "sig:" <> sig)}
+      # the JWS does not cover the body and senders reuse one token (Pub/Sub caches it for an hour): bind the body
+      id = if is_binary(claims["jti"]), do: "id:" <> claims["jti"], else: "sig:" <> sig
+      {:ok, id <> ":" <> hex(:crypto.hash(:sha256, body))}
     else
       {:error, reason} when reason in [:bad_signature, :stale_timestamp] -> {:error, reason}
       _ -> {:error, :missing_signature}
@@ -155,7 +158,7 @@ defmodule Ket.Webhooks.Verify do
   def check(%{scheme: :hmac} = e, h, body, now, _opts) do
     with {:ok, sig} <- sha256_sig(h[e.signature_header || @default_header]),
          :ok <- match(e, now, [sig], &hex(mac(&1, body))),
-         do: {:ok, "sig:" <> sig}
+         do: {:ok, nil}
   end
 
   @doc "Seconds a replay key is remembered: twice the timestamp tolerance, or a day for schemes without one."
@@ -287,6 +290,9 @@ defmodule Ket.Webhooks.Verify do
     |> URI.query_decoder()
     |> Enum.sort()
     |> Enum.map_join(fn {k, v} -> k <> v end)
+  rescue
+    # malformed percent-encoding in an unauthenticated body: it cannot match any signature
+    ArgumentError -> <<0>>
   end
 
   defp twilio_params(_type, _body), do: ""
