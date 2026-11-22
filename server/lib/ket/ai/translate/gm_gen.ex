@@ -129,7 +129,7 @@ defmodule Ket.AI.Translate.GMGen do
   defp part(%{"functionCall" => %{} = fc} = p, pos_id, pending) do
     name = s(fc, "name") || fail!(:invalid_input, "functionCall.name is required")
     id = s(fc, "id") || pos_id
-    pending = Map.update(pending, name, [id], &(&1 ++ [id]))
+    pending = Map.update(pending, name, :queue.from_list([id]), &:queue.in(id, &1))
     {signature(p) ++ [{:tool_use, id, name, m(fc, "args")}], pending}
   end
 
@@ -154,14 +154,27 @@ defmodule Ket.AI.Translate.GMGen do
 
   defp part(_p, _pos_id, _pending), do: fail!(:invalid_input, "parts[] must be objects")
 
-  # the id of a functionResponse: its own, else the oldest unanswered call of that name
+  # the id of a functionResponse: its own, else the oldest unanswered call of that name. Per name a queue of call
+  # ids plus `{:answered, name}`, the ids answered explicitly (skipped lazily): no O(n) list edit per part
   defp answer(id, name, _pos_id, pending) when is_binary(id),
-    do: {id, Map.update(pending, name, [], &List.delete(&1, id))}
+    do: {id, Map.update(pending, {:answered, name}, MapSet.new([id]), &MapSet.put(&1, id))}
 
   defp answer(nil, name, pos_id, pending) do
-    case Map.get(pending, name, []) do
-      [id | rest] -> {id, Map.put(pending, name, rest)}
-      [] -> {pos_id, pending}
+    answered = Map.get(pending, {:answered, name}, MapSet.new())
+
+    case next_open(Map.get(pending, name, :queue.new()), answered) do
+      {id, q} -> {id, Map.put(pending, name, q)}
+      nil -> {pos_id, pending}
+    end
+  end
+
+  defp next_open(q, answered) do
+    case :queue.out(q) do
+      {{:value, id}, q} ->
+        if MapSet.member?(answered, id), do: next_open(q, answered), else: {id, q}
+
+      {:empty, _} ->
+        nil
     end
   end
 
@@ -560,8 +573,13 @@ defmodule Ket.AI.Translate.GMGen do
     cand = d |> l("candidates") |> List.first() || %{}
     {evs, st} = Enum.flat_map_reduce(l(m(cand, "content"), "parts"), st, &stream_part/2)
 
-    {start ++
-       evs ++ stream_usage(g(d, "usageMetadata")) ++ stream_stop(s(cand, "finishReason"), st), st}
+    # a blocked prompt streams only promptFeedback, no candidate (as the non-stream decoder)
+    stop =
+      if s(m(d, "promptFeedback"), "blockReason"),
+        do: [{:stop, :content_filter}],
+        else: stream_stop(s(cand, "finishReason"), st)
+
+    {start ++ evs ++ stream_usage(g(d, "usageMetadata")) ++ stop, st}
   end
 
   def decode_event(_name, _other, st), do: {[], st}

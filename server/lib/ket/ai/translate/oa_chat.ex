@@ -49,8 +49,9 @@ defmodule Ket.AI.Translate.OAChat do
   end
 
   defp messages(list) do
+    # accumulators are reversed (untrusted lengths: no `++` per item)
     {sys, msgs, warns, _names} = Enum.reduce(list, {[], [], [], %{}}, &message_in/2)
-    {sys, Enum.reverse(msgs), Enum.uniq(warns)}
+    {sys |> Enum.reverse() |> Enum.concat(), Enum.reverse(msgs), Enum.uniq(warns)}
   end
 
   defp message_in(%{} = msg, acc), do: message_in(g(msg, "role"), msg, acc)
@@ -60,7 +61,7 @@ defmodule Ket.AI.Translate.OAChat do
     blocks = parts(g(msg, "content"))
 
     if msgs == [],
-      do: {sys ++ blocks, msgs, warns, names},
+      do: {[blocks | sys], msgs, warns, names},
       else: {sys, [%{role: :system, content: blocks} | msgs], warns, names}
   end
 
@@ -90,14 +91,17 @@ defmodule Ket.AI.Translate.OAChat do
   end
 
   defp tool_calls(calls, names) do
-    Enum.reduce(calls, {[], [], names}, fn call, {acc, warns, names} ->
-      f = m(call, "function")
-      id = s(call, "id") || IR.id("call")
-      name = s(f, "name") || fail!(:invalid_input, "tool_calls[].function.name is required")
-      {input, ok} = IR.args(g(f, "arguments"))
-      warns = if ok == :invalid, do: ["invalid_tool_arguments" | warns], else: warns
-      {acc ++ [{:tool_use, id, name, input}], warns, Map.put(names, id, name)}
-    end)
+    {acc, warns, names} = Enum.reduce(calls, {[], [], names}, &tool_call/2)
+    {Enum.reverse(acc), warns, names}
+  end
+
+  defp tool_call(call, {acc, warns, names}) do
+    f = m(call, "function")
+    id = s(call, "id") || IR.id("call")
+    name = s(f, "name") || fail!(:invalid_input, "tool_calls[].function.name is required")
+    {input, ok} = IR.args(g(f, "arguments"))
+    warns = if ok == :invalid, do: ["invalid_tool_arguments" | warns], else: warns
+    {[{:tool_use, id, name, input} | acc], warns, Map.put(names, id, name)}
   end
 
   defp reasoning_blocks(msg) do

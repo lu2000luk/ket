@@ -68,9 +68,16 @@ defmodule Ket.AI.Translate.OAResp do
   end
 
   defp items(list, system) do
-    {sys, msgs, warns, _} = Enum.reduce(list, {system, [], [], %{}}, &item/2)
-    {sys, Enum.reverse(msgs), Enum.uniq(warns)}
+    # accumulators are reversed, assistant/tool contents too (untrusted lengths: no `++` per item)
+    {sys, msgs, warns, _} = Enum.reduce(list, {[system], [], [], %{}}, &item/2)
+    msgs = msgs |> Enum.reverse() |> Enum.map(&unreverse/1)
+    {sys |> Enum.reverse() |> Enum.concat(), msgs, Enum.uniq(warns)}
   end
+
+  defp unreverse(%{role: r, content: c} = msg) when r in [:assistant, :tool],
+    do: %{msg | content: Enum.reverse(c)}
+
+  defp unreverse(msg), do: msg
 
   defp item(%{} = item, acc), do: item(g(item, "type"), g(item, "role"), item, acc)
   defp item(_item, _acc), do: fail!(:invalid_input, "input[] must be objects")
@@ -80,7 +87,7 @@ defmodule Ket.AI.Translate.OAResp do
     blocks = parts(g(item, "content"))
 
     if msgs == [],
-      do: {sys ++ blocks, msgs, warns, names},
+      do: {[blocks | sys], msgs, warns, names},
       else: {sys, [%{role: :system, content: blocks} | msgs], warns, names}
   end
 
@@ -112,12 +119,12 @@ defmodule Ket.AI.Translate.OAResp do
 
   # consecutive assistant items (message, function_call, reasoning) are one assistant turn
   defp assistant([%{role: :assistant, content: c} | rest], blocks),
-    do: [%{role: :assistant, content: c ++ blocks} | rest]
+    do: [%{role: :assistant, content: Enum.reverse(blocks, c)} | rest]
 
-  defp assistant(msgs, blocks), do: [%{role: :assistant, content: blocks} | msgs]
+  defp assistant(msgs, blocks), do: [%{role: :assistant, content: Enum.reverse(blocks)} | msgs]
 
   defp tool([%{role: :tool, content: c} | rest], r),
-    do: [%{role: :tool, content: c ++ [r]} | rest]
+    do: [%{role: :tool, content: [r | c]} | rest]
 
   defp tool(msgs, r), do: [%{role: :tool, content: [r]} | msgs]
 
@@ -275,7 +282,7 @@ defmodule Ket.AI.Translate.OAResp do
     {items, texts} =
       Enum.reduce(c, {[], []}, fn
         {:text, t, _}, {items, texts} ->
-          {items, texts ++ [t]}
+          {items, [t | texts]}
 
         {:tool_use, id, name, input}, {items, texts} ->
           call = %{
@@ -285,7 +292,7 @@ defmodule Ket.AI.Translate.OAResp do
             "arguments" => IR.args_json(input)
           }
 
-          {items ++ message(texts) ++ [call], []}
+          {[call | message(texts) ++ items], []}
 
         {:reasoning, :openai, r}, {items, texts} when is_binary(r.data) ->
           rs =
@@ -297,23 +304,25 @@ defmodule Ket.AI.Translate.OAResp do
               "encrypted_content" => r.data
             })
 
-          {items ++ message(texts) ++ [rs], []}
+          {[rs | message(texts) ++ items], []}
 
         _, acc ->
           acc
       end)
 
-    items ++ message(texts)
+    Enum.reverse(message(texts) ++ items)
   end
 
+  # `texts` and the item list are reversed while building (no `++` per block)
   defp message([]), do: []
 
-  defp message(texts),
+  defp message(rev_texts),
     do: [
       %{
         "type" => "message",
         "role" => "assistant",
-        "content" => Enum.map(texts, &%{"type" => "output_text", "text" => &1})
+        "content" =>
+          rev_texts |> Enum.reverse() |> Enum.map(&%{"type" => "output_text", "text" => &1})
       }
     ]
 

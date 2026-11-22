@@ -196,6 +196,7 @@ defmodule Ket.AI.Usage do
 
   defp int(_, _), do: 0
 
-  defp cost(c) when is_number(c) and c >= 0, do: round(c * 1_000_000)
+  # bounded: a float past ~1e302 overflows the multiply (badarith)
+  defp cost(c) when is_number(c) and c >= 0 and c < 1.0e9, do: round(c * 1_000_000)
   defp cost(_), do: nil
 end

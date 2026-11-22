@@ -31,6 +31,7 @@ defmodule KetMock.Provider do
     * `think=1` reasoning before the text, in the format's shape (signature `sig-mock`, Responses
       `encrypted_content` `enc-mock`); `tools=1` a `get_weather({"city":"Paris"})` tool call after the text, with the
       format's tool-call stop reason (streamed arguments come in two chunks)
+    * `code=1` (Gemini, non-streamed) adds an `executableCode` part, which Ket cannot translate
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -250,7 +251,11 @@ defmodule KetMock.Provider do
   @tool_args ~s({"city":"Paris"})
 
   defp whole(fmt, model, k, req) do
-    fmt |> whole_base(model, k, req) |> whole_extras(fmt, k["think"] == "1", k["tools"] == "1")
+    body = fmt |> whole_base(model, k, req) |> whole_extras(fmt, k["think"] == "1", k["tools"] == "1")
+
+    if fmt == :gm and k["code"] == "1",
+      do: update_in(body, [:candidates, Access.at(0), :content, :parts], &(&1 ++ [%{executableCode: %{language: "PYTHON", code: "1"}}])),
+      else: body
   end
 
   defp whole_extras(body, _fmt, false, false), do: body

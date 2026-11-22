@@ -20,6 +20,10 @@ defmodule Ket.AI.Translate do
 
   @formats [:oa_chat, :oa_resp, :an_msg, :gm_gen]
   @fetch_max 20 * 1024 * 1024
+  # one request's inlining budget: distinct URLs, total bytes, wall time (review D #74)
+  @fetch_urls 16
+  @fetch_total 40 * 1024 * 1024
+  @fetch_ms 60_000
 
   @type mode :: :strict | :lenient | :strict_params
   @type notes :: %{dropped: [String.t()], clamped: [String.t()], warnings: [String.t()]}
@@ -272,12 +276,14 @@ defmodule Ket.AI.Translate do
     end)
   end
 
-  defp any_block?(ir, pred) do
-    all = ir.system ++ Enum.flat_map(ir.messages, & &1.content)
+  defp any_block?(ir, pred), do: Enum.any?(all_blocks(ir), pred)
 
-    Enum.any?(all, fn
-      {:tool_result, _, _, inner, _} -> Enum.any?(inner, pred)
-      b -> pred.(b)
+  # every block, tool results' inner blocks in place of the result
+  defp all_blocks(ir) do
+    (ir.system ++ Enum.flat_map(ir.messages, & &1.content))
+    |> Enum.flat_map(fn
+      {:tool_result, _, _, inner, _} -> inner
+      b -> [b]
     end)
   end
 
@@ -398,22 +404,45 @@ defmodule Ket.AI.Translate do
   defp url_block?(_b, _kinds), do: false
 
   defp inline_all(st, fetch?) do
-    {:ok, %{st | ir: map_blocks(st.ir, &if(fetch?.(&1), do: [inline(&1)], else: [&1]))}}
+    urls =
+      for {kind, %{url: url}, _} = b <- all_blocks(st.ir),
+          fetch?.(b),
+          IR.data_url(url) == nil,
+          do: {url, kind}
+
+    urls = Enum.uniq_by(urls, &elem(&1, 0))
+
+    if length(urls) > @fetch_urls,
+      do: IR.fail!(:invalid_input, "at most #{@fetch_urls} media URLs can be inlined per request")
+
+    fetched = fetch_all(urls, System.monotonic_time(:millisecond) + @fetch_ms, @fetch_total, %{})
+    {:ok, %{st | ir: map_blocks(st.ir, &if(fetch?.(&1), do: [inline(&1, fetched)], else: [&1]))}}
   catch
     {:ket_translate, e} -> {:error, e}
   end
 
-  defp inline({kind, %{url: url} = src, cache}) do
-    data = IR.data_url(url) || fetch(url, kind)
+  defp inline({kind, %{url: url} = src, cache}, fetched) do
+    data = IR.data_url(url) || Map.fetch!(fetched, url)
     {kind, src |> Map.delete(:url) |> Map.merge(data), cache}
   end
 
-  defp fetch(url, kind) do
+  defp fetch_all([], _deadline, _budget, acc), do: acc
+
+  defp fetch_all([{url, kind} | rest], deadline, budget, acc) do
+    ms = deadline - System.monotonic_time(:millisecond)
+    if ms <= 0, do: IR.fail!(:invalid_input, "inlining the request's media URLs took too long")
+    %{data: d} = data = fetch(url, kind, ms, min(@fetch_max, budget))
+    fetch_all(rest, deadline, budget - div(byte_size(d) * 3, 4), Map.put(acc, url, data))
+  end
+
+  # public addresses only: `allow_hosts` exempts provider hosts, not URLs a (possibly untrusted) caller picks;
+  # `media_allow_hosts` is its own list (tests, an internal media server)
+  defp fetch(url, kind, ms, max_body) do
     opts = [
-      timeout: 15_000,
-      max_body: @fetch_max,
+      timeout: min(ms, 15_000),
+      max_body: max_body,
       overflow: :error,
-      allow_hosts: Keyword.get(Application.get_env(:ket, Ket.AI, []), :allow_hosts, [])
+      allow_hosts: Keyword.get(Application.get_env(:ket, Ket.AI, []), :media_allow_hosts, [])
     ]
 
     case Ket.Egress.request("GET", url, [], "", opts) do
@@ -421,7 +450,10 @@ defmodule Ket.AI.Translate do
         %{data: Base.encode64(body), mime: mime(List.keyfind(headers, "content-type", 0), kind)}
 
       {:error, :too_large} ->
-        IR.fail!(:payload_too_large, "the media at #{url} is over 20 MB")
+        IR.fail!(
+          :payload_too_large,
+          "the media at #{url} is over the inline cap (20 MB per file, 40 MB per request)"
+        )
 
       _ ->
         IR.fail!(:invalid_input, "could not fetch #{url} to inline it for the provider")
@@ -589,7 +621,13 @@ defmodule Ket.AI.Translate do
           _e in @malformed ->
             {:error, Error.new(:upstream_error, "the provider's response cannot be translated")}
         catch
-          {:ket_translate, e} -> {:error, e}
+          # the provider already answered (and billed): a shape Ket cannot map is an upstream error, not the client's
+          {:ket_translate, e} ->
+            {:error,
+             Error.new(
+               :upstream_error,
+               "the provider's response cannot be translated: " <> e.message
+             )}
         end
 
       _ ->
