@@ -367,9 +367,12 @@ defmodule Ket.Insights do
     :exit, _ -> :ok
   end
 
-  # unique per statement: a script's calls share one request id, and ClickHouse rejects a running id
+  # unique per statement across nodes: a script's calls share one request id, a client may send its own, other
+  # nodes (and test VMs) count unique_integer from the same start, and ClickHouse rejects a running id
   defp query_id(ctx, c),
-    do: "#{ctx.request_id || "ins"}-#{c.period}-#{System.unique_integer([:positive])}"
+    do:
+      "#{ctx.request_id || "ins"}-#{c.period}-#{System.unique_integer([:positive])}-" <>
+        Base.encode16(:crypto.strong_rand_bytes(4), case: :lower)
 
   @doc false
   # also `Ket.Insights.SQL`: `ctx` needs `env_id` and `limits`
