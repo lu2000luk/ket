@@ -379,6 +379,29 @@ defmodule Ket.Policies.Score do
     }
   end
 
+  @doc """
+  The weighted squared target distance of a model's targets as per-dim terms (05 §8.6.5 `$policy_distance`):
+  `S(v) = Σ_k (a_k v_k² − 2 b_k v_k) + c` with `a_k = w_k Σ_j α_j m_jk`, `b_k = w_k Σ_j α_j m_jk t_jk`,
+  `c = Σ_j α_j Σ_k w_k m_jk t_jk²`; `a` is `[]` without usable targets. shortcut: cosine policies are judged on
+  the same squared distance (a proxy either way; the owner's outcome metrics decide).
+  """
+  @spec distance(map() | nil) :: %{a: [float()], b: [float()], c: float()}
+  def distance(meta) do
+    meta = meta || %{}
+    p = metric("sq_euclidean", Enum.map(meta["w"] || [], &(&1 * 1.0)), meta["targets"] || [])
+
+    c =
+      Enum.sum(
+        for t <- p.targets, {m, tk, wk} <- Enum.zip([t["m"], t["t"], p.w]) do
+          t["weight"] * wk * m * tk * tk
+        end
+      )
+
+    if p.targets == [],
+      do: %{a: [], b: [], c: 0.0},
+      else: %{a: p.big_w, b: p.big_t, c: c * 1.0}
+  end
+
   @doc "Every scorer's `%{assignment, key, margin, sigma}` for vector `v` of cluster `cluster` (scorer order)."
   @spec scores(map(), [number()], non_neg_integer()) :: [map()]
   def scores(compiled, v, cluster) do

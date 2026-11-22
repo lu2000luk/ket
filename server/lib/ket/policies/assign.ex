@@ -20,6 +20,16 @@ defmodule Ket.Policies.Assign do
   assignment key changed are written to the User Store; a user without an entry whose assignment is control keeps
   getting the rule's fallback.
 
+  The `policies.decide:<key>` hook (`spec.decide`, 03 §6.2): the changed users go to it in batches of
+  1000 (`userId`, `dims` (the vector by dim name), `current` (the previous assignment or nil), `scores`: the
+  model's best 8 `{assignment, margin}` on the vector) before their User Store write. It returns overrides by user
+  id: an assignment (`{flag: variant}`, candidate flags and variants only, missing flags keep the model's choice)
+  or nil (the rule's fallback: the entry's `a` is `{}`); an override that adds a capped variant past its cap
+  (`cap × users of the run`), names an unknown flag, variant or user is ignored (`invalid`). Overrides are written
+  as a correction row at the run's time + 1 ms (`done_ms`), so hysteresis, `latest/4` and explain see them. A
+  failed hook fails the run (the job retries) unless `spec.last_attempt`, then the model's choice stands
+  (`failed` batches).
+
   Modes: `:full` (every user; a previous non-control assignment of a user who has no vector any more becomes
   control) and `:incremental` (only vectors newer than the watermark, the hourly run for newly scored users).
   """
@@ -27,6 +37,8 @@ defmodule Ket.Policies.Assign do
   alias Ket.Policies.Score
 
   @page 5000
+  @decide_page 1000
+  @zero "00000000-0000-0000-0000-000000000000"
   @concurrency 16
   @none "-1e300"
 
@@ -36,7 +48,8 @@ defmodule Ket.Policies.Assign do
           changed: non_neg_integer(),
           written: non_neg_integer(),
           skipped: non_neg_integer(),
-          watermark: non_neg_integer()
+          watermark: non_neg_integer(),
+          decide: map() | nil
         }
 
   @doc """
@@ -55,16 +68,21 @@ defmodule Ket.Policies.Assign do
          {:ok, _} <- Compute.query(ctx, insert_scored(spec, ctx, meta, by), params),
          {:ok, _} <- stale(spec, ctx, meta, params),
          {:ok, scored, changed} <- counts(ctx, params),
-         {:ok, {written, skipped}} <-
-           if(spec[:write_kv] == false, do: {:ok, {0, 0}}, else: write_kv(spec, ctx, params)) do
+         {:ok, kv} <-
+           if(spec[:write_kv] == false,
+             do: {:ok, %{written: 0, skipped: 0}},
+             else: write_kv(spec, ctx, params)
+           ) do
       {:ok,
        %{
          run_ms: spec.now_ms,
+         done_ms: if(kv[:overridden], do: spec.now_ms + 1, else: spec.now_ms),
          scored: scored,
          changed: changed,
-         written: written,
-         skipped: skipped,
-         watermark: max(wmax, spec.watermark || 0)
+         written: kv.written,
+         skipped: kv.skipped,
+         watermark: max(wmax, spec.watermark || 0),
+         decide: kv[:decide]
        }}
     end
   end
@@ -345,7 +363,25 @@ defmodule Ket.Policies.Assign do
 
   # ---- the User Store writes, for changed users only ----
 
-  defp write_kv(spec, ctx, params), do: write_kv(spec, ctx, params, nil, {0, 0})
+  defp write_kv(%{decide: decide} = spec, ctx, params) when is_function(decide, 1) do
+    with {:ok, caps} <- cap_counts(spec, ctx, params) do
+      c = Score.compile(spec.model.scorers, spec.model.diagnostics["scoring"])
+      dims = spec[:dims] || []
+      st = %{written: 0, skipped: 0, caps: caps, compiled: c, dims: dims, rows: []}
+      st = Map.put(st, :decide, %{batches: 0, overridden: 0, invalid: 0, failed: 0})
+
+      with {:ok, st} <- decide_pages(spec, ctx, params, nil, st),
+           {:ok, _} <- corrections(spec, ctx, st.rows) do
+        {:ok,
+         %{written: st.written, skipped: st.skipped, decide: st.decide, overridden: st.rows != []}}
+      end
+    end
+  end
+
+  defp write_kv(spec, ctx, params) do
+    with {:ok, {w, s}} <- write_kv(spec, ctx, params, nil, {0, 0}),
+         do: {:ok, %{written: w, skipped: s}}
+  end
 
   defp write_kv(spec, ctx, params, after_u, {acc, skip}) do
     sql = """
@@ -359,7 +395,8 @@ defmodule Ket.Policies.Assign do
     params = Map.put(params, "after", after_u || "00000000-0000-0000-0000-000000000000")
 
     with {:ok, %{rows: rows}} <- Compute.query(ctx, sql, params),
-         {:ok, s} <- put_all(spec, rows) do
+         {:ok, s} <-
+           put_all(spec, Enum.map(rows, fn [u, ks, vs] -> {u, Map.new(Enum.zip(ks, vs))} end)) do
       tot = {acc + length(rows) - s, skip + s}
 
       if length(rows) == @page,
@@ -370,21 +407,16 @@ defmodule Ket.Policies.Assign do
 
   # a user the write can never succeed for (User Store quota, invalid value) is skipped and counted; any other
   # failure (unavailable, timeout) fails the run so the job retries it
-  defp put_all(spec, rows) do
+  defp put_all(spec, entries) do
     key = "$policy." <> spec.policy.key
     idem = "policy:#{spec.policy.id}:#{spec.now_ms}"
 
     res =
-      rows
+      entries
       |> Task.async_stream(
-        fn [u, ks, vs] ->
+        fn {u, a} ->
           usr = Ket.ID.encode("usr", Ecto.UUID.dump!(u))
-
-          value = %{
-            "m" => spec.model.version,
-            "a" => Map.new(Enum.zip(ks, vs)),
-            "at" => spec.now_ms
-          }
+          value = %{"m" => spec.model.version, "a" => a, "at" => spec.now_ms}
 
           Ket.UserKV.put_reserved(spec.env_id, usr, key, value, idem: idem)
         end,
@@ -406,6 +438,215 @@ defmodule Ket.Policies.Assign do
       else:
         {:error,
          Ket.Error.new(:unavailable, "#{failed} User Store writes of the assignment run failed")}
+  end
+
+  # ---- the policies.decide hook ----
+
+  defp decide_pages(spec, ctx, params, after_u, st) do
+    params = Map.put(params, "after", after_u || @zero)
+
+    with {:ok, %{rows: rows}} <- Compute.query(ctx, decide_sql(ctx), params),
+         {:ok, entries, st} <- decide_batch(spec, rows, st),
+         {:ok, s} <- put_all(spec, entries) do
+      st = %{st | written: st.written + length(entries) - s, skipped: st.skipped + s}
+
+      if length(rows) == @decide_page,
+        do: decide_pages(spec, ctx, params, hd(List.last(rows)), st),
+        else: {:ok, st}
+    end
+  end
+
+  # one page of the run's changed users with their vector and previous assignment
+  defp decide_sql(ctx) do
+    """
+    WITH pg AS (
+      SELECT user_id, assignment, cluster FROM #{ctx.database}.policy_assignments
+      WHERE env_id = {env:UUID} AND policy_id = {pol:UUID} AND ts = fromUnixTimestamp64Milli({run:Int64}, 'UTC')
+        AND changed = 1 AND user_id > {after:UUID}
+      ORDER BY user_id
+      LIMIT #{@decide_page}
+    )
+    SELECT toString(pg.user_id), mapKeys(pg.assignment), mapValues(pg.assignment), pg.cluster, v.vec,
+      mapKeys(pv.pa), mapValues(pv.pa), pv.ph
+    FROM pg
+    LEFT JOIN (
+      SELECT user_id, arrayMap(x -> toFloat64(x), vec) AS vec FROM #{ctx.database}.user_behavior_vectors FINAL
+      WHERE env_id = {env:UUID} AND space_id = {space:UUID} AND model_version = {mv:UInt32}
+        AND user_id IN (SELECT user_id FROM pg)
+    ) AS v ON v.user_id = pg.user_id
+    LEFT JOIN (
+      SELECT user_id AS u, argMax(assignment, ts) AS pa, toUInt8(1) AS ph FROM #{ctx.database}.policy_assignments
+      WHERE env_id = {env:UUID} AND policy_id = {pol:UUID} AND ts <= fromUnixTimestamp64Milli({done:Int64}, 'UTC')
+        AND user_id IN (SELECT user_id FROM pg)
+      GROUP BY u
+    ) AS pv ON pv.u = pg.user_id
+    ORDER BY pg.user_id
+    """
+  end
+
+  defp decide_batch(_spec, [], st), do: {:ok, [], st}
+
+  defp decide_batch(spec, rows, st) do
+    users =
+      for [u, ks, vs, cl, vec, pks, pvs, ph] <- rows do
+        %{
+          u: u,
+          usr: Ket.ID.encode("usr", Ecto.UUID.dump!(u)),
+          a: Map.new(Enum.zip(ks, vs)),
+          cluster: cl,
+          vec: vec,
+          prev: if(ph == 1, do: Map.new(Enum.zip(pks, pvs)))
+        }
+      end
+
+    batch = Enum.map(users, &hook_user(&1, st))
+    st = update_in(st, [:decide, :batches], &(&1 + 1))
+
+    case spec.decide.(batch) do
+      {:ok, overrides} when is_map(overrides) ->
+        apply_overrides(spec, users, overrides, st)
+
+      {:error, e} ->
+        if spec[:last_attempt] == false,
+          do: {:error, e},
+          else:
+            {:ok, Enum.map(users, &{&1.u, &1.a}), update_in(st, [:decide, :failed], &(&1 + 1))}
+
+      _ ->
+        {:ok, Enum.map(users, &{&1.u, &1.a}), update_in(st, [:decide, :invalid], &(&1 + 1))}
+    end
+  end
+
+  defp hook_user(u, st) do
+    scores =
+      if u.vec != [] and length(u.vec) == length(st.compiled.prep.w),
+        do:
+          Score.scores(st.compiled, u.vec, u.cluster)
+          |> Enum.sort_by(&(-&1.margin))
+          |> Enum.take(8)
+          |> Enum.map(&%{assignment: &1.assignment, margin: &1.margin}),
+        else: []
+
+    %{
+      userId: u.usr,
+      dims: Map.new(Enum.zip(st.dims, u.vec)),
+      current: u.prev,
+      scores: scores
+    }
+  end
+
+  # validated overrides replace the model's choice; nil = the fallback (an empty assignment in the entry)
+  defp apply_overrides(spec, users, overrides, st) do
+    by = Map.new(users, &{&1.usr, &1})
+    invalid = Enum.count(Map.keys(overrides), &(not Map.has_key?(by, &1)))
+    cands = Map.new(spec.policy.definition["candidates"], &{&1["flag"], &1["variants"]})
+    controls = spec.model.diagnostics["scoring"]["controls"] || %{}
+
+    {chosen, st} =
+      Enum.map_reduce(users, update_in(st, [:decide, :invalid], &(&1 + invalid)), fn u, st ->
+        case Map.fetch(overrides, u.usr) do
+          :error -> {{u, u.a, nil}, st}
+          {:ok, o} -> override(u, o, cands, controls, st)
+        end
+      end)
+
+    rows = for {u, _a, {row, _}} <- chosen, do: {u, row}
+    entries = for {u, a, extra} <- chosen, do: {u.u, if(extra, do: elem(extra, 1), else: a)}
+    {:ok, entries, %{st | rows: st.rows ++ rows}}
+  end
+
+  defp override(u, nil, _cands, controls, st) do
+    st = st |> uncap(u.a) |> update_in([:decide, :overridden], &(&1 + 1))
+    {{u, u.a, {Map.merge(u.a, controls), %{}}}, st}
+  end
+
+  defp override(u, o, cands, _controls, st) when is_map(o) do
+    full = Map.merge(u.a, o)
+
+    valid? =
+      Enum.all?(o, fn {f, v} -> is_binary(v) and v in Map.get(cands, f, []) end) and
+        map_size(o) > 0
+
+    case valid? && recap(st, u.a, full) do
+      {:ok, st} when full != u.a ->
+        {{u, u.a, {full, full}}, update_in(st, [:decide, :overridden], &(&1 + 1))}
+
+      {:ok, st} ->
+        {{u, u.a, nil}, st}
+
+      _ ->
+        {{u, u.a, nil}, update_in(st, [:decide, :invalid], &(&1 + 1))}
+    end
+  end
+
+  defp override(u, _o, _cands, _controls, st),
+    do: {{u, u.a, nil}, update_in(st, [:decide, :invalid], &(&1 + 1))}
+
+  # cap fill (05 §8.6.2): `{held, limit}` per capped `flag.variant` over the run's users
+  defp recap(st, old, new) do
+    Enum.reduce_while(st.caps, {:ok, st}, fn {fv, {held, limit}}, {:ok, acc} ->
+      [f, v] = String.split(fv, ".", parts: 2)
+
+      case {old[f] == v, new[f] == v} do
+        {false, true} when held + 1 > limit -> {:halt, :capped}
+        {false, true} -> {:cont, {:ok, put_in(acc, [:caps, fv], {held + 1, limit})}}
+        {true, false} -> {:cont, {:ok, put_in(acc, [:caps, fv], {held - 1, limit})}}
+        _ -> {:cont, {:ok, acc}}
+      end
+    end)
+  end
+
+  defp uncap(st, old) do
+    Enum.reduce(st.caps, st, fn {fv, {held, limit}}, acc ->
+      [f, v] = String.split(fv, ".", parts: 2)
+      if old[f] == v, do: put_in(acc, [:caps, fv], {held - 1, limit}), else: acc
+    end)
+  end
+
+  defp cap_counts(spec, ctx, params) do
+    caps = Enum.sort(spec.policy.definition["caps"] || %{})
+
+    if caps == [] do
+      {:ok, %{}}
+    else
+      held =
+        Enum.map_join(caps, ", ", fn {fv, _} ->
+          [f, v] = String.split(fv, ".", parts: 2)
+          "countIf(assignment[#{str(f)}] = #{str(v)})"
+        end)
+
+      sql = """
+      SELECT count(), [#{held}] FROM #{ctx.database}.policy_assignments
+      WHERE env_id = {env:UUID} AND policy_id = {pol:UUID} AND ts = fromUnixTimestamp64Milli({run:Int64}, 'UTC')
+      """
+
+      with {:ok, %{rows: [[n, counts]]}} <- Compute.query(ctx, sql, params) do
+        {:ok,
+         Map.new(Enum.zip(caps, counts), fn {{fv, share}, h} -> {fv, {h, floor(share * n)}} end)}
+      end
+    end
+  end
+
+  # the overridden users' rows, 1 ms after the run's: the latest row up to the completed run is the override
+  defp corrections(_spec, _ctx, []), do: {:ok, :none}
+
+  defp corrections(spec, ctx, rows) do
+    flags = spec.model.diagnostics["scoring"]["flags"] || []
+
+    values =
+      Enum.map_join(rows, ", ", fn {u, a} ->
+        "({env:UUID}, {pol:UUID}, {model:UInt32}, fromUnixTimestamp64Milli({run1:Int64}, 'UTC'), " <>
+          "toUUID(#{str(u.u)}), #{map_lit(flags, a)}, toFloat32(0), toFloat32(0), toUInt16(#{u.cluster}), " <>
+          "toUInt8(1), fromUnixTimestamp64Milli({run:Int64}, 'UTC'))"
+      end)
+
+    sql = """
+    INSERT INTO #{ctx.database}.policy_assignments
+      (env_id, policy_id, model_version, ts, user_id, assignment, margin, sigma, cluster, changed, since)
+    VALUES #{values}
+    """
+
+    Compute.query(ctx, sql, Map.merge(params(spec, ctx), %{"run1" => spec.now_ms + 1}))
   end
 
   # ---- reads ----

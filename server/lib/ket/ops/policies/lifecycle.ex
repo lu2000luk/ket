@@ -5,6 +5,35 @@ defmodule Ket.Ops.Policies.Transition do
   alias Ket.Ops.Policies.Policy
 
   @doc false
+  # the experiment metrics policies.start and policies.resume take
+  def metric_properties,
+    do: %{
+      primary_metric: %OpenApiSpex.Schema{
+        type: :string,
+        description:
+          "metric id or key the policy is judged on (default ket-policy-distance, the target distance)"
+      },
+      secondary_metrics: %OpenApiSpex.Schema{
+        type: :array,
+        items: %OpenApiSpex.Schema{type: :string},
+        maxItems: 20
+      },
+      guardrail_metrics: %OpenApiSpex.Schema{
+        type: :array,
+        items: %OpenApiSpex.Schema{type: :string},
+        maxItems: 20,
+        description: "harm on any of these in the policy arm halts the policy"
+      }
+    }
+
+  @doc false
+  def metrics(input),
+    do:
+      input
+      |> Map.take([:primary_metric, :secondary_metrics, :guardrail_metrics])
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+  @doc false
   def run(fun, input, opts, attrs \\ %{}) do
     env = opts[:target].env_id
 
@@ -28,7 +57,8 @@ defmodule Ket.Ops.Policies.Start do
     OpenApiSpex.schema(%{
       title: "PoliciesStartInput",
       type: :object,
-      properties: Policy.ref_properties(),
+      properties:
+        Map.merge(Policy.ref_properties(), Ket.Ops.Policies.Transition.metric_properties()),
       required: [:env_id, :id],
       additionalProperties: false
     })
@@ -42,7 +72,9 @@ defmodule Ket.Ops.Policies.Start do
     "fallback"}}) begin serving: the holdout share gets the fallback, the explore share a uniform random variant
     (this is what fits learn from), the rest the variants the policy assigned them. Status learning until a fit
     finds an exploitable variant (every non-explore user gets the fallback meanwhile), active when the current
-    model is ready. Fits run daily; assignments after each fit and hourly.
+    model is ready. Fits run daily; assignments after each fit and hourly. Also (re)starts the policy's
+    experiment (holdout vs explore vs policy arms on the first candidate flag; primary_metric default: the target
+    distance); hourly guardrail checks halt the policy on harm (policies.results, policies.check).
     """,
     permission: "experiments:write",
     scope: :environment,
@@ -62,7 +94,8 @@ defmodule Ket.Ops.Policies.Start do
     ]
 
   @impl true
-  def run(_actor, input, opts), do: Transition.run(:start, input, opts)
+  def run(_actor, input, opts),
+    do: Transition.run(:start, input, opts, Transition.metrics(input))
 end
 
 defmodule Ket.Ops.Policies.Pause do
@@ -126,7 +159,8 @@ defmodule Ket.Ops.Policies.Resume do
     OpenApiSpex.schema(%{
       title: "PoliciesResumeInput",
       type: :object,
-      properties: Policy.ref_properties(),
+      properties:
+        Map.merge(Policy.ref_properties(), Ket.Ops.Policies.Transition.metric_properties()),
       required: [:env_id, :id],
       additionalProperties: false
     })
@@ -137,7 +171,8 @@ defmodule Ket.Ops.Policies.Resume do
     summary: "Resume a paused or halted policy",
     description: """
     Resumes a paused or halted policy: learning, or active when its current model is ready; a halted policy's
-    halt_reason is cleared. Check why it halted (halt_reason, the policy experiment) before resuming.
+    halt_reason is cleared and its experiment restarts (a fresh window: the harm that halted it is not carried
+    over). Check why it halted (halt_reason, policies.results) before resuming.
     """,
     permission: "experiments:write",
     scope: :environment,
@@ -157,7 +192,8 @@ defmodule Ket.Ops.Policies.Resume do
     ]
 
   @impl true
-  def run(_actor, input, opts), do: Transition.run(:resume, input, opts)
+  def run(_actor, input, opts),
+    do: Transition.run(:resume, input, opts, Transition.metrics(input))
 end
 
 defmodule Ket.Ops.Policies.Halt do
@@ -190,7 +226,8 @@ defmodule Ket.Ops.Policies.Halt do
     summary: "Halt a behavior policy",
     description: """
     Halts a policy now (as its guardrails do on harm): every user gets the fallback of its flags' policy rules,
-    halt_reason records {reason: "manual", note, at}. policies.resume restarts it.
+    halt_reason records {reason: "manual", note, at, experiment_id}; the webhook policy.halted fires.
+    policies.resume restarts it.
     """,
     permission: "experiments:write",
     scope: :environment,
@@ -214,5 +251,6 @@ defmodule Ket.Ops.Policies.Halt do
     ]
 
   @impl true
-  def run(_actor, input, opts), do: Transition.run(:halt, input, opts, %{note: input.note})
+  def run(actor, input, opts),
+    do: Transition.run(:halt, input, opts, %{note: input.note, actor: actor})
 end
