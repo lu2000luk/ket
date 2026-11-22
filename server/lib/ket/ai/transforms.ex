@@ -236,7 +236,10 @@ defmodule Ket.AI.Transforms do
           b, left -> {b, left}
         end)
 
-      out ++ [{:text, "\n[truncated by Ket: #{max} of about #{total} tokens kept]", nil}]
+      # media alone can exceed the cap: no text cut means no notice (and not "applied")
+      if out == inner,
+        do: inner,
+        else: out ++ [{:text, "\n[truncated by Ket: #{max} of about #{total} tokens kept]", nil}]
     end
   end
 
@@ -280,13 +283,20 @@ defmodule Ket.AI.Transforms do
     end
   end
 
-  defp drop_middle([], _total, _budget), do: []
-  defp drop_middle(middle, total, budget) when total <= budget, do: middle
-
+  # drops centre-out (the order of repeatedly removing the middle element) in one sorted pass, not O(n^2)
   defp drop_middle(middle, total, budget) do
-    i = div(length(middle), 2)
-    {{_, n}, rest} = List.pop_at(middle, i)
-    drop_middle(rest, total - n, budget)
+    l = length(middle)
+    indexed = Enum.with_index(middle)
+
+    {dropped, _} =
+      indexed
+      |> Enum.sort_by(fn {_, i} -> {abs(2 * i - l), i} end)
+      |> Enum.reduce_while({MapSet.new(), total}, fn
+        _, {d, t} when t <= budget -> {:halt, {d, t}}
+        {{_, n}, i}, {d, t} -> {:cont, {MapSet.put(d, i), t - n}}
+      end)
+
+    for {u, i} <- indexed, not MapSet.member?(dropped, i), do: u
   end
 
   # everything up to and including the first user turn is pinned

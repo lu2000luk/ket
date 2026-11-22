@@ -562,23 +562,41 @@ defmodule KetWeb.AI.Proxy do
   defp transform(ctx), do: {:ok, ctx}
 
   defp run_transforms(ctx, list, gm_field) do
-    with {:ok, ir, warns} <- Translate.decode(ctx.req) do
-      {ir, applied} = Transforms.run(ir, list, ctx.limits)
-      ctx = %{ctx | transforms_applied: applied}
+    case Translate.decode(ctx.req) do
+      {:ok, ir, warns} ->
+        run_transforms(ctx, list, gm_field, ir, warns)
 
-      cond do
-        not ctx.native ->
-          {:ok, %{ctx | pre_ir: {ir, warns}}}
+      # passthrough forwarded bytes the codec cannot read before; the auto default must not turn that into a 400
+      {:error, _} when ctx.native and ctx.requested_transforms == nil ->
+        {:ok, ctx}
 
-        applied == [] and not gm_field ->
-          {:ok, ctx}
+      {:error, _} = e ->
+        e
+    end
+  end
 
-        true ->
-          ir = %{ir | model: ctx.target.upstream_model, stream: ctx.req.stream}
+  defp run_transforms(ctx, list, gm_field, ir, warns) do
+    {ir, applied} = Transforms.run(ir, list, ctx.limits)
+    ctx = %{ctx | transforms_applied: applied}
 
-          with {:ok, %{body: body}} <- Translate.encode(ir, ctx.req.format, translate_target(ctx)),
-               do: {:ok, %{ctx | attempt: %{ctx.attempt | body: body}}}
-      end
+    # the usage fallback (estimated/3) bills the trimmed prompt, not the client's bytes
+    ctx =
+      if applied == [],
+        do: ctx,
+        else: put_in(ctx.req.est_input_tokens, Transforms.estimate(ir, ctx.limits.ratio))
+
+    cond do
+      not ctx.native ->
+        {:ok, %{ctx | pre_ir: {ir, warns}}}
+
+      applied == [] and not gm_field ->
+        {:ok, ctx}
+
+      true ->
+        ir = %{ir | model: ctx.target.upstream_model, stream: ctx.req.stream}
+
+        with {:ok, %{body: body}} <- Translate.encode(ir, ctx.req.format, translate_target(ctx)),
+             do: {:ok, %{ctx | attempt: %{ctx.attempt | body: body}}}
     end
   end
 

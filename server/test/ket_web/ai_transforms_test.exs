@@ -9,6 +9,7 @@ defmodule KetWeb.AITransformsTest do
 
   @gpt "gpt;max_context=1500"
   @claude "claude;max_context=1500"
+  @gpt_nu "gpt;max_context=1500;no_usage=1"
 
   alias Ket.{Keys, Tenancy}
   alias Ket.AI.{Catalog, Providers}
@@ -59,7 +60,7 @@ defmodule KetWeb.AITransformsTest do
       end
 
     # 2k-token targets (auto middle-out) that refuse prompts over 1500 mock tokens
-    for {slug, model} <- [{"oai", @gpt}, {"ant", @claude}] do
+    for {slug, model} <- [{"oai", @gpt}, {"ant", @claude}, {"oai", @gpt_nu}] do
       {:ok, _} = Providers.set_direct(env.id, providers[slug], model, true, :cancel)
 
       {:ok, _} =
@@ -95,7 +96,11 @@ defmodule KetWeb.AITransformsTest do
         ) ++
         [%{role: "user", content: big("last")}]
 
-    body = JSON.encode!(Map.merge(%{model: model, messages: msgs}, extra))
+    post(c, Map.merge(%{model: model, messages: msgs}, extra))
+  end
+
+  defp post(c, body) do
+    body = JSON.encode!(body)
     {:ok, conn} = Mint.HTTP.connect(:http, "127.0.0.1", c.port, mode: :passive)
 
     {:ok, conn, ref} =
@@ -179,6 +184,35 @@ defmodule KetWeb.AITransformsTest do
     resp = chat(c, "oai/" <> @gpt, %{transforms: ["shrink"]})
     assert resp.status == 400
     assert resp.body =~ "transforms"
+    refute_received {:mock_request, _}
+  end
+
+  test "usage fallback bills the trimmed prompt, not the client's bytes", c do
+    resp = chat(c, "oai/" <> @gpt_nu, %{})
+    assert resp.status == 200, resp.body
+    assert h(resp, "ket-transforms") == "middle-out"
+    _ = upstream()
+
+    # the client body is about 13 KB (~3.3k tokens at 4 bytes/token); the trimmed prompt fits a 2k window
+    assert_receive {:ai, %{usage: %{input: input}, usage_estimated: true}}, 5_000
+    assert input > 0 and input < 2000
+  end
+
+  test "auto middle-out fails open on a body the codec cannot read; an explicit list does not",
+       c do
+    msgs = [
+      %{
+        role: "user",
+        content: [%{type: "video_url", video_url: %{url: "https://v.example/a.mp4"}}]
+      }
+    ]
+
+    resp = post(c, %{model: "oai/" <> @gpt, messages: msgs})
+    assert resp.status == 200, resp.body
+    assert hd(upstream()["messages"])["content"] |> hd() |> Map.get("type") == "video_url"
+
+    resp = post(c, %{model: "oai/" <> @gpt, messages: msgs, transforms: ["middle-out"]})
+    assert resp.status == 400
     refute_received {:mock_request, _}
   end
 end
