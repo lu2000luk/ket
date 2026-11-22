@@ -72,7 +72,8 @@ defmodule KetSdk.WireVectorsTest do
   end
 
   defp event(kv) do
-    for {k, v} <- kv, k in @fields, into: %{}, do: {String.to_existing_atom(k), v}
+    # k is one of @fields, so the atom set is closed; to_existing_atom fails before Wire is loaded
+    for {k, v} <- kv, k in @fields, into: %{}, do: {String.to_atom(k), v}
   end
 
   defp identity(kv), do: %{app_user_id: kv_get(kv, "app_user_id"), token: kv_get(kv, "token")}

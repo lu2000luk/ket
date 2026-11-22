@@ -163,15 +163,21 @@ jobs:
       - name: start Ket and ClickHouse (compose), ClickHouse HTTP on loopback for the assertion
         run: |
           printf 'services:\n  clickhouse:\n    ports: ["127.0.0.1:18123:8123"]\n' > ch-port.yml
-          KET_SECRET_KEY_BASE=$(openssl rand -hex 64) $COMPOSE up -d --build --wait
+          skb=$(openssl rand -hex 64)
+          echo "::add-mask::$skb"
+          # later steps (key creation, logs on failure) interpolate the compose file too
+          echo "KET_SECRET_KEY_BASE=$skb" >> "$GITHUB_ENV"
+          KET_SECRET_KEY_BASE=$skb $COMPOSE up -d --build --wait
       - name: create an env and a publishable key
         run: |
-          pk=$($COMPOSE exec -T ket /opt/ket/bin/ket rpc '
+          out=$($COMPOSE exec -T ket /opt/ket/bin/ket rpc '
             {:ok, org} = Ket.Tenancy.create_org(%{slug: "ci", name: "CI"})
             {:ok, prj} = Ket.Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
             {:ok, env} = Ket.Tenancy.create_environment(%{project_id: prj.id, slug: "prod", name: "Prod", kind: :production})
             {:ok, pk, _} = Ket.Keys.issue(%{kind: :pk, org_id: org.id, env_id: env.id, name: "sentry-ci"})
-            IO.puts(pk)' | tail -n1)
+            IO.puts(pk)' 2>&1) || { echo "$out"; exit 1; }
+          pk=$(grep -E '^ket_pk_' <<< "$out" | tail -n1)
+          if [ -z "$pk" ]; then echo "no publishable key in rpc output:"; echo "$out"; exit 1; fi
           echo "::add-mask::$pk"
           echo "KET_SENTRY_DSN=http://$pk@127.0.0.1:8080/i/v1/sentry/1" >> "$GITHUB_ENV"
       - name: send an error with @sentry/node and wait for it in ClickHouse
