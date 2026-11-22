@@ -180,7 +180,7 @@ export interface Schemas {
     upstream_model?: string;
   };
   AiProvidersTestOutput: {
-    /** provider_auth_failed, upstream_status, upstream_timeout, unreachable, nxdomain, blocked:<reason>, no_key */
+    /** provider_auth_failed, upstream_status, upstream_timeout, unreachable, nxdomain, invalid_header, blocked:<reason>, no_key */
     error?: string | null;
     latency_ms?: number;
     ok?: boolean;
@@ -3179,7 +3179,7 @@ export interface Ops {
     input: {
       /** the provider key (write-only): set for every environment the provider serves (or the target env_id); an org provider has one value for every project */
       api_key?: string;
-      /** use an existing project secret (name or `sec_` id) as the key */
+      /** use an existing project secret (name or `sec_` id) as the key (needs secrets:reveal) */
       api_key_secret?: string;
       /** per-environment keys `{env_id: key}` (project providers, write-only) */
       api_keys?: { [key: string]: string };
@@ -3308,7 +3308,7 @@ export interface Ops {
     input: {
       /** the provider key (write-only): set for every environment the provider serves (or the target env_id); an org provider has one value for every project */
       api_key?: string;
-      /** use an existing project secret (name or `sec_` id) as the key */
+      /** use an existing project secret (name or `sec_` id) as the key (needs secrets:reveal) */
       api_key_secret?: string;
       /** per-environment keys `{env_id: key}` (project providers, write-only) */
       api_keys?: { [key: string]: string };
@@ -3329,7 +3329,7 @@ export interface Ops {
       org_id: string;
       /** Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope */
       project_id?: string;
-      /** make the provider keyless (the secret is kept) */
+      /** make the provider keyless (erases the key secret Ket created; a reused one is kept) */
       remove_key?: boolean;
       script_id?: string;
       settings?: {
