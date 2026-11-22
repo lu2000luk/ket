@@ -26,12 +26,25 @@ import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
+import { Route as OrgProjectEnvPropertiesRouteImport } from './routes/$org.$project.$env.properties'
 import { Route as OrgProjectEnvRevenueRouteImport } from './routes/$org.$project.$env.revenue'
+import { Route as OrgProjectEnvUserStoreRouteImport } from './routes/$org.$project.$env.user-store'
 import { Route as OrgProjectEnvWebRouteImport } from './routes/$org.$project.$env.web'
+import { Route as OrgProjectEnvCohortsIndexRouteImport } from './routes/$org.$project.$env.cohorts.index'
+import { Route as OrgProjectEnvCohortsCohortIdRouteImport } from './routes/$org.$project.$env.cohorts.$cohortId'
+import { Route as OrgProjectEnvEventsExploreRouteImport } from './routes/$org.$project.$env.events.explore'
+import { Route as OrgProjectEnvEventsLiveRouteImport } from './routes/$org.$project.$env.events.live'
+import { Route as OrgProjectEnvEventsWarningsRouteImport } from './routes/$org.$project.$env.events.warnings'
+import { Route as OrgProjectEnvGroupsIndexRouteImport } from './routes/$org.$project.$env.groups.index'
 import { Route as OrgProjectEnvInsightsIndexRouteImport } from './routes/$org.$project.$env.insights.index'
 import { Route as OrgProjectEnvInsightsInsightIdRouteImport } from './routes/$org.$project.$env.insights.$insightId'
 import { Route as OrgProjectEnvInsightsNewRouteImport } from './routes/$org.$project.$env.insights.new'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
+import { Route as OrgProjectEnvUsersIndexRouteImport } from './routes/$org.$project.$env.users.index'
+import { Route as OrgProjectEnvUsersUserIdRouteImport } from './routes/$org.$project.$env.users.$userId'
+import { Route as OrgProjectEnvEventsDefinitionsIndexRouteImport } from './routes/$org.$project.$env.events.definitions.index'
+import { Route as OrgProjectEnvEventsDefinitionsNameRouteImport } from './routes/$org.$project.$env.events.definitions.$name'
+import { Route as OrgProjectEnvGroupsGroupTypeGroupKeyRouteImport } from './routes/$org.$project.$env.groups.$groupType.$groupKey'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -118,9 +131,19 @@ const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvPropertiesRoute = OrgProjectEnvPropertiesRouteImport.update({
+  id: '/properties',
+  path: '/properties',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
 const OrgProjectEnvRevenueRoute = OrgProjectEnvRevenueRouteImport.update({
   id: '/revenue',
   path: '/revenue',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvUserStoreRoute = OrgProjectEnvUserStoreRouteImport.update({
+  id: '/user-store',
+  path: '/user-store',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
 const OrgProjectEnvWebRoute = OrgProjectEnvWebRouteImport.update({
@@ -128,6 +151,41 @@ const OrgProjectEnvWebRoute = OrgProjectEnvWebRouteImport.update({
   path: '/web',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvCohortsIndexRoute =
+  OrgProjectEnvCohortsIndexRouteImport.update({
+    id: '/cohorts/',
+    path: '/cohorts/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvCohortsCohortIdRoute =
+  OrgProjectEnvCohortsCohortIdRouteImport.update({
+    id: '/cohorts/$cohortId',
+    path: '/cohorts/$cohortId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvEventsExploreRoute =
+  OrgProjectEnvEventsExploreRouteImport.update({
+    id: '/events/explore',
+    path: '/events/explore',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvEventsLiveRoute = OrgProjectEnvEventsLiveRouteImport.update({
+  id: '/events/live',
+  path: '/events/live',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvEventsWarningsRoute =
+  OrgProjectEnvEventsWarningsRouteImport.update({
+    id: '/events/warnings',
+    path: '/events/warnings',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvGroupsIndexRoute =
+  OrgProjectEnvGroupsIndexRouteImport.update({
+    id: '/groups/',
+    path: '/groups/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvInsightsIndexRoute =
   OrgProjectEnvInsightsIndexRouteImport.update({
     id: '/insights/',
@@ -152,6 +210,35 @@ const OrgProjectEnvScriptsScriptIdRoute =
     path: '/scripts/$scriptId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvUsersIndexRoute = OrgProjectEnvUsersIndexRouteImport.update({
+  id: '/users/',
+  path: '/users/',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvUsersUserIdRoute =
+  OrgProjectEnvUsersUserIdRouteImport.update({
+    id: '/users/$userId',
+    path: '/users/$userId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvEventsDefinitionsIndexRoute =
+  OrgProjectEnvEventsDefinitionsIndexRouteImport.update({
+    id: '/events/definitions/',
+    path: '/events/definitions/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvEventsDefinitionsNameRoute =
+  OrgProjectEnvEventsDefinitionsNameRouteImport.update({
+    id: '/events/definitions/$name',
+    path: '/events/definitions/$name',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvGroupsGroupTypeGroupKeyRoute =
+  OrgProjectEnvGroupsGroupTypeGroupKeyRouteImport.update({
+    id: '/groups/$groupType/$groupKey',
+    path: '/groups/$groupType/$groupKey',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -170,13 +257,26 @@ export interface FileRoutesByFullPath {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
+  '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/$project/$env/web': typeof OrgProjectEnvWebRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
+  '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
+  '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
+  '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
+  '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
+  '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
+  '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
+  '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
+  '/$org/$project/$env/groups/$groupType/$groupKey': typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
+  '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -191,13 +291,26 @@ export interface FileRoutesByTo {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
+  '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/$project/$env/web': typeof OrgProjectEnvWebRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
+  '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
+  '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
+  '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
+  '/$org/$project/$env/cohorts': typeof OrgProjectEnvCohortsIndexRoute
+  '/$org/$project/$env/groups': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights': typeof OrgProjectEnvInsightsIndexRoute
+  '/$org/$project/$env/users': typeof OrgProjectEnvUsersIndexRoute
+  '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
+  '/$org/$project/$env/groups/$groupType/$groupKey': typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
+  '/$org/$project/$env/events/definitions': typeof OrgProjectEnvEventsDefinitionsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -217,13 +330,26 @@ export interface FileRoutesById {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
+  '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/$project/$env/web': typeof OrgProjectEnvWebRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
+  '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
+  '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
+  '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
+  '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
+  '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
+  '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
+  '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
+  '/$org/$project/$env/groups/$groupType/$groupKey': typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
+  '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -244,13 +370,26 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/properties'
     | '/$org/$project/$env/revenue'
+    | '/$org/$project/$env/user-store'
     | '/$org/$project/$env/web'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/cohorts/$cohortId'
+    | '/$org/$project/$env/events/explore'
+    | '/$org/$project/$env/events/live'
+    | '/$org/$project/$env/events/warnings'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/users/$userId'
+    | '/$org/$project/$env/cohorts/'
+    | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
+    | '/$org/$project/$env/users/'
+    | '/$org/$project/$env/events/definitions/$name'
+    | '/$org/$project/$env/groups/$groupType/$groupKey'
+    | '/$org/$project/$env/events/definitions/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -265,13 +404,26 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/properties'
     | '/$org/$project/$env/revenue'
+    | '/$org/$project/$env/user-store'
     | '/$org/$project/$env/web'
     | '/$org/$project/$env'
+    | '/$org/$project/$env/cohorts/$cohortId'
+    | '/$org/$project/$env/events/explore'
+    | '/$org/$project/$env/events/live'
+    | '/$org/$project/$env/events/warnings'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/users/$userId'
+    | '/$org/$project/$env/cohorts'
+    | '/$org/$project/$env/groups'
     | '/$org/$project/$env/insights'
+    | '/$org/$project/$env/users'
+    | '/$org/$project/$env/events/definitions/$name'
+    | '/$org/$project/$env/groups/$groupType/$groupKey'
+    | '/$org/$project/$env/events/definitions'
   id:
     | '__root__'
     | '/'
@@ -290,13 +442,26 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/properties'
     | '/$org/$project/$env/revenue'
+    | '/$org/$project/$env/user-store'
     | '/$org/$project/$env/web'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/cohorts/$cohortId'
+    | '/$org/$project/$env/events/explore'
+    | '/$org/$project/$env/events/live'
+    | '/$org/$project/$env/events/warnings'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/users/$userId'
+    | '/$org/$project/$env/cohorts/'
+    | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
+    | '/$org/$project/$env/users/'
+    | '/$org/$project/$env/events/definitions/$name'
+    | '/$org/$project/$env/groups/$groupType/$groupKey'
+    | '/$org/$project/$env/events/definitions/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -429,6 +594,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSplatRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/properties': {
+      id: '/$org/$project/$env/properties'
+      path: '/properties'
+      fullPath: '/$org/$project/$env/properties'
+      preLoaderRoute: typeof OrgProjectEnvPropertiesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/revenue': {
       id: '/$org/$project/$env/revenue'
       path: '/revenue'
@@ -436,11 +608,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvRevenueRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/user-store': {
+      id: '/$org/$project/$env/user-store'
+      path: '/user-store'
+      fullPath: '/$org/$project/$env/user-store'
+      preLoaderRoute: typeof OrgProjectEnvUserStoreRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/web': {
       id: '/$org/$project/$env/web'
       path: '/web'
       fullPath: '/$org/$project/$env/web'
       preLoaderRoute: typeof OrgProjectEnvWebRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/cohorts/': {
+      id: '/$org/$project/$env/cohorts/'
+      path: '/cohorts'
+      fullPath: '/$org/$project/$env/cohorts/'
+      preLoaderRoute: typeof OrgProjectEnvCohortsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/cohorts/$cohortId': {
+      id: '/$org/$project/$env/cohorts/$cohortId'
+      path: '/cohorts/$cohortId'
+      fullPath: '/$org/$project/$env/cohorts/$cohortId'
+      preLoaderRoute: typeof OrgProjectEnvCohortsCohortIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/events/explore': {
+      id: '/$org/$project/$env/events/explore'
+      path: '/events/explore'
+      fullPath: '/$org/$project/$env/events/explore'
+      preLoaderRoute: typeof OrgProjectEnvEventsExploreRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/events/live': {
+      id: '/$org/$project/$env/events/live'
+      path: '/events/live'
+      fullPath: '/$org/$project/$env/events/live'
+      preLoaderRoute: typeof OrgProjectEnvEventsLiveRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/events/warnings': {
+      id: '/$org/$project/$env/events/warnings'
+      path: '/events/warnings'
+      fullPath: '/$org/$project/$env/events/warnings'
+      preLoaderRoute: typeof OrgProjectEnvEventsWarningsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/groups/': {
+      id: '/$org/$project/$env/groups/'
+      path: '/groups'
+      fullPath: '/$org/$project/$env/groups/'
+      preLoaderRoute: typeof OrgProjectEnvGroupsIndexRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/insights/': {
@@ -471,29 +692,93 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/users/': {
+      id: '/$org/$project/$env/users/'
+      path: '/users'
+      fullPath: '/$org/$project/$env/users/'
+      preLoaderRoute: typeof OrgProjectEnvUsersIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/users/$userId': {
+      id: '/$org/$project/$env/users/$userId'
+      path: '/users/$userId'
+      fullPath: '/$org/$project/$env/users/$userId'
+      preLoaderRoute: typeof OrgProjectEnvUsersUserIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/events/definitions/': {
+      id: '/$org/$project/$env/events/definitions/'
+      path: '/events/definitions'
+      fullPath: '/$org/$project/$env/events/definitions/'
+      preLoaderRoute: typeof OrgProjectEnvEventsDefinitionsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/events/definitions/$name': {
+      id: '/$org/$project/$env/events/definitions/$name'
+      path: '/events/definitions/$name'
+      fullPath: '/$org/$project/$env/events/definitions/$name'
+      preLoaderRoute: typeof OrgProjectEnvEventsDefinitionsNameRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/groups/$groupType/$groupKey': {
+      id: '/$org/$project/$env/groups/$groupType/$groupKey'
+      path: '/groups/$groupType/$groupKey'
+      fullPath: '/$org/$project/$env/groups/$groupType/$groupKey'
+      preLoaderRoute: typeof OrgProjectEnvGroupsGroupTypeGroupKeyRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
   }
 }
 
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
+  OrgProjectEnvPropertiesRoute: typeof OrgProjectEnvPropertiesRoute
   OrgProjectEnvRevenueRoute: typeof OrgProjectEnvRevenueRoute
+  OrgProjectEnvUserStoreRoute: typeof OrgProjectEnvUserStoreRoute
   OrgProjectEnvWebRoute: typeof OrgProjectEnvWebRoute
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
+  OrgProjectEnvCohortsCohortIdRoute: typeof OrgProjectEnvCohortsCohortIdRoute
+  OrgProjectEnvEventsExploreRoute: typeof OrgProjectEnvEventsExploreRoute
+  OrgProjectEnvEventsLiveRoute: typeof OrgProjectEnvEventsLiveRoute
+  OrgProjectEnvEventsWarningsRoute: typeof OrgProjectEnvEventsWarningsRoute
   OrgProjectEnvInsightsInsightIdRoute: typeof OrgProjectEnvInsightsInsightIdRoute
   OrgProjectEnvInsightsNewRoute: typeof OrgProjectEnvInsightsNewRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+  OrgProjectEnvUsersUserIdRoute: typeof OrgProjectEnvUsersUserIdRoute
+  OrgProjectEnvCohortsIndexRoute: typeof OrgProjectEnvCohortsIndexRoute
+  OrgProjectEnvGroupsIndexRoute: typeof OrgProjectEnvGroupsIndexRoute
   OrgProjectEnvInsightsIndexRoute: typeof OrgProjectEnvInsightsIndexRoute
+  OrgProjectEnvUsersIndexRoute: typeof OrgProjectEnvUsersIndexRoute
+  OrgProjectEnvEventsDefinitionsNameRoute: typeof OrgProjectEnvEventsDefinitionsNameRoute
+  OrgProjectEnvGroupsGroupTypeGroupKeyRoute: typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
+  OrgProjectEnvEventsDefinitionsIndexRoute: typeof OrgProjectEnvEventsDefinitionsIndexRoute
 }
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
+  OrgProjectEnvPropertiesRoute: OrgProjectEnvPropertiesRoute,
   OrgProjectEnvRevenueRoute: OrgProjectEnvRevenueRoute,
+  OrgProjectEnvUserStoreRoute: OrgProjectEnvUserStoreRoute,
   OrgProjectEnvWebRoute: OrgProjectEnvWebRoute,
   OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
+  OrgProjectEnvCohortsCohortIdRoute: OrgProjectEnvCohortsCohortIdRoute,
+  OrgProjectEnvEventsExploreRoute: OrgProjectEnvEventsExploreRoute,
+  OrgProjectEnvEventsLiveRoute: OrgProjectEnvEventsLiveRoute,
+  OrgProjectEnvEventsWarningsRoute: OrgProjectEnvEventsWarningsRoute,
   OrgProjectEnvInsightsInsightIdRoute: OrgProjectEnvInsightsInsightIdRoute,
   OrgProjectEnvInsightsNewRoute: OrgProjectEnvInsightsNewRoute,
   OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
+  OrgProjectEnvUsersUserIdRoute: OrgProjectEnvUsersUserIdRoute,
+  OrgProjectEnvCohortsIndexRoute: OrgProjectEnvCohortsIndexRoute,
+  OrgProjectEnvGroupsIndexRoute: OrgProjectEnvGroupsIndexRoute,
   OrgProjectEnvInsightsIndexRoute: OrgProjectEnvInsightsIndexRoute,
+  OrgProjectEnvUsersIndexRoute: OrgProjectEnvUsersIndexRoute,
+  OrgProjectEnvEventsDefinitionsNameRoute:
+    OrgProjectEnvEventsDefinitionsNameRoute,
+  OrgProjectEnvGroupsGroupTypeGroupKeyRoute:
+    OrgProjectEnvGroupsGroupTypeGroupKeyRoute,
+  OrgProjectEnvEventsDefinitionsIndexRoute:
+    OrgProjectEnvEventsDefinitionsIndexRoute,
 }
 
 const OrgProjectEnvRouteWithChildren = OrgProjectEnvRoute._addFileChildren(

@@ -1,4 +1,5 @@
 // English UI strings (08 §2.11). Keys are stable message ids; `{name}` placeholders are filled by `t()`.
+import { enData } from "./en-data";
 import { insightsEn } from "./insights";
 
 export const en = {
@@ -183,4 +184,5 @@ export const en = {
   "switcher.projects": "Projects",
   "user.logout": "Sign out",
   "user.menu": "Account menu for {name}",
+  ...enData,
 } as const;

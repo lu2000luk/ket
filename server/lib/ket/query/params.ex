@@ -5,7 +5,16 @@ defmodule Ket.Query.Params do
   """
   defstruct n: 0, map: %{}
 
-  @types ["String", "UUID", "Int64", "UInt64", "Float64", "Array(String)", "Array(Float64)"]
+  @types [
+    "String",
+    "UUID",
+    "Int64",
+    "UInt64",
+    "Float64",
+    "Array(String)",
+    "Array(Float64)",
+    "Array(UUID)"
+  ]
 
   @type t :: %__MODULE__{n: non_neg_integer, map: %{String.t() => term}}
 

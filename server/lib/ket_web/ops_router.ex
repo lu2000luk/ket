@@ -27,8 +27,8 @@ defmodule KetWeb.OpsRouter do
   (≤ 50 `{name, input}` calls, each authorized and audited on its own, non-atomic, results in order, one
   rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`.
 
-  shortcut: no `ket_session` cookie / `x-ket-csrf` yet; member browser sessions arrive with `Ket.Accounts` (#98)
-  and plug into `authenticate/2`.
+  Dashboard calls authenticate with the `ket_session` cookie instead (`KetWeb.Session.rest_actor/1`; `x-ket-csrf` on
+  every non-GET): the member acts in the org of the resource each call names.
   """
   @behaviour Plug
 
@@ -37,7 +37,7 @@ defmodule KetWeb.OpsRouter do
   require Logger
 
   alias Ket.{Error, Idempotency, Ingest, Keys, Ops}
-  alias KetWeb.{EventsTail, Problem, RequestId}
+  alias KetWeb.{EventsTail, Problem, RequestId, Session}
 
   @max_body 8 * 1024 * 1024
   @max_batch 50
@@ -162,14 +162,24 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
-  # shortcut: bearer keys only; the `ket_session` cookie (with `x-ket-csrf` on writes) joins here with #98
+  # a Bearer key, else the dashboard's `ket_session` cookie (org placed per call by `Session.in_org/2`)
   defp authenticate(conn, rid) do
     with token when is_binary(token) <- EventsTail.bearer(conn),
          {:ok, actor} <- Keys.authenticate(token, "rest") do
       {:ok, %{actor | request_id: rid}}
     else
       nil ->
-        {:error, Error.new(:unauthenticated, "missing credentials: authorization: Bearer <key>")}
+        case Session.rest_actor(conn) do
+          {:ok, actor, _token} ->
+            {:ok, %{actor | request_id: rid}}
+
+          {:error, %Error{}} = err ->
+            err
+
+          :none ->
+            {:error,
+             Error.new(:unauthenticated, "missing credentials: authorization: Bearer <key>")}
+        end
 
       _ ->
         {:error, Error.new(:unauthenticated, "invalid, expired or revoked credentials")}
@@ -356,7 +366,8 @@ defmodule KetWeb.OpsRouter do
             body
         end
 
-      Ops.run(op.name, actor, Map.merge(base, path), audit_opts(conn))
+      input = Map.merge(base, path)
+      Ops.run(op.name, Session.in_org(actor, input), input, audit_opts(conn))
     end
   end
 
@@ -488,7 +499,7 @@ defmodule KetWeb.OpsRouter do
       {%{} = input, []} ->
         with {:ok, op} <- Ops.fetch(name), do: count_deprecated(op)
 
-        case Ops.run(name, actor, input, opts) do
+        case Ops.run(name, Session.in_org(actor, input), input, opts) do
           {:ok, output} -> %{ok: true, output: output}
           {:error, %Error{} = e} -> failed(e, rid)
         end

@@ -225,6 +225,136 @@
         "x-struct": "Elixir.Ket.Ops.Environments.IdentityGet.Output",
         "x-validate": null
       },
+      "UsersTimelineOutput": {
+        "properties": {
+          "events": {
+            "items": {
+              "properties": {
+                "app_version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "browser": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "city": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "country": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "device_type": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "distinct_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "event": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "is_bot": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "lib": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "pathname": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "properties": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "screen_name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "session_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "description": "canonical `usr_` id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uuid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UsersTimelineOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Users.Timeline.Output",
+        "x-validate": null
+      },
       "InsightsCacheStatsOutput": {
         "properties": {
           "cleared": {
@@ -3828,6 +3958,153 @@
         "x-struct": "Elixir.Ket.Ops.Policies.Explain.Output",
         "x-validate": null
       },
+      "UserProfile": {
+        "properties": {
+          "app_user_id": {
+            "description": "latest app user id",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "app_version": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "country": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "distinct_ids": {
+            "description": "distinct ids seen on the user's events, latest first (at most 100)",
+            "items": {
+              "properties": {
+                "distinct_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "event_count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "first_seen": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_seen": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "event_count": {
+            "description": "non-bot events, merged ids included",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "first_seen": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "initial_referring_domain": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "initial_utm_source": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_seen": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "merged_ids": {
+            "description": "ids merged into this user (at most 100)",
+            "items": {
+              "properties": {
+                "distinct_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "merged_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "os": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "properties": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "description": "canonical `usr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UserProfile",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Users.Get.Output",
+        "x-validate": null
+      },
       "ScriptRuntime": {
         "properties": {
           "api_versions": {
@@ -4439,6 +4716,84 @@
         "title": "InsightBreakdown",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.Breakdown",
+        "x-validate": null
+      },
+      "UsersDevicesOutput": {
+        "properties": {
+          "devices": {
+            "items": {
+              "properties": {
+                "app_version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "browser": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "device_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "device_model": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "device_type": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "event_count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "first_seen": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_seen": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os_version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UsersDevicesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Users.Devices.Output",
         "x-validate": null
       },
       "MetricsListOutput": {
@@ -5905,6 +6260,136 @@
         "title": "DeployRequest",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.DeployRequest",
+        "x-validate": null
+      },
+      "EventsListOutput": {
+        "properties": {
+          "events": {
+            "items": {
+              "properties": {
+                "app_version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "browser": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "city": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "country": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "device_type": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "distinct_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "event": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "is_bot": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "lib": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "pathname": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "properties": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "screen_name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "session_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "description": "canonical `usr_` id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uuid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "EventsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Events.List.Output",
         "x-validate": null
       },
       "PoliciesModelsOutput": {
@@ -7490,6 +7975,65 @@
         "x-struct": "Elixir.Ket.Ops.Git.Schemas.Commit",
         "x-validate": null
       },
+      "UsersEventCountsOutput": {
+        "properties": {
+          "daily": {
+            "items": {
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "day": {
+                  "format": "date",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "events": {
+            "items": {
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "event": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_day": {
+                  "format": "date",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UsersEventCountsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Users.EventCounts.Output",
+        "x-validate": null
+      },
       "Script": {
         "properties": {
           "created_at": {
@@ -7604,6 +8148,89 @@
         "title": "SqlTranslateOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.Translate.Output",
+        "x-validate": null
+      },
+      "UsersListOutput": {
+        "properties": {
+          "next": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "users": {
+            "items": {
+              "properties": {
+                "app_user_id": {
+                  "description": "latest app user id",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "app_version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "country": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "event_count": {
+                  "description": "non-bot events, merged ids included",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "first_seen": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_seen": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "properties": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "description": "canonical `usr_` id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UsersListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Users.List.Output",
         "x-validate": null
       },
       "GroupsListOutput": {
@@ -11464,6 +12091,31 @@
         "title": "FlagsExplainOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.Explain.Output",
+        "x-validate": null
+      },
+      "UsersSetPropertiesOutput": {
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rejected": {
+            "description": "why the event was refused (limits, governance)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "UsersSetPropertiesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Users.SetProperties.Output",
         "x-validate": null
       },
       "RevenueSourcesListOutput": {
@@ -22067,6 +22719,84 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/users/{user_id}/event_counts": {
+      "get": {
+        "callbacks": {},
+        "description": "Counts one end user's events (a `usr_` id; merged identities included) over the last `days` days (default\n90): `events` per event name with the last day it happened, most frequent first (at most 1000), and `daily`\nall events per day, oldest first (days without events are left out). Bot events are included.\n",
+        "operationId": "users.event_counts",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "User id (`usr_...`); merged ids resolve",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "User id (`usr_...`); merged ids resolve",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "look-back window",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "description": "look-back window",
+              "maximum": 1100,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersEventCountsOutput"
+                }
+              }
+            },
+            "description": "Count a user's events"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Count a user's events",
+        "tags": [
+          "users"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "users:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/i/v1/compat/posthog/capture": {
       "post": {
         "callbacks": {},
@@ -27511,6 +28241,176 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/users/search": {
+      "post": {
+        "callbacks": {},
+        "description": "Lists the environment's end users, most recently active first, as canonical `usr_` ids (merged identities\ncount once): first and last seen, non-bot event count, latest app user id, country, OS and app version, and\ntheir current properties. `filters` keep users by user property (any insight filter operator) or cohort\nmembership (scope cohort, op in or nin, value a `coh_` id); all must match. `search` finds a user by app user\nid (substring, any case), exact anonymous or app user id, `usr_` id, or the email / name properties. `limit`\nper page (default 100, at most 1000); pass `next` as `after` for the following page (null at the end).\nWithout pii:read, PII-tagged property values are \"[pii]\".\n",
+        "operationId": "users.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "description": "`next` of the previous page",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "scope user (a user property) or cohort (in / nin a `coh_` id), all must match",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "group_type": {
+                          "description": "scope group: the group type name; `prop` is then a property of that group",
+                          "maxLength": 64,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "in",
+                            "nin",
+                            "contains",
+                            "not_contains",
+                            "regex",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "is_set",
+                            "is_not_set",
+                            "between",
+                            "before",
+                            "after"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prop": {
+                          "maxLength": 200,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scope": {
+                          "enum": [
+                            "event",
+                            "user",
+                            "session",
+                            "group",
+                            "cohort",
+                            "kv"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                          "nullable": true,
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "op"
+                      ],
+                      "title": "InsightFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "default": 100,
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "search": {
+                    "description": "app user id (contains), exact anonymous / app user id or `usr_` id, email or name",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Users.List.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersListOutput"
+                }
+              }
+            },
+            "description": "List or search users"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List or search users",
+        "tags": [
+          "users"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "users"
+        },
+        "x-ket-permission": "users:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/preview": {
       "post": {
         "callbacks": {},
@@ -28935,6 +29835,69 @@
         "x-ket-confirm": "never",
         "x-ket-dry-run": true,
         "x-ket-permission": "scripts:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/users/{user_id}/devices": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the devices one end user (a `usr_` id; merged identities included) sent events from, latest first (at\nmost 100): device id, first and last seen, event count, and the latest OS and version, browser, device type\nand model, and app version seen on it.\n",
+        "operationId": "users.devices",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "User id (`usr_...`); merged ids resolve",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "User id (`usr_...`); merged ids resolve",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersDevicesOutput"
+                }
+              }
+            },
+            "description": "List a user's devices"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a user's devices",
+        "tags": [
+          "users"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "users:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -31549,6 +32512,208 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/events/search": {
+      "post": {
+        "callbacks": {},
+        "description": "Lists the environment's stored events, newest first: name, time, distinct id, canonical `usr_` id, session,\nproperties and the device, location and page context. `events` keeps only those names, `filters` any insight\nfilter (event, user, cohort or group scope; all must match), `user_id` one user's events (merged identities\nincluded), `since` (default 30 days ago) / `until` bound the time, `include_bots` adds events flagged as\nbots. `limit` per page (default 100, at most 1000); pass `next` as `after` for the following page (null at\nthe end). Live events: events.tail. Without pii:read, PII-tagged property values are \"[pii]\".\n",
+        "operationId": "events.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "description": "`next` of the previous page",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "events": {
+                    "description": "only these event names",
+                    "items": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "insight filters (event, user, cohort or group scope), all must match",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "group_type": {
+                          "description": "scope group: the group type name; `prop` is then a property of that group",
+                          "maxLength": 64,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "in",
+                            "nin",
+                            "contains",
+                            "not_contains",
+                            "regex",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "is_set",
+                            "is_not_set",
+                            "between",
+                            "before",
+                            "after"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prop": {
+                          "maxLength": 200,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scope": {
+                          "enum": [
+                            "event",
+                            "user",
+                            "session",
+                            "group",
+                            "cohort",
+                            "kv"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                          "nullable": true,
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "op"
+                      ],
+                      "title": "InsightFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include_bots": {
+                    "default": false,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "default": 100,
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "since": {
+                    "description": "inclusive; default 30 days ago",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "until": {
+                    "description": "exclusive",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "only this user's events (`usr_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Events.List.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsListOutput"
+                }
+              }
+            },
+            "description": "List raw events"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List raw events",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "events"
+        },
+        "x-ket-permission": "events:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/users/linked/{kind}/{distinct_id}": {
       "get": {
         "callbacks": {},
@@ -34151,6 +35316,239 @@
         ],
         "x-ket-confirm": "never",
         "x-ket-permission": "events:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/users/{user_id}/timeline": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists one end user's events (a `usr_` id; merged identities included), newest first: name, time, distinct\nid, session, properties and the device, location and page context. `events` keeps only those names,\n`filters` any insight filter (event, user, cohort or group scope), `since` / `until` bound the time (default:\nthe whole retention), `include_bots` adds events flagged as bots. `limit` per page (default 100, at most\n1000); pass `next` as `after` for the following page (null at the end). Without pii:read, PII-tagged property\nvalues are \"[pii]\".\n",
+        "operationId": "users.timeline",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "User id (`usr_...`); merged ids resolve",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "User id (`usr_...`); merged ids resolve",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "maxLength": 512,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only these event names",
+            "in": "query",
+            "name": "events",
+            "required": false,
+            "schema": {
+              "description": "only these event names",
+              "items": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 50,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "insight filters, all must match",
+            "in": "query",
+            "name": "filters",
+            "required": false,
+            "schema": {
+              "description": "insight filters, all must match",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "group_type": {
+                    "description": "scope group: the group type name; `prop` is then a property of that group",
+                    "maxLength": 64,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "op": {
+                    "enum": [
+                      "eq",
+                      "neq",
+                      "in",
+                      "nin",
+                      "contains",
+                      "not_contains",
+                      "regex",
+                      "gt",
+                      "gte",
+                      "lt",
+                      "lte",
+                      "is_set",
+                      "is_not_set",
+                      "between",
+                      "before",
+                      "after"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prop": {
+                    "maxLength": 200,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "enum": [
+                      "event",
+                      "user",
+                      "session",
+                      "group",
+                      "cohort",
+                      "kv"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "value": {
+                    "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                    "nullable": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "scope",
+                  "op"
+                ],
+                "title": "InsightFilter",
+                "type": "object",
+                "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                "x-validate": null
+              },
+              "maxItems": 20,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_bots",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "inclusive",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "description": "inclusive",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "exclusive",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "description": "exclusive",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersTimelineOutput"
+                }
+              }
+            },
+            "description": "List a user's events"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a user's events",
+        "tags": [
+          "users"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "events"
+        },
+        "x-ket-permission": "users:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -40617,6 +42015,116 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/users/properties": {
+      "post": {
+        "callbacks": {},
+        "description": "Sets, sets once or removes properties of one end user, named by `app_user_id` or `anonymous_id` (the ids the\napp sends; the `usr_` id derives from them). Writes a `$set` event as a server key would (limits, PII\ngovernance and hooks apply), so the change shows in reads within seconds and later events keep it.\n`accepted` is 1 when the event was stored, else `rejected` says why.\n",
+        "operationId": "users.set_properties",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "anonymous_id": {
+                    "description": "or an anonymous id",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "app_user_id": {
+                    "description": "the app's user id",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "set": {
+                    "additionalProperties": true,
+                    "description": "properties to set",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "set_once": {
+                    "additionalProperties": true,
+                    "description": "set only where not set yet",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "unset": {
+                    "description": "property keys to remove",
+                    "items": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Users.SetProperties.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersSetPropertiesOutput"
+                }
+              }
+            },
+            "description": "Set a user's properties"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set a user's properties",
+        "tags": [
+          "users"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "users:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/c/v1/fn/{script}/{path}": {
       "get": {
         "callbacks": {},
@@ -43284,6 +44792,69 @@
         "x-ket-confirm": "production",
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/users/{user_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one end user (a `usr_` id; a merged-away id resolves to its canonical user): first and last seen,\nnon-bot event count, latest app user id, country, OS and app version, first referring domain and UTM source,\ncurrent properties, the ids merged into it (with the distinct id and reason) and the distinct ids seen on its\nevents. not_found when the user has no events and no properties. Without pii:read, PII-tagged property values\nare \"[pii]\". Devices, event counts and events have their own Ops (users.devices, users.event_counts,\nusers.timeline).\n",
+        "operationId": "users.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "User id (`usr_...`); merged ids resolve",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "User id (`usr_...`); merged ids resolve",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            },
+            "description": "Get a user's profile"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a user's profile",
+        "tags": [
+          "users"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "users:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
