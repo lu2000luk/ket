@@ -145,8 +145,9 @@ defmodule Ket.Scripts.SchedulesTest do
       # from inside the second 01:xx hour, the next minute is not the (past) first occurrence
       {:ok, e1} = Schedules.parse("* * * * *")
 
+      # nor its second instant: 01:11 already ran in the first pass, the next new wall minute is 01:00 EST + 1 h
       assert Schedules.next_after(e1, "America/New_York", ~U[2026-11-01 06:10:00Z]) ==
-               ~U[2026-11-01 06:11:00.000000Z]
+               ~U[2026-11-01 07:00:00.000000Z]
     end
 
     test "invalid expressions, zones and cron handlers are rejected at install", c do
@@ -298,6 +299,24 @@ defmodule Ket.Scripts.SchedulesTest do
       :ok = install(c, 4, %{})
       tick(c, ~U[2026-11-23 11:02:00Z])
       assert Repo.aggregate(Schedule, :count) == 0
+    end
+
+    test "turning on a schedule whose stored cron no longer parses is an error, not a crash", c do
+      Repo.insert!(%Schedule{
+        env_id: c.env,
+        script_id: "scr_a",
+        name: "digest",
+        script: "a",
+        cron: "@reboot",
+        timezone: "Etc/UTC",
+        enabled: false,
+        next_run_at: ~U[2026-11-23 10:00:00.000000Z]
+      })
+
+      assert {:error, %Ket.Error{code: :invalid_input}} =
+               Schedules.set_enabled(c.env, "scr_a", "digest", true)
+
+      refute row(c).enabled
     end
 
     test "the crontab entry and the scheduler on its own" do

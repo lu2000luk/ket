@@ -28,6 +28,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              exports: 2,
              scripts: 20,
              scripts_spill: 10,
+             scripts_cron: 1,
              revenue: 5,
              rollups: 2
            ]

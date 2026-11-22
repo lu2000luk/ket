@@ -5,7 +5,7 @@ defmodule Ket.Scripts.DeploymentsTest do
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Audit.Entry
-  alias Ket.Scripts.{Bundles, Deployment, Deployments, Dispatch, Hook, Store, Version}
+  alias Ket.Scripts.{Bundles, Deployment, Deployments, Dispatch, Hook, Schedules, Store, Version}
   alias Ket.Scripts.Schedules.Schedule
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
@@ -455,6 +455,61 @@ defmodule Ket.Scripts.DeploymentsTest do
     # a canary does not touch the schedules
     {:ok, _} = deploy(c, c.admin, c.env, version(c, 3), %{track: "canary"})
     assert [_] = Repo.all(from(s in Schedule, where: s.env_id == ^c.env.id))
+  end
+
+  test "a redeploy keeps next_run_at of an unchanged schedule; the first run is DST-correct", c do
+    sched = [%{"name" => "daily", "cron" => "0 9 * * *", "tz" => "Europe/Rome"}]
+    hooks = %{"schedules.cron:daily" => %{}}
+    {:ok, _} = deploy(c, c.admin, c.env, version(c, 1, hooks: hooks, schedules: sched))
+    due = ~U[2026-11-01 08:00:00.000000Z]
+    Repo.update_all(Schedule, set: [next_run_at: due])
+
+    {:ok, _} = deploy(c, c.admin, c.env, version(c, 2, hooks: hooks, schedules: sched))
+    assert [%{next_run_at: ^due}] = Repo.all(Schedule)
+
+    # Sat 2027-03-27 (CET): Sunday's 09:00 is CEST, 07:00Z
+    assert Deployments.next_run("0 9 * * *", "Europe/Rome", ~U[2027-03-27 10:00:00Z]) ==
+             ~U[2027-03-28 07:00:00.000000Z]
+  end
+
+  test "an invalid schedule of an older build is left out instead of blocking the registry", c do
+    v =
+      version(c, 1,
+        hooks: %{"schedules.cron:boot" => %{}, "crash.report" => %{}},
+        schedules: [%{"name" => "boot", "cron" => "@reboot", "tz" => "UTC"}]
+      )
+
+    {:ok, _} = deploy(c, c.admin, c.env, v)
+    assert [_] = handlers(c.env)
+    assert handlers(c.env, "schedules.cron:boot") == []
+    assert Repo.all(Schedule) == []
+  end
+
+  test "a paused script keeps its schedule rows, which do not fire; a full restart reloads", c do
+    sched = [%{"name" => "daily", "cron" => "0 9 * * *", "tz" => "UTC"}]
+    hooks = %{"schedules.cron:daily" => %{}, "crash.report" => %{}}
+    {:ok, _} = deploy(c, c.admin, c.env, version(c, 1, hooks: hooks, schedules: sched))
+    Repo.update_all(Schedule, set: [enabled: false])
+    {:ok, _} = Ops.run("scripts.pause", c.admin, %{env_id: c.env.id, script_id: "welcome"})
+
+    # another script keeps the env's registry loaded, without this one's cron handler
+    no_cron = %{project_id: c.prj.id, org_id: c.org.id, hooks: %{}}
+    :ok = Schedules.sync(c.env.id, no_cron)
+    assert [%{enabled: false}] = Repo.all(Schedule)
+
+    Repo.update_all(Schedule, set: [enabled: true, next_run_at: ~U[2026-11-23 09:00:00.000000Z]])
+    assert Schedules.tick(~U[2026-11-23 09:00:30Z], %{c.env.id => no_cron}) == 0
+    assert [%{next_run_at: ~U[2026-11-24 09:00:00.000000Z]}] = Repo.all(Schedule)
+
+    {:ok, _} = Ops.run("scripts.resume", c.admin, %{env_id: c.env.id, script_id: "welcome"})
+    assert [_] = Repo.all(Schedule)
+
+    # a full restart: no node holds the registry until the scheduler reloads it
+    :ok = Dispatch.Registry.clear(c.env.id)
+    assert handlers(c.env) == []
+    assert c.env.id in Deployments.reload_unloaded()
+    assert [_] = handlers(c.env)
+    assert Deployments.reload_unloaded() == []
   end
 
   test "scripts.delete ends its deployments and frees the slug; script_deployments.list pages",

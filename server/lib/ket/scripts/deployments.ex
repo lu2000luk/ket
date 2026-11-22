@@ -38,7 +38,6 @@ defmodule Ket.Scripts.Deployments do
 
   alias Ket.{Actor, Error, Repo}
   alias Ket.Repo.Page
-  alias Oban.Cron.Expression
 
   alias Ket.Scripts.{
     Capabilities,
@@ -48,6 +47,7 @@ defmodule Ket.Scripts.Deployments do
     Hook,
     HookCatalog,
     Runtime,
+    Schedules,
     Script,
     Store,
     Version
@@ -472,7 +472,8 @@ defmodule Ket.Scripts.Deployments do
 
   # rows of `Ket.Scripts.Schedules`, keyed as its per-tick registry sync keys them (script id, slug), so the two agree
   defp sync_schedules(env_id, %Script{id: script_id, slug: slug}, %Version{} = v) do
-    scheds = v.manifest["schedules"] || []
+    # a schedule the registry would leave out (an invalid one from an older build) gets no row either
+    scheds = Enum.filter(v.manifest["schedules"] || [], &valid_schedule?/1)
     names = Enum.map(scheds, & &1["name"])
 
     catch_up =
@@ -487,7 +488,20 @@ defmodule Ket.Scripts.Deployments do
       )
     )
 
+    have =
+      Map.new(
+        Repo.all(from(s in Schedule, where: s.env_id == ^env_id and s.script_id == ^script_id)),
+        &{&1.name, &1}
+      )
+
     for %{"name" => n, "cron" => c, "tz" => tz} <- scheds do
+      # an unchanged cron keeps its next_run_at: a redeploy must not drop a due occurrence or a catch-up backlog
+      same = match?(%{cron: ^c, timezone: ^tz}, have[n])
+
+      fields =
+        [:script, :catch_up, :updated_at] ++
+          if(same, do: [], else: [:cron, :timezone, :next_run_at])
+
       Repo.insert!(
         %Schedule{
           env_id: env_id,
@@ -499,8 +513,7 @@ defmodule Ket.Scripts.Deployments do
           catch_up: n in catch_up,
           next_run_at: next_run(c, tz)
         },
-        on_conflict:
-          {:replace, [:script, :cron, :timezone, :catch_up, :next_run_at, :updated_at]},
+        on_conflict: {:replace, fields},
         conflict_target: [:env_id, :script_id, :name]
       )
     end
@@ -508,23 +521,14 @@ defmodule Ket.Scripts.Deployments do
     :ok
   end
 
+  defp valid_schedule?(%{"cron" => c} = s), do: match?({:ok, _, _}, Schedules.check(c, s["tz"]))
+  defp valid_schedule?(_s), do: false
+
   @doc false
-  # the next minute the cron matches; zones other than UTC need a tz database (absent: computed in UTC)
-  def next_run(cron, tz) do
-    expr = Expression.parse!(cron)
-
-    at =
-      try do
-        Expression.next_at(expr, tz)
-      rescue
-        _ -> Expression.next_at(expr, "Etc/UTC")
-      end
-
-    case at do
-      %DateTime{} = dt -> dt |> DateTime.shift_zone!("Etc/UTC") |> Map.put(:microsecond, {0, 6})
-      # @reboot has no next minute
-      :unknown -> DateTime.utc_now() |> Map.put(:microsecond, {0, 6})
-    end
+  # the next occurrence after `now` (`Ket.Scripts.Schedules.next_after/3`: DST gaps and repeated hours resolved)
+  def next_run(cron, tz, now \\ DateTime.utc_now()) do
+    {:ok, expr, tz} = Schedules.check(cron, tz)
+    Schedules.next_after(expr, tz, now)
   end
 
   # --- registry ----------------------------------------------------------------------------------------------
@@ -621,10 +625,12 @@ defmodule Ket.Scripts.Deployments do
   defp schedule(v, %{hook_id: id, options: o}) do
     case HookCatalog.parse_id(id) do
       {:ok, %{family: "schedules.cron", key: name}} ->
-        case Enum.find(v.manifest["schedules"] || [], &(&1["name"] == name)) do
-          %{"cron" => c} = s -> %{cron: c, timezone: s["tz"], catch_up: o["catchUp"] == true}
-          nil -> :missing
-        end
+        # an invalid schedule (an older build) is left out like a missing one, not a failed install
+        s = Enum.find(v.manifest["schedules"] || [], &(&1["name"] == name))
+
+        if s && valid_schedule?(s),
+          do: %{cron: s["cron"], timezone: s["tz"], catch_up: o["catchUp"] == true},
+          else: :missing
 
       _ ->
         nil
@@ -672,6 +678,29 @@ defmodule Ket.Scripts.Deployments do
   defp rate(_), do: nil
 
   # --- after commit ------------------------------------------------------------------------------------------
+
+  @doc """
+  Loads the registry of every env with a live deployment that this node does not hold: after a full restart no
+  peer has rows to sync, so without this nothing would dispatch (or fire on a schedule) until the next deploy.
+  The scheduler calls it every tick; an installed registry broadcasts to the other nodes.
+  """
+  @spec reload_unloaded() :: [String.t()]
+  def reload_unloaded do
+    held = MapSet.new(Dispatch.Registry.envs())
+
+    for env_id <-
+          Repo.all(
+            from(d in Deployment, where: d.status == :active, distinct: true, select: d.env_id)
+          ),
+        not MapSet.member?(held, env_id) do
+      case Dispatch.reload(env_id) do
+        {:ok, _} -> :ok
+        {:error, e} -> Logger.error("scripts registry reload of #{env_id} failed: #{e.message}")
+      end
+
+      env_id
+    end
+  end
 
   @doc """
   Re-installs `env_id`'s registry on every node, announces the deploy and prewarms `keys` (call after commit).

@@ -112,6 +112,17 @@ defmodule Ket.Scripts.ManifestTest do
 
     assert m3 =~ "invalid cron"
 
+    # the install rules: a schedule Dispatch.install/2 rejects would block the env's whole registry
+    for {bad, msg} <- [
+          {%{"cron" => "@reboot"}, "@reboot"},
+          {%{"cron" => "0 9 * * *", "tz" => "Europe/Roma"}, "unknown time zone"}
+        ] do
+      assert {:error, [%{"message" => m}]} =
+               Manifest.check(m([], %{"schedules" => [Map.put(bad, "name", "x")]}))
+
+      assert m =~ msg
+    end
+
     assert {:error, [%{"message" => m4}]} =
              Manifest.check(
                m([], %{

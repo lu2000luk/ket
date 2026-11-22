@@ -119,12 +119,12 @@ defmodule Ket.Scripts do
   @doc """
   Oban queues and crontab run by `Ket.Jobs` on `jobs` nodes (03 §10.2, §14.3, 01 §7.5): `scripts` (durable
   invocations, retries, webhooks, cron) and `scripts_spill` (durable event hooks the edge's hook WAL consumer spilled
-  over its budget); crontab: the per-minute cron scheduler, the daily ctx-capture prune and the per-minute canary
+  over its budget) and `scripts_cron: 1` (the per-minute schedule tick, away from long `default` jobs); crontab: the per-minute cron scheduler, the daily ctx-capture prune and the per-minute canary
   monitor sweep (03 §9.5) and the per-minute linked-remote poll (03 §21.6).
   """
   def jobs,
     do: [
-      queues: [scripts: 20, scripts_spill: 10],
+      queues: [scripts: 20, scripts_spill: 10, scripts_cron: 1],
       crontab: [
         Ket.Scripts.Jobs.Scheduler.cron(),
         PruneCaptures.cron(),
