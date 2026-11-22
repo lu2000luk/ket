@@ -130,11 +130,12 @@
                   "x-validate": null
                 },
                 "status": {
-                  "description": "ok: moved; unchanged: nothing changed under path_prefix; deleted/forgotten: gone on the remote",
+                  "description": "ok: moved; unchanged: nothing changed under path_prefix; skipped: a template hit a branch the link does not own; deleted/forgotten: gone or unmapped",
                   "enum": [
                     "ok",
                     "unchanged",
                     "ng",
+                    "skipped",
                     "deleted",
                     "forgotten"
                   ],
@@ -163,11 +164,13 @@
             "x-validate": null
           },
           "status": {
+            "description": "busy: another sync of the link is running",
             "enum": [
               "ok",
               "error",
               "paused",
-              "queued"
+              "queued",
+              "busy"
             ],
             "type": "string",
             "x-struct": null,
@@ -5704,8 +5707,10 @@
             "x-validate": null
           },
           "status": {
+            "description": "library: an app without ket_plugin_api (a dependency), only put on the code path",
             "enum": [
               "loaded",
+              "library",
               "error"
             ],
             "type": "string",
@@ -11420,7 +11425,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The compiled Elixir plugins of this install: OTP apps in KET_PLUGINS_DIR (built against this release's\nOTP/Elixir, .app env ket_plugin_api: 1) as the answering node loaded them, each with its status, load error,\nhook ids and ext functions. Plugins are trusted operator code inside the server; they run one version at a\ntime (stable track only).\n",
+        "description": "The compiled Elixir plugins of this install: OTP apps in KET_PLUGINS_DIR (built against this release's\nOTP/Elixir, .app env ket_plugin_api: 1) as the answering node loaded them, each with its status, load error,\nhook ids and ext functions; an app without ket_plugin_api (a Hex dependency) is a library on the code path.\nPlugins are trusted operator code inside the server; they run one version at a time (stable track only). Deploy\none through an elixir script's script_versions.create with plugin.\n",
         "operationId": "plugins.list",
         "parameters": [
           {
@@ -23555,7 +23560,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Returns one page of the cohort's members in this environment (canonical usr_ ids in id order, up to 10000) with\nthe latest value of up to 20 user properties each; `format: \"csv\"` adds the page as CSV text with a header row.\nPass `next` as `after` for the following page (null at the end). Unset properties are null.\n",
+        "description": "Returns one page of the cohort's members in this environment (canonical usr_ ids in id order, up to 10000) with\nthe latest value of up to 20 user properties each; `format: \"csv\"` adds the page as CSV text with a header row.\nPass `next` as `after` for the following page (null at the end). Unset properties are null. Without pii:read,\nvalues of PII-tagged properties are \"[pii]\". Each call is audited (read:cohorts.export).\n",
         "operationId": "cohorts.export",
         "parameters": [
           {
@@ -23991,7 +23996,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "For an environment linked read-only to another environment of the project (for example staging linked to\nproduction), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.\nReturns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys\nexcluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on\nboth environments.\n",
+        "description": "For an environment linked read-only to another environment of the project (for example staging linked to\nproduction), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.\nReturns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys\nexcluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on\nboth environments; without pii:read, values of PII-tagged properties are \"[pii]\".\n",
         "operationId": "users.linked_get",
         "parameters": [
           {
@@ -24848,7 +24853,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s). Applies within seconds on every node; stored events are\nnot rewritten.\n",
+        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.\nApplies within seconds on every node; stored events are not rewritten.\n",
         "operationId": "ingest.update_settings",
         "parameters": [
           {
@@ -26984,7 +26989,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Unloads every compiled plugin and loads KET_PLUGINS_DIR again on every node, without a restart: copy a new\nbuild of a plugin app into the directory, then call this. Invocations in flight finish on the old code. Returns\nthe answering node's plugin reports (status and load error per app). Unavailable when no directory is set or\nKET_PLUGINS_ENABLED is false.\n",
+        "description": "Unloads every compiled plugin and loads KET_PLUGINS_DIR again on every node, without a restart: copy a new\nbuild of a plugin app into the directory, then call this. A plugin keeps its module names, so invocations still\nrunning its old code are killed when the new code loads; reload when it is idle. Returns\nthe answering node's plugin reports (status and load error per app). Unavailable when no directory is set or\nKET_PLUGINS_ENABLED is false.\n",
         "operationId": "plugins.reload",
         "parameters": [
           {
@@ -29099,7 +29104,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The source's provider customers Ket knows a user or country for (automatic links from the payments and explicit mappings), most recently changed first (default 100, at most 1000).",
+        "description": "The source's provider customers Ket knows a user or country for (automatic links from the payments and explicit mappings), most recently changed first (default 100, at most 1000). Without pii:read, app_user_id is \"[pii]\".",
         "operationId": "revenue_customers.list",
         "parameters": [
           {
@@ -30133,7 +30138,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Uploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them.\n",
+        "description": "Uploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir\nscript's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.\n",
         "operationId": "script_versions.create",
         "parameters": [
           {
@@ -30185,7 +30190,7 @@
                       "x-struct": null,
                       "x-validate": null
                     },
-                    "description": "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files)",
+                    "description": "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -30208,6 +30213,12 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "plugin": {
+                    "description": "elixir scripts: deploy this loaded KET_PLUGINS_DIR app instead of files (stable track only)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "update_deps": {
                     "description": "re-resolve every npm import instead of reusing the lock",
                     "type": "boolean",
@@ -30215,9 +30226,6 @@
                     "x-validate": null
                   }
                 },
-                "required": [
-                  "files"
-                ],
                 "type": "object",
                 "x-struct": "Elixir.Ket.Ops.ScriptVersions.Create.Input",
                 "x-validate": null
@@ -31051,7 +31059,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Pull-mirrors a GitHub, GitLab or Gitea repository into the project's repo. `branch_map` maps remote branches to\nlocal ones (first match; `feature/*` → `$1`); mapping to `env/<env>` deploys there per `auto_deploy` (stable,\ncanary at `canary_percent`, or off = always a deploy request; a protected env always gets a request). Each sync\nfetches the changed branches at depth 1 and commits the subtree at `path_prefix` on the local branch, which then\nrefuses direct pushes. Syncs run on the created webhook (configure its url and secret on the host; returned\nonly here), every `poll_seconds`, or git_remotes.sync. The link acts as its creator, re-checked on every sync.\n`token` stores the host token in secret `auth_secret` (needs secrets:write).\n",
+        "description": "Pull-mirrors a GitHub, GitLab or Gitea repository into the project's repo. `branch_map` maps remote branches to\nlocal ones (first match; `feature/*` → `$1`); mapping to `env/<env>` deploys there per `auto_deploy` (stable,\ncanary at `canary_percent`, or off = always a deploy request; a protected env always gets a request). Each sync\nfetches the changed branches at depth 1 and commits the subtree at `path_prefix` on the local branch, which then\nrefuses direct pushes. Syncs run on the created webhook (configure its url and secret on the host; returned\nonly here), every `poll_seconds`, or git_remotes.sync. The link acts as its creator, re-checked on every sync.\n`token` stores the host token in secret `auth_secret` (needs secrets:write); naming an existing secret without\n`token` sends its value to the host, so it needs secrets:reveal.\n",
         "operationId": "git_remotes.create",
         "parameters": [
           {
@@ -31763,7 +31771,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes a linked remote: url, branch_map, path_prefix, auto_deploy (stable, canary, off), canary_percent,\npoll_seconds, token secret (`auth_secret`, or a new `token` value: needs secrets:write), `webhook` (true creates\nthe endpoint, false deletes it) or `enabled`. A link pauses itself when its creator loses scripts:write;\n`enabled: true` re-arms it and the link then acts as the caller. Omitted fields keep their value.\n",
+        "description": "Changes a linked remote: url, branch_map, path_prefix, auto_deploy (stable, canary, off), canary_percent,\npoll_seconds, token secret (`auth_secret`, or a new `token` value: needs secrets:write), `webhook` (true creates\nthe endpoint, false deletes it) or `enabled`. Without a new `token`, naming an existing secret or changing url,\nenv_id, username or kind of a link with a secret needs secrets:reveal; a new kind recreates the webhook. A link pauses itself when its creator loses scripts:write;\n`enabled: true` re-arms it and the link then acts as the caller. Omitted fields keep their value.\n",
         "operationId": "git_remotes.update",
         "parameters": [
           {
@@ -32154,7 +32162,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole\nresult as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past\nthat) within 16 MiB of result data (larger results fail with query_limit; use exports.create for bulk\ndata). CSV text cells starting with = + - @ tab or CR get a leading ' (spreadsheet formula defusing). Needs\npii:read too. Not cached; recorded in sql.history and the audit log (query hash).\n",
+        "description": "Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole\nresult as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past\nthat) within 16 MiB of result data (larger results fail with query_limit; use exports.create for bulk\ndata). CSV text cells starting with = + - @ tab or CR get a leading ' (spreadsheet formula defusing). Needs\npii:read too. Not cached; recorded in sql.history and the audit log (read:sql.download, query hash; written by\nCommon.audit, so no audit_read flag).\n",
         "operationId": "sql.download",
         "parameters": [
           {
@@ -33937,7 +33945,7 @@
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets where a connector points in one environment (upsert): settings (host, port, database, tls; sqlite url\nor path; http base_url and headers), write-only credentials (kept when omitted: username, password,\nauth_token, http headers / bearer_token) or a connection url, mode read_only (default) or read_write, private_network\n(default true), pool_size 1-10 (default 3), max_concurrency (default 20), statement_timeout_ms (default 2000)\nand enabled. The host must pass the egress guard: loopback, link-local and metadata addresses are refused;\nprivate ranges only with private_network. Every change resets the status to untested and starts new pools;\nrun connectors.test to check it. Use a dedicated read-only database user.\n",
+        "description": "Sets where a connector points in one environment (upsert): settings (host, port, database, tls; sqlite url\nor path; http base_url and headers), write-only credentials (kept when omitted: username, password,\nauth_token, http headers / bearer_token) or a connection url, mode read_only (default) or read_write, private_network\n(default true), pool_size 1-10 (default 3), max_concurrency (default 20), statement_timeout_ms (default 2000)\nand enabled. The host must pass the egress guard: loopback, link-local and metadata addresses are refused;\nprivate ranges only with private_network. Every change resets the status to untested and starts new pools;\nrun connectors.test to check it. Use a dedicated read-only database user. Credentials holding secret refs\n(https://ket-secret.invalid/NAME) need secrets:reveal and a human caller (not agent or MCP).\n",
         "operationId": "connectors.configure",
         "parameters": [
           {

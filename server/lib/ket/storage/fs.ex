@@ -83,6 +83,8 @@ defmodule Ket.Storage.FS do
   end
 
   @impl true
+  # tmp comes from a wildcard under the configured root, never from request input
+  # sobelow_skip ["Traversal.FileModule"]
   def sweep_partial(root, kind, older_than_s) do
     cutoff = System.os_time(:second) - older_than_s
 
