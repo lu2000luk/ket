@@ -1,0 +1,204 @@
+defmodule Ket.Ops.AI.Settings do
+  @moduledoc false
+  require OpenApiSpex
+  alias OpenApiSpex.Schema
+
+  @pattern %Schema{
+    type: :object,
+    properties: %{
+      name: %Schema{
+        type: :string,
+        pattern: "^[A-Z][A-Z0-9_]{0,23}$",
+        description: "placeholder label"
+      },
+      pattern: %Schema{
+        type: :string,
+        minLength: 1,
+        maxLength: 200,
+        description: "PCRE, no lookaround"
+      }
+    },
+    required: [:pattern]
+  }
+
+  @doc false
+  def pattern_schema, do: @pattern
+
+  OpenApiSpex.schema(%{
+    title: "AiSettings",
+    type: :object,
+    description: "an environment's AI logging settings (04 §12)",
+    properties: %{
+      env_id: %Schema{type: :string},
+      log_level: %Schema{type: :string, enum: ["none", "metadata", "full"]},
+      body_retention_days: %Schema{type: :integer},
+      redact_patterns: %Schema{type: :array, items: @pattern}
+    }
+  })
+
+  @doc false
+  def view(env) do
+    s = Ket.AI.Settings.effective(env.settings)
+
+    %{
+      env_id: env.id,
+      log_level: s["log_level"],
+      body_retention_days: s["body_retention_days"],
+      redact_patterns:
+        Enum.map(s["redact_patterns"], &%{name: &1["name"], pattern: &1["pattern"]})
+    }
+  end
+
+  @doc false
+  def example(extra \\ %{}),
+    do:
+      Map.merge(
+        %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          log_level: "metadata",
+          body_retention_days: 30,
+          redact_patterns: []
+        },
+        extra
+      )
+end
+
+defmodule Ket.Ops.AI.Settings.Get do
+  @moduledoc "Op `ai_settings.get` (04 §12, §18.1)."
+  alias Ket.Ops.AI.Settings
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiSettingsGetInput",
+      type: :object,
+      properties: %{env_id: %Schema{type: :string, description: "Environment id (`env_...`)"}},
+      required: [:env_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "ai_settings.get",
+    summary: "Read an environment's AI logging settings",
+    description: """
+    Reads the environment's AI proxy logging settings: log_level (none keeps only spend counters, metadata stores
+    one row per request, full also stores the redacted request and response bodies; default metadata),
+    body_retention_days (default 30) and the custom redaction patterns applied to stored bodies on top of the
+    built-in detectors (email, phone, card, IBAN, SSN, IP, secrets).
+    """,
+    permission: "ai:read",
+    scope: :environment,
+    input: Input,
+    output: Settings,
+    http: {:get, "/api/v1/environments/:env_id/ai/settings"},
+    risk: :read,
+    toolset: :ai,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: Settings.example(),
+        note: "the defaults"
+      }
+    ]
+
+  @impl true
+  def run(_actor, _input, opts), do: {:ok, Settings.view(opts[:target].env)}
+end
+
+defmodule Ket.Ops.AI.Settings.Update do
+  @moduledoc "Op `ai_settings.update` (04 §12, §18.1)."
+  alias Ket.Ops.AI.Settings
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiSettingsUpdateInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        log_level: %Schema{type: :string, enum: ["none", "metadata", "full"]},
+        body_retention_days: %Schema{type: :integer, minimum: 1, maximum: 3650},
+        redact_patterns: %Schema{type: :array, maxItems: 20, items: Settings.pattern_schema()}
+      },
+      required: [:env_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "ai_settings.update",
+    summary: "Change an environment's AI logging settings",
+    description: """
+    Changes the environment's AI proxy logging settings; omitted fields are kept. log_level is the default for
+    every request: none (counters only), metadata (request rows) or full (rows plus redacted bodies). Callers may
+    still override it per request (ket-log header, scripts) and an end user's opt-out always caps it at metadata.
+    body_retention_days is 1..3650. redact_patterns (at most 20, each {name, pattern}, no backreferences or
+    lookaround) replace the custom detectors. Proxy nodes apply the change within seconds.
+    """,
+    permission: "ai:admin",
+    scope: :environment,
+    input: Input,
+    output: Settings,
+    http: {:patch, "/api/v1/environments/:env_id/ai/settings"},
+    risk: :write,
+    toolset: :ai,
+    confirm: :production,
+    idempotent: true,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", log_level: "full"},
+        output: Settings.example(%{log_level: "full"}),
+        note: "store redacted bodies"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    # re-read under lock: `settings` is rewritten whole, a stale copy would revert a concurrent change
+    env = Ket.Tenancy.lock_environment(opts[:target].env)
+    old = Ket.AI.Settings.effective(env.settings)
+    params = Ket.Op.params(input)
+
+    with {:ok, patterns} <- patterns(params, old) do
+      new =
+        old
+        |> put(params, :log_level)
+        |> put(params, :body_retention_days)
+        |> Map.put("redact_patterns", patterns)
+
+      with {:ok, env} <-
+             Ket.Tenancy.update_environment(env, %{
+               settings: Map.put(env.settings || %{}, "ai", new)
+             }) do
+        Ket.AI.Settings.changed(env.id)
+        {:ok, Settings.view(env), %{ai: [old, new]}}
+      end
+    end
+  end
+
+  defp patterns(params, old) do
+    case Map.fetch(params, :redact_patterns) do
+      {:ok, list} ->
+        list
+        |> Enum.map(fn p -> p |> Map.new(fn {k, v} -> {to_string(k), v} end) end)
+        |> Ket.AI.Settings.validate_patterns()
+
+      :error ->
+        {:ok, old["redact_patterns"]}
+    end
+  end
+
+  defp put(acc, params, key) do
+    case Map.fetch(params, key) do
+      {:ok, v} -> Map.put(acc, Atom.to_string(key), v)
+      :error -> acc
+    end
+  end
+end

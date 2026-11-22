@@ -23,6 +23,9 @@ config :ket, Ket.Flags.Snapshot, recheck_ms: :infinity
 # tests that need the script_invocations / script_logs writer start their own (Ket.Scripts.ObserveTest)
 config :ket, Ket.Scripts.Observe, writer: false
 
+# tests that need the ai_requests / ai_bodies writer start their own (KetWeb.AIObserveTest)
+config :ket, Ket.AI.Observe, writer: false
+
 # no ClickHouse counter bootstrap in tests (Ket.Scripts.EventHooksTest sets a fake source)
 config :ket, Ket.Scripts.EventHooks, counts_source: nil
 

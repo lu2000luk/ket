@@ -13,17 +13,25 @@ defmodule Ket.AI do
   `Ket.AI.Router` (the §7.1 pipeline, target filter and order), `Ket.AI.RoutingRules` (env rules, KEX),
   `Ket.AI.Hooks` (`ai.onRequest.initialPickModel`), `Ket.AI.Decide` (smartDecide, bridge op `ai.smart_decide`,
   `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`.
+  Spend and logging (#79): `Ket.AI.Window` (R-12 windows),
+  `Ket.AI.Spend` (live counters, §10.1), `Ket.AI.Cost`, `Ket.AI.Settings` (env AI settings), `Ket.AI.LogLevel`
+  (§12.1), `Ket.AI.Capture` (response capture buffer), `Ket.AI.Redact` (§12.3) and `Ket.AI.Observe` (request rows,
+  bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`, `Ket.AI.Observe.Read`). The `/ai/` routes are `KetWeb.AI`.
+  Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`, `ai_spend.*` and `ai_requests.*` (`Ket.Ops.AI.*`).
   """
   use Boundary,
     deps: [
+      Ket.CH,
       Ket.Egress,
       Ket.Error,
       Ket.Flags,
       Ket.ID,
+      Ket.Ingest,
       Ket.Repo,
       Ket.Scripts,
       Ket.Shard,
       Ket.Secrets,
+      Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.Vault
@@ -33,34 +41,45 @@ defmodule Ket.AI do
       AliasMapping,
       Aliases,
       Attempt,
+      Capture,
       Catalog,
       CatalogEntry,
       CatalogOverride,
       Conns,
+      Cost,
       Decide,
       DirectModel,
       Formats,
       Hooks,
       Jobs.CatalogSync,
+      Jobs.PruneBodies,
+      LogLevel,
       ModelAlias,
+      Observe,
+      Observe.Read,
+      Observe.Writer,
       Presets,
       Probe,
       Provider,
       ProviderDisable,
       ProviderRow,
       Providers,
+      Redact,
       Redacted,
       Relay,
       Router,
       Router.Health,
       RoutingRule,
       RoutingRules,
+      Settings,
       Snapshot,
+      Spend,
       SSE.Scan,
-      Usage
+      Usage,
+      Window
     ]
 
   @doc false
-  # Oban: the daily catalog sync (04 §6.1); the job itself checks KET_AI_CATALOG_SYNC
-  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron()]]
+  # Oban: the daily catalog sync (04 §6.1; the job checks KET_AI_CATALOG_SYNC) and the daily body prune (§12.2)
+  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.PruneBodies.cron()]]
 end

@@ -34,6 +34,7 @@ defmodule KetMock.Provider do
       boolean schema) or else the schema's first enum value; `confidence` the `confidence` knob (default 0.9).
       Decisions `choice` questions answer probabilities over their `criteria` keys (the `choice` knob gets
       `confidence`)
+    * `reply` the text of every content chunk instead of `tok ` (log redaction tests: `gpt;chunks=1;reply=…`)
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -228,6 +229,7 @@ defmodule KetMock.Provider do
     end
   end
 
+  defp text(%{"reply" => r}), do: r
   defp text(k), do: binary_part(String.duplicate("tok ", 64), 0, min(int(k, "chunk_bytes", 4), 256))
 
   defp usage(fmt, k, req) do
