@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Users.Schemas do
   @moduledoc false
   # Shared schemas of the users read Ops (users.list, users.get, users.timeline, events.list).
+  alias Ket.Ops.Insights.Query
+  alias Ket.Query.Ast.Filter
   alias OpenApiSpex.Schema
 
   @doc false
@@ -23,7 +25,7 @@ defmodule Ket.Ops.Users.Schemas do
     do: %Schema{
       type: :array,
       maxItems: 20,
-      items: Ket.Query.Ast.Filter.schema(),
+      items: Filter.schema(),
       description: description
     }
 
@@ -86,7 +88,7 @@ defmodule Ket.Ops.Users.Schemas do
     [
       conn: opts[:conn],
       canon_fn: opts[:canon_fn] || "ket_canon",
-      database: Ket.Ops.Insights.Query.database(),
+      database: Query.database(),
       mask: opts[:mask_pii]
     ] ++ extra
   end

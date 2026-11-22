@@ -50,7 +50,10 @@ defmodule Ket.UsersReadTest do
 
     member = fn role ->
       m = Repo.insert!(%Member{email: "#{role}#{System.unique_integer([:positive])}@b.c"})
-      if role != "nobody", do: Repo.insert!(%ProjectGrant{project_id: p.id, member_id: m.id, role: role})
+
+      if role != "nobody",
+        do: Repo.insert!(%ProjectGrant{project_id: p.id, member_id: m.id, role: role})
+
       %Actor{kind: :member, id: m.id, org_id: org.id, request_id: "req-1"}
     end
 
@@ -95,6 +98,9 @@ defmodule Ket.UsersReadTest do
     )
   end
 
+  defp uid(user) when is_binary(user), do: user
+  defp uid(user), do: F.uuid(user)
+
   defp props(c, rows, env \\ nil) do
     selects =
       for {user, key, value, version} <- rows do
@@ -131,7 +137,8 @@ defmodule Ket.UsersReadTest do
          app: "u-ada", device: 1, os: "iOS", country: "DE", props: %{plan: "pro"}},
         {"e2", 2, "view", "2026-03-04 10:00:00", device: 2, os: "Android", distinct: "anon-2"},
         {"e3", 3, "view", "2026-03-03 10:00:00", app: "u-bob", device: 3, os: "macOS"},
-        {"e4", 3, "checkout", "2026-03-05 10:00:00", app: "u-bob", device: 3, props: %{plan: "free"}},
+        {"e4", 3, "checkout", "2026-03-05 10:00:00",
+         app: "u-bob", device: 3, props: %{plan: "free"}},
         {"e5", 4, "view", "2026-03-02 10:00:00", os: "Linux"},
         {"e6", 4, "view", "2026-03-09 10:00:00", bot: 1},
         {"x1", 9, "view", "2026-03-08 10:00:00", env: c.other.uuid, app: "u-ada"}
@@ -160,7 +167,10 @@ defmodule Ket.UsersReadTest do
 
       ada = Enum.at(us, 1)
       assert ada.properties == %{"email" => "ada@example.com", "plan" => "pro"}
-      assert {ada.first_seen, ada.last_seen} == {~U[2026-03-01 10:00:00.000Z], ~U[2026-03-04 10:00:00.000Z]}
+
+      assert {ada.first_seen, ada.last_seen} ==
+               {~U[2026-03-01 10:00:00.000Z], ~U[2026-03-04 10:00:00.000Z]}
+
       # the latest event wins: user 2's merged event has no country
       assert {ada.os, ada.country} == {"Android", nil}
 
@@ -205,7 +215,8 @@ defmodule Ket.UsersReadTest do
                run(c, "users.list", %{"filters" => event_filter})
     end
 
-    test "users.get: profile, merged ids, distinct ids; not_found; PII masked without pii:read", c do
+    test "users.get: profile, merged ids, distinct ids; not_found; PII masked without pii:read",
+         c do
       for id <- [usr(1), usr(2)] do
         assert {:ok, p} = run(c, "users.get", %{"user_id" => id})
         assert p.user_id == usr(1) and p.event_count == 2 and p.app_user_id == "u-ada"
@@ -232,7 +243,11 @@ defmodule Ket.UsersReadTest do
 
     test "users.devices and users.event_counts", c do
       assert {:ok, %{devices: ds}} = run(c, "users.devices", %{"user_id" => usr(1)})
-      assert for(d <- ds, do: {d.device_id, d.os, d.event_count}) == [{F.uuid(2), "Android", 1}, {F.uuid(1), "iOS", 1}]
+
+      assert for(d <- ds, do: {d.device_id, d.os, d.event_count}) == [
+               {F.uuid(2), "Android", 1},
+               {F.uuid(1), "iOS", 1}
+             ]
 
       assert {:ok, %{events: es, daily: daily}} =
                run(c, "users.event_counts", %{"user_id" => usr(3), "days" => 1100})
@@ -260,16 +275,30 @@ defmodule Ket.UsersReadTest do
       assert {:ok, %{events: [%{event: "checkout"}]}} =
                run(c, "events.list", %{
                  "since" => since,
-                 "filters" => [%{"scope" => "event", "prop" => "plan", "op" => "eq", "value" => "free"}]
+                 "filters" => [
+                   %{"scope" => "event", "prop" => "plan", "op" => "eq", "value" => "free"}
+                 ]
                })
 
       assert {:ok, %{events: [_, _]}} =
-               run(c, "events.list", %{"since" => since, "events" => ["view"], "until" => "2026-03-04T00:00:00Z"})
+               run(c, "events.list", %{
+                 "since" => since,
+                 "events" => ["view"],
+                 "until" => "2026-03-04T00:00:00Z"
+               })
 
-      assert {:ok, %{events: [_, _], next: next}} = run(c, "events.list", %{"since" => since, "limit" => 2})
-      assert {:ok, %{events: page2}} = run(c, "events.list", %{"since" => since, "limit" => 2, "after" => next})
+      assert {:ok, %{events: [_, _], next: next}} =
+               run(c, "events.list", %{"since" => since, "limit" => 2})
+
+      assert {:ok, %{events: page2}} =
+               run(c, "events.list", %{"since" => since, "limit" => 2, "after" => next})
+
       assert for(e <- page2, do: e.uuid) |> Enum.uniq() |> length() == 2
-      assert MapSet.disjoint?(MapSet.new(page2, & &1.uuid), MapSet.new(Enum.take(all, 2), & &1.uuid))
+
+      assert MapSet.disjoint?(
+               MapSet.new(page2, & &1.uuid),
+               MapSet.new(Enum.take(all, 2), & &1.uuid)
+             )
 
       # the default window is the last 30 days: these March events are older
       assert {:ok, %{events: []}} = run(c, "events.list", %{})
@@ -314,6 +343,9 @@ defmodule Ket.UsersReadTest do
              run(c, "users.set_properties", c.developer, %{"app_user_id" => "x"})
 
     assert {:error, %Error{code: :forbidden}} =
-             run(c, "users.set_properties", c.viewer, %{"app_user_id" => "x", "set" => %{"a" => 1}})
+             run(c, "users.set_properties", c.viewer, %{
+               "app_user_id" => "x",
+               "set" => %{"a" => 1}
+             })
   end
 end

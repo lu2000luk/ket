@@ -2,6 +2,7 @@ defmodule Ket.Ops.Users.EventCounts do
   @moduledoc "Op `users.event_counts` (02 §9, §15): what a user did, per event and per day."
 
   alias Ket.Ops.Users.Schemas
+  alias Ket.Users.Read
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -93,7 +94,7 @@ defmodule Ket.Ops.Users.EventCounts do
   @impl true
   def run(_actor, input, opts),
     do:
-      Ket.Users.Read.event_counts(
+      Read.event_counts(
         opts[:target].env_id,
         input.user_id,
         Schemas.read_opts(opts, days: input.days, op: "users.event_counts")

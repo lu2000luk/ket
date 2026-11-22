@@ -2,6 +2,7 @@ defmodule Ket.Ops.Users.Get do
   @moduledoc "Op `users.get` (02 §15): one user's profile."
 
   alias Ket.Ops.Users.Schemas
+  alias Ket.Users.Read
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -122,7 +123,7 @@ defmodule Ket.Ops.Users.Get do
   @impl true
   def run(_actor, input, opts),
     do:
-      Ket.Users.Read.get(
+      Read.get(
         opts[:target].env_id,
         input.user_id,
         Schemas.read_opts(opts, op: "users.get")

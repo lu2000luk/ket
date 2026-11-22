@@ -1974,6 +1974,8 @@ App API parity (R-3): every Op below is generated from the one Op registry into 
 | `exports.create/get/list/cancel`, `export_destinations.*` | `data:export` | env | | |
 | `ingest.list_warnings` | `events:read` | env | | |
 
+As built (Milestone B, #100): `users.list` (`POST …/users/search`: filters of scope `user`/`cohort`, `search`, keyset paging by last seen), `users.get`, `users.timeline`, `users.event_counts` (per event and per day over `days`), `users.devices` and `users.set_properties` (`POST …/users/properties`, a `$set` event through `Ket.Ingest.append_server/3`, by `app_user_id` or `anonymous_id`) read through `Ket.Users.Read` on the `users`, `user_properties`, `user_devices`, `user_event_counts`, `user_id_overrides` and `events` tables; users are canonical (`ket_canon`). `users.behavior` is `behavior.vector_get`. Added: `events.list` (`POST …/events/search`, `events:read`): stored events newest first with event names, any insight filter, a user, a time range (default the last 30 days) and bots, for the dashboard's event explorer. The PII-tagged values of every read are `"[pii]"` without `pii:read`, and PII-tagged `email`/`name` are then not searchable. `source: "linked"` stays on `users.linked_get`.
+
 Every Op supports `dry_run` where it mutates. The agent and MCP get these automatically (01 §9.3). `computed.subscribe` is the one Op the script bridge does not expose, because a script invocation cannot hold a long-lived stream; scripts react to changes through their own hooks instead.
 
 ---

@@ -2,6 +2,7 @@ defmodule Ket.Ops.Users.List do
   @moduledoc "Op `users.list` (02 §15, 07 `users.search`): one page of an environment's users by last seen."
 
   alias Ket.Ops.Users.Schemas
+  alias Ket.Users.Read
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -100,7 +101,7 @@ defmodule Ket.Ops.Users.List do
 
   @impl true
   def run(_actor, input, opts) do
-    Ket.Users.Read.list(
+    Read.list(
       opts[:target].env_id,
       Schemas.read_opts(opts,
         filters: input.filters,

@@ -2,6 +2,7 @@ defmodule Ket.Ops.Users.Devices do
   @moduledoc "Op `users.devices` (02 §9, §15): a user's devices and OSes."
 
   alias Ket.Ops.Users.Schemas
+  alias Ket.Users.Read
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -94,7 +95,7 @@ defmodule Ket.Ops.Users.Devices do
   @impl true
   def run(_actor, input, opts),
     do:
-      Ket.Users.Read.devices(
+      Read.devices(
         opts[:target].env_id,
         input.user_id,
         Schemas.read_opts(opts, op: "users.devices")

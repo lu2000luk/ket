@@ -2,6 +2,7 @@ defmodule Ket.Ops.Events.List do
   @moduledoc "Op `events.list` (08 §2.5 `/events/explore`): one page of raw events, newest first."
 
   alias Ket.Ops.Users.Schemas
+  alias Ket.Users.Read
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -85,7 +86,7 @@ defmodule Ket.Ops.Events.List do
 
   @impl true
   def run(_actor, input, opts) do
-    Ket.Users.Read.events(
+    Read.events(
       opts[:target].env_id,
       Schemas.read_opts(opts,
         user_id: input.user_id,

@@ -325,77 +325,83 @@ defmodule Ket.Users.Read do
     {preds, params} = Enum.map_reduce(filters, params, &Filter.sql(&1, ctx, &2))
     # a user's timeline reads all retention; the explorer defaults to the last 30 days
     since = opts[:since] || if(is_nil(user), do: DateTime.add(ctx.now, -30, :day))
+    names = if opts[:events] in [nil, []], do: nil, else: opts[:events]
+    canon = ctx.canon_fn
 
-    {preds, params} =
-      case since do
-        nil ->
-          {preds, params}
+    {extra, params} =
+      Enum.flat_map_reduce(
+        [since: since, until: opts[:until], events: names, user: user, cursor: cursor],
+        params,
+        fn
+          {_, nil}, params -> {[], params}
+          pred, params -> event_pred(pred, canon, params)
+        end
+      )
 
-        s ->
-          {p, params} = Params.bind(params, DateTime.to_unix(s, :millisecond), "Int64")
-          {["ts >= fromUnixTimestamp64Milli(#{p})" | preds], params}
-      end
-
-    {preds, params} =
-      case opts[:until] do
-        nil ->
-          {preds, params}
-
-        u ->
-          {p, params} = Params.bind(params, DateTime.to_unix(u, :millisecond), "Int64")
-          {["ts < fromUnixTimestamp64Milli(#{p})" | preds], params}
-      end
-
-    {preds, params} =
-      case opts[:events] do
-        names when is_list(names) and names != [] ->
-          {p, params} = Params.bind(params, names, "Array(String)")
-          {["has(#{p}, event)" | preds], params}
-
-        _ ->
-          {preds, params}
-      end
-
-    {preds, params} =
-      case user do
-        nil ->
-          {preds, params}
-
-        u ->
-          {p, params} = Params.bind(params, u, "UUID")
-          {["#{ctx.canon_fn}(user_id) = #{ctx.canon_fn}(#{p})" | preds], params}
-      end
-
-    preds = if opts[:include_bots], do: preds, else: ["is_bot = 0" | preds]
-
-    {preds, params} =
-      case cursor do
-        nil ->
-          {preds, params}
-
-        {ms, id} ->
-          {c, params} = Params.bind(params, ms, "Int64")
-          {k, params} = Params.bind(params, id, "UUID")
-          t = "toUnixTimestamp64Milli(ts)"
-          {["(#{t} < #{c} OR (#{t} = #{c} AND uuid < #{k}))" | preds], params}
-      end
+    bots = if opts[:include_bots], do: [], else: ["is_bot = 0"]
 
     sql = """
-    SELECT toString(uuid), event, ts, distinct_id, toString(#{ctx.canon_fn}(user_id)), toString(session_id),
+    SELECT toString(uuid), event, ts, distinct_id, toString(#{canon}(user_id)), toString(session_id),
            toJSONString(properties), os, browser, device_type, country_code, city, pathname, url, screen_name,
            app_version, lib, is_bot
     FROM #{ctx.database}.events
-    WHERE env_id = {env:UUID}#{Enum.map_join(Enum.reverse(preds), "", &" AND #{&1}")}
+    WHERE env_id = {env:UUID}#{Enum.map_join(extra ++ bots ++ preds, "", &" AND #{&1}")}
     ORDER BY ts DESC, uuid DESC LIMIT #{limit}
     """
 
     {sql, params.map}
   end
 
+  defp event_pred({:since, dt}, _canon, params) do
+    {p, params} = Params.bind(params, DateTime.to_unix(dt, :millisecond), "Int64")
+    {["ts >= fromUnixTimestamp64Milli(#{p})"], params}
+  end
+
+  defp event_pred({:until, dt}, _canon, params) do
+    {p, params} = Params.bind(params, DateTime.to_unix(dt, :millisecond), "Int64")
+    {["ts < fromUnixTimestamp64Milli(#{p})"], params}
+  end
+
+  defp event_pred({:events, names}, _canon, params) do
+    {p, params} = Params.bind(params, names, "Array(String)")
+    {["has(#{p}, event)"], params}
+  end
+
+  defp event_pred({:user, u}, canon, params) do
+    {p, params} = Params.bind(params, u, "UUID")
+    {["#{canon}(user_id) = #{canon}(#{p})"], params}
+  end
+
+  defp event_pred({:cursor, {ms, id}}, _canon, params) do
+    {c, params} = Params.bind(params, ms, "Int64")
+    {k, params} = Params.bind(params, id, "UUID")
+    t = "toUnixTimestamp64Milli(ts)"
+    {["(#{t} < #{c} OR (#{t} = #{c} AND uuid < #{k}))"], params}
+  end
+
   @zero "00000000-0000-0000-0000-000000000000"
 
   defp event_row(row, mask) do
-    [uuid, event, ts, distinct, u, session, props, os, br, dt, cc, city, path, url, screen, av, lib, bot] =
+    [
+      uuid,
+      event,
+      ts,
+      distinct,
+      u,
+      session,
+      props,
+      os,
+      br,
+      dt,
+      cc,
+      city,
+      path,
+      url,
+      screen,
+      av,
+      lib,
+      bot
+    ] =
       row
 
     %{
