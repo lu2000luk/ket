@@ -527,6 +527,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `apr` | approval request: an Op waiting for a second member on a protected env (05 §5.3) | `mss` | member (dashboard) session, `member_sessions` (§4.4) |
 | `rtl` | AI rate limit (04 §10.3, added by #82) | | |
 | `dsi` | eval dataset item (04 §15.3, added #168) | `evo` | online eval: sampled live-traffic scoring (04 §15.3, added #168) |
+| `pif` | PII finding sample: the PII review queue (06 §5.4.2, added #93) | | |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 
