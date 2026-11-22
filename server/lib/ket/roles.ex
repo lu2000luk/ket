@@ -93,7 +93,12 @@ defmodule Ket.Roles do
   # the env AI snapshot, the idle upstream connections of the proxy, target health, the decision cache and the
   # response cache (04 §3.1, §4.3, §7.5, §7.8, §8.7)
   defp children(:ai),
-    do: [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.Router.Health, Ket.AI.Decide | Ket.AI.Cache.children()]
+    do: [
+      Ket.AI.Snapshot,
+      Ket.AI.Conns,
+      Ket.AI.Router.Health,
+      Ket.AI.Decide | Ket.AI.Cache.children()
+    ]
 
   defp children(_role), do: []
 end

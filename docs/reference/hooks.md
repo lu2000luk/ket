@@ -42,7 +42,7 @@ call site moves on, `retry` = retried as a job. Timeouts are default / max.
 | `ai.onResponse` | `ai.onResponse` | ai | 50 ms / 500 ms | open | Ket sends the final bytes and emits the request row (04 §9.3) | — | `ai.tag`, `ai.set_log_mode`, `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | v1 |
 | `ai.satisfactionEstimated` | `ai.satisfactionEstimated` | ai | 5 s / 30 s | log | — | — | — | effects: — | v1 |
 | `ai.budgetExceeded` | `ai.budgetExceeded` | ai | 5 s / 30 s | log | — | — | — | effects: — | v1 |
-| `ai.eval.score` | `ai.eval.score` | ai | 5 s / 30 s | log | — | — | `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | effects: `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` | later |
+| `ai.eval.score` | `ai.eval.score` | ai | 5 s / 30 s | log | the item's score | `EvalScore \| undefined` | — | effects: — | v1 |
 | `flags.evaluate:<key>` | `flags.flag(key).evaluate` | flags | 20 ms / 50 ms | open | the evaluation result | `string \| undefined` | — | effects: — | v1 |
 | `schedules.cron:<key>` | `schedules.cron(name, expr).run` | schedules | 1 min / 15 min | retry | the job finishes | — | — | alias (always durable) | v1 |
 | `jobs.run:<key>` | `jobs.job(name).run` | jobs | 30 s / 15 min | retry | the job finishes | — | — | alias (always durable) | v1 |

@@ -391,7 +391,15 @@ declare global {
     interface BudgetContext extends BaseContext { readonly budget: { readonly scope: "user" | "env" | "virtual_key"; readonly limitMicros: number; readonly spentMicros: number; readonly window: WindowUnit } }
     /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
     type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;
-    interface EvalScoreContext extends AiResponseContext { readonly evaluator: { readonly id: string; readonly name: string }; readonly score: number | null; readonly label: string | null }
+    /** ai.eval.score (04 §15.3): a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId). */
+    interface EvalScoreContext extends BaseContext {
+      readonly evaluator: { readonly id: string; readonly slug: string; readonly name: string; readonly config: Readonly<JsonObject> };
+      readonly input: { readonly messages?: ReadonlyArray<AiMessage>; readonly variables?: Readonly<JsonObject> };
+      readonly inputText: string; readonly output: string; readonly expected: string | null; readonly metadata: Readonly<JsonObject>;
+      readonly runId: string | null; readonly onlineEvalId: string | null; readonly itemId: string | null; readonly requestId: string | null; readonly subject: string | null;
+    }
+    /** A score in 0..1 (passed when ≥ 0.5), a pass/fail boolean, or both with a reason; undefined leaves the item unscored. */
+    type EvalScore = number | boolean | { score?: number; passed?: boolean; reason?: string };
     /** Model kinds the proxy serves (04 §24.1). */
     type AiModelKind = "chat" | "embedding" | "rerank" | "image" | "video" | "tts" | "stt" | "decision";
     /** The client-facing request shape a request arrived in (04 §2.1, §24). */
@@ -459,7 +467,7 @@ declare global {
       };
       get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);
       get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);
-      eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext>) };               // later (04 §15.3)
+      eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3
       /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */
       complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;
     }

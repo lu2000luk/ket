@@ -18,10 +18,14 @@ defmodule Ket.AI do
   `ai_conversations.*`. #83: `Ket.AI.Cache` (exact-match response cache, §8.7), `Ket.AI.Guardrails` and
   `Ket.AI.Redact` (§14, §12.3), `Ket.AI.Prompts` (managed prompts, §15.1), `Ket.AI.Playground` (§15.2) and
   `Ket.AI.Text` (content strings per format); Ops `ai_cache.*`, `ai_guardrails.*`, `ai_prompts.*`,
-  `ai_playground.run`.
+  `ai_playground.run`. Evals (#168): `Ket.AI.Evals` (datasets, items, evaluators, runs, online evals),
+  `Ket.AI.Evals.Scorer` (evaluator kinds), `Ket.AI.Evals.Runner` (`Ket.AI.Jobs.EvalRun`, `Ket.AI.Jobs.OnlineEval`)
+  and `Ket.AI.Evals.Results` (ClickHouse `ai_eval_results`); Ops `ai_eval_datasets.*`, `ai_evaluators.*`,
+  `ai_eval_runs.*`, `ai_online_evals.*`, `ai_eval_results.list` and `ai_evals.score`.
   """
   use Boundary,
     deps: [
+      Ket.CH,
       Ket.Egress,
       Ket.Error,
       Ket.Flags,
@@ -49,13 +53,24 @@ defmodule Ket.AI do
       Conversations.Writer,
       Decide,
       DirectModel,
+      EvalDataset,
+      EvalItem,
+      EvalRun,
+      Evals,
+      Evals.Results,
+      Evals.Runner,
+      Evals.Scorer,
+      Evaluator,
       Formats,
       Guardrail,
       Guardrails,
       Hooks,
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
+      Jobs.EvalRun,
+      Jobs.OnlineEval,
       ModelAlias,
+      OnlineEval,
       Playground,
       Presets,
       Prompt,
@@ -83,6 +98,10 @@ defmodule Ket.AI do
   @doc false
   # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC) and the idle-conversation
   # sweep that fires ai.conversation.ended (04 §9)
+  # Queue ai_async (01 §7.5, 04 §15.3): eval runs and online eval scoring
   def jobs,
-    do: [crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.ConversationsEnded.cron()]]
+    do: [
+      queues: [ai_async: 10],
+      crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.ConversationsEnded.cron()]
+    ]
 end
