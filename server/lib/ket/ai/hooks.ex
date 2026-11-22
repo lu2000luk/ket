@@ -10,14 +10,15 @@ defmodule Ket.AI.Hooks do
   `messages` only when a handler declares `needs: ["messages"]`, else `[]`), `requestedModel` (the resolved alias's
   ModelRef, null for a direct model), `models` (every alias of the environment as a ModelRef, for `ctx.models`),
   `user` (null without a user id; `id` derived from `ket-user-id` / `ket-anonymous-id`, `props` from the shard
-  profile cache with a 5 ms wait, `propsLoaded`), `client`, `conversation` (null until #78), `spending` (zeros until
-  #79) and `virtualKey` (null until #82).
+  profile cache with a 5 ms wait, `propsLoaded`), `client`, `conversation` (`Ket.AI.Conversations.view/3`, null
+  without one), `spending` (zeros until #79) and `virtualKey` (null until #82). `conversation/3` runs the sync
+  `ai.conversation.started` / `newMessage` hooks with the same ctx (ConversationContext).
 
   The result (`ModelPick`) is an alias slug, an `mdl_` id, `<provider>/<model>`, `raw:<provider>/<model>`, a
   ModelRef object, `{"model": …}`, `{"chain": […]}` or a list of those: the first is the pick, the rest a fallback
   chain. Effects: `ai.set_params` (camelCase `temperature`, `maxTokens`, `reasoningEffort` mapped to the ingress
-  format's names), `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`; the `ai.conversation.*` effects wait for
-  conversation state (#78) and are reported as `ignored`.
+  format's names), `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`; the `ai.conversation.*` effects are the
+  router's (`Ket.AI.Conversations.changes/2`).
   """
   alias Ket.Scripts.Dispatch
   alias Ket.Scripts.Dispatch.Registry
@@ -37,21 +38,91 @@ defmodule Ket.AI.Hooks do
   def installed?(env_id), do: Registry.handlers(env_id, @hook) != []
 
   @doc """
-  Runs the hook for one request. `input` is the router's (`env_id`, `rid`, `facts`, `user`, `headers`, `auth`),
-  `requested` the alias slug resolved so far (nil for a direct model). `{pick, effects, status}` with status `none`
-  (no handler), `ok`, or the first failed handler's status (`timeout`, `error`, `circuit_open`, ...).
+  Runs the hook for one request. `input` is the router's (`env_id`, `rid`, `facts`, `user`, `headers`, `auth`,
+  `conversation`), `requested` the alias slug resolved so far (nil for a direct model). `{pick, effects, status}` with
+  status `none` (no handler), `ok`, or the first failed handler's status (`timeout`, `error`, `circuit_open`, ...).
   """
   @spec initial_pick(map(), map(), String.t() | nil) :: outcome()
   def initial_pick(snap, input, requested) do
-    ctx_fun = fn -> ctx(snap, input, requested) end
+    run(input, @hook, fn -> ctx(snap, input, requested) end, [])
+  end
 
-    opts = [
-      trigger_id: input.rid,
-      request_id: input.rid,
-      user: input.user && input.user["id"]
-    ]
+  @conversation_hooks ["ai.conversation.started", "ai.conversation.newMessage"]
 
-    case Dispatch.run(input.env_id, @hook, ctx_fun, opts) do
+  @doc "Whether `env_id` has a sync conversation hook (`started` or `newMessage`)."
+  @spec conversation?(String.t()) :: boolean()
+  def conversation?(env_id),
+    do: Enum.any?(@conversation_hooks, &(Registry.handlers(env_id, &1) != []))
+
+  @doc """
+  The sync conversation hooks of stage 3 (04 §7.1, §9.3): `ai.conversation.started` for a new conversation, then
+  `ai.conversation.newMessage`, each with the ConversationContext; a handler's `setModel` / effort effects show in
+  the next handler's `ctx.conversation` (`fanout: :chain`). Effects of both, in order; the status of the first
+  failure (fail-open).
+  """
+  @spec conversation(map(), map(), String.t() | nil) :: outcome()
+  def conversation(snap, input, requested) do
+    conv = input.conversation
+    hooks = if conv.state == "new", do: @conversation_hooks, else: tl(@conversation_hooks)
+
+    Enum.reduce(hooks, %{pick: nil, effects: [], status: "none"}, fn hook, acc ->
+      prior = Ket.AI.Conversations.changes(acc.effects, Map.get(snap, :aliases, %{}))
+
+      input = %{
+        input
+        | conversation: %{conv | entry: Ket.AI.Conversations.put_changes(conv.entry, prior)}
+      }
+
+      chain = fn ctx, _result, effects -> chain_conversation(ctx, effects, snap) end
+      out = run(input, hook, fn -> ctx(snap, input, requested, hook) end, chain: chain)
+
+      %{
+        acc
+        | effects: acc.effects ++ out.effects,
+          status:
+            if(acc.status not in ["none", "ok"] or out.status == "none",
+              do: acc.status,
+              else: out.status
+            )
+      }
+    end)
+  end
+
+  defp chain_conversation(%{"conversation" => %{} = c} = ctx, effects, snap) do
+    ch = Ket.AI.Conversations.changes(effects, Map.get(snap, :aliases, %{}))
+
+    c =
+      c
+      |> then(
+        &if(Map.has_key?(ch, :model_override),
+          do: Map.put(&1, "model", ref_view(ch.model_override, ctx["models"])),
+          else: &1
+        )
+      )
+      |> then(
+        &if(Map.has_key?(ch, :effort_override),
+          do: Map.put(&1, "reasoningEffort", ch.effort_override),
+          else: &1
+        )
+      )
+
+    %{ctx | "conversation" => c}
+  end
+
+  defp chain_conversation(ctx, _effects, _snap), do: ctx
+
+  defp ref_view(nil, _models), do: nil
+  defp ref_view(ref, models), do: Enum.find(models || [], &(ref in [&1["alias"], &1["id"]]))
+
+  defp run(input, hook, ctx_fun, extra) do
+    opts =
+      [
+        trigger_id: input.rid,
+        request_id: input.rid,
+        user: input.user && input.user["id"]
+      ] ++ extra
+
+    case Dispatch.run(input.env_id, hook, ctx_fun, opts) do
       :none ->
         %{pick: nil, effects: [], status: "none"}
 
@@ -93,9 +164,9 @@ defmodule Ket.AI.Hooks do
   # --- ctx ----------------------------------------------------------------------------------------------------------
 
   @doc false
-  def ctx(snap, input, requested) do
+  def ctx(snap, input, requested, hook \\ @hook) do
     f = input.facts
-    needs_messages? = Enum.any?(Registry.handlers(input.env_id, @hook), &(&1[:needs] != nil))
+    needs_messages? = Enum.any?(Registry.handlers(input.env_id, hook), &(&1[:needs] != nil))
     models = model_refs(snap)
 
     %{
@@ -115,13 +186,26 @@ defmodule Ket.AI.Hooks do
       "models" => models,
       "user" => input.user,
       "client" => f.client,
-      "conversation" => nil,
-      "spending" => %{"day" => zero(), "month" => zero()},
+      "conversation" => Ket.AI.Conversations.view(Map.get(input, :conversation), models),
+      "spending" => spending(),
       "virtualKey" => nil
     }
   end
 
-  defp zero, do: %{"requests" => 0, "tokens" => 0, "costMicros" => 0}
+  @doc "`ctx.spending` until the spend counters exist (#79): zeros."
+  # shortcut: env spending is zeros until #79 brings the counters; read them here then
+  def spending, do: %{"day" => zero(), "month" => zero()}
+
+  defp zero,
+    do: %{
+      "requests" => 0,
+      "tokens" => 0,
+      "inputTokens" => 0,
+      "outputTokens" => 0,
+      "cacheReadTokens" => 0,
+      "cacheWriteTokens" => 0,
+      "costMicros" => 0
+    }
 
   @doc """
   Every mapped or reserved alias of `snap` as a script-API ModelRef: `alias`, `id` (`mdl_…`, or the slug for a
@@ -235,7 +319,8 @@ defmodule Ket.AI.Hooks do
     end
   end
 
-  # shortcut: conversation effects need the conversation state of #78; until then they are reported, not applied
+  # conversation effects are applied by the router through Ket.AI.Conversations.changes/2
+  defp effect("ai.conversation." <> _, _e, _f, acc), do: acc
   defp effect(t, _e, _f, acc) when is_binary(t), do: %{acc | ignored: acc.ignored ++ [t]}
   defp effect(_, _e, _f, acc), do: acc
 

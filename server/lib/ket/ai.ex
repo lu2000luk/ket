@@ -28,6 +28,9 @@ defmodule Ket.AI do
   `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`.
   Realtime (#169, §25.7): `Ket.AI.Realtime` (session usage, audio seconds, log copies) and `Ket.AI.Realtime.Upstream`
   (the provider WebSocket); the sessions are `KetWeb.AI.Realtime`.
+  Conversations (#78): `Ket.AI.Conversations` (identity, shard-owned state, `ai.conversation.*` hooks, overrides),
+  `Ket.AI.Conversations.Writer` (`ai_conversations` batches) and `Ket.AI.Jobs.ConversationsEnded`; Ops
+  `ai_conversations.*`.
   """
   use Boundary,
     deps: [
@@ -72,6 +75,9 @@ defmodule Ket.AI do
       CatalogOverride,
       Conns,
       Cost,
+      Conversation,
+      Conversations,
+      Conversations.Writer,
       Decide,
       DirectModel,
       Formats,
@@ -80,6 +86,7 @@ defmodule Ket.AI do
       Hooks,
       IR,
       Jobs.CatalogSync,
+      Jobs.ConversationsEnded,
       ModelAlias,
       ParamMatrix,
       Jobs.PruneBodies,
@@ -124,8 +131,14 @@ defmodule Ket.AI do
     ]
 
   @doc false
-  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC) and the daily prune of stored
-  # AI body objects (§12.2)
+  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored
+  # AI body objects (§12.2) and the idle-conversation sweep that fires ai.conversation.ended (04 §9)
   def jobs,
-    do: [crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.PruneBodies.cron()]]
+    do: [
+      crontab: [
+        Ket.AI.Jobs.CatalogSync.cron(),
+        Ket.AI.Jobs.PruneBodies.cron(),
+        Ket.AI.Jobs.ConversationsEnded.cron()
+      ]
+    ]
 end

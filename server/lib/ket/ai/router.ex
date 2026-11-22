@@ -6,7 +6,10 @@ defmodule Ket.AI.Router do
        `ket.auto` (smartDecide over the deciding set, `Ket.AI.Decide`; no decision falls back to `default`);
     2. env routing rules (`Ket.AI.RoutingRules`, first match wins): `route` replaces the alias, `params` set request
        fields, `deny` fails the request;
-    3. (conversation hooks and overrides: #78);
+    3. conversation (`Ket.AI.Conversations`, 04 §9): the sync hooks `ai.conversation.started` (first request) and
+       `ai.conversation.newMessage` run with the ConversationContext and their effects persist; then the conversation's
+       overrides apply (3b): `model_override` replaces the alias (reason `conversation`), `effort_override` sets the
+       format's effort field (clamped to the target's catalog `effort_levels`), `params_override` sets params;
     4. hook `ai.onRequest.initialPickModel` (`Ket.AI.Hooks`): its pick replaces the alias and the rest of a returned
        list is a fallback chain; its effects set params, tags, log mode and abort behaviour;
     5. filter each alias's targets: OpenRouter `provider{}` preferences (`only`, `ignore`, `zdr`,
@@ -19,16 +22,19 @@ defmodule Ket.AI.Router do
     7. append the cross-alias fallback chain (the hook's list, else the OpenRouter `models[]` body field), each
        alias's targets ordered the same way; `provider.allow_fallbacks: false` keeps the first target only.
 
-  `ket-route: <prv_id>/<model>` (`sk` keys only) pins one target and skips stages 1 to 7.
+  `ket-route: <prv_id>/<model>` (`sk` keys only) pins one target and skips stages 1 to 7 (and the conversation).
 
   Every stage appends `%{stage, decision, us}` to `trace` (the `route_trace` of `ai_requests`). `reason` is the
-  `ket-route-reason` header value: `alias`, `direct`, `rule:<rtr_id>`, `hook` or `debug`.
+  `ket-route-reason` header value: `alias`, `direct`, `rule:<rtr_id>`, `conversation`, `hook` or `debug`. `conversation`
+  is the request's conversation (`Ket.AI.Conversations.open/2` plus `length`, with this request's changes applied),
+  `cache_reset` `conversation_set_model` / `effort_change` when an override moves this conversation off its last
+  target or effort, `bg_ctx` the ctx the `.background` conversation hooks get after the response (nil without one).
 
   Effective price `eff_price = price_input × (1 − hit × (1 − price_cache_read / price_input)) + price_output ×
   out_ratio` uses the per-target EWMAs of `Ket.AI.Router.Health` (out_ratio 0.25 before any data); a target without
   a catalog price counts as 1000 USD per million tokens, and one without a TTFT as 1 s.
   """
-  alias Ket.AI.{Catalog, Decide, Hooks, RoutingRules, Snapshot}
+  alias Ket.AI.{Catalog, Conversations, Decide, Hooks, RoutingRules, Snapshot}
   alias Ket.AI.Router.Health
   alias Ket.Error
 
@@ -55,7 +61,11 @@ defmodule Ket.AI.Router do
           abort: :cancel | :drain | nil,
           hook_status: String.t(),
           ignored_effects: [String.t()],
-          prefs: map()
+          prefs: map(),
+          conversation: map() | nil,
+          conversation_hook_status: String.t(),
+          cache_reset: String.t() | nil,
+          bg_ctx: map() | nil
         }
 
   @doc """
@@ -124,7 +134,11 @@ defmodule Ket.AI.Router do
           abort: nil,
           hook_status: "none",
           ignored_effects: [],
-          prefs: %{}
+          prefs: %{},
+          conversation: nil,
+          conversation_hook_status: "none",
+          cache_reset: nil,
+          bg_ctx: nil
         },
         fields
       )
@@ -137,11 +151,17 @@ defmodule Ket.AI.Router do
     rules = Map.get(snap, :rules, [])
     hook? = Hooks.installed?(input.env_id)
     auto? = input.req.model == "ket.auto"
+    conv = open_conversation(input)
+    conv_hook? = conv != nil and Hooks.conversation?(input.env_id)
+    bg? = conv != nil and Conversations.background?(input.env_id)
 
     input =
-      if rules != [] or hook? or auto?,
+      if rules != [] or hook? or auto? or conv_hook? or bg?,
         do: Map.merge(input, %{facts: facts(input), user: user(input)}),
         else: Map.merge(input, %{facts: nil, user: nil})
+
+    input =
+      Map.put(input, :conversation, conv && Map.put(conv, :length, conv_length(input, conv)))
 
     st = %{
       model: input.req.model,
@@ -156,14 +176,22 @@ defmodule Ket.AI.Router do
       chain: chain_field(body),
       chain_kind: input.auth.kind,
       unresolved: nil,
-      prefs: prefs
+      prefs: prefs,
+      conv: input.conversation,
+      conv_status: "none",
+      cache_reset: nil
     }
 
-    rescue? = rules != [] or hook?
+    # a conversation's model override or setModel may also route an unresolved name
+    rescue? =
+      rules != [] or hook? or conv_hook? or (conv != nil and conv.entry.model_override != nil)
 
     with {:ok, st} <- timed("resolve", fn -> resolve_requested(snap, input, st, rescue?) end),
          {:ok, st} <- timed("rules", fn -> apply_rules(snap, input, rules, st) end),
-         {:ok, st} <- timed("hook", fn -> run_hook(snap, input, hook?, st) end),
+         {:ok, st} <-
+           timed("conversation", fn -> run_conversation(snap, input, conv_hook?, st) end),
+         {:ok, st} <-
+           timed("hook", fn -> run_hook(snap, %{input | conversation: st.conv}, hook?, st) end),
          {:ok, targets, st} <- order_all(snap, input, st) do
       {:ok,
        st
@@ -178,7 +206,14 @@ defmodule Ket.AI.Router do
          :ignored_effects,
          :prefs
        ])
-       |> Map.merge(%{targets: targets, trace: Enum.reverse(st.trace)})}
+       |> Map.merge(%{
+         targets: targets,
+         trace: Enum.reverse(st.trace),
+         conversation: st.conv,
+         conversation_hook_status: st.conv_status,
+         cache_reset: cache_reset(st, targets),
+         bg_ctx: if(bg?, do: bg_ctx(snap, %{input | conversation: st.conv}, st))
+       })}
     end
   end
 
@@ -243,9 +278,26 @@ defmodule Ket.AI.Router do
 
   defp alias_slug(_snap, name), do: name
 
-  # ket.auto (04 §2.2, OD-63/64): smartDecide over the deciding set, `default` when there is no decision
-  # shortcut: the per-conversation pin (auto_pin) needs conversation state (#78); the decision cache stands in
+  # ket.auto (04 §2.2, OD-63/64): smartDecide over the deciding set, `default` when there is no decision; the
+  # pick is pinned per conversation for auto_pin_ttl_min (§8.4), refreshed on each use
   defp auto(snap, input) do
+    conv = input[:conversation]
+    now = System.os_time(:millisecond)
+    set = snap |> Decide.deciding_set() |> Enum.map(&elem(&1, 0))
+
+    case Conversations.pinned(conv, set, now) do
+      nil ->
+        {name, why} = decide_auto(snap, input)
+        if conv && name in set, do: Conversations.persist(conv, Conversations.pin(name, now))
+        {name, why}
+
+      pinned ->
+        Conversations.persist(conv, Conversations.pin(pinned, now))
+        {pinned, "ket.auto:#{pinned} (pinned)"}
+    end
+  end
+
+  defp decide_auto(snap, input) do
     f = input.facts || facts(input)
 
     args = %{
@@ -324,10 +376,17 @@ defmodule Ket.AI.Router do
       },
       "client" => f.client,
       "key" => %{"name" => nil, "kind" => to_string(input.auth.kind)},
-      "conversation" => nil,
+      "conversation" => rule_conversation(input[:conversation]),
       "spending" => nil,
       "flags" => flags(input, RoutingRules.flag_keys(rules))
     }
+  end
+
+  defp rule_conversation(nil), do: nil
+
+  defp rule_conversation(c) do
+    e = c.entry
+    %{"length" => c.length, "tokens" => e.tokens_in + e.tokens_out + e.cache_read + e.cache_write}
   end
 
   defp flags(_input, []), do: %{}
@@ -375,11 +434,32 @@ defmodule Ket.AI.Router do
         hook_status: out.status
       })
 
-    case out.pick do
-      nil ->
+    # setModel from this sync hook also applies to this request when it picks nothing (03 §7); a pick drops the
+    # ket.auto pin (04 §8.4)
+    changes = Conversations.changes(out.effects, Map.get(snap, :aliases, %{}))
+
+    changes =
+      if out.pick && st.conv && st.conv.entry.auto_pin,
+        do: Map.put(changes, :auto_pin, nil),
+        else: changes
+
+    st = conv_changes(st, changes)
+
+    case {out.pick, changes} do
+      {nil, %{model_override: m}} when is_binary(m) ->
+        case resolve(snap, input, m, :sk) do
+          {:ok, name, ts, _} ->
+            {:ok, Map.merge(st, %{model: name, targets: ts, reason: "conversation"}),
+             "setModel #{name}"}
+
+          {:error, e} ->
+            {:ok, st, "setModel #{m} ignored: #{e.code}"}
+        end
+
+      {nil, _} ->
         {:ok, st, "keep (#{out.status})"}
 
-      [first | rest] ->
+      {[first | rest], _} ->
         case resolve(snap, input, first, :sk) do
           {:ok, name, ts, _} ->
             {:ok,
@@ -394,6 +474,148 @@ defmodule Ket.AI.Router do
           {:error, e} ->
             {:ok, st, "pick #{first} ignored: #{e.code}"}
         end
+    end
+  end
+
+  # stage 3
+  defp run_conversation(_snap, %{conversation: nil}, _hook?, st), do: {:ok, st, "none"}
+
+  defp run_conversation(snap, input, hook?, st) do
+    {st, fired} =
+      if hook? do
+        requested = if List.first(st.targets)[:alias], do: st.model
+        out = Hooks.conversation(snap, input, requested)
+
+        acc =
+          Hooks.apply_effects(out.effects, input.req.format, %{
+            params: st.params,
+            tags: st.tags,
+            log_mode: st.log_mode,
+            abort: st.abort,
+            ignored: st.ignored_effects
+          })
+
+        st =
+          Map.merge(st, %{
+            tags: acc.tags,
+            log_mode: acc.log_mode,
+            abort: acc.abort,
+            ignored_effects: acc.ignored,
+            conv_status: out.status
+          })
+
+        changes = Conversations.changes(out.effects, Map.get(snap, :aliases, %{}))
+        {conv_changes(st, changes), "hooks #{out.status}"}
+      else
+        {st, "no hook"}
+      end
+
+    e = st.conv.entry
+    params = Map.merge(st.params, Hooks.params(input.req.format, e.params_override || %{}))
+    st = %{st | params: Map.merge(params, effort(snap, input.req, st.targets, e.effort_override))}
+    decision = "#{st.conv.state}, #{fired}"
+
+    case e.model_override do
+      nil ->
+        {:ok, st, decision}
+
+      m ->
+        case resolve(snap, input, m, :sk) do
+          {:ok, name, ts, _} ->
+            {:ok, Map.merge(st, %{model: name, targets: ts, reason: "conversation"}),
+             "#{decision}, override #{name}"}
+
+          {:error, err} ->
+            {:ok, st, "#{decision}, override #{m} ignored: #{err.code}"}
+        end
+    end
+  end
+
+  # persists a request's conversation changes and notes what moves the prompt cache
+  defp conv_changes(st, changes) when changes == %{}, do: st
+  defp conv_changes(%{conv: nil} = st, _changes), do: st
+
+  defp conv_changes(st, changes) do
+    before = st.conv.entry
+
+    reset =
+      cond do
+        Map.get(changes, :model_override, before.model_override) != before.model_override ->
+          "conversation_set_model"
+
+        Map.get(changes, :effort_override, before.effort_override) != before.effort_override ->
+          st.cache_reset || "effort_change"
+
+        true ->
+          st.cache_reset
+      end
+
+    %{st | conv: Conversations.persist(st.conv, changes), cache_reset: reset}
+  end
+
+  # a model override resets the prompt cache only when it moves the conversation off its last target
+  defp cache_reset(%{conv: %{entry: %{last_target: last}}} = st, [t | _]) when last != nil do
+    cond do
+      st.cache_reset == nil and st.reason != "conversation" -> nil
+      last != {t.provider.id, t.upstream_model} -> "conversation_set_model"
+      st.cache_reset == "effort_change" -> "effort_change"
+      true -> nil
+    end
+  end
+
+  defp cache_reset(_st, _targets), do: nil
+
+  defp bg_ctx(snap, input, st) do
+    requested = if List.first(st.targets)[:alias], do: st.model
+    Hooks.ctx(snap, input, requested, "ai.conversation.newMessage.background")
+  end
+
+  # the conversation's effort override as the ingress format's field, clamped to the first target's levels
+  defp effort(_snap, _req, _targets, nil), do: %{}
+
+  defp effort(snap, req, targets, level) do
+    level = clamp(snap, targets, level)
+    b = req.body || %{}
+
+    case req.format do
+      :oa_chat -> %{"reasoning_effort" => level}
+      :oa_resp -> %{"reasoning" => Map.merge(obj(b["reasoning"]), %{"effort" => level})}
+      :an_msg -> %{"output_config" => Map.merge(obj(b["output_config"]), %{"effort" => level})}
+      # shortcut: Gemini bodies are forwarded unchanged; the thinkingConfig mapping comes with translation (#74)
+      _ -> %{}
+    end
+  end
+
+  defp obj(%{} = m), do: m
+  defp obj(_), do: %{}
+
+  @an_efforts ~w(low medium high max)
+
+  defp clamp(snap, [t | _], level) do
+    data =
+      with %{data: d} <-
+             Catalog.entry(t.provider, t.upstream_model, Map.get(snap, :overrides, %{})),
+           do: d
+
+    levels =
+      case data do
+        %{"effort_levels" => [_ | _] = l} -> l
+        _ -> if t.provider.api_type == :anthropic, do: @an_efforts
+      end
+
+    nearest(levels, level)
+  end
+
+  defp clamp(_snap, _targets, level), do: level
+
+  defp nearest(nil, level), do: level
+
+  defp nearest(levels, level) do
+    if level in levels do
+      level
+    else
+      rank = fn l -> Enum.find_index(Conversations.efforts(), &(&1 == l)) || 0 end
+      Enum.min_by(levels, &abs(rank.(&1) - rank.(level)))
     end
   end
 
@@ -632,6 +854,35 @@ defmodule Ket.AI.Router do
 
   defp lat(%{key: key}), do: max(Health.ttft_ms(key) || @unknown_ttft, 1.0)
 
+  # --- conversation ---------------------------------------------------------------------------------------------------
+
+  # count_tokens is not a message of the conversation
+  defp open_conversation(%{req: %{op: :count_tokens}}), do: nil
+  # conversations are chat-only (04 §24.1)
+  defp open_conversation(%{req: %{kind: kind}}) when kind != :chat, do: nil
+
+  defp open_conversation(input) do
+    {uid, _app, _anon} = user_ids(input)
+
+    input.env_id
+    |> Conversations.identify(
+      input.req.format,
+      input.req.body,
+      input.headers,
+      {uid, input.auth[:key_id]}
+    )
+    |> Conversations.open()
+  end
+
+  # messages in the conversation as of this request (§9.3): the request's messages[] for stateless APIs, the stored
+  # count plus this input for a stateful Responses request (previous_response_id)
+  defp conv_length(input, conv) do
+    b = input.req.body || %{}
+    n = if input.facts, do: input.facts.messages_length, else: length(messages(b))
+
+    if is_binary(b["previous_response_id"]), do: conv.entry.messages + max(n, 1), else: n
+  end
+
   # --- request facts --------------------------------------------------------------------------------------------------
 
   @doc "OpenRouter `provider{}` preferences of a decoded body (string keys), `%{}` when absent."
@@ -678,6 +929,7 @@ defmodule Ket.AI.Router do
 
   defp messages(%{"messages" => m}) when is_list(m), do: m
   defp messages(%{"input" => m}) when is_list(m), do: m
+  defp messages(%{"contents" => m}) when is_list(m), do: m
   defp messages(_), do: []
 
   @doc false
@@ -769,6 +1021,12 @@ defmodule Ket.AI.Router do
   # ctx.user (03 §7 User): the derived usr_ id of the app user id (else the anonymous id) and the shard's cached
   # profile, waited for at most 5 ms
   def user(input) do
+    {id, app, anon} = user_ids(input)
+    if id, do: profile(input, id, app, anon)
+  end
+
+  # the derived usr_ id, the app user id and the anonymous id of a request (no profile read)
+  defp user_ids(input) do
     b = input.req.body || %{}
     h = input.headers
 
@@ -786,7 +1044,7 @@ defmodule Ket.AI.Router do
         true -> nil
       end
 
-    if id, do: profile(input, id, app, anon)
+    {id, app, anon}
   end
 
   defp valid_id(s) when is_binary(s) and byte_size(s) in 1..200, do: s

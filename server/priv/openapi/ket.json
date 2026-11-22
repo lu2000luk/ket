@@ -827,6 +827,29 @@
         "x-struct": "Elixir.Ket.Ops.AI.Requests.GetBody.Output",
         "x-validate": null
       },
+      "AiConversationsListOutput": {
+        "properties": {
+          "conversations": {
+            "items": {
+              "$ref": "#/components/schemas/AiConversation"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiConversationsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Conversations.List.Output",
+        "x-validate": null
+      },
       "Experiment": {
         "properties": {
           "analysis": {
@@ -10447,6 +10470,137 @@
         "title": "AiPromptsRenderOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Prompts.Render.Output",
+        "x-validate": null
+      },
+      "AiConversation": {
+        "description": "an AI conversation (04 §9): cumulative usage and the overrides scripts or Ops set",
+        "properties": {
+          "effort_override": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ended_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "external_id": {
+            "description": "the app's conversation id",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`cnv_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "messages": {
+            "description": "messages as of the last request",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_override": {
+            "description": "`mdl_` id, reserved alias slug or `<provider>/<model>`",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "params_override": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "turns": {
+            "description": "proxied requests",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "usage": {
+            "properties": {
+              "cache_read_tokens": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "cache_write_tokens": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "cost_micros": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "input_tokens": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "output_tokens": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tokens": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "description": "`usr_` id",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiConversation",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Conversation",
         "x-validate": null
       },
       "PoliciesAssignOutput": {
@@ -44000,6 +44154,71 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ai/conversations/{conversation}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one conversation by `cnv_` id or by the app's own conversation id, live from its state owner (the\ncounters and overrides the next request will see).\n",
+        "operationId": "ai_conversations.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a `cnv_` id, or the app's own conversation id (what it sends as ket-conversation-id / session_id)",
+            "in": "path",
+            "name": "conversation",
+            "required": true,
+            "schema": {
+              "description": "a `cnv_` id, or the app's own conversation id (what it sends as ket-conversation-id / session_id)",
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConversation"
+                }
+              }
+            },
+            "description": "Get an AI conversation"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI conversation",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/keys/{key_id}/usage": {
       "get": {
         "callbacks": {},
@@ -53187,6 +53406,99 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/ai/conversations": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, and the\nmodel / effort / params overrides set by conversation hooks (setModel, setModelReasoningEffort) or by\nai_conversations.set_override. Rows trail the live state by about a second. Paged by `limit` and `after`.\n",
+        "operationId": "ai_conversations.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this user's (`usr_` id)",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "only this user's (`usr_` id)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConversationsListOutput"
+                }
+              }
+            },
+            "description": "List AI conversations"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI conversations",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "conversations"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/resolve": {
       "get": {
         "callbacks": {},
@@ -55784,6 +56096,190 @@
         "x-ket-permission": "members:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/conversations/{conversation}/override": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes a conversation's model, effort and params overrides (the script API's clearOverrides): the following\nrequests route by the requested model, rules and hooks again.\n",
+        "operationId": "ai_conversations.clear_override",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a `cnv_` id, or the app's own conversation id (what it sends as ket-conversation-id / session_id)",
+            "in": "path",
+            "name": "conversation",
+            "required": true,
+            "schema": {
+              "description": "a `cnv_` id, or the app's own conversation id (what it sends as ket-conversation-id / session_id)",
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConversation"
+                }
+              }
+            },
+            "description": "Clear AI conversation overrides"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Clear AI conversation overrides",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "The app-API equivalent of a conversation hook's setModel / setModelReasoningEffort (04 §9.3): the given\noverrides apply to every following request of the conversation (it may not have started yet: name it by the\napp's id). `model` must resolve in the environment; switching provider or model resets that conversation's\nprovider prompt cache. Omitted fields keep their value; ai_conversations.clear_override removes them.\nDurable before it returns.\n",
+        "operationId": "ai_conversations.set_override",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a `cnv_` id, or the app's own conversation id (what it sends as ket-conversation-id / session_id)",
+            "in": "path",
+            "name": "conversation",
+            "required": true,
+            "schema": {
+              "description": "a `cnv_` id, or the app's own conversation id (what it sends as ket-conversation-id / session_id)",
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "effort": {
+                    "enum": [
+                      "none",
+                      "minimal",
+                      "low",
+                      "medium",
+                      "high",
+                      "xhigh",
+                      "max"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "alias slug, `mdl_` id or `<provider>/<model>` for the following requests",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": false,
+                    "description": "replaces the params override",
+                    "properties": {
+                      "maxTokens": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "temperature": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Conversations.SetOverride.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiConversation"
+                }
+              }
+            },
+            "description": "Set AI conversation overrides"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set AI conversation overrides",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/deploy-requests/{id}": {
