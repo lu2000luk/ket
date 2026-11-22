@@ -2895,6 +2895,114 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Models.Output",
         "x-validate": null
       },
+      "FlagsListOverrideHistoryOutput": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "actor_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "actor_kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "cleared": {
+                  "description": "the users of a flags.clear_flag_overrides call",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "expires_at": {
+                  "description": "[old, new]",
+                  "items": {
+                    "nullable": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "flag_key": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "the audit entry (`aud_...`)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "on_behalf_of": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "op": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variant": {
+                  "description": "[old, new]",
+                  "items": {
+                    "nullable": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsListOverrideHistoryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.ListOverrideHistory.Output",
+        "x-validate": null
+      },
       "Cohort": {
         "properties": {
           "created_at": {
@@ -3814,6 +3922,11 @@
       },
       "FlagUserOverride": {
         "properties": {
+          "allow_user_overrides": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "expires_at": {
             "description": "epoch ms; nil = no expiry",
             "nullable": true,
@@ -3826,6 +3939,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "flag_name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "id": {
             "description": "the flag's `flg_` id",
             "nullable": true,
@@ -3834,8 +3953,22 @@
             "x-validate": null
           },
           "ignored": {
-            "description": "the flag is missing, lacks the variant or does not allow user overrides in this env",
+            "description": "true: evaluation does not serve this override",
             "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ignored_reason": {
+            "description": "why it is ignored; overrides_disabled: allow_user_overrides is off here",
+            "enum": [
+              "flag_missing",
+              "archived",
+              "variant_missing",
+              "overrides_disabled",
+              "flag_disabled"
+            ],
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -3863,6 +3996,17 @@
             "description": "nil: no override",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variants": {
+            "description": "the flag's variant keys (the editor's choices)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           }
@@ -6891,6 +7035,42 @@
         "x-struct": "Elixir.Ket.Ops.DeployRequests.List.Output",
         "x-validate": null
       },
+      "FlagsClearFlagOverridesOutput": {
+        "properties": {
+          "cleared": {
+            "description": "usr_ ids",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flag_key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the flag's `flg_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "more": {
+            "description": "more users hold an override: call again",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsClearFlagOverridesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.ClearFlagOverrides.Output",
+        "x-validate": null
+      },
       "FlagsEvaluateOutput": {
         "properties": {
           "flags": {
@@ -7961,6 +8141,45 @@
         "title": "RevenueSettings",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Revenue.SettingsOut",
+        "x-validate": null
+      },
+      "FlagsListFlagOverridesOutput": {
+        "properties": {
+          "allow_user_overrides": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flag_key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the flag's `flg_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overrides": {
+            "items": {
+              "$ref": "#/components/schemas/FlagUserOverride"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsListFlagOverridesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.ListFlagOverrides.Output",
         "x-validate": null
       },
       "ExportsBackfillOutput": {
@@ -9400,6 +9619,58 @@
       },
       "FlagsListUserOverridesOutput": {
         "properties": {
+          "available_flags": {
+            "description": "flags that honour user overrides here (the panel's add choices)",
+            "items": {
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "flag_key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "flag_name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variants": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "can_write": {
+            "description": "the caller may set and clear overrides",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "overrides": {
             "items": {
               "$ref": "#/components/schemas/FlagUserOverride"
@@ -19232,10 +19503,94 @@
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/overrides": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the users that hold a live per-user override of the flag in this environment, by usr_ id, `limit` per\npage: variant, source, set_at, expires_at. allow_user_overrides says whether evaluation honours them here.\nRead from the stored User Store, so an override set a moment ago may take a flush interval to appear.\n",
+        "operationId": "flags.list_flag_overrides",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsListFlagOverridesOutput"
+                }
+              }
+            },
+            "description": "List the users overriding one flag"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the users overriding one flag",
+        "tags": [
+          "flags"
+        ]
+      },
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets a per-user override: the user (app_user_id, or user_id usr_...) gets `variant` of the flag in this\nenvironment, optionally for ttl_ms. Overrides are honoured only while the flag has allow_user_overrides in\nthe environment (which makes Ket evaluate it, not SDKs locally); they can be set either way. Returns the\nstored override; the audit row records the old and new variant.\n",
+        "description": "Sets a per-user override: the user (app_user_id, or user_id usr_...) gets `variant` of the flag in this\nenvironment, optionally for ttl_ms. Overrides are honoured only while the flag has allow_user_overrides in\nthe environment (which makes Ket evaluate it, not SDKs locally); they can be set either way. Returns the\nstored override; the audit row (flags.list_override_history) records the old and new variant and expiry.\nCalling it again changes the variant or TTL. Scripts' ctx.user.flags.set runs this Op.\n",
         "operationId": "flags.set_user_override",
         "parameters": [
           {
@@ -23835,7 +24190,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Removes the per-user override of the flag for the user (app_user_id, or user_id usr_...) in this\nenvironment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds.\n",
+        "description": "Removes the per-user override of the flag for the user (app_user_id, or user_id usr_...) in this\nenvironment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds. Audited\n(old variant -> nil); scripts' ctx.user.flags.clear runs this Op.\n",
         "operationId": "flags.clear_user_override",
         "parameters": [
           {
@@ -24036,6 +24391,89 @@
         "summary": "Export a cohort's members with properties",
         "tags": [
           "cohorts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/flags/{key}/overrides/clear_all": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Removes the per-user overrides of the flag in this environment for up to `limit` users (default 200) and\nreturns their usr_ ids; while `more` is true, call again. Those users are evaluated by the flag's rules\nagain. One audit row lists the cleared users (flags.list_override_history).\n",
+        "operationId": "flags.clear_flag_overrides",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "limit": {
+                    "description": "users per call (default 200)",
+                    "maximum": 500,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.ClearFlagOverrides.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsClearFlagOverridesOutput"
+                }
+              }
+            },
+            "description": "Remove every user's override of a flag"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove every user's override of a flag",
+        "tags": [
+          "flags"
         ]
       }
     },
@@ -26137,6 +26575,117 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/flag_overrides/history": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the audited per-user override changes in this environment, newest first: who (actor_kind, actor_id)\nset or cleared which user's override of which flag, the variant and expiry as [old, new], and bulk clears.\nFilter by flag `key` (the flag's override history) and/or the user (app_user_id or user_id). `limit` per\npage; a sparse filter can return a short page with a `next` to continue.\n",
+        "operationId": "flags.list_override_history",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the app's user id (context user.appId)",
+            "in": "query",
+            "name": "app_user_id",
+            "required": false,
+            "schema": {
+              "description": "the app's user id (context user.appId)",
+              "maxLength": 256,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this flag's overrides",
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "description": "only this flag's overrides",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "or the user's `usr_` id",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "or the user's `usr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsListOverrideHistoryOutput"
+                }
+              }
+            },
+            "description": "List per-user override changes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List per-user override changes",
+        "tags": [
+          "flags"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/schedules/run": {
       "post": {
         "callbacks": {},
@@ -26268,7 +26817,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists every per-user flag override of the user (app_user_id, or user_id usr_...) in this environment, by flag\nkey: variant, source (who set it: member, API key, script), set_at, expires_at, and ignored (true when the\nflag no longer exists, lacks the variant or does not allow user overrides here).\n",
+        "description": "Lists the live per-user flag overrides of the user (app_user_id, or user_id usr_...) in this environment, by\nflag key, `limit` per page: variant, the flag's variants, source (member:mem_..., api:key_..., script:scv_...),\nset_at, expires_at, and ignored with ignored_reason (flag_missing, archived, variant_missing,\noverrides_disabled when allow_user_overrides is off here, flag_disabled). available_flags lists the flags\nthat honour overrides here; can_write says whether the caller may edit them.\n",
         "operationId": "flags.list_user_overrides",
         "parameters": [
           {
@@ -26284,6 +26833,18 @@
             }
           },
           {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "the app's user id (context user.appId)",
             "in": "query",
             "name": "app_user_id",
@@ -26292,6 +26853,20 @@
               "description": "the app's user id (context user.appId)",
               "maxLength": 256,
               "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
               "x-struct": null,
               "x-validate": null
             }

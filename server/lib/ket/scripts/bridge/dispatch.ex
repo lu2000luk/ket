@@ -181,8 +181,9 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   # being a compile-time dependency (Boundary forbids the cycle).
   defp ops, do: Application.get_env(:ket, :op_registry, Module.concat(["Ket", "Ops"]))
 
+  @doc false
   # the Op's scope id is the invocation's, whatever the script sent (staging must never reach production)
-  defp run_op(name, call, args) do
+  def run_op(name, call, args) do
     case ops().fetch(name) do
       {:ok, op} ->
         field = Map.fetch!(%{org: :org_id, project: :project_id, environment: :env_id}, op.scope)

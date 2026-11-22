@@ -5,8 +5,41 @@ defmodule Ket.Audit do
   """
   use Boundary, deps: [Ket.ID, Ket.Repo, Ket.Types.JSON], exports: []
 
+  import Ecto.Query, only: [from: 2, where: 3]
+
   alias Ket.Audit.Entry
 
   @spec record(map()) :: {:ok, struct()} | {:error, Ecto.Changeset.t()}
   def record(attrs), do: Ket.Repo.insert(Entry.changeset(%Entry{}, attrs))
+
+  @doc """
+  At most `limit` audit rows of `org_id`, newest first (by `inserted_at`, then id: UUIDv7 ids of one millisecond
+  do not sort by time). Filters: `env_id`, `ops` (op names), `resource_id`, `before` (only rows after this `aud_`
+  id in that order; the caller checks it is one).
+  """
+  @spec recent(String.t(), keyword(), pos_integer()) :: [struct()]
+  def recent(org_id, filters, limit) do
+    q =
+      from e in Entry,
+        where: e.org_id == ^org_id,
+        order_by: [desc: e.inserted_at, desc: e.id],
+        limit: ^limit
+
+    filters
+    |> Enum.reject(&is_nil(elem(&1, 1)))
+    |> Enum.reduce(q, fn
+      {:env_id, v}, q -> where(q, [e], e.env_id == ^v)
+      {:ops, v}, q -> where(q, [e], e.op in ^v)
+      {:resource_id, v}, q -> where(q, [e], e.resource_id == ^v)
+      {:before, v}, q -> before(q, v)
+    end)
+    |> Ket.Repo.all()
+  end
+
+  defp before(q, id) do
+    case Ket.Repo.one(from e in Entry, where: e.id == ^id, select: e.inserted_at) do
+      nil -> where(q, [e], false)
+      t -> where(q, [e], e.inserted_at < ^t or (e.inserted_at == ^t and e.id < ^id))
+    end
+  end
 end

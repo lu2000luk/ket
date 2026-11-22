@@ -7,6 +7,7 @@ defmodule Ket.Flags.CompletenessTest do
   alias Ket.{Actor, Error, Ops, Repo, Tenancy, UserKV}
   alias Ket.Audit.Entry
   alias Ket.Flags.{EnvState, Revision, Snapshot, Store, TargetSet}
+  alias Ket.Scripts.HookUser
   alias Ket.Tenancy.{Member, ProjectGrant}
 
   @sys %Actor{kind: :system}
@@ -149,6 +150,184 @@ defmodule Ket.Flags.CompletenessTest do
 
       assert {:error, %Error{code: :conflict}} =
                op(c, "flags.set_user_override", Map.put(base, "variant", "on"))
+
+      assert {:error, %Error{code: :invalid_input}} =
+               op(c, "flags.list_override_history", %{"env_id" => c.prod, "after" => "nope"})
+    end
+
+    test "the user page view: reasons, available flags, can_write, paging; scripts see edits",
+         c do
+      create!(c, "a")
+      create!(c, "b")
+      create!(c, "c")
+      {:ok, _} = Store.update(c.prod, "a", %{allow_user_overrides: true}, @sys)
+      {:ok, _} = Store.toggle(c.prod, "a", true, @sys)
+      {:ok, _} = Store.update(c.prod, "b", %{allow_user_overrides: true}, @sys)
+      usr = Ket.ID.derive_user(c.prod, :app_user, "u1")
+      warm(c.prod, "u1")
+      base = %{"env_id" => c.prod, "app_user_id" => "u1", "variant" => "on"}
+
+      for k <- ~w(a b c), do: {:ok, _} = op(c, "flags.set_user_override", Map.put(base, "key", k))
+
+      assert {:ok,
+              %{
+                user_id: ^usr,
+                can_write: true,
+                available_flags: [
+                  %{flag_key: "a", variants: ["off", "on"], enabled: true},
+                  %{flag_key: "b", enabled: false}
+                ],
+                overrides: [
+                  %{flag_key: "a", ignored: false, ignored_reason: nil, variants: ["off", "on"]},
+                  %{flag_key: "b", ignored: true, ignored_reason: "flag_disabled"}
+                ],
+                next: next
+              }} =
+               op(c, "flags.list_user_overrides", %{
+                 "env_id" => c.prod,
+                 "app_user_id" => "u1",
+                 "limit" => 2
+               })
+
+      assert {:ok,
+              %{
+                overrides: [
+                  %{
+                    flag_key: "c",
+                    ignored_reason: "overrides_disabled",
+                    allow_user_overrides: false
+                  }
+                ],
+                next: nil
+              }} =
+               op(c, "flags.list_user_overrides", %{
+                 "env_id" => c.prod,
+                 "user_id" => usr,
+                 "after" => next
+               })
+
+      # scripts read the same User Store entries (ctx.user.flags)
+      assert %{flags: %{"a" => "on", "b" => "on", "c" => "on"}} =
+               HookUser.verified(c.prod, "u1")
+
+      # change the variant and TTL, then clear: each step is audited old -> new
+      {:ok, %{variant: "off", expires_at: exp}} =
+        op(
+          c,
+          "flags.set_user_override",
+          Map.merge(base, %{"key" => "a", "variant" => "off", "ttl_ms" => 1000})
+        )
+
+      assert is_integer(exp)
+      assert %{flags: %{"a" => "off"}} = HookUser.verified(c.prod, "u1")
+
+      {:ok, _} =
+        op(c, "flags.clear_user_override", Map.drop(Map.put(base, "key", "a"), ["variant"]))
+
+      assert %{flags: flags} = HookUser.verified(c.prod, "u1")
+      refute Map.has_key?(flags, "a")
+
+      assert {:error, %Error{code: :invalid_input}} =
+               op(
+                 c,
+                 "flags.set_user_override",
+                 Map.merge(base, %{"key" => "a", "ttl_ms" => 366 * 86_400_000})
+               )
+
+      assert {:ok, %{changes: [cleared, changed, set], next: nil}} =
+               op(c, "flags.list_override_history", %{
+                 "env_id" => c.prod,
+                 "key" => "a",
+                 "app_user_id" => "u1"
+               })
+
+      assert %{op: "flags.clear_user_override", variant: ["off", nil], expires_at: [^exp, nil]} =
+               cleared
+
+      assert %{variant: ["on", "off"], expires_at: [nil, ^exp], user_id: ^usr} = changed
+
+      assert %{variant: [nil, "on"], actor_kind: "member", flag_key: "a", id: "aud_" <> _} = set
+
+      # every flag's history, one per page
+      assert {:ok, %{changes: [_], next: n1}} =
+               op(c, "flags.list_override_history", %{"env_id" => c.prod, "limit" => 1})
+
+      assert {:ok, %{changes: [second], next: _}} =
+               op(c, "flags.list_override_history", %{
+                 "env_id" => c.prod,
+                 "limit" => 1,
+                 "after" => n1
+               })
+
+      assert second.op == "flags.set_user_override"
+
+      assert {:ok, %{changes: []}} =
+               op(c, "flags.list_override_history", %{"env_id" => c.prod, "key" => "missing"})
+    end
+
+    test "a flag's overriding users: list and clear all, audited", c do
+      create!(c)
+      {:ok, _} = Store.update(c.prod, "f", %{allow_user_overrides: true}, @sys)
+      users = for u <- ~w(u1 u2 u3), do: {u, Ket.ID.derive_user(c.prod, :app_user, u)}
+
+      for {app, usr} <- users do
+        warm(c.prod, app)
+
+        {:ok, _} =
+          op(c, "flags.set_user_override", %{
+            "env_id" => c.prod,
+            "key" => "f",
+            "app_user_id" => app,
+            "variant" => "on"
+          })
+
+        UserKV.sync(c.prod, usr)
+      end
+
+      ids = users |> Enum.map(&elem(&1, 1)) |> Enum.sort()
+
+      assert {:ok, %{allow_user_overrides: true, overrides: page1, next: next}} =
+               op(c, "flags.list_flag_overrides", %{
+                 "env_id" => c.prod,
+                 "key" => "f",
+                 "limit" => 2
+               })
+
+      assert {:ok, %{overrides: page2, next: nil}} =
+               op(c, "flags.list_flag_overrides", %{
+                 "env_id" => c.prod,
+                 "key" => "f",
+                 "after" => next
+               })
+
+      assert Enum.map(page1 ++ page2, & &1.user_id) == ids
+      assert Enum.all?(page1 ++ page2, &match?(%{variant: "on", source: "member:" <> _}, &1))
+
+      assert {:error, %Error{code: :not_found}} =
+               op(c, "flags.list_flag_overrides", %{"env_id" => c.prod, "key" => "nope"})
+
+      assert {:ok, %{cleared: first, more: true}} =
+               op(c, "flags.clear_flag_overrides", %{
+                 "env_id" => c.prod,
+                 "key" => "f",
+                 "limit" => 2
+               })
+
+      assert {:ok, %{cleared: rest, more: false}} =
+               op(c, "flags.clear_flag_overrides", %{"env_id" => c.prod, "key" => "f"})
+
+      assert first ++ rest == ids
+
+      assert {:ok, %{overrides: []}} =
+               op(c, "flags.list_flag_overrides", %{"env_id" => c.prod, "key" => "f"})
+
+      for {_, usr} <- users, do: assert({:ok, nil} = UserKV.get(c.prod, usr, "$flags.f"))
+
+      # the bulk clear is in each cleared user's history
+      [{_, last} | _] = Enum.reverse(users)
+
+      assert {:ok, %{changes: [%{op: "flags.clear_flag_overrides", cleared: [_ | _]} | _]}} =
+               op(c, "flags.list_override_history", %{"env_id" => c.prod, "user_id" => last})
     end
   end
 

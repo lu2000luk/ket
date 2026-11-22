@@ -2,6 +2,8 @@ defmodule Ket.Scripts.BridgeTest do
   # Contract tests of the bridge (03 §5): the real listener on a unix socket, HTTP/1.1 like the host speaks it.
   use Ket.RepoCase, async: false
 
+  import Ecto.Query, only: [from: 2]
+
   alias Ket.Flags.Store
   alias Ket.Scripts.{Bridge, Runtime}
   alias Ket.{Shard, Tenancy}
@@ -927,7 +929,8 @@ defmodule Ket.Scripts.BridgeTest do
                  ttl_ms: 60_000
                })
 
-      assert {:ok, %{value: %{"variant" => "on", "expiresAt" => exp}}} =
+      assert {:ok,
+              %{value: %{"variant" => "on", "expiresAt" => exp, "source" => "script:scv_" <> _}}} =
                Ket.UserKV.get(env, alice, "$flags.beta")
 
       assert is_integer(exp)
@@ -944,6 +947,25 @@ defmodule Ket.Scripts.BridgeTest do
                })
 
       assert {:ok, nil} = Ket.UserKV.get(env, alice, "$flags.beta")
+
+      # the bridge op runs the override Ops: audited as the script actor (OD-53)
+      audits =
+        Ket.Repo.all(
+          from e in Ket.Audit.Entry,
+            where: e.op in ["flags.set_user_override", "flags.clear_user_override"],
+            order_by: [e.inserted_at, e.id]
+        )
+
+      assert [
+               %{
+                 actor_kind: "script",
+                 changes: %{"variant" => [nil, "on"], "user_id" => [nil, ^alice]}
+               },
+               %{actor_kind: "script", changes: %{"variant" => ["on", nil]}}
+             ] = audits
+
+      assert {400, _, _} =
+               op(sock, w, "flags.override", %{key: "beta", user: alice, variant: "nope"})
 
       assert {404, _, _} = op(sock, w, "flags.evaluate", %{key: "nope"})
 
