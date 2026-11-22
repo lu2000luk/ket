@@ -30,7 +30,7 @@ defmodule Ket.Git.BrowseTest do
     c1 = commit.([%{path: "a.txt", content: "1\n2\n3\n"}, %{path: "d/x", content: "x\n"}])
     c2 = commit.([%{path: "a.txt", content: "1\nTWO\n3\n4\n"}])
     c3 = commit.([%{path: "d/y", content: "y\n"}])
-    %{prj: prj, actor: actor, c1: c1, c2: c2, c3: c3}
+    %{prj: prj, actor: actor, c1: c1, c2: c2, c3: c3, commit: commit}
   end
 
   defp run(c, op, input), do: Ops.run(op, c.actor, Map.put(input, :project_id, c.prj.id))
@@ -105,5 +105,22 @@ defmodule Ket.Git.BrowseTest do
              run(c, "git_commits.get", %{sha: "main", base: c1, path: "d"})
 
     assert {:error, %{code: :not_found}} = run(c, "git_commits.get", %{sha: "nope"})
+  end
+
+  test "path filter applies before the 300-file cut; pure additions start at 0", c do
+    docs = for i <- 1..400, do: %{path: "docs/f#{i}", content: "#{i}
+"}
+    scripts = for i <- 1..3, do: %{path: "scripts/s#{i}", content: "s
+"}
+    sha = c.commit.(docs ++ scripts)
+
+    assert {:ok, %{files: files, truncated: false}} =
+             run(c, "git_commits.get", %{sha: sha, path: "scripts"})
+
+    assert Enum.map(files, & &1.path) == ["scripts/s1", "scripts/s2", "scripts/s3"]
+    assert [%{old_start: 0, old_lines: 0, new_start: 1, new_lines: 1}] = hd(files).hunks
+
+    assert {:ok, %{files: all, truncated: true}} = run(c, "git_commits.get", %{sha: sha})
+    assert length(all) == 300
   end
 end

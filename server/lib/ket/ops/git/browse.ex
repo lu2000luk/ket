@@ -89,12 +89,15 @@ defmodule Ket.Ops.Git.Browse do
       )
       |> Enum.map(fn [{{_, _, o, n}, _} | _] = hunk ->
         ls = Enum.map(hunk, &elem(&1, 0))
+        old_lines = Enum.count(ls, &(elem(&1, 0) != :ins))
+        new_lines = Enum.count(ls, &(elem(&1, 0) != :del))
 
+        # like git, an empty side starts at the line before the change (0 for the top of the file)
         %{
-          old_start: o,
-          new_start: n,
-          old_lines: Enum.count(ls, &(elem(&1, 0) != :ins)),
-          new_lines: Enum.count(ls, &(elem(&1, 0) != :del)),
+          old_start: if(old_lines == 0, do: o - 1, else: o),
+          new_start: if(new_lines == 0, do: n - 1, else: n),
+          old_lines: old_lines,
+          new_lines: new_lines,
           lines: Enum.map(ls, &prefix/1)
         }
       end)
@@ -640,7 +643,7 @@ defmodule Ket.Ops.Git.CommitsGet do
               deletions: 0,
               too_large: false,
               hunks: [
-                %{old_start: 1, old_lines: 0, new_start: 1, new_lines: 1, lines: ["+hello"]}
+                %{old_start: 0, old_lines: 0, new_start: 1, new_lines: 1, lines: ["+hello"]}
               ]
             }
           ],
@@ -663,8 +666,7 @@ defmodule Ket.Ops.Git.CommitsGet do
          {:ok, c} <- Schemas.commit(pid, sha),
          {:ok, base} <- base(actor, t, repo, c, input.base),
          {:ok, bc} <- base_commit(pid, base) do
-      changes = diff(pid, bc && bc.tree, c.tree, "", [])
-      changes = Enum.filter(changes, fn {p, _, _} -> under?(p, prefix) end)
+      changes = pid |> diff(bc && bc.tree, c.tree, "", prefix, []) |> Enum.reverse()
       files = changes |> Enum.take(@max_files) |> Enum.map(&file(pid, &1))
 
       {:ok,
@@ -691,10 +693,11 @@ defmodule Ket.Ops.Git.CommitsGet do
   defp base_commit(_pid, nil), do: {:ok, nil}
   defp base_commit(pid, sha), do: Schemas.commit(pid, sha)
 
-  # [{path, {mode, sha} | nil, {mode, sha} | nil}] in path order, directories expanded
-  defp diff(_pid, a, b, _prefix, acc) when length(acc) > @max_files or a == b, do: acc
+  # [{path, {mode, sha} | nil, {mode, sha} | nil}] in reverse path order, directories expanded; only paths under
+  # `want` (subtrees off it are never read), stopping after @max_files + 1 so `truncated` is exact
+  defp diff(_pid, a, b, _prefix, _want, acc) when length(acc) > @max_files or a == b, do: acc
 
-  defp diff(pid, a, b, prefix, acc) do
+  defp diff(pid, a, b, prefix, want, acc) do
     ea = Browse.entries(pid, a)
     eb = Browse.entries(pid, b)
 
@@ -706,7 +709,7 @@ defmodule Ket.Ops.Git.CommitsGet do
       y = eb[name]
       path = if prefix == "", do: name, else: prefix <> "/" <> name
 
-      if x == y do
+      if x == y or not (under?(path, want) or under?(want, path)) do
         acc
       else
         sub = fn
@@ -720,9 +723,11 @@ defmodule Ket.Ops.Git.CommitsGet do
         end
 
         acc =
-          if sub.(x) || sub.(y), do: diff(pid, sub.(x), sub.(y), path, acc), else: acc
+          if sub.(x) || sub.(y), do: diff(pid, sub.(x), sub.(y), path, want, acc), else: acc
 
-        if file.(x) || file.(y), do: acc ++ [{path, file.(x), file.(y)}], else: acc
+        if (file.(x) || file.(y)) && under?(path, want),
+          do: [{path, file.(x), file.(y)} | acc],
+          else: acc
       end
     end)
   end
@@ -730,12 +735,9 @@ defmodule Ket.Ops.Git.CommitsGet do
   defp file(pid, {path, x, y}) do
     {xb, yb} = {body(pid, x), body(pid, y)}
     binary = not (String.valid?(xb) and String.valid?(yb))
-    {xs, ys} = {Browse.lines(xb), Browse.lines(yb)}
-
-    too_large =
-      not binary and
-        (byte_size(xb) + byte_size(yb) > @max_patch_bytes or
-           length(xs) + length(ys) > @max_patch_lines)
+    big = not binary and byte_size(xb) + byte_size(yb) > @max_patch_bytes
+    {xs, ys} = if binary or big, do: {[], []}, else: {Browse.lines(xb), Browse.lines(yb)}
+    too_large = big or length(xs) + length(ys) > @max_patch_lines
 
     {hunks, adds, dels} =
       if binary or too_large, do: {[], 0, 0}, else: Browse.hunks(xs, ys)

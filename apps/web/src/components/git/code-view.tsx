@@ -20,19 +20,19 @@ export function parseLineHash(hash: string): LineRange {
 export const lineHash = ([a, b]: [number, number]) => (a === b ? `L${a}` : `L${a}-L${b}`);
 
 export function useHighlight(text: string | null, path: string) {
-  const [html, setHtml] = useState<string[] | null>(null);
+  // keyed by the input so a cached new file never paints with the previous file's lines
+  const [state, setState] = useState<{ text: string; path: string; html: string[] | null }>();
   useEffect(() => {
-    setHtml(null);
     if (text === null) return;
     let live = true;
     highlightLines(text, path)
-      .then((h) => live && setHtml(h))
+      .then((html) => live && setState({ text, path, html }))
       .catch(() => {});
     return () => {
       live = false;
     };
   }, [text, path]);
-  return html;
+  return state && state.text === text && state.path === path ? state.html : null;
 }
 
 export function CodeView({
@@ -53,8 +53,14 @@ export function CodeView({
 }) {
   const body = useRef<HTMLTableSectionElement>(null);
   const first = selected?.[0];
+  // set by a click here: that row is already under the pointer, so do not scroll it
+  const clicked = useRef(false);
   // bring a linked line into view once the rows exist
   useEffect(() => {
+    if (clicked.current) {
+      clicked.current = false;
+      return;
+    }
     if (!first) return;
     body.current?.querySelector(`#L${first}`)?.scrollIntoView?.({ block: "center" });
   }, [first]);
@@ -86,8 +92,12 @@ export function CodeView({
                   <a
                     href={`#L${n}`}
                     aria-label={t("repo.line", { n })}
+                    aria-current={on ? "location" : undefined}
                     onClick={(e) => {
+                      // let ctrl/cmd/middle-click open the line in a new tab
+                      if (e.metaKey || e.ctrlKey || e.button !== 0) return;
                       e.preventDefault();
+                      clicked.current = true;
                       onSelect(n, e.shiftKey);
                     }}
                     className="block px-3 text-muted-foreground/70 tabular-nums outline-none hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring"

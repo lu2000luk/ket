@@ -5,6 +5,7 @@ import { waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { parseGitSearch, refItems } from "@/components/git/browser";
 import { lineHash, parseLineHash } from "@/components/git/code-view";
+import { highlightable } from "@/components/git/highlight";
 import { ApiError, type OpInput } from "@/lib/api";
 import { formatAgo } from "@/lib/i18n";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
@@ -263,5 +264,122 @@ describe("/git repo browser", () => {
       }),
     });
     expect(await findByText("This repository is empty")).toBeTruthy();
+  });
+});
+
+describe("review fixes (#173)", () => {
+  it("colorizes only bounded text, split on \n like the line table", () => {
+    expect(highlightable("a\rb\r\nc\n")).toBe("ab\nc\n");
+    expect(highlightable("x\n".repeat(2001))).toBeNull();
+    expect(highlightable("x".repeat(256 * 1024 + 1))).toBeNull();
+  });
+
+  it("serves an SVG's Raw and Download as plain text and only the <img> as SVG", async () => {
+    const had = URL.createObjectURL;
+    URL.createObjectURL = (b: Blob | MediaSource) => `blob:${(b as Blob).type}`;
+    const hadRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = () => {};
+    try {
+      const { findByRole, getByRole } = renderRoute(
+        "/acme/app/production/git?path=logo.svg&view=blob",
+        {
+          api: api({
+            "git_blobs.get": () => ({
+              encoding: "utf-8",
+              size: 30,
+              content: '<svg onload="alert(1)"></svg>\n',
+            }),
+          }),
+        },
+      );
+      const img = await findByRole("img", { name: "logo.svg" });
+      expect(img.getAttribute("src")).toBe("blob:image/svg+xml");
+      expect(getByRole("link", { name: "Raw" }).getAttribute("href")).toBe(
+        "blob:text/plain;charset=utf-8",
+      );
+      expect(getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
+        "blob:text/plain;charset=utf-8",
+      );
+    } finally {
+      URL.createObjectURL = had;
+      URL.revokeObjectURL = hadRevoke;
+    }
+  });
+
+  // happy-dom makes DOMPurify a no-op, so this proves the marked-level guard; browsers get both
+  it("strips javascript: links and event handlers from Markdown", async () => {
+    const { findByTestId } = renderRoute("/acme/app/production/git", {
+      api: api({
+        "git_blobs.get": () => ({
+          encoding: "utf-8",
+          size: 60,
+          content:
+            "intro\n\n[x](javascript:alert(1)) [y](jav&#x61;script:alert(1)) [z](<JAVA\tSCRIPT:x>) [ok](https://a.b)\n\n<img src=x onerror=alert(1)>\n",
+        }),
+      }),
+    });
+    const md = await findByTestId("markdown");
+    await waitFor(() => expect(md.textContent).toContain("intro"));
+    const hrefs = [...md.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
+    expect(hrefs).toContain("https://a.b");
+    for (const h of hrefs) expect(h.replace(/\s/g, "")).not.toMatch(/^javascript:/i);
+    for (const el of md.querySelectorAll("*")) expect(el.getAttribute("onerror")).toBeNull();
+  });
+
+  it("confirms a copy, and says so when the clipboard is missing", async () => {
+    const { findByRole, findByText, getByRole, user } = renderRoute(
+      "/acme/app/production/git?path=scripts%2Fa.ts&view=blob",
+      { api: api() },
+    );
+    await findByRole("table", { name: "Contents of scripts/a.ts" });
+    await user.click(getByRole("button", { name: "Copy path" }));
+    expect(await findByText("Copied")).toBeTruthy();
+
+    const had = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    try {
+      await user.click(getByRole("button", { name: "Copy path" }));
+      expect(await findByText("Could not copy; the clipboard is not available here.")).toBeTruthy();
+    } finally {
+      if (had) Object.defineProperty(navigator, "clipboard", had);
+      else delete (navigator as { clipboard?: unknown }).clipboard;
+    }
+  });
+
+  it("starts big diffs collapsed with a Load diff button, and flags a failed ref list", async () => {
+    const lines = Array.from({ length: 600 }, (_, i) => `+l${i}`);
+    const { findByRole, getByRole, queryByRole, user } = renderRoute(
+      `/acme/app/production/git?view=commit&sha=${C2}`,
+      {
+        api: api({
+          "git_refs.list": () => {
+            throw new ApiError(500, "internal", "boom");
+          },
+          "git_commits.get": () => ({
+            commit: COMMITS[C2],
+            base: C1,
+            additions: 600,
+            deletions: 0,
+            truncated: false,
+            files: [
+              {
+                path: "big.txt",
+                status: "added",
+                binary: false,
+                too_large: false,
+                additions: 600,
+                deletions: 0,
+                hunks: [{ old_start: 0, old_lines: 0, new_start: 1, new_lines: 600, lines }],
+              },
+            ],
+          }),
+        }),
+      },
+    );
+    const load = await findByRole("button", { name: "Load diff (600 changed lines)" });
+    expect(queryByRole("table", { name: "Changes in big.txt" })).toBeNull();
+    expect(getByRole("alert").textContent).toBe("Could not load branches and tags.");
+    await user.click(load);
+    expect(getByRole("table", { name: "Changes in big.txt" })).toBeTruthy();
   });
 });

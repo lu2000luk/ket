@@ -41,8 +41,9 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, useApi, useOpQuery } from "@/lib/api";
-import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, formatNumber, locale, type MessageKey, t } from "@/lib/i18n";
 import { type Out, shortSha } from "@/lib/scripts";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { CodeView, type LineRange, lineHash, parseLineHash, useHighlight } from "./code-view";
 import { renderMarkdown } from "./highlight";
@@ -127,8 +128,14 @@ function useGo() {
     });
 }
 
-function copy(text: string) {
-  void navigator.clipboard?.writeText(text).catch(() => {});
+async function copy(text: string) {
+  try {
+    // no clipboard API on plain http: report it instead of failing silently
+    await navigator.clipboard.writeText(text);
+    toast.success(t("repo.copied"));
+  } catch {
+    toast.error(new Error(t("repo.copy_failed")));
+  }
 }
 
 // -- page ------------------------------------------------------------------------------------------------------------
@@ -162,6 +169,11 @@ export function RepoBrowser({ search }: { search: GitSearch }) {
               : go({ ref: r, path, view: view === "blame" ? "blob" : view })
           }
         />
+        {refs.isError && (
+          <p role="alert" className="text-destructive-foreground text-xs">
+            {t("repo.refs_failed")}
+          </p>
+        )}
         <nav aria-label={t("repo.breadcrumb")} className="min-w-0 flex-1">
           <Breadcrumb refName={ref} path={path} view={view} />
         </nav>
@@ -457,7 +469,7 @@ function TreeView({ refName, path }: { refName: string; path: string }) {
             <thead className="sr-only">
               <tr>
                 <th>{t("repo.name")}</th>
-                <th>{t("repo.last_commit")}</th>
+                <th className="hidden sm:table-cell">{t("repo.last_commit")}</th>
                 <th>{t("repo.age")}</th>
               </tr>
             </thead>
@@ -622,10 +634,14 @@ function BlobView({ refName, path, blame }: { refName: string; path: string; bla
   const html = useHighlight(text, path);
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   const image = IMAGE[ext];
+  const svg = image === "image/svg+xml";
+  // an SVG opened as a top-level blob: document runs its scripts in this origin, so Raw/Download get plain text
   const raw = useObjectUrl(
     blob.data,
-    image ?? (text !== null ? "text/plain;charset=utf-8" : "application/octet-stream"),
+    image && !svg ? image : text !== null ? "text/plain;charset=utf-8" : "application/octet-stream",
   );
+  const svgSrc = useObjectUrl(svg ? blob.data : undefined, "image/svg+xml");
+  const imgSrc = svg ? svgSrc : raw;
   const [preview, setPreview] = useState(true);
   const selected: LineRange = parseLineHash(loc.hash ?? "");
 
@@ -722,9 +738,9 @@ function BlobView({ refName, path, blame }: { refName: string; path: string; bla
           </Button>
         </div>
       </div>
-      {image && raw ? (
+      {image && imgSrc ? (
         <div className="flex justify-center bg-[repeating-conic-gradient(var(--color-muted)_0_25%,transparent_0_50%)] bg-size-[16px_16px] p-6">
-          <img src={raw} alt={path} className="max-h-[70vh] max-w-full" />
+          <img src={imgSrc} alt={path} className="max-h-[70vh] max-w-full" />
         </div>
       ) : text === null ? (
         <p className="px-4 py-8 text-center text-muted-foreground text-sm">{t("repo.binary")}</p>
@@ -823,8 +839,8 @@ function BlameView({
 
 // -- commits ---------------------------------------------------------------------------------------------------------
 
-const dayOf = (iso?: string) =>
-  iso ? new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(iso)) : "";
+const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+const dayOf = (iso?: string) => (iso ? dayFormat.format(new Date(iso)) : "");
 
 function CommitList({ refName, path }: { refName: string; path: string }) {
   const { project } = useScope();
@@ -861,7 +877,8 @@ function CommitList({ refName, path }: { refName: string; path: string }) {
       className="flex flex-col gap-4"
     >
       {days.map(([day, cs]) => (
-        <div key={day} className="flex flex-col gap-2">
+        // keyed by its first commit: history is not time-ordered (rebases, clock skew), so a day can recur
+        <div key={cs[0]?.sha ?? day} className="flex flex-col gap-2">
           <h2 className="font-medium text-muted-foreground text-sm">
             {t("repo.commits_on", { date: day })}
           </h2>
@@ -938,6 +955,7 @@ function CommitView({ sha, base, refName }: { sha: string; base?: string; refNam
   const [title, ...rest] = (commit?.message ?? "").split("\n");
   const body = rest.join("\n").trim();
   const parents = commit?.parents ?? [];
+  let shown = 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -1003,9 +1021,19 @@ function CommitView({ sha, base, refName }: { sha: string; base?: string; refNam
       {files.length === 0 && (
         <p className="text-muted-foreground text-sm">{t("repo.no_changes")}</p>
       )}
-      {files.map((f) => (
-        <FileDiff key={f.path} file={f} commitSha={commit?.sha ?? sha} />
-      ))}
+      {files.map((f) => {
+        // big diffs start collapsed so a wide commit does not put 100k rows on the page
+        const n = (f.additions ?? 0) + (f.deletions ?? 0);
+        shown += n;
+        return (
+          <FileDiff
+            key={f.path}
+            file={f}
+            commitSha={commit?.sha ?? sha}
+            big={n > DIFF_FILE_LINES || shown > DIFF_TOTAL_LINES}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -1014,8 +1042,11 @@ type DiffFile = NonNullable<Out<"git_commits.get">["files"]>[number];
 
 const STATUS_TONE = { added: "success", removed: "error", modified: "info" } as const;
 
-function FileDiff({ file, commitSha }: { file: DiffFile; commitSha: string }) {
-  const [open, setOpen] = useState(true);
+const DIFF_FILE_LINES = 500;
+const DIFF_TOTAL_LINES = 2000;
+
+function FileDiff({ file, commitSha, big }: { file: DiffFile; commitSha: string; big: boolean }) {
+  const [open, setOpen] = useState(!big);
   const path = file.path ?? "";
   const status = file.status ?? "modified";
   return (
@@ -1048,6 +1079,15 @@ function FileDiff({ file, commitSha }: { file: DiffFile; commitSha: string }) {
           </Button>
         )}
       </div>
+      {!open && big && !file.binary && !file.too_large && (
+        <div className="px-4 py-3">
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+            {t("repo.load_diff", {
+              n: formatNumber((file.additions ?? 0) + (file.deletions ?? 0)),
+            })}
+          </Button>
+        </div>
+      )}
       {open &&
         (file.binary ? (
           <p className="px-4 py-3 text-muted-foreground text-sm">{t("repo.binary_diff")}</p>
@@ -1100,7 +1140,13 @@ function Hunk({ hunk }: { hunk: NonNullable<DiffFile["hunks"]>[number] }) {
               <span aria-hidden className="inline-block w-4 select-none text-muted-foreground">
                 {k === " " ? "" : k === "-" ? "−" : k}
               </span>
-              <span className="sr-only">{k === "+" ? "added " : k === "-" ? "removed " : ""}</span>
+              <span className="sr-only">
+                {k === "+"
+                  ? `${t("repo.line_added")} `
+                  : k === "-"
+                    ? `${t("repo.line_removed")} `
+                    : ""}
+              </span>
               {l.slice(1)}
             </td>
           </tr>

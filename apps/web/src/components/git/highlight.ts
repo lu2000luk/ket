@@ -25,10 +25,25 @@ export const languageFor = (path: string) =>
 const themeNow = () => (document.documentElement.classList.contains("dark") ? "vs-dark" : "vs");
 let watching = false;
 
+const MAX_CHARS = 256 * 1024;
+const MAX_LINES = 2000;
+
+/**
+ * The text Monaco should colorize, split on `\n` like the line table (a lone `\r` would make Monaco start a new
+ * line and shift every row after it), or null when it is too big to colorize on the main thread.
+ */
+export function highlightable(text: string): string | null {
+  if (text.length > MAX_CHARS) return null;
+  const lines = text.split("\n");
+  if (lines.length > MAX_LINES) return null;
+  return lines.map((l) => l.replace(/\r/g, "")).join("\n");
+}
+
 /** One HTML string per line (Monaco escapes the text), or null for plain text. */
 export async function highlightLines(text: string, path: string): Promise<string[] | null> {
   const lang = languageFor(path);
-  if (lang === "plaintext") return null;
+  const src = highlightable(text);
+  if (lang === "plaintext" || src === null) return null;
   const monaco = await import("monaco-editor");
   monaco.editor.setTheme(themeNow());
   if (!watching) {
@@ -42,9 +57,19 @@ export async function highlightLines(text: string, path: string): Promise<string
       },
     );
   }
-  const html = await monaco.editor.colorize(text, lang, { tabSize: 2 });
+  const html = await monaco.editor.colorize(src, lang, { tabSize: 2 });
   return html.split("<br/>");
 }
+
+// relative, or http(s)/mailto; entities decoded (marked decodes them later) and control chars and whitespace
+// dropped first, as browsers do when parsing a URL
+const safeHref = (href: string) => {
+  const ta = document.createElement("textarea");
+  ta.innerHTML = href;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
+  const h = ta.value.replace(/[\u0000- ]/g, "").toLowerCase();
+  return !/^[a-z][a-z0-9+.-]*:/.test(h) || /^(https?|mailto):/.test(h);
+};
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -61,6 +86,10 @@ export async function renderMarkdown(text: string): Promise<string> {
   const md = new Marked({
     gfm: true,
     renderer: { html: ({ text }) => escapeHtml(text) },
+    // also drop unsafe link schemes here, so safety does not rest on DOMPurify alone
+    walkTokens: (tok) => {
+      if ((tok.type === "link" || tok.type === "image") && !safeHref(tok.href)) tok.href = "";
+    },
   });
   return DOMPurify.sanitize(await md.parse(text));
 }
