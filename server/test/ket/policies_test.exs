@@ -9,6 +9,7 @@ defmodule Ket.PoliciesTest do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Actor, Behavior, Ops, Policies, Tenancy}
+  alias Ket.Policies.Scorers
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership}
 
@@ -216,9 +217,13 @@ defmodule Ket.PoliciesTest do
     Enum.sum(Enum.zip_with(a, b, &((&1 - ma) * (&2 - mb)))) / (length(a) - 1)
   end
 
-  defp cuped_ref(us, k) do
-    col = fn t, i -> for u <- us, u.t == t, do: Enum.at(elem(vectors(u, u.t), i), k) end
-    {xc, yc, xt, yt} = {col.(false, 0), col.(false, 1), col.(true, 0), col.(true, 1)}
+  defp cuped_ref(us, k),
+    do: cuped_rows(for(u <- us, do: Tuple.insert_at(vectors(u, u.t), 0, u.t)), k)
+
+  # rows {treated?, x, y}
+  defp cuped_rows(rows, k) do
+    col = fn t, i -> for r <- rows, elem(r, 0) == t, do: Enum.at(elem(r, i), k) end
+    {xc, yc, xt, yt} = {col.(false, 1), col.(false, 2), col.(true, 1), col.(true, 2)}
     theta = cov(yc ++ yt, xc ++ xt) / var(xc ++ xt)
     delta = mean(yt) - theta * mean(xt) - (mean(yc) - theta * mean(xc))
     adj = fn x, y -> var(y) + theta * theta * var(x) - 2 * theta * cov(x, y) end
@@ -426,6 +431,195 @@ defmodule Ket.PoliciesTest do
       assert m.deltas["f"]["on"]["source"] == "randomized"
       refute m.biased
       assert m.diagnostics["propensity"] == %{}
+    end
+  end
+
+  # ---- clusters (#154) ----
+
+  # flag h, space "seg" (hbuy, hvisit; k-means with 2 clusters): heavy visitors (n ≤ 3600) buy 3 more with "on",
+  # light visitors stop buying with "on". All units are explore-arm splits.
+  defp het_units do
+    for n <- 3001..4200,
+        do: %{n: n, a: rem(n, 3), t: alt(n) == "on", heavy: n <= 3600}
+  end
+
+  defp het_post(u, t),
+    do: if(u.heavy, do: 1 + u.a + 3 * t, else: if(t == 1, do: 0, else: 1 + u.a))
+
+  defp het_counts(c, u) do
+    d0 = d0(c, u.n)
+    visits = if u.heavy, do: 20, else: 1
+
+    [
+      {"hbuy", Date.add(d0, -5), 1 + u.a},
+      {"hvisit", Date.add(d0, -10), visits},
+      {"hbuy", Date.add(d0, 5), het_post(u, if(u.t, do: 1, else: 0))},
+      {"hvisit", Date.add(d0, 8), visits}
+    ]
+    |> Enum.filter(fn {_, _, n} -> n > 0 end)
+  end
+
+  # pre vector x and the post vector y under variant `on?` (log1p rates per day of the 28 / 14 day windows)
+  defp het_vectors(u, on?) do
+    visits = if u.heavy, do: 20, else: 1
+    post = het_post(u, if(on?, do: 1, else: 0))
+    {[lg((1 + u.a) / 28), lg(visits / 28)], [lg(post / 14), lg(visits / 14)]}
+  end
+
+  defp seed_het(c) do
+    us = het_units()
+
+    exposures =
+      for u <- us do
+        day = d0(c, u.n)
+        ts = "#{day} 10:00:00.000"
+        v = if u.t, do: "on", else: "off"
+
+        "('#{c.envu}', 'h', '#{day}', '#{F.uuid(u.n)}', '#{v}', '#{@zero}', '#{@zero}', '#{ts}', " <>
+          "'#{ts}', 1, 'd#{u.n}', 'r1#explore', 1, '#{@zero}', 365, 'SPLIT', '')"
+      end
+
+    Ch.query!(c.fx.w, """
+    INSERT INTO #{c.fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, flag_id, experiment_id, first_ts,
+      last_ts, exposures, distinct_id, rule_id, flag_version, client_id, retention_days, reason, reason_detail)
+    VALUES #{Enum.join(exposures, ", ")}
+    """)
+
+    rows =
+      for u <- us,
+          {event, day, n} <- het_counts(c, u),
+          do: "('#{c.envu}', '#{F.uuid(u.n)}', '#{event}', '#{day}', #{n}, 365)"
+
+    Ch.query!(c.fx.w, """
+    INSERT INTO #{c.fx.db}.user_event_counts (env_id, user_id, event, day, count, retention_days)
+    VALUES #{Enum.join(rows, ", ")}
+    """)
+
+    us
+  end
+
+  describe "clusters and per-cluster deltas" do
+    setup c do
+      {:ok, _} =
+        Ops.run("flags.create", c.admin, %{
+          "project_id" => c.prj.id,
+          "key" => "h",
+          "name" => "h",
+          "value_type" => "boolean"
+        })
+
+      {:ok, s} =
+        Ops.run("behavior_spaces.create", c.admin, %{
+          project_id: c.prj.id,
+          key: "seg",
+          name: "Segments",
+          definition: %{
+            window_days: 28,
+            transform: "log1p",
+            clusters: 2,
+            features: [
+              %{kind: "event_rate", event: "hbuy"},
+              %{kind: "event_rate", event: "hvisit"}
+            ]
+          }
+        })
+
+      us = seed_het(c)
+      {:ok, _} = Behavior.compute(c.env, s.id, today: c.today)
+      {:ok, seg} = Behavior.get(c.prj.id, "seg")
+      %{het: us, seg: seg}
+    end
+
+    test "clusters are stored per vector and described by the Op", c do
+      assert {:ok, out} =
+               Ops.run("behavior_spaces.clusters", c.admin, %{env_id: c.env, id: "seg"})
+
+      # every user with an event in the window has a vector (the f fixture's users sit at the origin)
+      assert %{model_version: 1, k: 2, converged: true, sample_users: n, clusters: [c1, c2]} = out
+      assert c1.sample_users + c2.sample_users == n and c1.vectors + c2.vectors == n
+      assert close?(c1.share + c2.share, 1.0)
+      assert [%{dim: _, value: _}, _] = c1.top
+
+      # the heavy visitors form one cluster: its stored vectors are exactly theirs
+      heavy = Enum.max_by([c1, c2], &Enum.at(&1.centroid, 1))
+      assert heavy.sample_users == 600 and hd(heavy.top).dim == "evt:hvisit"
+
+      assert {:ok, %{vectors: vs}} =
+               Behavior.vectors(c.env, c.seg, cluster: heavy.cluster, limit: 1000)
+
+      ids =
+        MapSet.new(
+          for u <- c.het, u.heavy, do: Ket.ID.encode("usr", Ecto.UUID.dump!(F.uuid(u.n)))
+        )
+
+      assert length(vs) == 600 and Enum.all?(vs, &MapSet.member?(ids, &1.user_id))
+
+      # a space without clusters answers k 0
+      assert {:ok, %{k: 0, clusters: []}} =
+               Ops.run("behavior_spaces.clusters", c.admin, %{env_id: c.env, id: "core"})
+    end
+
+    test "per-cluster deltas shrink toward the global one and assign better than global deltas",
+         c do
+      create!(c, "ph", "h", %{
+        space: "seg",
+        use_clusters: true,
+        targets: [%{key: "buyer", weight: 1, kind: "manual", dims: %{"evt:hbuy" => 2}}]
+      })
+
+      assert {:ok, m} =
+               Policies.fit(c.env, "ph", today: c.today, min_units: 100, min_cluster_units: 100)
+
+      {:ok, %{clusters: cls}} = Behavior.clusters(c.env, c.seg)
+      ja = Enum.max_by(cls, &Enum.at(&1.centroid, 1)).cluster
+      jb = 3 - ja
+      e = m.deltas["h"]["on"]
+      assert e["exploitable"] and m.diagnostics["space"]["clusters"] == 2
+      assert 600 in m.diagnostics["space"]["cluster_sizes"]
+
+      rows = fn us -> for u <- us, do: Tuple.insert_at(het_vectors(u, u.t), 0, u.t) end
+      {a_units, b_units} = Enum.split_with(c.het, & &1.heavy)
+
+      # global: CUPED over every unit; per cluster: the same estimator within the pre-period cluster
+      {g0, _} = cuped_rows(rows.(c.het), 0)
+      assert close?(hd(e["raw"]), g0)
+
+      for {j, us} <- [{ja, a_units}, {jb, b_units}] do
+        ce = e["clusters"][Integer.to_string(j)]
+        {d0, se0} = cuped_rows(rows.(us), 0)
+        assert ce["n"] == 300 and ce["n_control"] == 300 and ce["exploitable"]
+        assert close?(hd(ce["raw"]), d0) and close?(hd(ce["se"]), se0)
+        # shrunk toward the global (shrunk) delta with w = n / (n + 500)
+        w = 300 / 800
+        assert close?(ce["w"], w)
+        assert close?(hd(ce["delta"]), w * d0 + (1 - w) * hd(e["delta"]))
+      end
+
+      assert hd(e["clusters"][Integer.to_string(ja)]["delta"]) > 0
+      assert hd(e["clusters"][Integer.to_string(jb)]["delta"]) < 0
+      assert m.diagnostics["heterogeneity"]["h"]["on"]["p"] < 0.001
+
+      # score each unit by its pre vector and cluster; judge it by its true post vector under the served variant
+      {:ok, p} = Policies.get(c.env, "ph")
+      {:ok, b} = Scorers.build(m, p.definition)
+      {:ok, ls} = Scorers.linear(b)
+      assert Enum.sort(Enum.map(ls, & &1.cluster)) == [0, 1, 2]
+
+      judge = fn opts ->
+        for u <- c.het do
+          {x, _} = het_vectors(u, false)
+          j = if u.heavy, do: ja, else: jb
+          on? = Scorers.decide(b, x, j, opts).assignment["h"] == "on"
+          {u.heavy, on?, Scorers.distance(b, elem(het_vectors(u, on?), 1))}
+        end
+      end
+
+      per = judge.([])
+      base = judge.(clusters: false)
+      mean = fn rows -> Enum.sum(Enum.map(rows, &elem(&1, 2))) / length(rows) end
+
+      assert Enum.all?(per, fn {heavy, on?, _} -> on? == heavy end)
+      assert mean.(per) < mean.(base)
     end
   end
 

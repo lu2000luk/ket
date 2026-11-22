@@ -30,7 +30,7 @@ defmodule Ket.Policies do
       Ket.Tenancy,
       Ket.Types.JSON
     ],
-    exports: [Definition, Deltas, Fit, Model, Policy, SQL]
+    exports: [Definition, Deltas, Fit, Model, Policy, Scorers, SQL]
 
   import Ecto.Query, only: [from: 2]
 

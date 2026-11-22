@@ -13,9 +13,12 @@ defmodule Ket.Policies.Deltas do
       prior variance `τ_k² = max(0, mean over the fit's variants of (Δ_k² − se_k²))`;
     * `toward/3`: per-cluster deltas shrunk toward the global one, `w_c Δ_c + (1 − w_c) Δ̃_global`,
       `w_c = n_c / (n_c + 500)`;
+    * `heterogeneity/1` **[added, #154]**: Cochran's Q per dim of the per-cluster estimates around their
+      inverse-variance mean, summed over dims (treated as independent) with `Σ_k (m_k − 1)` degrees of freedom;
+      a small `p` says the clusters really respond differently, so per-cluster deltas are worth their noise;
     * `srm/1`: χ² of explore-arm units per listed variant against equal shares.
   """
-  alias Ket.Experiments.Stats.GB
+  alias Ket.Experiments.Stats.{Dist, GB}
 
   @cluster_prior 500
   # z(0.975) + z(0.8): the effect a two-sided 5 % test detects with 80 % power is this many standard errors
@@ -195,6 +198,45 @@ defmodule Ket.Policies.Deltas do
   @doc "The minimum detectable effect per dim at the current standard errors (two-sided 5 %, power 80 %)."
   @spec mde([float()]) :: [float()]
   def mde(se), do: Enum.map(se, &(@mde_z * &1))
+
+  # ---- heterogeneity ----
+
+  @doc """
+  Cochran's Q of per-cluster estimates (`[%{delta, se}]`, raw): `%{"q" => [per dim], "df", "p", "clusters"}`, or
+  nil with fewer than 2 estimates. Dims where fewer than 2 clusters have `se > 0` add nothing.
+  """
+  @spec heterogeneity([estimate()]) :: map() | nil
+  def heterogeneity(ests) when length(ests) < 2, do: nil
+
+  def heterogeneity(ests) do
+    per_dim =
+      ests
+      |> Enum.map(fn e -> Enum.zip(e.delta, e.se) end)
+      |> Enum.zip_with(&cochran/1)
+
+    q = Enum.sum(Enum.map(per_dim, &elem(&1, 0)))
+    df = Enum.sum(Enum.map(per_dim, &elem(&1, 1)))
+
+    %{
+      "q" => Enum.map(per_dim, &elem(&1, 0)),
+      "df" => df,
+      "p" => if(df > 0, do: Dist.chi2_sf(q, df), else: 1.0),
+      "clusters" => length(ests)
+    }
+  end
+
+  # one dim: {Q, df} over the points with se > 0
+  defp cochran(col) do
+    pts = for {d, se} <- col, se > 0, do: {d, 1 / (se * se)}
+
+    if length(pts) < 2 do
+      {0.0, 0}
+    else
+      sw = pts |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+      mean = Enum.sum(for {d, w} <- pts, do: d * w) / sw
+      {Enum.sum(for {d, w} <- pts, do: w * (d - mean) * (d - mean)), length(pts) - 1}
+    end
+  end
 
   # ---- SRM ----
 
