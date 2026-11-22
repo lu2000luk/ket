@@ -77,6 +77,20 @@ defmodule Ket.Storage.FS do
   end
 
   @impl true
+  def sweep_partial(root, kind, older_than_s) do
+    cutoff = System.os_time(:second) - older_than_s
+
+    # <org>/<project>/<env>/<kind>/<yyyy>/<mm>/<name>.tmp-<random> (Ket.Storage.key/5)
+    [root, "*", "*", "*", kind, "*", "*", "*.tmp-*"]
+    |> Path.join()
+    |> Path.wildcard()
+    |> Enum.count(fn tmp ->
+      match?({:ok, %{mtime: m}} when m < cutoff, File.stat(tmp, time: :posix)) and
+        File.rm(tmp) == :ok
+    end)
+  end
+
+  @impl true
   def local_path(root, key) do
     path = Path.join(root, key)
     if File.regular?(path), do: {:ok, path}, else: {:error, :enoent}

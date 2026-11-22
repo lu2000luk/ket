@@ -21,7 +21,7 @@ defmodule Ket.Ops.ExportDestinations.Delete do
     name: "export_destinations.delete",
     summary: "Delete a batch export",
     description:
-      "Deletes a batch export (soft delete): no new windows, pending runs are cancelled. Files already written stay.",
+      "Deletes a batch export (soft delete): no new windows, pending and running runs are cancelled. Files already written stay.",
     permission: "data:export",
     scope: :environment,
     input: Input,
