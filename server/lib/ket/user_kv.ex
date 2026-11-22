@@ -7,13 +7,14 @@ defmodule Ket.UserKV do
   Keys are 1..200 bytes. Values are JSON (nil, booleans, numbers, strings, lists, string-keyed maps), at most 16 KiB
   encoded; at most 1,000 keys and 1 MiB per user. Versions are positive integers, monotonic per user (a CAS token).
 
-  Keys starting with `$` are reserved for Ket (`$flags.`, `$offer.`, `$exp.`, `$iam.`, `$inbox`): only an actor of
+  Keys starting with `$` are reserved for Ket (`$flags.`, `$offer.`, `$exp.`, `$policy.`, `$iam.`,
+  `$inbox`): only an actor of
   kind `:system` may write them; every other actor (scripts, API keys, members, agents) gets `invalid_input` with
   `details.reason == "reserved_key"`. Reads are not restricted. Internal features write them with `put_reserved/5`.
 
   Write options: `ttl_ms:` (set/cas/incr; `incr` keeps the expiry when omitted), `idem:` (a retry with the same id
   never applies twice; the owner remembers the last 64 per user, 02 §9.5), `durable: true`, `timeout:`.
-  A successful write of a `$flags.` or `$offer.` key broadcasts `{:uflag_changed, env_id, user_id}` on
+  A successful write of a `$flags.`, `$offer.` or `$policy.` key broadcasts `{:uflag_changed, env_id, user_id}` on
   `flag_topic/2` (`uflag:<env_id>:<usr_id>`, 05 §8), which open client flag streams of that user follow; a TTL
   expiry broadcasts nothing (the evaluator checks `expiresAt` itself).
 
@@ -34,7 +35,7 @@ defmodule Ket.UserKV do
   @update_tries 5
   @write_opts [:idem, :durable, :timeout]
   # 05 §8: writes of these namespaces reach the user's open flag streams
-  @notify ["$flags.", "$offer."]
+  @notify ["$flags.", "$offer.", "$policy."]
 
   @type entry :: %{
           key: String.t(),

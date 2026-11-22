@@ -1,7 +1,8 @@
 defmodule Ket.Policies.Policy do
   @moduledoc """
   A behavior policy of an environment (`policies`, 05 §2.5, §8.6); `definition` is checked by
-  `Ket.Policies.Definition`, `salt` (explore/holdout bucketing) is fixed at create.
+  `Ket.Policies.Definition`, `salt` (explore/holdout bucketing) is fixed at create. `assigned_model`,
+  `assigned_at` and `assign_watermark` describe the last completed assignment run (`Ket.Policies.Assign`).
   """
   use Ket.ID.Schema, prefix: "pol"
 
@@ -19,6 +20,9 @@ defmodule Ket.Policies.Policy do
     field :current_model, :integer
     field :halt_reason, Ket.Types.JSON
     field :fitted_at, :utc_datetime_usec
+    field :assigned_model, :integer
+    field :assigned_at, :utc_datetime_usec
+    field :assign_watermark, :integer
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end

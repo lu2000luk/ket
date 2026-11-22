@@ -1060,27 +1060,51 @@ var experiments = {
   }),
   metrics: (o = {}) => cur().call("metrics.list", { limit: o.limit, after: o.after })
 };
+function policyUser(u) {
+  if (typeof u === "string") return u.startsWith("usr_") ? { user_id: u } : { app_user_id: u };
+  const o = u ?? {};
+  if (!o.id && !o.appId) throw new KetError("invalid_input", "expected a user (usr_\u2026 id or appId)");
+  return { user_id: o.id || void 0, app_user_id: o.appId || void 0 };
+}
 function policyHandle(key) {
   return {
     get: () => cur().call("policies.get", { id: key }),
     async update(patch) {
       const targets = patch.targets;
-      await cur().call("policies.update", {
-        id: key,
-        preset: patch.preset,
-        explore_bp: patch.exploreBp,
-        holdout_bp: patch.holdoutBp,
-        delta_source: patch.deltaSource,
-        min_margin_z: patch.minMarginZ,
-        caps: patch.caps,
-        target_weights: targets ? Object.fromEntries(targets.map((t) => [t.key, t.weight])) : void 0
-      });
+      const { status, ...rest2 } = patch;
+      if (Object.keys(rest2).length > 0 || status === void 0)
+        await cur().call("policies.update", {
+          id: key,
+          preset: patch.preset,
+          explore_bp: patch.exploreBp,
+          holdout_bp: patch.holdoutBp,
+          delta_source: patch.deltaSource,
+          min_margin_z: patch.minMarginZ,
+          caps: patch.caps,
+          target_weights: targets ? Object.fromEntries(targets.map((t) => [t.key, t.weight])) : void 0
+        });
+      if (status === "active") await cur().call("policies.start", { id: key });
+      else if (status === "paused") await cur().call("policies.pause", { id: key });
+      else if (status !== void 0)
+        throw new KetError("invalid_input", 'status must be "active" or "paused"');
     },
+    start: () => cur().call("policies.start", { id: key }),
+    pause: () => cur().call("policies.pause", { id: key }),
+    resume: () => cur().call("policies.resume", { id: key }),
+    halt: (o = {}) => cur().call("policies.halt", { id: key, note: o.note }),
+    assign: (o = {}) => cur().call("policies.assign", { id: key, mode: o.mode, wait: o.wait }),
+    preview: (o = {}) => cur().call("policies.preview", { id: key, sample: o.sample, min_margin_z: o.minMarginZ }),
     fit: (o = {}) => cur().call("policies.fit", { id: key, wait: o.wait }),
     model: (version) => cur().call("policies.model", { id: key, version }),
     models: (o = {}) => cur().call("policies.models", { id: key, limit: o.limit, after: o.after }),
-    assignment: (user) => cur().call("policies.assignment", { id: key, user: uref(user) }),
-    explain: (user) => cur().call("policies.explain", { id: key, user: uref(user) })
+    async assignment(user) {
+      const r = await cur().call("policies.assignment", {
+        id: key,
+        ...policyUser(user)
+      });
+      return r.assignment ?? null;
+    },
+    explain: (user) => cur().call("policies.explain", { id: key, ...policyUser(user) })
   };
 }
 var policies = {

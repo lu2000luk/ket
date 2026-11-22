@@ -556,6 +556,14 @@ ORDER BY (env_id, policy_id, user_id, ts)
 TTL toDateTime(ts) + INTERVAL 180 DAY;
 ```
 
+As built (Milestone C, #152): CH migration `0152_policy_assignments`: `assignment` is `Map(String, String)` (no
+LowCardinality: the SQL editor view casts nothing), added `since DateTime64(3, 'UTC')` (when the user's current
+assignment began, for `min_dwell_days`), engine `MergeTree`; the table is in the SQL editor (`policy_assignments`
+view, row policy, grant). `flag_exposures` gains `policy_model` (`SimpleAggregateFunction(max, UInt32)`, from
+`$policy_model`). App DB migration `20261202152000_policy_assignment_state`: `policies.assigned_model`,
+`assigned_at` (the last completed assignment run: its model and ClickHouse run time) and `assign_watermark` (the
+newest vector version it scored).
+
 ## 3. KEX — the targeting expression language
 
 ### 3.1 Decision record
@@ -843,6 +851,18 @@ evaluate(flag, ctx, memo):
 Result type everywhere: `{key, value, variant, reason, ruleId?, flagVersion, errorCode?}`. Reasons map to OpenFeature's (`TARGETING_MATCH`, `SPLIT`, `DEFAULT`, `DISABLED`, `ERROR`, plus `STATIC`/`CACHED` on client SDKs) with Ket-specific detail in `reasonDetail` (`PREREQUISITE_FAILED`, `OVERRIDE`, `TARGET`, `HOOK`, `POLICY`, `POLICY_HOLDOUT`, `POLICY_LEARNING`, `POLICY_OFF`). `POLICY` maps to OpenFeature `TARGETING_MATCH`.
 
 As built (Milestone C, #72, `Ket.Scripts.FlagHook`): step 9 runs inside the evaluator's per-evaluation memo (a prerequisite sees its hooked result) for a `hook_enabled` flag whose result the rules served (`TARGETING_MATCH`, `SPLIT`, `DEFAULT`); decided: not after `DISABLED`, `PREREQUISITE_FAILED`, a per-user `OVERRIDE` (explicit operator intent wins), an archived flag's `STATIC`, `UNVERIFIED` or `ERROR`. A returned variant other than the served one is served as `TARGETING_MATCH` / `reasonDetail: HOOK`, without rule or experiment (a script's choice is not randomized); the same variant keeps the result, experiment included. Budget: 20 ms per handler (`hook({timeoutMs})` up to 50 ms), and all hooks of one request share 50 ms; past it the remaining flags keep their rules' result. Decisions (a variant or "keep", never a failure) are cached 60 s per node by (env, flag, fv, handler registry version, unit, rules' variant). `.background` fires with the final result on every evaluation that ran step 9 (not from `flags.explain`). Every server evaluation path runs it: `/f/v1/evaluate`, OFREP, the client stream, the `flags.evaluate` Op (`hooks: false` skips) and bridge op (not from inside a `flags.evaluate` hook), `flags.explain` (trace step `hook`: `match` / `keep` / `skip`; uncached). Telemetry `[:ket, :flags, :hook]` (`outcome`: `hook`, `keep`, `cached`, `failed`, `budget`). Harness: `server/bench/flags/hook_latency.exs`.
+
+As built (Milestone C, #152), step 7p: the result reason is `TARGETING_MATCH` with detail `POLICY`, `POLICY_HOLDOUT`,
+`POLICY_LEARNING` or `POLICY_OFF` (as `OVERRIDE` is), the explore arm `SPLIT` with no detail; every 7p result carries
+`policy_model` (`policyModel` on the wire, `$policy_model` on exposures): `a.m` for a served assignment, else the
+policy's assignment model. The payload rule is `{id, if, policy: {id, key, fallback, salt, status, holdoutBp,
+exploreBp, variants (this flag's candidate variants), exclude (KIR), model, modelAt, maxAgeMs}}` (`Ket.Flags.Store`
+reads the policy schemaless; a deleted policy is `status: "missing"`); "age(a.m)" is the age of the model the last
+completed assignment run used (`modelAt` = its `fitted_at`): every run re-confirms unchanged users, so their entries
+need no rewrite. An exclude that fails to compile or evaluate excludes (fallback); a policy without variants for the
+flag serves the fallback. `flags.explain` traces the rule with `policy`, `arm`, `bucket`, `detail`. SDK evaluators
+need no 7p: a flag with a `policy` rule is always a `server` stub in their payload (`NEEDS_REMOTE`);
+`packages/flag-vectors` `serverCases` cover 7p for the server.
 
 Kill switch fast path: `flags.toggle` (Op) writes only `enabled`, skips recompilation (the snapshot keeps the compiled rules and flips one field) so it propagates on the fast path (target p99 ≤ 500 ms to all nodes, §15 F4).
 
@@ -1254,6 +1274,33 @@ The metric is a weighted squared distance, so the improvement over control is **
 
 Assignment (`Ket.Policies.Jobs.Assign`, after each fit and hourly for newly scored users): one CH statement over `user_behavior_vectors` (`dotProduct(vec, β)` per scorer) writes `ket.policy_assignments` and, **for changed users only**, the reserved User Store key `$policy.<policy key>` = `{"m": model_version, "a": {"discount-banner": "ten", "new-onboarding": "off"}, "at": ms}` via `Ket.UserKV.put_reserved/5` (02 §9.5). Hysteresis: a user switches only if the new margin beats the current one by `hysteresis` and the current assignment is older than `min_dwell_days`. Users without a vector get fallback until the hourly job scores them (≤ 2 h).
 
+As built (Milestone C, #152):
+- **Targets** (`Ket.Policies.Targets`, at each fit, in the fit's space model units): `conditioned` = the mean
+  windowed vector (`Ket.Behavior.Compute.windowed/4`) of up to 100k users over the `lookback_days` before their latest
+  `event` in the space window; `cohort` = the centroid of the members' current vectors (`coh_` ids); `manual` = the
+  named model dims (`m` = 1 only there; unknown names listed); `script` waits for the `policies.target` hook (#153)
+  and is skipped. Stored in `diagnostics.scoring` (`targets` with `t`, `m`, `n`; `skipped`).
+- **Scorer set** (`Ket.Policies.Score`): only exploitable variants; every combination when there are ≤ 64, else per
+  seed (the population mean vector and each cluster's) the greedy path's prefixes plus the single changes ranked by
+  their best seed gain, capped at 64. Combination gains use the exact cross terms (Δ adds, so G of a combination is
+  still linear in v). A scorer stores `assignment` (the full map), `key` (variants joined by `|`), `cluster`,
+  `beta`, `c` and the σ map `sa`, `sb` (σ² = Σ (sa_k v_k + sb_k)²); per-cluster scorers only for clusters with an
+  exploitable cluster delta (cluster 0 = global, serves the rest), dropped beyond ~500k stored floats. `cosine`
+  policies store `delta`, `se`, `lambda` and are scored directly in the same ClickHouse statement. A user gets the
+  largest G with G > 0 and G > `min_margin_z`·σ (ties: first scorer), else control.
+- **Caps**: users whose best holds a capped variant are ranked by margin; past `cap × users of the run` they take
+  their best scorer without a capped variant, else control (per run; an hourly run caps within its batch).
+- **Hysteresis** against the latest row up to the last completed run: switch when there is no previous assignment,
+  when the current one is no longer servable (not in the scorer set; at once, no dwell), or when `since` is
+  ≥ `min_dwell_days` old and G_new ≥ G_current + `hysteresis`·|G_current| (G of the current assignment under the
+  new model; control = 0). Only users whose assignment key changed get `$policy.<key>` (idempotent per run); a user
+  without an entry whose assignment is control keeps the rule's fallback (detail `POLICY_LEARNING`). A full run moves
+  previous non-control users who lost their vector to control. Runs: `Ket.Policies.Jobs.Assign` (queue `rollups`)
+  after each fit that leaves the policy active (full), hourly at :47 (incremental: vectors newer than the watermark;
+  full when the model changed), and `policies.assign`; one run per policy at a time (a `:global` lock). A run needs
+  the policy model's space model to be the space's current one (else `conflict`: refit). The `policies.decide` hook
+  is #153.
+
 #### 8.6.3 Deltas (`Ket.Policies.Jobs.Fit`, daily)
 
 Δ for flag `f`, variant `x` vs control `c` is the per-dimension difference in post-exposure behavior, estimated from sufficient statistics in CH (per flag, variant, cluster, dim: `n, Σy, Σy², Σx, Σx², Σxy` via `sumForEach`; one query per policy, never per-user rows to Elixir). Windows: first exposure `t0`; pre vector over `[t0 − 28 d, t0)`, post vector over `[t0 + 2 d, t0 + 16 d)` (2 d burn-in against novelty), both with the space normalization current at `t0` (versions are never mixed). Multi-exposed units (two variants) are excluded and counted.
@@ -1279,11 +1326,23 @@ A `policy` rule works with every flag value type except `branch` (R-14 unchanged
 { "id": "r3", "if": ["!", ["inCohort", "c_staff"]], "policy": {"id": "pol_..", "fallback": "off"} }
 ```
 
+As built (Milestone C, #152): `flags.update` (`Ket.Flags.Store`) accepts the policy by `pol_` id or key (stored as the id),
+checks that it is a live policy of the env listing the flag with variants the flag has; `Ket.Flags.Check` checks the
+shape (`policy` excludes `serve`/`rollout`/`split`/`salt`; `fallback` a variant; never on a `branch` flag) and
+derives `server` locality. Every change of the serving state (status, definition, delete, a new assignment model)
+rebuilds the env payload (`Ket.Flags.Store.refresh/1`). `$policy.` writes notify the user's open flag streams like
+`$flags.` writes.
+
 Evaluation is §4.4 step 7p. Per-flag explore hashes (`"v:" + flag.key`) give a factorial design across the policy's flags, so interaction effects can be measured later. A `flags.evaluate:<key>` hook (step 9) still runs after and can override; `policies.decide` is the batch-time hook.
 
 #### 8.6.5 Evaluation and guardrails
 
 `policies.start` creates an experiment (§8) on the policy's primary flag with three arms defined by the policy bucket — `holdout` (fallback), `explore` (random) and `policy` (exploit) — and metrics: `$policy_distance` (target distance computed from post-period vectors) plus any experiment metrics the owner adds (e.g. purchase conversion). The bucket split is random, so policy vs explore and policy vs holdout are valid comparisons with the existing engine (sequential + CUPED, OD-48); with `holdout_bp = 0` the comparison arm is explore. Guardrails reuse §5.2 guards on that experiment: a guardrail metric breach, SRM, or the `policy` arm worse than the comparison arm on the primary metric (one-sided, sequential) → status `halted`, every user gets fallback, alert and webhook `policy.halted`. Plus caps, `exclude`, the kill switch (`flags.toggle`), max model age and the learning state. The docs say it plainly: "closer to the buyer vector" is a proxy; a policy is judged on the real outcome metric of its experiment and halts on harm.
+
+As built (Milestone C, #152): the lifecycle Ops `policies.start` (draft, paused or halted → `learning`, or `active` when
+the current model is ready), `policies.pause` (`learning`/`active` → `paused`: everyone gets the fallback),
+`policies.resume` (paused or halted → learning/active, `halt_reason` cleared) and `policies.halt` (manual,
+`halt_reason = {reason: "manual", note, at}`). The auto-created experiment, the guardrails and `policy.halted` are #153.
 
 #### 8.6.6 Scripts
 
@@ -1696,8 +1755,8 @@ Reference node per 01 §11 and OD-39: **4 vCPU / 8 GB RAM / NVMe**, single-node 
 | B1 | Behavior vectors: full recompute, 10M users, D = 256, 28 d (02 §9.6) | — | — | ≤ 15 min (est.) | ≤ 2 GB per CH query | one INSERT SELECT over `user_event_counts` | `bench/query_fixtures` scenario `behavior_full` (as built: `server/bench/behavior/run.exs`, #150) |
 | B2 | Behavior vectors: hourly incremental (users active last hour) | — | — | ≤ 2 min (est.) | — | same statement, user filter | `bench/query_fixtures` scenario `behavior_incr` (as built: `server/bench/behavior/run.exs`, #150) |
 | B3 | Policy delta fit (8 flags, 1M exposed units) | — | — | ≤ 3 min CH (est.); Elixir stats ≤ 50 ms | — | sufficient stats via `sumForEach` | `bench/query_fixtures` scenario `policy_fit` (as built: `server/bench/policies/run.exs`, #151) |
-| B4 | Policy assignment scoring, 10M users | KV diff writes ≥ 20k/s on PG (est.) | — | ≤ 5 min CH (est.); ≤ 1M changed users per run | — | linear scorers, `dotProduct` in CH, changed users only | `bench/query_fixtures` scenario `policy_assign` |
-| B5 | Serving overhead of a `policy` rule | — | +0.5 µs | +2 µs over F2; F3b unchanged | — | assignment read from the eval profile | `bench/flag_eval.exs` variant `policy` |
+| B4 | Policy assignment scoring, 10M users | KV diff writes ≥ 20k/s on PG (est.) | — | ≤ 5 min CH (est.); ≤ 1M changed users per run | — | linear scorers, `dotProduct` in CH, changed users only | `bench/query_fixtures` scenario `policy_assign` (as built: `server/bench/policies/assign.exs`, #152) |
+| B5 | Serving overhead of a `policy` rule | — | +0.5 µs | +2 µs over F2; F3b unchanged | — | assignment read from the eval profile | `bench/flag_eval.exs` variant `policy` (as built: `server/bench/flags_eval.exs` scenarios `policy_assigned`, `policy_explore`, #152) |
 | B6 | `Ket.Native` kernels: k-means++ (100k × 64, K = 32, 20 iter) / PCA (D = 256) | — | — | ≤ 3 s / ≤ 200 ms dirty CPU (est.), chunked ≤ 100 ms per call | packed `f32` binaries | Rust kernels (01 §11.4) | `bench/native/behavior_kernels.exs` |
 | B7 | Model artifacts per space or policy | — | — | ≤ 20 MB (owner cap; linear models ≤ 1 MB) | — | size check in the fit job | fit job assertion |
 
@@ -1774,6 +1833,10 @@ Built additions (Milestone C, #70): `flags.update_scheduled_change`, `flags.get_
 Built additions to the table: `flags.list_flag_overrides`, `flags.list_override_history` (`flags:read`, env) and `flags.clear_flag_overrides` (`flags:write`, env) (§10.4); `flags.get_rollout_plan`, `flags.list_rollout_plans` (`flags:read`), `flags.cancel_rollout` and `flags.advance_rollout` (`flags:write`, env, production) next to `flags.set_rollout_plan` / `flags.pause_rollout` / `flags.resume_rollout` (§5.1); `flags.list_revisions` and `flags.diff` (revisions, or this env against another; `flags:read`, env), `flags.dry_run` (the dry run of `flags.update` / `copy_state` / `restore_revision`: the change applied in a rolled-back transaction, sample contexts or users evaluated before and after; `flags:read`, env), `flags.upload_targets` (`flags:write`, env, production). `flags.explain` returns the §4.4 step trace (`steps`: each prerequisite, the override, each target list and rule with its outcome, up to the deciding step).
 Built additions (Milestone C, #68): `metrics.get`, `metrics.delete` (destructive), `experiments.get`, `.list`, `.archive`, `.analyze` (`experiments:write`, env), `.compute` (`experiments:read`, env), `layers.get`, `layers.delete` (destructive). Built additions to the table: `flags.list_revisions` and `flags.diff` (revisions, or this env against another; `flags:read`, env), `flags.dry_run` (the dry run of `flags.update` / `copy_state` / `restore_revision`: the change applied in a rolled-back transaction, sample contexts or users evaluated before and after; `flags:read`, env), `flags.upload_targets` (`flags:write`, env, production). `flags.explain` returns the §4.4 step trace (`steps`: each prerequisite, the override, each target list and rule with its outcome, up to the deciding step).
 Added (Milestone C, #71): `flags.check_lifecycle` (`flags:write`, project: the daily lifecycle check now, §7.2) and `flags.code_refs` (`flags:read`, project).
+
+Built additions (Milestone C, #152): `policies.assignment` **[added]** (a user's stored assignment and their row of the
+last run; `experiments:read`, env). `policies.assign` queues a run or, with `wait`, runs it in the call (long-running).
+`policies.start/pause/resume/halt` and `policies.explain`/`policies.preview` as in the table; `policies.results` is #153.
 
 Agent behavior: the agent can draft any flag, journey or template and can run `flags.explain`, `journeys.estimate_audience` and `templates.render_preview`. Any Op that reaches real end users (`journeys.publish`, `journeys.enroll`, `in_app.publish`) is `confirm: always` for `:agent`/`:mcp` actors regardless of env kind: **the agent never messages end users without a human click**. MCP resources added: `ket://env/<env_id>/flags` (rule payload, read-only), `ket://docs/kex` (the KEX markdown reference, served by the docs MCP, R-4), `ket://env/<env_id>/journeys/<jrn_id>/graph`.
 

@@ -59,6 +59,7 @@ defmodule Ket.Query.KetQL do
     "heatmap_points" => [:user, :session],
     "revenue" => [:user],
     "behavior_vectors" => [:user],
+    "policy_assignments" => [:user],
     "groups" => [],
     "user_id_overrides" => []
   }

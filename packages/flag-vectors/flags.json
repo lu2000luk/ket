@@ -69,7 +69,13 @@
         {"key":"ov","id":"flg_ov","fv":3,"type":"boolean","salt":"k7Qz2mPa","enabled":true,"variants":[["off",false],["on",true]],"off":"off","prereq":[],"targets":[],"rules":[],"default":{"serve":"off"},"bucketBy":"user","track":true,"locality":"server","exp":null,"overrides":true,"hook":false,"clientVisible":true},
         {"key":"ov-off","id":"flg_ov-off","fv":3,"type":"boolean","salt":"k7Qz2mPa","enabled":true,"variants":[["off",false],["on",true]],"off":"off","prereq":[],"targets":[],"rules":[],"default":{"serve":"off"},"bucketBy":"user","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true},
         {"key":"geo","id":"flg_geo","fv":3,"type":"boolean","salt":"k7Qz2mPa","enabled":true,"variants":[["off",false],["on",true]],"off":"off","prereq":[],"targets":[],"rules":[{"id":"r1","if":["==",["srv","geo","country"],"IT"],"serve":"on"}],"default":{"serve":"off"},"bucketBy":"user","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true},
-        {"key":"usr","id":"flg_usr","fv":3,"type":"boolean","salt":"k7Qz2mPa","enabled":true,"variants":[["off",false],["on",true]],"off":"off","prereq":[],"targets":[["on",["set","s0"]]],"rules":[],"default":{"serve":"off"},"bucketBy":"usr","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true}
+        {"key":"usr","id":"flg_usr","fv":3,"type":"boolean","salt":"k7Qz2mPa","enabled":true,"variants":[["off",false],["on",true]],"off":"off","prereq":[],"targets":[["on",["set","s0"]]],"rules":[],"default":{"serve":"off"},"bucketBy":"usr","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true},
+        {"key":"pol","id":"flg_pol","fv":3,"type":"string","salt":"k7Qz2mPa","enabled":true,"variants":[["a","A"],["b","B"],["c","C"]],"off":"a","prereq":[],"targets":[],"rules":[{"id":"r1","if":true,"policy":{"id":"pol_vec","key":"vec","fallback":"a","salt":"PoLsalt1","status":"active","holdoutBp":1000,"exploreBp":2000,"variants":["a","b","c"],"exclude":["==",["v","user.props.plan"],"enterprise"],"model":4,"modelAt":1799913600000,"maxAgeMs":1209600000}}],"default":{"serve":"a"},"bucketBy":"user","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true},
+        {"key":"pol-learning","id":"flg_pol-learning","fv":3,"type":"string","salt":"k7Qz2mPa","enabled":true,"variants":[["a","A"],["b","B"],["c","C"]],"off":"a","prereq":[],"targets":[],"rules":[{"id":"r1","if":true,"policy":{"id":"pol_vec","key":"vec","fallback":"a","salt":"PoLsalt1","status":"learning","holdoutBp":1000,"exploreBp":2000,"variants":["a","b","c"],"exclude":["==",["v","user.props.plan"],"enterprise"],"model":4,"modelAt":1799913600000,"maxAgeMs":1209600000}}],"default":{"serve":"a"},"bucketBy":"user","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true},
+        {"key":"pol-stale","id":"flg_pol-stale","fv":3,"type":"string","salt":"k7Qz2mPa","enabled":true,"variants":[["a","A"],["b","B"],["c","C"]],"off":"a","prereq":[],"targets":[],"rules":[{"id":"r1","if":true,"policy":{"id":"pol_vec","key":"vec","fallback":"a","salt":"PoLsalt1","status":"active","holdoutBp":1000,"exploreBp":2000,"variants":["a","b","c"],"exclude":["==",["v","user.props.plan"],"enterprise"],"model":4,"modelAt":1798704000000,"maxAgeMs":1209600000}}],"default":{"serve":"a"},"bucketBy":"user","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true},
+        {"key":"pol-paused","id":"flg_pol-paused","fv":3,"type":"string","salt":"k7Qz2mPa","enabled":true,"variants":[["a","A"],["b","B"],["c","C"]],"off":"a","prereq":[],"targets":[],"rules":[{"id":"r1","if":true,"policy":{"id":"pol_vec","key":"vec","fallback":"a","salt":"PoLsalt1","status":"paused","holdoutBp":1000,"exploreBp":2000,"variants":["a","b","c"],"exclude":["==",["v","user.props.plan"],"enterprise"],"model":4,"modelAt":1799913600000,"maxAgeMs":1209600000}}],"default":{"serve":"a"},"bucketBy":"user","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true},
+        {"key":"pol-missing","id":"flg_pol-missing","fv":3,"type":"string","salt":"k7Qz2mPa","enabled":true,"variants":[["a","A"],["b","B"],["c","C"]],"off":"a","prereq":[],"targets":[],"rules":[{"id":"r1","if":true,"policy":{"id":"pol_gone","fallback":"b","status":"missing"}}],"default":{"serve":"a"},"bucketBy":"user","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true},
+        {"key":"pol-cond","id":"flg_pol-cond","fv":3,"type":"string","salt":"k7Qz2mPa","enabled":true,"variants":[["a","A"],["b","B"],["c","C"]],"off":"a","prereq":[],"targets":[],"rules":[{"id":"r1","if":["==",["v","user.props.plan"],"pro"],"policy":{"id":"pol_vec","key":"vec","fallback":"a","salt":"PoLsalt1","status":"active","holdoutBp":1000,"exploreBp":2000,"variants":["a","b","c"],"exclude":["==",["v","user.props.plan"],"enterprise"],"model":4,"modelAt":1799913600000,"maxAgeMs":1209600000}}],"default":{"serve":"b"},"bucketBy":"user","track":true,"locality":"server","exp":null,"overrides":false,"hook":false,"clientVisible":true}
       ],
       "sets": {"s0":["usr_1"]},
       "regex": {},
@@ -111,7 +117,15 @@
     "ovExpired": {"user":{"appId":"user-42","kv":{"$flags.ov":{"variant":"on","expiresAt":1800000000000}}}},
     "ovLater": {"user":{"appId":"user-42","kv":{"$flags.ov":{"variant":"on","expiresAt":1800000000001}}}},
     "ovBad": {"user":{"appId":"user-42","kv":{"$flags.ov":{"variant":"zzz"}}}},
-    "it": {"user":{"appId":"user-42"},"geo":{"country":"IT"}}
+    "it": {"user":{"appId":"user-42"},"geo":{"country":"IT"}},
+    "pHold": {"user":{"appId":"user-4"}},
+    "pExplore": {"user":{"appId":"user-24"}},
+    "pExploreL": {"user":{"appId":"user-1"}},
+    "pAssigned": {"user":{"appId":"user-2","kv":{"$policy.vec":{"m":3,"a":{"pol":"c","pol-learning":"b","pol-stale":"c","pol-paused":"c","pol-missing":"c","pol-cond":"c"},"at":1799913600000}}}},
+    "pNoKv": {"user":{"appId":"user-2"}},
+    "pBadKv": {"user":{"appId":"user-2","kv":{"$policy.vec":{"m":3,"a":{"pol":"zzz"}}}}},
+    "pExcluded": {"user":{"appId":"user-2","props":{"plan":"enterprise"},"kv":{"$policy.vec":{"m":3,"a":{"pol":"c","pol-learning":"b","pol-stale":"c","pol-paused":"c","pol-missing":"c","pol-cond":"c"},"at":1799913600000}}}},
+    "pNoUnit": {"user":{}}
   },
   "cases": [
     {"name":"rule serve matches","payload":"sdk","flag":"bool-basic","context":"pro","expect":{"value":true,"variant":"on","reason":"TARGETING_MATCH","ruleId":"r1","flagVersion":3,"flagId":"flg_bool-basic","unit":"user-42","track":true}},
@@ -463,6 +477,19 @@
     {"name":"override before its expiry","payload":"server","flag":"ov","context":"ovLater","expect":{"value":true,"variant":"on","reason":"TARGETING_MATCH","reasonDetail":"OVERRIDE"}},
     {"name":"override naming an unknown variant ignored","payload":"server","flag":"ov","context":"ovBad","expect":{"value":false,"variant":"off","reason":"DEFAULT"}},
     {"name":"server rule reads geo","payload":"server","flag":"geo","context":"it","expect":{"value":true,"variant":"on","reason":"TARGETING_MATCH","ruleId":"r1"}},
-    {"name":"bucketBy usr","payload":"server","flag":"usr","context":"ov","expect":{"value":true,"variant":"on","reason":"TARGETING_MATCH","reasonDetail":"TARGET","unit":"usr_1"}}
+    {"name":"bucketBy usr","payload":"server","flag":"usr","context":"ov","expect":{"value":true,"variant":"on","reason":"TARGETING_MATCH","reasonDetail":"TARGET","unit":"usr_1"}},
+    {"name":"policy holdout serves the fallback","payload":"server","flag":"pol","context":"pHold","expect":{"value":"A","variant":"a","reason":"TARGETING_MATCH","reasonDetail":"POLICY_HOLDOUT","ruleId":"r1","policyModel":4}},
+    {"name":"policy explore serves a uniform variant","payload":"server","flag":"pol","context":"pExplore","expect":{"value":"C","variant":"c","reason":"SPLIT","ruleId":"r1#explore","policyModel":4}},
+    {"name":"policy serves the stored assignment","payload":"server","flag":"pol","context":"pAssigned","expect":{"value":"C","variant":"c","reason":"TARGETING_MATCH","reasonDetail":"POLICY","ruleId":"r1","policyModel":3}},
+    {"name":"policy without an assignment: fallback, learning","payload":"server","flag":"pol","context":"pNoKv","expect":{"value":"A","variant":"a","reason":"TARGETING_MATCH","reasonDetail":"POLICY_LEARNING","ruleId":"r1","policyModel":4}},
+    {"name":"policy assignment naming an unknown variant ignored","payload":"server","flag":"pol","context":"pBadKv","expect":{"value":"A","variant":"a","reason":"TARGETING_MATCH","reasonDetail":"POLICY_LEARNING","ruleId":"r1","policyModel":4}},
+    {"name":"policy exclude serves the fallback","payload":"server","flag":"pol","context":"pExcluded","expect":{"value":"A","variant":"a","reason":"TARGETING_MATCH","reasonDetail":"POLICY_OFF","ruleId":"r1","policyModel":4}},
+    {"name":"policy rule without a unit falls through","payload":"server","flag":"pol","context":"pNoUnit","expect":{"value":"A","variant":"a","reason":"DEFAULT","reasonDetail":"MISSING_UNIT"}},
+    {"name":"learning policy serves no assignment","payload":"server","flag":"pol-learning","context":"pAssigned","expect":{"value":"A","variant":"a","reason":"TARGETING_MATCH","reasonDetail":"POLICY_LEARNING","ruleId":"r1","policyModel":4}},
+    {"name":"learning policy explores","payload":"server","flag":"pol-learning","context":"pExploreL","expect":{"value":"B","variant":"b","reason":"SPLIT","ruleId":"r1#explore","policyModel":4}},
+    {"name":"policy model past max age: fallback","payload":"server","flag":"pol-stale","context":"pAssigned","expect":{"value":"A","variant":"a","reason":"TARGETING_MATCH","reasonDetail":"POLICY_LEARNING","ruleId":"r1","policyModel":4}},
+    {"name":"paused policy serves the fallback","payload":"server","flag":"pol-paused","context":"pAssigned","expect":{"value":"A","variant":"a","reason":"TARGETING_MATCH","reasonDetail":"POLICY_OFF","ruleId":"r1","policyModel":4}},
+    {"name":"missing policy serves the fallback","payload":"server","flag":"pol-missing","context":"pAssigned","expect":{"value":"B","variant":"b","reason":"TARGETING_MATCH","reasonDetail":"POLICY_OFF","ruleId":"r1"}},
+    {"name":"policy rule whose condition fails","payload":"server","flag":"pol-cond","context":"pAssigned","expect":{"value":"B","variant":"b","reason":"DEFAULT"}}
   ]
 }

@@ -7,9 +7,13 @@ defmodule Ket.Flags.Payload do
   merged: `id, key, value_type, variants, enum_values, salt, archived_at, client_visible` and `version, enabled,
   off_variant, default_serve, rules, targets, prerequisites, bucket_by, track_exposures, hook_enabled,
   allow_user_overrides, locality`, plus an optional `experiment` (`%{id:, rule_id:}`, the running experiment on
-  this flag) and an optional `guard` (rule ids, `$default` for the default, under a guarded rollout plan, 05 §5.2:
+  this flag), an optional `guard` (rule ids, `$default` for the default, under a guarded rollout plan, 05 §5.2:
   the flag becomes `server` locality and, in the server form, those rules carry `"guard": true` so
-  `Ket.Flags.Eval` marks their control group). JSON columns hold decoded JSON (string or atom keys). A stored rule is
+  `Ket.Flags.Eval` marks their control group) and `policies` (`%{"pol_.." => serving state}` of the policies its
+  `policy` rules name, from `Ket.Flags.Store`: `key`, `salt`, `status`, `holdoutBp`, `exploreBp`, `variants` of
+  this flag, `exclude` (`%{"kir", "regex"}`), `model`, `modelAt`, `maxAgeMs`; a policy rule is `%{"id", "kir",
+  "regex", "policy" => %{"id", "fallback"}}` and is always `server` locality). JSON columns hold decoded JSON
+  (string or atom keys). A stored rule is
   `%{"id", "kir", "regex" => %{"x0" => src}, "serve"}` or `%{"id", "kir", "regex", "rollout", "split", "salt"?}`:
   `kir` and `regex` are what `Ket.Flags.Expr.compile/2` returned (`kex`, the source, is ignored here).
 
@@ -66,7 +70,7 @@ defmodule Ket.Flags.Payload do
     %{payload: Map.put(body, "generatedAt", generated_at), etag: etag(body)}
   end
 
-  @json ~w(variants enum_values default_serve rules targets prerequisites experiment)a
+  @json ~w(variants enum_values default_serve rules targets prerequisites experiment policies)a
 
   # JSON columns may come with atom keys from callers that built them by hand; the payload is string-keyed
   defp row(%_{} = s), do: s |> Map.from_struct() |> row()
@@ -93,7 +97,7 @@ defmodule Ket.Flags.Payload do
   defp server_keys(flags) do
     own =
       for f <- flags,
-          to_string(f[:locality]) == "server" or f[:hook_enabled] == true or
+          to_string(f[:locality]) == "server" or f[:hook_enabled] == true or policy?(f) or
             f[:guard] not in [nil, []] or
             f[:allow_user_overrides] == true or f[:value_type] == "branch" or
             Enum.any?(Map.values(f[:targets] || %{}), &(length(&1) > @max_local_set)),
@@ -102,6 +106,8 @@ defmodule Ket.Flags.Payload do
 
     propagate(flags, own)
   end
+
+  defp policy?(f), do: Enum.any?(f[:rules] || [], &is_map_key(&1, "policy"))
 
   defp propagate(flags, set) do
     more =
@@ -137,7 +143,7 @@ defmodule Ket.Flags.Payload do
         {[k, ["set", id]], acc}
       end)
 
-    {rules, acc} = Enum.map_reduce(f[:rules] || [], acc, &rule/2)
+    {rules, acc} = Enum.map_reduce(f[:rules] || [], acc, &rule(&1, &2, f[:policies] || %{}))
     guard = guarded(f, server?)
     rules = Enum.map(rules, &put_if(&1, "guard", &1["id"] in guard, true))
 
@@ -174,7 +180,23 @@ defmodule Ket.Flags.Payload do
   defp guarded(f, true), do: f[:guard] || []
   defp guarded(_f, _server?), do: []
 
-  defp rule(r, acc) do
+  # a policy rule (05 §8.6.4): its condition and the policy's serving state (`policies`, read by the store)
+  defp rule(%{"policy" => %{"id" => id} = ref} = r, acc, policies) do
+    {kir, acc} = rewrite(r["kir"], r["regex"] || %{}, acc)
+    info = Map.get(policies, id, %{"status" => "missing"})
+
+    {exclude, acc} =
+      case info["exclude"] do
+        %{"kir" => x} = e -> rewrite(x, e["regex"] || %{}, acc)
+        _ -> {nil, acc}
+      end
+
+    policy = Map.merge(info, %{"id" => id, "fallback" => ref["fallback"], "exclude" => exclude})
+
+    {%{"id" => r["id"], "if" => kir, "policy" => policy}, acc}
+  end
+
+  defp rule(r, acc, _policies) do
     {kir, acc} = rewrite(r["kir"], r["regex"] || %{}, acc)
 
     out =

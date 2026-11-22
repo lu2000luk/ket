@@ -12,8 +12,11 @@ defmodule Ket.Flags.Eval do
   plan runs on it) marks the units it matched but left out of its rollout: their DEFAULT result carries rule id
   `$fallthrough:<rule id>` (`$fallthrough:$default` for the default), the guard's control group.
 
-  Steps 1–8 run here. Step 9 (`flags.evaluate:<key>` hook) runs through the caller's `:hook` function, step 10
-  (exposure) belongs to the caller: the result carries what an exposure needs (`flag_id`, `variant`, `reason`, `rule_id`, `flag_version`, `experiment_id`,
+  Steps 1–8 run here, with 7p (a `policy` rule, 05 §8.6.4: holdout and off serve the rule's fallback, the
+  explore arm a uniform variant with reason `SPLIT` and rule id `<rule>#explore`, the rest the user's
+  `$policy.<key>` assignment with detail `POLICY` while the policy is active and its assignment model fresh, else
+  the fallback with `POLICY_LEARNING`; results carry `policy_model`). Step 9 (`flags.evaluate:<key>` hook) runs
+  through the caller's `:hook` function, step 10 (exposure) belongs to the caller: the result carries what an exposure needs (`flag_id`, `variant`, `reason`, `rule_id`, `flag_version`, `experiment_id`,
   `unit`, `track`). A `server`-locality stub (SDK payload) gives the caller default with `ERROR`/`NEEDS_REMOTE`.
 
   Opts: `:default` (caller default, served on any error), `:type` (typed accessor: `"boolean" | "string" |
@@ -50,7 +53,8 @@ defmodule Ket.Flags.Eval do
             experiment_id: String.t() | nil,
             unit: String.t() | nil,
             track: boolean(),
-            members: [String.t()] | nil
+            members: [String.t()] | nil,
+            policy_model: non_neg_integer() | nil
           }
     defstruct [
       :key,
@@ -65,13 +69,14 @@ defmodule Ket.Flags.Eval do
       :experiment_id,
       :unit,
       :members,
+      :policy_model,
       track: false
     ]
 
     @doc """
     The wire form of `/f/v1/evaluate` and the `flags.evaluate` Op: `value` always, `variant`, `reason`, `reasonDetail`,
-    `ruleId`, `fv`, `id` (flag id), `experimentId`, `errorCode` and `enum` (enum flags: the declared member list, the
-    05 §4.3 name, R-14) when set, and `track: false` for a served flag with exposure tracking off (the SDKs then log no
+    `ruleId`, `fv`, `id` (flag id), `experimentId`, `policyModel` (a policy rule's deciding model), `errorCode` and
+    `enum` (enum flags: the declared member list, the 05 §4.3 name, R-14) when set, and `track: false` for a served flag with exposure tracking off (the SDKs then log no
     `$flag_exposure`; `ERROR` and `UNVERIFIED` results are never exposed, so they leave it out).
     """
     @spec json(t()) :: map()
@@ -86,6 +91,7 @@ defmodule Ket.Flags.Eval do
         {"experimentId", r.experiment_id},
         {"errorCode", r.error_code},
         {"enum", r.members},
+        {"policyModel", r.policy_model},
         {"track", if(r.track == false and r.reason not in ~w(ERROR UNVERIFIED), do: false)}
       ]
       |> Enum.reject(&is_nil(elem(&1, 1)))
@@ -132,7 +138,8 @@ defmodule Ket.Flags.Eval do
   `step` (`flag`, `identity`, `enabled`, `prerequisite`, `override`, `target`, `rule`, `default`, `archived`, `hook`) and
   `outcome`, plus what the step looked at: `prerequisite` has `flag`, `variant`, `allowed`; `override` the stored
   `variant` and `expires_at`; `target` the `variant`; `rule` its `id`, the bucketing `unit`, `bucket` and `rollout`
-  (rollouts), `variant` and `error` (a runtime error). The trace ends at the deciding step; the result is
+  (rollouts), `variant` and `error` (a runtime error); a policy rule adds `policy` (key), `arm` (`off`, `holdout`,
+  `explore`, `exploit`), `bucket`, `detail` and `policy_model`. The trace ends at the deciding step; the result is
   exactly what `evaluate/4` returns. Outcomes: `pass`, `fail`, `match`, `no_match`, `skip` (the step does not
   apply), `missing_unit`, `not_in_rollout`, `invalid`, `error`, `expired`, `disabled`, `not_found`,
   `needs_remote`, `unverified`, `static`, `keep` (step 9: the hook kept the rules' result).
@@ -244,6 +251,34 @@ defmodule Ket.Flags.Eval do
 
   defp trace_rule(_env, _f, %{cond: :invalid}, _unit), do: %{outcome: "invalid"}
 
+  defp trace_rule(env, f, %{policy: p} = r, unit) do
+    case KEval.eval_condition(r.cond, env.ctx, now: env.now, unit: unit) do
+      {:ok, true} when unit == nil ->
+        %{outcome: "missing_unit", policy: p.key}
+
+      {:ok, true} ->
+        {arm, b} = policy_arm(env, p, unit)
+        res = policy_hit(env, f, r, p, unit, {arm, b})
+
+        %{
+          outcome: "match",
+          variant: res.variant,
+          policy: p.key,
+          arm: Atom.to_string(arm),
+          bucket: b,
+          unit: unit,
+          detail: res.reason_detail,
+          policy_model: res.policy_model
+        }
+
+      {:ok, false} ->
+        %{outcome: "no_match"}
+
+      {:error, reason} ->
+        %{outcome: "error", error: reason}
+    end
+  end
+
   defp trace_rule(env, f, r, unit) do
     case KEval.eval_condition(r.cond, env.ctx, now: env.now, unit: unit) do
       {:ok, true} -> trace_serve(f, r, unit)
@@ -299,14 +334,42 @@ defmodule Ket.Flags.Eval do
   defp flag(f, _), do: %{key: f["key"], fv: f["fv"], enum: f["enum"], stub: true}
 
   # a rule whose KIR does not load never matches (OD-47), like one that errors at runtime
-  defp rule(r, refs) do
-    cond =
-      case KIR.load(r["if"], refs) do
-        {:ok, node} -> node
-        {:error, _} -> :invalid
-      end
+  defp rule(%{"policy" => pol} = r, refs),
+    do: %{
+      id: r["id"],
+      cond: node(r["if"], refs),
+      salt: nil,
+      serve: nil,
+      guard: false,
+      policy: policy(pol, refs)
+    }
 
-    Map.merge(serve(r), %{id: r["id"], cond: cond, salt: r["salt"], guard: r["guard"] == true})
+  defp rule(r, refs),
+    do: Map.merge(serve(r), %{id: r["id"], cond: node(r["if"], refs), salt: r["salt"], guard: r["guard"] == true})
+
+  defp node(kir, refs) do
+    case KIR.load(kir, refs) do
+      {:ok, node} -> node
+      {:error, _} -> :invalid
+    end
+  end
+
+  # the server form of a `policy` rule (05 §8.6.4, `Ket.Flags.Payload`); a missing policy has status "missing"
+  defp policy(p, refs) do
+    %{
+      id: p["id"],
+      key: p["key"] || "",
+      fallback: p["fallback"],
+      salt: p["salt"] || "",
+      status: p["status"],
+      holdout: p["holdoutBp"] || 0,
+      explore: p["exploreBp"] || 0,
+      variants: p["variants"] || [],
+      exclude: if(p["exclude"] == nil, do: nil, else: node(p["exclude"], refs)),
+      model: p["model"],
+      model_at: p["modelAt"],
+      max_age: p["maxAgeMs"]
+    }
   end
 
   defp serve(%{"split" => split} = s),
@@ -448,6 +511,17 @@ defmodule Ket.Flags.Eval do
   # 7 rules in order; 8 the default. `missed`: a matching rule needed the unit (rollout/split) but it is missing
   # `fell`: the first guarded rule (05 §5.2) that matched but left the unit out of its rollout; a DEFAULT result
   # after it carries rule id `$fallthrough:<rule>` (the guard's control group, server form only)
+  defp rules(env, f, unit, [%{policy: p} = r | rest], missed, fell) do
+    with node when node != :invalid <- r.cond,
+         {:ok, true} <- KEval.eval_condition(node, env.ctx, now: env.now, unit: unit),
+         u when is_binary(u) <- unit || :missing_unit do
+      policy_hit(env, f, r, p, u, policy_arm(env, p, u))
+    else
+      :missing_unit -> rules(env, f, unit, rest, true, fell)
+      _ -> rules(env, f, unit, rest, missed, fell)
+    end
+  end
+
   defp rules(env, f, unit, [r | rest], missed, fell) do
     with node when node != :invalid <- r.cond,
          {:ok, true} <- KEval.eval_condition(node, env.ctx, now: env.now, unit: unit),
@@ -479,6 +553,72 @@ defmodule Ket.Flags.Eval do
   defp fallthrough(nil, %{guard: true}), do: "$fallthrough:$default"
   defp fallthrough(nil, _default), do: nil
   defp fallthrough(rule_id, _default), do: "$fallthrough:" <> rule_id
+
+  # 7p (05 §4.4, §8.6.4): off (status, exclude) and holdout serve the fallback, explore a uniform variant, the
+  # rest the user's stored assignment while the policy is active and its model fresh, else the fallback (learning)
+  defp policy_arm(env, p, unit) do
+    if p.status not in ~w(learning active) or p.variants == [] or excluded?(env, p.exclude, unit) do
+      {:off, nil}
+    else
+      b = Hash.bucket(p.salt, "x", unit)
+
+      cond do
+        b < p.holdout * 10 -> {:holdout, b}
+        b < (p.holdout + p.explore) * 10 -> {:explore, b}
+        true -> {:exploit, b}
+      end
+    end
+  end
+
+  # an exclude that fails to load or errors excludes: never personalize past a broken guard
+  defp excluded?(_env, nil, _unit), do: false
+  defp excluded?(_env, :invalid, _unit), do: true
+
+  defp excluded?(env, node, unit),
+    do: KEval.eval_condition(node, env.ctx, now: env.now, unit: unit) != {:ok, false}
+
+  defp policy_hit(env, f, r, p, unit, {arm, _bucket}) do
+    case arm do
+      :off ->
+        policy_result(f, p.fallback, "POLICY_OFF", r.id, unit, p.model)
+
+      :holdout ->
+        policy_result(f, p.fallback, "POLICY_HOLDOUT", r.id, unit, p.model)
+
+      :explore ->
+        n = length(p.variants)
+        v = Enum.at(p.variants, div(Hash.bucket(p.salt, "v:" <> f.key, unit) * n, 100_000))
+        %{hit(f, v, "SPLIT", nil, r.id <> "#explore", unit) | policy_model: p.model}
+
+      :exploit ->
+        case assignment(env, f, p) do
+          {:ok, v, m} -> policy_result(f, v, "POLICY", r.id, unit, m)
+          :none -> policy_result(f, p.fallback, "POLICY_LEARNING", r.id, unit, p.model)
+        end
+    end
+  end
+
+  # POLICY maps to OpenFeature TARGETING_MATCH; the Ket detail says which arm
+  defp policy_result(f, v, detail, rule_id, unit, model),
+    do: %{hit(f, v, "TARGETING_MATCH", detail, rule_id, unit) | policy_model: model}
+
+  # `$policy.<key>` = {"m": model version, "a": {flag: variant}, "at": ms}, already in the eval profile
+  defp assignment(env, f, p) do
+    with "active" <- p.status,
+         true <- fresh?(p, env.now),
+         %{"m" => m, "a" => %{} = a} when is_integer(m) <-
+           get(env.ctx, ["user", "kv", "$policy." <> p.key]),
+         v when is_map_key(f.variants, v) <- a[f.key] do
+      {:ok, v, m}
+    else
+      _ -> :none
+    end
+  end
+
+  defp fresh?(%{model_at: at, max_age: age}, now) when is_integer(at) and is_integer(age),
+    do: now - at <= age
+
+  defp fresh?(_p, _now), do: false
 
   defp detail(true), do: "MISSING_UNIT"
   defp detail(false), do: nil

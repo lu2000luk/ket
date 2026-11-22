@@ -339,6 +339,44 @@ defmodule Ket.PoliciesTest do
       assert {:ok, %{status: :active, current_model: 1}} = Policies.get(c.env, "pf")
     end
 
+    test "each fit computes the targets and the linear scorers (05 §8.6.2)", c do
+      # three buyers: their 7 days before a buy make the conditioned target
+      day = Date.add(c.today, -3)
+
+      F.events(
+        c.fx,
+        for(n <- [2, 7, 12], do: {"b#{n}", n, "buy", "#{day} 12:00:00", env: c.envu})
+      )
+
+      p =
+        create!(c, "pf", "f", %{
+          targets: [
+            %{key: "buyer", weight: 1, kind: "conditioned", event: "buy"},
+            %{key: "m", weight: 0.5, kind: "manual", dims: %{"evt:buy" => 2, "nope" => 1}},
+            %{key: "s", weight: 1, kind: "script"}
+          ]
+        })
+
+      learning!(p)
+      assert {:ok, m} = Policies.fit(c.env, "pf", today: c.today, min_units: 50)
+      sc = m.diagnostics["scoring"]
+
+      assert [
+               %{"key" => "buyer", "n" => 3, "t" => [_, _], "m" => [1.0, 1.0]},
+               %{"key" => "m", "t" => [2.0, +0.0], "m" => [1.0, +0.0], "unknown_dims" => ["nope"]}
+             ] = sc["targets"]
+
+      assert sc["skipped"] == [%{"key" => "s", "kind" => "script", "skipped" => "hook_pending"}]
+      assert sc["assignments"] == 1 and sc["flags"] == ["f"] and sc["controls"] == %{"f" => "off"}
+
+      assert [%{"key" => "on", "assignment" => %{"f" => "on"}, "cluster" => 0, "beta" => [_, _]}] =
+               m.scorers
+
+      # an active policy's new model queues a full assignment run
+      assert [%{args: %{"mode" => "full"}}] =
+               Repo.all(from j in Oban.Job, where: j.worker == "Ket.Policies.Jobs.Assign")
+    end
+
     test "below the minimum samples the policy is learning", c do
       p = create!(c, "pf", "f")
       learning!(p)

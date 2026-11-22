@@ -31,6 +31,13 @@ defmodule Ket.Ops.Policies.Policy do
       },
       halt_reason: %Schema{type: :object, nullable: true},
       fitted_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      assigned_model: %Schema{
+        type: :integer,
+        nullable: true,
+        description:
+          "the model version of the last completed assignment run (its age is what serving checks)"
+      },
+      assigned_at: %Schema{type: :string, format: :"date-time", nullable: true},
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }
@@ -48,7 +55,9 @@ defmodule Ket.Ops.Policies.Policy do
       :experiment_id,
       :current_model,
       :halt_reason,
-      :fitted_at
+      :fitted_at,
+      :assigned_model,
+      :assigned_at
     ])
     |> Map.merge(%{
       status: to_string(p.status),
@@ -93,8 +102,10 @@ defmodule Ket.Ops.Policies.Policy do
       preset: "balanced",
       experiment_id: nil,
       current_model: if(status == "draft", do: nil, else: 3),
-      halt_reason: nil,
       fitted_at: if(status == "draft", do: nil, else: "2026-03-02T03:53:10.000Z"),
+      assigned_model: if(status == "draft", do: nil, else: 3),
+      assigned_at: if(status == "draft", do: nil, else: "2026-03-02T04:00:00.000Z"),
+      halt_reason: if(status == "halted", do: %{"reason" => "manual", "note" => "refunds up"}),
       created_at: "2026-03-01T10:00:00.000Z",
       updated_at: "2026-03-01T10:00:00.000Z"
     }
@@ -172,7 +183,14 @@ defmodule Ket.Ops.Policies.Model do
         type: :object,
         description:
           "state, controls, window, space, thresholds, srm, excluded, overlap, propensity, learning (per variant: " <>
-            "reasons, needed, eta_days, mde), shrinkage, errors (models.get only)"
+            "reasons, needed, eta_days, mde), shrinkage, errors, scoring (distance, flags, controls, w, targets " <>
+            "with t/m/n/skipped, clusters, assignments, reason) (models.get only)"
+      },
+      scorers: %Schema{
+        type: :array,
+        items: %Schema{type: :object},
+        description:
+          "05 §8.6.2: [{assignment, key, cluster, beta, c, sa, sb}] (cosine: delta, se, lambda) (models.get only)"
       }
     }
   })
@@ -191,7 +209,9 @@ defmodule Ket.Ops.Policies.Model do
       fitted_at: m.fitted_at
     }
 
-    if full?, do: Map.merge(base, %{deltas: m.deltas, diagnostics: m.diagnostics}), else: base
+    if full?,
+      do: Map.merge(base, %{deltas: m.deltas, diagnostics: m.diagnostics, scorers: m.scorers}),
+      else: base
   end
 
   @doc false

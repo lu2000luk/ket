@@ -38,6 +38,11 @@ defmodule Ket.Flags.Store do
   row's `guard`. `patch/4` writes `enabled` and the state fields in one version (scheduled changes,
   `Ket.Flags.Schedules`).
 
+  Behavior policies (05 §8.6.4, `Ket.Policies`): a `policy` rule must name a live policy of the env (`pol_` id or
+  key, stored as the id) that lists the flag as a candidate with variants the flag has; the payload rows carry each
+  named policy's serving state (`policies`, read schemaless here: Ket.Policies depends on Ket.Flags), and
+  `Ket.Policies` calls `refresh/1` when that state changes.
+
   Not here yet: branch flags (R-15).
   """
 
@@ -48,6 +53,7 @@ defmodule Ket.Flags.Store do
     Check,
     EnvFlag,
     EnvState,
+    Expr,
     Flag,
     Revision,
     Rollouts,
@@ -137,19 +143,169 @@ defmodule Ket.Flags.Store do
   def list_for_payload(env_id) do
     exps = running_experiments(env_id)
     guards = Rollouts.guarded_rules(env_id)
+    flags = list(env_id, archived: true)
+    pols = serving_policies(env_id, flags)
 
-    for e <- list(env_id, archived: true),
+    for e <- flags,
         do:
-          bind(
-            %{
-              Map.from_struct(e)
-              | value_type: to_string(e.value_type),
-                locality: to_string(e.locality),
-                targets: expand(e.targets || %{})
-            }
-            |> Map.put(:guard, Map.get(guards, e.id, [])),
-            exps[e.id]
-          )
+          %{
+            Map.from_struct(e)
+            | value_type: to_string(e.value_type),
+              locality: to_string(e.locality),
+              targets: expand(e.targets || %{})
+          }
+          |> Map.put(:guard, Map.get(guards, e.id, []))
+          |> bind(exps[e.id])
+          |> with_policies(pols)
+  end
+
+  # ---- behavior policies (05 §8.6.4) ----
+
+  defp policy_ids(rules), do: for(%{"policy" => %{"id" => id}} <- rules || [], uniq: true, do: id)
+
+  # the serving state of every policy a flag's rule names, per flag (its variants)
+  defp with_policies(f, pols) do
+    case policy_ids(f.rules) do
+      [] ->
+        f
+
+      ids ->
+        Map.put(
+          f,
+          :policies,
+          Map.new(ids, &{&1, serving(Map.get(pols, &1), f.key)})
+        )
+    end
+  end
+
+  defp serving(nil, _flag), do: %{"status" => "missing"}
+
+  defp serving(p, flag) do
+    d = p.definition || %{}
+    cand = Enum.find(d["candidates"] || [], &(&1["flag"] == flag))
+
+    %{
+      "key" => p.key,
+      "salt" => p.salt,
+      "status" => to_string(p.status),
+      "holdoutBp" => d["holdout_bp"] || 0,
+      "exploreBp" => d["explore_bp"] || 0,
+      "variants" => (cand && cand["variants"]) || [],
+      "exclude" => exclude(d["exclude"]),
+      "model" => p.assigned_model,
+      "modelAt" => p.model_at && DateTime.to_unix(p.model_at, :millisecond),
+      "maxAgeMs" => (d["max_model_age_days"] || 14) * 86_400_000
+    }
+  end
+
+  # an exclude that no longer compiles excludes everyone (KIR that never loads)
+  defp exclude(nil), do: nil
+
+  defp exclude(src) do
+    case Expr.compile(src) do
+      {:ok, c} -> %{"kir" => c.kir, "regex" => c.regex}
+      {:error, _} -> %{"kir" => ["invalid"], "regex" => %{}}
+    end
+  end
+
+  # schemaless: Ket.Policies depends on Ket.Flags; with the fitted_at of the model the last assignment run used
+  defp serving_policies(env_id, flags) do
+    ids =
+      for f <- flags,
+          id <- policy_ids(f.rules),
+          {:ok, bin} <- [Ket.ID.decode(id, "pol")],
+          uniq: true,
+          do: bin
+
+    if ids == [] do
+      %{}
+    else
+      {:ok, env} = Ket.ID.decode(env_id, "env")
+
+      from(p in "policies",
+        left_join: m in "policy_models",
+        on: m.policy_id == p.id and m.version == p.assigned_model,
+        where: p.env_id == ^Repo.blob(env) and is_nil(p.deleted_at),
+        select: %{
+          id: p.id,
+          key: p.key,
+          salt: p.salt,
+          status: p.status,
+          definition: type(p.definition, Ket.Types.JSON),
+          assigned_model: p.assigned_model,
+          model_at: type(m.fitted_at, :utc_datetime_usec)
+        }
+      )
+      |> Repo.all()
+      |> Enum.filter(&(&1.id in ids))
+      |> Map.new(&{Ket.ID.encode("pol", &1.id), &1})
+    end
+  end
+
+  # a policy rule names a live policy of the env (id or key) that lists this flag with variants it has; stored as
+  # the pol_ id
+  defp policies_ok(%{rules: rules} = changes, flag, env_id) when is_list(rules) do
+    rules = json(rules)
+    refs = for %{"policy" => %{"id" => ref}} when is_binary(ref) <- rules, uniq: true, do: ref
+
+    if refs == [] do
+      {:ok, changes}
+    else
+      found = live_policies(env_id, refs)
+      keys = Enum.map(flag.variants, & &1["key"])
+
+      with {:ok, rules} <- policy_rules(rules, found, flag.key, keys),
+           do: {:ok, %{changes | rules: rules}}
+    end
+  end
+
+  defp policies_ok(changes, _flag, _env_id), do: {:ok, changes}
+
+  defp policy_rules(rules, found, flag, keys) do
+    rules
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, fn {r, i}, {:ok, acc} ->
+      case policy_rule(r, "rules[#{i}].policy.id", found, flag, keys) do
+        {:ok, r} -> {:cont, {:ok, acc ++ [r]}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp policy_rule(%{"policy" => %{"id" => ref} = pol} = r, path, found, flag, keys)
+       when is_binary(ref) do
+    with %{} = p <- found[ref] || Check.err(path, "no policy #{inspect(ref)} in this environment"),
+         %{} = c <-
+           Enum.find(p.definition["candidates"] || [], &(&1["flag"] == flag)) ||
+             Check.err(path, "policy #{p.key} does not list flag #{flag} as a candidate"),
+         [] <- (c["variants"] || []) -- keys do
+      {:ok, %{r | "policy" => %{pol | "id" => Ket.ID.encode("pol", p.id)}}}
+    else
+      {:error, _} = e ->
+        e
+
+      [v | _] ->
+        Check.err(
+          path,
+          "policy #{inspect(ref)} lists variant #{inspect(v)}, which flag #{flag} lacks"
+        )
+    end
+  end
+
+  defp policy_rule(r, _path, _found, _flag, _keys), do: {:ok, r}
+
+  defp live_policies(env_id, refs) do
+    {:ok, env} = Ket.ID.decode(env_id, "env")
+
+    # the env's live policies, few: matched by key or id here (a list of {:blob, _} params reads as a keyword list)
+    from(p in "policies",
+      where: p.env_id == ^Repo.blob(env) and is_nil(p.deleted_at),
+      select: %{id: p.id, key: p.key, definition: type(p.definition, Ket.Types.JSON)}
+    )
+    |> Repo.all()
+    |> Enum.filter(&(&1.key in refs or Ket.ID.encode("pol", &1.id) in refs))
+    |> Enum.flat_map(&[{&1.key, &1}, {Ket.ID.encode("pol", &1.id), &1}])
+    |> Map.new()
   end
 
   # a running experiment (05 §8.1) tags its rule's exposures (`experiment`) and prepends its gate (layer range,
@@ -787,6 +943,7 @@ defmodule Ket.Flags.Store do
 
     with :ok <- sets_ok(changes, flag, env_id),
          :ok <- frozen_ok(changes, flag, env_id),
+         {:ok, changes} <- policies_ok(changes, flag, env_id),
          {:ok, s} <- Check.state(changes, base, flag, graph),
          {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),
          {:ok, _} <-

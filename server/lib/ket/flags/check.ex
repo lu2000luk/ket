@@ -23,7 +23,7 @@ defmodule Ket.Flags.Check do
   @max_depth 5
   @full 100_000
   @variant_keys ~w(key value name description)
-  @rule_keys ~w(id expr serve rollout split salt name description)
+  @rule_keys ~w(id expr serve rollout split salt policy name description)
   # compiled output of a rule as get/list return it; recompiled from `expr`
   @derived_keys ~w(kir locality regex cohorts)
 
@@ -285,12 +285,13 @@ defmodule Ket.Flags.Check do
          :ok <- check(s.off_variant in keys, "off_variant", "must be a variant key"),
          :ok <- serve(s.default_serve, "default_serve", "variant", keys),
          {:ok, rules} <- rules(s.rules, Map.has_key?(changes, :rules), keys),
+         :ok <- no_branch_policy(flag, rules),
          :ok <- targets(s.targets, keys),
          :ok <- prerequisites(s.prerequisites, flag.key, graph),
          {:ok, unit_locality} <- bucket_by(s.bucket_by) do
       server? =
         unit_locality == :server or s.hook_enabled or s.allow_user_overrides or
-          Enum.any?(rules, &(&1["locality"] == "server"))
+          Enum.any?(rules, &(&1["locality"] == "server" or is_map_key(&1, "policy")))
 
       {:ok, Map.merge(s, %{rules: rules, locality: if(server?, do: :server, else: :local)})}
     end
@@ -391,8 +392,40 @@ defmodule Ket.Flags.Check do
 
     with {:ok, r} <- if(compile?, do: compile_rule(r, path, taken), else: {:ok, r}),
          :ok <- check(r["id"] not in Enum.map(acc, & &1["id"]), path <> ".id", "is a duplicate"),
-         :ok <- serve(Map.take(r, ~w(serve rollout split)), path, "serve", keys),
+         :ok <- rule_serve(r, path, keys),
          do: {:ok, {[r | acc], [r["id"] | taken]}}
+  end
+
+  # a `policy` rule (05 §8.6.4) serves through the policy: `{"id": pol_ id or key, "fallback": variant}`;
+  # `Ket.Flags.Store` checks the policy itself (it lists this flag, the env matches)
+  defp rule_serve(%{"policy" => pol} = r, path, keys) do
+    cond do
+      Enum.any?(~w(serve rollout split salt), &Map.has_key?(r, &1)) ->
+        err(path, "policy and serve, rollout, split or salt are exclusive")
+
+      not is_map(pol) or Map.keys(pol) -- ~w(id fallback) != [] ->
+        err(path <> ".policy", "must be {id, fallback}")
+
+      not (is_binary(pol["id"]) and pol["id"] =~ ~r/\A[a-z0-9_\-]{1,80}\z/) ->
+        err(path <> ".policy.id", "must be a pol_ id or a policy key")
+
+      pol["fallback"] not in keys ->
+        err(path <> ".policy.fallback", "must be a variant key")
+
+      true ->
+        :ok
+    end
+  end
+
+  defp rule_serve(r, path, keys),
+    do: serve(Map.take(r, ~w(serve rollout split)), path, "serve", keys)
+
+  # R-15: branch flags cannot use a policy rule
+  defp no_branch_policy(flag, rules) do
+    if to_string(Map.get(flag, :value_type)) == "branch" and
+         Enum.any?(rules, &is_map_key(&1, "policy")),
+       do: err("rules", "branch flags cannot use a policy rule"),
+       else: :ok
   end
 
   defp compile_rule(r, path, taken) when is_map(r) do

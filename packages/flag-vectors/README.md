@@ -73,10 +73,10 @@ The server regenerates `kir`/`payload.regex` with
 Run each entry of `cases`: load `payloads[payload]` once, evaluate flag `flag` against `contexts[context]` with
 `now()` = the top-level `now`, the caller default `default` (absent = none) and the typed accessor `type` (absent =
 untyped; `boolean`, `string`, `number`, `integer`, `enum`, `json`). Compare `value`, `variant`, `reason`,
-`reasonDetail`, `ruleId`, `errorCode` and `experimentId` (absent = null/undefined), plus any other field `expect`
+`reasonDetail`, `ruleId`, `errorCode`, `experimentId` and `policyModel` (absent = null/undefined), plus any other field `expect`
 lists (`flagVersion`, `flagId`, `unit`, `track`). Values compare strictly: an integer flag returns an integer.
 `serverCases` use `payloads.server` (Ket's own form: complete `server`-locality flags with `overrides`, `srv` rules,
-`bucketBy: "usr"`) and `serverContexts`; SDKs skip them.
+`bucketBy: "usr"`, `policy` rules) and `serverContexts`; SDKs skip them.
 
 The payload is what `/f/v1/rules` serves (05 §4.3, built by `Ket.Flags.Payload.build/2`). A flag object:
 `key`, `id`, `fv` (state version), `type`, `enum` (enum flags: the member list), `salt`, `enabled`, `variants`
@@ -102,6 +102,15 @@ Evaluation (05 §4.4), first match wins:
    skips the rule, OD-47; the unit is passed to KIR `bucket`/`layer`). `serve` → `TARGETING_MATCH`, ruleId. Else
    the unit is needed: missing → skip (remembered as `MISSING_UNIT`); `bucket(salt ?? flag.salt, "r", unit) >=
    rollout` → skip; else the variant whose cumulative range holds `bucket(flag.salt, "v", unit)` → `SPLIT`, ruleId.
+7p. Server form only, a `policy` rule (05 §8.6.4) `{id, if, policy: {id, key, fallback, salt, status, holdoutBp,
+   exploreBp, variants, exclude, model, modelAt, maxAgeMs}}`, after its condition matched: no unit → skip (as
+   above); status not `learning`/`active`, no `variants`, or `exclude` (KIR) not evaluating to `false` → `fallback`,
+   `TARGETING_MATCH`/`POLICY_OFF`; `b = bucket(salt, "x", unit)`: `b < holdoutBp × 10` → `fallback`,
+   `TARGETING_MATCH`/`POLICY_HOLDOUT`; `b < (holdoutBp + exploreBp) × 10` → `variants[floor(bucket(salt, "v:" + flag key,
+   unit) × len / 100000)]`, `SPLIT`, ruleId `<rule>#explore`; else `user.kv["$policy." + key]` = `{m, a}` (`m` an integer)
+   while status is `active` and `now − modelAt ≤ maxAgeMs`, with `a[flag key]` a variant of the flag → that variant,
+   `TARGETING_MATCH`/`POLICY`, `policyModel` = `m`; otherwise `fallback`, `TARGETING_MATCH`/`POLICY_LEARNING`. Every
+   other 7p result has `policyModel` = `model`. SDKs never see these rules (the flag is a `server` stub).
 8. `default`: `serve` → `DEFAULT` (reasonDetail `MISSING_UNIT` if a matching rule skipped for a missing unit);
    split without unit → `off`, `DEFAULT`/`MISSING_UNIT`; not in rollout → `off`, `DEFAULT`; else `SPLIT`, ruleId
    `$default`.

@@ -772,13 +772,44 @@ declare global {
     interface BehaviorApi { vector(user: UserRef, space: string): Promise<BehaviorVector | null> }
     /** flag key → variant key */
     type PolicyAssignment = Readonly<Record<string, string>>;
+    /** A user's row of the last assignment run (margin = gain over control, since = when the assignment began). */
+    interface PolicyAssignmentRow {
+      readonly assignment: PolicyAssignment; readonly margin: number; readonly sigma: number; readonly cluster: number;
+      readonly since: string; readonly changed: boolean; readonly model_version: number; readonly at: string;
+    }
+    /** Op policies.explain (snake_case like the other Op outputs). */
     interface PolicyExplain {
+      readonly policy_id: string; readonly key: string; readonly status: "draft" | "learning" | "active" | "paused" | "halted";
+      readonly user_id: string;
       readonly assignment: PolicyAssignment | null;
-      readonly reason: "policy" | "explore" | "holdout" | "learning" | "excluded" | "halted";
-      readonly scores: ReadonlyArray<{ readonly assignment: PolicyAssignment; readonly margin: number; readonly sigma: number }>;
-      readonly modelVersion: number | null;
+      readonly reason: "policy" | "explore" | "holdout" | "learning" | "excluded" | "halted" | "paused" | "draft" | "not_served";
+      /** The bucket arm of the user's appId (bucket_by user); null without one. */
+      readonly arm: "holdout" | "explore" | "exploit" | null;
+      /** Each candidate flag as served now. */
+      readonly served: Readonly<Record<string, {
+        readonly variant: string | null; readonly reason: string; readonly reason_detail: string | null;
+        readonly rule_id: string | null; readonly policy_model: number | null;
+      }>>;
+      readonly vector: { readonly cluster: number; readonly model_version: number; readonly window_end: string } | null;
+      /** Every scorer on the user's vector, best margin first; passes = margin > 0 and > minMarginZ · sigma. */
+      readonly scores: ReadonlyArray<{
+        readonly assignment: PolicyAssignment; readonly key: string; readonly margin: number; readonly sigma: number; readonly passes: boolean;
+      }>;
+      /** The model's pick now (null = control). */
+      readonly choice: PolicyAssignment | null;
+      /** model_version is the stored assignment's. */
+      readonly model_version: number | null; readonly current_model: number | null; readonly assigned_model: number | null;
       /** true when the model was fitted with deltaSource "observational" (possibly biased). */
       readonly biased: boolean;
+      readonly row: PolicyAssignmentRow | null;
+    }
+    /** Op policies.assign: queued, or with wait the run's summary. */
+    interface PolicyAssignRun {
+      readonly id: string; readonly queued: boolean; readonly busy: boolean;
+      readonly run: {
+        readonly run_at: string; readonly mode: "full" | "incremental"; readonly model: number; readonly scored: number;
+        readonly changed: number; readonly written: number; readonly watermark: number;
+      } | null;
     }
     interface PolicyPatch {
       preset?: "conservative" | "balanced" | "aggressive";
@@ -817,10 +848,20 @@ declare global {
       /** A model with its deltas: version, else the serving one, else the latest (Op policies.model). */
       model(version?: number): Promise<PolicyModel>;
       models(opts?: { limit?: number; after?: string }): Promise<{ readonly models: ReadonlyArray<PolicyModel>; readonly next: string | null }>;
+      /** The user's stored assignment (Op policies.assignment); null: none, the flags serve the rule's fallback. */
       assignment(user: UserRef): Promise<PolicyAssignment | null>;
       explain(user: UserRef): Promise<PolicyExplain>;
-      /** Needs policies: "write"; same validation and audit as Op policies.update. */
+      /** Dry run on a sample of users (Op policies.preview): arm and variant shares, margins, caps. */
+      preview(opts?: { sample?: number; minMarginZ?: number }): Promise<Readonly<JsonObject>>;
+      /** Needs policies: "write"; same validation and audit as Op policies.update; status "active" starts or resumes, "paused" pauses. */
       update(patch: PolicyPatch): Promise<void>;
+      /** Lifecycle (Ops policies.start/pause/resume/halt); need policies: "write". */
+      start(): Promise<Readonly<JsonObject>>;
+      pause(): Promise<Readonly<JsonObject>>;
+      resume(): Promise<Readonly<JsonObject>>;
+      halt(opts?: { note?: string }): Promise<Readonly<JsonObject>>;
+      /** Assigns now (Op policies.assign): queued, or with wait run in the call. Needs policies: "write". */
+      assign(opts?: { mode?: "full" | "incremental"; wait?: boolean }): Promise<PolicyAssignRun>;
       /** Hook policies.target:<key>: a target of kind "script", computed at each fit. */
       get target(): HookPoint<PolicyTargetContext>; set target(h: HookSlot<PolicyTargetContext, PolicyTargetResult | undefined>);
       /** Hook policies.decide:<key>: per assignment batch; return overrides by user id (null = fallback), others keep the model's choice. */

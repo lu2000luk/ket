@@ -813,3 +813,52 @@ describe("policies", () => {
     expect(ops[2]?.args).toEqual({ id: "checkout" });
   });
 });
+
+describe("policy serving", () => {
+  test("assignment, explain, lifecycle, assign and preview reach their Ops", async () => {
+    const { env, seen } = fake((op) => {
+      if (op === "policies.assignment")
+        return { ok: true, data: { assignment: { banner: "ten" }, model_version: 3 } };
+      if (op === "policies.explain") return { ok: true, data: { reason: "policy", biased: false } };
+      if (op === "policies.assign")
+        return { ok: true, data: { id: "pol_1", queued: true, busy: false, run: null } };
+      return { ok: true, data: { key: "checkout" } };
+    });
+    g.crash.report = async () => {
+      const p = g.policies.policy("checkout");
+      const a = await p.assignment({ id: "usr_1", appId: "u42" });
+      const e = await p.explain("usr_2");
+      await p.update({ status: "paused" });
+      await p.update({ exploreBp: 500, holdoutBp: 1000, status: "active" });
+      await p.halt({ note: "refunds" });
+      const run = await p.assign({ mode: "incremental" });
+      await p.preview({ sample: 50, minMarginZ: 2 });
+      return { a, e, run };
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      a: { banner: "ten" },
+      e: { reason: "policy", biased: false },
+      run: { id: "pol_1", queued: true, busy: false, run: null },
+    });
+    const ops = seen.flatMap((s) =>
+      s.kind === "call" ? [{ op: s.op, args: s.args }] : (s.ops ?? []),
+    );
+    expect(ops.map((o) => o.op)).toEqual([
+      "policies.assignment",
+      "policies.explain",
+      "policies.pause",
+      "policies.update",
+      "policies.start",
+      "policies.halt",
+      "policies.assign",
+      "policies.preview",
+    ]);
+    expect(ops[0]?.args).toEqual({ id: "checkout", user_id: "usr_1", app_user_id: "u42" });
+    expect(ops[1]?.args).toEqual({ id: "checkout", user_id: "usr_2" });
+    expect(ops[3]?.args).toEqual({ id: "checkout", explore_bp: 500, holdout_bp: 1000 });
+    expect(ops[5]?.args).toEqual({ id: "checkout", note: "refunds" });
+    expect(ops[6]?.args).toEqual({ id: "checkout", mode: "incremental" });
+    expect(ops[7]?.args).toEqual({ id: "checkout", sample: 50, min_margin_z: 2 });
+  });
+});

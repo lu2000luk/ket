@@ -59,6 +59,8 @@
     {"salt":"Ro11out5","purpose":"r","unit":"zoë-ü","input":"ket1.Ro11out5.r.zoë-ü","h":2010351304,"bucket":46807},
     {"salt":"Ro11out5","purpose":"v","unit":"zoë-ü","input":"ket1.Ro11out5.v.zoë-ü","h":2904975970,"bucket":67636},
     {"salt":"Ro11out5","purpose":"r","unit":"anon-only","input":"ket1.Ro11out5.r.anon-only","h":3474815245,"bucket":80904},
-    {"salt":"Ro11out5","purpose":"v","unit":"anon-only","input":"ket1.Ro11out5.v.anon-only","h":3284473882,"bucket":76472}
+    {"salt":"Ro11out5","purpose":"v","unit":"anon-only","input":"ket1.Ro11out5.v.anon-only","h":3284473882,"bucket":76472},
+    {"salt":"PoLsalt1","purpose":"x","unit":"user-24","input":"ket1.PoLsalt1.x.user-24","h":1014253962,"bucket":23614},
+    {"salt":"PoLsalt1","purpose":"v:pol","unit":"user-24","input":"ket1.PoLsalt1.v:pol.user-24","h":4059925876,"bucket":94527}
   ]
 }
