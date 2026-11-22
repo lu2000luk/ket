@@ -12,7 +12,10 @@ defmodule Ket.Scripts.ElixirHooks do
       and marks it loaded, so nodes also load it at boot; `unload/3` reverses that, optionally after a delay.
     * **Dispatch**: a handler target `%{runtime: :elixir, version_key: scv_id, ...}` in an env's registry runs the
       loaded module in-process (`Ket.Scripts.ElixirHooks.Runner`) with the same variants, fail modes, effects and
-      result validation, breaker and observability as JS. `handlers/2` builds such handlers from a version's manifest.
+      result validation, breaker and observability as JS. The registry gets them from deployments: a script with
+      `runtime: elixir` takes versions through `script_versions.create` (`build_script_version/2`: `.ex` files or a
+      loaded plugin), which deploy, canary and roll back like JS ones; a node loads a deployed version's archive on
+      its first dispatch. `handlers/3` builds such handlers straight from a loaded manifest.
     * **Plugins**: compiled OTP apps in `KET_PLUGINS_DIR` load at boot and on `reload_plugins/0`
       (`Ket.Scripts.ElixirHooks.Plugins`); their key is `plugin:<app>`. One version at a time: stable track only.
     * **ext functions**: `ext_functions/0` of a loaded module answers the bridge op `ext.call` (`utils.ext.<name>`).
@@ -26,9 +29,10 @@ defmodule Ket.Scripts.ElixirHooks do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Error, Repo, Storage}
+  alias Ket.Scripts.{Capabilities, Deployments, Hook, HookCatalog, Manifest}
   alias Ket.Scripts.Dispatch.{Effects, Result}
   alias Ket.Scripts.ElixirHooks.{Build, Loader, Runner, Version}
-  alias Ket.Scripts.HookCatalog
+  alias Ket.Scripts.Version, as: ScriptVersion
 
   require Logger
 
@@ -317,7 +321,7 @@ defmodule Ket.Scripts.ElixirHooks do
 
   @doc """
   The registry handlers (`Ket.Scripts.Dispatch.install/2`) of a loaded version or plugin, `%{hook_id => [handler]}`,
-  from its manifest. `target` adds to each stable target (`deployment_id`, `capabilities`, `on_behalf_of`); opts
+  from its manifest, without a deployment (deployed ones come from `Ket.Scripts.Deployments.fetch/1`). `target` adds to each stable target (`deployment_id`, `capabilities`, `on_behalf_of`); opts
   `script_id` and `canary` (`{target, canary_bp}`) as for JS handlers.
   shortcut: a `when` option is not compiled into a prefilter until the deploy pipeline (#52) compiles KEX for both
   runtimes; handlers run unfiltered.
@@ -333,7 +337,11 @@ defmodule Ket.Scripts.ElixirHooks do
 
         stable =
           Map.merge(
-            %{deployment_id: nil, scv_id: key, capabilities: entry.manifest["capabilities"]},
+            %{
+              deployment_id: nil,
+              scv_id: key,
+              capabilities: grant_list(entry.manifest["capabilities"])
+            },
             target
           )
           |> Map.merge(%{runtime: :elixir, version_key: key})
@@ -367,31 +375,145 @@ defmodule Ket.Scripts.ElixirHooks do
   defp script_name(%{kind: :plugin, app: app}), do: app
   defp script_name(%{key: key}), do: key
 
-  @atoms %{
-    "closed" => :closed,
-    "open" => :open,
-    "log" => :log,
-    "sk" => :sk,
-    "pk" => :pk,
-    "pk_verified" => :pk_verified
+  # the option shapes the dispatcher and the edge read, mapped as for a JS deployment
+  defp handler_options(o) do
+    o
+    |> Build.js_options()
+    |> Deployments.handler_options()
+    |> Map.merge(%{durable: o["durable"] == true, decide: o["decide"] == true})
+    |> Map.reject(fn {_, v} -> v == nil end)
+  end
+
+  @doc false
+  # the bridge permissions of a manifest's capabilities: a list as is, a capability map as a deployment grants it
+  def grant_list(caps) when is_map(caps), do: Capabilities.grants(caps)
+  def grant_list(caps) when is_list(caps), do: caps
+  def grant_list(_), do: []
+
+  @leveled ~w(kv users computed policies flags cohorts insights sql)
+
+  @doc false
+  # the capability map (03 §9.4) of a manifest's capabilities, which a deployment stores and diffs
+  def caps_map(caps) when is_map(caps), do: Capabilities.validate(caps)
+
+  def caps_map(caps) when is_list(caps) do
+    Enum.reduce_while(caps, {:ok, %{}}, fn cap, {:ok, acc} ->
+      case cap_entry(cap) do
+        {k, v} ->
+          {:cont, {:ok, Map.update(acc, k, v, &merge_cap(&1, v))}}
+
+        nil ->
+          {:halt,
+           {:error, "capability #{cap} has no deployment grant: use the capability map form"}}
+      end
+    end)
+    |> case do
+      {:ok, map} -> Capabilities.validate(map)
+      error -> error
+    end
+  end
+
+  def caps_map(_), do: {:ok, %{}}
+
+  # the inverse of Capabilities.grants/1 for the permissions it yields
+  @grant_caps %{
+    "events:write" => {"events", "*"},
+    "jobs:write" => {"jobs", true},
+    "offers:write" => {"offers", true},
+    "messaging:write" => {"journeys", true},
+    "pii:read" => {"pii", true},
+    "ai:read" => {"ai", ["decide"]},
+    "ai:write" => {"ai", ["complete"]}
   }
 
-  defp handler_options(o) do
-    for {k, key} <- [
-          {"timeout_ms", :timeout_ms},
-          {"durable", :durable},
-          {"fail_mode", :fail_mode},
-          {"sample", :sample},
-          {"decide", :decide},
-          {"ttl_ms", :ttl_ms},
-          {"auth", :auth},
-          {"cors", :cors},
-          {"rate_limit", :rate_limit}
-        ],
-        Map.has_key?(o, k),
-        into: %{},
-        do: {key, Map.get(@atoms, o[k], o[k])}
+  defp cap_entry(cap) do
+    case String.split(cap, ":") do
+      [k, l] when k in @leveled and l in ~w(read write) -> {k, l}
+      _ -> @grant_caps[cap]
+    end
   end
+
+  defp merge_cap(a, b) when is_list(a), do: Enum.uniq(a ++ b)
+  defp merge_cap(a, b) when is_binary(a), do: if("write" in [a, b], do: "write", else: a)
+  defp merge_cap(a, _b), do: a
+
+  # --- deployable versions (script_versions of a runtime: elixir script) ------------------------------------
+
+  @doc """
+  Builds `v`, the new `building` row of `script_versions` of an `elixir` script (`Ket.Scripts.Store`), from
+  `input`: `files` (compiled like `create/3`, the archive stored, version key `v.id`) or `plugin` (an app loaded
+  from `KET_PLUGINS_DIR` on this node, version key `plugin:<app>`, stable track only). The manifest is stored in
+  the JS shape (hook options renamed, capabilities as a map) and checked like a JS one, with its `script_hooks`
+  rows, so deployments, canaries, rollbacks and the registry treat both runtimes alike. Synchronous: the row is
+  `ready` or `failed` when this returns.
+  """
+  @spec build_script_version(ScriptVersion.t(), map()) ::
+          {:ok, ScriptVersion.t()} | {:error, Error.t()}
+  def build_script_version(%ScriptVersion{} = v, input) do
+    with :ok <- enabled() do
+      case script_build(v, input) do
+        {:ok, attrs, m, diags} -> script_manifest(v, attrs, m, diags)
+        {:failed, diags} -> script_failed(v, diags)
+        {:error, _} = e -> e
+      end
+    end
+  end
+
+  defp script_build(_v, %{plugin: app}) when is_binary(app) do
+    case Loader.fetch("plugin:" <> app) do
+      %{kind: :plugin, manifest: m} -> {:ok, %{elixir_module: "plugin:" <> app}, m, []}
+      _ -> {:error, Error.new(:not_found, "plugin #{app} is not loaded on this node")}
+    end
+  end
+
+  defp script_build(v, input) do
+    with {:ok, b} <- Build.run(v.id, input[:files]),
+         {:ok, _} <- store(b) do
+      attrs = %{
+        elixir_module: b.namespace,
+        bundle_sha256: Base.decode16!(b.sha256, case: :lower),
+        bundle_bytes: b.bytes
+      }
+
+      {:ok, attrs, b.manifest, b.diagnostics}
+    end
+  end
+
+  defp script_manifest(v, attrs, m, diags) do
+    with {:ok, caps} <- caps_map(m["capabilities"]),
+         {:ok, manifest, rows, warnings} <-
+           Manifest.check(%{"hooks" => Build.js_hooks(m["hooks"]), "capabilities" => caps}) do
+      rows = for r <- rows, do: Map.put(r, :script_version_id, v.id)
+      {_, _} = Repo.insert_all(Hook, rows)
+
+      Repo.update(
+        Ecto.Changeset.change(
+          v,
+          Map.merge(attrs, %{
+            status: :ready,
+            manifest:
+              Map.merge(manifest, %{
+                "runtime" => "elixir",
+                "ext_functions" => m["ext_functions"] || []
+              }),
+            diagnostics: diags ++ warnings
+          })
+        )
+      )
+    else
+      {:error, msg} when is_binary(msg) ->
+        script_failed(
+          v,
+          diags ++ [%{"source" => "manifest", "severity" => "error", "message" => msg}]
+        )
+
+      {:error, errors} ->
+        script_failed(v, diags ++ errors)
+    end
+  end
+
+  defp script_failed(v, diags),
+    do: Repo.update(Ecto.Changeset.change(v, status: :failed, diagnostics: diags))
 
   # --- test (dry run) ----------------------------------------------------------------------------------------
 
@@ -411,7 +533,10 @@ defmodule Ket.Scripts.ElixirHooks do
          {:ok, parsed} <- HookCatalog.parse_id(hook),
          {:ok, family} <- family(parsed.family),
          variant = HookCatalog.variant(family, parsed.variant),
-         {:ok, temporary?} <- ensure_loaded(v) do
+         {:ok, temporary?} <-
+           Loader.load_temp(v.id, fn -> fetch_archive(%{sha256: v.bundle_sha256}) end, %{
+             sha256: v.bundle_sha256
+           }) do
       timeout = min(opts[:timeout_ms] || variant.default_timeout_ms, variant.max_timeout_ms)
 
       bridge = %{
@@ -419,7 +544,7 @@ defmodule Ket.Scripts.ElixirHooks do
         project_id: prj,
         org_id: org,
         scv_id: v.id,
-        capabilities: opts[:capabilities] || v.manifest["capabilities"] || [],
+        capabilities: dry_run_grants(opts[:capabilities] || v.manifest["capabilities"]),
         variant: parsed.variant,
         hook: hook,
         family: parsed.family,
@@ -439,12 +564,18 @@ defmodule Ket.Scripts.ElixirHooks do
             dry_run: true
           )
         after
-          if temporary?, do: Loader.unload(v.id)
+          if temporary?, do: Loader.release_temp(v.id)
         end
 
       {:ok, report(res, variant, System.monotonic_time(:microsecond) - t0)}
     end
   end
+
+  @doc false
+  # writes are captured, so a dry run needs read grants only: appdb.query (an op without a write capability) then
+  # cannot write through a connectors:write or appdb:<name>:write grant
+  def dry_run_grants(caps),
+    do: caps |> grant_list() |> Enum.map(&String.replace_suffix(&1, ":write", ":read"))
 
   defp in_manifest(v, hook) do
     if Enum.any?(v.manifest["hooks"] || [], &(&1["id"] == hook)),
@@ -456,16 +587,6 @@ defmodule Ket.Scripts.ElixirHooks do
     case HookCatalog.family(id) do
       {:ok, f} -> {:ok, f}
       :error -> {:error, Error.new(:invalid_input, "unknown hook family #{id}")}
-    end
-  end
-
-  defp ensure_loaded(v) do
-    if loaded?(v.id) do
-      {:ok, false}
-    else
-      with {:ok, archive} <- fetch_archive(%{sha256: v.bundle_sha256}),
-           {:ok, _} <- Loader.load(v.id, archive, %{sha256: v.bundle_sha256}),
-           do: {:ok, true}
     end
   end
 

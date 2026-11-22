@@ -678,7 +678,7 @@ defmodule Ket.Scripts.DeploymentsTest do
                files: %{"index.ts" => ""}
              })
 
-    assert m6 =~ "#60"
+    assert m6 =~ "invalid file name"
 
     assert {:error, %{code: :forbidden}} =
              Ops.run(

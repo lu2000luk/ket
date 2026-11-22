@@ -30,8 +30,13 @@ defmodule Ket.Scripts.Version do
     timestamps(updated_at: false)
   end
 
-  @doc "The runtime version key of this version in `env_id`: `scv_<id>:<sha12>:<env_id>` (03 §3.3, §4.4)."
+  @doc """
+  The runtime version key of this version in `env_id`: `scv_<id>:<sha12>:<env_id>` (03 §3.3, §4.4). An Elixir
+  version (03 §13) runs under its loader key instead: its `scv_` id, or `plugin:<app>` for a plugin version.
+  """
   @spec version_key(t(), String.t()) :: String.t()
+  def version_key(%__MODULE__{elixir_module: "plugin:" <> _ = key}, _env_id), do: key
+  def version_key(%__MODULE__{elixir_module: m, id: id}, _env_id) when is_binary(m), do: id
   def version_key(%__MODULE__{} = v, env_id), do: manifest_key(v) <> ":" <> env_id
 
   @doc "The env-less key the manifest is extracted under: `scv_<id>:<sha12>` (03 §9.2 step 7)."

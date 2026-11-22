@@ -15,7 +15,12 @@ defmodule Ket.Ops.Plugins.Schemas do
       },
       vsn: %Schema{type: :string, nullable: true},
       path: %Schema{type: :string, description: "the app's ebin directory"},
-      status: %Schema{type: :string, enum: ["loaded", "error"]},
+      status: %Schema{
+        type: :string,
+        enum: ["loaded", "library", "error"],
+        description:
+          "library: an app without ket_plugin_api (a dependency), only put on the code path"
+      },
       error: %Schema{type: :string, nullable: true},
       hooks: %Schema{type: :array, items: %Schema{type: :object, description: "{id, options}"}},
       ext_functions: %Schema{type: :array, items: %Schema{type: :string}}
@@ -86,8 +91,9 @@ defmodule Ket.Ops.Plugins.List do
     description: """
     The compiled Elixir plugins of this install: OTP apps in KET_PLUGINS_DIR (built against this release's
     OTP/Elixir, .app env ket_plugin_api: 1) as the answering node loaded them, each with its status, load error,
-    hook ids and ext functions. Plugins are trusted operator code inside the server; they run one version at a
-    time (stable track only).
+    hook ids and ext functions; an app without ket_plugin_api (a Hex dependency) is a library on the code path.
+    Plugins are trusted operator code inside the server; they run one version at a time (stable track only). Deploy
+    one through an elixir script's script_versions.create with plugin.
     """,
     permission: "instance:admin",
     scope: :org,
@@ -137,7 +143,8 @@ defmodule Ket.Ops.Plugins.Reload do
     summary: "Reload compiled plugins",
     description: """
     Unloads every compiled plugin and loads KET_PLUGINS_DIR again on every node, without a restart: copy a new
-    build of a plugin app into the directory, then call this. Invocations in flight finish on the old code. Returns
+    build of a plugin app into the directory, then call this. A plugin keeps its module names, so invocations still
+    running its old code are killed when the new code loads; reload when it is idle. Returns
     the answering node's plugin reports (status and load error per app). Unavailable when no directory is set or
     KET_PLUGINS_ENABLED is false.
     """,

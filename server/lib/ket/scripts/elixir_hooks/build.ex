@@ -8,7 +8,7 @@ defmodule Ket.Scripts.ElixirHooks.Build do
   # alias whose first segment is such an `X` become `KetHooks.V<hex>.X…`, so references between the version's
   # modules resolve in any order and nested modules keep Elixir's own aliasing.
   alias Ket.Scripts.Bridge.Catalog
-  alias Ket.Scripts.HookCatalog
+  alias Ket.Scripts.{Capabilities, HookCatalog, Manifest}
 
   @timeout_ms 10_000
   @max_heap_words div(512 * 1024 * 1024, :erlang.system_info(:wordsize))
@@ -77,7 +77,8 @@ defmodule Ket.Scripts.ElixirHooks.Build do
     :ok
   end
 
-  defp check_files(files) when is_map(files) and map_size(files) in 1..@max_files do
+  @doc false
+  def check_files(files) when is_map(files) and map_size(files) in 1..@max_files do
     cond do
       not Enum.all?(files, fn {k, v} -> is_binary(k) and is_binary(v) end) ->
         {:failed, [diag("error", "files must map file names to source strings")]}
@@ -94,7 +95,7 @@ defmodule Ket.Scripts.ElixirHooks.Build do
     end
   end
 
-  defp check_files(_),
+  def check_files(_),
     do: {:failed, [diag("error", "a version needs 1 to #{@max_files} .ex files")]}
 
   # All files compile as one block, so references between them are checked once every module exists. Each file is
@@ -179,15 +180,26 @@ defmodule Ket.Scripts.ElixirHooks.Build do
     case Enum.find(tops, &reserved?/1) do
       nil ->
         block = {:__block__, [], Enum.map(quoted, fn {_, ast} -> rewrite(ast, ns, tops) end)}
-        block |> Code.compile_quoted("hooks") |> entry(Module.concat(ns, Hooks))
+        block |> Code.compile_quoted("hooks") |> entry(ns)
 
       root ->
         {:error, "a top-level module may not be named #{root} (it shadows an existing module)"}
     end
   end
 
-  defp entry(modules, entry) do
+  defp entry(modules, ns) do
+    entry = Module.concat(ns, Hooks)
+    prefix = Atom.to_string(ns) <> "."
+    stray = for {m, _} <- modules, not String.starts_with?(Atom.to_string(m), prefix), do: m
+
     cond do
+      # a defmodule nested in an expression or named by an atom escapes the rewrite: it would be global
+      stray != [] ->
+        Enum.each(stray, &unload_module/1)
+
+        {:error,
+         "#{inspect(hd(stray))} is not under the version's namespace: define modules with a plain top-level defmodule Name"}
+
       not Enum.any?(modules, &(elem(&1, 0) == entry)) ->
         {:error, "the entry module Hooks is missing (defmodule Hooks do use Ket.Hooks ...)"}
 
@@ -227,11 +239,48 @@ defmodule Ket.Scripts.ElixirHooks.Build do
 
   def manifest(entry) do
     with {:ok, hooks} <- hooks(entry),
+         :ok <- check_values(hooks),
          {:ok, ext} <- ext_names(entry),
          {:ok, caps} <- capabilities(entry) do
       {:ok, %{"hooks" => hooks, "ext_functions" => ext, "capabilities" => caps}}
     end
   end
+
+  # option values get the JS manifest's checks (auth, cors, rate_limit, fail_mode, ranges)
+  defp check_values(hooks) do
+    case Manifest.check(%{"hooks" => js_hooks(hooks)}) do
+      {:ok, _, _, _} -> :ok
+      {:error, [d | _]} -> {:error, "hooks/0: " <> d["message"] <> hook_suffix(d)}
+    end
+  end
+
+  defp hook_suffix(%{"hook" => h}), do: " (#{h})"
+  defp hook_suffix(_), do: ""
+
+  @doc "The manifest hooks of an Elixir version in the JS manifest's option names (`Ket.Scripts.Manifest`)."
+  def js_hooks(hooks),
+    do: for(%{"id" => id, "options" => o} <- hooks, do: %{"id" => id, "options" => js_options(o)})
+
+  @js_names %{
+    "timeout_ms" => "timeoutMs",
+    "fail_mode" => "onError",
+    "ttl_ms" => "ttlMs",
+    "rate_limit" => "rateLimit"
+  }
+
+  @doc false
+  # `decide` is not a JS option: JS derives it from the ai capability
+  def js_options(o),
+    do: for({k, v} <- o, k != "decide", into: %{}, do: {Map.get(@js_names, k, k), js_value(k, v)})
+
+  defp js_value("cors", %{} = c), do: rename(c, %{"max_age" => "maxAge"})
+
+  defp js_value("rate_limit", %{} = r),
+    do: rename(r, %{"per_second" => "perSecond", "rate" => "perSecond"})
+
+  defp js_value(_, v), do: v
+
+  defp rename(m, names), do: Map.new(m, fn {k, v} -> {Map.get(names, k, k), v} end)
 
   defp hooks(entry) do
     case entry.hooks() do
@@ -344,7 +393,9 @@ defmodule Ket.Scripts.ElixirHooks.Build do
       else: {:error, "capabilities/0 must list permissions such as kv:read"}
   end
 
-  defp check_caps(_), do: {:error, "capabilities/0 must return a list"}
+  # the JS capability map (03 §9.4) works too, so a version can name connectors as a deployment grants them
+  defp check_caps(%{} = caps), do: Capabilities.validate(caps)
+  defp check_caps(_), do: {:error, "capabilities/0 must return a list or a capability map"}
 
   # a permission, or a capability a bridge op asks for (kv:read, ...)
   defp capability?(cap), do: Ket.Authz.valid?(cap) or cap in Catalog.capabilities()

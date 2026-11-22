@@ -4,8 +4,10 @@ defmodule Ket.Scripts.ElixirHooksTest do
   # and the code server are node-global: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.Scripts.Bridge.Catalog
-  alias Ket.Scripts.{Dispatch, ElixirHooks}
+  alias Ket.Actor
+  alias Ket.Scripts.Bridge.{Catalog, Grants}
+  alias Ket.Scripts.Bridge.Registry, as: BridgeRegistry
+  alias Ket.Scripts.{Deployments, Dispatch, ElixirHooks, Store, Version}
   alias Ket.Scripts.ElixirHooks.{Build, Loader, Runner}
   alias Ket.Tenancy
 
@@ -178,6 +180,47 @@ defmodule Ket.Scripts.ElixirHooksTest do
         refute :code.is_loaded(Module.concat(Build.namespace(v.id), Hooks))
         assert {:error, %{code: :conflict}} = ElixirHooks.load(c.target.project_id, v.id)
       end
+
+      # option values get the JS manifest's checks (review b-b60 M4)
+      for {opts, msg} <- [
+            {~s|auth: :none|, "auth is sk, pk"},
+            {~s|fail_mode: :whatever|, "onError"},
+            {~s|rate_limit: %{per_second: 0}|, "rateLimit"},
+            {~s|cors: %{credentials: true}|, "cors"}
+          ] do
+        bad_opt =
+          create!(c.target, %{
+            "hooks.ex" => """
+            defmodule Hooks do
+              def hooks, do: [{"http.route:GET /x", #{opts}}]
+              def handle(_, _, _), do: {:ok, nil, []}
+            end
+            """
+          })
+
+        assert bad_opt.status == "failed"
+
+        assert Enum.any?(bad_opt.diagnostics, &(&1["message"] =~ msg)),
+               inspect(bad_opt.diagnostics)
+      end
+
+      # a module named by an atom escapes the namespace rewrite: rejected, not left global (L3)
+      stray =
+        create!(c.target, %{
+          "hooks.ex" => """
+          defmodule :"Elixir.KetEhStray" do
+          end
+
+          defmodule Hooks do
+            def hooks, do: []
+            def handle(_, _, _), do: {:ok, nil, []}
+          end
+          """
+        })
+
+      assert stray.status == "failed"
+      assert Enum.any?(stray.diagnostics, &(&1["message"] =~ "not under the version's namespace"))
+      refute :code.is_loaded(KetEhStray)
 
       assert {:error, %{code: :invalid_input}} =
                ElixirHooks.create(c.target, %{slug: "Bad Slug", files: files()}, "m")
@@ -429,6 +472,77 @@ defmodule Ket.Scripts.ElixirHooksTest do
       assert ElixirHooks.loaded?(v.id)
     end
 
+    test "temporary test loads are counted and give way to a regular load (M2)", %{v: v} = c do
+      other = create!(c.target, files(), "other")
+      fetch = fn -> ElixirHooks.fetch_archive(%{sha256: other.bundle_sha256}) end
+      meta = %{sha256: other.bundle_sha256}
+
+      # two concurrent dry runs: the first release keeps the code for the second
+      assert {:ok, true} = Loader.load_temp(other.id, fetch, meta)
+      assert {:ok, true} = Loader.load_temp(other.id, fetch, meta)
+      :ok = Loader.release_temp(other.id)
+      assert ElixirHooks.loaded?(other.id)
+      :ok = Loader.release_temp(other.id)
+      refute ElixirHooks.loaded?(other.id)
+
+      # an elixir_hooks.load during a dry run: the dry run's release leaves it loaded
+      assert {:ok, true} = Loader.load_temp(other.id, fetch, meta)
+      {:ok, _} = ElixirHooks.load(c.target.project_id, other.id)
+      :ok = Loader.release_temp(other.id)
+      assert ElixirHooks.loaded?(other.id)
+
+      # already loaded for good: not temporary
+      assert {:ok, false} = Loader.load_temp(v.id, fn -> flunk("no fetch") end, %{})
+    end
+
+    test "the dry run only has read grants: appdb.query cannot write (M1)" do
+      caps = ElixirHooks.dry_run_grants(["connectors:write", "appdb:main:write", "kv:read"])
+      assert caps == ["connectors:read", "appdb:main:read", "kv:read"]
+      assert {:ok, :read} = Grants.connector(%{capabilities: caps}, "main")
+
+      assert ElixirHooks.dry_run_grants(%{"connectors" => %{"main" => "write"}}) == [
+               "connectors:read"
+             ]
+    end
+
+    test "the invocation id is the caller's; logs and errors are scrubbed of its secrets (M3, L2)",
+         c do
+      if :ets.whereis(:ket_bridge_calls) == :undefined,
+        do: start_supervised!(BridgeRegistry)
+
+      src = """
+      defmodule Hooks do
+        use Ket.Hooks
+        def hooks, do: [{"crash.report", []}]
+
+        def handle("crash.report", ctx, api) do
+          API.log(api, :info, "token " <> ctx["tok"])
+          if ctx["raise"], do: raise("bad token " <> ctx["tok"])
+          {:ok, nil, [%{"t" => "crash.add_tags", "v" => [api.invocation_id]}]}
+        end
+      end
+      """
+
+      s = create!(c.target, %{"hooks.ex" => src}, "secret")
+      {:ok, _} = ElixirHooks.load(c.target.project_id, s.id)
+      inv = Ket.ID.generate("inv")
+      :ok = BridgeRegistry.track_secrets(inv, %{"tok" => "s3cr3t-token-value"})
+
+      assert {:ok, %{"effects" => [%{"v" => [^inv]}], "logs" => [%{"msg" => msg}]}} =
+               invoke(s.id, "crash.report", %{"tok" => "s3cr3t-token-value"}, inv: inv)
+
+      assert msg == "token [secret:tok]"
+
+      assert {:ok,
+              %{"error" => %{"message" => err}, "logs" => [%{"msg" => "token [secret:tok]"}]}} =
+               invoke(s.id, "crash.report", %{"tok" => "s3cr3t-token-value", "raise" => true},
+                 inv: inv
+               )
+
+      refute err =~ "s3cr3t"
+      assert err =~ "[secret:tok]"
+    end
+
     test "dry-run write detection follows the op catalog" do
       assert Runner.write?("user.kv.cas")
       assert Runner.write?("events.trigger")
@@ -559,6 +673,57 @@ defmodule Ket.Scripts.ElixirHooksTest do
                invoke("plugin:ket_eh_plugin", "crash.report", %{"n" => 2})
 
       refute :code.is_loaded(mod)
+    end
+
+    test "an app without ket_plugin_api is a library on the code path (M5)", %{plugins: dir} do
+      lib = plugin!(dir, :ket_eh_lib, nil, 1)
+
+      assert {:ok, [%{app: "ket_eh_lib", status: "library", key: nil, error: nil}]} =
+               ElixirHooks.reload_plugins()
+
+      assert :code.is_loaded(lib)
+      assert Enum.any?(:code.get_path(), &(to_string(&1) =~ "ket_eh_lib-1.0.0"))
+      refute ElixirHooks.loaded?("plugin:ket_eh_lib")
+    end
+
+    test "a loaded plugin deploys as an elixir script's version, stable track only (H1)", %{
+      plugins: dir
+    } do
+      plugin!(dir, :ket_eh_dep, 1, 3)
+      assert {:ok, [%{status: "loaded"}]} = ElixirHooks.reload_plugins()
+
+      {:ok, org} = Tenancy.create_org(%{slug: "plg", name: "Plg"})
+      {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "plg", name: "Plg"})
+
+      {:ok, s} =
+        Store.create_script(%{
+          project_id: prj.id,
+          slug: "ldap",
+          name: "LDAP",
+          runtime: :elixir,
+          origin: :cli,
+          created_by: "mem_x"
+        })
+
+      assert {:error, %{code: :not_found}} =
+               Store.create_version(s, %{plugin: "ket_eh_nope"}, "mem_x")
+
+      assert {:ok, v} = Store.create_version(s, %{plugin: "ket_eh_dep"}, "mem_x")
+      assert v.status == :ready
+      assert v.elixir_module == "plugin:ket_eh_dep"
+      assert Version.version_key(v, "env_x") == "plugin:ket_eh_dep"
+      assert [%{hook_id: "crash.report"}] = Store.hooks(v.id)
+
+      actor = %Actor{kind: :member, id: "mem_x", org_id: org.id}
+
+      assert {:error, %{code: :invalid_input, message: m}} =
+               Deployments.deploy_now(actor, %{project_id: prj.id, env_id: nil}, %{
+                 script_id: s.id,
+                 version_id: v.id,
+                 track: :canary
+               })
+
+      assert m =~ "stable track only"
     end
 
     test "no directory configured is unavailable" do

@@ -8,6 +8,7 @@ defmodule Ket.Scripts.ElixirHooks.Runner do
   alias Ket.Error
   alias Ket.Hooks.API
   alias Ket.Scripts.Bridge
+  alias Ket.Scripts.ElixirHooks
   alias Ket.Scripts.ElixirHooks.Loader
 
   @sup Ket.Scripts.ElixirHooks.TaskSup
@@ -19,7 +20,8 @@ defmodule Ket.Scripts.ElixirHooks.Runner do
   @doc """
   Invokes `hook` of the loaded `key` with `ctx`. Opts: `:deadline_ms` (required), `:bridge_ctx` (the invocation's
   bridge context, see `Ket.Scripts.Bridge`; without it every API call is `unavailable`), `:request_id`,
-  `:idempotency_key`, `:dry_run` (writes captured as `would_do`, returned in the answer).
+  `:idempotency_key`, `:dry_run` (writes captured as `would_do`, returned in the answer), `:inv` (the invocation
+  id, default a new one), `:load` (`%{sha256}`: load the stored archive when this node does not have `key`).
   """
   def invoke(key, hook, ctx, opts) do
     meta = %{pool: :elixir, version_key: key, hook: hook}
@@ -35,22 +37,60 @@ defmodule Ket.Scripts.ElixirHooks.Runner do
   defp status({:error, %Error{code: c}}), do: c
 
   defp run(key, hook, ctx, opts) do
-    case Loader.fetch(key) do
-      nil ->
-        {:error, Error.new(:script_unavailable, "Elixir hook #{key} is not loaded on this node")}
+    case entry(key, opts[:load]) do
+      {:error, _} = e ->
+        e
 
       %{module: mod} ->
         deadline_ms = Keyword.fetch!(opts, :deadline_ms)
-        inv = Ket.ID.generate("inv")
+
+        # the dispatcher's id: one id for the observe record, the bridge counters and API.invocation_id
+        inv = opts[:inv] || Ket.ID.generate("inv")
         deadline = now_ms() + deadline_ms
         ref = make_ref()
         api = api(inv, hook, deadline, ref, opts)
 
         out = limited(fn -> mod.handle(hook, ctx, api) end, deadline_ms)
         {logs, would_do} = drain(ref)
-        answer(out, logs, would_do, opts)
+        out |> answer(logs, would_do, opts) |> scrub(inv)
     end
   end
+
+  # a deployed version (`load: %{sha256}`) loads on its first dispatch on this node
+  # shortcut: it then stays loaded until the node restarts; unload it after its last deployment ends (03 §13) if
+  # code memory of retired versions ever matters
+  defp entry(key, load) do
+    case Loader.fetch(key) do
+      nil when is_map(load) ->
+        lazy_load(key, load)
+
+      nil ->
+        {:error, Error.new(:script_unavailable, "Elixir hook #{key} is not loaded on this node")}
+
+      entry ->
+        entry
+    end
+  end
+
+  defp lazy_load(key, load) do
+    case Loader.ensure(key, fn -> ElixirHooks.fetch_archive(load) end, load) do
+      {:ok, entry} ->
+        entry
+
+      {:error, e} ->
+        {:error, Error.new(:script_unavailable, "Elixir hook #{key} did not load: #{e.message}")}
+    end
+  end
+
+  # 03 §11: logs, error and would_do never carry a secret value the bridge gave this invocation
+  defp scrub({:ok, resp}, inv) do
+    case Map.take(resp, ["logs", "error", "would_do"]) do
+      parts when map_size(parts) == 0 -> {:ok, resp}
+      parts -> {:ok, Map.merge(resp, Bridge.scrub(inv, parts))}
+    end
+  end
+
+  defp scrub(other, _inv), do: other
 
   # runs `fun` in its own process under the heap limit and `timeout_ms`: `{:ok, value}`, `{:exit, reason}` or nil
   defp limited(fun, timeout_ms) do
