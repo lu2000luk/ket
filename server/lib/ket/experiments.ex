@@ -294,6 +294,10 @@ defmodule Ket.Experiments do
 
   defp split_rule(_flag, nil), do: bad("rule_id is required")
 
+  # 05 §8.1: v1 analyzes per user, so the flag must bucket by a user unit (attr:* would be a cluster design)
+  defp split_rule(%{bucket_by: "attr:" <> _}, _rule_id),
+    do: bad("experiments need a flag bucketed by user, usr or anonymous, not an attr: unit")
+
   defp split_rule(flag, rule_id) do
     case Enum.find(flag.rules || [], &(&1["id"] == rule_id)) do
       %{"split" => [_, _ | _]} = r -> {:ok, r}
@@ -474,22 +478,33 @@ defmodule Ket.Experiments do
          {:ok, gate} <- gate(e) do
       frozen = freeze(rule)
 
-      {:ok, e} =
-        e
-        |> Ecto.Changeset.change(
-          Map.merge(extra, %{
-            status: :running,
-            started_at: DateTime.utc_now(),
-            gate: gate,
-            frozen: frozen
-          })
-        )
-        |> Repo.update()
-
-      Flags.refresh(env.id)
-      {:ok, e}
+      with {:ok, e} <-
+             e
+             |> Ecto.Changeset.change(
+               Map.merge(extra, %{
+                 status: :running,
+                 started_at: DateTime.utc_now(),
+                 gate: gate,
+                 frozen: frozen
+               })
+             )
+             |> Ecto.Changeset.unique_constraint(:flag_id,
+               name: :experiments_running_flag_index,
+               message: "another experiment is already running on this flag"
+             )
+             |> Repo.update()
+             |> running_result() do
+        Flags.refresh(env.id)
+        {:ok, e}
+      end
     end
   end
+
+  # the partial unique index backs one_per_flag/1 against a concurrent start
+  defp running_result({:error, %Ecto.Changeset{}}),
+    do: conflict("another experiment is already running on this flag")
+
+  defp running_result(ok), do: ok
 
   defp one_per_flag(e) do
     q =
@@ -544,7 +559,10 @@ defmodule Ket.Experiments do
 
   # layers and holdouts changed: running experiments of the env get their gate rebuilt
   defp regate(env_id) do
-    running = Repo.all(from e in Experiment, where: e.env_id == ^env_id and e.status == :running)
+    running =
+      Repo.all(
+        from e in Experiment, where: e.env_id == ^env_id and e.status in ^[:running, :stopped]
+      )
 
     for e <- running do
       {:ok, g} = gate(e)
@@ -557,7 +575,8 @@ defmodule Ket.Experiments do
 
   @doc """
   Stops a running experiment (`stop_reason` "manual"; `experiment.stopped` as `actor`): the rule keeps serving its
-  split but exposures no longer count.
+  split behind the same gate (layer range, holdouts) but exposures no longer count; concluding or archiving drops
+  the gate.
   """
   @spec stop(String.t(), String.t(), Actor.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
   def stop(env_id, ref, actor \\ @system) do
@@ -758,6 +777,7 @@ defmodule Ket.Experiments do
     q = if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q
 
     case Repo.one(q) do
+      nil -> {:error, Error.new(:not_found, "experiment not found")}
       %{status: s, started_at: st} = e when s == e0.status and st == e0.started_at -> {:ok, e}
       _ -> conflict("the experiment changed during the analysis; analyze it again")
     end

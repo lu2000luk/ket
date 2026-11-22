@@ -150,9 +150,15 @@ defmodule Ket.Ops.Metrics.Update do
 
     with {:ok, old} <- Ket.Experiments.get_metric(pid, input.id),
          {:ok, m} <- Ket.Experiments.update_metric(pid, input.id, attrs),
-         do:
-           {:ok, Metric.render(m),
-            %{definition: [old.definition, m.definition], name: [old.name, m.name]}}
+         do: {:ok, Metric.render(m), changes(attrs, old, m)}
+  end
+
+  # every changed field (direction flips verdicts, winsorize_pct changes means), not only definition and name
+  defp changes(attrs, old, m) do
+    for k <- Map.keys(attrs),
+        Map.get(old, k) != Map.get(m, k),
+        into: %{},
+        do: {k, [Map.get(old, k), Map.get(m, k)]}
   end
 end
 

@@ -141,7 +141,7 @@ defmodule Ket.Flags.Store do
   """
   @spec list_for_payload(String.t()) :: [map()]
   def list_for_payload(env_id) do
-    exps = running_experiments(env_id)
+    exps = running_experiments(env_id, nil, ["running", "stopped"])
     guards = Rollouts.guarded_rules(env_id)
     flags = list(env_id, archived: true)
     pols = serving_policies(env_id, flags)
@@ -309,7 +309,8 @@ defmodule Ket.Flags.Store do
   end
 
   # a running experiment (05 §8.1) tags its rule's exposures (`experiment`) and prepends its gate (layer range,
-  # holdouts) to that rule's condition
+  # holdouts) to that rule's condition; a stopped one keeps only its gate (stopping must not widen the split's
+  # reach) until it is concluded or archived
   defp bind(f, nil), do: f
 
   defp bind(f, x) do
@@ -322,18 +323,23 @@ defmodule Ket.Flags.Store do
           r
       end)
 
-    Map.merge(f, %{rules: rules, experiment: %{"id" => x.id, "rule_id" => x.rule_id}})
+    if x.status == "running",
+      do: Map.merge(f, %{rules: rules, experiment: %{"id" => x.id, "rule_id" => x.rule_id}}),
+      else: %{f | rules: rules}
   end
 
-  # schemaless: Ket.Experiments depends on Ket.Flags, not the other way round
-  defp running_experiments(env_id, flag_id \\ nil) do
+  # schemaless: Ket.Experiments depends on Ket.Flags, not the other way round; per flag a running experiment wins
+  # over stopped ones (Map.new keeps the last row), the latest stopped over older ones
+  defp running_experiments(env_id, flag_id, statuses \\ ["running"]) do
     {:ok, env} = Ket.ID.decode(env_id, "env")
 
     q =
       from(e in "experiments",
-        where: e.env_id == ^Repo.blob(env) and e.status == "running",
+        where: e.env_id == ^Repo.blob(env) and e.status in ^statuses,
+        order_by: [desc: e.status, asc: e.stopped_at],
         select: %{
           id: e.id,
+          status: e.status,
           flag_id: e.flag_id,
           rule_id: e.rule_id,
           gate: type(e.gate, Ket.Types.JSON),
@@ -867,8 +873,30 @@ defmodule Ket.Flags.Store do
   defp sets_ok(_changes, _flag, _env_id), do: :ok
 
   # a running experiment's rule keeps the condition and split it started with (05 §8.1): stop the experiment and
-  # use experiments.restart to change it
-  defp frozen_ok(%{rules: rules}, flag, env_id) when is_list(rules) do
+  # use experiments.restart to change it; bucket_by too (it picks the unit the split and the gate hash, so a change
+  # re-randomizes every unit mid-experiment)
+  defp frozen_ok(changes, base, flag, env_id) do
+    with :ok <- frozen_rule(changes, flag, env_id), do: frozen_unit(changes, base, flag, env_id)
+  end
+
+  defp frozen_unit(%{bucket_by: b}, %{bucket_by: old}, flag, env_id) when b != old do
+    case Map.values(running_experiments(env_id, flag.id)) do
+      [x | _] ->
+        {:error,
+         Error.new(
+           :conflict,
+           "bucket_by is frozen by running experiment #{x.id}; stop it, edit, then experiments.restart",
+           %{experiment_id: x.id}
+         )}
+
+      [] ->
+        :ok
+    end
+  end
+
+  defp frozen_unit(_changes, _base, _flag, _env_id), do: :ok
+
+  defp frozen_rule(%{rules: rules}, flag, env_id) when is_list(rules) do
     case Map.values(running_experiments(env_id, flag.id)) do
       [x | _] ->
         rule = rules |> json() |> Enum.find(&(is_map(&1) and &1["id"] == x.rule_id))
@@ -888,7 +916,7 @@ defmodule Ket.Flags.Store do
     end
   end
 
-  defp frozen_ok(_changes, _flag, _env_id), do: :ok
+  defp frozen_rule(_changes, _flag, _env_id), do: :ok
 
   defp frozen(r),
     do: {r["expr"] || "true", r["rollout"] || 100_000, r["split"], r["salt"]}
@@ -942,7 +970,7 @@ defmodule Ket.Flags.Store do
     graph = if prereqs?, do: graph(flag, env_id), else: %{}
 
     with :ok <- sets_ok(changes, flag, env_id),
-         :ok <- frozen_ok(changes, flag, env_id),
+         :ok <- frozen_ok(changes, base, flag, env_id),
          {:ok, changes} <- policies_ok(changes, flag, env_id),
          {:ok, s} <- Check.state(changes, base, flag, graph),
          {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),

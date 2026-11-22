@@ -476,7 +476,7 @@ defmodule Ket.Ops.Experiments.Compute do
         {:error,
          Ket.Error.new(
            :invalid_input,
-           "quantile metrics need quantile and q_n, q, q_lower, q_upper"
+           "quantile metrics need quantile and q_n, q, q_nstar, q_lower, q_upper"
          )}
 
       true ->
@@ -487,8 +487,14 @@ defmodule Ket.Ops.Experiments.Compute do
     end
   end
 
+  # Map.get: absent optional fields must give invalid_input, not a KeyError (GB.statistic/2 reads all of them)
   defp quantile?(m),
-    do: is_number(m.quantile) and Enum.all?(m.variants, &(is_number(&1.q) and is_integer(&1.q_n)))
+    do:
+      is_number(Map.get(m, :quantile)) and
+        Enum.all?(m.variants, fn v ->
+          is_integer(Map.get(v, :q_n)) and
+            Enum.all?([:q, :q_nstar, :q_lower, :q_upper], &is_number(Map.get(v, &1)))
+        end)
 end
 
 defmodule Ket.Ops.Experiments.Readout do
