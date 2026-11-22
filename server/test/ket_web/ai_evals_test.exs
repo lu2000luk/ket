@@ -426,7 +426,7 @@ defmodule KetWeb.AIEvalsTest do
              &(&1.worker == "Ket.AI.Jobs.OnlineEval" and &1.args["online_eval_id"] == o.id)
            )
 
-    assert %{success: 2} = Oban.drain_queue(queue: :ai_async)
+    assert %{success: 2} = Oban.drain_queue(queue: :ai_online)
 
     rows = results(c, %{"online_eval_id" => o.id})
     assert length(rows) == 4
@@ -444,5 +444,35 @@ defmodule KetWeb.AIEvalsTest do
 
     assert greets == [{"bye", false}, {"hi there", true}]
     assert results(c, %{"online_eval_id" => other.id}) == []
+
+    # live responses are end-user content: a viewer (ai:read, no pii:read) sees them masked
+    viewer = Repo.insert!(%Member{email: "v#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%Membership{org_id: c.org, member_id: viewer.id, role: "viewer"})
+    va = %Actor{kind: :member, id: viewer.id, org_id: c.org, request_id: "req-v"}
+
+    assert {:ok, %{results: masked}} =
+             Ops.run("ai_eval_results.list", va, %{"env_id" => c.env, "online_eval_id" => o.id})
+
+    assert length(masked) == 4 and Enum.all?(masked, &(&1.output == "[pii]"))
+  end
+
+  test "a run without max_tokens sends the 1024-token output cap it reserved", c do
+    run(c, "ai_evaluators.create", %{
+      "project_id" => c.prj,
+      "slug" => "exact",
+      "kind" => "exact",
+      "config" => %{}
+    })
+
+    run(c, "ai_eval_datasets.create", %{
+      "project_id" => c.prj,
+      "slug" => "fixtures",
+      "items" => [%{"input" => "alpha", "expected" => "alpha"}]
+    })
+
+    r = start_run(c, %{"params" => %{}, "evaluators" => ["exact"]})
+    assert r.status == "completed"
+    assert_received {:mock_request, %{body: body}}
+    assert Jason.decode!(body)["max_tokens"] == 1024
   end
 end

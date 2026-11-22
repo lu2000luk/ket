@@ -27,6 +27,7 @@ defmodule Ket.AI.Evals.Scorer do
   @hook "ai.eval.score"
   @judge_input_max 15_000
   @judge_out_tokens 100
+  @cut_mark "\n[truncated]"
 
   @type result :: %{
           score: float() | nil,
@@ -157,9 +158,17 @@ defmodule Ket.AI.Evals.Scorer do
 
   defp run("regex", c, s, _ctx) do
     {:ok, re} = :re.compile(c["pattern"], re_opts(c))
-    hit = :re.run(s.output, re, [{:match_limit, 1_000_000}, {:capture, :none}]) == :match
-    ok = if c["negate"] == true, do: not hit, else: hit
-    verdict(ok, if(hit, do: "the pattern matches", else: "the pattern does not match"))
+
+    # report_errors: a hit match limit is an error, never "no match" (a negated pattern would pass)
+    case :re.run(s.output, re, [:report_errors, {:match_limit, 1_000_000}, {:capture, :none}]) do
+      {:error, _} ->
+        error("the pattern hit its match limit")
+
+      res ->
+        hit = res == :match
+        ok = if c["negate"] == true, do: not hit, else: hit
+        verdict(ok, if(hit, do: "the pattern matches", else: "the pattern does not match"))
+    end
   end
 
   defp run("contains", c, s, _ctx) do
@@ -319,19 +328,37 @@ defmodule Ket.AI.Evals.Scorer do
 
   defp labels(_), do: [{"pass", 1}, {"fail", 0}]
 
-  defp judge_input(s) do
-    parts = [
-      {"Input", s[:input_text]},
-      {"Expected output", s[:expected]},
-      {"Output to judge", s.output}
-    ]
+  # each section cut to a share of @judge_input_max bytes: the output being judged keeps all but up to 2 500 bytes
+  # each for the others, then the expected output, then the input takes what is left
+  @doc false
+  def judge_input(s) do
+    # headings, separators and truncation marks
+    budget = @judge_input_max - 200
 
-    text =
-      for {title, v} <- parts, is_binary(v) and v != "", into: "", do: "## #{title}\n#{v}\n\n"
+    [inp, exp, out] =
+      Enum.map([s[:input_text], s[:expected], s.output], &if(is_binary(&1), do: &1, else: ""))
 
-    if byte_size(text) <= @judge_input_max,
-      do: text,
-      else: String.slice(text, 0, div(@judge_input_max, 4))
+    out = head(out, budget - min(byte_size(exp), 2_500) - min(byte_size(inp), 2_500))
+    exp = head(exp, budget - byte_size(out) - min(byte_size(inp), 2_500))
+    inp = head(inp, budget - byte_size(out) - byte_size(exp))
+
+    for {title, v} <- [{"Input", inp}, {"Expected output", exp}, {"Output to judge", out}],
+        v != "",
+        into: "",
+        do: "## #{title}\n#{v}\n\n"
+  end
+
+  defp head(v, n) when byte_size(v) <= n, do: v
+
+  defp head(v, n) do
+    # a UTF-8-safe cut within n bytes, mark included: drop a character split at the boundary
+    cut =
+      case :unicode.characters_to_binary(binary_part(v, 0, max(n - byte_size(@cut_mark), 0))) do
+        b when is_binary(b) -> b
+        {_, good, _} -> good
+      end
+
+    cut <> @cut_mark
   end
 
   @doc "The micro-USD a judge call of this evaluator may cost on `subject` (0 for local kinds)."

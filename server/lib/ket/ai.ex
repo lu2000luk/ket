@@ -68,6 +68,7 @@ defmodule Ket.AI do
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
       Jobs.EvalRun,
+      Jobs.EvalSweep,
       Jobs.OnlineEval,
       ModelAlias,
       OnlineEval,
@@ -98,10 +99,15 @@ defmodule Ket.AI do
   @doc false
   # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC) and the idle-conversation
   # sweep that fires ai.conversation.ended (04 §9)
-  # Queue ai_async (01 §7.5, 04 §15.3): eval runs and online eval scoring
+  # Queue ai_async (01 §7.5, 04 §15.3): eval runs; ai_online: online eval scoring (never behind runs); the stale
+  # eval run sweep
   def jobs,
     do: [
-      queues: [ai_async: 10],
-      crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.ConversationsEnded.cron()]
+      queues: [ai_async: 10, ai_online: 4],
+      crontab: [
+        Ket.AI.Jobs.CatalogSync.cron(),
+        Ket.AI.Jobs.ConversationsEnded.cron(),
+        Ket.AI.Jobs.EvalSweep.cron()
+      ]
     ]
 end
