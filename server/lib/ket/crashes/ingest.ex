@@ -9,7 +9,9 @@ defmodule Ket.Crashes.Ingest do
         → `Ket.Ingest.WAL.append/2` of `{:crash_raw, record}` (group commit) → 200
 
   `read/3` is the part that reads the body (the router runs it under the body deadline); `accept/1` normalizes and
-  appends. One crash (an `event` or `ket.crash` item) per envelope, as in Sentry: it costs one token.
+  appends. One crash (an `event` or `ket.crash` item) per envelope, as in Sentry: it costs one token. Feedback
+  items (`ket.feedback`, Sentry `feedback` / `user_report`) go to `Ket.Feedback.Ingest` with the envelope's
+  attachments (a screenshot leaves the crash's attachments) and the crash's event id (the crash dialog link).
 
   The WAL record (`t:wal_entry/0`) is what `Ket.Ingest.Rows` writes to `crash_occurrences`: the row's columns,
   computed here, and the normalized event as zstd JSON (`payload`). The `Ket.Ingest.Batcher` of
@@ -21,13 +23,14 @@ defmodule Ket.Crashes.Ingest do
   failed append drops them with the `session_dropped` warning, never the crash.
 
   Seams for later issues: PII scrubbing (`Ket.Compliance.PII.scrub/3`, 06 §5.4.2) and the DSR suppression check
-  (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) do not exist yet; `protect/2` is where they go. Client binding
+  (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) do not exist yet; `strip/1` is where they go. Client binding
   of keys (06 §2.2.2 `client`) does not exist: `client_id` is the zero UUID.
   """
 
   alias Ket.Compliance.Consent
   alias Ket.Crashes.{Envelope, IssueWriter, Normalize, Sessions, Settings, Spool}
   alias Ket.Error
+  alias Ket.Feedback.Ingest, as: FeedbackIngest
   alias Ket.Ingest.{Dedup, EnvConfig, RateLimit, Tail, WAL}
 
   @retry_after_wal 5
@@ -170,13 +173,16 @@ defmodule Ket.Crashes.Ingest do
 
   @doc """
   Normalizes and appends a read envelope. `{:ok, response}`: `id` (the crash's event id, nil without one),
-  `accepted` (0 or 1), `duplicate`, and `warnings` (item drops by code). `{:error, e}` only for an unavailable WAL.
+  `accepted` (0 or 1), `duplicate`, `warnings` (item drops by code) and, when the envelope had feedback items,
+  `feedback` (`[%{id, duplicate}]`, `Ket.Feedback.Ingest`). `{:error, e}` for an unavailable WAL, or when the
+  envelope holds only feedback and every item was refused (the first item's error: 400, 429 or 503).
   """
   @spec accept(map()) :: {:ok, map()} | {:error, Error.t()}
   def accept(%{req: req, result: result, received_at: received_at}) do
     auth = result.ctx
     {events, others} = Enum.split_with(result.items, &(&1.type in ~w(event ket.crash)))
     {attachments, others} = Enum.split_with(others, &(&1.type == "attachment"))
+    {feedback, others} = Enum.split_with(others, &(&1.type in FeedbackIngest.types()))
     for %{type: "client_report"} = item <- others, do: client_report(item)
     sessions = Enum.filter(others, &(&1.type in ~w(session sessions ket.session)))
     warnings = sessions(sessions, req, auth, result.header, received_at, result.warnings)
@@ -185,7 +191,14 @@ defmodule Ket.Crashes.Ingest do
     for {code, n} <- warnings,
         do: :telemetry.execute([:ket, :crashes, :items_dropped], %{count: n}, %{reason: code})
 
-    case normalize(events, result.header, received_at) do
+    event = normalize(events, result.header, received_at)
+    keep? = keep_ids?(req, auth, result.header)
+    crash_id = event && event["event_id"]
+
+    {fb, attachments, warnings} =
+      feedback(feedback, attachments, auth, req, result.header, keep?, crash_id, warnings)
+
+    case event do
       nil ->
         # attachments need their crash (Sentry's standalone attachments to an earlier event are not supported)
         Envelope.discard(%{items: attachments})
@@ -194,13 +207,51 @@ defmodule Ket.Crashes.Ingest do
           if events == [], do: warnings, else: Map.update(warnings, :invalid_item, 1, &(&1 + 1))
 
         warnings = add(warnings, :attachment_dropped, length(attachments))
-        {:ok, response(Normalize.event_id(result.header["event_id"]), 0, false, warnings)}
+        id = Normalize.event_id(result.header["event_id"])
+        with_feedback({:ok, response(id, 0, false, warnings)}, fb, events == [])
 
       event ->
-        event = protect(event, req, auth, result.header)
-        commit(event, attachments, req, auth, result.header, received_at, warnings)
+        event = if keep?, do: event, else: strip(event)
+
+        event
+        |> commit(attachments, req, auth, result.header, received_at, warnings)
+        |> with_feedback(fb, false)
     end
   end
+
+  # feedback items (06 §3.2): their screenshots leave the crash's attachments and the spool once uploaded
+  defp feedback([], attachments, _auth, _req, _header, _keep?, _crash_id, warnings),
+    do: {nil, attachments, warnings}
+
+  defp feedback(items, attachments, auth, req, header, keep?, crash_id, warnings) do
+    ctx = %{
+      keep_ids?: keep?,
+      user_tokens: [req[:user_token], header["user_token"]],
+      crash_id: crash_id,
+      attachments: attachments
+    }
+
+    {results, used, w} = FeedbackIngest.accept(auth, items, ctx)
+    Envelope.discard(%{items: used})
+    ids = MapSet.new(used, & &1.ref.id)
+    rest = Enum.reject(attachments, &MapSet.member?(ids, &1.ref.id))
+
+    warnings = Map.merge(warnings, w, fn _, a, b -> a + b end)
+    refused = for {:error, e} <- results, do: e
+    warnings = add(warnings, :feedback_rejected, length(refused))
+    {%{results: results, refused: refused}, rest, warnings}
+  end
+
+  defp with_feedback(result, nil, _only?), do: result
+
+  # nothing but refused feedback: the first refusal is the answer (a client retries a 429 or 503)
+  defp with_feedback({:ok, r}, %{results: rs, refused: refused}, only?) do
+    if only? and refused != [] and length(refused) == length(rs),
+      do: {:error, hd(refused)},
+      else: {:ok, Map.put(r, :feedback, for({:ok, f} <- rs, do: f))}
+  end
+
+  defp with_feedback(error, _fb, _only?), do: error
 
   defp add(w, _code, 0), do: w
   defp add(w, code, n), do: Map.update(w, code, n, &(&1 + n))
@@ -330,17 +381,6 @@ defmodule Ket.Crashes.Ingest do
 
   # -- consent, PII, suppression (06 §5.3.3, §5.4, §5.6.5)
 
-  defp protect(event, req, auth, header) do
-    # seam: Ket.Compliance.PII.scrub/3 and Ket.Compliance.Suppression.drop? (not built) run here
-    if keep_ids?(req, auth, header),
-      do: event,
-      else: %{
-        event
-        | "user" => %{"app_user_id" => nil, "anonymous_id" => nil},
-          "session_id" => nil
-      }
-  end
-
   defp keep_ids?(req, auth, header) do
     sent =
       case header["consent"] do
@@ -359,6 +399,10 @@ defmodule Ket.Crashes.Ingest do
 
     Consent.keep_identifiers?(sent, Consent.config(auth.env_id), meta)
   end
+
+  # seam: Ket.Compliance.PII.scrub/3 and Ket.Compliance.Suppression.drop? (not built) run here
+  defp strip(event),
+    do: %{event | "user" => %{"app_user_id" => nil, "anonymous_id" => nil}, "session_id" => nil}
 
   # 01 §4.7: sk traffic, or a valid Ket user token naming the crash's app user
   defp verified?(%{kind: :sk}, _event, _req, _header), do: true

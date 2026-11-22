@@ -3936,6 +3936,20 @@
         "x-struct": "Elixir.Ket.Ops.ScriptSchedules.Schedule",
         "x-validate": null
       },
+      "FeedbackBulkUpdateOutput": {
+        "properties": {
+          "updated": {
+            "description": "rows changed",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FeedbackBulkUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Feedback.BulkUpdate.Output",
+        "x-validate": null
+      },
       "ScriptTypes": {
         "properties": {
           "api_version": {
@@ -5791,6 +5805,236 @@
         "title": "EventsCaptureOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Events.Capture.Output",
+        "x-validate": null
+      },
+      "FeedbackSettings": {
+        "properties": {
+          "effective": {
+            "description": "env override ?? project default ?? built-in",
+            "properties": {
+              "ai_triage": {
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "consent_text": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "email_field": {
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kinds": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "nullable": true,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "screenshots": {
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sentiment_options": {
+                "items": {
+                  "properties": {
+                    "icon": {
+                      "description": "emoji or icon name",
+                      "maxLength": 16,
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "label": {
+                      "maxLength": 40,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "score": {
+                      "description": "0 worst .. 1 best, unique",
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "value": {
+                      "description": "stable key, stored",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "label",
+                    "score"
+                  ],
+                  "title": "SentimentOption",
+                  "type": "object",
+                  "x-struct": "Elixir.Ket.Ops.FeedbackSettings.Option",
+                  "x-validate": null
+                },
+                "nullable": true,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "description": "the widget config ETag",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "set: the env override scope",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "project",
+              "env"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "where the effective sentiment_options come from",
+            "enum": [
+              "env",
+              "project",
+              "builtin"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stored": {
+            "description": "what this scope sets (absent keys fall back)",
+            "properties": {
+              "ai_triage": {
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "consent_text": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "email_field": {
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kinds": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "nullable": true,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "screenshots": {
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sentiment_options": {
+                "items": {
+                  "properties": {
+                    "icon": {
+                      "description": "emoji or icon name",
+                      "maxLength": 16,
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "label": {
+                      "maxLength": 40,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "score": {
+                      "description": "0 worst .. 1 best, unique",
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "value": {
+                      "description": "stable key, stored",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "required": [
+                    "value",
+                    "label",
+                    "score"
+                  ],
+                  "title": "SentimentOption",
+                  "type": "object",
+                  "x-struct": "Elixir.Ket.Ops.FeedbackSettings.Option",
+                  "x-validate": null
+                },
+                "nullable": true,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FeedbackSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.FeedbackSettings.Settings",
         "x-validate": null
       },
       "AiPresetsVersionsOutput": {
@@ -17146,6 +17390,49 @@
         "x-struct": "Elixir.Ket.Ops.ElixirHooks.List.Output",
         "x-validate": null
       },
+      "SentimentOption": {
+        "properties": {
+          "icon": {
+            "description": "emoji or icon name",
+            "maxLength": 16,
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "label": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "score": {
+            "description": "0 worst .. 1 best, unique",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "value": {
+            "description": "stable key, stored",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "value",
+          "label",
+          "score"
+        ],
+        "title": "SentimentOption",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.FeedbackSettings.Option",
+        "x-validate": null
+      },
       "ElixirHookVersion": {
         "properties": {
           "bundle_bytes": {
@@ -19745,6 +20032,29 @@
         "x-struct": "Elixir.Ket.Ops.Keys.Audit.Output",
         "x-validate": null
       },
+      "FeedbackListOutput": {
+        "properties": {
+          "feedback": {
+            "items": {
+              "$ref": "#/components/schemas/Feedback"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FeedbackListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Feedback.List.Output",
+        "x-validate": null
+      },
       "FlagsListRevisionsOutput": {
         "properties": {
           "revisions": {
@@ -21077,6 +21387,287 @@
         "title": "EnvironmentIdentitySecret",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Environments.IdentityRotate.Output",
+        "x-validate": null
+      },
+      "Feedback": {
+        "properties": {
+          "identity_verified": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "feedback_source registry key",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "app_user_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rating": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sentiment": {
+            "description": "the option chosen at submit time, frozen (06 §3.6)",
+            "nullable": true,
+            "properties": {
+              "label": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "score": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "value": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ai_message_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "category": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "message": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "new",
+              "triaged",
+              "in_progress",
+              "closed",
+              "spam"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "priority": {
+            "description": "1..5",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "assignee_member_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "email": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ai": {
+            "description": "AI triage results (null until triaged)",
+            "properties": {
+              "category": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "language": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sentiment_score": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sentiment_value": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "summary": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "urgency": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "crash_id": {
+            "description": "the linked crash's event id",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "has_screenshot": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "session_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ai_conversation_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "screenshot_url": {
+            "description": "feedback.get only: a 1 h download link",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ai_request_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "estimated_score": {
+            "description": "source=estimated only: the satisfaction estimate 0..1",
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`fbk_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rating_scale": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "issue_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "event_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "anonymous_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cluster_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Feedback",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Feedback.Item",
         "x-validate": null
       },
       "ExportsListAdhocOutput": {
@@ -25506,6 +26097,138 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/environments/{env_id}/feedback/bulk-update": {
+      "post": {
+        "callbacks": {},
+        "description": "Applies the same change to up to 100 feedback rows of the environment: status, assignee_member_id, priority\n1..5, category, tags (replaced); null clears assignee, priority or category. Unknown ids are skipped; returns\nhow many rows changed. Sentiment is not bulk-editable (feedback.update re-classifies one row).\n",
+        "operationId": "feedback.bulk_update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "assignee_member_id": {
+                    "description": "`mem_` id; null unassigns",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "category": {
+                    "maxLength": 64,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ids": {
+                    "description": "`fbk_` ids",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "priority": {
+                    "description": "1 (highest) .. 5",
+                    "maximum": 5,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "enum": [
+                      "new",
+                      "triaged",
+                      "in_progress",
+                      "closed",
+                      "spam"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tags": {
+                    "description": "replaces the tags",
+                    "items": {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 32,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Feedback.BulkUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackBulkUpdateOutput"
+                }
+              }
+            },
+            "description": "Triage many feedback rows"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Triage many feedback rows",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "feedback:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/orgs/{org_id}/plugins": {
@@ -46401,6 +47124,224 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/feedback-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the feedback settings of a project (the project default) or, with env_id, of one of its environments\n(the override): `stored` is what that scope sets, `effective` the resolved values (env override ?? project\ndefault ?? built-in) that the widget config and the edge use, `source` where the effective sentiment options\ncome from (env, project or builtin). Keys: sentiment_options (the configurable sentiment/rating choices\n{value, label, icon, score 0..1}), kinds, email_field, screenshots, consent_text, ai_triage.\n",
+        "operationId": "feedback_settings.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Environment id (`env_...`) of the project: the env override scope",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "Environment id (`env_...`) of the project: the env override scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSettings"
+                }
+              }
+            },
+            "description": "Read feedback settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read feedback settings",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "feedback:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets feedback settings for a project (the default) or, with env_id, an environment override; omitted keys are\nkept, null clears a key at this scope (the env then falls back to the project, the project to the built-in).\nsentiment_options: 2..10 options {value ^[a-z][a-z0-9_]{0,31}$ unique, label 1..40 chars, icon <= 16 chars,\nscore 0..1 unique}, list order = display order; an env list replaces the project's whole. Stored feedback keeps\nits value, label and score; a removed value is still accepted from widgets for 24 h. Also kinds (1..20 keys),\nemail_field, screenshots, consent_text (<= 500 chars) and ai_triage (sends feedback text to your AI provider).\n",
+        "operationId": "feedback_settings.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ai_triage": {
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "consent_text": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "email_field": {
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "Environment id (`env_...`) of the project: write the env override",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kinds": {
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "screenshots": {
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sentiment_options": {
+                    "items": {
+                      "properties": {
+                        "icon": {
+                          "description": "emoji or icon name",
+                          "maxLength": 16,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "label": {
+                          "maxLength": 40,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "score": {
+                          "description": "0 worst .. 1 best, unique",
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "stable key, stored",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "label",
+                        "score"
+                      ],
+                      "title": "SentimentOption",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Ops.FeedbackSettings.Option",
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.FeedbackSettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackSettings"
+                }
+              }
+            },
+            "description": "Change feedback settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change feedback settings",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "feedback:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/experiments": {
       "get": {
         "callbacks": {},
@@ -54176,6 +55117,362 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/feedback": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's feedback, newest first (default 50, at most 200 per page; pass `next` as `after`).\nFilters (exact): status, source, kind, sentiment_value (the stored option value), crash_id (feedback from the\ncrash report dialog of that crash), app_user_id, ai_conversation_id, ai_message_id, assignee_member_id.\nSatisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is\nasked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,\ncategory, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and\nanonymous_id are null for callers without pii:read.\n",
+        "operationId": "feedback.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`cnv_` id",
+            "in": "query",
+            "name": "ai_conversation_id",
+            "required": false,
+            "schema": {
+              "description": "`cnv_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`msg_` id",
+            "in": "query",
+            "name": "ai_message_id",
+            "required": false,
+            "schema": {
+              "description": "`msg_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "app_user_id",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`mem_` id",
+            "in": "query",
+            "name": "assignee_member_id",
+            "required": false,
+            "schema": {
+              "description": "`mem_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a crash's event id",
+            "in": "query",
+            "name": "crash_id",
+            "required": false,
+            "schema": {
+              "description": "a crash's event id",
+              "format": "uuid",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "sentiment_value",
+            "required": false,
+            "schema": {
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "e.g. widget, api, crash_dialog, estimated",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "e.g. widget, api, crash_dialog, estimated",
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "new",
+                "triaged",
+                "in_progress",
+                "closed",
+                "spam"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackListOutput"
+                }
+              }
+            },
+            "description": "List feedback"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List feedback",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "feedback"
+        },
+        "x-ket-permission": "feedback:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Stores one piece of feedback as if the user sent it, with the SDK path's validation: kind must be a configured\nkind, sentiment a configured option value (stored with its label and score as of now), rating within\nrating_scale (2..10, default 5), source a feedback-source registry key (default api; not estimated). The ids\nare treated as verified. A repeated feedback_id returns the stored row. Then the feedback.submitted hook, the\n$feedback event and the feedback.created webhook run as for SDK feedback.\n",
+        "operationId": "feedback.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ai_conversation_id": {
+                    "description": "`cnv_` id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ai_message_id": {
+                    "description": "`msg_` id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "anonymous_id": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "app_user_id": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "crash_id": {
+                    "description": "link to a crash event",
+                    "format": "uuid",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "email": {
+                    "maxLength": 254,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "feedback_id": {
+                    "description": "UUID for dedupe (default: new)",
+                    "format": "uuid",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "a configured kind (default other)",
+                    "maxLength": 32,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "maxLength": 10000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metadata": {
+                    "additionalProperties": true,
+                    "description": "at most 4 KiB",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rating": {
+                    "maximum": 10,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rating_scale": {
+                    "maximum": 10,
+                    "minimum": 2,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sentiment": {
+                    "description": "a configured option value",
+                    "maxLength": 32,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "feedback_source registry key (default api)",
+                    "maxLength": 32,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Feedback.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            },
+            "description": "Submit feedback for a user"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Submit feedback for a user",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "feedback:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/users/{user_id}/timeline": {
@@ -67546,6 +68843,202 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/feedback/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one feedback row: message, kind, source, the sentiment {value, label, score} frozen at submit time,\nrating, status, priority, category, tags, assignee, links (crash_id of the crash dialog, AI conversation,\nmessage and request, session), metadata, AI triage fields and, when a screenshot was attached, screenshot_url\n(a download link valid for 1 hour). email (decrypted), app_user_id and anonymous_id are null for callers\nwithout pii:read.\n",
+        "operationId": "feedback.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fbk_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fbk_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            },
+            "description": "Read one piece of feedback"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read one piece of feedback",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "feedback:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the inbox fields of one feedback row: status (new, triaged, in_progress, closed, spam),\nassignee_member_id, priority 1..5, category, tags (replaced); null clears assignee, priority or category.\nOmitted fields are kept. The stored sentiment never changes with the configuration; pass sentiment (a configured\noption value) to re-classify the row, which snapshots that option's label and score as of now.\n",
+        "operationId": "feedback.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fbk_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fbk_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "assignee_member_id": {
+                    "description": "`mem_` id; null unassigns",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "category": {
+                    "maxLength": 64,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "priority": {
+                    "description": "1 (highest) .. 5",
+                    "maximum": 5,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sentiment": {
+                    "description": "re-classify: a configured option value, snapshotted now",
+                    "maxLength": 32,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "enum": [
+                      "new",
+                      "triaged",
+                      "in_progress",
+                      "closed",
+                      "spam"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tags": {
+                    "description": "replaces the tags",
+                    "items": {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 32,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Feedback.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            },
+            "description": "Triage one piece of feedback"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Triage one piece of feedback",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "feedback:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/assignment": {
       "get": {
         "callbacks": {},
@@ -75230,6 +76723,9 @@
     },
     {
       "name": "exports"
+    },
+    {
+      "name": "feedback"
     },
     {
       "name": "flags"

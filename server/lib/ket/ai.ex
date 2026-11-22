@@ -70,6 +70,7 @@ defmodule Ket.AI do
       Ket.Compliance,
       Ket.Egress,
       Ket.Error,
+      Ket.Feedback,
       Ket.Flags,
       Ket.ID,
       Ket.Ingest,
