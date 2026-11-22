@@ -21,9 +21,9 @@ defmodule KetWeb.AI do
   @allow_headers "authorization, content-type, x-api-key, x-goog-api-key, anthropic-version, anthropic-beta, " <>
                    "ket-user-id, ket-anonymous-id, ket-session-id, ket-user-token, ket-conversation-id, " <>
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
-                   "ket-translation, ket-timeout-ms"
-  @expose_headers "ket-request-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, ket-route-reason, " <>
-                    "ket-estimated, retry-after, server-timing"
+                   "ket-translation, ket-timeout-ms, ket-consent, x-ket-consent, x-session-id"
+  @expose_headers "ket-request-id, ket-message-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, " <>
+                    "ket-route-reason, ket-estimated, retry-after, server-timing"
 
   @doc "Serves one `/ai/…` request."
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()

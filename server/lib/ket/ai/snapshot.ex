@@ -1,8 +1,9 @@
 defmodule Ket.AI.Snapshot do
   @moduledoc """
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
-  effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`) and its direct-access
-  models (OD-57). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
+  models (OD-57), its AI settings (`Ket.AI.Settings`, custom redaction patterns compiled) and the env facts the
+  request row and the spend windows need (`org_id`, `project_id`, `retention_days`, the project timezone `tz`). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
@@ -15,7 +16,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{DirectModel, Provider, Providers}
+  alias Ket.AI.{DirectModel, Provider, Providers, Settings, Window}
   alias Ket.{Error, Repo}
 
   @table :ket_ai_snapshot
@@ -24,6 +25,17 @@ defmodule Ket.AI.Snapshot do
   @type t :: %{
           providers: %{String.t() => Provider.t()},
           direct: %{{String.t(), String.t()} => :cancel | :drain},
+          env: %{
+            org_id: String.t() | nil,
+            project_id: String.t() | nil,
+            retention_days: pos_integer(),
+            tz: String.t()
+          },
+          settings: %{
+            log_level: :none | :metadata | :full,
+            body_retention_days: pos_integer(),
+            redact: [{String.t(), term()}]
+          },
           at: integer()
         }
 
@@ -91,9 +103,24 @@ defmodule Ket.AI.Snapshot do
       |> Repo.all()
       |> Map.new()
 
+    env = Ket.Tenancy.get_environment(env_id)
+    prj = env && Ket.Tenancy.get_project(env.project_id)
+    ai = Settings.effective(env && env.settings)
+
     %{
       providers: Map.new(Providers.effective(env_id), &{&1.slug, &1}),
       direct: direct,
+      env: %{
+        org_id: prj && prj.org_id,
+        project_id: env && env.project_id,
+        retention_days: (env && env.retention_days) || 365,
+        tz: if(prj && Window.valid_tz?(prj.timezone), do: prj.timezone, else: "UTC")
+      },
+      settings: %{
+        log_level: Ket.AI.LogLevel.parse(ai["log_level"]),
+        body_retention_days: ai["body_retention_days"],
+        redact: Settings.compile(ai["redact_patterns"])
+      },
       at: now
     }
   end

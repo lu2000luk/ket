@@ -18,7 +18,12 @@ defmodule KetWeb.AI.Proxy do
 
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
-  `finish_reason`), which the `ai_requests` writer (#79) consumes.
+  `finish_reason`) and `Ket.AI.Observe.record/1` (#79): spend counters, the `ai_requests` row at the effective log
+  level and, at `full`, the bodies. The response is captured for that (`Ket.AI.Capture`, §3.3) at every level.
+  Request extensions read here (§2.2, headers win over body fields): `ket-user-id` (OA `user` /
+  `safety_identifier`, AN `metadata.user_id`), `ket-conversation-id` (body `session_id`, `x-session-id`),
+  `ket-message-id` (else a new `msg_`, answered as `ket-message-id`), `ket-client`, `ket-trace-id`,
+  `ket-properties` (JSON object ≤ 4 KB, else OA `metadata`), `ket-log` and `ket-consent` / `x-ket-consent`.
 
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
   `drain_max_ms`, `max_body_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
@@ -26,7 +31,9 @@ defmodule KetWeb.AI.Proxy do
   """
   import Plug.Conn
 
-  alias Ket.AI.{Adapter, Attempt, Formats, Relay, Snapshot, Usage}
+  require Logger
+
+  alias Ket.AI.{Adapter, Attempt, Capture, Formats, LogLevel, Observe, Relay, Snapshot, Usage}
   alias Ket.AI.SSE.Scan
   alias Ket.Error
   alias KetWeb.AI
@@ -45,13 +52,18 @@ defmodule KetWeb.AI.Proxy do
   @spec call(Plug.Conn.t(), map(), atom(), keyword(), String.t()) :: Plug.Conn.t()
   def call(conn, auth, format, opts, rid) do
     t0 = now_us()
+    ts_ms = System.os_time(:millisecond)
     cfg = config(conn)
 
     case read_all(conn, cfg.max_body_bytes, [], 0) do
       {:ok, raw, conn} ->
         case prepare(conn, auth, format, raw, opts) do
-          {:ok, ctx} -> dispatch(conn, Map.merge(ctx, %{cfg: cfg, rid: rid, t0: t0, auth: auth}))
-          {:error, e} -> AI.error(conn, format, e, rid)
+          {:ok, ctx} ->
+            ctx = Map.merge(ctx, %{cfg: cfg, rid: rid, t0: t0, ts_ms: ts_ms, auth: auth})
+            dispatch(put_resp_header(conn, "ket-message-id", ctx.obs.message_id), ctx)
+
+          {:error, e} ->
+            AI.error(conn, format, e, rid)
         end
 
       {:error, e, conn} ->
@@ -105,6 +117,7 @@ defmodule KetWeb.AI.Proxy do
          adapter: adapter,
          native: native,
          abort: abort_action(conn, auth, t),
+         obs: observe_fields(conn, req),
          attempt: %Attempt{
            format: format,
            upstream_model: t.upstream_model,
@@ -117,6 +130,68 @@ defmodule KetWeb.AI.Proxy do
        }}
     end
   end
+
+  # 04 §2.2 request extensions for the row; headers win over body fields
+  defp observe_fields(conn, req) do
+    body = if is_map(req.body), do: req.body, else: %{}
+    meta = if is_map(body["metadata"]), do: body["metadata"], else: %{}
+
+    %{
+      app_user_id:
+        limit(
+          AI.header(conn, "ket-user-id") || str(body["user"]) || str(body["safety_identifier"]) ||
+            str(meta["user_id"]),
+          200
+        ),
+      conversation_id:
+        limit(
+          AI.header(conn, "ket-conversation-id") || str(body["session_id"]) ||
+            AI.header(conn, "x-session-id"),
+          256
+        ),
+      message_id: message_id(AI.header(conn, "ket-message-id")),
+      client: limit(AI.header(conn, "ket-client"), 64),
+      trace_id: limit(AI.header(conn, "ket-trace-id"), 128),
+      properties: properties(AI.header(conn, "ket-properties"), meta),
+      log_header: AI.header(conn, "ket-log"),
+      consent_denied:
+        LogLevel.consent_denied?(
+          AI.header(conn, "ket-consent") || AI.header(conn, "x-ket-consent")
+        )
+    }
+  end
+
+  defp str(v) when is_binary(v) and v != "", do: v
+  defp str(_), do: nil
+
+  # over the limit is dropped, not cut: a cut id would join someone else's
+  defp limit(v, max) when is_binary(v) and byte_size(v) <= max and v != "", do: v
+  defp limit(_, _), do: nil
+
+  defp message_id(h) do
+    case h && Ket.ID.decode(h, "msg") do
+      {:ok, _} -> h
+      _ -> Ket.ID.generate("msg")
+    end
+  end
+
+  defp properties(h, meta) when is_binary(h) and byte_size(h) <= 4096 do
+    case Usage.decode(h) do
+      %{} = m -> string_map(m)
+      _ -> string_map(meta)
+    end
+  end
+
+  defp properties(_h, meta), do: string_map(meta)
+
+  defp string_map(m),
+    do:
+      m
+      |> Enum.filter(fn {k, v} ->
+        is_binary(k) and (is_binary(v) or is_number(v) or is_boolean(v))
+      end)
+      |> Enum.take(64)
+      |> Map.new()
 
   defp adapter(p) do
     case Adapter.module(p) do
@@ -241,7 +316,20 @@ defmodule KetWeb.AI.Proxy do
           |> put_resp_header("content-type", content_type(r.headers, "application/json"))
           |> send_resp(r.status, body)
 
-        emit(ctx, n, %{status: :upstream_error, error: code, http_status: r.status}, now_us(), 0)
+        emit(
+          ctx,
+          n,
+          %{
+            status: :upstream_error,
+            error: code,
+            http_status: r.status,
+            response: body,
+            response_kind: :json
+          },
+          now_us(),
+          0
+        )
+
         conn
     end
   end
@@ -277,7 +365,10 @@ defmodule KetWeb.AI.Proxy do
             http_status: r.status,
             usage: usage || estimated(nil, ctx, 0),
             usage_estimated: usage == nil,
-            finish_reason: finish
+            finish_reason: finish,
+            response: body,
+            response_kind: :json,
+            upstream_us: t_done - t_sent
           },
           now_us(),
           t_sent - ctx.t0 + (now_us() - t_done)
@@ -316,7 +407,14 @@ defmodule KetWeb.AI.Proxy do
       |> send_chunked(r.status)
 
     overhead = t_sent - ctx.t0 + (now_us() - t_head)
-    acc = %{conn: conn, scan: Scan.new(ctx.req.format), gone_at: nil, action: nil}
+
+    acc = %{
+      conn: conn,
+      scan: Scan.new(ctx.req.format),
+      cap: Capture.new(ctx.cfg.max_body_bytes),
+      gone_at: nil,
+      action: nil
+    }
 
     result =
       Relay.stream(r, acc, &relay(&1, &2, ctx),
@@ -346,7 +444,10 @@ defmodule KetWeb.AI.Proxy do
         usage: if(exact and usage, do: usage, else: estimated(usage, ctx, scan.out_bytes)),
         usage_estimated: not (exact and usage != nil),
         finish_reason: scan.finish,
-        first_token_at: scan.first_token_at
+        first_token_at: scan.first_token_at,
+        response: acc.cap,
+        response_kind: :sse,
+        upstream_us: now_us() - t_sent
       },
       now_us(),
       overhead
@@ -356,7 +457,12 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp relay({:data, bin}, acc, ctx),
-    do: write(%{acc | scan: Scan.feed(acc.scan, bin, now_us())}, bin, ctx)
+    do:
+      write(
+        %{acc | scan: Scan.feed(acc.scan, bin, now_us()), cap: Capture.add(acc.cap, bin)},
+        bin,
+        ctx
+      )
 
   defp relay(:ping, acc, ctx), do: write(acc, ": ping\n\n", ctx)
 
@@ -473,9 +579,55 @@ defmodule KetWeb.AI.Proxy do
           finish_reason: nil,
           error: nil
         },
-        Map.delete(fields, :first_token_at)
+        Map.drop(fields, [:first_token_at, :response, :response_kind, :upstream_us])
       )
     )
+
+    observe(ctx, n, fields, t_end, overhead_us, ttft)
+  end
+
+  # after the response: a failure here must not touch the client's request
+  defp observe(ctx, n, fields, t_end, overhead_us, ttft) do
+    p = ctx.target.provider
+
+    Observe.record(
+      Map.merge(ctx.obs, %{
+        request_id: ctx.rid,
+        ts_ms: ctx.ts_ms,
+        org_id: ctx.auth.org_id,
+        env_id: ctx.auth.env_id,
+        key_id: ctx.auth.key_id,
+        key_kind: ctx.auth.kind,
+        model: ctx.req.model,
+        provider_id: p.id,
+        provider_slug: p.slug,
+        api_type: p.api_type,
+        upstream_model: ctx.target.upstream_model,
+        ingress_format: ctx.req.format,
+        egress_format: ctx.req.format,
+        translated: false,
+        stream: ctx.req.stream,
+        attempts: n,
+        status: fields[:status],
+        abort_action: fields[:abort_action],
+        error: fields[:error],
+        http_status: fields[:http_status],
+        usage: fields[:usage],
+        usage_estimated: fields[:usage_estimated] == true,
+        finish_reason: fields[:finish_reason],
+        duration_us: t_end - ctx.t0,
+        ttft_us: ttft,
+        overhead_us: overhead_us,
+        upstream_us: fields[:upstream_us],
+        request_body: ctx.req.raw,
+        response: fields[:response],
+        response_kind: fields[:response_kind]
+      })
+    )
+  rescue
+    e ->
+      Logger.warning("AI request #{ctx.rid} not recorded: #{Exception.message(e)}")
+      with %Capture{} = c <- fields[:response], do: Capture.discard(c)
   end
 
   defp now_us, do: System.monotonic_time(:microsecond)

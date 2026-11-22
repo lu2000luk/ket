@@ -1,0 +1,515 @@
+defmodule Ket.AI.Observe.Read do
+  @moduledoc """
+  ClickHouse reads behind the `ai_requests.*` and `ai_spend.query` Ops (04 §18.1) and the body lifecycle: every
+  value is a bound parameter. `opts`: `:conn` (default `Ket.CH.Read`; deletes use `:write_conn`, default
+  `Ket.CH.Write`), `:mask_pii` (true: `app_user_id` and body strings are masked, OD-26).
+  """
+  alias Ket.AI.Redact
+  alias Ket.Error
+
+  @max_limit 200
+  @zero "00000000-0000-0000-0000-000000000000"
+
+  @columns """
+  toString(uuid), toUnixTimestamp64Milli(ts), status, http_status, error_code, requested_model, resolved_model,
+  toString(provider_connection_id), provider, api_type, toString(key_id), key_kind, toString(user_id), app_user_id,
+  conversation_id, message_id, stream, input_tokens, output_tokens, cache_read_tokens, tokens_cache_write_5m,
+  tokens_cache_write_1h, reasoning_tokens, cost_micros, upstream_cost_micros, usage_estimated, latency_ms, ttft_ms,
+  ket_overhead_us, attempts, finish_reason, abort_action, ingress_format, egress_format, route_reason, client,
+  trace_id, log_level, log_level_source, body_key, toJSONString(properties)
+  """
+
+  @filters [
+    {:status, "status = {status:String}", "String"},
+    {:provider_id, "provider_connection_id = {provider_id:UUID}", "UUID"},
+    {:upstream_model, "resolved_model = {upstream_model:String}", "String"},
+    {:requested_model, "requested_model = {requested_model:String}", "String"},
+    {:key_id, "key_id = {key_id:UUID}", "UUID"},
+    {:user_id, "user_id = {user_id:UUID}", "UUID"},
+    {:conversation_id, "conversation_id = {conversation_id:String}", "String"},
+    {:log_level, "log_level = {log_level:String}", "String"}
+  ]
+  @prefixes %{provider_id: "prv", key_id: "key", user_id: "usr"}
+
+  @doc """
+  Requests of `env_id`, newest first. `filters`: `from`/`to` (DateTime), `status`, `provider_id`,
+  `upstream_model`, `requested_model`, `key_id`, `user_id`, `conversation_id`, `log_level`, `limit` (1..200,
+  default 50), `after`. `{:ok, %{requests: [...], next: cursor | nil}}`.
+  """
+  @spec list(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def list(env_id, filters, opts \\ []) do
+    limit = min(filters[:limit] || 50, @max_limit)
+
+    with {:ok, params} <- filter_params(filters, %{"env" => uuid!(env_id, "env")}),
+         {:ok, cursor} <- cursor(filters[:after]) do
+      conds =
+        for({k, clause, _} <- @filters, Map.has_key?(params, Atom.to_string(k)), do: clause) ++
+          range(filters) ++
+          if(cursor,
+            do: ["(ts, uuid) < (fromUnixTimestamp64Milli({c_ts:Int64}, 'UTC'), {c_id:UUID})"],
+            else: []
+          )
+
+      params =
+        params
+        |> put_range(filters)
+        |> then(fn p ->
+          if cursor,
+            do: Map.merge(p, %{"c_ts" => elem(cursor, 0), "c_id" => elem(cursor, 1)}),
+            else: p
+        end)
+        |> Map.put("limit", limit + 1)
+
+      sql = """
+      SELECT #{String.trim(@columns)} FROM ai_requests FINAL
+      WHERE #{Enum.join(["env_id = {env:UUID}" | conds], " AND ")}
+      ORDER BY ts DESC, uuid DESC LIMIT {limit:UInt32}
+      """
+
+      with {:ok, rows} <- query(opts, sql, params) do
+        page = rows |> Enum.take(limit) |> Enum.map(&row(&1, opts))
+        next = if length(rows) > limit, do: encode_cursor(List.last(page))
+        {:ok, %{requests: page, next: next}}
+      end
+    end
+  end
+
+  @doc "One request of `env_id` by its `air_` id."
+  @spec get(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def get(env_id, request_id, opts \\ []) do
+    with {:ok, rid} <- id(request_id, "air", "request_id") do
+      sql = """
+      SELECT #{String.trim(@columns)} FROM ai_requests FINAL
+      WHERE env_id = {env:UUID} AND uuid = {id:UUID} LIMIT 1
+      """
+
+      case query(opts, sql, %{"env" => uuid!(env_id, "env"), "id" => rid}) do
+        {:ok, [r]} -> {:ok, row(r, opts)}
+        {:ok, []} -> {:error, Error.new(:not_found, "AI request not found")}
+        e -> e
+      end
+    end
+  end
+
+  @doc """
+  The stored (redacted) bodies of one request: `%{request, response, response_kind, redactions, expired}` with
+  each side decoded (JSON as a term, SSE as text); masked with `mask_pii: true`. `not_found` when none is stored.
+  """
+  @spec body(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def body(env_id, request_id, opts \\ []) do
+    with {:ok, rid} <- id(request_id, "air", "request_id") do
+      sql = """
+      SELECT hex(request), hex(response), request_ref, response_ref, response_kind, redactions,
+        toDateTime(ts) + toIntervalDay(body_retention_days) < now()
+      FROM ai_bodies FINAL WHERE env_id = {env:UUID} AND request_id = {id:UUID} LIMIT 1
+      """
+
+      case query(opts, sql, %{"env" => uuid!(env_id, "env"), "id" => rid}) do
+        {:ok, [[_, _, _, _, _, _, 1]]} ->
+          {:error, Error.new(:not_found, "the bodies of this request are past their retention")}
+
+        {:ok, [[req, resp, req_ref, resp_ref, kind, redactions, _]]} ->
+          with {:ok, req} <- side(req, req_ref),
+               {:ok, resp} <- side(resp, resp_ref) do
+            mask? = Keyword.get(opts, :mask_pii, true)
+
+            {:ok,
+             %{
+               request: view(req, :json, mask?),
+               response: view(resp, if(kind == "sse", do: :sse, else: :json), mask?),
+               response_kind: kind,
+               redactions: redactions,
+               masked: mask?
+             }}
+          end
+
+        {:ok, []} ->
+          {:error, Error.new(:not_found, "no bodies are stored for this request")}
+
+        e ->
+          e
+      end
+    end
+  end
+
+  defp side("", ""), do: {:ok, ""}
+
+  defp side(hex, "") do
+    case Base.decode16(hex, case: :mixed) do
+      {:ok, z} -> unzstd(z)
+      :error -> unavailable()
+    end
+  end
+
+  defp side(_, ref) do
+    case Ket.Storage.get(ref) do
+      {:ok, z} -> unzstd(z)
+      _ -> {:error, Error.new(:unavailable, "the stored body object is unavailable")}
+    end
+  end
+
+  defp unzstd(z) do
+    {:ok, IO.iodata_to_binary(:zstd.decompress(z))}
+  rescue
+    _ -> unavailable()
+  end
+
+  defp unavailable, do: {:error, Error.new(:unavailable, "the stored body cannot be read")}
+
+  defp view("", _kind, _mask?), do: nil
+  defp view(bin, :sse, true), do: Redact.mask_sse(bin)
+  defp view(bin, :sse, false), do: bin
+
+  defp view(bin, :json, mask?) do
+    term =
+      try do
+        :json.decode(bin)
+      rescue
+        _ -> bin
+      end
+
+    if mask?, do: Redact.mask(term), else: term
+  end
+
+  @doc """
+  Spend of `env_id` per `period` window (any `Ket.AI.Window` unit, calendar-aligned in `tz`) in `[from, to)`,
+  optionally grouped by `key`, `user`, `alias`, `model` or `provider`. Minute windows read the raw rows, others the
+  15-minute rollup. `{:ok, [%{window_start, group, requests, tokens, cost_micros}]}`, oldest window first.
+  """
+  @spec spend(String.t(), map(), keyword()) :: {:ok, [map()]} | {:error, Error.t()}
+  def spend(env_id, q, opts \\ []) do
+    tz = q.tz
+    {table, tcol, sums} = spend_source(q.period)
+
+    win =
+      case q.period do
+        :minute -> "toStartOfMinute(#{tcol})"
+        :hour -> "toStartOfHour(#{tcol})"
+        :day -> "toStartOfDay(#{tcol}, {tz:String})"
+        :week -> "toDateTime(toStartOfWeek(#{tcol}, 1, {tz:String}), {tz:String})"
+        :month -> "toDateTime(toStartOfMonth(#{tcol}, {tz:String}), {tz:String})"
+        :year -> "toDateTime(toStartOfYear(#{tcol}, {tz:String}), {tz:String})"
+      end
+
+    group =
+      case q[:group_by] do
+        nil ->
+          "''"
+
+        :key ->
+          "toString(key_id)"
+
+        :user ->
+          "toString(user_id)"
+
+        :alias ->
+          "toString(alias_id)"
+
+        :model ->
+          "toString(#{if table == "ai_requests", do: "resolved_model", else: "upstream_model"})"
+
+        :provider ->
+          "toString(#{if table == "ai_requests", do: "provider_connection_id", else: "provider_id"})"
+      end
+
+    sql = """
+    SELECT toUnixTimestamp(#{win}) AS w, #{group} AS g, #{sums}
+    FROM #{table}
+    WHERE env_id = {env:UUID} AND #{tcol} >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')
+      AND #{tcol} < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
+    GROUP BY w, g ORDER BY w, g LIMIT 10000
+    """
+
+    params = %{
+      "env" => uuid!(env_id, "env"),
+      "tz" => tz,
+      "from" => DateTime.to_unix(q.from, :millisecond),
+      "to" => DateTime.to_unix(q.to, :millisecond)
+    }
+
+    with {:ok, rows} <- query(opts, sql, params) do
+      {:ok,
+       for [w, g, r, t, c] <- rows do
+         %{
+           window_start: DateTime.from_unix!(w),
+           group: group_id(q[:group_by], g),
+           requests: r,
+           tokens: t,
+           cost_micros: c
+         }
+       end}
+    end
+  end
+
+  defp spend_source(:minute),
+    do:
+      {"ai_requests FINAL", "ts",
+       "count(), sum(toUInt64(input_tokens) + output_tokens + cache_read_tokens + cache_write_tokens), sum(toUInt64(greatest(cost_micros, 0)))"}
+
+  defp spend_source(_),
+    do: {"ai_spend_15m", "bucket", "sum(requests), sum(tokens), sum(cost_micros)"}
+
+  defp group_id(nil, _), do: nil
+  defp group_id(_, @zero), do: nil
+
+  defp group_id(by, g) when by in [:key, :user, :alias, :provider] do
+    prefix = %{key: "key", user: "usr", alias: "mdl", provider: "prv"}[by]
+
+    case Ecto.UUID.dump(g) do
+      {:ok, bin} -> Ket.ID.encode(prefix, bin)
+      :error -> g
+    end
+  end
+
+  defp group_id(_, g), do: g
+
+  # --- lifecycle ------------------------------------------------------------------------------------------------
+
+  @doc "Object keys of `user_id`'s stored bodies in `env_id`."
+  @spec user_refs(String.t(), String.t(), keyword()) :: {:ok, [String.t()]} | {:error, Error.t()}
+  def user_refs(env_id, user_id, opts) do
+    with {:ok, u} <- id(user_id, "usr", "user_id") do
+      sql = """
+      SELECT request_ref, response_ref FROM ai_bodies FINAL
+      WHERE env_id = {env:UUID} AND user_id = {user:UUID} AND (request_ref != '' OR response_ref != '')
+      """
+
+      with {:ok, rows} <- query(opts, sql, %{"env" => uuid!(env_id, "env"), "user" => u}),
+           do: {:ok, for(r <- rows, ref <- r, ref != "", do: ref)}
+    end
+  end
+
+  @doc "Deletes `user_id`'s `ai_bodies` and `ai_requests` rows in `env_id` (lightweight deletes)."
+  @spec delete_user(String.t(), String.t(), keyword()) :: :ok | {:error, Error.t()}
+  def delete_user(env_id, user_id, opts) do
+    with {:ok, u} <- id(user_id, "usr", "user_id") do
+      p = %{"env" => uuid!(env_id, "env"), "user" => u}
+
+      Enum.reduce_while(~w(ai_bodies ai_requests), :ok, fn t, :ok ->
+        case write(
+               opts,
+               "DELETE FROM #{t} WHERE env_id = {env:UUID} AND user_id = {user:UUID}",
+               p
+             ) do
+          :ok -> {:cont, :ok}
+          e -> {:halt, e}
+        end
+      end)
+    end
+  end
+
+  @expired "(request_ref != '' OR response_ref != '') AND toDateTime(ts) + toIntervalDay(body_retention_days) < now()"
+
+  @doc "Object keys of bodies past their retention."
+  @spec expired_refs(keyword()) :: {:ok, [String.t()]} | {:error, Error.t()}
+  def expired_refs(opts) do
+    with {:ok, rows} <-
+           query(opts, "SELECT request_ref, response_ref FROM ai_bodies WHERE #{@expired}", %{}),
+         do: {:ok, for(r <- rows, ref <- r, ref != "", do: ref)}
+  end
+
+  @doc "Deletes the `ai_bodies` rows whose objects `expired_refs/1` named."
+  @spec delete_expired(keyword()) :: :ok | {:error, Error.t()}
+  def delete_expired(opts), do: write(opts, "DELETE FROM ai_bodies WHERE #{@expired}", %{})
+
+  # --- helpers --------------------------------------------------------------------------------------------------
+
+  defp filter_params(filters, params) do
+    Enum.reduce_while(@filters, {:ok, params}, fn {k, _, type}, {:ok, p} ->
+      case {filters[k], type} do
+        {nil, _} ->
+          {:cont, {:ok, p}}
+
+        {v, "UUID"} ->
+          case id(v, @prefixes[k], Atom.to_string(k)) do
+            {:ok, u} -> {:cont, {:ok, Map.put(p, Atom.to_string(k), u)}}
+            e -> {:halt, e}
+          end
+
+        {v, _} ->
+          {:cont, {:ok, Map.put(p, Atom.to_string(k), v)}}
+      end
+    end)
+  end
+
+  defp range(f),
+    do:
+      if(f[:from], do: ["ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')"], else: []) ++
+        if(f[:to], do: ["ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')"], else: [])
+
+  defp put_range(p, f) do
+    p = if f[:from], do: Map.put(p, "from", DateTime.to_unix(f[:from], :millisecond)), else: p
+    if f[:to], do: Map.put(p, "to", DateTime.to_unix(f[:to], :millisecond)), else: p
+  end
+
+  defp id(v, prefix, field) do
+    case Ket.ID.decode(v, prefix) do
+      {:ok, bin} -> {:ok, Ecto.UUID.cast!(bin)}
+      :error -> {:error, Error.new(:invalid_input, "#{field} is not a #{prefix}_ id")}
+    end
+  end
+
+  defp uuid!(id, prefix) do
+    {:ok, bin} = Ket.ID.decode(id, prefix)
+    Ecto.UUID.cast!(bin)
+  end
+
+  defp cursor(nil), do: {:ok, nil}
+
+  defp cursor(c) do
+    with {:ok, raw} <- Base.url_decode64(c, padding: false),
+         [ts, id] <- String.split(raw, ":", parts: 2),
+         {ts, ""} <- Integer.parse(ts),
+         {:ok, _} <- Ecto.UUID.cast(id) do
+      {:ok, {ts, id}}
+    else
+      _ -> {:error, Error.new(:invalid_input, "after is not a cursor of this list")}
+    end
+  end
+
+  defp encode_cursor(r) do
+    {:ok, {"air", bin}} = Ket.ID.decode(r.id)
+
+    Base.url_encode64("#{DateTime.to_unix(r.ts, :millisecond)}:#{Ecto.UUID.cast!(bin)}",
+      padding: false
+    )
+  end
+
+  defp query(opts, sql, params) do
+    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+      {:ok, %{rows: rows}} -> {:ok, rows}
+      {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    end
+  catch
+    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+  end
+
+  defp write(opts, sql, params) do
+    case Ch.query(
+           Keyword.get(opts, :write_conn, Keyword.get(opts, :conn, Ket.CH.Write)),
+           sql,
+           params
+         ) do
+      {:ok, _} -> :ok
+      {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    end
+  catch
+    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+  end
+
+  defp row(
+         [
+           id,
+           ts,
+           status,
+           http,
+           error,
+           model,
+           upstream,
+           prv,
+           slug,
+           api_type,
+           key,
+           key_kind,
+           user,
+           app_user,
+           conv,
+           msg,
+           stream,
+           input,
+           output,
+           cache_read,
+           cw5,
+           cw1h,
+           reasoning,
+           cost,
+           upstream_cost,
+           estimated,
+           latency,
+           ttft,
+           overhead,
+           attempts,
+           finish,
+           abort,
+           ingress,
+           egress,
+           route,
+           client,
+           trace,
+           level,
+           source,
+           body_key,
+           props
+         ],
+         opts
+       ) do
+    mask? = Keyword.get(opts, :mask_pii, true)
+
+    %{
+      id: enc("air", id),
+      ts: DateTime.from_unix!(ts, :millisecond),
+      status: status,
+      http_status: http,
+      error_code: blank(error),
+      requested_model: model,
+      upstream_model: upstream,
+      provider_id: enc("prv", prv),
+      provider_slug: slug,
+      api_type: api_type,
+      key_id: enc("key", key),
+      key_kind: key_kind,
+      user_id: enc("usr", user),
+      app_user_id: if(mask? or app_user == "", do: nil, else: app_user),
+      conversation_id: blank(conv),
+      message_id: blank(msg),
+      stream: stream == 1,
+      usage: %{
+        input: input,
+        output: output,
+        cache_read: cache_read,
+        cache_write_5m: cw5,
+        cache_write_1h: cw1h,
+        reasoning: reasoning
+      },
+      usage_estimated: estimated == 1,
+      cost_micros: cost,
+      upstream_cost_micros: upstream_cost,
+      latency_ms: latency,
+      ttft_ms: ttft,
+      ket_overhead_us: overhead,
+      attempts: attempts,
+      finish_reason: blank(finish),
+      abort_action: blank(abort),
+      ingress_format: ingress,
+      egress_format: egress,
+      route_reason: route,
+      client: blank(client),
+      trace_id: blank(trace),
+      log_level: level,
+      log_level_source: source,
+      has_body: body_key != "",
+      properties: decode_props(props)
+    }
+  end
+
+  defp decode_props(s) do
+    case :json.decode(s) do
+      %{} = m -> m
+      _ -> %{}
+    end
+  rescue
+    _ -> %{}
+  end
+
+  defp blank(""), do: nil
+  defp blank(v), do: v
+
+  defp enc(_prefix, @zero), do: nil
+
+  defp enc(prefix, uuid) do
+    case Ecto.UUID.dump(uuid) do
+      {:ok, bin} -> Ket.ID.encode(prefix, bin)
+      :error -> nil
+    end
+  end
+end

@@ -27,6 +27,7 @@ defmodule KetMock.Provider do
     * `status` an error status in the format's native envelope, `retry_after` seconds for it
     * `fail_after` N: close the connection after N content chunks (mid-stream failure)
     * `cost` OpenRouter `usage.cost` in USD, `no_usage=1` leaves usage out, `video_fail=1`
+    * `reply` the text of every content chunk instead of `tok ` (log redaction tests: `gpt;chunks=1;reply=…`)
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -209,6 +210,7 @@ defmodule KetMock.Provider do
     end
   end
 
+  defp text(%{"reply" => r}), do: r
   defp text(k), do: binary_part(String.duplicate("tok ", 64), 0, min(int(k, "chunk_bytes", 4), 256))
 
   defp usage(fmt, k, req) do
