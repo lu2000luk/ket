@@ -64,12 +64,12 @@ defmodule Ket.Ops.Flags.StaleReport do
     summary: "Find stale flags to clean up",
     description: """
     Computes the lifecycle status of the project's flags, sorted by key, `limit` per page: new (< 7 days),
-    launched (production served one variant to >= 99.9 % of evaluations, else exposures, for 14 days and nothing
+    launched (production served one variant to >= 99.9 % of evaluations and of exposures, for 14 days and nothing
     changed for 14 days), inactive (no evaluation or exposure in any environment for 30 days), expired (temporary
     and past expires_on), stale (temporary and launched, inactive, expired or refs_removed: its last code reference
     was removed), else active; archived: true adds archived flags (status archived; served until payload_until,
     30 days after archiving). code_refs counts flags.upload_code_refs references; safe_to_archive = stale with no
-    reference. Flags without usage data (no exposures tracked, no SDK evaluation summaries) report no_data.
+    reference and launched, inactive or expired. Flags without usage data (no exposures tracked, no SDK evaluation summaries) report no_data.
     stale_since and checked_at come from the daily check (flags.check_lifecycle).
     """,
     permission: "flags:read",

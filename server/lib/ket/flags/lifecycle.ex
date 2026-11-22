@@ -21,7 +21,9 @@ defmodule Ket.Flags.Lifecycle do
   data when it tracks exposures in some env or when the project's SDKs sent any evaluation summary in the 30 d;
   without data it is `no_data: true` and never `inactive` or `launched` (an SDK too old to send summaries must not
   make a flag look unused). `refs_removed`: the flag had code references and an upload removed the last one
-  (`refs_removed_at`). `safe_to_archive` = stale and no code reference.
+  (`refs_removed_at`). `safe_to_archive` = stale, no code reference, and launched, inactive or expired (a removed
+  last reference alone is not enough: an unscanned repo or an old build may still evaluate the flag).
+  `launched` needs evaluations and exposures to agree when both exist (only some SDKs send summaries).
 
   `check/2` (the daily `Ket.Flags.Jobs.Lifecycle`, and Op `flags.check_lifecycle`) stores each live flag's status
   in `flag_lifecycle_states` (the list badge, `statuses/1`) with `stale_since`, and queues the webhook events
@@ -142,7 +144,7 @@ defmodule Ket.Flags.Lifecycle do
       dominant_variant: if(launched, do: u.top),
       last_change_at: changed,
       code_refs: n_refs,
-      safe_to_archive: status == "stale" and n_refs == 0,
+      safe_to_archive: status == "stale" and n_refs == 0 and (launched or inactive or expired),
       stale_since: st.stale_since,
       checked_at: st.checked_at
     }
@@ -162,16 +164,12 @@ defmodule Ket.Flags.Lifecycle do
     }
   end
 
-  # 30-day totals and production's dominant variant: evaluations decide when the SDKs report them, else exposures
+  # 30-day totals and production's dominant variant: both sources must agree when both have data (summaries come
+  # from some SDKs only, exposures from the others)
   defp usage_of(flag, ctx) do
     exp_rows = Map.get(ctx.usage.exposures, flag.key, [])
     eval_rows = Map.get(ctx.usage.evals, flag.key, [])
-
-    {top, share} =
-      case dominant(eval_rows, ctx.prod) do
-        {nil, _} -> dominant(exp_rows, ctx.prod)
-        found -> found
-      end
+    {top, share} = agree(dominant(eval_rows, ctx.prod), dominant(exp_rows, ctx.prod))
 
     %{
       exposures: exp_rows |> Enum.map(& &1.n30) |> Enum.sum(),
@@ -180,6 +178,11 @@ defmodule Ket.Flags.Lifecycle do
       share: share
     }
   end
+
+  defp agree({nil, _}, other), do: other
+  defp agree(found, {nil, _}), do: found
+  defp agree({top, a}, {top, b}), do: {top, min(a, b)}
+  defp agree({top, _}, _other), do: {top, 0}
 
   defp archive_window(%{archived_at: nil}, _now),
     do: %{archived_at: nil, payload_until: nil, served: true}
@@ -287,16 +290,18 @@ defmodule Ket.Flags.Lifecycle do
       Repo.all(from s in LifecycleState, where: s.project_id == ^project_id)
       |> Map.new(&{&1.flag_id, &1})
 
-  @doc "The status the last `check/2` stored per flag id of the project (the list badge)."
+  @doc "The status the last `check/2` stored per flag id of the project (the list badge); `archived` once archived."
   @spec statuses(String.t()) :: %{String.t() => String.t()}
   def statuses(project_id),
     do:
       Repo.all(
         from s in LifecycleState,
+          join: f in Flag,
+          on: f.id == s.flag_id,
           where: s.project_id == ^project_id and not is_nil(s.status),
-          select: {s.flag_id, s.status}
+          select: {s.flag_id, s.status, f.archived_at}
       )
-      |> Map.new()
+      |> Map.new(fn {id, st, archived_at} -> {id, if(archived_at, do: "archived", else: st)} end)
 
   # --- the stored check, notifications, archive expiry ----------------------------------------------------------
 
@@ -311,7 +316,10 @@ defmodule Ket.Flags.Lifecycle do
     with {:ok, rows} <- report(project_id, Keyword.delete(opts, :archived)) do
       env = notify_env(project_id)
 
-      tx(fn -> store_check(project_id, env, rows, stored(project_id), now) end)
+      tx(fn ->
+        serialize(project_id)
+        store_check(project_id, env, rows, stored(project_id), now)
+      end)
     end
   end
 
@@ -333,6 +341,18 @@ defmodule Ket.Flags.Lifecycle do
        newly_stale: for({r, {_, true, _}} <- checked, do: r.key),
        refs_removed: for({r, {_, _, true}} <- checked, do: r.key)
      }}
+  end
+
+  # concurrent checks of a project (daily job, flags.check_lifecycle) must not both notify; SQLite's IMMEDIATE
+  # transaction already serializes writers
+  defp serialize(project_id) do
+    if Repo.dialect() == :postgres,
+      do:
+        Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          "ket.flag_lifecycle:" <> project_id
+        ])
+
+    :ok
   end
 
   # one flag's stored row, and whether it is newly stale / its code references newly removed (both notified here)

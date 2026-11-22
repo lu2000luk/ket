@@ -554,7 +554,7 @@ export interface Schemas {
     id?: string;
     key?: string;
     lifecycle?: "temporary" | "permanent";
-    /** flags.list / flags.get: the status of the last daily lifecycle check (new, active, launched, inactive, expired, stale), null before the first (05 §7.2) */
+    /** flags.list / flags.get: the status of the last daily lifecycle check (new, active, launched, inactive, expired, stale; archived once archived), null before the first (05 §7.2) */
     lifecycle_status?: string | null;
     locality?: "local" | "server";
     name?: string;
