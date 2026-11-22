@@ -43,7 +43,7 @@ defmodule Ket.Policies do
     ],
     exports: [Assign, Definition, Deltas, Fit, Model, Policy, Score, Scorers, SQL, Targets]
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, lock: 2]
 
   alias Ket.{Behavior, Error, Repo, Tenancy, UserKV}
   alias Ket.Flags.{Hash, Snapshot}
@@ -90,15 +90,18 @@ defmodule Ket.Policies do
   """
   @spec update(String.t(), String.t(), map) :: {:ok, Policy.t()} | {:error, Error.t()}
   def update(env_id, ref, attrs) do
-    with {:ok, env} <- env(env_id),
-         {:ok, p} <- get(env.id, ref),
-         {:ok, merged} <- patch(attrs[:definition] || p.definition, attrs),
-         {:ok, d} <- Definition.check(merged),
-         {:ok, d} <- resolve(env, d) do
-      changes = %{definition: d}
-      changes = if attrs[:name], do: Map.put(changes, :name, attrs[:name]), else: changes
-      write(p, Policy.changeset(p, changes), d != p.definition)
-    end
+    # the patch merges into the row read under its lock: concurrent updates of one policy serialize
+    Repo.transact_write(fn ->
+      with {:ok, env} <- env(env_id),
+           {:ok, p} <- get(env.id, ref, lock: true),
+           {:ok, merged} <- patch(attrs[:definition] || p.definition, attrs),
+           {:ok, d} <- Definition.check(merged),
+           {:ok, d} <- resolve(env, d) do
+        changes = %{definition: d}
+        changes = if attrs[:name], do: Map.put(changes, :name, attrs[:name]), else: changes
+        save(p, Policy.changeset(p, changes), d != p.definition)
+      end
+    end)
   end
 
   defp patch(d, attrs) do
@@ -305,6 +308,20 @@ defmodule Ket.Policies do
 
   def get(_env_id, _), do: not_found()
 
+  @doc "`get/2`; `lock: true` re-reads the row `FOR UPDATE` on Postgres (inside a write transaction)."
+  @spec get(String.t(), String.t(), keyword()) :: {:ok, Policy.t()} | {:error, Error.t()}
+  def get(env_id, ref, opts) do
+    with {:ok, p} <- get(env_id, ref) do
+      if opts[:lock], do: {:ok, fresh(p)}, else: {:ok, p}
+    end
+  end
+
+  # SQLite: the IMMEDIATE write transaction already serializes, a plain re-read is current
+  defp fresh(%Policy{id: id}) do
+    q = from(x in Policy, where: x.id == ^id)
+    Repo.one!(if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q)
+  end
+
   @doc "One page of the env's policies, oldest first (`Ket.Repo.Page`): `opts` `limit`, `after`, `status`."
   @spec page(String.t(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
   def page(env_id, opts) do
@@ -388,7 +405,15 @@ defmodule Ket.Policies do
          do: Repo.transact_write(fn -> insert_model(p, id, attrs, deltas, now) end)
   end
 
-  defp insert_model(p, id, attrs, deltas, now) do
+  defp insert_model(p0, id, attrs, deltas, now) do
+    # locked fresh row: concurrent fits get distinct versions and the status moves from the current one
+    case fresh(p0) do
+      %Policy{deleted_at: nil} = p -> insert_version(p, id, attrs, deltas, now)
+      _ -> not_found()
+    end
+  end
+
+  defp insert_version(p, id, attrs, deltas, now) do
     version =
       (Repo.one(from m in Model, where: m.policy_id == ^p.id, select: max(m.version)) || 0) + 1
 

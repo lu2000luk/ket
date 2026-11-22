@@ -360,10 +360,10 @@ defmodule KetWeb.Edge.Flags do
            key: i["key"],
            flag_id: f.id,
            variant: i["variant"],
-           reason: str(i["reason"]),
-           reason_detail: str(i["reasonDetail"]),
+           reason: short(i["reason"]),
+           reason_detail: short(i["reasonDetail"]),
            # an unverified caller never had a server-evaluated result: its rule id would only poison guard arms
-           rule_id: if(verified or not f.server, do: str(i["ruleId"])),
+           rule_id: if(verified or not f.server, do: rule(short(i["ruleId"]), verified)),
            policy_model:
              if(is_integer(i["policyModel"]) and i["policyModel"] >= 0, do: i["policyModel"]),
            flag_version: if(is_integer(i["fv"]), do: i["fv"], else: f.fv),
@@ -378,6 +378,16 @@ defmodule KetWeb.Edge.Flags do
   end
 
   defp item_result(_i, _f, _a, _verified), do: []
+
+  # only the server explores (Ket.Flags.Eval): an unverified caller cannot mark its exposure randomized for policy fits
+  defp rule(id, false) when is_binary(id),
+    do: if(String.ends_with?(id, "#explore"), do: nil, else: id)
+
+  defp rule(id, _verified), do: id
+
+  # client-reported labels land in LowCardinality columns; legit values are short
+  defp short(s) when is_binary(s) and byte_size(s) <= 128, do: str(s)
+  defp short(_), do: nil
 
   defp experiment(%{"id" => id, "rule" => rule}, rule) when is_binary(rule), do: id
   defp experiment(_, _), do: nil

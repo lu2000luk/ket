@@ -487,6 +487,42 @@ defmodule KetWeb.FV1Test do
     assert length(exposures(c.env)) == 1
   end
 
+  test "POST /f/v1/exposures: an unverified caller cannot forge explore units or long labels",
+       c do
+    create!(c, "a")
+    create!(c, "b")
+    post = &call(:post, "/f/v1/exposures", &1, [], Jason.encode!(&2))
+
+    forged = %{
+      context: %{"user" => %{"anonymousId" => "an1"}},
+      exposures: [
+        %{key: "a", variant: "on", reason: "SPLIT", ruleId: "pol_x#explore"},
+        %{key: "b", variant: "on", reason: String.duplicate("R", 129), ruleId: "r1"}
+      ]
+    }
+
+    assert post.(c.pk, forged).status == 200
+
+    props =
+      Map.new(
+        exposures(c.env),
+        &{Jason.decode!(elem(&1, 8))["$flag"], Jason.decode!(elem(&1, 8))}
+      )
+
+    assert props["a"]["$reason"] == "SPLIT"
+    refute Map.has_key?(props["a"], "$rule_id")
+    assert props["b"]["$rule_id"] == "r1"
+    refute Map.has_key?(props["b"], "$reason")
+
+    # a secret key is trusted
+    sk = put_in(forged, [:context, "user", "anonymousId"], "an2")
+    assert post.(c.sk, sk).status == 200
+
+    assert Enum.any?(exposures(c.env), fn ev ->
+             Jason.decode!(elem(ev, 8))["$rule_id"] == "pol_x#explore"
+           end)
+  end
+
   test "a result of an untracked flag says track: false", c do
     create!(c, "a")
     create!(c, "cfg", %{value_type: "json", variants: [%{key: "x", value: 1}]})

@@ -410,6 +410,22 @@ defmodule Ket.PoliciesTest do
       assert m3.diagnostics["learning"]["f"]["on"]["reasons"] == ["min_days"]
     end
 
+    test "a fit saved after a concurrent change writes the next version over the current row",
+         c do
+      p = create!(c, "pf", "f")
+      learning!(p)
+      assert {:ok, fit} = Policies.compute_fit(c.env, "pf", today: c.today, min_units: 50)
+
+      # paused while the fit ran: the save keeps the pause; two saves of one fit get distinct versions
+      assert {:ok, %{status: :paused}} = Policies.pause(c.env, "pf")
+      assert {:ok, %{version: 1}} = Policies.save_fit(fit)
+      assert {:ok, %{version: 2}} = Policies.save_fit(fit)
+      assert {:ok, %{status: :paused, current_model: 2}} = Policies.get(c.env, "pf")
+
+      assert {:ok, _} = Policies.delete(c.env, "pf")
+      assert {:error, %{code: :not_found}} = Policies.save_fit(fit)
+    end
+
     test "an SRM failure on the explore arm blocks the model", c do
       p = create!(c, "pg", "g")
       learning!(p)
