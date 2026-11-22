@@ -504,6 +504,34 @@ describe("globals", () => {
     expect(Buffer.from(f.body_b64, "base64").toString()).toBe('{"a":1}');
   });
 
+  test("snapshot ModelRefs are interned: ctx.requestedModel === ctx.models(alias) (03 §8 ex. 1)", async () => {
+    const { env } = fake();
+    g.ai.onRequest.initialPickModel = (ctx: G) => ({
+      requested: ctx.requestedModel === ctx.models("default"),
+      convo: ctx.conversation.model === ctx.models("cheaper"),
+      raw: ctx.model,
+    });
+    const models = [
+      { alias: "default", id: "mdl_d", tags: [] },
+      { alias: "cheaper", id: "mdl_c", tags: [] },
+    ];
+    const out = (await entry(env).e.invoke(
+      call("ai.onRequest.initialPickModel", {
+        ctx: {
+          requestedModel: { alias: "default", id: "mdl_d" },
+          model: { alias: null, id: "raw:x/y" },
+          conversation: { id: "cnv_1", model: { alias: "cheaper", id: "mdl_c" } },
+        },
+        config: { v: 1, vars: {}, models, clients: [] },
+      }),
+    )) as G;
+    expect(out.result).toEqual({
+      requested: true,
+      convo: true,
+      raw: { alias: null, id: "raw:x/y" },
+    });
+  });
+
   test("utils helpers", async () => {
     let u: G = {};
     g.crash.report = () => {

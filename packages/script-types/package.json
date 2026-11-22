@@ -1,0 +1,30 @@
+{
+  "name": "@ket/script-types",
+  "version": "0.1.0",
+  "description": "Ambient TypeScript types of the Ket script API (apiVersion 2026-11), the hook catalog and a tsconfig preset for scripts",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    },
+    "./tsconfig": "./tsconfig.script.json",
+    "./tsconfig.json": "./tsconfig.script.json",
+    "./hooks.json": "./hooks.json"
+  },
+  "files": [
+    "index.d.ts",
+    "hooks.json",
+    "tsconfig.script.json"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p test/tsconfig.untyped.json && tsc -p test/tsconfig.typed.json",
+    "test": "node --test test/types.test.ts",
+    "lint": "biome check ."
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

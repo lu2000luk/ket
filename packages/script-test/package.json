@@ -1,0 +1,33 @@
+{
+  "name": "@ket/script-test",
+  "version": "0.1.0",
+  "description": "Test Ket scripts in a local workerd: invoke hooks with fixtures, mock KV, connectors, fetch and ops, assert effects (node:test + a small expect)",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./globals": {
+      "types": "./dist/globals.d.ts",
+      "default": "./dist/globals.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "@ket/cli": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}
