@@ -1168,6 +1168,14 @@ As built (Milestone C, #68):
 
 Decided: default engine frequentist + sequential + CUPED, Bayesian selectable (OD-48). The CUPED covariate is the same metric in the pre-period in v1; arbitrary covariates are later (§1).
 
+As built (Milestone C, #69):
+- **Banners** (`Ket.Experiments.Stats.banners/4`): every result carries `banners`, most severe first, `{level, code, message, metric?, key?, variant?}`: `srm_mismatch` and `guardrail_breached` (error), `stopped_on_guardrail` (error, added by the analysis that stopped it), `multi_exposed` (warning, > 1 % of units), `low_sample` (info, a variant under 100 units), `metric_error` (info, a comparison the engine could not compute). `guardrails.breached` entries carry the metric `key`.
+- **Alerts**: `experiment.guardrail_breached` fires only for metric × variant pairs not breached in the previous analysis of the current window (`new`, plus all `breached` and `stopped`); `experiment.srm_mismatch` only after a passing (or no) previous analysis. Added webhook events `experiment.started` (`restart` flag), `experiment.stopped` (`reason`) and `experiment.concluded` (`decision`).
+- **Stop on breach**: column `experiments.stop_reason` (`manual` | `guardrail`, migration `add_experiment_stop_reason`); the guardrail stop is audited as the system actor (`experiments.stop`).
+- **Read-only after conclude**: a concluded experiment takes one final analysis when none ran since it stopped; after that `experiments.analyze` is a `conflict`.
+- **Readout** (`Ket.Experiments.Readout`, Op `experiments.readout`, 07 §3.6): verdict `no_data` | `untrustworthy` | `guardrail_breached` | `ship` | `keep_control` | `inconclusive`, `recommended_variant`, facts per metric × treatment, the banners and a templated narrative from the same facts (so it cannot contradict a significance flag); the LLM narrative plugs in with the agent. `experiments.conclude` is the 07 §3.6 `experiments.ship_variant`. Scripts API: `experiments.readout(key)`, `experiments.restart(key)`.
+- Test: `server/test/ket/experiments/e2e_test.exs` runs the fixture `test/fixtures/experiments/e2e_checkout.json` end to end (exposures → metrics → pipeline → results with a harmed guardrail → stop → conclude ships via `flags.update`) over Ops, REST and an MCP actor. Holdout units as a long-term control still wait for holdout exposures (`flag_exposures` has no bucketing-unit column).
+
 Open questions — none.
 
 Risks

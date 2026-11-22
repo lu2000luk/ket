@@ -901,7 +901,9 @@ export const experiments = {
     return r.results[0] ?? null;
   },
   analyze: (key: string) => cur().call("experiments.analyze", { id: key }),
+  readout: (key: string) => cur().call("experiments.readout", { id: key }),
   start: (key: string) => cur().call("experiments.start", { id: key }),
+  restart: (key: string) => cur().call("experiments.restart", { id: key }),
   stop: (key: string) => cur().call("experiments.stop", { id: key }),
   async conclude(key: string, variant: string, o: { applyFlag?: boolean; comment?: string } = {}) {
     return (

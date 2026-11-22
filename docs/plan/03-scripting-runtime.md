@@ -1489,6 +1489,7 @@ Risks
 ---
 
 **Added (Milestone C, #68).** Global `experiments` (`Ket.ExperimentsApi` in `index.d.ts`): `get`, `list`, `results` (latest stored analysis), `analyze`, `start`, `stop`, `conclude(key, variant, {applyFlag, comment})`, `compute` (the 05 §8.4 engine on statistics the script brings), `power`, `metrics`; each is the bridge op of the same-named Op (`experiments.*`, `metrics.list`), capability `experiments: "read" | "write"` (write for analyze/start/stop/conclude). Objects are the Op outputs (snake_case).
+Added (Milestone C, #69): `experiments.readout(key)` (verdict, facts, banners, narrative; read) and `experiments.restart(key)` (write); results carry `banners`, experiments `stop_reason`.
 
 ## 8. The owner's examples in the final API
 
