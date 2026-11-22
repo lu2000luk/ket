@@ -1,0 +1,21 @@
+{
+  "note": "Dashboard and API presets for ai_providers.create (04 §4.1). A preset only prefills base_url, api_type, headers, auth and settings; it is never referenced after the row exists. <placeholders> in base_url must be replaced.",
+  "presets": [
+    {"id": "openrouter", "name": "OpenRouter", "api_type": "openrouter", "base_url": "https://openrouter.ai/api/v1"},
+    {"id": "openai", "name": "OpenAI", "api_type": "openai", "base_url": "https://api.openai.com/v1", "settings": {"supports_responses": true}},
+    {"id": "anthropic", "name": "Anthropic", "api_type": "anthropic", "base_url": "https://api.anthropic.com", "settings": {"api_version": "2023-06-01"}},
+    {"id": "google", "name": "Google Gemini API", "api_type": "google", "base_url": "https://generativelanguage.googleapis.com"},
+    {"id": "groq", "name": "Groq", "api_type": "openai", "base_url": "https://api.groq.com/openai/v1"},
+    {"id": "together", "name": "Together AI", "api_type": "openai", "base_url": "https://api.together.xyz/v1"},
+    {"id": "deepseek", "name": "DeepSeek", "api_type": "openai", "base_url": "https://api.deepseek.com/v1"},
+    {"id": "xai", "name": "xAI", "api_type": "openai", "base_url": "https://api.x.ai/v1"},
+    {"id": "mistral", "name": "Mistral", "api_type": "openai", "base_url": "https://api.mistral.ai/v1"},
+    {"id": "fireworks", "name": "Fireworks AI", "api_type": "openai", "base_url": "https://api.fireworks.ai/inference/v1"},
+    {"id": "vllm", "name": "vLLM", "api_type": "openai", "base_url": "http://<host>:8000/v1", "keyless": true},
+    {"id": "ollama", "name": "Ollama", "api_type": "openai", "base_url": "http://<host>:11434/v1", "keyless": true},
+    {"id": "lmstudio", "name": "LM Studio", "api_type": "openai", "base_url": "http://<host>:1234/v1", "keyless": true},
+    {"id": "azure-openai", "name": "Azure OpenAI (v1 API)", "api_type": "openai", "base_url": "https://<resource>.openai.azure.com/openai/v1", "auth": "none", "headers": {"api-key": "{{apiKey}}"}, "note": "the upstream model is the deployment name [verify v1 path, #84]"},
+    {"id": "bedrock-mantle-openai", "name": "Amazon Bedrock Mantle (OpenAI chat)", "api_type": "openai", "base_url": "https://bedrock-mantle.<region>.api.aws/v1", "note": "Bedrock API key as Bearer [verify path and header, #84]"},
+    {"id": "bedrock-mantle-anthropic", "name": "Amazon Bedrock Mantle (Anthropic Messages)", "api_type": "anthropic", "base_url": "https://bedrock-mantle.<region>.api.aws/anthropic", "note": "[verify path and header, #84]"}
+  ]
+}

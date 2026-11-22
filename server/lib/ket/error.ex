@@ -43,7 +43,18 @@ defmodule Ket.Error do
     connector_error: 502,
     deadline_exceeded: 504,
     # live tail caps (08 §2.7)
-    tail_limit: 429
+    tail_limit: 429,
+    # AI proxy (04 §2.4)
+    budget_exceeded: 402,
+    model_not_allowed: 403,
+    unknown_model: 404,
+    unsupported_feature: 400,
+    guardrail_blocked: 400,
+    context_length_exceeded: 400,
+    no_healthy_target: 503,
+    upstream_timeout: 504,
+    provider_auth_failed: 502,
+    provider_script_failed: 502
   }
 
   @spec new(atom(), String.t(), map()) :: t()
