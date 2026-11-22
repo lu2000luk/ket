@@ -29,10 +29,11 @@ defmodule Ket.Authz do
   alias Ket.Actor
   alias Ket.Keys.Grants
 
-  # 01 §4.5 resources plus `projects` and `keys` (07 §3.10); later plans register theirs with their Ops
+  # 01 §4.5 resources plus `projects` and `keys` (07 §3.10), `issues` and `releases` (06 §7); later plans register
+  # theirs with their Ops
   @resources ~w(analytics insights cohorts sql events users computed crashes feedback flags experiments scripts
     config secrets connectors jobs ai pipelines messaging offers audiences alerts compliance audit members instance
-    agent mcp projects keys)
+    agent mcp projects keys issues releases)
   @actions ~w(read write delete deploy admin)
   # `mcp:connect`: a `pat`/`sat` may open an MCP session (07 §4.10, R-19)
   @specials ~w(pii:read data:export members:manage secrets:reveal scripts:grant ai:debug messaging:send
