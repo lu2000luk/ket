@@ -15,7 +15,7 @@ defmodule Ket.Revenue.Play do
 
   | notification | revenue event |
   |---|---|
-  | subscription `PURCHASED` (4) | `trial_start` (free-trial offer phase), `upgrade` / `downgrade` (a `linkedPurchaseToken` replaces a known one: same subscription, MRR compared, no amount: the proration is not reported), else `purchase` |
+  | subscription `PURCHASED` (4) | `trial_start` (free-trial offer phase), `upgrade` / `downgrade` (a `linkedPurchaseToken` replaces another purchase: same subscription, MRR compared, no amount: the proration is not reported), else `purchase` |
   | `RENEWED` (2), `RECOVERED` (1) | `trial_convert` (the stored state was a trial) or `renewal` |
   | `CANCELED` (3) | `cancellation` (MRR kept until expiry) |
   | `RESTARTED` (7) | `uncancellation` |
@@ -24,7 +24,12 @@ defmodule Ket.Revenue.Play do
   | `REVOKED` (12), `EXPIRED` (13) | `expiration`, MRR 0 |
   | `PRICE_CHANGE_*`, `DEFERRED`, ... | `update`, no MRR change |
   | one-time product `PURCHASED` | one-time `purchase` at the product's default price |
-  | voided purchase | `refund` of the last amount Ket saw for that token (0 when unknown) |
+  | voided purchase | `refund` of the token's amount as of the void: its latest charge at or before the void (a replacement purchase starts at the replaced one's amount), else the last amount Ket saw (0 when unknown) |
+
+  Order: Pub/Sub does not keep it and a retried job runs after later ones, so a notification is labelled from its own
+  data. A replaced purchase Ket has no state for (its notifications are late, retrying, or predate the source) comes
+  from the API, as does the purchase of a void with no state; the charges a state keeps by time price a void that
+  arrives after a later renewal.
 
   Prices: `autoRenewingPlan.recurringPrice` (`units`, `nanos`); the charged amount of a renewal is that price. The
   period is `config.plans["<product>:<basePlanId>"]` or `config.plans["<basePlanId>"]`, else one month. The Ket user
@@ -37,6 +42,8 @@ defmodule Ket.Revenue.Play do
   @jwks_ttl_ms 3_600_000
   @refetch_ms 60_000
   @issuers ["https://accounts.google.com", "accounts.google.com"]
+  # replaced purchases looked up through the API per notification (a chain of plan changes)
+  @max_chain 5
 
   defmodule API do
     @moduledoc "The Play Developer API calls `Ket.Revenue.Play` needs (`config :ket, Ket.Revenue, play_api: Module`)."
@@ -163,14 +170,18 @@ defmodule Ket.Revenue.Play do
     with {:ok, p} <- api().subscription(ctx.src, ctx.pkg, token) do
       if p["testPurchase"] && ctx.src.config["accept_test_purchases"] != true,
         do: {:ok, Record.empty()},
-        else: {:ok, subscription_event(ctx, type, token, p, state)}
+        else: subscription_purchase(ctx, type, token, p, state)
     end
   end
 
   defp subscription(_ctx, _n, _state), do: {:ok, Record.empty()}
 
-  defp subscription_event(ctx, type, token, p, state) do
-    f = purchase_facts(ctx, token, p, state)
+  defp subscription_purchase(ctx, type, token, p, state) do
+    with {:ok, f} <- purchase_facts(ctx, token, p, state),
+         do: {:ok, subscription_event(ctx, type, token, p, f)}
+  end
+
+  defp subscription_event(ctx, type, token, p, f) do
     {kind, cash, mrr_after, status} = spec(type, f)
 
     ev =
@@ -209,6 +220,7 @@ defmodule Ket.Revenue.Play do
       currency: f.currency,
       mrr_micros: mrr_after || prior(f, :mrr_micros, 0),
       last_amount_micros: if(cash > 0, do: cash, else: prior(f, :last_amount_micros, f.amount)),
+      charges: if(cash > 0, do: Map.put(f.seed, Integer.to_string(ctx.ts), cash), else: f.seed),
       is_trial: f.trial,
       status: status || prior(f, :status, nil),
       last_ts: ctx.ts
@@ -220,19 +232,83 @@ defmodule Ket.Revenue.Play do
   defp purchase_facts(ctx, token, p, state) do
     f = line_facts(ctx.src, List.first(p["lineItems"] || []) || %{})
     own = state.(token)
-    linked = if p["linkedPurchaseToken"], do: state.(p["linkedPurchaseToken"])
-    root = root(own, linked, p["linkedPurchaseToken"], token)
+    lt = p["linkedPurchaseToken"]
     expired = p["subscriptionState"] == "SUBSCRIPTION_STATE_EXPIRED"
     user = nonempty(get_in(p, ["externalAccountIdentifiers", "obfuscatedExternalAccountId"]))
 
-    Map.merge(f, %{
-      linked: linked,
-      prior: own || linked,
-      root: root,
-      current: if(f.trial or expired, do: 0, else: f.mrr),
-      user: user,
-      customer: user || root
-    })
+    with {:ok, linked} <- linked(ctx, lt, state, @max_chain) do
+      root = root(own, linked, lt, token)
+      start = iso_ms(p["startTime"])
+
+      {:ok,
+       Map.merge(f, %{
+         linked: linked,
+         prior: own || linked,
+         root: root,
+         current: if(f.trial or expired, do: 0, else: f.mrr),
+         user: user,
+         customer: user || root,
+         # a replacement starts at the replaced purchase's amount, keyed by its own start: a void before its first
+         # renewal refunds that in whichever order the notifications run
+         seed:
+           if(linked && start,
+             do: %{Integer.to_string(start) => amount_at(linked, start)},
+             else: %{}
+           )
+       })}
+    end
+  end
+
+  # the purchase a linkedPurchaseToken replaced: its stored state, else its API purchase (its own notifications are
+  # late, retrying or predate the source), so the replacement is labelled the same in any processing order
+  defp linked(_ctx, nil, _state, _depth), do: {:ok, nil}
+
+  defp linked(ctx, token, state, depth) do
+    case state.(token) do
+      nil -> replaced(ctx, token, state, depth)
+      s -> {:ok, s}
+    end
+  end
+
+  defp replaced(_ctx, _token, _state, 0), do: {:ok, nil}
+
+  defp replaced(ctx, token, state, depth) do
+    case api().subscription(ctx.src, ctx.pkg, token) do
+      {:ok, p} ->
+        with {:ok, up} <- linked(ctx, p["linkedPurchaseToken"], state, depth - 1),
+             do: {:ok, replaced_state(ctx, token, p, up)}
+
+      # Google drops a purchase some time after it ends: the replacement is then a plain purchase
+      {:error, {:status, 404}} ->
+        {:ok, nil}
+
+      error ->
+        error
+    end
+  end
+
+  defp replaced_state(ctx, token, p, up) do
+    f = line_facts(ctx.src, List.first(p["lineItems"] || []) || %{})
+
+    %{
+      root: (up && up.root) || p["linkedPurchaseToken"] || token,
+      mrr_micros: if(f.trial, do: 0, else: f.mrr),
+      last_amount_micros: f.amount,
+      charges: %{},
+      is_trial: f.trial,
+      status: nil
+    }
+  end
+
+  # the amount a void at `ts` takes back: the latest charge at or before it (a renewal processed earlier but dated
+  # later does not change it), else the last amount seen
+  defp amount_at(s, ts) do
+    at = for {k, a} <- s.charges || %{}, t <- [String.to_integer(k)], t <= ts, do: {t, a}
+
+    case Enum.max(at, fn -> nil end) do
+      {_, a} -> a
+      nil -> s.last_amount_micros
+    end
   end
 
   defp line_facts(src, line) do
@@ -365,35 +441,65 @@ defmodule Ket.Revenue.Play do
     product: nil,
     plan: nil,
     currency: nil,
-    last_amount_micros: 0
+    last_amount_micros: 0,
+    charges: %{}
   }
 
-  # the refunded amount is the last one Ket saw for the token (a voided notification carries none)
+  # the refunded amount is the token's as of the void (a voided notification carries none)
   defp voided(ctx, %{"purchaseToken" => token} = v, state) when is_binary(token) do
-    s = state.(token) || %{@unknown | root: token, customer_id: token}
-
-    ev =
-      Record.event(%{
-        kind: "refund",
-        ts: ctx.ts,
-        key: ctx.key,
-        customer_id: s.customer_id,
-        subscription_id: if(v["productType"] == 1, do: s.root, else: ""),
-        transaction_id: v["orderId"],
-        app_user_id: s.app_user_id,
-        product: s.product,
-        plan: s.plan,
-        currency: s.currency,
-        amount_micros: -s.last_amount_micros,
-        platform: "android",
-        status: "refunded",
-        properties: %{"refund_type" => v["refundType"], "product_type" => v["productType"]}
-      })
-
-    {:ok, %{Record.empty() | events: [ev]}}
+    with {:ok, s} <- voided_state(ctx, token, v, state) do
+      s = s || %{@unknown | root: token, customer_id: token}
+      {:ok, %{Record.empty() | events: [void_event(ctx, v, s)]}}
+    end
   end
 
   defp voided(_ctx, _v, _state), do: {:ok, Record.empty()}
+
+  # no state yet (the purchase's notifications are late or predate the source): the subscription from the API
+  defp voided_state(ctx, token, v, state) do
+    case {state.(token), v["productType"]} do
+      {nil, 1} ->
+        with {:ok, p} <- api().subscription(ctx.src, ctx.pkg, token),
+             {:ok, f} <- purchase_facts(ctx, token, p, state) do
+          {:ok,
+           %{
+             root: f.root,
+             customer_id: f.customer,
+             app_user_id: f.user,
+             product: f.product,
+             plan: f.base,
+             currency: f.currency,
+             last_amount_micros: prior(f, :last_amount_micros, f.amount),
+             charges: f.seed
+           }}
+        else
+          {:error, {:status, 404}} -> {:ok, nil}
+          error -> error
+        end
+
+      {s, _} ->
+        {:ok, s}
+    end
+  end
+
+  defp void_event(ctx, v, s) do
+    Record.event(%{
+      kind: "refund",
+      ts: ctx.ts,
+      key: ctx.key,
+      customer_id: s.customer_id,
+      subscription_id: if(v["productType"] == 1, do: s.root, else: ""),
+      transaction_id: v["orderId"],
+      app_user_id: s.app_user_id,
+      product: s.product,
+      plan: s.plan,
+      currency: s.currency,
+      amount_micros: -amount_at(s, ctx.ts),
+      platform: "android",
+      status: "refunded",
+      properties: %{"refund_type" => v["refundType"], "product_type" => v["productType"]}
+    })
+  end
 
   defp nonempty(s) when is_binary(s) and s != "", do: s
   defp nonempty(_), do: nil

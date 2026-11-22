@@ -201,18 +201,31 @@ defmodule Ket.Revenue.Record do
     end)
   end
 
-  # newer states win; an older notification delivered late keeps the stored one
+  # newer states win; an older notification delivered late keeps the stored one but adds its charges
   defp state(src, s) do
     case Repo.get_by(Subscription, source_id: src.id, key: s.key) do
       nil ->
         Repo.insert!(struct(Subscription, Map.put(s, :source_id, src.id)))
 
       %Subscription{last_ts: t} = old when t <= s.last_ts ->
-        old |> Ecto.Changeset.change(Map.delete(s, :key)) |> Repo.update!()
+        changes = s |> Map.delete(:key) |> Map.put(:charges, charges(old, s))
+        old |> Ecto.Changeset.change(changes) |> Repo.update!()
 
       old ->
-        old
+        if s[:charges] in [nil, %{}],
+          do: old,
+          else: old |> Ecto.Changeset.change(charges: charges(old, s)) |> Repo.update!()
     end
+  end
+
+  @max_charges 24
+
+  defp charges(old, s) do
+    (old.charges || %{})
+    |> Map.merge(s[:charges] || %{})
+    |> Enum.sort_by(fn {t, _} -> -String.to_integer(t) end)
+    |> Enum.take(@max_charges)
+    |> Map.new()
   end
 
   @doc "The stand-in distinct id of a customer without a known user."
