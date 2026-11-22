@@ -5,12 +5,18 @@ defmodule KetWeb.ApiSpec do
   - `/api/v1`: one operation per registered Op (`Ket.Ops.all/0`): `operationId` = Op name, tag = toolset, path
     params from the Op's `http` path, the other input fields as query params (GET, DELETE) or a JSON body (POST,
     PUT, PATCH), `200` with the output schema, `default` an RFC 9457 `Problem`. `events.tail` answers
-    `text/event-stream` frames of its output schema.
+    `text/event-stream` frames of its output schema. Op metadata rides along as vendor extensions (08 §3.1):
+    `x-ket-permission`, `x-ket-scope`, `x-ket-risk`, `x-ket-confirm`, and when set `x-ket-dry-run`,
+    `x-ket-idempotent`, `x-ket-long-running`, `x-ket-sunset` (plus `deprecated`), and `x-ket-page`
+    (`{items, cursor}`) on list Ops (`page/2`).
+  - `api_routes/0`: `POST /api/v1/batch` (`api.batch`) and `GET /api/v1/openapi.json` (`api.openapi`) of
+    `KetWeb.OpsRouter`.
   - The edge prefixes (`/i/v1`, `/f/v1`, `/ofrep/v1`, `/c/v1`): `edge/0`, hand-written from `KetWeb.Edge.Router`
     and its sub-routers, bodies described loosely (they are SDK wire formats, documented in their modules).
 
   Regenerate the committed file (CI job `openapi` fails when it is stale):
-  `MIX_ENV=test mix openapi.spec.json --spec KetWeb.ApiSpec --pretty priv/openapi/ket.json`.
+  `MIX_ENV=test mix openapi.spec.json --spec KetWeb.ApiSpec --pretty priv/openapi/ket.json`, then the
+  `@ket/api` client from it: `pnpm --filter @ket/api generate`.
   """
   @behaviour OpenApiSpex.OpenApi
 
@@ -35,7 +41,9 @@ defmodule KetWeb.ApiSpec do
   @impl true
   def spec do
     paths =
-      Enum.reduce(op_operations() ++ edge_operations(), %{}, fn {method, path, op}, acc ->
+      Enum.reduce(op_operations() ++ api_operations() ++ edge_operations(), %{}, fn {method, path,
+                                                                                     op},
+                                                                                    acc ->
         Map.update(acc, path, struct(PathItem, [{method, op}]), &Map.put(&1, method, op))
       end)
 
@@ -47,7 +55,10 @@ defmodule KetWeb.ApiSpec do
         |> Enum.map(& &1.toolset)
         |> Enum.uniq()
         |> Enum.map(&%Tag{name: to_string(&1)})
-        |> Kernel.++([%Tag{name: "edge", description: "SDK and app endpoints (01 §2.3)"}]),
+        |> Kernel.++([
+          %Tag{name: "api", description: "App API plumbing: the batch call and this document"},
+          %Tag{name: "edge", description: "SDK and app endpoints (01 §2.3)"}
+        ]),
       components: %Components{
         schemas: %{"Problem" => problem()},
         securitySchemes: %{
@@ -91,6 +102,8 @@ defmodule KetWeb.ApiSpec do
          summary: op.summary,
          description: op.description,
          tags: [to_string(op.toolset)],
+         deprecated: if(op.deprecated, do: true),
+         extensions: extensions(op, input),
          parameters: params,
          requestBody: body,
          responses: %{
@@ -103,6 +116,42 @@ defmodule KetWeb.ApiSpec do
        }}
     end
   end
+
+  # 08 §3.1 vendor extensions: the Op facts docs, `@ket/api`, MCP and the agent share
+  defp extensions(op, %Schema{} = input) do
+    %{
+      "x-ket-permission" => op.permission,
+      "x-ket-scope" => to_string(op.scope),
+      "x-ket-risk" => to_string(op.risk),
+      "x-ket-confirm" => to_string(op.confirm),
+      "x-ket-dry-run" => op.dry_run,
+      "x-ket-idempotent" => op.idempotent,
+      "x-ket-long-running" => op.long_running,
+      "x-ket-page" => page(input, op.output.schema()),
+      "x-ket-sunset" =>
+        op.deprecated && op.deprecated[:sunset] && Date.to_iso8601(op.deprecated.sunset)
+    }
+    |> Map.reject(fn {_, v} -> is_nil(v) or v == false end)
+  end
+
+  @doc """
+  The page shape of a list Op (01 §9.4: `limit`/`after` in, the items array plus `next` out): `%{"items" => key,
+  "cursor" => "next"}`, nil for other Ops.
+  """
+  def page(%Schema{properties: in_props}, %Schema{properties: out_props}) do
+    arrays =
+      for {k, s} <- out_props || %{}, array?(s), do: to_string(k)
+
+    if Map.has_key?(in_props || %{}, :after) and Map.has_key?(out_props || %{}, :next) and
+         length(arrays) == 1,
+       do: %{"items" => hd(arrays), "cursor" => "next"}
+  end
+
+  def page(_input, _output), do: nil
+
+  defp array?(%Schema{type: :array}), do: true
+  defp array?(mod) when is_atom(mod) and mod not in [nil, true, false], do: array?(mod.schema())
+  defp array?(_schema), do: false
 
   defp query_params(method, rest, required) when method in [:get, :delete],
     do: for({k, s} <- Enum.sort(rest), do: param(k, :query, s, k in required))
@@ -156,6 +205,95 @@ defmodule KetWeb.ApiSpec do
       },
       required: [:type, :title, :status, :code]
     }
+
+  @doc "The non-Op `/api/v1` routes of `KetWeb.OpsRouter` in the document, as `{method, path}`."
+  def api_routes, do: for({m, p, _} <- api_operations(), do: {m, p})
+
+  defp api_operations do
+    batch_in = %Schema{
+      title: "BatchInput",
+      type: :object,
+      additionalProperties: false,
+      required: [:ops],
+      properties: %{
+        ops: %Schema{
+          type: :array,
+          minItems: 1,
+          maxItems: 50,
+          items: %Schema{
+            type: :object,
+            additionalProperties: false,
+            required: [:name],
+            properties: %{
+              name: %Schema{type: :string, description: "the Op name (`flags.get`)"},
+              input: %Schema{
+                type: :object,
+                description: "the Op's whole input, path params included"
+              }
+            }
+          }
+        }
+      }
+    }
+
+    batch_out = %Schema{
+      title: "BatchOutput",
+      type: :object,
+      required: [:results],
+      properties: %{
+        results: %Schema{
+          type: :array,
+          description: "one per call, in order",
+          items: %Schema{
+            type: :object,
+            required: [:ok],
+            properties: %{
+              ok: %Schema{type: :boolean},
+              output: %Schema{description: "the Op's output when ok"},
+              error: @problem
+            }
+          }
+        }
+      }
+    }
+
+    [
+      {:post, "/api/v1/batch",
+       %Operation{
+         operationId: "api.batch",
+         summary: "Run up to 50 Ops in one request",
+         description:
+           "Each call is authorized, audited and rate-limited (one token per call) on its own; not atomic, " <>
+             "results in order. Streaming Ops (`events.tail`) are refused per item.",
+         tags: ["api"],
+         requestBody: %RequestBody{
+           required: true,
+           content: %{"application/json" => %MediaType{schema: batch_in}}
+         },
+         responses: %{
+           200 => %Response{
+             description: "the results",
+             content: %{"application/json" => %MediaType{schema: batch_out}}
+           },
+           :default => error_response()
+         }
+       }},
+      {:get, "/api/v1/openapi.json",
+       %Operation{
+         operationId: "api.openapi",
+         summary: "This OpenAPI document",
+         description: "Public, cacheable, `ETag` / `If-None-Match`.",
+         tags: ["api"],
+         security: [],
+         responses: %{
+           200 => %Response{
+             description: "the document",
+             content: %{"application/json" => %MediaType{schema: %Schema{type: :object}}}
+           }
+         }
+       }}
+    ]
+  end
 
   # {method, path, summary, request media types (nil: no body), response media, description}
   @json ["application/json"]
