@@ -86,6 +86,16 @@ defmodule Ket.AI.RequestPresets do
 
   defp find(_project_id, _), do: {:error, Error.new(:invalid_input, "preset is an id or a name")}
 
+  # update's read-modify-write of latest_version: concurrent updates serialise instead of racing to a PK error
+  # (SQLite's write transaction already serialises)
+  defp find(project_id, ref, :lock) do
+    with {:ok, p} <- find(project_id, ref) do
+      if Repo.dialect() == :postgres,
+        do: {:ok, Repo.one!(from(r in RequestPreset, where: r.id == ^p.id, lock: "FOR UPDATE"))},
+        else: {:ok, p}
+    end
+  end
+
   defp version_row(p, n) do
     case Repo.get_by(RequestPresetVersion, preset_id: p.id, version: n) do
       nil -> {:error, Error.new(:not_found, "preset #{p.name} has no version #{inspect(n)}")}
@@ -151,7 +161,7 @@ defmodule Ket.AI.RequestPresets do
     attrs = stringify(attrs)
 
     tx(fn ->
-      with {:ok, p} <- find(project_id, ref),
+      with {:ok, p} <- find(project_id, ref, :lock),
            :ok <- if(Map.has_key?(attrs, "name"), do: name(attrs["name"]), else: :ok),
            :ok <- text(attrs, "description", 2000),
            :ok <- text(attrs, "note", 2000),
@@ -449,23 +459,27 @@ defmodule Ket.AI.RequestPresets do
 
   @doc """
   Applies the preset a parsed request names (`model: "@preset/<ref>"` or body `preset: "<ref>"`) to it:
-  `{:ok, request, used_or_nil}`. Unknown presets, labels and versions are `unknown_model`.
+  `{:ok, request, used_or_nil}`. Unknown presets, labels and versions are `unknown_model`. `kind` is the caller's
+  key kind: only secret keys may pin `@<version>` (a public-key end user must not reach a version without the
+  guardrails an admin added later); labels are set per environment by admins, so any caller may name them.
   """
-  @spec expand(map(), map()) :: {:ok, map(), used() | nil} | {:error, Error.t()}
-  def expand(snap, %{model: "@preset/" <> ref} = req) do
-    with {:ok, used} <- lookup(snap, ref), do: {:ok, merge(req, used, :model), used}
+  @spec expand(map(), map(), atom()) :: {:ok, map(), used() | nil} | {:error, Error.t()}
+  def expand(snap, req, kind \\ :sk)
+
+  def expand(snap, %{model: "@preset/" <> ref} = req, kind) do
+    with {:ok, used} <- lookup(snap, ref, kind), do: {:ok, merge(req, used, :model), used}
   end
 
-  def expand(snap, %{body: %{"preset" => ref}} = req) when is_binary(ref) do
-    with {:ok, used} <- lookup(snap, ref), do: {:ok, merge(req, used, :field), used}
+  def expand(snap, %{body: %{"preset" => ref}} = req, kind) when is_binary(ref) do
+    with {:ok, used} <- lookup(snap, ref, kind), do: {:ok, merge(req, used, :field), used}
   end
 
-  def expand(_snap, %{body: %{"preset" => p}}) when p not in [nil, :null],
+  def expand(_snap, %{body: %{"preset" => p}}, _kind) when p not in [nil, :null],
     do: {:error, Error.new(:invalid_input, "preset is a preset name (optionally @<label>)")}
 
-  def expand(_snap, req), do: {:ok, req, nil}
+  def expand(_snap, req, _kind), do: {:ok, req, nil}
 
-  defp lookup(snap, ref) do
+  defp lookup(snap, ref, kind) do
     {name, at} =
       case String.split(ref, "@", parts: 2) do
         [n, a] -> {n, a}
@@ -473,9 +487,9 @@ defmodule Ket.AI.RequestPresets do
       end
 
     with {:ok, p} <- preset(snap, name),
-         {:ok, n, label} <- pick(p, at),
+         {:ok, n, label} <- pick(p, at, kind),
          {:ok, t} <- template_of(p, n) do
-      {:ok, %{id: p.id, name: p.name, version: n, label: label, template: t}}
+      {:ok, %{id: p.id, name: p.name, version: n, label: label, template: nulls(t)}}
     end
   end
 
@@ -486,12 +500,23 @@ defmodule Ket.AI.RequestPresets do
     end
   end
 
-  defp pick(p, nil), do: {:ok, p.latest, nil}
+  defp pick(p, nil, _kind), do: {:ok, p.latest, nil}
 
-  defp pick(p, at) do
+  defp pick(p, at, kind) do
     case Integer.parse(at) do
-      {n, ""} when n > 0 ->
+      # versions run 1..latest: anything else never reaches the DB (nor overflows its integer column)
+      {n, ""} when n > 0 and n <= p.latest and kind == :sk ->
         {:ok, n, nil}
+
+      {n, ""} when n > 0 and n <= p.latest ->
+        {:error,
+         Error.new(
+           :unknown_model,
+           "preset version pins need a secret key; use a label or the latest"
+         )}
+
+      {_, ""} ->
+        {:error, Error.new(:unknown_model, "preset #{p.name} has no version #{at}")}
 
       _ ->
         case Map.fetch(p.labels, at) do
@@ -543,6 +568,12 @@ defmodule Ket.AI.RequestPresets do
     %{req | model: model, body: body}
   end
 
+  # the request body is decoded with :json (null is :null) and encoded the same way, where nil would become "nil"
+  defp nulls(nil), do: :null
+  defp nulls(m) when is_map(m), do: Map.new(m, fn {k, v} -> {k, nulls(v)} end)
+  defp nulls(l) when is_list(l), do: Enum.map(l, &nulls/1)
+  defp nulls(v), do: v
+
   defp provider(body, nil), do: body
 
   defp provider(body, prefs) do
@@ -579,8 +610,12 @@ defmodule Ket.AI.RequestPresets do
 
     from_request =
       case body do
-        %{"guardrails" => l} when is_list(l) -> Enum.filter(l, &is_binary/1)
-        _ -> []
+        # untrusted: the same bound as a template's guardrails
+        %{"guardrails" => l} when is_list(l) ->
+          l |> Enum.filter(&(is_binary(&1) and byte_size(&1) in 1..128)) |> Enum.take(50)
+
+        _ ->
+          []
       end
 
     Enum.uniq(from_preset ++ from_request)

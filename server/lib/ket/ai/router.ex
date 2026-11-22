@@ -175,9 +175,19 @@ defmodule Ket.AI.Router do
   def prelude(snap, input) do
     t0 = System.monotonic_time(:microsecond)
 
-    with {:ok, req, used} <- RequestPresets.expand(snap, input.req) do
+    with {:ok, req, used} <- RequestPresets.expand(snap, input.req, input.auth.kind) do
       {model, vs} = variants(snap, input, req.model)
       req = %{req | model: model, body: Variants.body(req.body, vs)}
+
+      # the preset's system prompt counts toward the context fit (est_input_tokens is from the raw client body)
+      req =
+        case used && used.template["system"] do
+          sys when is_binary(sys) and is_map_key(req, :est_input_tokens) ->
+            %{req | est_input_tokens: req.est_input_tokens + div(byte_size(sys), 4)}
+
+          _ ->
+            req
+        end
 
       trace =
         if used || vs != [],
@@ -227,8 +237,12 @@ defmodule Ket.AI.Router do
     (length(parts) - 1)..1//-1
     |> Enum.take(8)
     |> Enum.find_value(fn k ->
-      if resolvable?(snap, input, parts |> Enum.take(k) |> Enum.join(":")),
-        do: Variants.unknown(Enum.at(parts, k))
+      # only a word that looks like a variant (`:fast`), so `oai/llama3:8b` keeps its own error
+      suffix = Enum.at(parts, k)
+
+      if Regex.match?(~r/\A[a-z]{1,32}\z/, suffix) and
+           resolvable?(snap, input, parts |> Enum.take(k) |> Enum.join(":")),
+         do: Variants.unknown(suffix)
     end)
   end
 
@@ -823,12 +837,18 @@ defmodule Ket.AI.Router do
       %{t: t, key: key, data: data, factor: Health.factor(key, now)}
     end)
     |> Enum.filter(&(&1.factor > 0 and eligible?(&1, prefs, needs)))
-    |> order(prefs)
-    |> extended(needs)
+    |> order_extended(prefs, needs)
     |> Enum.map(& &1.t)
   end
 
   # :extended (04 §25.1): the larger context windows first (stable, unknown windows last)
+  # variants compose: an explicit sort/order (`:floor`, `:nitro`, provider.order) stays primary over :extended
+  defp order_extended(cands, prefs, needs) do
+    if is_list(prefs["order"]) or prefs["sort"] in ["price", "throughput", "latency"],
+      do: cands |> extended(needs) |> order(prefs),
+      else: cands |> order(prefs) |> extended(needs)
+  end
+
   defp extended(cands, %{extended: true}), do: Enum.sort_by(cands, &(-window(&1.data)))
   defp extended(cands, _needs), do: cands
 
