@@ -18,7 +18,8 @@ defmodule Ket.Flags do
       Ket.Shard,
       Ket.Tenancy,
       Ket.Types.JSON,
-      Ket.UserKV
+      Ket.UserKV,
+      Ket.Webhooks
     ],
     exports: [
       Check,
@@ -34,6 +35,7 @@ defmodule Ket.Flags do
       Lifecycle,
       Overrides,
       Payload,
+      RulesWebhook,
       Snapshot,
       Store,
       StreamHub
