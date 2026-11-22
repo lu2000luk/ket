@@ -7,7 +7,8 @@ defmodule Ket.Ops do
   2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live); an
      `:org` Op whose input also has `env_id` set targets that environment of the org instead
   3. `Ket.Authz.can?/3` (`forbidden`, nothing audited); an Op's `resource_key` adds the name a key grant's `match`
-     is checked against (R-19)
+     is checked against (R-19); a member actor without `org_id` and `key_id` (a dashboard session) acts in the
+     target's org
   4. for `:agent`/`:mcp` actors: Ops whose `exposure` lacks that kind are refused first (`forbidden`, 07 §2.2),
      `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
@@ -23,7 +24,8 @@ defmodule Ket.Ops do
   row commit or roll back together. Called inside an outer transaction, the Op runs in a SAVEPOINT instead, so its
   failure rolls back only its own work. Read Ops (`risk: :read`) run without a transaction and are not audited,
   unless they set `audit_read: true` (06 §5.9 sensitive reads: one row with op `read:<name>`).
-  Every error is a `%Ket.Error{}` (01 §9.2).
+  Every error is a `%Ket.Error{}` (01 §9.2). Every call of an actor with a `key_id` is counted for `keys.usage`
+  (`Ket.Keys.count_call/4`, #146).
   """
   use Boundary,
     deps: [
@@ -233,6 +235,7 @@ defmodule Ket.Ops do
     Ket.Ops.Insights.Update,
     Ket.Ops.Insights.Web,
     Ket.Ops.Insights.WebLive,
+    Ket.Ops.Keys.Audit,
     Ket.Ops.Keys.Check,
     Ket.Ops.Keys.Create,
     Ket.Ops.Keys.Get,
@@ -240,6 +243,7 @@ defmodule Ket.Ops do
     Ket.Ops.Keys.Revoke,
     Ket.Ops.Keys.Rotate,
     Ket.Ops.Keys.Update,
+    Ket.Ops.Keys.Usage,
     Ket.Ops.Revenue.CustomersList,
     Ket.Ops.Revenue.CustomersMap,
     Ket.Ops.Revenue.Query,
@@ -376,7 +380,10 @@ defmodule Ket.Ops do
              :ok <- check_sensitive(actor, op, input),
              do: dispatch(op, actor, input, opts)
 
-      {result, %{op: op.name, actor_kind: actor.kind, ok: match?({:ok, _}, result)}}
+      ok = match?({:ok, _}, result)
+      # #146 keys.usage: every call over a key, allowed or not
+      Ket.Keys.count_call(actor, op.name, opts[:ip], ok)
+      {result, %{op: op.name, actor_kind: actor.kind, ok: ok}}
     end)
   end
 
@@ -402,6 +409,7 @@ defmodule Ket.Ops do
 
   defp run_prepare(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
+         actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
          :ok <- confirm(actor, op, target),
          {:ok, opts} <- op.module.prepare(actor, input, Keyword.put(opts, :target, target)),
@@ -454,6 +462,7 @@ defmodule Ket.Ops do
 
   defp call(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
+         actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
          :ok <- confirm(actor, op, target),
          opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
@@ -462,6 +471,13 @@ defmodule Ket.Ops do
       {:ok, result}
     end
   end
+
+  # a dashboard session (a member actor with no org and no key, `KetWeb.OpsRouter`) acts in the target's org; its
+  # roles there decide (`Ket.Authz` reads them per call)
+  defp in_org(%Actor{kind: :member, org_id: nil, key_id: nil} = actor, target),
+    do: %{actor | org_id: target.org_id}
+
+  defp in_org(actor, _target), do: actor
 
   # OD-26: without pii:read, a pii_output Op masks the values of PII-tagged keys (read fresh: a new tag applies now)
   defp pii_mask(%{pii_output: true}, actor, target) do

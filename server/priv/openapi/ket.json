@@ -8298,6 +8298,163 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.SettingsOut",
         "x-validate": null
       },
+      "KeysUsageOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "description": "calls per Op x surface x IP, most first (the paged list)",
+            "items": {
+              "properties": {
+                "calls": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "errors": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ip": {
+                  "description": "null when unknown (public keys keep no IPs)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "op": {
+                  "description": "an Op name, or `git` / `sdk`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "surface": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "description": "the whole window (every page)",
+            "properties": {
+              "ops": {
+                "description": "calls per Op, most first",
+                "items": {
+                  "properties": {
+                    "calls": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "errors": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "op": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "series": {
+                "description": "calls per hour, oldest first (hours without calls left out)",
+                "items": {
+                  "properties": {
+                    "calls": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "errors": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "hour": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "total": {
+                "properties": {
+                  "calls": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "errors": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "the window holds more hourly rows than one call reads: narrow it",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KeysUsageOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Keys.Usage.Output",
+        "x-validate": null
+      },
       "ExportsBackfillOutput": {
         "properties": {
           "created": {
@@ -9003,6 +9160,127 @@
         "title": "ConfigVar",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ConfigVars.ConfigVar",
+        "x-validate": null
+      },
+      "KeysAuditOutput": {
+        "properties": {
+          "entries": {
+            "items": {
+              "properties": {
+                "actor_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "actor_kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "changes": {
+                  "description": "field: [old, new], secrets redacted",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ip": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key_id": {
+                  "description": "the key that authenticated",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "on_behalf_of": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "op": {
+                  "description": "Op name (`read:<name>` for an audited read)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "request_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "resource_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "resource_type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_agent": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "via": {
+                  "description": "surface: rest, mcp, git, sdk",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KeysAuditOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Keys.Audit.Output",
         "x-validate": null
       },
       "FlagsListRevisionsOutput": {
@@ -11990,7 +12268,6 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}": {
       "delete": {
         "callbacks": {},
-        "deprecated": false,
         "description": "Revokes a key on every node (within about a second); its token never authenticates again. Revoking cannot be\nundone: issue a new key instead.\n",
         "operationId": "keys.revoke",
         "parameters": [
@@ -12044,11 +12321,14 @@
         "summary": "Revoke an API key",
         "tags": [
           "keys"
-        ]
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "irreversible",
+        "x-ket-scope": "org"
       },
       "get": {
         "callbacks": {},
-        "deprecated": false,
         "description": "One API key's metadata (never its token): kind, grants, IP allowlist, surfaces, expiry, rotation chain, last\nuse and `exceeds_creator`.\n",
         "operationId": "keys.get",
         "parameters": [
@@ -12102,11 +12382,14 @@
         "summary": "Get an API key",
         "tags": [
           "keys"
-        ]
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       },
       "patch": {
         "callbacks": {},
-        "deprecated": false,
         "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\n",
         "operationId": "keys.update",
         "parameters": [
@@ -12261,7 +12544,11 @@
         "summary": "Update an API key",
         "tags": [
           "keys"
-        ]
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/scripts/runtime": {
@@ -19146,8 +19433,7 @@
     "/api/v1/orgs/{org_id}/keys": {
       "get": {
         "callbacks": {},
-        "deprecated": false,
-        "description": "The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass\n`next` as `after`. Filter by `kind` or `env_id` (that environment's keys). Each key shows its R-19 grants, IP\nallowlist, surfaces, expiry, last use, and `exceeds_creator`: a service account token whose grants its creating\nmember no longer holds (01 §4.5). Revoked keys only with `include_revoked`.\n",
+        "description": "The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass\n`next` as `after`. Filter by `kind`, `member_id` (a member's personal tokens) or `env_id` (that environment's\nkeys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a\nservice account token whose grants its creating member no longer holds (01 §4.5). Revoked keys only with\n`include_revoked`.\n",
         "operationId": "keys.list",
         "parameters": [
           {
@@ -19230,6 +19516,18 @@
               "x-struct": null,
               "x-validate": null
             }
+          },
+          {
+            "description": "only the tokens acting for this member (`mem_`: pat, mcp, agt)",
+            "in": "query",
+            "name": "member_id",
+            "required": false,
+            "schema": {
+              "description": "only the tokens acting for this member (`mem_`: pat, mcp, agt)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
           }
         ],
         "responses": {
@@ -19257,11 +19555,18 @@
         "summary": "List API keys",
         "tags": [
           "keys"
-        ]
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "keys"
+        },
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       },
       "post": {
         "callbacks": {},
-        "deprecated": false,
         "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\nnon-expiring key.\n",
         "operationId": "keys.create",
         "parameters": [
@@ -19438,7 +19743,11 @@
         "summary": "Create an API key",
         "tags": [
           "keys"
-        ]
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/scripts/dead_letters/{id}": {
@@ -20022,6 +20331,99 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/keys/{key_id}/audit": {
+      "get": {
+        "callbacks": {},
+        "description": "The audit entries of key `key_id` and its rotation family, newest first, `limit` per page (pass `next` as\n`after`): every audited Op the key called (with surface, IP and request id) and every change made to the key\nitself (create, update, rotate, revoke).\n",
+        "operationId": "keys.audit",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`key_` id",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "`key_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeysAuditOutput"
+                }
+              }
+            },
+            "description": "Show an API key's audit trail"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Show an API key's audit trail",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "entries"
+        },
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/groups/{group_type}/search": {
@@ -21247,7 +21649,6 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/rotate": {
       "post": {
         "callbacks": {},
-        "deprecated": false,
         "description": "Issues a new token for a pk, sk, sat or pat key with the same grants, restrictions, expiry and rotation family\n(audit identity), and returns it once (`token`). The old token keeps working for `grace_s` seconds (default one\nday), then expires.\n",
         "operationId": "keys.rotate",
         "parameters": [
@@ -21324,7 +21725,11 @@
         "summary": "Rotate an API key",
         "tags": [
           "keys"
-        ]
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/exports/{id}/cancel": {
@@ -22155,7 +22560,6 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/check": {
       "post": {
         "callbacks": {},
-        "deprecated": false,
         "description": "Answers whether key `key_id` would be allowed Op `op` on `target_env_id` (or `project_id`, or the org), for\n`name` when the Op matches names (flag key, script slug, branch, insight name), from `surface` and `ip` when\ngiven. Evaluates the key's grants, kind and, for a pat, its member's current roles, like a real call; nothing\nruns.\n",
         "operationId": "keys.check",
         "parameters": [
@@ -22268,7 +22672,11 @@
         "summary": "Check what an API key may do",
         "tags": [
           "keys"
-        ]
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/vault": {
@@ -27430,6 +27838,164 @@
         "x-ket-permission": "users:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/keys/{key_id}/usage": {
+      "get": {
+        "callbacks": {},
+        "description": "How key `key_id` (with its rotation family unless `family` is false) was used since `since` (default 7 days,\nat most 90): `summary` (totals, calls per hour, calls per Op) and `rows` per Op, surface (rest, mcp,\ngit, sdk) and peer IP with errors and last use, most calls first, `limit` per page; pass `next` as `after`.\nEvery Op call over the key counts, allowed or not; git and edge (sdk) requests count as `git` / `sdk`. Public\nkeys keep no IPs. Counts reach the database within about a minute.\n",
+        "operationId": "keys.usage",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`key_` id",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "description": "`key_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "include the other keys of its rotation family (default true)",
+            "in": "query",
+            "name": "family",
+            "required": false,
+            "schema": {
+              "description": "include the other keys of its rotation family (default true)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only calls from this peer address",
+            "in": "query",
+            "name": "ip",
+            "required": false,
+            "schema": {
+              "description": "only calls from this peer address",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this Op (or `git` / `sdk`)",
+            "in": "query",
+            "name": "op",
+            "required": false,
+            "schema": {
+              "description": "only this Op (or `git` / `sdk`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "start of the window (default 7 days ago, at most 90 days ago)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "description": "start of the window (default 7 days ago, at most 90 days ago)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "surface",
+            "required": false,
+            "schema": {
+              "enum": [
+                "rest",
+                "mcp",
+                "git",
+                "sdk"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeysUsageOutput"
+                }
+              }
+            },
+            "description": "Show an API key's usage"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Show an API key's usage",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "rows"
+        },
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/exports": {

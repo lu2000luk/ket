@@ -16,7 +16,7 @@ defmodule Ket.Keys do
 
   import Ecto.Query
 
-  alias Ket.Keys.{Cache, Grants, Key, UserToken}
+  alias Ket.Keys.{Cache, Grants, Key, Usage, UserToken}
   alias Ket.Repo
   alias Ket.Repo.Page
 
@@ -158,6 +158,10 @@ defmodule Ket.Keys do
          false <- expired?(expires_at),
          true <- allowed?(limits, surface, ip) do
       Cache.touch(key_id, ip)
+      # Ops count themselves (`count_call/4`); git and the edge count per authenticated request
+      if surface in ["git", "sdk"],
+        do: Cache.count(key_id, surface, surface, usage_ip(actor, ip), true)
+
       {:ok, %{actor | key_id: key_id, via: Map.get(@surface_atoms, surface)}}
     else
       _ -> :error
@@ -165,6 +169,65 @@ defmodule Ket.Keys do
   end
 
   def authenticate(_, _, _), do: :error
+
+  # a public key calls from every end user's browser: its usage keeps no IPs
+  defp usage_ip(%{key_kind: :pk}, _ip), do: nil
+  defp usage_ip(_actor, ip), do: ip
+
+  @doc """
+  Counts one Op call of a key actor for `keys.usage` (#146): an ETS counter per key, hour, Op, surface and IP,
+  added to `api_key_usage` every 60 s (`Ket.Keys.Cache`). Actors without a key are not counted.
+  """
+  @spec count_call(Ket.Actor.t(), String.t(), String.t() | nil, boolean()) :: :ok | :error
+  def count_call(%Ket.Actor{key_id: id, via: via} = actor, op, ip, ok?) when is_binary(id),
+    do: Cache.count(id, op, via, usage_ip(actor, ip), ok?)
+
+  def count_call(_actor, _op, _ip, _ok?), do: :ok
+
+  @usage_rows 100_000
+
+  @doc """
+  The `api_key_usage` rows (hourly counts) of `key_ids` from `:since` (a `DateTime`) on, oldest first, optionally
+  only `:op`, `:surface` or `:ip` ("" = unknown); `{rows, truncated?}` with at most #{@usage_rows} rows. Calls of
+  the last minute may still be in a node's ETS table.
+  """
+  @spec usage([String.t()], keyword()) :: {[Usage.t()], boolean()}
+  def usage(key_ids, opts) do
+    since = Keyword.fetch!(opts, :since)
+
+    hour =
+      DateTime.from_unix!(div(DateTime.to_unix(since), 3600) * 3600 * 1_000_000, :microsecond)
+
+    q =
+      from(u in Usage,
+        where: u.key_id in ^key_ids and u.hour >= ^hour,
+        order_by: [asc: u.hour, asc: u.op, asc: u.surface, asc: u.ip, asc: u.key_id],
+        limit: ^(@usage_rows + 1)
+      )
+
+    q =
+      Enum.reduce([:op, :surface, :ip], q, fn f, q ->
+        case opts[f] do
+          nil -> q
+          v -> from(u in q, where: field(u, ^f) == ^v)
+        end
+      end)
+
+    rows = Repo.all(q)
+    {Enum.take(rows, @usage_rows), length(rows) > @usage_rows}
+  end
+
+  @doc "The ids of every key in `key`'s rotation family (the audit identity, 01 §4.3), `key` included."
+  @spec family_ids(Key.t()) :: [String.t()]
+  def family_ids(%Key{} = key) do
+    fid = key.family_id || key.id
+
+    from(k in Key,
+      where: k.org_id == ^key.org_id and (k.id == ^fid or k.family_id == ^fid),
+      select: k.id
+    )
+    |> Repo.all()
+  end
 
   defp allowed?(:any, _surface, _ip), do: true
 
@@ -190,7 +253,8 @@ defmodule Ket.Keys do
 
   @doc """
   The key rows of `org_id` (metadata, never a token), newest first, `limit`/`after` paged (01 §9.4). Opts: `kind`,
-  `env_id`, `revoked` (include revoked keys, default false), `kinds` (default every kind but `mcr`).
+  `env_id`, `member_id` (the member a pat/mcp/agt acts for), `revoked` (include revoked keys, default false),
+  `kinds` (default every kind but `mcr`).
   """
   @spec list(String.t(), keyword()) :: {:ok, {[Key.t()], String.t() | nil}} | {:error, term()}
   def list(org_id, opts \\ []) do
@@ -199,6 +263,14 @@ defmodule Ket.Keys do
 
     q = from(k in Key, where: k.org_id == ^org_id and k.kind in ^kinds)
     q = if opts[:env_id], do: from(k in q, where: k.env_id == ^opts[:env_id]), else: q
+
+    q =
+      case opts[:member_id] && Ecto.Type.cast(Key.__schema__(:type, :member_id), opts[:member_id]) do
+        nil -> q
+        {:ok, id} -> from(k in q, where: k.member_id == ^id)
+        :error -> from(k in q, where: false)
+      end
+
     q = if opts[:revoked], do: q, else: from(k in q, where: is_nil(k.revoked_at))
     Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
   end
