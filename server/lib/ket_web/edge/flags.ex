@@ -8,7 +8,7 @@ defmodule KetWeb.Edge.Flags do
 
   | Route | Auth | Body → response |
   |---|---|---|
-  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none"}` → `{"version", "flags": {key: result}}` |
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys"]}` → `{"version", "flags": {key: result}, "surveys"?}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
@@ -22,7 +22,9 @@ defmodule KetWeb.Edge.Flags do
   for the same set with `"client_only": true` (SSR bootstrap, 05 §6.5); it stays trusted. Identity and
   context filling are `Ket.Flags.Snapshot.evaluate_all/3` (01 §4.7: `UNVERIFIED` for `server`-locality flags
   without a valid token for `context.user.appId`); the edge adds `request.ip`, `request.userAgent` and
-  `geo.country` (`Ket.Ingest.Region`). `include` (messages, offers) is not served yet.
+  `geo.country` (`Ket.Ingest.Region`). `include: ["surveys"]` adds `surveys`, the surveys the user may see now
+  (06 §3.5, `Ket.Feedback.Surveys.for_request/3`: at most one; serving it records `$survey_last_shown` after the
+  response); `include` of messages and offers is not served yet.
 
   Exposures (05 §7.1) become `$flag_exposure` events through `Ket.Ingest.append_events/3` (consent, then the WAL;
   `Ket.Ingest.Rows` routes them to `flag_exposures`), deduplicated per node for 1 h per (env, unit, flag, variant).
@@ -36,6 +38,7 @@ defmodule KetWeb.Edge.Flags do
   import Plug.Conn
 
   alias Ket.{Error, Ingest, Keys}
+  alias Ket.Feedback.Surveys
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
@@ -137,7 +140,9 @@ defmodule KetWeb.Edge.Flags do
          {:ok, req} <- evaluate_body(body),
          {:ok, version, results} <- run(conn, a, req.context, req.keys, req.client_only) do
       flags = Map.new(results, fn {k, r} -> {k, Result.json(r)} end)
-      conn = json(conn, 200, %{version: version, flags: flags})
+      {surveys, shown} = surveys(conn, a, req)
+      body = %{version: version, flags: flags}
+      conn = json(conn, 200, if(surveys, do: Map.put(body, :surveys, surveys), else: body))
 
       exposed =
         case {req.mode, req.keys} do
@@ -146,7 +151,11 @@ defmodule KetWeb.Edge.Flags do
           _ -> []
         end
 
-      {conn, fn -> record(conn, a, req.context, exposed, "remote") end}
+      {conn,
+       fn ->
+         shown.()
+         record(conn, a, req.context, exposed, "remote")
+       end}
     else
       {:error, %Error{} = e} -> {Problem.send(conn, e), &noop/0}
       %Plug.Conn{} = sent -> {sent, &noop/0}
@@ -172,18 +181,32 @@ defmodule KetWeb.Edge.Flags do
     )
   end
 
+  # 06 §3.5: `include: ["surveys"]` adds the surveys this user may see (at most one; serving it starts the cooldown)
+  defp surveys(conn, a, %{include: include, context: ctx}) do
+    if "surveys" in include,
+      do:
+        Surveys.for_request(a.env_id, ctx,
+          trusted: a.kind == :sk,
+          user_token: a.user_token,
+          request: facts(conn)
+        ),
+      else: {nil, &noop/0}
+  end
+
   defp evaluate_body(body) do
     with {:ok, b} <- decode(body),
          {:ok, ctx} <- context(b),
          {:ok, keys} <- keys(b["keys"]),
          {:mode, mode} when mode in @modes <- {:mode, b["exposures"] || "auto"},
          {:client_only, co} when is_boolean(co) <-
-           {:client_only, Map.get(b, "client_only", false)} do
-      {:ok, %{context: ctx, keys: keys, mode: mode, client_only: co}}
+           {:client_only, Map.get(b, "client_only", false)},
+         {:include, inc} when is_list(inc) <- {:include, Map.get(b, "include", [])} do
+      {:ok, %{context: ctx, keys: keys, mode: mode, client_only: co, include: inc}}
     else
       {:error, _} = error -> error
       {:mode, _} -> {:error, invalid(~s(exposures must be "auto", "all" or "none"))}
       {:client_only, _} -> {:error, invalid("client_only must be a boolean")}
+      {:include, _} -> {:error, invalid("include must be a list")}
     end
   end
 

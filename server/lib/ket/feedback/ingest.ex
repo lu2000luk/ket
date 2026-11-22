@@ -32,7 +32,7 @@ defmodule Ket.Feedback.Ingest do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Error
-  alias Ket.Feedback.{Entry, Sentiment, Settings}
+  alias Ket.Feedback.{Entry, Sentiment, Settings, Surveys}
   alias Ket.Feedback.Jobs.Submitted
   alias Ket.Ingest.{RateLimit, Tail}
   alias Ket.{Repo, Tenancy}
@@ -227,9 +227,10 @@ defmodule Ket.Feedback.Ingest do
     kinds = cfg["kinds"]
 
     with {:ok, kind} <- kind(f.kind, kinds),
-         {:ok, sentiment} <- sentiment(f.sentiment, cfg),
-         {:ok, {rating, scale}} <- rating(f.rating, f.rating_scale),
          {:ok, source} <- source(f.source, cfg["project"]),
+         {:ok, f, scfg} <- Surveys.response(f, source, cfg),
+         {:ok, sentiment} <- sentiment(f.sentiment, scfg),
+         {:ok, {rating, scale}} <- rating(f.rating, f.rating_scale),
          :ok <- metadata(f.metadata) do
       id = Ket.ID.generate("fbk")
       now = DateTime.utc_now()
@@ -265,6 +266,7 @@ defmodule Ket.Feedback.Ingest do
          ai_request_id: f.ai_request_id,
          screenshot_key: nil,
          metadata: f.metadata,
+         survey_id: Map.get(f, :survey_id),
          tags: [],
          inserted_at: now,
          updated_at: now

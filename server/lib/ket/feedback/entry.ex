@@ -50,6 +50,8 @@ defmodule Ket.Feedback.Entry do
     field :ai_summary, :string
     field :ai_language, :string
     field :cluster_id, Ket.ID.Type, prefix: "fcl"
+    field :survey_id, Ket.ID.Type, prefix: "srv"
+    field :ai_triaged_at, :utc_datetime_usec
     field :inserted_at, :utc_datetime_usec
     field :updated_at, :utc_datetime_usec
     field :deleted_at, :utc_datetime_usec
