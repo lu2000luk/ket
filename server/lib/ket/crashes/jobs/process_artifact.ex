@@ -10,14 +10,22 @@ defmodule Ket.Crashes.Jobs.ProcessArtifact do
     unique: [period: 3600, keys: [:upload_id]]
 
   alias Ket.Crashes.Artifacts
+  alias Ket.Error
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"upload_id" => id}, attempt: attempt, max_attempts: max}) do
-    case Artifacts.process(id) do
+    case run(id) do
       :ok -> :ok
       {:error, e} when attempt >= max -> Artifacts.fail(id, e.message)
       {:error, e} -> {:error, e.message}
     end
+  end
+
+  # a raise would be retried and then discarded by Oban, leaving the upload `processing` forever
+  defp run(id) do
+    Artifacts.process(id)
+  rescue
+    e -> {:error, Error.new(:internal, "processing raised: " <> Exception.message(e))}
   end
 
   @impl Oban.Worker

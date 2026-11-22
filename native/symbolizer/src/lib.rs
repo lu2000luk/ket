@@ -120,9 +120,10 @@ impl Symbolizer {
         Ok(path)
     }
 
-    fn read(&self, raw: &str) -> Result<Vec<u8>, Failure> {
+    // mmapped, not read: a 2 GiB debug file must not land on this process's heap (06 §2.5.2)
+    fn read(&self, raw: &str) -> Result<ByteView<'static>, Failure> {
         let path = self.check_path(raw)?;
-        fs::read(&path).map_err(|e| Failure::io(&path, e))
+        ByteView::open(&path).map_err(|e| Failure::io(&path, e))
     }
 
     // cache files are immutable once written (the server names them by content), so caching by path is safe
@@ -140,7 +141,10 @@ impl Symbolizer {
         let view = Arc::new(ByteView::open(&path).map_err(|e| Failure::io(&path, e))?);
         let mut c = self.cache.lock().unwrap_or_else(|p| p.into_inner());
         c.bytes += view.len();
-        c.files.insert(path, (view.clone(), tick));
+        // two threads that missed the same path both mapped it: keep the accounting exact
+        if let Some((old, _)) = c.files.insert(path, (view.clone(), tick)) {
+            c.bytes -= old.len();
+        }
         while c.bytes > c.max_bytes && c.files.len() > 1 {
             let oldest = c
                 .files
@@ -158,6 +162,16 @@ impl Symbolizer {
 }
 
 // -- process-artifact
+
+#[derive(Deserialize)]
+struct MapMeta {
+    #[serde(rename = "debugId", default)]
+    debug_id_camel: Option<Value>,
+    #[serde(default)]
+    debug_id: Option<Value>,
+    #[serde(rename = "sourcesContent", default)]
+    sources_content: Option<Vec<serde::de::IgnoredAny>>,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -217,31 +231,30 @@ impl Symbolizer {
     ) -> Result<Output, Failure> {
         let map = std::str::from_utf8(data)
             .map_err(|_| Failure::malformed("the source map is not UTF-8"))?;
-        let parsed: Value = serde_json::from_str(map)
+        // only the few fields needed: a serde_json::Value of a big map would cost several times its size
+        let parsed: MapMeta = serde_json::from_str(map)
             .map_err(|e| Failure::malformed(format!("source map: {e}")))?;
-        let debug_id = ["debugId", "debug_id"]
-            .iter()
-            .find_map(|k| parsed.get(*k).and_then(Value::as_str))
+        let debug_id = [&parsed.debug_id_camel, &parsed.debug_id]
+            .into_iter()
+            .find_map(|v| v.as_ref().and_then(Value::as_str))
             .and_then(|s| s.parse::<DebugId>().ok())
             .map(|d| d.to_string());
+        let view;
         let source = match minified {
             Some(p) => {
-                let bytes = self.read(p)?;
-                String::from_utf8(bytes)
+                view = self.read(p)?;
+                std::str::from_utf8(&view)
                     .map_err(|_| Failure::malformed("the minified file is not UTF-8"))?
             }
-            None => String::new(),
+            None => "",
         };
-        let writer = SourceMapCacheWriter::new(&source, map)
+        let writer = SourceMapCacheWriter::new(source, map)
             .map_err(|e| Failure::malformed(format!("source map: {e}")))?;
         let mut buf = Vec::new();
         writer
             .serialize(&mut buf)
             .map_err(|e| Failure::malformed(e.to_string()))?;
-        let has_sources = parsed
-            .get("sourcesContent")
-            .and_then(Value::as_array)
-            .is_some_and(|a| !a.is_empty());
+        let has_sources = parsed.sources_content.is_some_and(|a| !a.is_empty());
         let mut features = vec!["sourcemap"];
         if has_sources {
             features.push("sources");

@@ -187,12 +187,17 @@ defmodule Ket.Crashes.Artifacts do
   end
 
   defp finish({:ok, rows}, u) do
+    replaced = from(a in DebugArtifact, where: a.upload_id == ^u.id)
+    old_keys = Repo.all(from(a in replaced, where: not is_nil(a.cache_key), select: a.cache_key))
+
     Repo.transaction(fn ->
-      Repo.delete_all(from(a in DebugArtifact, where: a.upload_id == ^u.id))
+      Repo.delete_all(replaced)
       Repo.insert_all(DebugArtifact, rows)
       set_status(u, "done", nil, length(rows))
     end)
 
+    # a reprocessed upload's previous caches are referenced by nothing now
+    Enum.each(old_keys, &Storage.delete/1)
     changed(u.project_id)
     :ok
   end
@@ -241,7 +246,9 @@ defmodule Ket.Crashes.Artifacts do
           row(u, out, res, %{kind: type, code_file: u.name, size: u.size_bytes})
         end)
 
-      if Enum.any?(rows, &is_nil/1), do: storage_error(), else: {:ok, rows}
+      if Enum.any?(rows, &is_nil/1),
+        do: drop_caches(Enum.reject(rows, &is_nil/1), storage_error()),
+        else: {:ok, rows}
     end
   end
 
@@ -265,6 +272,12 @@ defmodule Ket.Crashes.Artifacts do
         row -> {:ok, [row]}
       end
     end
+  end
+
+  # caches stored before a later step failed: no row will ever reference them
+  defp drop_caches(rows, result) do
+    Enum.each(rows, &Storage.delete(&1.cache_key))
+    result
   end
 
   defp storage_error, do: {:error, Error.new(:unavailable, "a cache could not be stored")}
@@ -309,7 +322,11 @@ defmodule Ket.Crashes.Artifacts do
   # sobelow_skip ["Traversal.FileModule"]
   defp bundle(u, input, dir) do
     with {:ok, entries} <- zip_entries(input),
-         {:ok, handle} <- :zip.zip_open(String.to_charlist(input), [:memory]) do
+         xdir = Path.join(dir, "unzip"),
+         :ok <- File.mkdir_p(xdir),
+         # entries are inflated in chunks straight to xdir, never whole into this process's heap
+         {:ok, handle} <-
+           :zip.zip_open(String.to_charlist(input), [{:cwd, String.to_charlist(xdir)}]) do
       try do
         with {:ok, manifest} <- manifest(handle, entries) do
           meta = %{release: str(manifest["release"]), dist: str(manifest["dist"])}
@@ -347,7 +364,7 @@ defmodule Ket.Crashes.Artifacts do
         {:cont, {:ok, rows ++ acc}}
       else
         {:error, %Error{} = e} ->
-          {:halt, {:error, %{e | message: "#{name}: #{e.message}"}}}
+          {:halt, drop_caches(acc, {:error, %{e | message: "#{name}: #{e.message}"}})}
       end
     end)
   end
@@ -396,11 +413,13 @@ defmodule Ket.Crashes.Artifacts do
     end
   end
 
-  # a bundle comes from a trusted artifacts:write caller; zip_entries/1 caps the entry count and unpacked size first
-  # sobelow_skip ["DOS.Zip"]
+  # a bundle comes from a trusted artifacts:write caller; zip_entries/1 caps the entry count and unpacked size first;
+  # the manifest is unzipped under the work dir (bundle/3)
+  # sobelow_skip ["DOS.Zip", "Traversal.FileModule"]
   defp manifest(handle, entries) do
     with true <- Map.has_key?(entries, "manifest.json"),
-         {:ok, {_, json}} <- :zip.zip_get(~c"manifest.json", handle),
+         {:ok, path} <- :zip.zip_get(~c"manifest.json", handle),
+         {:ok, json} <- File.read(path),
          {:ok, %{"files" => %{}} = m} <- Jason.decode(json) do
       {:ok, m}
     else
@@ -417,7 +436,10 @@ defmodule Ket.Crashes.Artifacts do
         safe_name?(name),
         into: %{} do
       headers =
-        for {k, v} <- f["headers"] || %{}, is_binary(k), into: %{}, do: {String.downcase(k), v}
+        for {k, v} <- map_or_empty(f["headers"]),
+            is_binary(k),
+            into: %{},
+            do: {String.downcase(k), v}
 
       {name,
        %{
@@ -429,6 +451,9 @@ defmodule Ket.Crashes.Artifacts do
     end
   end
 
+  defp map_or_empty(%{} = m), do: m
+  defp map_or_empty(_), do: %{}
+
   defp safe_name?(name),
     do: byte_size(name) <= 1024 and Path.type(name) == :relative and ".." not in Path.split(name)
 
@@ -439,8 +464,8 @@ defmodule Ket.Crashes.Artifacts do
   # sobelow_skip ["Traversal.FileModule", "DOS.Zip"]
   defp extract(handle, name, to) do
     case :zip.zip_get(String.to_charlist(name), handle) do
-      {:ok, {_, data}} ->
-        File.write!(to, data)
+      {:ok, path} ->
+        File.rename!(path, to)
         {:ok, to}
 
       _ ->
@@ -618,6 +643,9 @@ defmodule Ket.Crashes.Artifacts do
   end
 
   defp prune_uploads(day_ago) do
+    # far past the job's last retry: a queued/processing upload this old is stuck
+    stuck_ago = DateTime.add(day_ago, -2 * 86_400)
+
     orphans =
       Repo.all(
         from(u in DebugArtifactUpload,
@@ -626,7 +654,8 @@ defmodule Ket.Crashes.Artifacts do
           where:
             is_nil(a.id) and
               ((u.status in ["done", "failed"] and u.updated_at < ^day_ago) or
-                 (u.status == "pending" and u.inserted_at < ^day_ago)),
+                 (u.status == "pending" and u.inserted_at < ^day_ago) or
+                 (u.status in ["queued", "processing"] and u.updated_at < ^stuck_ago)),
           limit: 5_000
         )
       )
