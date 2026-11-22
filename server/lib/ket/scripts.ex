@@ -53,6 +53,7 @@ defmodule Ket.Scripts do
       Deployment,
       Deployments,
       Deps,
+      DevBridge,
       Dispatch,
       Dispatch.DurableBuffer,
       EgressPolicy,
