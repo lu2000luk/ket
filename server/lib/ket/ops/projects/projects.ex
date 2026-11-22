@@ -147,6 +147,7 @@ end
 defmodule Ket.Ops.Projects.Update do
   @moduledoc "Op `projects.update` (08 §2.5 `/settings/general`)."
   alias Ket.Error
+  alias Ket.Ops.Orgs.Update, as: OrgUpdate
   alias Ket.Ops.Projects.Output
   alias OpenApiSpex.Schema
 
@@ -196,8 +197,7 @@ defmodule Ket.Ops.Projects.Update do
 
     with :ok <- zone(attrs[:timezone]),
          {:ok, updated} <- Ket.Tenancy.update_project(p, attrs),
-         do:
-           {:ok, Output.render(updated), Ket.Ops.Orgs.Update.changes(p, updated, Map.keys(attrs))}
+         do: {:ok, Output.render(updated), OrgUpdate.changes(p, updated, Map.keys(attrs))}
   end
 
   defp zone(nil), do: :ok

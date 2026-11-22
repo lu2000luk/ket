@@ -23,6 +23,7 @@ end
 defmodule Ket.Ops.Environments.List do
   @moduledoc "Op `environments.list` (08 §2.5 `/settings/environments`)."
   alias Ket.Ops.Environments.Create.Output, as: Env
+  alias Ket.Ops.Environments.Example
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
 
@@ -70,7 +71,7 @@ defmodule Ket.Ops.Environments.List do
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q"},
-        output: %{environments: [Ket.Ops.Environments.Example.example()], next: nil},
+        output: %{environments: [Example.example()], next: nil},
         note: "one environment"
       }
     ]
@@ -160,6 +161,7 @@ defmodule Ket.Ops.Environments.Update do
   @moduledoc "Op `environments.update` (08 §2.5 `/settings/environments`)."
   alias Ket.Ops.Environments.Create.Output, as: Env
   alias Ket.Ops.Environments.Example, as: EnvList
+  alias Ket.Ops.Orgs.Update, as: OrgUpdate
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -214,7 +216,6 @@ defmodule Ket.Ops.Environments.Update do
     attrs = input |> Ket.Op.params() |> Map.take([:name, :kind, :retention_days])
 
     with {:ok, updated} <- Ket.Tenancy.update_environment(env, attrs),
-         do:
-           {:ok, Env.render(updated), Ket.Ops.Orgs.Update.changes(env, updated, Map.keys(attrs))}
+         do: {:ok, Env.render(updated), OrgUpdate.changes(env, updated, Map.keys(attrs))}
   end
 end
