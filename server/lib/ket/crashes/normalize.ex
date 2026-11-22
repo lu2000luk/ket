@@ -80,6 +80,8 @@ defmodule Ket.Crashes.Normalize do
        "handled" => handled(e, exceptions),
        "release" => short(e["release"]),
        "dist" => short(e["dist"]),
+       # the claimed client slug (06 §2.2.2); `Ket.Crashes.Ingest` replaces it with the resolved one (§2.11)
+       "client" => short(e["client"]),
        "fingerprint" => fingerprint(e["fingerprint"]),
        "exception" => exceptions,
        "message" => message(e),

@@ -261,6 +261,73 @@ defmodule Ket.Crashes.Occurrences do
     end
   end
 
+  @doc """
+  The alert evaluator's counts (06 §2.10, approximate: rows still in the batcher are not counted) for `issue_ids`
+  of `env_id`: `%{issue_id => %{day, users_day, hour, week, windows: %{{"count" | "users", window_s} => n}}}` over
+  the last 7 days, and the first `ts` (epoch ms) of each `{issue_id, release}` in `releases`, for
+  `ctx.issue.newInRelease`. `windows` are `{kind, seconds}` pairs (integers, at most 7 days).
+  """
+  @spec alert_counts(
+          String.t(),
+          [String.t()],
+          [{String.t(), pos_integer()}],
+          [String.t()],
+          keyword()
+        ) ::
+          {:ok, map(), map()} | {:error, Error.t()}
+  def alert_counts(env_id, issue_ids, windows, releases, opts \\ []) do
+    with {:ok, env} <- env_uuid(env_id),
+         {:ok, db} <- database(opts) do
+      params = %{"env" => env, "issues" => issue_uuids(issue_ids), "releases" => releases}
+      extra = Enum.map(windows, &window_column/1)
+
+      sql = """
+      SELECT toString(issue_id), #{window_column({"count", 86_400})}, #{window_column({"users", 86_400})},
+             #{window_column({"count", 3600})}, count()#{Enum.map_join(extra, "", &(", " <> &1))}
+      FROM #{db}.crash_occurrences
+      WHERE env_id = {env:UUID} AND issue_id IN {issues:Array(UUID)} AND #{since(604_800)}
+      GROUP BY issue_id
+      """
+
+      first = """
+      SELECT toString(issue_id), release, toUnixTimestamp64Milli(min(ts)) FROM #{db}.crash_occurrences
+      WHERE env_id = {env:UUID} AND issue_id IN {issues:Array(UUID)} AND release IN {releases:Array(String)}
+      GROUP BY issue_id, release
+      """
+
+      with {:ok, rows} <- query(opts, sql, params),
+           {:ok, firsts} <- firsts(opts, first, params, releases) do
+        counts = Map.new(rows, &count_row(&1, windows))
+        {:ok, counts, Map.new(firsts, &first_row/1)}
+      end
+    end
+  end
+
+  # windows are validated integers (≤ 7 days), never caller text
+  defp since(s) when is_integer(s) and s > 0 and s <= 604_800,
+    do: "ts >= now64(3) - INTERVAL #{s} SECOND"
+
+  defp window_column({"users", w}),
+    do: "uniqIf(user_id, user_id != toUUID('#{@zero}') AND #{since(w)})"
+
+  defp window_column({_count, w}), do: "countIf(#{since(w)})"
+
+  defp firsts(_opts, _sql, _params, []), do: {:ok, []}
+  defp firsts(opts, sql, params, _releases), do: query(opts, sql, params)
+
+  defp first_row([id, rel, at]), do: {{issue_id(id), rel}, at}
+
+  defp count_row([id, day, users, hour, week | rest], windows),
+    do:
+      {issue_id(id),
+       %{
+         day: day,
+         users_day: users,
+         hour: hour,
+         week: week,
+         windows: Map.new(Enum.zip(windows, rest))
+       }}
+
   @doc "The newest normalized event of each issue of `env_id` seen since `since` (at most `limit`, default 1000)."
   @spec latest_payloads(String.t(), DateTime.t(), keyword()) ::
           {:ok, [{String.t(), map()}]} | {:error, Error.t()}

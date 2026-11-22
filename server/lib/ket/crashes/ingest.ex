@@ -21,14 +21,15 @@ defmodule Ket.Crashes.Ingest do
   failed append drops them with the `session_dropped` warning, never the crash.
 
   Seams for later issues: PII scrubbing (`Ket.Compliance.PII.scrub/3`, 06 §5.4.2) and the DSR suppression check
-  (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) do not exist yet; `protect/2` is where they go. Client binding
-  of keys (06 §2.2.2 `client`) does not exist: `client_id` is the zero UUID.
+  (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) do not exist yet; `protect/2` is where they go. The `client`
+  (06 §2.11, #88): the key's bound client, else the payload's slug when the key may claim it (an unbound `ket_pk_`
+  only clients whose platform has category `client`); `client_id` is the zero UUID when there is none.
   """
 
   alias Ket.Compliance.Consent
   alias Ket.Crashes.{Envelope, IssueWriter, Normalize, Sessions, Settings, Spool}
   alias Ket.Error
-  alias Ket.Ingest.{Dedup, RateLimit, Tail, WAL}
+  alias Ket.Ingest.{Dedup, EnvConfig, RateLimit, Tail, WAL}
 
   @retry_after_wal 5
   @retry_after_pressure 30
@@ -225,7 +226,9 @@ defmodule Ket.Crashes.Ingest do
       true ->
         refs = Enum.map(attachments, &attachment/1)
         event = Map.put(event, "attachments", Enum.map(refs, &Map.delete(&1, :path)))
+        {event, client_id} = client(auth, event)
         record = record(auth, event, refs, verified?(auth, event, req, header), received_at)
+        record = put_in(record, [Access.elem(1), :columns, :client_id], client_id)
 
         case append(auth.env_id, record, refs) do
           :ok ->
@@ -243,6 +246,26 @@ defmodule Ket.Crashes.Ingest do
         end
     end
   end
+
+  # 06 §2.11: a key bound to a client forces it; an unbound sk may name any client of the project, an unbound pk only
+  # one whose platform has registry category `client` (a browser cannot claim to be `server`). The payload keeps
+  # the resolved slug (nil when none), the row its id.
+  defp client(auth, event) do
+    case EnvConfig.fetch(auth.env_id) do
+      {:ok, cfg} ->
+        id = cfg.key_clients[auth[:key_id]] || claim(cfg, auth.kind, cfg.clients[event["client"]])
+        {Map.put(event, "client", id && slug(cfg.clients, id)), id || <<0::128>>}
+
+      _ ->
+        {Map.put(event, "client", nil), <<0::128>>}
+    end
+  end
+
+  defp slug(clients, id), do: Enum.find_value(clients, fn {s, b} -> b == id && s end)
+
+  defp claim(_cfg, _kind, nil), do: nil
+  defp claim(_cfg, :sk, id), do: id
+  defp claim(cfg, _kind, id), do: if(MapSet.member?(cfg.pk_clients, id), do: id)
 
   # the spooled files' names are durable before the record that references them
   defp append(env_id, record, refs) do

@@ -18,7 +18,8 @@ defmodule Ket.Crashes.IssueWriter do
   an issue that fails alone while other writes succeed is dropped on its third such flush (poison data), otherwise
   failed issues wait for the next flush (a DB outage loses nothing); past 20 000 pending issues new ones are dropped (counted in
   `[:ket, :crashes, :issue_writer, :dropped]`; their rows are in ClickHouse, the issue is created by its next
-  occurrence).
+  occurrence). Then the flush's alert reports (`seen/1`'s `report`, at most 10 per issue and 256 per flush) go to
+  `Ket.Crashes.Alerts.flushed/1` (the `crash.report` hook and the alert rules, #88).
   """
   use GenServer
 
@@ -27,6 +28,7 @@ defmodule Ket.Crashes.IssueWriter do
   require Logger
 
   alias Ket.Crashes.{
+    Alerts,
     Grouping,
     Issue,
     IssueActivity,
@@ -42,6 +44,8 @@ defmodule Ket.Crashes.IssueWriter do
   @chunk 500
   @max_pending 20_000
   @max_events 10_000
+  @max_reports 256
+  @max_issue_reports 10
   @max_releases 20
   @day_s 86_400
   @max_attempts 3
@@ -76,6 +80,8 @@ defmodule Ket.Crashes.IssueWriter do
        releases: %{},
        events: %{},
        n_events: 0,
+       reports: %{},
+       n_reports: 0,
        timer: nil,
        flush_ms: Keyword.get(opts, :flush_ms, config(:flush_ms, @flush_ms))
      }, {:continue, :preload}}
@@ -115,7 +121,7 @@ defmodule Ket.Crashes.IssueWriter do
       end
 
     s = if t.release != "", do: add_release(s, t.env_id, t.release, t.ts), else: s
-    {:noreply, s |> add_event(t) |> schedule()}
+    {:noreply, s |> add_event(t) |> add_report(t) |> schedule()}
   end
 
   def handle_cast({:release, env_id, version, at}, s),
@@ -220,6 +226,19 @@ defmodule Ket.Crashes.IssueWriter do
 
   defp add_event(s, _t), do: s
 
+  # the alert reports (`Ket.Crashes.Alerts`): at most 10 per issue and 256 per flush (each holds its event)
+  defp add_report(%{n_reports: n} = s, %{report: %{} = r, issue_id: id}) when n < @max_reports do
+    case Map.get(s.reports, id, []) do
+      rs when length(rs) < @max_issue_reports ->
+        %{s | reports: Map.put(s.reports, id, [r | rs]), n_reports: n + 1}
+
+      _ ->
+        s
+    end
+  end
+
+  defp add_report(s, _t), do: s
+
   # -- flushing
 
   defp run(s) do
@@ -249,9 +268,23 @@ defmodule Ket.Crashes.IssueWriter do
     failed = if result.ok?, do: Enum.flat_map(failed, &poison/1), else: failed
 
     events(s.events)
+    # reports of issues still unwritten are dropped: the alert evaluator reads the issue row
+    Alerts.flushed(%{
+      created: result.created,
+      regressed: result.regressed,
+      reports: Map.drop(s.reports, Enum.map(failed, & &1.issue_id))
+    })
 
     {Map.delete(result, :ok?),
-     %{s | issues: Map.new(failed, &{&1.issue_id, &1}), releases: rel, events: %{}, n_events: 0}}
+     %{
+       s
+       | issues: Map.new(failed, &{&1.issue_id, &1}),
+         releases: rel,
+         events: %{},
+         n_events: 0,
+         reports: %{},
+         n_reports: 0
+     }}
   end
 
   defp add(acc, r),
