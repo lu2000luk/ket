@@ -90,6 +90,19 @@ defmodule Ket.ConfigVars do
     Repo.Page.query(q, [asc: :key, asc: :id], opts[:limit], opts[:after])
   end
 
+  @doc "The ids among `ids` of the vars with a value stored in `env_id` (ids only, no values read)."
+  @spec set_in([String.t()], String.t()) :: MapSet.t(String.t())
+  def set_in([], _env_id), do: MapSet.new()
+
+  def set_in(ids, env_id) do
+    from(x in Value,
+      where: x.config_var_id in ^ids and x.env_id == ^env_id,
+      select: x.config_var_id
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
   @doc "The values of the vars with `ids`: `%{var_id => [%{env_id, value, updated_by, updated_at}]}`."
   @spec values([String.t()]) :: %{String.t() => [map()]}
   def values([]), do: %{}

@@ -397,6 +397,9 @@ export async function scriptDeps(
 
 // ───────── dev ─────────
 async function dev(p: Project, a: Args, io: Io): Promise<number> {
+  const every = Number(str(a, "types-interval") ?? 30);
+  if (!Number.isFinite(every) || every < 0)
+    throw new Error("--types-interval takes seconds (a number >= 0, 0 = off)");
   const remote = a.flags.remote === true;
   const o: DevOptions = {
     port: str(a, "port") ? Number(str(a, "port")) : 8787,
@@ -437,16 +440,29 @@ async function dev(p: Project, a: Args, io: Io): Promise<number> {
     io,
   );
   // 03 §15.2 re-run `ket types` on cfg: changes; shortcut: polls (no push channel for registry changes yet)
-  const every = Number(str(a, "types-interval") ?? 30);
+  // a tick is skipped while one is in flight; the first failure and the recovery are reported once
+  let busy = false;
+  let failing = false;
   const typesTimer =
     client && p.config.project && every > 0
-      ? setInterval(() => {
-          void writeTypes(p, a, io)
-            .then((m) => {
-              if (!m.endsWith(" unchanged")) io.out(`types: ${m}\n`);
-            })
-            .catch(() => undefined);
-        }, every * 1000)
+      ? setInterval(
+          () => {
+            if (busy) return;
+            busy = true;
+            void writeTypes(p, a, io)
+              .then((m) => {
+                if (failing) io.err("types: refreshing again\n");
+                failing = false;
+                if (!m.endsWith(" unchanged")) io.out(`types: ${m}\n`);
+              })
+              .catch((e: Error) => {
+                if (!failing) io.err(`types: refresh failed (retrying): ${e.message}\n`);
+                failing = true;
+              })
+              .finally(() => (busy = false));
+          },
+          Math.min(every * 1000, 2 ** 31 - 1),
+        )
       : undefined;
   await (io.until ?? new Promise((ok) => process.once("SIGINT", ok)));
   clearInterval(typesTimer);
