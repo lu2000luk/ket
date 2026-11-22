@@ -14,7 +14,9 @@ defmodule Ket.AI.Decisions do
       (text, and images where the format takes them). `from_chat/3` maps the answer back: per question
       `{type, answer, confidence, probabilities}` (`choice`: the answer gets `confidence`, the other options share
       the rest; `noul`: `yes`/`no`), `score` a `score` from 0 to 1, `box` a `box` of `x_min, y_min, x_max, y_max`
-      fractions; `usage` as `prompt_tokens`, `completion_tokens` and `cost` (USD) of the chat call.
+      fractions; `usage` as `prompt_tokens`, `completion_tokens` (with `prompt_tokens_details` /
+      `completion_tokens_details` when there are cache or reasoning tokens) and `cost` (USD) of the chat call.
+      Question names are 1 to 64 of `[a-zA-Z0-9_.-]` and not `usage`; `stream` is refused.
 
   shortcut: a chat model's `confidence` is self-reported, not calibrated like a decision model's; the translated
   answer's field names follow the mock's Decisions answers and are **[verify]**d against OpenRouter by the live
@@ -29,6 +31,7 @@ defmodule Ket.AI.Decisions do
   @types ~w(choice noul score box)
   @media ~w(image_url input_audio video_url)
   @chat_formats [:oa_chat, :an_msg, :gm_gen]
+  @gemini_thinking 128
 
   @doc "The chat formats a translated decision can use, in preference order."
   @spec chat_formats() :: [atom()]
@@ -38,10 +41,15 @@ defmodule Ket.AI.Decisions do
   @spec validate(map()) :: {:ok, pos_integer()} | {:error, Error.t()}
   def validate(b) do
     with :ok <- state(b["state"]),
+         :ok <- no_stream(b["stream"]),
          {:ok, n} <- questions(b["questions"]) do
       {:ok, n}
     end
   end
+
+  # the Decisions answer is one JSON object; a streamed (SSE) reply would be read as a whole body
+  defp no_stream(s) when s in [nil, false, :null], do: :ok
+  defp no_stream(_), do: bad("decisions do not stream; leave stream out or false")
 
   defp state(s) when is_binary(s), do: :ok
 
@@ -66,16 +74,19 @@ defmodule Ket.AI.Decisions do
 
       {name, _} ->
         bad(
-          "question #{String.slice(name, 0, 64)}: {type: choice | noul | score | box, instructions?: string, criteria?: {option: description}}"
+          "question #{String.slice(name, 0, 64)}: a name of 1 to 64 letters, digits, _ . - (not usage) and " <>
+            "{type: choice | noul | score | box, instructions?: string, criteria?: {option: description}}"
         )
     end
   end
 
   defp questions(_), do: bad("questions is an object of 1 to #{@max_questions} named questions")
 
-  defp question?(name, %{"type" => t} = q) when t in @types and byte_size(name) in 1..64,
+  # `usage` is the answer envelope's own key; the charset is what Anthropic tool schemas accept
+  defp question?(name, %{"type" => t} = q) when t in @types and name != "usage",
     do:
-      (q["instructions"] in [nil, :null] or is_binary(q["instructions"])) and
+      Regex.match?(~r/\A[a-zA-Z0-9_.-]{1,64}\z/, name) and
+        (q["instructions"] in [nil, :null] or is_binary(q["instructions"])) and
         criteria?(q["criteria"])
 
   defp question?(_, _), do: false
@@ -143,15 +154,27 @@ defmodule Ket.AI.Decisions do
     if reasoning?, do: Map.put(b, "output_config", %{"effort" => "low"}), else: b
   end
 
-  defp body(:gm_gen, system, parts, qs, max_tokens, _reasoning?) do
+  # Gemini counts thoughts in maxOutputTokens: a small thinking budget on top, so the answer is not cut off
+  defp body(:gm_gen, system, parts, qs, max_tokens, reasoning?) do
+    config = %{
+      "maxOutputTokens" => max_tokens,
+      "responseMimeType" => "application/json",
+      "responseSchema" => gemini(schema(qs))
+    }
+
+    config =
+      if reasoning?,
+        do:
+          Map.merge(config, %{
+            "maxOutputTokens" => max_tokens + @gemini_thinking,
+            "thinkingConfig" => %{"thinkingBudget" => @gemini_thinking}
+          }),
+        else: config
+
     %{
       "systemInstruction" => %{"parts" => [%{"text" => system}]},
       "contents" => [%{"role" => "user", "parts" => parts}],
-      "generationConfig" => %{
-        "maxOutputTokens" => max_tokens,
-        "responseMimeType" => "application/json",
-        "responseSchema" => gemini(schema(qs))
-      }
+      "generationConfig" => config
     }
   end
 
@@ -297,42 +320,57 @@ defmodule Ket.AI.Decisions do
   # --- chat answer → decisions answer -----------------------------------------------------------------------------
 
   @doc """
-  The decisions-shaped body of chat answer `bin` (format `egress`) to decisions body `b`: `{body, exact_usage?}`,
-  or `upstream_error` when the model did not answer in the schema.
+  The decisions-shaped body of chat answer `bin` (format `egress`) to decisions body `b`: `{body, usage}` with
+  `usage` the chat call's normalized `Ket.AI.Usage` (nil when it reported none; Gemini thoughts counted as output),
+  or `{:error, upstream_error, usage}` when the model did not answer in the schema (the tokens were still spent).
   """
-  @spec from_chat(atom(), binary(), map()) :: {binary(), boolean()} | {:error, Error.t()}
+  @spec from_chat(atom(), binary(), map()) ::
+          {binary(), Usage.t() | nil} | {:error, Error.t(), Usage.t() | nil}
   def from_chat(egress, bin, b) do
     decoded = Usage.decode(bin)
+    n = spent(egress, bin)
 
     with %{} = answers <- answers(egress, decoded),
          {:ok, out} <- map_answers(sorted(b["questions"]), answers) do
-      {u, _} = Usage.extract(egress, bin)
-
-      case Usage.normalize(egress, u) do
-        nil ->
-          {:json.encode(out) |> IO.iodata_to_binary(), false}
-
-        n ->
-          usage =
-            %{
-              "prompt_tokens" => n.input + n.cache_read + n.cache_write_5m + n.cache_write_1h,
-              "completion_tokens" => n.output
-            }
-            |> then(
-              &if(n.upstream_cost_micros,
-                do: Map.put(&1, "cost", n.upstream_cost_micros / 1_000_000),
-                else: &1
-              )
-            )
-
-          {:json.encode(Map.put(out, "usage", usage)) |> IO.iodata_to_binary(), true}
-      end
+      out = if n, do: Map.put(out, "usage", client_usage(n)), else: out
+      {:json.encode(out) |> IO.iodata_to_binary(), n}
     else
       _ ->
         {:error,
-         Error.new(:upstream_error, "the model did not answer the questions in the schema")}
+         Error.new(:upstream_error, "the model did not answer the questions in the schema"), n}
     end
   end
+
+  # Gemini reports thoughts apart from candidates; both are billed as output
+  defp spent(egress, bin) do
+    {u, _} = Usage.extract(egress, bin)
+
+    case Usage.normalize(egress, u) do
+      %{} = n when egress == :gm_gen -> %{n | output: n.output + n.reasoning}
+      n -> n
+    end
+  end
+
+  # OpenAI-shaped, with the cache and reasoning detail when there is any
+  defp client_usage(n) do
+    %{
+      "prompt_tokens" => n.input + n.cache_read + n.cache_write_5m + n.cache_write_1h,
+      "completion_tokens" => n.output
+    }
+    |> put_if(n.cache_read + n.cache_write_5m + n.cache_write_1h > 0, "prompt_tokens_details", %{
+      "cached_tokens" => n.cache_read,
+      "cache_write_tokens" => n.cache_write_5m + n.cache_write_1h
+    })
+    |> put_if(n.reasoning > 0, "completion_tokens_details", %{"reasoning_tokens" => n.reasoning})
+    |> put_if(
+      is_integer(n.upstream_cost_micros),
+      "cost",
+      (n.upstream_cost_micros || 0) / 1_000_000
+    )
+  end
+
+  defp put_if(m, true, k, v), do: Map.put(m, k, v)
+  defp put_if(m, false, _k, _v), do: m
 
   defp answers(:oa_chat, %{"choices" => [%{"message" => %{"content" => c}} | _]})
        when is_binary(c),
@@ -386,15 +424,14 @@ defmodule Ket.AI.Decisions do
   end
 
   defp typed(%{"type" => "score"}, a, _c, base) when is_number(a),
-    do: {:ok, base |> Map.delete("answer") |> Map.put("score", clamp(a / 1))}
+    do: {:ok, base |> Map.delete("answer") |> Map.put("score", clamp(a))}
 
   defp typed(%{"type" => "box"}, %{} = a, _c, base) do
     keys = ~w(x_min y_min x_max y_max)
 
     if Enum.all?(keys, &is_number(a[&1])),
       do:
-        {:ok,
-         base |> Map.delete("answer") |> Map.put("box", Map.new(keys, &{&1, clamp(a[&1] / 1)}))},
+        {:ok, base |> Map.delete("answer") |> Map.put("box", Map.new(keys, &{&1, clamp(a[&1])}))},
       else: :error
   end
 
@@ -417,8 +454,9 @@ defmodule Ket.AI.Decisions do
 
   defp typed(_q, _a, _c, _base), do: :error
 
-  defp confidence(c) when is_number(c), do: clamp(c / 1)
+  defp confidence(c) when is_number(c), do: clamp(c)
   defp confidence(_), do: 0.5
 
-  defp clamp(x), do: x |> max(0.0) |> min(1.0)
+  # clamped before the float conversion: a 400-digit integer from the model would overflow `/`
+  defp clamp(x), do: x |> max(0.0) |> min(1.0) |> Kernel./(1)
 end

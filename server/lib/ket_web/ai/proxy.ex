@@ -563,7 +563,14 @@ defmodule KetWeb.AI.Proxy do
       |> put_resp_header("content-type", ctype)
       |> send_resp(r.status, body)
 
-    emit(ctx, n, %{status: :upstream_error, error: code, http_status: r.status}, now_us(), 0)
+    emit(
+      ctx,
+      n,
+      %{status: :upstream_error, error: code, http_status: r.status, usage: ctx[:spent]},
+      now_us(),
+      0
+    )
+
     conn
   end
 
@@ -583,7 +590,15 @@ defmodule KetWeb.AI.Proxy do
 
   defp fail(conn, ctx, %Error{} = e, n) do
     conn = AI.error(conn, ctx.req.format, e, ctx.rid)
-    emit(ctx, n, %{status: :error, error: e.code, http_status: e.status}, now_us(), 0)
+
+    emit(
+      ctx,
+      n,
+      %{status: :error, error: e.code, http_status: e.status, usage: ctx[:spent]},
+      now_us(),
+      0
+    )
+
     conn
   end
 
@@ -593,8 +608,20 @@ defmodule KetWeb.AI.Proxy do
     case Relay.read_body(r, ctx.cfg.max_body_bytes, ctx.cfg.ttfb_timeout_ms) do
       {:ok, body} ->
         case translate(ctx, body) do
-          {:error, %Error{} = e} -> fail(conn, ctx, e, n)
-          {body, exact} -> answer(conn, ctx, r, n, t_sent, body, exact)
+          {:error, %Error{} = e} ->
+            fail(conn, ctx, e, n)
+
+          # a 2xx decision answer outside the schema: its tokens count, the next target is tried
+          {:error, %Error{} = e, u} ->
+            Health.record(Health.key(ctx.auth.env_id, ctx.target), :error)
+            ctx = Map.put(ctx, :spent, add_usage(ctx[:spent], u))
+            next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
+
+          {body, exact, u} ->
+            answer(conn, ctx, r, n, t_sent, body, exact, u)
+
+          {body, exact} ->
+            answer(conn, ctx, r, n, t_sent, body, exact)
         end
 
       {:error, :too_large} ->
@@ -613,9 +640,11 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp answer(conn, ctx, r, n, t_sent, body, exact) do
+  # `given`: usage the translation already normalized (a decision from a chat model), else read from `body`
+  defp answer(conn, ctx, r, n, t_sent, body, exact, given \\ :extract) do
     t_done = now_us()
     {u, finish} = Usage.extract(ctx.req.format, body)
+    u = if given == :extract, do: Usage.normalize(ctx.req.format, u), else: given
 
     conn =
       conn
@@ -624,8 +653,9 @@ defmodule KetWeb.AI.Proxy do
       |> put_resp_header("content-type", content_type(r.headers, "application/json"))
       |> send_resp(r.status, body)
 
-    {usage, est} = settle(ctx, Usage.normalize(ctx.req.format, u))
+    {usage, est} = settle(ctx, u)
     if not est, do: Health.usage(Health.key(ctx.auth.env_id, ctx.target), usage)
+    usage = add_usage(ctx[:spent], usage)
 
     emit(
       ctx,
@@ -646,8 +676,13 @@ defmodule KetWeb.AI.Proxy do
 
   # a translated answer in the client's shape (Google embeddings 04 §24.2, decisions from a chat model §24.7);
   # `exact` is false when its usage is Ket's
-  defp translate(%{translated: true, req: %{kind: :decision}} = ctx, body),
-    do: Decisions.from_chat(ctx.egress, body, ctx.req.body)
+  defp translate(%{translated: true, req: %{kind: :decision}} = ctx, body) do
+    case Decisions.from_chat(ctx.egress, body, ctx.req.body) do
+      {:error, _e, _u} = miss -> miss
+      {out, nil} -> {out, false}
+      {out, u} -> {out, true, u}
+    end
+  end
 
   defp translate(%{translated: true} = ctx, body),
     do:
@@ -657,6 +692,17 @@ defmodule KetWeb.AI.Proxy do
       })
 
   defp translate(_ctx, body), do: {body, true}
+
+  # tokens of earlier attempts that answered 2xx but unusably (04 §24.7) add to the request's usage
+  defp add_usage(nil, u), do: u
+  defp add_usage(spent, nil), do: spent
+
+  defp add_usage(spent, u),
+    do:
+      Map.merge(spent, u, fn
+        _k, a, b when is_integer(a) and is_integer(b) -> a + b
+        _k, a, b -> b || a
+      end)
 
   # no usage, or a rerank answer without search units or tokens: Ket's estimate (04 §24.1), flagged
   # (rerank is billed in search units, so no token estimate there)

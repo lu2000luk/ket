@@ -299,7 +299,11 @@ defmodule KetWeb.AIDecisionsTest do
           %{"questions" => %{"q" => %{"type" => "essay"}}},
           %{"questions" => %{"q" => %{"type" => "choice", "criteria" => []}}},
           %{"questions" => %{"q" => %{"type" => "noul", "instructions" => 3}}},
-          %{"questions" => Map.new(1..33, &{"q#{&1}", %{"type" => "noul"}})}
+          %{"questions" => Map.new(1..33, &{"q#{&1}", %{"type" => "noul"}})},
+          # `usage` is the answer envelope's key; names follow Anthropic's tool-schema charset
+          %{"questions" => %{"usage" => %{"type" => "noul"}}},
+          %{"questions" => %{"is it?" => %{"type" => "noul"}}},
+          %{"stream" => true}
         ] do
       r = decide(c, "or/typesafe/jev-1.14", extra)
       assert r.status == 400, inspect(extra)
@@ -434,7 +438,7 @@ defmodule KetWeb.AIDecisionsTest do
         "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5, "cost" => 0.000003}
       })
 
-    assert {out, true} = Decisions.from_chat(:oa_chat, bin, b)
+    assert {out, %{input: 10, output: 5}} = Decisions.from_chat(:oa_chat, bin, b)
 
     assert %{
              "pick" => %{"answer" => "anything", "probabilities" => %{"anything" => 0.5}},
@@ -448,7 +452,7 @@ defmodule KetWeb.AIDecisionsTest do
     bad =
       JSON.encode!(%{"choices" => [%{"message" => %{"content" => ~s({"pick":{"answer":1}})}}]})
 
-    assert {:error, %{code: :upstream_error}} = Decisions.from_chat(:oa_chat, bad, b)
+    assert {:error, %{code: :upstream_error}, nil} = Decisions.from_chat(:oa_chat, bad, b)
 
     # audio and video only reach OpenAI-shaped chat
     audio = %{
@@ -463,6 +467,129 @@ defmodule KetWeb.AIDecisionsTest do
 
     assert {:error, %{code: :unsupported_feature}} =
              Decisions.chat_body(:oa_chat, %{b | "state" => [%{"type" => "video_url"}]}, false)
+  end
+
+  test "translated usage keeps cache, reasoning and Gemini thoughts; huge numbers clamp" do
+    b = %{"state" => "x", "questions" => %{"s" => %{"type" => "score"}}}
+
+    content =
+      ~s({"s":{"answer":1#{String.duplicate("0", 400)},"confidence":-1#{String.duplicate("0", 400)}}})
+
+    oa =
+      JSON.encode!(%{
+        "choices" => [%{"message" => %{"content" => content}}],
+        "usage" => %{
+          "prompt_tokens" => 100,
+          "completion_tokens" => 30,
+          "prompt_tokens_details" => %{"cached_tokens" => 60},
+          "completion_tokens_details" => %{"reasoning_tokens" => 20}
+        }
+      })
+
+    assert {out, %{input: 40, cache_read: 60, output: 30, reasoning: 20}} =
+             Decisions.from_chat(:oa_chat, oa, b)
+
+    assert %{
+             "s" => %{"score" => 1.0, "confidence" => +0.0},
+             "usage" => %{
+               "prompt_tokens" => 100,
+               "completion_tokens" => 30,
+               "prompt_tokens_details" => %{"cached_tokens" => 60, "cache_write_tokens" => 0},
+               "completion_tokens_details" => %{"reasoning_tokens" => 20}
+             }
+           } = JSON.decode!(out)
+
+    gm =
+      JSON.encode!(%{
+        "candidates" => [
+          %{"content" => %{"parts" => [%{"text" => ~s({"s":{"answer":0.5,"confidence":1}})}]}}
+        ],
+        "usageMetadata" => %{
+          "promptTokenCount" => 50,
+          "candidatesTokenCount" => 10,
+          "thoughtsTokenCount" => 90
+        }
+      })
+
+    # thoughts are billed as output
+    assert {_, %{input: 50, output: 100}} = Decisions.from_chat(:gm_gen, gm, b)
+
+    # a thinking Gemini target gets a budget on top of the answer's tokens
+    assert {:ok, %{"generationConfig" => %{"maxOutputTokens" => 256, "thinkingConfig" => _}}} =
+             Decisions.chat_body(:gm_gen, b, true)
+
+    # the native answer's usage is its top-level key only
+    native =
+      ~s({"usage":{"prompt_tokens":7},"q":{"type":"noul","x":{"usage":{"prompt_tokens":0}}}})
+
+    assert {%{"prompt_tokens" => 7}, nil} = Ket.AI.Usage.extract(:or_decision, native)
+  end
+
+  test "a 2xx chat answer outside the schema counts its tokens and falls back to the next target",
+       c do
+    {:ok, %{row: fx}} =
+      Providers.create(
+        c.target,
+        %{
+          slug: "fx",
+          api_type: :openai,
+          base_url: c.up <> "/v1",
+          headers: %{"x-mock-fixture" => "openai_chat_decisions"},
+          api_key: "up-fx"
+        },
+        "t"
+      )
+
+    chat_model(c, fx.id, "gpt-x")
+    chat_model(c, c.providers["oai"], "gpt-x")
+    # the fixture answers is_bug and severity, never `other`
+    q = %{"questions" => %{"other" => %{"type" => "noul"}}}
+
+    {:ok, _} = Aliases.create(c.prj, %{slug: "triage", kind: "decision"})
+
+    # fx first, the working target only as the fallback tier
+    {:ok, _} =
+      Aliases.set_targets(c.env, "triage", %{
+        targets: [
+          %{provider_id: fx.id, upstream_model: "gpt-x", priority: 0},
+          %{provider_id: c.providers["oai"], upstream_model: "gpt-x", priority: 1}
+        ]
+      })
+
+    r = decide(c, "triage", q)
+    assert r.status == 200, r.body
+    assert %{"other" => %{"answer" => true}} = r.json
+    upstream()
+    upstream()
+    assert %{status: :ok, attempts: 2, usage: %{input: input, output: output}} = event()
+    assert input > 180 and output > 20
+
+    {:ok, _} = Aliases.create(c.prj, %{slug: "solo", kind: "decision"})
+
+    {:ok, _} =
+      Aliases.set_targets(c.env, "solo", %{
+        targets: [%{provider_id: fx.id, upstream_model: "gpt-x"}]
+      })
+
+    r = decide(c, "solo", q)
+    assert r.status >= 500
+    assert error_code(r) == "upstream_error"
+    assert %{status: :error, usage: %{input: 180, output: 20}} = event()
+  end
+
+  test "an OpenRouter base URL behind a gateway path keeps its prefix for Decisions", c do
+    {:ok, %{row: row}} =
+      Providers.create(
+        c.target,
+        %{slug: "gw", api_type: :openrouter, base_url: c.up <> "/gw/api/v1", api_key: "up-gw"},
+        "t"
+      )
+
+    {:ok, _} = Catalog.override(c.prj, row.id, "typesafe/jev-1.14", %{"kind" => "decision"})
+    {:ok, _} = Providers.set_direct(c.env, row.id, "typesafe/jev-1.14", true, :cancel)
+    r = decide(c, "gw/typesafe/jev-1.14")
+    assert r.status == 200, r.body
+    assert %{path: "/gw/api/alpha/decisions"} = upstream()
   end
 
   test "OpenRouter's decisions output modality syncs as the decision kind" do
