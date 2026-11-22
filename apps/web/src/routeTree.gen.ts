@@ -38,6 +38,8 @@ import { Route as OrgProjectEnvCohortsIndexRouteImport } from './routes/$org.$pr
 import { Route as OrgProjectEnvCohortsCohortIdRouteImport } from './routes/$org.$project.$env.cohorts.$cohortId'
 import { Route as OrgProjectEnvConnectorsIndexRouteImport } from './routes/$org.$project.$env.connectors.index'
 import { Route as OrgProjectEnvConnectorsConnectorIdRouteImport } from './routes/$org.$project.$env.connectors.$connectorId'
+import { Route as OrgProjectEnvCrashesIndexRouteImport } from './routes/$org.$project.$env.crashes.index'
+import { Route as OrgProjectEnvCrashesCrashIdRouteImport } from './routes/$org.$project.$env.crashes.$crashId'
 import { Route as OrgProjectEnvDeployRequestsIndexRouteImport } from './routes/$org.$project.$env.deploy-requests.index'
 import { Route as OrgProjectEnvDeployRequestsRequestIdRouteImport } from './routes/$org.$project.$env.deploy-requests.$requestId'
 import { Route as OrgProjectEnvEventsExploreRouteImport } from './routes/$org.$project.$env.events.explore'
@@ -51,6 +53,7 @@ import { Route as OrgProjectEnvInsightsInsightIdRouteImport } from './routes/$or
 import { Route as OrgProjectEnvInsightsNewRouteImport } from './routes/$org.$project.$env.insights.new'
 import { Route as OrgProjectEnvScriptsIndexRouteImport } from './routes/$org.$project.$env.scripts.index'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
+import { Route as OrgProjectEnvSettingsCrashesRouteImport } from './routes/$org.$project.$env.settings.crashes'
 import { Route as OrgProjectEnvSettingsGitRouteImport } from './routes/$org.$project.$env.settings.git'
 import { Route as OrgProjectEnvUsersIndexRouteImport } from './routes/$org.$project.$env.users.index'
 import { Route as OrgProjectEnvUsersUserIdRouteImport } from './routes/$org.$project.$env.users.$userId'
@@ -219,6 +222,18 @@ const OrgProjectEnvConnectorsConnectorIdRoute =
     path: '/connectors/$connectorId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvCrashesIndexRoute =
+  OrgProjectEnvCrashesIndexRouteImport.update({
+    id: '/crashes/',
+    path: '/crashes/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvCrashesCrashIdRoute =
+  OrgProjectEnvCrashesCrashIdRouteImport.update({
+    id: '/crashes/$crashId',
+    path: '/crashes/$crashId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvDeployRequestsIndexRoute =
   OrgProjectEnvDeployRequestsIndexRouteImport.update({
     id: '/deploy-requests/',
@@ -293,6 +308,12 @@ const OrgProjectEnvScriptsScriptIdRoute =
   OrgProjectEnvScriptsScriptIdRouteImport.update({
     id: '/scripts/$scriptId',
     path: '/scripts/$scriptId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsCrashesRoute =
+  OrgProjectEnvSettingsCrashesRouteImport.update({
+    id: '/settings/crashes',
+    path: '/settings/crashes',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvSettingsGitRoute =
@@ -431,6 +452,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/connectors/$connectorId': typeof OrgProjectEnvConnectorsConnectorIdRoute
+  '/$org/$project/$env/crashes/$crashId': typeof OrgProjectEnvCrashesCrashIdRoute
   '/$org/$project/$env/deploy-requests/$requestId': typeof OrgProjectEnvDeployRequestsRequestIdRoute
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
@@ -439,10 +461,12 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
+  '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
   '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
@@ -489,16 +513,19 @@ export interface FileRoutesByTo {
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/connectors/$connectorId': typeof OrgProjectEnvConnectorsConnectorIdRoute
+  '/$org/$project/$env/crashes/$crashId': typeof OrgProjectEnvCrashesCrashIdRoute
   '/$org/$project/$env/deploy-requests/$requestId': typeof OrgProjectEnvDeployRequestsRequestIdRoute
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
   '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
+  '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/cohorts': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors': typeof OrgProjectEnvConnectorsIndexRoute
+  '/$org/$project/$env/crashes': typeof OrgProjectEnvCrashesIndexRoute
   '/$org/$project/$env/deploy-requests': typeof OrgProjectEnvDeployRequestsIndexRoute
   '/$org/$project/$env/flags': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups': typeof OrgProjectEnvGroupsIndexRoute
@@ -550,6 +577,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/connectors/$connectorId': typeof OrgProjectEnvConnectorsConnectorIdRoute
+  '/$org/$project/$env/crashes/$crashId': typeof OrgProjectEnvCrashesCrashIdRoute
   '/$org/$project/$env/deploy-requests/$requestId': typeof OrgProjectEnvDeployRequestsRequestIdRoute
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
@@ -558,10 +586,12 @@ export interface FileRoutesById {
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
+  '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
   '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
@@ -614,6 +644,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/connectors/$connectorId'
+    | '/$org/$project/$env/crashes/$crashId'
     | '/$org/$project/$env/deploy-requests/$requestId'
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
@@ -622,10 +653,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/crashes'
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/cohorts/'
     | '/$org/$project/$env/connectors/'
+    | '/$org/$project/$env/crashes/'
     | '/$org/$project/$env/deploy-requests/'
     | '/$org/$project/$env/flags/'
     | '/$org/$project/$env/groups/'
@@ -672,16 +705,19 @@ export interface FileRouteTypes {
     | '/$org/$project/$env'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/connectors/$connectorId'
+    | '/$org/$project/$env/crashes/$crashId'
     | '/$org/$project/$env/deploy-requests/$requestId'
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
     | '/$org/$project/$env/events/warnings'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
+    | '/$org/$project/$env/settings/crashes'
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/cohorts'
     | '/$org/$project/$env/connectors'
+    | '/$org/$project/$env/crashes'
     | '/$org/$project/$env/deploy-requests'
     | '/$org/$project/$env/flags'
     | '/$org/$project/$env/groups'
@@ -732,6 +768,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/connectors/$connectorId'
+    | '/$org/$project/$env/crashes/$crashId'
     | '/$org/$project/$env/deploy-requests/$requestId'
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
@@ -740,10 +777,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/crashes'
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/cohorts/'
     | '/$org/$project/$env/connectors/'
+    | '/$org/$project/$env/crashes/'
     | '/$org/$project/$env/deploy-requests/'
     | '/$org/$project/$env/flags/'
     | '/$org/$project/$env/groups/'
@@ -981,6 +1020,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvConnectorsConnectorIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/crashes/': {
+      id: '/$org/$project/$env/crashes/'
+      path: '/crashes'
+      fullPath: '/$org/$project/$env/crashes/'
+      preLoaderRoute: typeof OrgProjectEnvCrashesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/crashes/$crashId': {
+      id: '/$org/$project/$env/crashes/$crashId'
+      path: '/crashes/$crashId'
+      fullPath: '/$org/$project/$env/crashes/$crashId'
+      preLoaderRoute: typeof OrgProjectEnvCrashesCrashIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/deploy-requests/': {
       id: '/$org/$project/$env/deploy-requests/'
       path: '/deploy-requests'
@@ -1070,6 +1123,13 @@ declare module '@tanstack/react-router' {
       path: '/scripts/$scriptId'
       fullPath: '/$org/$project/$env/scripts/$scriptId'
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/crashes': {
+      id: '/$org/$project/$env/settings/crashes'
+      path: '/settings/crashes'
+      fullPath: '/$org/$project/$env/settings/crashes'
+      preLoaderRoute: typeof OrgProjectEnvSettingsCrashesRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/settings/git': {
@@ -1272,6 +1332,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
   OrgProjectEnvCohortsCohortIdRoute: typeof OrgProjectEnvCohortsCohortIdRoute
   OrgProjectEnvConnectorsConnectorIdRoute: typeof OrgProjectEnvConnectorsConnectorIdRoute
+  OrgProjectEnvCrashesCrashIdRoute: typeof OrgProjectEnvCrashesCrashIdRoute
   OrgProjectEnvDeployRequestsRequestIdRoute: typeof OrgProjectEnvDeployRequestsRequestIdRoute
   OrgProjectEnvEventsExploreRoute: typeof OrgProjectEnvEventsExploreRoute
   OrgProjectEnvEventsLiveRoute: typeof OrgProjectEnvEventsLiveRoute
@@ -1280,10 +1341,12 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvInsightsInsightIdRoute: typeof OrgProjectEnvInsightsInsightIdRoute
   OrgProjectEnvInsightsNewRoute: typeof OrgProjectEnvInsightsNewRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  OrgProjectEnvSettingsCrashesRoute: typeof OrgProjectEnvSettingsCrashesRoute
   OrgProjectEnvSettingsGitRoute: typeof OrgProjectEnvSettingsGitRoute
   OrgProjectEnvUsersUserIdRoute: typeof OrgProjectEnvUsersUserIdRoute
   OrgProjectEnvCohortsIndexRoute: typeof OrgProjectEnvCohortsIndexRoute
   OrgProjectEnvConnectorsIndexRoute: typeof OrgProjectEnvConnectorsIndexRoute
+  OrgProjectEnvCrashesIndexRoute: typeof OrgProjectEnvCrashesIndexRoute
   OrgProjectEnvDeployRequestsIndexRoute: typeof OrgProjectEnvDeployRequestsIndexRoute
   OrgProjectEnvFlagsIndexRoute: typeof OrgProjectEnvFlagsIndexRoute
   OrgProjectEnvGroupsIndexRoute: typeof OrgProjectEnvGroupsIndexRoute
@@ -1309,6 +1372,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvCohortsCohortIdRoute: OrgProjectEnvCohortsCohortIdRoute,
   OrgProjectEnvConnectorsConnectorIdRoute:
     OrgProjectEnvConnectorsConnectorIdRoute,
+  OrgProjectEnvCrashesCrashIdRoute: OrgProjectEnvCrashesCrashIdRoute,
   OrgProjectEnvDeployRequestsRequestIdRoute:
     OrgProjectEnvDeployRequestsRequestIdRoute,
   OrgProjectEnvEventsExploreRoute: OrgProjectEnvEventsExploreRoute,
@@ -1319,10 +1383,12 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvInsightsNewRoute: OrgProjectEnvInsightsNewRoute,
   OrgProjectEnvScriptsScriptIdRoute:
     OrgProjectEnvScriptsScriptIdRouteWithChildren,
+  OrgProjectEnvSettingsCrashesRoute: OrgProjectEnvSettingsCrashesRoute,
   OrgProjectEnvSettingsGitRoute: OrgProjectEnvSettingsGitRoute,
   OrgProjectEnvUsersUserIdRoute: OrgProjectEnvUsersUserIdRoute,
   OrgProjectEnvCohortsIndexRoute: OrgProjectEnvCohortsIndexRoute,
   OrgProjectEnvConnectorsIndexRoute: OrgProjectEnvConnectorsIndexRoute,
+  OrgProjectEnvCrashesIndexRoute: OrgProjectEnvCrashesIndexRoute,
   OrgProjectEnvDeployRequestsIndexRoute: OrgProjectEnvDeployRequestsIndexRoute,
   OrgProjectEnvFlagsIndexRoute: OrgProjectEnvFlagsIndexRoute,
   OrgProjectEnvGroupsIndexRoute: OrgProjectEnvGroupsIndexRoute,
