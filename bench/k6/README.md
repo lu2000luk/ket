@@ -58,3 +58,24 @@ TARGET=direct MOCK_URL=http://mock.bench:19400/v1 STREAMS=10000 k6 run ai_stream
 
 Knobs: `RATE`, `DURATION`, `VUS` / `MAX_VUS`, `BODY_BYTES` (AI2 uses `BODY_BYTES=1048576 RATE=250`), `MODEL`,
 `STREAMS`, `CHUNKS`, `CHUNK_MS`. Raise the node's `ulimit -n` above the stream count.
+
+## AI proxy, `custom` providers: AI23 (non-streamed), AI24 / AI25 (streams), spike S-AI-3
+
+Custom providers run their conversion script on the request path, so they are outside P9/P10/AI1/AI5 and have their
+own rows (04 §4.4, §19). Deploy `bench/ai_custom_stream/mock_convert.js` as a js script, create a `custom` provider
+with slug `mockc`, base URL `http://<mock>:19400`, that script and `settings.supports_stream: true`, and turn direct
+access on for `mockc/m` and the knob ids below.
+
+| Id | Scenario | Target | Thresholds |
+|---|---|---|---|
+| AI23 | `ai_custom_provider.js` | 1k req/s per workerd process, 32 KB bodies, 4 ms p50 / 30 ms p99 added | `ket_overhead_ms p(50)<4, p(99)<30` |
+| AI24 | `ai_custom_stream.js`, plus `first_chunk_ms` of `bench/ai_custom_stream/run.exs` against a direct run | 2 ms p50 / 15 ms p99 first-chunk overhead | `ket_ttft_overhead_ms p(50)<2, p(99)<15` |
+| AI25 | `bench/ai_custom_stream/run.exs --streams 250` | 100 to 250 concurrent streams per workerd process at 10 chunks/s | every stream finishes, p99 convertStream ≤ 50 ms, no watchdog kills |
+
+```sh
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... RATE=1000 k6 run ai_custom_provider.js
+# model id mockc/m;chunks=100;chunk_ms=100 must have direct access on
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... STREAMS=250 k6 run ai_custom_stream.js
+TARGET=direct MOCK_URL=http://mock.bench:19400 STREAMS=250 k6 run ai_custom_stream.js
+elixir bench/ai_custom_stream/run.exs --url https://ket.bench.example --key ket_sk_... --streams 250
+```
