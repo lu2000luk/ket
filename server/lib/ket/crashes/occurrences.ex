@@ -1,9 +1,12 @@
 defmodule Ket.Crashes.Occurrences do
   @moduledoc """
-  Reads the raw, ungrouped crash occurrences of an environment from ClickHouse `crash_occurrences` (06 §2.12.1)
-  until grouping and issues (#87) exist: `list/3` (newest first, keyset pagination) and `get/3` (one occurrence
-  with its normalized payload). Every value is a bound parameter; the database name is checked against `@ident`.
-  `FINAL` collapses a retried insert that is not merged yet.
+  Reads the crash occurrences of an environment from ClickHouse `crash_occurrences` (06 §2.12.1): `list/3` (newest
+  first, keyset pagination, optionally of some issues) and `get/3` (one occurrence with its normalized payload), and
+  for the issue reads (#87) `issue_ids/3` (issues with occurrences matching release / client / tag filters),
+  `issue_stats/3` (exact counts of a set of issue ids) and `latest_payloads/3` (the newest event per issue, for the
+  grouping-rule preview). Every value is a bound parameter; the database name is checked against `@ident`.
+  `FINAL` collapses a retried insert that is not merged yet. Occurrences ingested before grouping have the zero
+  `issue_id`.
 
   `opts`: `:conn` (default `Ket.CH.Read`), `:database` (default `ket`), `:mask_pii` (true: `distinct_id` and the
   payload's `user` ids become nil, for callers without `pii:read`, 06 §5.4.3).
@@ -17,12 +20,13 @@ defmodule Ket.Crashes.Occurrences do
   @columns """
   toString(uuid), toUnixTimestamp64Milli(ts), toUnixTimestamp64Milli(received_at), release, platform, level,
   handled, exception_type, message, os, os_version, device_model, app_version, distinct_id, toString(user_id),
-  toString(session_id), identity_verified
+  toString(session_id), identity_verified, toString(issue_id), priority
   """
 
   @doc """
   Occurrences of `env_id`, newest `ts` first. `filters`: `from` / `to` (DateTime, `[from, to)` of `ts`),
-  `platform`, `level`, `release`, `limit` (1..200, default 50), `after` (the previous page's `next`).
+  `platform`, `level`, `release`, `issue_ids` (`iss_` ids; an issue with its merged ones), `limit` (1..200,
+  default 50), `after` (the previous page's `next`).
   `{:ok, %{occurrences: [...], next: cursor | nil}}`.
   """
   @spec list(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -38,7 +42,8 @@ defmodule Ket.Crashes.Occurrences do
           {filters[:to], "ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')", "to", &ms/1},
           {filters[:platform], "platform = {platform:String}", "platform", & &1},
           {filters[:level], "level = {level:String}", "level", & &1},
-          {filters[:release], "release = {release:String}", "release", & &1}
+          {filters[:release], "release = {release:String}", "release", & &1},
+          {filters[:issue_ids], "issue_id IN {issues:Array(UUID)}", "issues", &issue_uuids/1}
         ]
         |> Enum.reject(fn {v, _, _, _} -> is_nil(v) end)
         |> Enum.reduce({[], %{"env" => env}}, fn {v, clause, name, cast}, {cs, p} ->
@@ -127,7 +132,9 @@ defmodule Ket.Crashes.Occurrences do
            distinct,
            user,
            session,
-           verified
+           verified,
+           issue,
+           priority
          ],
          opts
        ) do
@@ -148,8 +155,130 @@ defmodule Ket.Crashes.Occurrences do
       distinct_id: if(opts[:mask_pii], do: nil, else: distinct),
       user_id: user,
       session_id: session,
-      identity_verified: verified == 1
+      identity_verified: verified == 1,
+      issue_id: issue_id(issue),
+      priority: priority
     }
+  end
+
+  @zero "00000000-0000-0000-0000-000000000000"
+
+  defp issue_id(@zero), do: nil
+  defp issue_id(uuid), do: Ket.ID.encode("iss", Ecto.UUID.dump!(uuid))
+
+  defp issue_uuids(ids),
+    do: for(id <- ids, {:ok, bin} <- [Ket.ID.decode(id, "iss")], do: Ecto.UUID.load!(bin))
+
+  @doc """
+  The `iss_` ids (at most 10 000) with occurrences of `env_id` since `since` matching `filters`: `release`,
+  `client_id` (`cli_`), `tags` (`[{key, value}]`, all must match).
+  """
+  @spec issue_ids(String.t(), map(), keyword()) :: {:ok, [String.t()]} | {:error, Error.t()}
+  def issue_ids(env_id, filters, opts \\ []) do
+    with {:ok, env} <- env_uuid(env_id),
+         {:ok, db} <- database(opts) do
+      tags = Enum.with_index(filters[:tags] || [])
+
+      {conds, params} =
+        Enum.reduce(tags, {[], %{}}, fn {{k, v}, i}, {cs, p} ->
+          {[
+             "JSONExtractString(toJSONString(properties), {tk#{i}:String}) = {tv#{i}:String}" | cs
+           ], Map.merge(p, %{"tk#{i}" => k, "tv#{i}" => v})}
+        end)
+
+      {conds, params} =
+        [
+          {filters[:release], "release = {release:String}", "release"},
+          {client(filters[:client_id]), "client_id = {client:UUID}", "client"}
+        ]
+        |> Enum.reject(fn {v, _, _} -> is_nil(v) end)
+        |> Enum.reduce({conds, params}, fn {v, c, n}, {cs, p} -> {[c | cs], Map.put(p, n, v)} end)
+
+      where =
+        Enum.join(
+          ["env_id = {env:UUID}", "ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC')" | conds],
+          " AND "
+        )
+
+      sql = """
+      SELECT DISTINCT toString(issue_id) FROM #{db}.crash_occurrences WHERE #{where} LIMIT 10000
+      """
+
+      params = Map.merge(params, %{"env" => env, "since" => ms(filters[:since])})
+
+      with {:ok, rows} <- query(opts, sql, params),
+           do: {:ok, for([u] <- rows, u != @zero, do: issue_id(u))}
+    end
+  end
+
+  defp client(nil), do: nil
+
+  defp client(id) do
+    case Ket.ID.decode(id, "cli") do
+      {:ok, bin} -> Ecto.UUID.load!(bin)
+      :error -> @zero
+    end
+  end
+
+  @doc """
+  Exact counts over `issue_ids` (one issue and the issues merged into it) of `env_id`: `occurrences`, `users`,
+  `occurrences_24h`, `users_24h`, `latest_id` (the newest occurrence) and `hourly` (`[%{hour, occurrences}]` of the
+  last 24 h).
+  """
+  @spec issue_stats(String.t(), [String.t()], keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def issue_stats(env_id, issue_ids, opts \\ []) do
+    with {:ok, env} <- env_uuid(env_id),
+         {:ok, db} <- database(opts) do
+      params = %{"env" => env, "issues" => issue_uuids(issue_ids)}
+      day = "ts >= now64(3) - INTERVAL 1 DAY"
+      user = "user_id != toUUID('#{@zero}')"
+
+      totals = """
+      SELECT uniqExact(uuid), uniqExactIf(user_id, #{user}), uniqExactIf(uuid, #{day}),
+             uniqExactIf(user_id, #{user} AND #{day}), toString(argMax(uuid, ts))
+      FROM #{db}.crash_occurrences WHERE env_id = {env:UUID} AND issue_id IN {issues:Array(UUID)}
+      """
+
+      hourly = """
+      SELECT toUnixTimestamp(toStartOfHour(ts)), uniqExact(uuid)
+      FROM #{db}.crash_occurrences
+      WHERE env_id = {env:UUID} AND issue_id IN {issues:Array(UUID)} AND #{day}
+      GROUP BY 1 ORDER BY 1
+      """
+
+      with {:ok, [[n, users, n24, users24, latest]]} <- query(opts, totals, params),
+           {:ok, hours} <- query(opts, hourly, params) do
+        {:ok,
+         %{
+           occurrences: n,
+           users: users,
+           occurrences_24h: n24,
+           users_24h: users24,
+           latest_id: if(n > 0, do: latest),
+           hourly: for([h, c] <- hours, do: %{hour: DateTime.from_unix!(h), occurrences: c})
+         }}
+      end
+    end
+  end
+
+  @doc "The newest normalized event of each issue of `env_id` seen since `since` (at most `limit`, default 1000)."
+  @spec latest_payloads(String.t(), DateTime.t(), keyword()) ::
+          {:ok, [{String.t(), map()}]} | {:error, Error.t()}
+  def latest_payloads(env_id, since, opts \\ []) do
+    with {:ok, env} <- env_uuid(env_id),
+         {:ok, db} <- database(opts) do
+      sql = """
+      SELECT toString(issue_id), hex(argMax(payload, ts)) FROM #{db}.crash_occurrences
+      WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC')
+        AND issue_id != toUUID('#{@zero}')
+      GROUP BY issue_id LIMIT {limit:UInt32}
+      """
+
+      params = %{"env" => env, "since" => ms(since), "limit" => Keyword.get(opts, :limit, 1000)}
+
+      with {:ok, rows} <- query(opts, sql, params),
+           do: {:ok, for([id, hex] <- rows, do: {issue_id(id), payload(hex, mask_pii: false)})}
+    end
   end
 
   defp payload(hex, opts) do

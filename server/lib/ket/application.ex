@@ -16,6 +16,7 @@ defmodule Ket.Application do
       Ket.Computed,
       Ket.ConfigVars,
       Ket.Connectors,
+      Ket.Crashes,
       Ket.Experiments,
       Ket.Flags,
       Ket.Git,
@@ -136,7 +137,8 @@ defmodule Ket.Application do
       Ket.Git.jobs(),
       Ket.Flags.jobs(),
       Ket.Idempotency.jobs(),
-      Ket.AI.jobs()
+      Ket.AI.jobs(),
+      Ket.Crashes.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
