@@ -11,7 +11,7 @@ defmodule KetWeb.AIRealtimeTest do
   import ExUnit.CaptureLog
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
-  alias Ket.AI.{Providers, Realtime, Spend}
+  alias Ket.AI.{Cost, Providers, Realtime, Spend}
   alias Ket.AI.Observe.Writer
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership}
@@ -537,7 +537,7 @@ defmodule KetWeb.AIRealtimeTest do
 
     # audio seconds are priced per second once the catalog (#75) has prices
     assert %{cost_micros: 202} =
-             Ket.AI.Cost.compute(
+             Cost.compute(
                elem(Realtime.usage(m), 0),
                %{"price_input" => 0, "price_audio_second_in" => 100, "price_output" => 1_000_000},
                :oa_realtime

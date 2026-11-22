@@ -39,9 +39,10 @@ defmodule KetWeb.AI do
   """
   import Plug.Conn
 
+  alias Ket.AI.{Budgets, Catalog, Endpoints, Formats, Media, Prompts, Snapshot, Text}
+  alias Ket.AI.Observe.Read
   alias Ket.{Error, Keys}
-  alias Ket.AI.{Budgets, Catalog, Formats, Prompts, Snapshot}
-  alias KetWeb.AI.{Proxy, Realtime, Videos}
+  alias KetWeb.AI.{Batches, Proxy, Realtime, Videos}
 
   @allow_headers "authorization, content-type, x-api-key, x-goog-api-key, anthropic-version, anthropic-beta, " <>
                    "ket-user-id, ket-anonymous-id, ket-session-id, ket-user-token, ket-conversation-id, " <>
@@ -59,42 +60,39 @@ defmodule KetWeb.AI do
     rid = Ket.ID.generate("air")
     conn = conn |> fetch_query_params() |> cors() |> put_resp_header("ket-request-id", rid)
 
-    case route(conn.method, conn.path_info, conn.query_params) do
-      :preflight ->
-        send_resp(conn, 204, "")
-
-      :models ->
-        with_auth(conn, :oa_chat, rid, &models/2)
-
-      {:prompt, slug} ->
-        with_auth(conn, :oa_chat, rid, &prompt(&1, &2, slug, rid))
-
-      {:output, id, index} ->
-        with_auth(conn, :oa_image, rid, &output(&1, &2, id, index, rid))
-
-      {:endpoints, model} ->
-        with_auth(conn, :oa_chat, rid, &endpoints(&1, &2, model, rid))
-
-      {:generation, id} ->
-        with_auth(conn, :oa_chat, rid, &generation(&1, &2, id, rid))
-
-      {:video, action, id} ->
-        with_auth(conn, :oa_video, rid, &Videos.call(&1, &2, action, id, rid))
-
-      {:files, action} ->
-        with_auth(conn, :oa_chat, rid, &KetWeb.AI.Batches.call(&1, &2, action, rid))
-
-      {:proxy, format, opts} ->
-        with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
-
-      {:realtime, format, version} ->
-        err = if format == :gm_live, do: :gm_gen, else: :oa_chat
-        with_auth(conn, err, rid, &Realtime.upgrade(&1, &2, format, version, rid))
-
-      {:error, format, e} ->
-        error(conn, format, e, rid)
-    end
+    dispatch(route(conn.method, conn.path_info, conn.query_params), conn, rid)
   end
+
+  defp dispatch(:preflight, conn, _rid), do: send_resp(conn, 204, "")
+  defp dispatch(:models, conn, rid), do: with_auth(conn, :oa_chat, rid, &models/2)
+
+  defp dispatch({:prompt, slug}, conn, rid),
+    do: with_auth(conn, :oa_chat, rid, &prompt(&1, &2, slug, rid))
+
+  defp dispatch({:output, id, index}, conn, rid),
+    do: with_auth(conn, :oa_image, rid, &output(&1, &2, id, index, rid))
+
+  defp dispatch({:endpoints, model}, conn, rid),
+    do: with_auth(conn, :oa_chat, rid, &endpoints(&1, &2, model, rid))
+
+  defp dispatch({:generation, id}, conn, rid),
+    do: with_auth(conn, :oa_chat, rid, &generation(&1, &2, id, rid))
+
+  defp dispatch({:video, action, id}, conn, rid),
+    do: with_auth(conn, :oa_video, rid, &Videos.call(&1, &2, action, id, rid))
+
+  defp dispatch({:files, action}, conn, rid),
+    do: with_auth(conn, :oa_chat, rid, &Batches.call(&1, &2, action, rid))
+
+  defp dispatch({:proxy, format, opts}, conn, rid),
+    do: with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
+
+  defp dispatch({:realtime, format, version}, conn, rid) do
+    err = if format == :gm_live, do: :gm_gen, else: :oa_chat
+    with_auth(conn, err, rid, &Realtime.upgrade(&1, &2, format, version, rid))
+  end
+
+  defp dispatch({:error, format, e}, conn, rid), do: error(conn, format, e, rid)
 
   defp route("OPTIONS", _path, _q), do: :preflight
   defp route("POST", ["ai", "v1", "chat", "completions"], _q), do: {:proxy, :oa_chat, []}
@@ -149,7 +147,7 @@ defmodule KetWeb.AI do
 
   defp route("GET", ["ai", "v1", "models" | rest], _q) when length(rest) >= 2 do
     case Enum.split(rest, -1) do
-      {model, ["endpoints"]} -> {:endpoints, model |> Enum.map(&URI.decode/1) |> Enum.join("/")}
+      {model, ["endpoints"]} -> {:endpoints, Enum.map_join(model, "/", &URI.decode/1)}
       _ -> {:error, :oa_chat, Error.new(:not_found, "no such route")}
     end
   end
@@ -165,7 +163,7 @@ defmodule KetWeb.AI do
   end
 
   defp route("POST", ["ai", v, "models" | rest], q) when v in ["v1beta", "v1"] and rest != [],
-    do: gemini(rest |> Enum.map(&URI.decode/1) |> Enum.join("/"), q)
+    do: gemini(Enum.map_join(rest, "/", &URI.decode/1), q)
 
   defp route(_method, _path, _q), do: {:error, :oa_chat, Error.new(:not_found, "no such route")}
 
@@ -368,7 +366,7 @@ defmodule KetWeb.AI do
           conn
           |> put_resp_header("etag", etag)
           |> put_resp_content_type("application/json")
-          |> send_resp(200, Ket.AI.Text.encode(body))
+          |> send_resp(200, Text.encode(body))
         end
 
       :error ->
@@ -382,6 +380,8 @@ defmodule KetWeb.AI do
   end
 
   # a stored media output (04 §24.8); the env is the key's, so another env's outputs are not found
+  # the path is Ket's own media store key built from ids; the body is the stored output with its sniffed mime
+  # sobelow_skip ["Traversal.SendFile", "XSS.SendResp"]
   defp output(conn, auth, id, index, rid) do
     scope = %{
       org_id: auth.org_id,
@@ -389,7 +389,7 @@ defmodule KetWeb.AI do
       env_id: auth.env_id
     }
 
-    case Ket.AI.Media.output(scope, id, index, auth) do
+    case Media.output(scope, id, index, auth) do
       {:ok, mime, source} ->
         conn =
           conn
@@ -415,21 +415,21 @@ defmodule KetWeb.AI do
   end
 
   defp endpoints(conn, auth, model, rid) do
-    case Ket.AI.Endpoints.endpoints(auth.env_id, model, auth.kind) do
+    case Endpoints.endpoints(auth.env_id, model, auth.kind) do
       {:ok, out} -> json(conn, out)
       {:error, e} -> error(conn, :oa_chat, e, rid)
     end
   end
 
   defp generation(conn, auth, id, rid) do
-    opts = Ket.AI.Endpoints.ch_opts([]) ++ [mask_pii: true]
+    opts = Endpoints.ch_opts([]) ++ [mask_pii: true]
 
     with true <-
            is_binary(id) ||
              {:error, Error.new(:invalid_input, "id (an air_ request id) is required")},
-         {:ok, row} <- Ket.AI.Observe.Read.get(auth.env_id, id, opts),
+         {:ok, row} <- Read.get(auth.env_id, id, opts),
          true <- auth.kind == :sk or row.key_id == auth.key_id or {:error, not_found()} do
-      json(conn, Ket.AI.Endpoints.generation(auth.env_id, row))
+      json(conn, Endpoints.generation(auth.env_id, row))
     else
       {:error, %Error{code: :not_found}} -> error(conn, :oa_chat, not_found(), rid)
       {:error, e} -> error(conn, :oa_chat, e, rid)

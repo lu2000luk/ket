@@ -349,23 +349,25 @@ defmodule Ket.AI.Batches do
   @spec cancel(String.t(), String.t(), Files.owner()) :: {:ok, Batch.t()} | {:error, Error.t()}
   def cancel(env_id, id, owner) do
     with {:ok, b} <- get(env_id, id, owner) do
-      if b.status in [:validating, :in_progress, :finalizing] do
-        if b.mode == :native, do: _ = with_provider(b, &Upstream.cancel(&1, b.upstream_id))
-
-        b =
-          b
-          |> Ecto.Changeset.change(
-            status: :cancelling,
-            times: Map.put(b.times, "cancelling_at", System.os_time(:second))
-          )
-          |> Repo.update!()
-
-        {:ok, _} = Oban.insert(Ket.AI.Jobs.Batch.new(%{"batch_id" => b.id}))
-        {:ok, b}
-      else
-        {:ok, b}
-      end
+      if b.status in [:validating, :in_progress, :finalizing],
+        do: request_cancel(b),
+        else: {:ok, b}
     end
+  end
+
+  defp request_cancel(b) do
+    if b.mode == :native, do: _ = with_provider(b, &Upstream.cancel(&1, b.upstream_id))
+
+    b =
+      b
+      |> Ecto.Changeset.change(
+        status: :cancelling,
+        times: Map.put(b.times, "cancelling_at", System.os_time(:second))
+      )
+      |> Repo.update!()
+
+    {:ok, _} = Oban.insert(Ket.AI.Jobs.Batch.new(%{"batch_id" => b.id}))
+    {:ok, b}
   end
 
   # --- progress ------------------------------------------------------------------------------------------------------
@@ -410,7 +412,6 @@ defmodule Ket.AI.Batches do
 
   defp advance(b, p, now) do
     expires = DateTime.to_unix(b.expires_at)
-    expiring = now >= expires and not Map.has_key?(b.times, "expiring")
 
     cond do
       now >= expires + @grace_s ->
@@ -420,24 +421,32 @@ defmodule Ket.AI.Batches do
           fail(b, "not_ended", "the batch did not end within 6 hours past its completion window")
         )
 
-      expiring and b.mode == :native ->
-        _ = Upstream.cancel(p, b.upstream_id)
-        save(b, status: :cancelling, times: Map.put(b.times, "expiring", now))
-        {:again, 5}
-
-      expiring ->
-        b = save(b, times: Map.put(b.times, "expiring", now))
-        finalize(b, p, read_parts(b), now)
-
-      b.mode == :native ->
-        poll(b, p, now)
-
-      b.status == :cancelling or Map.has_key?(b.times, "expiring") ->
-        finalize(b, p, read_parts(b), now)
+      now >= expires and not Map.has_key?(b.times, "expiring") ->
+        expire(b, p, now)
 
       true ->
-        run_chunk(b, p, now)
+        progress(b, p, now)
     end
+  end
+
+  # the completion window just passed: stop the work and keep what finished
+  defp expire(%{mode: :native} = b, p, now) do
+    _ = Upstream.cancel(p, b.upstream_id)
+    save(b, status: :cancelling, times: Map.put(b.times, "expiring", now))
+    {:again, 5}
+  end
+
+  defp expire(b, p, now) do
+    b = save(b, times: Map.put(b.times, "expiring", now))
+    finalize(b, p, read_parts(b), now)
+  end
+
+  defp progress(%{mode: :native} = b, p, now), do: poll(b, p, now)
+
+  defp progress(b, p, now) do
+    if b.status == :cancelling or Map.has_key?(b.times, "expiring"),
+      do: finalize(b, p, read_parts(b), now),
+      else: run_chunk(b, p, now)
   end
 
   defp poll(b, p, now) do
@@ -447,23 +456,26 @@ defmodule Ket.AI.Batches do
         {:again, min(5 + b.polls * 5, 60)}
 
       {:ok, %{state: :failed, doc: doc}} ->
-        msg =
-          case doc do
-            %{"errors" => %{"data" => [%{"message" => m} | _]}} when is_binary(m) -> m
-            %{"error" => %{"message" => m}} when is_binary(m) -> m
-            _ -> "the provider failed the batch"
-          end
-
-        finish(fail(b, "upstream_failed", String.slice(msg, 0, 500)))
+        finish(fail(b, "upstream_failed", String.slice(failure_message(doc), 0, 500)))
 
       {:ok, %{state: :ended, doc: doc}} ->
-        case Upstream.results(p, b.upstream_id, doc) do
-          {:ok, results} -> finalize(b, p, keyed(b, results), now)
-          {:error, _} -> retry_later(b)
-        end
+        ended(b, p, doc, now)
 
       {:error, _} ->
         retry_later(b)
+    end
+  end
+
+  defp failure_message(%{"errors" => %{"data" => [%{"message" => m} | _]}}) when is_binary(m),
+    do: m
+
+  defp failure_message(%{"error" => %{"message" => m}}) when is_binary(m), do: m
+  defp failure_message(_doc), do: "the provider failed the batch"
+
+  defp ended(b, p, doc, now) do
+    case Upstream.results(p, b.upstream_id, doc) do
+      {:ok, results} -> finalize(b, p, keyed(b, results), now)
+      {:error, _} -> retry_later(b)
     end
   end
 
@@ -481,22 +493,24 @@ defmodule Ket.AI.Batches do
   # Gemini answers may carry no keys: map them to the input lines by position
   defp keyed(b, results) do
     if Enum.any?(results, &match?({:index, _}, &1.custom_id)) do
-      ids =
-        case input_lines(b) do
-          {:ok, lines} -> Enum.map(lines, & &1["custom_id"])
-          :error -> []
-        end
-
-      for r <- results do
-        case r.custom_id do
-          {:index, i} -> %{r | custom_id: Enum.at(ids, i) || "item-#{i}"}
-          _ -> r
-        end
-      end
+      ids = custom_ids(b)
+      Enum.map(results, &key_result(&1, ids))
     else
       results
     end
   end
+
+  defp custom_ids(b) do
+    case input_lines(b) do
+      {:ok, lines} -> Enum.map(lines, & &1["custom_id"])
+      :error -> []
+    end
+  end
+
+  defp key_result(%{custom_id: {:index, i}} = r, ids),
+    do: %{r | custom_id: Enum.at(ids, i) || "item-#{i}"}
+
+  defp key_result(r, _ids), do: r
 
   # read past the file's own expiry: `Ket.AI.Files` keeps a running batch's input (no delete, no prune)
   defp input_lines(b) do

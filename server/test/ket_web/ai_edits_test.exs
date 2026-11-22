@@ -6,8 +6,8 @@ defmodule KetWeb.AIEditsTest do
   # with input images, a streamed interaction, and validation. Shares the key cache and the AI snapshot: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Keys, Tenancy}
   alias Ket.AI.{Catalog, Providers}
+  alias Ket.{Keys, Tenancy}
 
   @fixtures Path.expand("../../../bench/fixtures/ai/kinds", __DIR__)
   @golden ~w(openai_image_edit openai_image_variation google_image_edit openai_translation
@@ -198,27 +198,28 @@ defmodule KetWeb.AIEditsTest do
 
     body
     |> String.split(boundary)
-    |> Enum.flat_map(fn part ->
-      case String.split(part, "\r\n\r\n", parts: 2) do
-        [head, value] ->
-          value = String.replace_suffix(value, "\r\n", "")
-
-          case Regex.run(~r/name="([^"]+)"(; filename="([^"]+)")?/, head) do
-            [_, name, _, filename] ->
-              [{:file, %{name: name, filename: filename, head: head, data: value}}]
-
-            [_, name] ->
-              [{:field, {name, value}}]
-
-            _ ->
-              []
-          end
-
-        _ ->
-          []
-      end
-    end)
+    |> Enum.flat_map(&multipart_part/1)
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  defp multipart_part(part) do
+    case String.split(part, "\r\n\r\n", parts: 2) do
+      [head, value] -> multipart_entry(head, String.replace_suffix(value, "\r\n", ""))
+      _ -> []
+    end
+  end
+
+  defp multipart_entry(head, value) do
+    case Regex.run(~r/name="([^"]+)"(; filename="([^"]+)")?/, head) do
+      [_, name, _, filename] ->
+        [{:file, %{name: name, filename: filename, head: head, data: value}}]
+
+      [_, name] ->
+        [{:field, {name, value}}]
+
+      _ ->
+        []
+    end
   end
 
   # --- golden fixtures ----------------------------------------------------------------------------------------------

@@ -18,7 +18,7 @@ defmodule Ket.AI.Files do
   """
   import Ecto.Query
 
-  alias Ket.AI.{Batch, StoredFile}
+  alias Ket.AI.{Batch, StoredFile, Usage}
   alias Ket.{Error, Repo, Storage}
 
   @kind "ai-files"
@@ -165,27 +165,30 @@ defmodule Ket.AI.Files do
   end
 
   defp parse_lines(lines) do
-    Enum.reduce_while(lines, {:ok, [], MapSet.new()}, fn {l, n}, {:ok, acc, ids} ->
-      # the proxy's decoder (`null` is `:null`), so bodies re-encode with `:json` unchanged
-      case Ket.AI.Usage.decode(l) do
-        %{"custom_id" => id, "method" => "POST", "url" => url, "body" => %{}} = r
-        when is_binary(id) and id != "" and byte_size(id) <= 512 and is_binary(url) ->
-          if MapSet.member?(ids, id),
-            do: {:halt, bad("line #{n}: custom_id #{inspect(id)} is not unique")},
-            else:
-              {:cont,
-               {:ok, [Map.take(r, ~w(custom_id method url body)) | acc], MapSet.put(ids, id)}}
-
-        _ ->
-          {:halt,
-           bad(
-             "line #{n}: each line is a JSON object with a unique custom_id, method POST, a url and a body object"
-           )}
-      end
-    end)
+    lines
+    |> Enum.reduce_while({:ok, [], MapSet.new()}, &parse_line/2)
     |> case do
       {:ok, acc, _} -> {:ok, Enum.reverse(acc)}
       e -> e
+    end
+  end
+
+  defp parse_line({l, n}, {:ok, acc, ids}) do
+    # the proxy's decoder (`null` is `:null`), so bodies re-encode with `:json` unchanged
+    case Usage.decode(l) do
+      %{"custom_id" => id, "method" => "POST", "url" => url, "body" => %{}} = r
+      when is_binary(id) and id != "" and byte_size(id) <= 512 and is_binary(url) ->
+        if MapSet.member?(ids, id),
+          do: {:halt, bad("line #{n}: custom_id #{inspect(id)} is not unique")},
+          else:
+            {:cont,
+             {:ok, [Map.take(r, ~w(custom_id method url body)) | acc], MapSet.put(ids, id)}}
+
+      _ ->
+        {:halt,
+         bad(
+           "line #{n}: each line is a JSON object with a unique custom_id, method POST, a url and a body object"
+         )}
     end
   end
 

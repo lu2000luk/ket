@@ -18,7 +18,17 @@ defmodule Ket.AI.Aliases do
   """
   import Ecto.Query
 
-  alias Ket.AI.{Adapter, AliasMapping, Catalog, ModelAlias, Providers, SemanticCache, Snapshot}
+  alias Ket.AI.{
+    Adapter,
+    AliasMapping,
+    Catalog,
+    ModelAlias,
+    Providers,
+    SemanticCache,
+    Snapshot,
+    Transforms
+  }
+
   alias Ket.{Error, Repo, Tenancy}
 
   @reserved %{
@@ -130,16 +140,18 @@ defmodule Ket.AI.Aliases do
 
     with :ok <- slug(attrs["slug"]),
          {:ok, fields} <- definition(attrs, :chat) do
-      tx(fn ->
-        with {:ok, a} <-
-               %ModelAlias{project_id: project_id, slug: attrs["slug"]}
-               |> Ecto.Changeset.change(fields)
-               |> Ecto.Changeset.unique_constraint([:project_id, :slug])
-               |> Repo.insert() do
-          changed(project_id)
-          {:ok, %{alias: a, mappings: []}}
-        end
-      end)
+      tx(fn -> insert_alias(project_id, attrs["slug"], fields) end)
+    end
+  end
+
+  defp insert_alias(project_id, slug, fields) do
+    with {:ok, a} <-
+           %ModelAlias{project_id: project_id, slug: slug}
+           |> Ecto.Changeset.change(fields)
+           |> Ecto.Changeset.unique_constraint([:project_id, :slug])
+           |> Repo.insert() do
+      changed(project_id)
+      {:ok, %{alias: a, mappings: []}}
     end
   end
 
@@ -158,7 +170,7 @@ defmodule Ket.AI.Aliases do
            :ok <- rekind(a, attrs["kind"]),
            {:ok, fields} <- definition(attrs, a.kind),
            {:ok, a} <- stored(a),
-           fields = if(attrs["slug"], do: Map.put(fields, :slug, attrs["slug"]), else: fields),
+           fields = put_slug(fields, attrs["slug"]),
            next = struct(a, fields),
            :ok <- recheck(next),
            {:ok, updated} <-
@@ -168,28 +180,35 @@ defmodule Ket.AI.Aliases do
              |> Repo.update() do
         changed(project_id)
 
-        changes =
-          for f <- [
-                :slug,
-                :kind,
-                :description,
-                :usage_description,
-                :requires,
-                :default_params,
-                :tags
-              ],
-              Map.get(a, f) != Map.get(updated, f),
-              into: %{},
-              do: {f, [Map.get(a, f), Map.get(updated, f)]}
-
         {:ok,
-         {%{alias: updated, mappings: Map.get(mappings([updated.id]), updated.id, [])}, changes}}
+         {%{alias: updated, mappings: Map.get(mappings([updated.id]), updated.id, [])},
+          definition_changes(a, updated)}}
       end
     end)
     |> case do
       {:ok, {view, changes}} -> {:ok, view, changes}
       e -> e
     end
+  end
+
+  defp put_slug(fields, nil), do: fields
+  defp put_slug(fields, slug), do: Map.put(fields, :slug, slug)
+
+  @definition_fields [
+    :slug,
+    :kind,
+    :description,
+    :usage_description,
+    :requires,
+    :default_params,
+    :tags
+  ]
+
+  defp definition_changes(a, updated) do
+    for f <- @definition_fields,
+        Map.get(a, f) != Map.get(updated, f),
+        into: %{},
+        do: {f, [Map.get(a, f), Map.get(updated, f)]}
   end
 
   defp rename(_a, nil), do: :ok
@@ -324,7 +343,7 @@ defmodule Ket.AI.Aliases do
 
       # `transforms` is the per-alias default of 04 §25.3
       true ->
-        Ket.AI.Transforms.validate(m["transforms"] || m[:transforms])
+        Transforms.validate(m["transforms"] || m[:transforms])
     end
   end
 
@@ -377,13 +396,15 @@ defmodule Ket.AI.Aliases do
     attrs = stringify(attrs)
 
     with {:ok, env} <- env(env_id) do
-      tx(fn ->
-        with {:ok, a} <- find(env.project_id, ref),
-             {:ok, a} <- stored(a) do
-          prev = Repo.get_by(AliasMapping, alias_id: a.id, env_id: env_id)
-          write_mapping(env, a, prev, attrs)
-        end
-      end)
+      tx(fn -> set_mapping(env, env_id, ref, attrs) end)
+    end
+  end
+
+  defp set_mapping(env, env_id, ref, attrs) do
+    with {:ok, a} <- find(env.project_id, ref),
+         {:ok, a} <- stored(a) do
+      prev = Repo.get_by(AliasMapping, alias_id: a.id, env_id: env_id)
+      write_mapping(env, a, prev, attrs)
     end
   end
 
@@ -456,8 +477,19 @@ defmodule Ket.AI.Aliases do
 
   defp retry(r) when is_map(r) do
     r = stringify(r)
+    checks = retry_checks()
 
-    checks = [
+    case Map.keys(r) -- Enum.map(checks, &elem(&1, 0)) do
+      [] -> retry_values(r, checks)
+      extra -> bad("retry has unknown fields #{Enum.join(extra, ", ")}")
+    end
+  end
+
+  defp retry(_), do: bad("retry is an object")
+
+  # {field, valid?, what it must be}
+  defp retry_checks do
+    [
       {"max_attempts", &(is_integer(&1) and &1 in 1..10), "an integer 1 to 10"},
       {"retry_on", &(is_list(&1) and &1 -- @retry_on == []),
        "a list of #{Enum.join(@retry_on, ", ")}"},
@@ -465,20 +497,14 @@ defmodule Ket.AI.Aliases do
        "an integer 100 to 3600000"},
       {"ttfb_timeout_ms", &(is_integer(&1) and &1 in 100..3_600_000), "an integer 100 to 3600000"}
     ]
-
-    case Map.keys(r) -- Enum.map(checks, &elem(&1, 0)) do
-      [] ->
-        case Enum.find(checks, fn {k, ok?, _} -> Map.has_key?(r, k) and not ok?.(r[k]) end) do
-          nil -> {:ok, %{retry: r}}
-          {k, _, msg} -> bad("retry.#{k} is #{msg}")
-        end
-
-      extra ->
-        bad("retry has unknown fields #{Enum.join(extra, ", ")}")
-    end
   end
 
-  defp retry(_), do: bad("retry is an object")
+  defp retry_values(r, checks) do
+    case Enum.find(checks, fn {k, ok?, _} -> Map.has_key?(r, k) and not ok?.(r[k]) end) do
+      nil -> {:ok, %{retry: r}}
+      {k, _, msg} -> bad("retry.#{k} is #{msg}")
+    end
+  end
 
   defp total_timeout(nil), do: {:ok, %{}}
 
@@ -548,25 +574,25 @@ defmodule Ket.AI.Aliases do
 
   @doc false
   # `{:ok, normalized_targets, warnings}` against env_id's effective providers and the catalog
-  def check_targets(env_id, a, targets) when is_list(targets) do
-    if length(targets) > @max_targets do
-      bad("at most #{@max_targets} targets")
-    else
-      providers = Map.new(Providers.effective(env_id), &{&1.id, &1})
-      overrides = Catalog.overrides(a.project_id)
+  def check_targets(_env_id, _a, targets)
+      when is_list(targets) and length(targets) > @max_targets,
+      do: bad("at most #{@max_targets} targets")
 
-      targets
-      |> Enum.with_index()
-      |> Enum.reduce_while({:ok, [], []}, fn {t, i}, {:ok, acc, warns} ->
-        case target(stringify(t), i, a, providers, overrides) do
-          {:ok, t, w} -> {:cont, {:ok, [t | acc], warns ++ w}}
-          {:error, msg} -> {:halt, bad("targets[#{i}]: #{msg}")}
-        end
-      end)
-      |> case do
-        {:ok, ts, warns} -> {:ok, Enum.reverse(ts), warns}
-        e -> e
+  def check_targets(env_id, a, targets) when is_list(targets) do
+    providers = Map.new(Providers.effective(env_id), &{&1.id, &1})
+    overrides = Catalog.overrides(a.project_id)
+
+    targets
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, [], []}, fn {t, i}, {:ok, acc, warns} ->
+      case target(stringify(t), i, a, providers, overrides) do
+        {:ok, t, w} -> {:cont, {:ok, [t | acc], warns ++ w}}
+        {:error, msg} -> {:halt, bad("targets[#{i}]: #{msg}")}
       end
+    end)
+    |> case do
+      {:ok, ts, warns} -> {:ok, Enum.reverse(ts), warns}
+      e -> e
     end
   end
 
