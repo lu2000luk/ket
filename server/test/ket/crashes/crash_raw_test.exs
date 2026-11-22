@@ -173,4 +173,28 @@ defmodule Ket.Crashes.CrashRawTest do
     caught_up()
     assert q("SELECT count() FROM crash_occurrences WHERE env_id = '#{ctx.env_uuid}'") == [[3]]
   end
+
+  test "non-string attachment headers fall back to defaults instead of failing the crash", ctx do
+    body =
+      Enum.join(
+        [
+          ~s({"event_id":"0f1e2d3c4b5a69788796a5b4c3d2e1f0"}),
+          ~s({"type":"event"}),
+          ~s({"exception":{"values":[{"type":"E","value":"x"}]}}),
+          ~s({"type":"attachment","length":3,"filename":{},"content_type":[-1],"attachment_type":7}),
+          "abc"
+        ],
+        "\n"
+      )
+
+    conn =
+      conn(:post, "/i/v1/sentry/api/7/envelope/?sentry_key=#{ctx.pk}", body)
+      |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+
+    assert conn.status == 200
+    {:ok, [{_, _, [{:crash_raw, rec}]}], :eof} = Log.read_range(:start, :end, 100)
+
+    assert [%{"name" => "", "content_type" => "", "attachment_type" => "event.attachment"}] =
+             rec.attachments
+  end
 end
