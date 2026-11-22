@@ -18502,7 +18502,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The project's `.ket/env.d.ts` for `ket types`: a `Ket.Register` augmentation of @ket/script-types that makes\nevent names, secret names, client slugs, connectors (name and kind, so `utils.app.db(name)` gets the right\nclient), computed keys, cohorts, the platform/device/feedback-source registries and (with env_id) that\nenvironment's flags autocomplete and type-check. Names stay open strings, so new ones never break a build.\nConfig vars and model aliases are untyped until those registries exist.\n",
+        "description": "The project's `.ket/env.d.ts` for `ket types`: a `Ket.Register` augmentation of @ket/script-types that makes\nevent names, secret names, client slugs, connectors (name and kind, so `utils.app.db(name)` gets the right\nclient), computed keys, cohorts, the platform/device/feedback-source registries and (with env_id) that\nenvironment's flags autocomplete and type-check. Names stay open strings, so new ones never break a build.\nConfig vars are typed by their type (nullable without a default or, with env_id, a value in that environment).\nModel aliases are untyped until that registry exists.\n",
         "operationId": "script_types.generate",
         "parameters": [
           {
@@ -22538,7 +22538,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`, `behavior_vectors`); `sql.schema` lists their columns.\n`dialect: \"ketql\"` (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved\nSQL views by name. `dialect: \"clickhouse\"` runs the SQL unchanged. Bind values as `{name:Type}` parameters with\n`params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;\nsql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.\nErrors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.\n",
+        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`, `behavior_vectors`); `sql.schema` lists their columns.\n`dialect: \"ketql\"` (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved\nSQL views by name. `dialect: \"clickhouse\"` runs the SQL unchanged. Bind values as `{name:Type}` parameters with\n`params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;\nsql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.\nNeeds pii:read too (values are unmasked); audited by query hash.\nErrors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.\n",
         "operationId": "sql.query",
         "parameters": [
           {
@@ -27092,7 +27092,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Starts an ad-hoc export: a SQL editor query (KetQL or ClickHouse SQL, run as the environment's read-only\nClickHouse user, so it sees only this environment) streamed as CSV, JSONEachRow or Parquet, or an insight\nresult (the insights.query input) as CSV (series results) or JSON. At most 10 million rows. Runs in the\nbackground: poll exports.get_adhoc, or subscribe a webhook to export.succeeded / export.failed. When it\nsucceeds exports.download returns a 24 h download link; the file is kept 7 days.\n",
+        "description": "Starts an ad-hoc export: a SQL editor query (KetQL or ClickHouse SQL, run as the environment's read-only\nClickHouse user, so it sees only this environment; also needs sql:read and pii:read) streamed as CSV (raw\ncells, no spreadsheet formula escaping), JSONEachRow or Parquet, or an insight\nresult (the insights.query input) as CSV (series results) or JSON. At most 10 million rows. Runs in the\nbackground: poll exports.get_adhoc, or subscribe a webhook to export.succeeded / export.failed. When it\nsucceeds exports.download returns a 24 h download link; the file is kept 7 days.\n",
         "operationId": "exports.create",
         "parameters": [
           {
@@ -32142,7 +32142,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole\nresult as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past\nthat) within the 64 MiB result cap of the environment's ClickHouse profile (larger results fail with\nquery_limit; use exports for bulk data). Not cached; recorded in sql.history.\n",
+        "description": "Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole\nresult as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past\nthat) within 16 MiB of result data (larger results fail with query_limit; use exports.create for bulk\ndata). CSV text cells starting with = + - @ tab or CR get a leading ' (spreadsheet formula defusing). Needs\npii:read too. Not cached; recorded in sql.history and the audit log (query hash).\n",
         "operationId": "sql.download",
         "parameters": [
           {
