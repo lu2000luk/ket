@@ -19,13 +19,23 @@ defmodule Ket.AI.Providers do
 
   Changes broadcast `{:ai_providers_changed, org_id}` on `topic/0` after commit.
 
-  shortcut: `effective/1` reads the app DB and the secrets cache per call; the per-env ETS snapshot `{:ai, env_id}`
-  of 04 §4.3 belongs to the hot path (#73), which can subscribe to `topic/0` and `Ket.Secrets.topic/0`.
+  `effective/1` reads the app DB and the secrets cache per call; the proxy reads `Ket.AI.Snapshot` instead, which
+  every change here flushes (direct-model toggles too, as `{:ai_direct_models_changed, env_id}`).
   """
   import Ecto.Query
 
   alias Ket.{Error, Repo, Secrets, Tenancy}
-  alias Ket.AI.{DirectModel, Presets, Probe, Provider, ProviderDisable, ProviderRow, Redacted}
+
+  alias Ket.AI.{
+    DirectModel,
+    Presets,
+    Probe,
+    Provider,
+    ProviderDisable,
+    ProviderRow,
+    Redacted,
+    Snapshot
+  }
 
   @topic "ket:ai_providers"
   @fields [:name, :base_url, :api_type, :headers, :auth, :settings]
@@ -501,11 +511,8 @@ defmodule Ket.AI.Providers do
 
   defp tx(fun), do: if(Repo.in_transaction?(), do: fun.(), else: Repo.transact_write(fun))
 
-  defp changed(org_id) do
-    Repo.after_commit(fn ->
-      Phoenix.PubSub.broadcast(Ket.PubSub, @topic, {:ai_providers_changed, org_id})
-    end)
-  end
+  # Snapshot.flush/2 drops this node's hot-path entries and broadcasts `{:ai_providers_changed, org_id}`
+  defp changed(org_id), do: Repo.after_commit(fn -> Snapshot.flush(:all, org_id) end)
 
   # --- effective set and resolution -------------------------------------------------------------------------------
 
@@ -732,9 +739,14 @@ defmodule Ket.AI.Providers do
           conflict_target: [:env_id, :provider_id, :upstream_model]
         )
 
+        direct_changed(env_id)
         {:ok, {row, prev}}
       else
-        if prev, do: Repo.delete!(prev)
+        if prev do
+          Repo.delete!(prev)
+          direct_changed(env_id)
+        end
+
         {:ok, {nil, prev}}
       end
     else
@@ -745,6 +757,8 @@ defmodule Ket.AI.Providers do
         e
     end
   end
+
+  defp direct_changed(env_id), do: Repo.after_commit(fn -> Snapshot.flush(env_id, nil) end)
 
   defp valid_model(m) when is_binary(m) and byte_size(m) in 1..256 do
     if String.valid?(m) and not String.match?(m, ~r/[\x00-\x1f\x7f]/),

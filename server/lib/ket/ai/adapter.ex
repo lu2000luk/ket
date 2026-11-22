@@ -1,0 +1,167 @@
+defmodule Ket.AI.Adapter do
+  @moduledoc """
+  One adapter per built-in apiType (04 §4.2): `Ket.AI.Adapter.{OpenAI, OpenRouter, Anthropic, Google}`. An adapter
+  says which wire formats a provider serves natively per model kind (`formats/3`, the §24.1 table), builds the
+  upstream request (`build/3`), classifies upstream errors (`classify_error/3`, §7.7), describes the provider's prompt
+  cache (`cache_profile/2`, read by #77) and runs the half-open probe (`health_probe/1`).
+
+  As built (Milestone D): `build/3` returns a plain `t:request/0` map instead of a `%Finch.Request{}`, because the
+  relay is `Ket.AI.Relay` on `Mint.HTTP1` (§3.3 step 9). `custom` providers have no adapter here: their conversion
+  script (#139) replaces `build/3`.
+
+  Formats: chat `:oa_chat | :oa_resp | :an_msg | :gm_gen`; other kinds `:oa_embed`, `:gm_embed`, `:rerank`,
+  `:oa_image`, `:gm_image`, `:oa_video`, `:oa_speech`, `:gm_tts`, `:oa_transcribe`, `:or_stt`, `:gm_stt`,
+  `:or_decision` (their endpoints arrive with #140 to #143).
+  """
+  alias Ket.AI.{Attempt, Probe, Provider}
+  alias Ket.Error
+
+  @type kind :: :chat | :embedding | :rerank | :image | :video | :tts | :stt | :decision
+  @type request :: %{
+          method: String.t(),
+          url: String.t(),
+          headers: [{String.t(), String.t()}],
+          body: iodata()
+        }
+  @type verdict :: {:retry | :fallback | :fatal, atom(), non_neg_integer() | nil}
+
+  @callback api_type() :: :openrouter | :anthropic | :google | :openai
+  @callback formats(Provider.t(), kind(), upstream_model :: String.t()) :: [atom()]
+  @callback build(Provider.t(), Attempt.t(), raw :: binary()) ::
+              {:ok, request()} | {:error, Error.t()}
+  @callback classify_error(status :: pos_integer(), headers :: list(), body :: binary()) ::
+              verdict()
+  @callback cache_profile(Provider.t(), upstream_model :: String.t()) :: map()
+  @callback health_probe(Provider.t()) :: {:ok, non_neg_integer()} | {:error, term()}
+
+  @adapters %{
+    openai: Ket.AI.Adapter.OpenAI,
+    openrouter: Ket.AI.Adapter.OpenRouter,
+    anthropic: Ket.AI.Adapter.Anthropic,
+    google: Ket.AI.Adapter.Google
+  }
+
+  @kinds [:chat, :embedding, :rerank, :image, :video, :tts, :stt, :decision]
+  @retry_cap_ms 60_000
+
+  @doc "The model kinds of 04 §24.1."
+  def kinds, do: @kinds
+
+  @doc "The adapter module of `provider`'s apiType, or `:error` (`custom`)."
+  @spec module(Provider.t()) :: {:ok, module()} | :error
+  def module(%Provider{api_type: t}), do: Map.fetch(@adapters, t)
+
+  # --- shared by the adapters -------------------------------------------------------------------------------------
+
+  @doc "`base` (trailing `/` dropped) joined with `path`."
+  @spec join(String.t(), String.t()) :: String.t()
+  def join(base, path), do: String.trim_trailing(base, "/") <> path
+
+  @doc "Whether `base`'s path already ends with one of `versions` (e.g. `/v1`), so the adapter must not add it."
+  @spec versioned?(String.t(), [String.t()]) :: boolean()
+  def versioned?(base, versions) do
+    path = (URI.parse(base).path || "") |> String.trim_trailing("/")
+    Enum.any?(versions, &String.ends_with?(path, &1))
+  end
+
+  @doc """
+  A JSON POST: the provider's auth headers (`Ket.AI.Provider.headers/1`), `extra` client headers the adapter
+  forwards, and `body` (a map, encoded, or raw bytes).
+  """
+  @spec post(Provider.t(), String.t(), [{String.t(), String.t()}], map() | binary(), boolean()) ::
+          {:ok, request()}
+  def post(p, url, extra, body, stream) do
+    base = Provider.headers(p)
+    names = MapSet.new(base, &elem(&1, 0))
+    # client headers never replace the provider's own (its auth, or a static header)
+    extra = Enum.reject(extra, fn {k, _} -> MapSet.member?(names, k) end)
+
+    accept = if stream, do: "text/event-stream", else: "application/json"
+
+    {:ok,
+     %{
+       method: "POST",
+       url: url,
+       headers: [{"content-type", "application/json"}, {"accept", accept} | base ++ extra],
+       body: if(is_map(body), do: :json.encode(body), else: body)
+     }}
+  end
+
+  @doc "The body with `model` set to the attempt's upstream model."
+  @spec with_model(map(), Attempt.t()) :: map()
+  def with_model(body, %Attempt{upstream_model: m}), do: Map.put(body, "model", m)
+
+  @doc """
+  OpenAI Chat streams always ask for usage (04 §3.4: `stream_options.include_usage = true`, as OpenRouter does).
+  """
+  @spec include_usage(map(), Attempt.t()) :: map()
+  def include_usage(body, %Attempt{format: :oa_chat, stream: true}) do
+    opts = if is_map(body["stream_options"]), do: body["stream_options"], else: %{}
+    Map.put(body, "stream_options", Map.put(opts, "include_usage", true))
+  end
+
+  def include_usage(body, _attempt), do: body
+
+  @doc """
+  The default error classification (04 §7.7): `401/403` → fatal `provider_auth_failed`; `429` → `retry` when
+  `retry-after` ≤ 2 s, else `fallback`; connect-like statuses (`408`, `5xx`, `529`) → `fallback`; a `400` saying the
+  context is too long → `fallback` with `context_length_exceeded`; any other `4xx` → fatal (passed through).
+  """
+  @spec classify(pos_integer(), list(), binary()) :: verdict()
+  def classify(status, headers, body) do
+    ra = retry_after_ms(headers)
+
+    cond do
+      status in [401, 403] -> {:fatal, :provider_auth_failed, nil}
+      status == 429 and ra != nil and ra <= 2_000 -> {:retry, :rate_limited, ra}
+      status == 429 -> {:fallback, :rate_limited, ra}
+      status in [408, 409, 425, 529] or status >= 500 -> {:fallback, :upstream_error, ra}
+      status in [400, 413] and context_length?(body) -> {:fallback, :context_length_exceeded, nil}
+      true -> {:fatal, :upstream_error, nil}
+    end
+  end
+
+  @context [
+    "context_length_exceeded",
+    "context length",
+    "prompt is too long",
+    "maximum context",
+    "exceeds the maximum number of tokens",
+    "input token count"
+  ]
+
+  defp context_length?(body), do: :binary.match(String.downcase(body), @context) != :nomatch
+
+  @doc "The upstream's `retry-after-ms` / `retry-after` (seconds) in ms, capped at 60 s; nil when absent."
+  @spec retry_after_ms(list()) :: non_neg_integer() | nil
+  def retry_after_ms(headers) do
+    ms = header_int(headers, "retry-after-ms")
+    s = header_int(headers, "retry-after")
+
+    cond do
+      ms -> min(ms, @retry_cap_ms)
+      s -> min(s * 1000, @retry_cap_ms)
+      true -> nil
+    end
+  end
+
+  defp header_int(headers, name) do
+    with {_, v} <- List.keyfind(headers, name, 0),
+         {n, _} when n >= 0 <- Integer.parse(String.trim(v)),
+         do: n,
+         else: (_ -> nil)
+  end
+
+  @doc "The probe of `Ket.AI.Probe` as a `health_probe/1` result."
+  @spec probe(Provider.t()) :: {:ok, non_neg_integer()} | {:error, String.t()}
+  def probe(p) do
+    case Probe.run(p, 5_000) do
+      %{ok: true, latency_ms: ms} -> {:ok, ms * 1000}
+      %{error: e} -> {:error, e}
+    end
+  end
+
+  @doc "The client header values among `names` (lowercased), to forward on passthrough."
+  @spec forward([{String.t(), String.t()}], [String.t()]) :: [{String.t(), String.t()}]
+  def forward(client_headers, names), do: Enum.filter(client_headers, fn {k, _} -> k in names end)
+end
