@@ -117,6 +117,7 @@ defmodule Ket.Ops.Scripts.Schemas do
           track: "stable",
           branch: "",
           rollout_bp: 10_000,
+          rollout_at: nil,
           status: "active",
           granted_caps: %{kv: "write"},
           auto_rollback: %{},
@@ -177,6 +178,7 @@ defmodule Ket.Ops.Scripts.Schemas do
         :track,
         :branch,
         :rollout_bp,
+        :rollout_at,
         :status,
         :granted_caps,
         :auto_rollback,
@@ -291,6 +293,12 @@ defmodule Ket.Ops.Scripts.Deployment do
       rollout_bp: %Schema{
         type: :integer,
         description: "canary share in basis points (10000 = all)"
+      },
+      rollout_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "when rollout_bp last changed (canary steps); null = created_at"
       },
       status: %Schema{
         type: :string,

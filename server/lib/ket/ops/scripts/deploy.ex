@@ -167,6 +167,7 @@ end
 defmodule Ket.Ops.Scripts.Promote do
   @moduledoc "Op `scripts.promote` (03 §9.5, §18)."
   alias Ket.Ops.Scripts.{DeployOps, DeployResult, Schemas}
+  alias OpenApiSpex.Schema
 
   defmodule Input do
     @moduledoc false
@@ -177,6 +178,13 @@ defmodule Ket.Ops.Scripts.Promote do
         "ScriptsPromoteInput",
         %{
           script_id: Schemas.script_ref(),
+          rollout_bp: %Schema{
+            type: :integer,
+            minimum: 1,
+            maximum: 10_000,
+            description:
+              "below 10000: only set the canary's share (a manual rollout step); omitted or 10000: promote"
+          },
           reason: Schemas.reason()
         },
         [:script_id]
@@ -189,7 +197,9 @@ defmodule Ket.Ops.Scripts.Promote do
     summary: "Promote a canary to stable",
     description: """
     Makes the active canary deployment the stable one for every user, in one step: the old stable deployment is
-    superseded (and stays the rollback target). Schedules switch to the promoted version.
+    superseded (and stays the rollback target). Schedules switch to the promoted version. With rollout_bp below
+    10000 it only raises (or lowers) the canary's share of users, in basis points, and restarts the automatic step
+    clock.
     """,
     permission: "scripts:deploy",
     scope: :environment,
@@ -204,6 +214,19 @@ defmodule Ket.Ops.Scripts.Promote do
         input: %{env_id: Schemas.ids().env, script_id: "welcome-mail"},
         output: %{deployment: Schemas.deployment_example(), ready: true},
         note: "promote"
+      },
+      %{
+        input: %{env_id: Schemas.ids().env, script_id: "welcome-mail", rollout_bp: 2_500},
+        output: %{
+          deployment:
+            Schemas.deployment_example(%{
+              track: "canary",
+              rollout_bp: 2_500,
+              rollout_at: "2026-11-20T10:10:00.000000Z"
+            }),
+          ready: true
+        },
+        note: "raise the canary to 25 %"
       }
     ]
 
