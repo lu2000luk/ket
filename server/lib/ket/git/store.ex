@@ -214,12 +214,23 @@ defmodule Ket.Git.Store do
 
   @doc """
   Stores objects `%{sha, type, size, z}` (`z` a zlib stream or `{:file, path}`) not stored yet. Large ones go to
-  `Ket.Storage` first, so a row never names a missing file.
+  `Ket.Storage` first, so a row never names a missing file. Objects already stored get a fresh `inserted_at`, so
+  GC's grace period covers an old unreachable object a push or commit is referencing again.
   """
   @spec put(String.t(), [map()]) :: :ok | {:error, term()}
   def put(project_id, objects) do
-    have = existing(project_id, Enum.map(objects, & &1.sha))
     now = DateTime.utc_now()
+    shas = objects |> Enum.map(& &1.sha) |> Enum.uniq()
+
+    # touch before looking: a row GC deletes after this is missing from `have` and is stored again
+    for chunk <- Enum.chunk_every(shas, @chunk) do
+      Repo.update_all(
+        from(o in StoredObject, where: o.project_id == ^project_id and o.sha in ^chunk),
+        set: [inserted_at: now]
+      )
+    end
+
+    have = existing(project_id, shas)
 
     objects
     |> Enum.reject(&MapSet.member?(have, &1.sha))

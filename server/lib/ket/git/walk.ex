@@ -53,6 +53,11 @@ defmodule Ket.Git.Walk do
   The fetch negotiation result (gitprotocol-v2 `fetch`): objects to send for `wants`, given the client's `common`
   haves and its current `client_shallow` commits. `deepen` is nil, `{:depth, n}`, `{:relative, n}` or `{:since, unix}`.
   Returns `%{send: MapSet, shallow: [sha], unshallow: [sha]}`.
+
+  Like git's revision walk, commits are walked newest first from the wants (interesting) and the common haves
+  (uninteresting, a mark their parents inherit) until no interesting commit is left, so the cost follows what is
+  sent, not the history behind the haves. The trees of the uninteresting parents of sent commits (the edges) are
+  what the client is known to have; a tree shared only with an older commit may be sent again (harmless).
   """
   @spec plan(
           load(),
@@ -64,7 +69,6 @@ defmodule Ket.Git.Walk do
           %{send: MapSet.t(), shallow: [Object.sha()], unshallow: [Object.sha()]}
   def plan(load, wants, common, client_shallow, deepen) do
     client_shallow = MapSet.new(client_shallow)
-    have = closure(load, common, shallow: client_shallow)
     {new_shallow, unshallow} = boundary(load, wants, client_shallow, deepen)
     stop_parents = MapSet.union(MapSet.difference(client_shallow, unshallow), new_shallow)
 
@@ -75,13 +79,126 @@ defmodule Ket.Git.Walk do
           p <- c.parents,
           do: p
 
-    send = closure(load, wants ++ unshallow_parents, shallow: stop_parents, stop: have)
+    {tags, commits, others} = split(load, wants ++ unshallow_parents, {[], [], []}, 0)
+
+    {sent, edges} =
+      commit_walk(load, commits, common, %{client_shallow: client_shallow, stop: stop_parents})
+
+    have = closure(load, edges)
+    roots = Enum.map(sent, fn {_, c} -> c.tree end) ++ others
+
+    send =
+      load
+      |> closure(roots, stop: have)
+      |> MapSet.union(MapSet.new(Map.keys(sent) ++ tags))
 
     %{
       send: send,
       shallow: new_shallow |> MapSet.difference(client_shallow) |> MapSet.to_list(),
       unshallow: MapSet.to_list(unshallow)
     }
+  end
+
+  # wants by type: tag objects (sent as they are, their targets split in turn), commits, other objects
+  defp split(_load, [], acc, _depth), do: acc
+  defp split(_load, _shas, acc, 10), do: acc
+
+  defp split(load, shas, acc, depth) do
+    {targets, acc} =
+      Enum.reduce(load.(Enum.uniq(shas)), {[], acc}, fn
+        {s, {:tag, body}}, {ts, {tags, commits, others}} ->
+          ts =
+            case Object.parse_tag(body) do
+              {:ok, t} -> [t.object | ts]
+              _ -> ts
+            end
+
+          {ts, {[s | tags], commits, others}}
+
+        {s, {:commit, _}}, {ts, {tags, commits, others}} ->
+          {ts, {tags, [s | commits], others}}
+
+        {s, _}, {ts, {tags, commits, others}} ->
+          {ts, {tags, commits, [s | others]}}
+      end)
+
+    split(load, targets, acc, depth + 1)
+  end
+
+  # the commits to send (`%{sha => commit}`) and the trees of the edges; `w` holds the queue (unprocessed shas),
+  # `marks` (sha => uninteresting?), `info` (sha => commit | :none) and the processed set
+  defp commit_walk(load, wants, common, opts) do
+    marks = Map.merge(Map.new(wants, &{&1, false}), Map.new(common, &{&1, true}))
+
+    w = %{
+      queue: MapSet.new(Map.keys(marks)),
+      marks: marks,
+      info: %{},
+      done: MapSet.new(),
+      sent: %{}
+    }
+
+    commit_walk(load, w, opts)
+  end
+
+  defp commit_walk(load, w, opts) do
+    info =
+      case Enum.reject(w.queue, &Map.has_key?(w.info, &1)) do
+        [] -> w.info
+        missing -> Map.merge(w.info, parse_commits(load, missing))
+      end
+
+    w = %{w | info: info, queue: MapSet.filter(w.queue, &(info[&1] != :none))}
+
+    if Enum.all?(w.queue, &w.marks[&1]) do
+      edges =
+        for {_, c} <- w.sent,
+            p <- c.parents,
+            w.marks[p] == true,
+            %{tree: tree} <- [w.info[p]],
+            uniq: true,
+            do: tree
+
+      {w.sent, edges}
+    else
+      sha = Enum.max_by(w.queue, &w.info[&1].time)
+      w = %{w | queue: MapSet.delete(w.queue, sha), done: MapSet.put(w.done, sha)}
+      commit_walk(load, step(w, sha, w.info[sha], opts), opts)
+    end
+  end
+
+  # an uninteresting commit passes its mark to its parents (not past a client-shallow commit: the client lacks them)
+  defp step(w, sha, c, opts) do
+    cond do
+      w.marks[sha] and MapSet.member?(opts.client_shallow, sha) ->
+        w
+
+      w.marks[sha] ->
+        mark(w, Enum.reject(c.parents, &MapSet.member?(w.done, &1)), true)
+
+      MapSet.member?(opts.stop, sha) ->
+        %{w | sent: Map.put(w.sent, sha, c)}
+
+      true ->
+        w = %{w | sent: Map.put(w.sent, sha, c)}
+        mark(w, Enum.reject(c.parents, &Map.has_key?(w.marks, &1)), false)
+    end
+  end
+
+  defp mark(w, shas, uninteresting?) do
+    marks = Enum.reduce(shas, w.marks, &Map.put(&2, &1, uninteresting?))
+    %{w | marks: marks, queue: Enum.into(shas, w.queue)}
+  end
+
+  defp parse_commits(load, shas) do
+    loaded = load.(shas)
+
+    Map.new(shas, fn s ->
+      with {:commit, body} <- Map.get(loaded, s),
+           {:ok, c} <- Object.parse_commit(body),
+           do: {s, c},
+           else: (_ -> {s, :none})
+    end)
   end
 
   # the new shallow boundary and the client-shallow commits it lifts
