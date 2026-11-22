@@ -3,11 +3,15 @@ defmodule Ket.Git.Jobs.GC do
   Weekly object GC (03 §21.8): per repository, objects not reachable from any ref, from the `git_ref_log` of the
   last 90 days or from a script version's tree (`script_versions.tree_sha`) are deleted, with their `Ket.Storage`
   files. Objects younger than a day are kept, so a push that stored its objects but has not moved its ref yet
-  never loses them. Pending deploy requests' commits are roots too.
+  never loses them (`Ket.Git.Store.put/2` refreshes the age of objects it is handed again, and the delete
+  re-checks the age). Pending deploy requests' commits are roots too. A repository whose collection fails (e.g. an
+  unreadable storage file) is logged and skipped; the others are still collected.
   """
   use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 3_600]
 
   import Ecto.Query
+
+  require Logger
 
   alias Ket.Git.{Ref, RefLog, Repository, Store, StoredObject, Walk}
   alias Ket.Repo
@@ -21,8 +25,17 @@ defmodule Ket.Git.Jobs.GC do
 
   @impl Oban.Worker
   def perform(_job) do
-    Repo.all(Repository) |> Enum.each(&collect/1)
+    Repo.all(Repository) |> Enum.each(&safe_collect/1)
     :ok
+  end
+
+  defp safe_collect(repo) do
+    collect(repo)
+  rescue
+    e ->
+      Logger.error(
+        "git GC of #{repo.project_id} failed: " <> Exception.format(:error, e, __STACKTRACE__)
+      )
   end
 
   @doc "Collects one repository now; returns the number of objects deleted."
@@ -42,13 +55,24 @@ defmodule Ket.Git.Jobs.GC do
       )
       |> Enum.reject(fn {sha, _} -> MapSet.member?(reachable, sha) end)
 
-    for chunk <- Enum.chunk_every(dead, @chunk) do
-      shas = Enum.map(chunk, &elem(&1, 0))
-      Repo.delete_all(from(o in StoredObject, where: o.project_id == ^pid and o.sha in ^shas))
-      for {_, key} <- chunk, key, do: Ket.Storage.delete(key)
-    end
+    deleted =
+      for chunk <- Enum.chunk_every(dead, @chunk) do
+        shas = Enum.map(chunk, &elem(&1, 0))
 
-    length(dead)
+        # an object re-put since the read above has a fresh inserted_at: it stays, and so does its file
+        Repo.delete_all(
+          from(o in StoredObject,
+            where: o.project_id == ^pid and o.sha in ^shas and o.inserted_at < ^cutoff
+          )
+        )
+
+        kept = Store.existing(pid, shas)
+        gone = Enum.reject(chunk, fn {sha, _} -> MapSet.member?(kept, sha) end)
+        for {_, key} <- gone, key, do: Ket.Storage.delete(key)
+        length(gone)
+      end
+
+    Enum.sum(deleted)
   end
 
   defp roots(repo, now) do

@@ -257,7 +257,7 @@ defmodule Ket.Ops.Git.BranchesCreate do
   def prepare(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, sha} <- Schemas.resolve(t, GitDeploy.repo(t.project_id), input.from) do
+    with {:ok, sha} <- Schemas.resolve(actor, t, GitDeploy.repo(t.project_id), input.from) do
       GitDeploy.prebuild(actor, Schemas.project(t), [sha])
       {:ok, opts}
     end
@@ -269,7 +269,7 @@ defmodule Ket.Ops.Git.BranchesCreate do
     repo = GitDeploy.repo(t.project_id)
     name = "refs/heads/" <> input.name
 
-    with {:ok, sha} <- Schemas.resolve(t, repo, input.from),
+    with {:ok, sha} <- Schemas.resolve(actor, t, repo, input.from),
          {:ok, _} <-
            Schemas.single(
              Apply.ref_update(actor, Schemas.project(t), [%{name: name, old: nil, new: sha}],
@@ -634,7 +634,7 @@ defmodule Ket.Ops.Git.CommitsCreate do
     head = Store.ref(repo, name)
 
     with {:ok, changes, blobs} <- changes(input.files),
-         {:ok, parent} <- parent(t, repo, head, input),
+         {:ok, parent} <- parent(actor, t, repo, head, input),
          {:ok, base_tree} <- base_tree(pid, parent),
          {:ok, tree, trees} <- build(pid, base_tree, changes),
          {:ok, tree, trees} <- root(tree, trees),
@@ -712,7 +712,7 @@ defmodule Ket.Ops.Git.CommitsCreate do
        else: {:error, Error.new(:invalid_input, "bad path #{inspect(path)}")}
   end
 
-  defp parent(_t, _repo, head, %{parent: hex}) when is_binary(hex) do
+  defp parent(_actor, _t, _repo, head, %{parent: hex}) when is_binary(hex) do
     case Object.from_hex(hex) do
       {:ok, sha} when head != nil and head.sha == sha -> {:ok, sha}
       {:ok, _} -> {:error, Error.new(:conflict, "the branch moved: fetch its head and retry")}
@@ -720,9 +720,9 @@ defmodule Ket.Ops.Git.CommitsCreate do
     end
   end
 
-  defp parent(_t, _repo, %{sha: sha}, _input), do: {:ok, sha}
-  defp parent(_t, _repo, nil, %{from: nil}), do: {:ok, nil}
-  defp parent(t, repo, nil, %{from: rev}), do: Schemas.resolve(t, repo, rev)
+  defp parent(_actor, _t, _repo, %{sha: sha}, _input), do: {:ok, sha}
+  defp parent(_actor, _t, _repo, nil, %{from: nil}), do: {:ok, nil}
+  defp parent(actor, t, repo, nil, %{from: rev}), do: Schemas.resolve(actor, t, repo, rev)
 
   defp base_tree(_pid, nil), do: {:ok, nil}
 

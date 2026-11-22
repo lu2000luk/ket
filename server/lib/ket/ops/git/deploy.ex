@@ -466,7 +466,7 @@ defmodule Ket.Ops.Git.BranchesPromote do
   def prepare(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, sha} <- Schemas.resolve(t, GitDeploy.repo(t.project_id), input.from) do
+    with {:ok, sha} <- Schemas.resolve(actor, t, GitDeploy.repo(t.project_id), input.from) do
       GitDeploy.prebuild(actor, Schemas.project(t), [sha])
       {:ok, opts}
     end
@@ -479,7 +479,7 @@ defmodule Ket.Ops.Git.BranchesPromote do
     repo = GitDeploy.repo(pid)
     head = Store.ref(repo, GitDeploy.env_ref(t.env.slug))
 
-    with {:ok, from} <- Schemas.resolve(t, repo, input.from),
+    with {:ok, from} <- Schemas.resolve(actor, t, repo, input.from),
          {:ok, fc} <- Schemas.commit(pid, from),
          {:ok, hc} <- Schemas.commit(pid, head.sha),
          new = target(actor, t, head.sha, hc, from, fc, input.from),

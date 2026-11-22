@@ -540,7 +540,7 @@ defmodule Ket.Scripts.GitDeploy do
       {"40000", name, sha}, acc ->
         Map.merge(acc, blobs(pid, sha, prefix <> name <> "/"))
 
-      {mode, name, sha}, acc when mode in ["100644", "100755"] ->
+      {mode, name, sha}, acc when mode in ["100644", "100755", "100664"] ->
         case GitStore.body(pid, sha) do
           {:ok, :blob, body} -> Map.put(acc, prefix <> name, body)
           _ -> acc

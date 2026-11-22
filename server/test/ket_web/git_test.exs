@@ -131,6 +131,14 @@ defmodule KetWeb.GitTest do
       assert req(:get, "/acme/nope.git/info/refs?service=git-upload-pack", "", [dev()]).status ==
                404
 
+      # without valid credentials an unknown org or project answers like a known one: 401
+      bad = basic("x@y.z", "nope")
+
+      assert req(:get, "/acme/nope.git/info/refs?service=git-upload-pack", "", [bad]).status ==
+               401
+
+      assert req(:get, "/nope/app.git/info/refs?service=git-upload-pack", "", [bad]).status == 401
+
       assert req(:get, "/acme/app.git/info/refs?service=git-upload-pack", "", [dev(), @v2]).status ==
                200
 
@@ -157,6 +165,19 @@ defmodule KetWeb.GitTest do
       # another username from the same IP is not affected
       assert req(:get, "/acme/app.git/info/refs?service=git-upload-pack", "", [dev(), @v2]).status ==
                200
+    end
+
+    test "30 failures per IP over fresh usernames are rate limited before any hash" do
+      for i <- 1..30,
+          do:
+            assert(
+              req(:get, "/acme/app.git/info/refs?service=git-upload-pack", "", [
+                basic("u#{i}@y.z", "bad")
+              ]).status == 401
+            )
+
+      assert req(:get, "/acme/app.git/info/refs?service=git-upload-pack", "", [dev(), @v2]).status ==
+               429
     end
 
     test "read needs scripts:read, push scripts:write" do

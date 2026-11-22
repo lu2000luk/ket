@@ -193,7 +193,8 @@ defmodule Ket.Git.Object do
     with {:ok, t} <- parse_tag(body), do: {:ok, [{t.type, t.object}]}
   end
 
-  @modes ~w(100644 100755 120000 40000 160000)
+  # 100664 is the legacy group-writable file mode: git's fsck only notes it (badFilemode is INFO)
+  @modes ~w(100644 100755 100664 120000 40000 160000)
 
   @doc """
   The fsck subset (03 §21.5): commits and tags parse; tree entries have a known mode, a name without `/` or NUL that
@@ -208,10 +209,13 @@ defmodule Ket.Git.Object do
     with {:ok, entries} <- parse_tree(body),
          :ok <- each_entry(entries) do
       keys = Enum.map(entries, &sort_key/1)
+      names = Enum.map(entries, &elem(&1, 1))
 
-      if keys == Enum.sort(keys) and keys == Enum.dedup(keys),
-        do: :ok,
-        else: {:error, "tree entries are not sorted or repeat a name"}
+      # a file `a` and a directory `a` sort apart (`a` < `a/`) but are still a duplicate name
+      if keys == Enum.sort(keys) and keys == Enum.dedup(keys) and
+           length(names) == length(Enum.uniq(names)),
+         do: :ok,
+         else: {:error, "tree entries are not sorted or repeat a name"}
     end
   end
 

@@ -8,8 +8,10 @@ defmodule Ket.Git.Auth do
     `require_2fa` / `require_sso`, 01 §4.4): git can do neither, so such orgs use keys. A verified password is cached
     for 5 minutes in ETS under `sha256(email ‖ password ‖ org)`, so a clone's 2–3 requests hash once.
 
-  Failures are counted per IP + username: after 10 in 5 minutes that pair is refused (`:rate_limited`) until the
-  window ends. The table belongs to this process (one per node); a sweep drops expired rows every minute.
+  Failures are counted per IP + username and per IP: after 10 in 5 minutes for that pair, or 30 from that IP over
+  any usernames, the request is refused (`:rate_limited`) before any hash until the window ends. At most
+  `max(2, dirty CPU schedulers / 2)` Argon2 checks run at once per node; past that a password login is refused
+  (`:rate_limited`) rather than queued, so a flood of guesses cannot starve the dirty schedulers. The table belongs to this process (one per node); a sweep drops expired rows every minute.
   """
   use GenServer
 
@@ -19,6 +21,7 @@ defmodule Ket.Git.Auth do
   @ttl_ms 5 * 60_000
   @window_ms 5 * 60_000
   @max_failures 10
+  @max_ip_failures 30
   @sweep_ms 60_000
 
   def start_link(_opts), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
@@ -58,8 +61,9 @@ defmodule Ket.Git.Auth do
     end
   end
 
-  # a refused password is a policy answer, not a guess: it does not count
-  defp count_failure({:error, reason} = error, ip, user) when reason != :password_refused do
+  # a refused password is a policy answer and a busy node is not a guess: neither counts
+  defp count_failure({:error, reason} = error, ip, user)
+       when reason not in [:password_refused, :rate_limited] do
     failed(ip, user)
     error
   end
@@ -111,6 +115,30 @@ defmodule Ket.Git.Auth do
   end
 
   defp verify(email, password, org, digest) do
+    if take_slot() do
+      try do
+        check(email, password, org, digest)
+      after
+        :ets.update_counter(@table, :argon2_slots, {2, -1})
+      end
+    else
+      {:error, :rate_limited}
+    end
+  end
+
+  # the row's third field is an atom, so the sweep (`exp < now`) never drops it
+  defp take_slot do
+    max = max(2, div(:erlang.system_info(:dirty_cpu_schedulers), 2))
+
+    if :ets.update_counter(@table, :argon2_slots, {2, 1}, {:argon2_slots, 0, :infinity}) <= max do
+      true
+    else
+      :ets.update_counter(@table, :argon2_slots, {2, -1})
+      false
+    end
+  end
+
+  defp check(email, password, org, digest) do
     case Tenancy.login_member(email, org.id) do
       {%{password_hash: hash} = m, _role} when is_binary(hash) ->
         if Argon2.verify_pass(password, hash) do
@@ -130,22 +158,29 @@ defmodule Ket.Git.Auth do
   defp member_actor(member_id, org), do: %Actor{kind: :member, id: member_id, org_id: org.id}
 
   defp not_limited(ip, user) do
-    case lookup({:fail, ip, user}) do
-      {n, exp} when n >= @max_failures ->
-        if exp > now(), do: {:error, :rate_limited}, else: :ok
+    if over?({:fail, ip, user}, @max_failures) or over?({:fail_ip, ip}, @max_ip_failures),
+      do: {:error, :rate_limited},
+      else: :ok
+  end
 
-      _ ->
-        :ok
+  defp over?(key, max) do
+    case lookup(key) do
+      {n, exp} -> n >= max and exp > now()
+      nil -> false
     end
   end
 
   defp failed(ip, user) do
-    key = {:fail, ip, user}
     now = now()
+    bump({:fail, ip, user}, now)
+    bump({:fail_ip, ip}, now)
+  end
 
+  # update_counter, so concurrent failures are all counted; an expired window starts over
+  defp bump(key, now) do
     case lookup(key) do
-      {n, exp} when exp > now -> :ets.insert(@table, {key, n + 1, exp})
-      _ -> :ets.insert(@table, {key, 1, now + @window_ms})
+      {_, exp} when exp <= now -> :ets.insert(@table, {key, 1, now + @window_ms})
+      _ -> :ets.update_counter(@table, key, {2, 1}, {key, 0, now + @window_ms})
     end
   end
 

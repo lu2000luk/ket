@@ -245,9 +245,9 @@ defmodule Ket.Ops.Git.Schemas do
   end
 
   @doc false
-  # a revision of the project to a commit/object id, or not_found
-  def resolve(target, repo, rev) do
-    case Git.resolve(project(target), repo, rev || "HEAD") do
+  # a revision of the project to a commit/object id, or not_found (env refs `actor` cannot see count as unknown)
+  def resolve(actor, target, repo, rev) do
+    case Git.resolve(actor, project(target), repo, rev || "HEAD") do
       {:ok, sha} -> {:ok, sha}
       :error -> {:error, Error.new(:not_found, "unknown revision #{inspect(rev || "HEAD")}")}
     end

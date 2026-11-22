@@ -6,7 +6,7 @@ defmodule Ket.Git.FormatTest do
 
   import Ket.GitFixture
 
-  alias Ket.Git.{Object, Pack, PktLine}
+  alias Ket.Git.{Object, Pack, PktLine, Walk}
 
   describe "objects" do
     test "ids match git (blob 'hello\\n', the empty tree)" do
@@ -49,7 +49,11 @@ defmodule Ket.Git.FormatTest do
       entry = fn mode, name -> IO.iodata_to_binary([mode, " ", name, 0, s]) end
       assert {:error, _} = Object.check(:tree, entry.("100644", ".git"))
       assert {:error, _} = Object.check(:tree, entry.("100644", ".GIT"))
-      assert {:error, _} = Object.check(:tree, entry.("100664", "a"))
+      assert {:error, _} = Object.check(:tree, entry.("100600", "a"))
+      # the legacy 100664 mode passes, as in git's fsck
+      assert :ok = Object.check(:tree, entry.("100664", "a"))
+      # a file and a directory of the same name sort apart but repeat the name
+      assert {:error, _} = Object.check(:tree, entry.("100644", "a") <> entry.("40000", "a"))
       assert {:error, _} = Object.check(:tree, entry.("100644", ".."))
       assert {:error, _} = Object.check(:tree, entry.("100644", "b") <> entry.("100644", "a"))
       assert {:error, _} = Object.check(:tree, "garbage")
@@ -236,6 +240,62 @@ defmodule Ket.Git.FormatTest do
         r = Pack.apply_delta(base, delta, 4096)
         assert match?({:ok, _}, r) or match?({:error, _}, r)
       end
+    end
+  end
+
+  describe "fetch plan" do
+    # a linear history of `n` commits, each adding one file; returns the objects and the commit ids, oldest first
+    defp history(n) do
+      Enum.map_reduce(1..n, {nil, []}, fn i, {parent, entries} ->
+        b = blob("v#{i}")
+        entries = Enum.sort_by([{"100644", "f#{i}", sha(b)} | entries], &elem(&1, 1))
+        t = tree(entries)
+        c = commit(sha(t), List.wrap(parent), "c#{i}", 1_700_000_000 + i)
+        {{sha(c), [c, t, b]}, {sha(c), entries}}
+      end)
+      |> elem(0)
+    end
+
+    defp counting_load(objects) do
+      db = Map.new(objects, &{sha(&1), &1})
+      seen = :counters.new(1, [])
+
+      load = fn shas ->
+        :counters.add(seen, 1, length(shas))
+        Map.take(db, shas)
+      end
+
+      {load, fn -> :counters.get(seen, 1) end}
+    end
+
+    test "an incremental fetch sends the new commit only and does not walk the history behind the have" do
+      commits = history(300)
+      {load, loaded} = counting_load(Enum.flat_map(commits, &elem(&1, 1)))
+      {have, _} = Enum.at(commits, 298)
+      {want, [c, t, b]} = Enum.at(commits, 299)
+
+      plan = Walk.plan(load, [want], [have], [], nil)
+      assert plan.send == MapSet.new([want, sha(t), sha(b)])
+      assert sha(c) == want
+      # the want, the have and the have's tree, not 300 commits and trees
+      assert loaded.() < 20
+    end
+
+    test "a clone sends everything; a merge of an old branch stops at the common commits" do
+      commits = history(5)
+      all = Enum.flat_map(commits, &elem(&1, 1))
+      {load, _} = counting_load(all)
+      {tip, _} = List.last(commits)
+      assert Walk.plan(load, [tip], [], [], nil).send == MapSet.new(all, &sha/1)
+
+      # side branch off commit 2, merged with the tip; the client has the tip
+      {base, _} = Enum.at(commits, 1)
+      {:ok, base_c} = Object.parse_commit(elem(hd(elem(Enum.at(commits, 1), 1)), 1))
+      side = commit(base_c.tree, [base], "side", 1_700_000_100)
+      merge = commit(base_c.tree, [tip, sha(side)], "merge", 1_700_000_200)
+      {load, _} = counting_load([side, merge | all])
+      plan = Walk.plan(load, [sha(merge)], [tip], [], nil)
+      assert plan.send == MapSet.new([sha(merge), sha(side)])
     end
   end
 end
