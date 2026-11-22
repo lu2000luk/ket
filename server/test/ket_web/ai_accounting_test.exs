@@ -9,7 +9,7 @@ defmodule KetWeb.AIAccountingTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
-  alias Ket.AI.{Catalog, Cost, Providers, Spend}
+  alias Ket.AI.{Aliases, Catalog, Cost, Providers, Spend, Usage}
   alias Ket.AI.Observe.Writer
   alias Ket.AI.Router.Health
   alias Ket.QueryFixture, as: F
@@ -210,16 +210,10 @@ defmodule KetWeb.AIAccountingTest do
   defp shape(_ours, nil, _path), do: []
   defp shape(nil, _fixture, _path), do: []
 
-  defp shape(ours, fixture, path) when is_map(fixture) do
-    if is_map(ours),
-      do:
-        Enum.flat_map(fixture, fn {k, v} ->
-          if Map.has_key?(ours, k),
-            do: shape(ours[k], v, "#{path}/#{k}"),
-            else: ["#{path}/#{k}: missing"]
-        end),
-      else: ["#{path}: not an object"]
-  end
+  defp shape(ours, fixture, path) when is_map(fixture) and is_map(ours),
+    do: Enum.flat_map(fixture, fn {k, v} -> shape_key(ours, k, v, path) end)
+
+  defp shape(_ours, fixture, path) when is_map(fixture), do: ["#{path}: not an object"]
 
   defp shape(ours, [f | _], path) when is_list(ours),
     do: Enum.flat_map(ours, &shape(&1, f, path <> "/[]"))
@@ -230,6 +224,12 @@ defmodule KetWeb.AIAccountingTest do
         do: [],
         else: ["#{path}: #{kind(ours)} vs #{kind(fixture)}"]
       )
+
+  defp shape_key(ours, k, v, path) do
+    if Map.has_key?(ours, k),
+      do: shape(ours[k], v, "#{path}/#{k}"),
+      else: ["#{path}/#{k}: missing"]
+  end
 
   defp kind(v) when is_number(v), do: :number
   defp kind(v) when is_binary(v), do: :string
@@ -485,10 +485,10 @@ defmodule KetWeb.AIAccountingTest do
 
   test "review fixes: vk endpoints are cached and hide Ket internals; apps are capped per env",
        c do
-    {:ok, _} = Ket.AI.Aliases.create(c.prj, %{slug: "smart"})
+    {:ok, _} = Aliases.create(c.prj, %{slug: "smart"})
 
     {:ok, _} =
-      Ket.AI.Aliases.set_targets(c.env, "smart", %{
+      Aliases.set_targets(c.env, "smart", %{
         targets: [%{provider_id: c.provider, upstream_model: "gpt"}]
       })
 
@@ -544,7 +544,7 @@ defmodule KetWeb.AIAccountingTest do
 
     # Gemini thoughts are output: a thinking-only response is not an empty completion
     gm =
-      Ket.AI.Usage.normalize(:gm_gen, %{
+      Usage.normalize(:gm_gen, %{
         "promptTokenCount" => 10,
         "candidatesTokenCount" => 0,
         "thoughtsTokenCount" => 7

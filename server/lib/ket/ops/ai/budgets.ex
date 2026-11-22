@@ -134,6 +134,7 @@ end
 
 defmodule Ket.Ops.AI.Budgets.List do
   @moduledoc "Op `ai_budgets.list` (04 §10.2, §18.1)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.Budget
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -189,13 +190,14 @@ defmodule Ket.Ops.AI.Budgets.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Budgets.list_budgets(opts[:target].env_id, Page.opts(input)),
+           Budgets.list_budgets(opts[:target].env_id, Page.opts(input)),
          do: {:ok, %{budgets: Enum.map(rows, &Budget.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.Budgets.Get do
   @moduledoc "Op `ai_budgets.get` (04 §10.2)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.Budget
 
   defmodule Input do
@@ -226,13 +228,14 @@ defmodule Ket.Ops.AI.Budgets.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, b} <- Ket.AI.Budgets.get_budget(opts[:target].env_id, input.id),
+    with {:ok, b} <- Budgets.get_budget(opts[:target].env_id, input.id),
          do: {:ok, Budget.view(b)}
   end
 end
 
 defmodule Ket.Ops.AI.Budgets.Status do
   @moduledoc "Op `ai_budgets.status` (04 §10.2): the budget's current window and spend."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.Budget
   alias Ket.Ops.AI.Spend, as: S
   alias OpenApiSpex.Schema
@@ -305,9 +308,9 @@ defmodule Ket.Ops.AI.Budgets.Status do
   def run(_actor, input, opts) do
     env_id = opts[:target].env_id
 
-    with {:ok, b} <- Ket.AI.Budgets.get_budget(env_id, input.id) do
+    with {:ok, b} <- Budgets.get_budget(env_id, input.id) do
       tz = Ket.AI.Spend.tz(env_id)
-      st = Ket.AI.Budgets.status(b, tz)
+      st = Budgets.status(b, tz)
       v = st.spent
 
       pct =
@@ -343,6 +346,7 @@ end
 
 defmodule Ket.Ops.AI.Budgets.Create do
   @moduledoc "Op `ai_budgets.create` (04 §10.2)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.Budget
 
   defmodule Input do
@@ -395,13 +399,14 @@ defmodule Ket.Ops.AI.Budgets.Create do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, b} <- Ket.AI.Budgets.create_budget(opts[:target].env_id, Ket.Op.params(input)),
+    with {:ok, b} <- Budgets.create_budget(opts[:target].env_id, Ket.Op.params(input)),
          do: {:ok, Budget.view(b), Budget.changes(%{}, Budget.view(b))}
   end
 end
 
 defmodule Ket.Ops.AI.Budgets.Update do
   @moduledoc "Op `ai_budgets.update` (04 §10.2)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.Budget
 
   defmodule Input do
@@ -446,7 +451,7 @@ defmodule Ket.Ops.AI.Budgets.Update do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {new, old}} <-
-           Ket.AI.Budgets.update_budget(
+           Budgets.update_budget(
              opts[:target].env_id,
              input.id,
              input
@@ -460,6 +465,7 @@ end
 
 defmodule Ket.Ops.AI.Budgets.Delete do
   @moduledoc "Op `ai_budgets.delete` (04 §10.2)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.Budget
 
   defmodule Input do
@@ -495,7 +501,7 @@ defmodule Ket.Ops.AI.Budgets.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, b} <- Ket.AI.Budgets.delete_budget(opts[:target].env_id, input.id),
+    with {:ok, b} <- Budgets.delete_budget(opts[:target].env_id, input.id),
          do: {:ok, Budget.view(b), %{name: [b.name, nil]}}
   end
 end

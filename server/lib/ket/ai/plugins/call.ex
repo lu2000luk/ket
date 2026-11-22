@@ -4,7 +4,7 @@ defmodule Ket.AI.Plugins.Call do
   client's `model` in the environment snapshot (its first target), translated to the target's preferred chat
   format (lenient), sent through `Ket.AI.Relay`, and the answer's text and usage read back.
   """
-  alias Ket.AI.{Adapter, Attempt, IR, Relay, Snapshot, Translate}
+  alias Ket.AI.{Adapter, Attempt, IR, Relay, Snapshot, Translate, Usage}
   alias Ket.Error
 
   @timeout_ms 120_000
@@ -26,7 +26,7 @@ defmodule Ket.AI.Plugins.Call do
          {:ok, ir, notes} <- Translate.adjust(ir, :oa_chat, egress, target, :lenient),
          {:ok, %{body: body}} <- Translate.encode(ir, egress, target, notes),
          {:ok, raw} <- send_body(t, adapter, egress, body) do
-      case Ket.AI.Usage.decode(raw) do
+      case Usage.decode(raw) do
         %{} = json ->
           r = Translate.codec(egress).decode_response(json)
           {:ok, IR.text(r.content), r.usage}

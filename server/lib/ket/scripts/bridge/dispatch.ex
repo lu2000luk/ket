@@ -5,6 +5,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   alias Ket.{Actor, Error}
   alias Ket.Scripts.Bridge.{Catalog, Grants, Handlers, Registry, Secrets, TestMode}
   alias Ket.Scripts.{HookCatalog, Runtime}
+  alias Ket.Scripts.Observe.Redact
 
   require Logger
 
@@ -65,7 +66,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
        when op != "log.flush" do
     text =
       case Jason.encode(Secrets.scrub(call.inv, args)) do
-        {:ok, json} -> json |> Ket.Scripts.Observe.Redact.scrub() |> String.slice(0, 1_024)
+        {:ok, json} -> json |> Redact.scrub() |> String.slice(0, 1_024)
         _ -> nil
       end
 
@@ -103,7 +104,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   # masks its own output for that caller)
   defp scratch_mask({:ok, data}, %{scratch: %{mask: %MapSet{} = keys}}, handler)
        when elem(handler, 0) != :op,
-       do: {:ok, Ket.Scripts.Observe.Redact.mask_pii(data, keys)}
+       do: {:ok, Redact.mask_pii(data, keys)}
 
   defp scratch_mask(result, _call, _handler), do: result
 

@@ -7,10 +7,10 @@ defmodule KetWeb.AIRoutingTest do
   # key cache, the AI snapshot, the health table and the hook registry: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Keys, Tenancy}
   alias Ket.AI.{Aliases, Catalog, Providers, RoutingRules}
-  alias Ket.Scripts.{Dispatch, ElixirHooks}
+  alias Ket.{Keys, Tenancy}
   alias Ket.Scripts.Bridge.Registry, as: BridgeRegistry
+  alias Ket.Scripts.{Dispatch, ElixirHooks}
 
   @moduletag :tmp_dir
 

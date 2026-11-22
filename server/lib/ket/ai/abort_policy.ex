@@ -132,7 +132,7 @@ defmodule Ket.AI.AbortPolicy do
   def effect("drain"), do: :drain
   def effect(_), do: nil
 
-  @doc "The JSON form for Op outputs: `\"cancel\"`, `\"drain\"` or `%{when: src}`."
+  @doc ~s|The JSON form for Op outputs: `"cancel"`, `"drain"` or `%{when: src}`.|
   @spec view(t() | nil) :: String.t() | map() | nil
   def view(p) when is_atom(p) and p != nil, do: Atom.to_string(p)
   def view(p), do: p

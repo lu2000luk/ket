@@ -17,6 +17,7 @@ defmodule Ket.AI.Plugins.FileParser do
   import Ecto.Query
 
   alias Ket.AI.{FileParse, IR}
+  alias Ket.AI.Plugins
   alias Ket.AI.Plugins.Call
   alias Ket.{Error, Repo}
 
@@ -27,33 +28,38 @@ defmodule Ket.AI.Plugins.FileParser do
 
   @doc false
   def options(p) do
+    o = option_values(p)
+
+    with :ok <- check(o.engine != :bad, "file-parser: engine is native, pdf-text or ocr"),
+         :ok <-
+           check(
+             is_integer(o.max_pages) and o.max_pages in 1..500,
+             "file-parser: max_pages is an integer from 1 to 500"
+           ),
+         :ok <- check(model_name?(o.model), "file-parser: model is a model or alias name"),
+         :ok <-
+           check(
+             o.engine != :ocr or o.model != nil,
+             "file-parser: the ocr engine needs model (a vision model or alias)"
+           ),
+         do: {:ok, o}
+  end
+
+  defp option_values(p) do
     engine = (is_map(p["pdf"]) && p["pdf"]["engine"]) || p["engine"]
 
-    o = %{
+    %{
       engine: engine && Map.get(@engines, engine, :bad),
       max_pages: p["max_pages"] || 100,
       model: p["model"]
     }
-
-    cond do
-      o.engine == :bad ->
-        Ket.AI.Plugins.invalid("file-parser: engine is native, pdf-text or ocr")
-
-      not (is_integer(o.max_pages) and o.max_pages in 1..500) ->
-        Ket.AI.Plugins.invalid("file-parser: max_pages is an integer from 1 to 500")
-
-      not (o.model == nil or (is_binary(o.model) and byte_size(o.model) <= 256)) ->
-        Ket.AI.Plugins.invalid("file-parser: model is a model or alias name")
-
-      o.engine == :ocr and o.model == nil ->
-        Ket.AI.Plugins.invalid(
-          "file-parser: the ocr engine needs model (a vision model or alias)"
-        )
-
-      true ->
-        {:ok, o}
-    end
   end
+
+  defp check(true, _msg), do: :ok
+  defp check(false, msg), do: Plugins.invalid(msg)
+
+  defp model_name?(nil), do: true
+  defp model_name?(m), do: is_binary(m) and byte_size(m) <= 256
 
   @doc "The options with the engine decided for the target in `info` (`{:ok, nil}` without the plugin)."
   @spec engine(map() | nil, map()) :: {:ok, map() | nil}
@@ -114,22 +120,19 @@ defmodule Ket.AI.Plugins.FileParser do
 
     case Base.decode64(src.data, ignore: :whitespace) do
       {:ok, bytes} ->
-        cond do
-          String.starts_with?(mime, "text/") ->
-            {text_doc(bytes), nil}
-
-          mime == "application/pdf" and o.engine == :pdf_text ->
-            {pdf_text(bytes, o.max_pages), nil}
-
-          mime == "application/pdf" and o.engine == :ocr ->
-            ocr(bytes, mime, o, info)
-
-          true ->
-            nil
-        end
+        parse_bytes(bytes, mime, o, info)
 
       :error ->
         throw({:file_parser, Error.new(:invalid_input, "a document's base64 data is malformed")})
+    end
+  end
+
+  defp parse_bytes(bytes, mime, o, info) do
+    cond do
+      String.starts_with?(mime, "text/") -> {text_doc(bytes), nil}
+      mime == "application/pdf" and o.engine == :pdf_text -> {pdf_text(bytes, o.max_pages), nil}
+      mime == "application/pdf" and o.engine == :ocr -> ocr(bytes, mime, o, info)
+      true -> nil
     end
   end
 

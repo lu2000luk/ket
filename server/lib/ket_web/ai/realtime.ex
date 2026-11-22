@@ -231,15 +231,18 @@ defmodule KetWeb.AI.Realtime do
 
     with {:ok, req} <- st.adapter.realtime(p, attempt),
          {:ok, up, frames} <- Upstream.connect(req, timeout_ms: st.cfg.realtime_connect_ms) do
-      st = %{st | up: up, http_status: 101}
-
-      case Enum.reduce_while(first, {:ok, st}, fn f, {:ok, st} -> forward(st, f) end) do
-        {:ok, st} -> server(frames, st)
-        other -> other
-      end
+      forward_first(%{st | up: up, http_status: 101}, first, frames)
     else
       {:error, %Error{} = e} -> fail(st, e)
       {:error, reason} -> fail(st, connect_error(p, reason))
+    end
+  end
+
+  # the client frames buffered while connecting go up first, then the provider frames come down
+  defp forward_first(st, first, frames) do
+    case Enum.reduce_while(first, {:ok, st}, fn f, {:ok, st} -> forward(st, f) end) do
+      {:ok, st} -> server(frames, st)
+      other -> other
     end
   end
 
@@ -395,24 +398,7 @@ defmodule KetWeb.AI.Realtime do
   defp server(frames, st) do
     {out, result} =
       Enum.reduce_while(frames, {[], {:ok, st}}, fn frame, {out, {:ok, st}} ->
-        case frame do
-          {op, data} when op in [:text, :binary] ->
-            {meter, term} = Realtime.server(st.meter, data)
-            st = %{touch(st) | meter: meter, first_at: st.first_at || now_us()}
-            {:cont, {[{op, data} | out], {:ok, capture_out(st, term, data)}}}
-
-          {:ping, data} ->
-            case Upstream.send_frame(st.up, {:pong, data}) do
-              {:ok, up} -> {:cont, {out, {:ok, %{st | up: up}}}}
-              {:error, up, _} -> {:halt, {out, {:failed, %{st | up: up}}}}
-            end
-
-          {:pong, _} ->
-            {:cont, {out, {:ok, st}}}
-
-          {:close, code, reason} ->
-            {:halt, {out, {:closed, code, reason, st}}}
-        end
+        server_frame(frame, out, st)
       end)
 
     out = Enum.reverse(out)
@@ -424,6 +410,24 @@ defmodule KetWeb.AI.Realtime do
       {:closed, code, reason, st} -> upstream_closed(st, code, reason, out)
     end
   end
+
+  defp server_frame({op, data}, out, st) when op in [:text, :binary] do
+    {meter, term} = Realtime.server(st.meter, data)
+    st = %{touch(st) | meter: meter, first_at: st.first_at || now_us()}
+    {:cont, {[{op, data} | out], {:ok, capture_out(st, term, data)}}}
+  end
+
+  defp server_frame({:ping, data}, out, st) do
+    case Upstream.send_frame(st.up, {:pong, data}) do
+      {:ok, up} -> {:cont, {out, {:ok, %{st | up: up}}}}
+      {:error, up, _} -> {:halt, {out, {:failed, %{st | up: up}}}}
+    end
+  end
+
+  defp server_frame({:pong, _}, out, st), do: {:cont, {out, {:ok, st}}}
+
+  defp server_frame({:close, code, reason}, out, st),
+    do: {:halt, {out, {:closed, code, reason, st}}}
 
   defp stop_with({:stop, r, detail, msgs, st}, out), do: {:stop, r, detail, out ++ msgs, st}
 
@@ -535,22 +539,20 @@ defmodule KetWeb.AI.Realtime do
   defp settle(st, reason) do
     ids = spend_ids(st)
     for {ts, cost} <- st.reserved, do: Spend.release(st.auth.env_id, ids, ts, cost)
+    fields = settle_fields(st, reason)
+    emit(st, fields)
+    observe(st, fields)
+  end
 
+  defp settle_fields(st, reason) do
     {usage, reported} =
       if st.meter, do: Realtime.usage(st.meter), else: {nil, false}
 
     finish = st.end || client_end(reason)
-
-    status =
-      cond do
-        st.http_status != 101 -> :error
-        st.error != nil -> :upstream_error
-        true -> :ok
-      end
-
+    status = settle_status(st)
     t_end = now_us()
 
-    fields = %{
+    %{
       status: status,
       error: if(status == :ok, do: nil, else: st.error),
       http_status: st.http_status || 502,
@@ -560,10 +562,11 @@ defmodule KetWeb.AI.Realtime do
       ttft_us: if(st.first_at, do: st.first_at - st.t0),
       duration_us: t_end - st.t0
     }
-
-    emit(st, fields)
-    observe(st, fields)
   end
+
+  defp settle_status(%{http_status: s}) when s != 101, do: :error
+  defp settle_status(%{error: e}) when e != nil, do: :upstream_error
+  defp settle_status(_st), do: :ok
 
   defp client_end(:timeout), do: :idle_timeout
   defp client_end(:shutdown), do: :shutdown

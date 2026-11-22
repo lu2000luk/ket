@@ -27,7 +27,8 @@ defmodule Ket.AI.Adapter do
   (`transcription_json/1`) and to `google` as `generateContent` (`translate_response(:gm_stt, …)` back to `{text}`);
   speech to `openai`/`openrouter` is passthrough, to `google` the Interactions API (`Ket.AI.Adapter.Google`).
   """
-  alias Ket.AI.{Attempt, Probe, Provider}
+  alias Ket.AI.Adapter.{Anthropic, Google, OpenAI, OpenRouter}
+  alias Ket.AI.{Attempt, Audio, Probe, Provider}
   alias Ket.Error
 
   @type kind ::
@@ -53,10 +54,10 @@ defmodule Ket.AI.Adapter do
   @optional_callbacks realtime: 2
 
   @adapters %{
-    openai: Ket.AI.Adapter.OpenAI,
-    openrouter: Ket.AI.Adapter.OpenRouter,
-    anthropic: Ket.AI.Adapter.Anthropic,
-    google: Ket.AI.Adapter.Google
+    openai: OpenAI,
+    openrouter: OpenRouter,
+    anthropic: Anthropic,
+    google: Google
   }
 
   @kinds [:chat, :embedding, :rerank, :image, :video, :tts, :stt, :decision, :realtime]
@@ -76,19 +77,15 @@ defmodule Ket.AI.Adapter do
   @spec formats(Provider.t(), kind(), String.t(), map() | nil) :: [atom()]
   def formats(p, kind, model, data) do
     case module(p) do
-      {:ok, m} ->
-        case m.formats(p, kind, model) do
-          [] when kind == :rerank and p.api_type == :openai ->
-            if "supports_rerank" in ((data || %{})["capabilities"] || []), do: [:rerank], else: []
-
-          fs ->
-            fs
-        end
-
-      :error ->
-        []
+      {:ok, m} -> rerank_capability(m.formats(p, kind, model), p, kind, data)
+      :error -> []
     end
   end
+
+  defp rerank_capability([], %{api_type: :openai}, :rerank, data),
+    do: if("supports_rerank" in ((data || %{})["capabilities"] || []), do: [:rerank], else: [])
+
+  defp rerank_capability(fs, _p, _kind, _data), do: fs
 
   @doc """
   The client-shaped body of a translated non-chat answer (`egress` the upstream format):
@@ -98,30 +95,30 @@ defmodule Ket.AI.Adapter do
   """
   @spec translate_response(atom(), binary() | [binary()], map()) :: {binary(), boolean(), map()}
   def translate_response(:gm_embed, body, ctx) do
-    {b, exact} = Ket.AI.Adapter.Google.embeddings_response(body, ctx)
+    {b, exact} = Google.embeddings_response(body, ctx)
     {b, exact, %{}}
   end
 
   def translate_response(:gm_stt, body, ctx),
-    do: Ket.AI.Adapter.Google.transcription_response(body, ctx)
+    do: Google.transcription_response(body, ctx)
 
   # OpenRouter answers a JSON transcription in the OpenAI shape
   def translate_response(:or_stt, body, _ctx), do: {body, true, %{}}
 
   # images: one body per sequential call (`calls/2`)
   def translate_response(:gm_image, bodies, ctx) do
-    {b, exact} = Ket.AI.Adapter.Google.images_response(List.wrap(bodies), ctx)
+    {b, exact} = Google.images_response(List.wrap(bodies), ctx)
     {b, exact, %{}}
   end
 
   def translate_response(:or_image, bodies, ctx) do
-    {b, exact} = Ket.AI.Adapter.OpenRouter.images_response(List.wrap(bodies), ctx)
+    {b, exact} = OpenRouter.images_response(List.wrap(bodies), ctx)
     {b, exact, %{}}
   end
 
   @doc "A unary translated speech answer: `{:ok, audio, mime, raw_usage | nil}` or `:error` (Google WAV)."
   @spec speech_response(atom(), binary()) :: {:ok, binary(), String.t(), map() | nil} | :error
-  def speech_response(:gm_tts, body), do: Ket.AI.Adapter.Google.speech_response(body)
+  def speech_response(:gm_tts, body), do: Google.speech_response(body)
 
   @doc """
   Feeds a translated speech stream: `{buffer, audio_chunks, raw_usage | nil}` (Google SSE events to PCM; start
@@ -129,7 +126,7 @@ defmodule Ket.AI.Adapter do
   """
   @spec speech_stream_feed(atom(), binary(), binary()) :: {binary(), [binary()], map() | nil}
   def speech_stream_feed(:gm_tts, buf, bin),
-    do: Ket.AI.Adapter.Google.speech_stream_feed(buf, bin)
+    do: Google.speech_stream_feed(buf, bin)
 
   @doc """
   A form body (`Ket.AI.Formats` `:oa_transcribe` with `file`, or an image edit with `image` and `mask`) as
@@ -198,7 +195,7 @@ defmodule Ket.AI.Adapter do
   # the client's part content-type goes upstream as a header: only a bare `type/subtype`, else from the bytes
   defp safe_type(ct, data) do
     t = if is_binary(ct), do: ct |> String.split(";") |> hd() |> String.trim(), else: ""
-    if t =~ ~r{\A[\w.+-]+/[\w.+-]+\z}, do: t, else: Ket.AI.Audio.mime(Ket.AI.Audio.detect(data))
+    if t =~ ~r{\A[\w.+-]+/[\w.+-]+\z}, do: t, else: Audio.mime(Audio.detect(data))
   end
 
   @doc """
@@ -379,13 +376,15 @@ defmodule Ket.AI.Adapter do
 
     cond do
       status in [401, 403] -> {:fatal, :provider_auth_failed, nil}
-      status == 429 and ra != nil and ra <= 2_000 -> {:retry, :rate_limited, ra}
-      status == 429 -> {:fallback, :rate_limited, ra}
+      status == 429 -> rate_limited(ra)
       status in [408, 409, 425, 529] or status >= 500 -> {:fallback, :upstream_error, ra}
       status in [400, 413] and context_length?(body) -> {:fallback, :context_length_exceeded, nil}
       true -> {:fatal, :upstream_error, nil}
     end
   end
+
+  defp rate_limited(ra) when ra != nil and ra <= 2_000, do: {:retry, :rate_limited, ra}
+  defp rate_limited(ra), do: {:fallback, :rate_limited, ra}
 
   @context [
     "context_length_exceeded",
