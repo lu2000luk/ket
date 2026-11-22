@@ -86,6 +86,7 @@ defmodule Ket.Scripts.Deployments do
     with {:ok, s} <- Store.get_script(t.project_id, input[:script_id]),
          {:ok, v} <- ready_version(s, input[:version_id] || input[:to_version_id]),
          :ok <- plugin_track(v, track),
+         :ok <- deploy_checks(t, s, v),
          stable = live(t.env_id, s.id, :stable),
          :ok <- canary_base(track, stable),
          {:ok, auto} <- auto_rollback(input[:auto_rollback]) do
@@ -138,6 +139,7 @@ defmodule Ket.Scripts.Deployments do
     with {:ok, s} <- Store.get_script(t.project_id, input.script_id),
          {:ok, v} <- ready_version(s, input.version_id),
          :ok <- plugin_track(v, track),
+         :ok <- deploy_checks(t, s, v),
          stable = live(t.env_id, s.id, :stable),
          :ok <- canary_base(track, stable),
          {:ok, approved_by} <-
@@ -155,6 +157,23 @@ defmodule Ket.Scripts.Deployments do
         replaced_status: :superseded
       })
     end
+  end
+
+  # checks other contexts own (`config :ket, Ket.Scripts.Deployments, deploy_checks: [mod]`, each
+  # `mod.check_deploy(target, script_id, hook_ids) :: :ok | {:error, %Ket.Error{}}`): the custom AI provider's
+  # conversion hooks (04 §4.4, `Ket.AI.Adapter.Custom`)
+  defp deploy_checks(t, s, v) do
+    ids = for %{"id" => id} <- List.wrap((v.manifest || %{})["hooks"]), do: id
+
+    :ket
+    |> Application.get_env(__MODULE__, [])
+    |> Keyword.get(:deploy_checks, [])
+    |> Enum.reduce_while(:ok, fn mod, :ok ->
+      case mod.check_deploy(t, s.id, ids) do
+        :ok -> {:cont, :ok}
+        {:error, _} = e -> {:halt, e}
+      end
+    end)
   end
 
   @doc """

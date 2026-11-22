@@ -124,6 +124,7 @@ defmodule Ket.Ops do
     Ket.Ops.AI.Providers.List,
     Ket.Ops.AI.Providers.Presets,
     Ket.Ops.AI.Providers.Resolve,
+    Ket.Ops.AI.Providers.SimulateConvert,
     Ket.Ops.AI.Providers.Test,
     Ket.Ops.AI.Providers.Update,
     Ket.Ops.Admin.Config,

@@ -6955,6 +6955,91 @@
         "x-struct": "Elixir.Ket.Ops.Experiments.Readout.Output",
         "x-validate": null
       },
+      "AiProvidersSimulateConvertOutput": {
+        "properties": {
+          "request": {
+            "additionalProperties": true,
+            "description": "the upstream request convertRequest produced: method, url, headers ({{apiKey}} kept), body",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "response": {
+            "additionalProperties": true,
+            "description": "the client response convertResponse produced: status, headers, body, usage",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "steps": {
+            "items": {
+              "properties": {
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hook": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "logs": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "wall_us": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stream": {
+            "additionalProperties": true,
+            "description": "convertStream's emit, the framed client bytes, state and usage",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verdict": {
+            "additionalProperties": true,
+            "description": "the error verdict (convertError or the default): action, code, status, message",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiProvidersSimulateConvertOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Providers.SimulateConvert.Output",
+        "x-validate": null
+      },
       "EventsUpdatePropertyOutput": {
         "properties": {
           "property": {
@@ -18056,6 +18141,231 @@
         "x-ket-permission": "scripts:write",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/ai/providers/{id}/simulate_convert": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs a custom provider's conversion hooks on sample bodies in env_id, on the sandbox pool with a mocked bridge\n(like scripts.test), without calling the provider: convertRequest on body (in client_format), then\nconvertResponse on upstream (or convertError when its status is >= 400) and convertStream on upstream_events.\nReturns the produced upstream request ({{apiKey}} placeholders kept, the key is never shown), the client\nresponse with usage, the error verdict, the framed stream, and per-hook status, error and logs. The dashboard\nProviders page uses it as the script's test button.\n",
+        "operationId": "ai_providers.simulate_convert",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "provider id (`prv_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "provider id (`prv_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "additionalProperties": true,
+                    "description": "a sample client request",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "client_format": {
+                    "description": "the format of body (default openai.chat)",
+                    "enum": [
+                      "openai.chat",
+                      "openai.responses",
+                      "anthropic.messages",
+                      "gemini.generate"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "deadline_ms": {
+                    "maximum": 30000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "final": {
+                    "description": "convertStream final flag (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "headers": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mocks": {
+                    "additionalProperties": true,
+                    "description": "bridge op answers (scripts.test)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "upstream model (default: body.model without `<slug>/`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "state": {
+                    "description": "convertStream state of the previous batch",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stream": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream": {
+                    "additionalProperties": false,
+                    "description": "a sample upstream response: convertResponse, or convertError when status >= 400",
+                    "properties": {
+                      "body": {
+                        "description": "JSON value or text",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "headers": {
+                        "additionalProperties": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "status": {
+                        "maximum": 599,
+                        "minimum": 100,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_events": {
+                    "description": "a sample batch of upstream stream events for convertStream",
+                    "items": {
+                      "properties": {
+                        "base64": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "data": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "event": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 64,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version_id": {
+                    "description": "a version deployed in env_id (default: the live one)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "env_id",
+                  "body"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Providers.SimulateConvert.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvidersSimulateConvertOutput"
+                }
+              }
+            },
+            "description": "Dry-run a custom provider's conversion script"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Dry-run a custom provider's conversion script",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/adhoc_exports/{id}": {

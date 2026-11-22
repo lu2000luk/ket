@@ -158,7 +158,8 @@ defmodule Ket.Scripts.Dispatch do
 
   Opts: `:trigger_id` (required: what fired the hook, e.g. the event uuid; seeds the idempotency key, sampling and
   the canary bucket of anonymous calls), `:user` (user or anonymous id: sticky canary), `:deadline_ms` (the caller's
-  remaining budget), `:request_id`, `:script` (run only that script's handlers: `/c/v1/fn/<script>`), `:chain` (`(ctx, result, effects -> ctx)`, effect hooks) and `:on_effects`
+  remaining budget), `:request_id`, `:script` (run only that script's handlers: `/c/v1/fn/<script>`), `:script_id` (the same by `scr_` id: a
+  custom AI provider's attached script, 04 §4.4), `:chain` (`(ctx, result, effects -> ctx)`, effect hooks) and `:on_effects`
   (`([effect] -> any)`: applies a `.background` handler's validated effects through the owning context).
   """
   @spec run(String.t(), String.t(), (-> map()), keyword()) ::
@@ -243,6 +244,7 @@ defmodule Ket.Scripts.Dispatch do
   defp select(handlers, hook_id, opts) do
     handlers
     |> only(opts[:script])
+    |> only_id(opts[:script_id])
     |> not_in_chain(hook_id, opts[:origin])
   end
 
@@ -252,6 +254,9 @@ defmodule Ket.Scripts.Dispatch do
     do: Enum.filter(handlers, &(&1.script in scripts))
 
   defp only(handlers, script), do: Enum.filter(handlers, &(&1.script == script))
+
+  defp only_id(handlers, nil), do: handlers
+  defp only_id(handlers, id), do: Enum.filter(handlers, &(&1[:script_id] == id))
 
   defp not_in_chain(handlers, _hook, nil), do: handlers
 

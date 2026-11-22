@@ -17,9 +17,9 @@ defmodule Ket.AI do
   `Ket.AI.Prompts` (managed prompts, §15.1), `Ket.AI.Playground` (§15.2) and `Ket.AI.Text` (content strings per
   format). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`,
   `ai_spend.*`, `ai_requests.*`, `ai_cache.*`, `ai_guardrails.*`, `ai_prompts.*` and `ai_playground.run`
-  (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the daily OpenRouter sync
+  (`Ket.Ops.AI.*`; `ai_providers.simulate_convert` is the custom dry run). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the daily OpenRouter sync
   `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and per-env mappings,
-  resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`.
+  resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`. `Ket.AI.Adapter.Custom` holds the `custom` apiType's conversion scripts (§4.4, #139).
   """
   use Boundary,
     deps: [
@@ -40,6 +40,7 @@ defmodule Ket.AI do
     exports: [
       AbortPolicy,
       Adapter,
+      Adapter.Custom,
       Adapter.Google.CacheManager,
       AliasMapping,
       Aliases,

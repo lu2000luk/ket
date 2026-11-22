@@ -22,6 +22,9 @@ defmodule KetMock.Provider do
     * probes: `GET …/models` (OpenRouter's models list from `bench/fixtures/ai/openrouter_models.json`, or
       `openrouter_models_v2.json` with `?catalog=v2`: the catalog sync's source), `GET …/key`
     * media: `GET …/media/<name>` answers a tiny PNG (`.png`) or PDF (`.pdf`), for URL inlining tests
+    * a bespoke wire format for `custom` providers (04 §4.4): `POST …/custom/generate` with
+      `{model, input, stream}` → `{text, stop, tokens: {in, out}}`, streamed as SSE `event: token` (`{t}`) per chunk
+      and a closing `event: done` (`{stop, tokens}`); errors are `{fault: {code, reason}}`
 
   Knobs, from `x-mock-<name>` request headers (set them as the provider's static `headers`) or from `;name=value`
   suffixes on the model id (`gpt;chunks=3;ttft=50`, which also works in a Gemini path segment):
@@ -113,6 +116,7 @@ defmodule KetMock.Provider do
 
   # path_info reversed: the route is the tail, any base-URL prefix is ignored
   defp route(conn, "POST", ["completions", "chat" | _], body, o), do: chat(conn, :oa, decode(body), o)
+  defp route(conn, "POST", ["generate", "custom" | _], body, o), do: chat(conn, :ck, decode(body), o)
   defp route(conn, "POST", ["responses" | _], body, o), do: chat(conn, :rs, decode(body), o)
   defp route(conn, "POST", ["count_tokens", "messages" | _], body, _o), do: count(conn, body)
   defp route(conn, "POST", ["messages" | _], body, o), do: chat(conn, :an, decode(body), o)
@@ -337,6 +341,9 @@ defmodule KetMock.Provider do
       :gm ->
         u = %{promptTokenCount: input, candidatesTokenCount: output, totalTokenCount: input + output}
         if read > 0, do: Map.put(u, :cachedContentTokenCount, read), else: u
+
+      :ck ->
+        %{in: input, out: output}
     end
   end
 
@@ -456,6 +463,9 @@ defmodule KetMock.Provider do
           usageMetadata: u,
           modelVersion: model
         }
+
+      :ck ->
+        %{text: content, stop: "done", tokens: u, model: model}
     end
   end
 
@@ -567,6 +577,7 @@ defmodule KetMock.Provider do
   end
 
   defp start_events(:gm, _model, _u, _think), do: []
+  defp start_events(:ck, _model, _u, _think), do: []
 
   # Anthropic content-block index of the text block (the thinking block is 0 when present)
   defp ti(think), do: if(think, do: 1, else: 0)
@@ -664,6 +675,8 @@ defmodule KetMock.Provider do
   defp delta_events(:an, _model, t, think),
     do: [{"content_block_delta", %{type: "content_block_delta", index: ti(think), delta: %{type: "text_delta", text: t}}}]
 
+  defp delta_events(:ck, _model, t, _think), do: [{"token", %{t: t}}]
+
   defp delta_events(:gm, model, t, _think),
     do: [{nil, %{candidates: [%{content: %{role: "model", parts: [%{text: t}]}, index: 0}], modelVersion: model}}]
 
@@ -691,6 +704,8 @@ defmodule KetMock.Provider do
       {"message_stop", %{type: "message_stop"}}
     ]
 
+  defp end_events(:ck, _model, u, _, _tools, _think), do: [{"done", %{stop: "done", tokens: u}}]
+
   defp end_events(:gm, model, u, _, _tools, _think),
     do: [
       {nil,
@@ -717,6 +732,9 @@ defmodule KetMock.Provider do
 
         :gm ->
           %{error: %{code: status, message: message, status: gm_status(status)}}
+
+        :ck ->
+          %{fault: %{code: status, reason: message}}
       end
 
     json(conn, status, body)
