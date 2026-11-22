@@ -4,7 +4,8 @@ defmodule Ket.AI.Snapshot do
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
   models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
   catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, and the environment's
-  compiled routing rules (`Ket.AI.RoutingRules.compiled/1`, §7.2). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  compiled routing rules (`Ket.AI.RoutingRules.compiled/1`, §7.2) and the project's request presets with this
+  environment's labels (`Ket.AI.RequestPresets.compiled/2`, §25.1). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
@@ -18,7 +19,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers, RoutingRules}
+  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers, RequestPresets, RoutingRules}
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -31,6 +32,7 @@ defmodule Ket.AI.Snapshot do
           overrides: map(),
           decider: {Provider.t(), String.t()} | nil,
           rules: [map()],
+          presets: %{String.t() => map()},
           at: integer()
         }
 
@@ -138,6 +140,7 @@ defmodule Ket.AI.Snapshot do
       overrides: overrides,
       decider: decider,
       rules: RoutingRules.compiled(env_id),
+      presets: if(project_id, do: RequestPresets.compiled(project_id, env_id), else: %{}),
       at: now
     }
   end

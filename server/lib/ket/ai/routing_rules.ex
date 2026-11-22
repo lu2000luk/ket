@@ -15,7 +15,7 @@ defmodule Ket.AI.RoutingRules do
   `compiled/1` is what the env AI snapshot holds (`Ket.AI.Snapshot`); changes flush it after commit.
 
   Variables (`vars/0`): `request.{model, format, kind, messages_length, est_input_tokens, has_tools, has_images,
-  stream, properties.*}`, `user.{id, appId, props.*, cohorts}` and `inCohort("<key>")`, `client`, `key.{name, kind}`,
+  stream, properties.*, variant, preset}` (variant suffixes and request preset, §25.1), `user.{id, appId, props.*, cohorts}` and `inCohort("<key>")`, `client`, `key.{name, kind}`,
   `conversation.{length, tokens}`, `spending.{day|month}.{requests|tokens|cost_micros}` and `user.spending.*`.
   Unknown values are null (a comparison with null is false).
   """
@@ -42,6 +42,8 @@ defmodule Ket.AI.RoutingRules do
     "request.has_images" => :bool,
     "request.stream" => :bool,
     "request.properties.*" => :dyn,
+    "request.variant" => :string,
+    "request.preset" => :string,
     "user.cohorts" => :list,
     "key.name" => :string,
     "key.kind" => :string,

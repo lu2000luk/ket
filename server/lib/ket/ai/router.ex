@@ -19,6 +19,13 @@ defmodule Ket.AI.Router do
     7. append the cross-alias fallback chain (the hook's list, else the OpenRouter `models[]` body field), each
        alias's targets ordered the same way; `provider.allow_fallbacks: false` keeps the first target only.
 
+  Before stage 1 (04 §25.1): a request preset (`model: "@preset/<name>"` or `preset: "<name>"`,
+  `Ket.AI.RequestPresets`) merges its template into the request, then variant suffixes (`m:nitro`, `Ket.AI.Variants`)
+  are split off the model name: `:nitro`/`:floor` sort (body `provider.sort`), `:free` keeps price-0 targets,
+  `:thinking` keeps `reasoning` targets and sets each target's reasoning fields (`variant_params`), `:extended` puts
+  larger context windows first, `:online` adds the web plugin. An unknown suffix after a resolvable name is
+  `invalid_model_variant`. The plan carries the rewritten `body`, `variant`, `preset` and `guardrails`.
+
   `ket-route: <prv_id>/<model>` (`sk` keys only) pins one target and skips stages 1 to 7.
 
   Every stage appends `%{stage, decision, us}` to `trace` (the `route_trace` of `ai_requests`). `reason` is the
@@ -28,7 +35,7 @@ defmodule Ket.AI.Router do
   out_ratio` uses the per-target EWMAs of `Ket.AI.Router.Health` (out_ratio 0.25 before any data); a target without
   a catalog price counts as 1000 USD per million tokens, and one without a TTFT as 1 s.
   """
-  alias Ket.AI.{Catalog, Decide, Hooks, RoutingRules, Snapshot}
+  alias Ket.AI.{Catalog, Decide, Hooks, RequestPresets, RoutingRules, Snapshot, Variants}
   alias Ket.AI.Router.Health
   alias Ket.Error
 
@@ -55,7 +62,11 @@ defmodule Ket.AI.Router do
           abort: :cancel | :drain | nil,
           hook_status: String.t(),
           ignored_effects: [String.t()],
-          prefs: map()
+          prefs: map(),
+          body: map() | nil,
+          variant: String.t() | nil,
+          preset: map() | nil,
+          guardrails: [String.t()]
         }
 
   @doc """
@@ -110,10 +121,14 @@ defmodule Ket.AI.Router do
 
   defp pinned(_snap, _input), do: nil
 
-  defp base(fields, _input, stage, decision),
+  defp base(fields, input, stage, decision),
     do:
       Map.merge(
         %{
+          body: input.req.body,
+          variant: nil,
+          preset: nil,
+          guardrails: [],
           targets: [],
           model: nil,
           reason: "alias",
@@ -132,6 +147,77 @@ defmodule Ket.AI.Router do
   # --- the pipeline -------------------------------------------------------------------------------------------------
 
   defp pipeline(snap, input) do
+    with {:ok, input, pre} <- prelude(snap, input), do: stages(snap, input, pre)
+  end
+
+  @doc """
+  The steps before stage 1 (04 §25.1): the request preset merged in and the variant suffixes split off the model.
+  `{:ok, input_with_rewritten_req, %{preset, variants, guardrails, log_mode, trace}}`. `input` needs `req` and `auth`.
+  """
+  @spec prelude(map(), map()) :: {:ok, map(), map()} | {:error, Error.t()}
+  def prelude(snap, input) do
+    t0 = System.monotonic_time(:microsecond)
+
+    with {:ok, req, used} <- RequestPresets.expand(snap, input.req) do
+      {model, vs} = variants(snap, input, req.model)
+      req = %{req | model: model, body: Variants.body(req.body, vs)}
+
+      trace =
+        if used || vs != [],
+          do: [
+            %{
+              stage: "preset",
+              decision: prelude_decision(used, vs),
+              us: System.monotonic_time(:microsecond) - t0
+            }
+          ],
+          else: []
+
+      {:ok, %{input | req: req},
+       %{
+         preset: used && Map.take(used, [:id, :name, :version, :label]),
+         variants: vs,
+         guardrails: RequestPresets.guardrails(used, req.body),
+         log_mode: used && used.template["log_level"],
+         trace: trace
+       }}
+    end
+  end
+
+  defp prelude_decision(used, vs) do
+    p = if used, do: "@preset/#{used.name} v#{used.version}", else: nil
+    v = if vs != [], do: "variant " <> Variants.label(vs), else: nil
+    [p, v] |> Enum.reject(&is_nil/1) |> Enum.join(", ")
+  end
+
+  # a name that resolves as written keeps its colons; otherwise known suffixes are variants
+  defp variants(snap, input, name) do
+    case Variants.split(name) do
+      {_, []} -> {name, []}
+      {base, vs} -> if resolvable?(snap, input, name), do: {name, []}, else: {base, vs}
+    end
+  end
+
+  defp resolvable?(_snap, _input, "ket.auto"), do: true
+
+  defp resolvable?(snap, input, name),
+    do: match?({:ok, _}, Snapshot.resolve(snap, alias_slug(snap, name), input.auth.kind))
+
+  # `m:bogus` where `m` resolves: the suffix is an unknown variant (at most 8 prefixes tried)
+  defp unknown_variant(snap, input, name) when is_binary(name) do
+    parts = String.split(name, ":")
+
+    (length(parts) - 1)..1//-1
+    |> Enum.take(8)
+    |> Enum.find_value(fn k ->
+      if resolvable?(snap, input, parts |> Enum.take(k) |> Enum.join(":")),
+        do: Variants.unknown(Enum.at(parts, k))
+    end)
+  end
+
+  defp unknown_variant(_snap, _input, _name), do: nil
+
+  defp stages(snap, input, pre) do
     body = input.req.body
     prefs = prefs(body)
     rules = Map.get(snap, :rules, [])
@@ -146,15 +232,17 @@ defmodule Ket.AI.Router do
     st = %{
       model: input.req.model,
       reason: "alias",
-      trace: [],
+      trace: pre.trace,
       params: %{},
       tags: %{},
-      log_mode: nil,
+      log_mode: pre.log_mode,
       abort: nil,
       hook_status: "none",
       ignored_effects: [],
       chain: chain_field(body),
-      prefs: prefs
+      prefs: prefs,
+      variants: pre.variants,
+      preset_name: pre.preset && pre.preset.name
     }
 
     with {:ok, st} <- timed("resolve", fn -> resolve_requested(snap, input, st) end),
@@ -174,7 +262,14 @@ defmodule Ket.AI.Router do
          :ignored_effects,
          :prefs
        ])
-       |> Map.merge(%{targets: targets, trace: Enum.reverse(st.trace)})}
+       |> Map.merge(%{
+         targets: targets,
+         trace: Enum.reverse(st.trace),
+         body: input.req.body,
+         variant: Variants.label(pre.variants),
+         preset: pre.preset,
+         guardrails: pre.guardrails
+       })}
     end
   end
 
@@ -200,8 +295,8 @@ defmodule Ket.AI.Router do
         reason = if hd(targets)[:alias], do: "alias", else: "direct"
         {:ok, Map.merge(st, %{model: name, targets: targets, reason: reason}), why}
 
-      {:error, _} = e ->
-        e
+      {:error, e} ->
+        {:error, unknown_variant(snap, input, st.model) || e}
     end
   end
 
@@ -300,7 +395,9 @@ defmodule Ket.AI.Router do
         "has_tools" => f.has_tools,
         "has_images" => f.has_images,
         "stream" => input.req.stream,
-        "properties" => f.properties
+        "properties" => f.properties,
+        "variant" => Variants.label(Map.get(st, :variants, [])),
+        "preset" => Map.get(st, :preset_name)
       },
       "user" => %{
         "id" => u["id"],
@@ -382,7 +479,7 @@ defmodule Ket.AI.Router do
   # stages 5 to 7
   defp order_all(snap, input, st) do
     t0 = System.monotonic_time(:microsecond)
-    needs = needs(input.req)
+    needs = input.req |> needs() |> Map.merge(Variants.needs(st.variants))
     primary = select(snap, input.env_id, st.targets, st.prefs, needs)
 
     chain =
@@ -397,6 +494,11 @@ defmodule Ket.AI.Router do
         match?([_ | _], st.prefs["order"]) -> primary
         true -> Enum.take(primary, 1)
       end
+
+    targets =
+      if "thinking" in st.variants,
+        do: Enum.map(targets, &thinking(snap, input, &1)),
+        else: targets
 
     st =
       trace(
@@ -430,6 +532,16 @@ defmodule Ket.AI.Router do
     end)
   end
 
+  defp thinking(snap, input, t) do
+    data =
+      case Catalog.entry(t.provider, t.upstream_model, Map.get(snap, :overrides, %{})) do
+        %{data: d} -> d
+        _ -> nil
+      end
+
+    Map.put(t, :variant_params, Variants.thinking(input.req.format, t, data, input.req.body))
+  end
+
   defp dedupe(ts), do: Enum.uniq_by(ts, &{&1.provider.id, &1.upstream_model})
 
   defp target_name(t), do: "#{t.provider.slug}/#{t.upstream_model}"
@@ -453,7 +565,22 @@ defmodule Ket.AI.Router do
     end)
     |> Enum.filter(&(&1.factor > 0 and eligible?(&1, prefs, needs)))
     |> order(prefs)
+    |> extended(needs)
     |> Enum.map(& &1.t)
+  end
+
+  # :extended (04 §25.1): the larger context windows first (stable, unknown windows last)
+  defp extended(cands, %{extended: true}), do: Enum.sort_by(cands, &(-window(&1.data)))
+  defp extended(cands, _needs), do: cands
+
+  defp window(%{"context_window" => cw}) when is_integer(cw), do: cw
+  defp window(_), do: 0
+
+  # :free: only known catalog rows priced 0
+  defp free?(d, needs) do
+    not Map.get(needs, :free, false) or
+      (is_map(d) and d["price_input"] == 0 and (d["price_output"] || 0) == 0 and
+         (d["price_request"] || 0) == 0)
   end
 
   defp eligible?(%{t: t, data: d}, prefs, needs) do
@@ -464,7 +591,7 @@ defmodule Ket.AI.Router do
       (prefs["data_collection"] != "deny" or p.settings["zdr"] == true or
          p.settings["no_train"] == true) and
       within_price?(d, prefs["max_price"]) and capable?(d, needs, prefs["require_parameters"]) and
-      fits?(d, needs.est_tokens)
+      fits?(d, needs.est_tokens) and free?(d, needs)
   end
 
   # a provider is named by slug or prv_ id
@@ -503,7 +630,12 @@ defmodule Ket.AI.Router do
     caps = d["capabilities"] || []
 
     wanted =
-      [{needs.tools, "tools"}, {needs.vision, "vision"}, {needs.json_schema, "json_schema"}] ++
+      [
+        {needs.tools, "tools"},
+        {needs.vision, "vision"},
+        {needs.json_schema, "json_schema"},
+        {Map.get(needs, :reasoning, false), "reasoning"}
+      ] ++
         if require == true, do: [{needs.sampling, "sampling_params"}], else: []
 
     Enum.all?(wanted, fn {need, cap} -> not need or cap in caps end)

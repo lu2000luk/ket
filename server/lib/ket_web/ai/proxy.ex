@@ -33,7 +33,7 @@ defmodule KetWeb.AI.Proxy do
 
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
-  `finish_reason`, `route_reason`, `route_trace`, `hook_status`, `tags`, `log_mode`, `attempt_log`,
+  `finish_reason`, `route_reason`, `route_trace`, `variant`, `preset_id`, `preset_version`, `guardrails`, `hook_status`, `tags`, `log_mode`, `attempt_log`,
   `cache_reset_reason`), which the `ai_requests` writer (#79) consumes.
 
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
@@ -136,6 +136,9 @@ defmodule KetWeb.AI.Proxy do
            }),
          [t | _] = plan.targets,
          :ok <- chat_kind(t) do
+      # a preset or variant may have rewritten the body (04 §25.1)
+      req = %{req | body: Map.get(plan, :body, req.body)}
+
       {:ok,
        %{
          req: req,
@@ -190,6 +193,9 @@ defmodule KetWeb.AI.Proxy do
   defp body_for(body, t, params) when is_map(body) do
     # stored params come back through Jason (nil for null), the body encoder is :json (null is :null)
     defaults = t |> Map.get(:default_params, %{}) |> Map.reject(fn {_, v} -> v == nil end)
+
+    # a :thinking variant's reasoning fields sit between the alias defaults and the client body (04 §25.1)
+    defaults = Map.merge(defaults, Map.get(t, :variant_params, %{}))
     override = t |> Map.get(:params_override, %{}) |> Map.reject(fn {_, v} -> v == nil end)
     params = Map.reject(params, fn {_, v} -> v == nil end)
 
@@ -198,9 +204,13 @@ defmodule KetWeb.AI.Proxy do
         do: body,
         else: defaults |> Map.merge(body) |> Map.merge(params) |> Map.merge(override)
 
-    # Ket routes `models[]` itself; `provider{}` is OpenRouter's (its adapter decides whether to forward it)
-    body = Map.delete(body, "models")
-    if t.provider.api_type == :openrouter, do: body, else: Map.delete(body, "provider")
+    # Ket routes `models[]` and applies `preset` and `guardrails` itself; `provider{}`, `plugins` and `transforms` are
+    # OpenRouter's (its adapter decides whether to forward provider{})
+    body = Map.drop(body, ["models", "preset", "guardrails"])
+
+    if t.provider.api_type == :openrouter,
+      do: body,
+      else: Map.drop(body, ["provider", "plugins", "transforms"])
   end
 
   defp body_for(body, _t, _params), do: body
@@ -702,6 +712,10 @@ defmodule KetWeb.AI.Proxy do
           error: nil,
           route_reason: route_reason(ctx),
           route_trace: ctx.plan.trace,
+          variant: Map.get(ctx.plan, :variant),
+          preset_id: get_in(ctx.plan, [:preset, :id]),
+          preset_version: get_in(ctx.plan, [:preset, :version]),
+          guardrails: Map.get(ctx.plan, :guardrails, []),
           hook_status: ctx.plan.hook_status,
           tags: ctx.plan.tags,
           log_mode: ctx.plan.log_mode,

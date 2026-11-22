@@ -12,7 +12,8 @@ defmodule Ket.AI do
   per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`. Smart routing (#76):
   `Ket.AI.Router` (the §7.1 pipeline, target filter and order), `Ket.AI.RoutingRules` (env rules, KEX),
   `Ket.AI.Hooks` (`ai.onRequest.initialPickModel`), `Ket.AI.Decide` (smartDecide, bridge op `ai.smart_decide`,
-  `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`.
+  `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`. OpenRouter parity (§25.1, #162): `Ket.AI.Variants` (model variant
+  suffixes) and `Ket.AI.RequestPresets` (versioned request presets with env labels); Ops `ai_presets.*`.
   """
   use Boundary,
     deps: [
@@ -51,13 +52,18 @@ defmodule Ket.AI do
       Providers,
       Redacted,
       Relay,
+      RequestPreset,
+      RequestPresetLabel,
+      RequestPresetVersion,
+      RequestPresets,
       Router,
       Router.Health,
       RoutingRule,
       RoutingRules,
       Snapshot,
       SSE.Scan,
-      Usage
+      Usage,
+      Variants
     ]
 
   @doc false
