@@ -11,21 +11,23 @@
     "forced_tool_choice": true,
     "mid_conversation_system": true,
     "audio_input": true,
+    "video_input": false,
+    "file_input": true,
     "thought_signatures": false,
     "default_max_tokens": {"non_stream": 16000, "stream": 64000},
     "max_output": null
   },
   "api_types": {
     "openrouter": [
-      {"match": "*", "note": "OpenRouter normalizes parameters per upstream itself and drops what a model does not take; provider.require_parameters is forwarded instead of a Ket 400", "flags": {"budget_tokens": true}}
+      {"match": "*", "note": "OpenRouter normalizes parameters per upstream itself and drops what a model does not take; provider.require_parameters is forwarded instead of a Ket 400", "flags": {"budget_tokens": true, "video_input": true}}
     ],
     "openai": [
-      {"match": "*", "note": "any OpenAI-compatible server: everything is forwarded", "flags": {}},
-      {"match": "gpt-*", "note": "OpenAI GPT models: no top_k, no reasoning effort before GPT-5", "flags": {"sampling": ["temperature", "top_p", "stop", "seed", "presence_penalty", "frequency_penalty", "logprobs", "top_logprobs"], "effort_levels": []}},
+      {"match": "*", "note": "any OpenAI-compatible server: everything is forwarded (video_url parts too, as vLLM takes them)", "flags": {"video_input": true}},
+      {"match": "gpt-*", "note": "OpenAI GPT models: no top_k, no reasoning effort before GPT-5", "flags": {"sampling": ["temperature", "top_p", "stop", "seed", "presence_penalty", "frequency_penalty", "logprobs", "top_logprobs"], "effort_levels": [], "video_input": false}},
       {"match": "gpt-5*", "note": "reasoning models: non-default sampling is rejected [verify]", "flags": {"sampling": ["stop", "seed", "logprobs", "top_logprobs"], "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh"]}},
-      {"match": "o1*", "flags": {"sampling": ["stop", "seed"], "effort_levels": ["low", "medium", "high"]}},
-      {"match": "o3*", "flags": {"sampling": ["stop", "seed"], "effort_levels": ["low", "medium", "high"]}},
-      {"match": "o4*", "flags": {"sampling": ["stop", "seed"], "effort_levels": ["low", "medium", "high"]}}
+      {"match": "o1*", "flags": {"sampling": ["stop", "seed"], "effort_levels": ["low", "medium", "high"], "video_input": false}},
+      {"match": "o3*", "flags": {"sampling": ["stop", "seed"], "effort_levels": ["low", "medium", "high"], "video_input": false}},
+      {"match": "o4*", "flags": {"sampling": ["stop", "seed"], "effort_levels": ["low", "medium", "high"], "video_input": false}}
     ],
     "anthropic": [
       {"match": "*", "note": "older Claude models: sampling and budget_tokens thinking, no effort levels", "flags": {"sampling": ["temperature", "top_p", "top_k", "stop"], "effort_levels": [], "budget_tokens": true, "mid_conversation_system": false, "audio_input": false, "max_output": 64000}},
@@ -37,7 +39,7 @@
       {"match": "claude-haiku-5*", "flags": {"sampling": ["stop"], "effort_levels": ["low", "medium", "high"], "budget_tokens": false, "mid_conversation_system": true, "max_output": 64000}}
     ],
     "google": [
-      {"match": "*", "flags": {"effort_levels": ["low", "high"], "mid_conversation_system": false, "max_output": 65536}},
+      {"match": "*", "flags": {"effort_levels": ["low", "high"], "mid_conversation_system": false, "video_input": true, "max_output": 65536}},
       {"match": "gemini-2*", "note": "2.x: thinkingBudget tokens, no levels", "flags": {"effort_levels": [], "budget_tokens": true}},
       {"match": "gemini-2.5-pro*", "note": "thinking cannot be turned off [verify]", "flags": {"thinking_required": true}},
       {"match": "gemini-3*", "note": "thinkingLevel; function-call turns need thought signatures [verify]", "flags": {"effort_levels": ["low", "high"], "thinking_required": true, "thought_signatures": true}},

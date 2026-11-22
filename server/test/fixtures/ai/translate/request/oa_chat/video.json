@@ -1,0 +1,58 @@
+{
+  "expect": {
+    "an_msg": {
+      "error": "unsupported_feature",
+      "message": "video input is not supported by prv/claude-sonnet-5-5 (prv serves an_msg); send ket-translation: lenient to drop it"
+    },
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "What happens?"
+              },
+              {
+                "fileData": {
+                  "fileUri": "https://www.youtube.com/watch?v=ket",
+                  "mimeType": "video/mp4"
+                }
+              }
+            ],
+            "role": "user"
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "error": "unsupported_feature",
+      "message": "video input is not supported by prv/gpt-5.5 (prv serves oa_resp); send ket-translation: lenient to drop it"
+    }
+  },
+  "input": {
+    "messages": [
+      {
+        "content": [
+          {
+            "text": "What happens?",
+            "type": "text"
+          },
+          {
+            "type": "video_url",
+            "video_url": {
+              "url": "https://www.youtube.com/watch?v=ket"
+            }
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "model": "oai/gpt"
+  },
+  "note": "OpenRouter video_url part (#170): Gemini gets fileData, Anthropic and Responses refuse it (strict)"
+}

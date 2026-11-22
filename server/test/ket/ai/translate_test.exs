@@ -48,7 +48,14 @@ defmodule Ket.AI.TranslateTest do
 
   defp request_cell(c, from, to) do
     t = Map.merge(@targets["#{to}"], get_in(c, ["targets", "#{to}"]) || %{})
-    target = %{api_type: @api_types[t["api_type"]], upstream_model: t["model"], slug: "prv"}
+    # "capabilities": the catalog row's (04 §25.5 per-target checks); absent = no row
+    target = %{
+      api_type: @api_types[t["api_type"]],
+      upstream_model: t["model"],
+      slug: "prv",
+      capabilities: t["capabilities"]
+    }
+
     mode = @modes[c["mode"] || "strict"]
 
     case Translate.request(req(from, c), to, target, mode) do
@@ -612,6 +619,92 @@ defmodule Ket.AI.TranslateTest do
     assert {:ok, out} = Translate.count_response(:gm_gen, :an_msg, ~s({"totalTokens":12}))
     assert JSON.decode!(IO.iodata_to_binary(out)) == %{"input_tokens" => 12}
   end
+
+  test "accepts?: the egress format, the matrix flags and the catalog row decide multimodal inputs (§25.5)" do
+    gem = %{api_type: :google, upstream_model: "gemini-2.5-flash", slug: "g"}
+    gpt = %{api_type: :openai, upstream_model: "gpt-4.1", slug: "o"}
+    orr = %{api_type: :openrouter, upstream_model: "x/y", slug: "r"}
+
+    assert Translate.accepts?(:video, :gm_gen, gem)
+    assert Translate.accepts?(:audio, :gm_gen, gem)
+    refute Translate.accepts?(:video, :gm_gen, Map.put(gem, :capabilities, ["vision", "audio"]))
+    assert Translate.accepts?(:audio, :gm_gen, Map.put(gem, :capabilities, ["audio"]))
+    refute Translate.accepts?(:video, :oa_chat, gpt)
+    assert Translate.accepts?(:video, :oa_chat, %{gpt | upstream_model: "qwen2.5-vl"})
+    assert Translate.accepts?(:video, :oa_chat, orr)
+
+    refute Translate.accepts?(:video, :an_msg, %{
+             api_type: :anthropic,
+             upstream_model: "c",
+             slug: "a"
+           })
+
+    refute Translate.accepts?(:audio, :oa_resp, gpt)
+    assert Translate.accepts?(:file, :oa_chat, gpt)
+    refute Translate.accepts?(:file, :oa_chat, Map.put(gpt, :capabilities, ["tools"]))
+    # OpenRouter parses files for every model
+    assert Translate.accepts?(:file, :oa_chat, Map.put(orr, :capabilities, []))
+  end
+
+  test "Gemini video parts keep videoMetadata and Files API uris on the way back to Gemini" do
+    part = %{
+      "fileData" => %{
+        "mimeType" => "video/mp4",
+        "fileUri" => "https://generativelanguage.googleapis.com/v1beta/files/v1"
+      },
+      "videoMetadata" => %{"startOffset" => "2s"}
+    }
+
+    c = %{"input" => %{"contents" => [%{"role" => "user", "parts" => [%{"text" => "hi"}, part]}]}}
+    target = %{api_type: :google, upstream_model: "gemini-2.5-flash", slug: "g"}
+
+    assert {:ok, %{body: %{"contents" => [%{"parts" => [_, ^part]}]}}} =
+             Translate.request(req(:gm_gen, c), :gm_gen, target, :strict)
+  end
+
+  test "OpenRouter file_data URLs decode as URL documents and stay URLs for OpenRouter" do
+    c = %{
+      "input" => %{
+        "model" => "m",
+        "messages" => [
+          %{
+            "role" => "user",
+            "content" => [
+              %{"type" => "file", "file" => %{"file_data" => "https://ket.example/a.pdf"}}
+            ]
+          }
+        ]
+      }
+    }
+
+    orr = %{api_type: :openrouter, upstream_model: "x/y", slug: "r"}
+
+    assert {:ok, %{body: %{"messages" => [%{"content" => [%{"file" => %{"file_data" => url}}]}]}}} =
+             Translate.request(req(:an_msg, an_doc_url()), :oa_chat, orr, :strict)
+
+    assert url == "https://ket.example/a.pdf"
+    assert {:ok, ir, _} = Translate.decode(req(:oa_chat, c))
+    assert [%{content: [{:document, %{url: "https://ket.example/a.pdf"}, nil}]}] = ir.messages
+  end
+
+  defp an_doc_url,
+    do: %{
+      "input" => %{
+        "model" => "m",
+        "max_tokens" => 10,
+        "messages" => [
+          %{
+            "role" => "user",
+            "content" => [
+              %{
+                "type" => "document",
+                "source" => %{"type" => "url", "url" => "https://ket.example/a.pdf"}
+              }
+            ]
+          }
+        ]
+      }
+    }
 
   test "docs/reference/ai-parameters.md is up to date (run `mix ket.gen.ai_params`)" do
     {path, text} = AiParams.output()

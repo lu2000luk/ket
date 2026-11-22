@@ -8,7 +8,8 @@ defmodule Ket.AI.ParamMatrix do
 
   Flags: `sampling` (the params of `sampling_params/0` the model accepts), `effort_levels` (subset of `efforts/0`;
   empty: no effort knob), `thinking_required`, `budget_tokens` (Anthropic `budget_tokens` / Gemini `thinkingBudget`),
-  `forced_tool_choice`, `mid_conversation_system`, `audio_input`, `thought_signatures` (Gemini 3 function-call
+  `forced_tool_choice`, `mid_conversation_system`, `audio_input`, `video_input`, `file_input` (with the catalog's
+  `audio` / `video` / `pdf` capabilities the per-target checks of 04 §25.5), `thought_signatures` (Gemini 3 function-call
   turns), `default_max_tokens` (`non_stream` / `stream`), `max_output`.
 
   As built (Milestone D): the catalog (#75) does not exist yet, so the JSON is maintained by hand from provider docs;
@@ -48,6 +49,8 @@ defmodule Ket.AI.ParamMatrix do
           forced_tool_choice: boolean(),
           mid_conversation_system: boolean(),
           audio_input: boolean(),
+          video_input: boolean(),
+          file_input: boolean(),
           thought_signatures: boolean(),
           default_max_tokens: %{non_stream: pos_integer(), stream: pos_integer()},
           max_output: pos_integer() | nil
@@ -106,6 +109,8 @@ defmodule Ket.AI.ParamMatrix do
       forced_tool_choice: m["forced_tool_choice"] != false,
       mid_conversation_system: m["mid_conversation_system"] != false,
       audio_input: m["audio_input"] != false,
+      video_input: m["video_input"] == true,
+      file_input: m["file_input"] != false,
       thought_signatures: m["thought_signatures"] == true,
       default_max_tokens: %{
         non_stream: m["default_max_tokens"]["non_stream"],
@@ -146,7 +151,8 @@ defmodule Ket.AI.ParamMatrix do
 
         "| `#{type}` | `#{row["match"]}` | #{join(f.sampling)} | #{join(f.effort_levels)} | " <>
           "#{yn(f.thinking_required)} | #{yn(f.budget_tokens)} | #{yn(f.forced_tool_choice)} | " <>
-          "#{yn(f.mid_conversation_system)} | #{yn(f.audio_input)} | #{f.max_output || "—"} | " <>
+          "#{yn(f.mid_conversation_system)} | #{yn(f.audio_input)} | #{yn(f.video_input)} | " <>
+          "#{yn(f.file_input)} | #{f.max_output || "—"} | " <>
           "#{row["note"] || ""} |"
       end
 
@@ -178,6 +184,10 @@ defmodule Ket.AI.ParamMatrix do
       becomes `auto` with `strict: true` tools and `x-ket-clamped-params: tool_choice=auto`.
     - Lossy features (cells marked "no" below) are `400 unsupported_feature` unless the mode is `lenient`, which
       drops them with a `ket-warning`. Cells marked "warn" are translated with a `ket-warning`.
+    - Audio, video and document parts are checked per target: the egress format, the Audio / Video / File input
+      columns below and the catalog row's `audio` / `video` / `pdf` capabilities (unchecked for a model the catalog
+      does not list). A part the target cannot take is a lossy feature; in `lenient` mode base64 documents are first
+      parsed to text by the `file-parser` plugin (`pdf-text`), which a strict request can ask for explicitly.
 
     ## Feature support by egress format
 
@@ -189,8 +199,8 @@ defmodule Ket.AI.ParamMatrix do
 
     Later rows override earlier ones for models they match.
 
-    | apiType | Model | Sampling params | Effort levels | Thinking required | Budget tokens | Forced tool_choice | Mid-conversation system | Audio input | Max output | Note |
-    |---|---|---|---|---|---|---|---|---|---|---|
+    | apiType | Model | Sampling params | Effort levels | Thinking required | Budget tokens | Forced tool_choice | Mid-conversation system | Audio input | Video input | File input | Max output | Note |
+    |---|---|---|---|---|---|---|---|---|---|---|---|---|
     #{Enum.join(rows, "\n")}
     """
   end

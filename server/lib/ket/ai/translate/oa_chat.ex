@@ -165,17 +165,30 @@ defmodule Ket.AI.Translate.OAChat do
     src =
       cond do
         id = s(f, "file_id") -> %{file_id: id}
-        data = s(f, "file_data") -> IR.data_url(data) || %{data: data, mime: "application/pdf"}
+        data = s(f, "file_data") -> file_data(data)
         true -> fail!(:invalid_input, "file parts need file_data or file_id")
       end
 
     {:document, Map.put(src, :filename, s(f, "filename")), IR.cache(g(p, "cache_control"))}
   end
 
+  # OpenRouter's video part (04 §25.5): a URL or a base64 data URL
+  defp part(%{"type" => "video_url"} = p) do
+    v = g(p, "video_url")
+    url = if is_binary(v), do: v, else: s(v, "url")
+    url || fail!(:invalid_input, "video_url.url is required")
+    {:video, IR.data_url(url) || %{url: url}}
+  end
+
   defp part(%{"type" => "refusal"} = p), do: {:text, s(p, "refusal") || "", nil}
 
   defp part(p),
     do: fail!(:unsupported_feature, "content part #{inspect(g(p, "type"))} cannot be translated")
+
+  # `file_data` is a data URL, raw base64 (a PDF) or, on OpenRouter, a document URL
+  defp file_data("http://" <> _ = url), do: %{url: url}
+  defp file_data("https://" <> _ = url), do: %{url: url}
+  defp file_data(data), do: IR.data_url(data) || %{data: data, mime: "application/pdf"}
 
   defp tools(list) do
     {fns, other} = Enum.split_with(list, &(is_map(&1) and g(&1, "type") in ["function", nil]))
@@ -396,7 +409,8 @@ defmodule Ket.AI.Translate.OAChat do
       cond do
         src[:file_id] -> %{"file_id" => src.file_id}
         src[:data] -> %{"file_data" => IR.to_data_url(src)}
-        true -> fail!(:unsupported_feature, "documents by URL cannot be sent to OpenAI Chat")
+        # only OpenRouter gets here with a URL (Ket fetches and inlines it for other targets)
+        src[:url] -> %{"file_data" => src.url}
       end
 
     [
@@ -415,6 +429,9 @@ defmodule Ket.AI.Translate.OAChat do
         "input_audio" => %{"data" => src.data, "format" => src[:format] || "wav"}
       }
     ]
+
+  defp encode_part({:video, src}),
+    do: [%{"type" => "video_url", "video_url" => %{"url" => src[:url] || IR.to_data_url(src)}}]
 
   defp encode_part(_), do: []
 

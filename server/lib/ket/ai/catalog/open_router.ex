@@ -11,7 +11,8 @@ defmodule Ket.AI.Catalog.OpenRouter do
       audio only → tts); `context_window` / `max_output` from `top_provider` (else `context_length`).
     * capabilities from `supported_parameters` (`tools`, `tool_choice` → forced_tool_choice,
       `structured_outputs` / `response_format` → json_schema, `reasoning` / `include_reasoning`, `temperature` →
-      sampling_params) and `architecture.input_modalities` (image → vision, file → pdf, audio).
+      sampling_params) and `architecture.input_modalities` (image → vision, file → pdf, audio,
+      video).
     * `cache_mode`: explicit_markers with a cache-write price, implicit with only a cache-read price, else none.
   """
 
@@ -72,7 +73,7 @@ defmodule Ket.AI.Catalog.OpenRouter do
     {"include_reasoning", "reasoning"},
     {"temperature", "sampling_params"}
   ]
-  @modal_caps [{"image", "vision"}, {"file", "pdf"}, {"audio", "audio"}]
+  @modal_caps [{"image", "vision"}, {"file", "pdf"}, {"audio", "audio"}, {"video", "video"}]
 
   defp caps(ins, params) do
     (for({p, c} <- @caps, p in params, do: c) ++ for({i, c} <- @modal_caps, i in ins, do: c))

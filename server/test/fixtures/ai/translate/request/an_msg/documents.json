@@ -1,0 +1,119 @@
+{
+  "expect": {
+    "gm_gen": {
+      "error": "unsupported_feature",
+      "message": "file input is not supported by prv/gemini-3-flash; add plugins: [{\"id\": \"file-parser\"}] to send its text (prv serves gm_gen); send ket-translation: lenient to drop it"
+    },
+    "oa_chat": {
+      "body": {
+        "max_tokens": 256,
+        "messages": [
+          {
+            "content": [
+              {
+                "file": {
+                  "file_data": "data:application/pdf;base64,JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+                  "filename": "a.pdf"
+                },
+                "type": "file"
+              },
+              {
+                "file": {
+                  "file_data": "https://ket.example/b.pdf"
+                },
+                "type": "file"
+              },
+              {
+                "text": "Compare",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "anthropic/claude-sonnet-4.5"
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "input": [
+          {
+            "content": [
+              {
+                "file_data": "data:application/pdf;base64,JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+                "filename": "a.pdf",
+                "type": "input_file"
+              },
+              {
+                "file_url": "https://ket.example/b.pdf",
+                "type": "input_file"
+              },
+              {
+                "text": "Compare",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "max_output_tokens": 256,
+        "model": "gpt-5.5",
+        "store": false
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "max_tokens": 256,
+    "messages": [
+      {
+        "content": [
+          {
+            "source": {
+              "data": "JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+              "media_type": "application/pdf",
+              "type": "base64"
+            },
+            "title": "a.pdf",
+            "type": "document"
+          },
+          {
+            "source": {
+              "type": "url",
+              "url": "https://ket.example/b.pdf"
+            },
+            "type": "document"
+          },
+          {
+            "text": "Compare",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "model": "ant/claude"
+  },
+  "note": "base64 and URL documents (#170): OpenRouter takes the URL as file_data, Responses as file_url; a Gemini model whose catalog row has no pdf capability refuses them (strict, file-parser hint)",
+  "targets": {
+    "gm_gen": {
+      "capabilities": [
+        "tools",
+        "vision"
+      ]
+    },
+    "oa_chat": {
+      "api_type": "openrouter",
+      "model": "anthropic/claude-sonnet-4.5"
+    }
+  }
+}

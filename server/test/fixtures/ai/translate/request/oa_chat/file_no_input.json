@@ -1,0 +1,55 @@
+{
+  "expect": {
+    "an_msg": {
+      "error": "unsupported_feature",
+      "message": "file input is not supported by prv/claude-sonnet-5-5; add plugins: [{\"id\": \"file-parser\"}] to send its text (prv serves an_msg); send ket-translation: lenient to drop it"
+    },
+    "gm_gen": {
+      "error": "unsupported_feature",
+      "message": "file input is not supported by prv/gemini-3-flash; add plugins: [{\"id\": \"file-parser\"}] to send its text (prv serves gm_gen); send ket-translation: lenient to drop it"
+    },
+    "oa_resp": {
+      "error": "unsupported_feature",
+      "message": "file input is not supported by prv/gpt-5.5; add plugins: [{\"id\": \"file-parser\"}] to send its text (prv serves oa_resp); send ket-translation: lenient to drop it"
+    }
+  },
+  "input": {
+    "messages": [
+      {
+        "content": [
+          {
+            "text": "Read",
+            "type": "text"
+          },
+          {
+            "file": {
+              "file_data": "data:application/pdf;base64,JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+              "filename": "a.pdf"
+            },
+            "type": "file"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "model": "oai/gpt"
+  },
+  "note": "a PDF part for targets whose catalog rows lack pdf (strict): 400 naming the file-parser plugin",
+  "targets": {
+    "an_msg": {
+      "capabilities": [
+        "tools"
+      ]
+    },
+    "gm_gen": {
+      "capabilities": [
+        "tools"
+      ]
+    },
+    "oa_resp": {
+      "capabilities": [
+        "tools"
+      ]
+    }
+  }
+}

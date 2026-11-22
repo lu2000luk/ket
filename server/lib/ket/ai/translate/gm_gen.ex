@@ -144,10 +144,14 @@ defmodule Ket.AI.Translate.GMGen do
     do: {signature(p) ++ [{:text, t, nil}], pending}
 
   defp part(%{"inlineData" => %{} = d} = p, _pos_id, pending),
-    do: {signature(p) ++ [inline(s(d, "mimeType") || "", s(d, "data") || "")], pending}
+    do:
+      {signature(p) ++ [video_meta(inline(s(d, "mimeType") || "", s(d, "data") || ""), p)],
+       pending}
 
   defp part(%{"fileData" => %{} = f} = p, _pos_id, pending),
-    do: {signature(p) ++ [file(s(f, "mimeType") || "", s(f, "fileUri") || "")], pending}
+    do:
+      {signature(p) ++ [video_meta(file(s(f, "mimeType") || "", s(f, "fileUri") || ""), p)],
+       pending}
 
   defp part(%{} = p, _pos_id, _pending),
     do: fail!(:unsupported_feature, "part #{inspect(Map.keys(p))} cannot be translated")
@@ -186,16 +190,18 @@ defmodule Ket.AI.Translate.GMGen do
   defp response_blocks(_), do: []
 
   defp inline("image/" <> _ = mime, data), do: {:image, %{data: data, mime: mime}, nil}
-  defp inline("audio/" <> fmt, data), do: {:audio, %{data: data, format: audio_format(fmt)}}
 
-  defp inline("video/" <> _, _),
-    do: fail!(:unsupported_feature, "video parts cannot be translated (#170)")
+  defp inline("audio/" <> _ = mime, data),
+    do: {:audio, %{data: data, mime: mime, format: IR.audio_format(mime)}}
 
+  defp inline("video/" <> _ = mime, data), do: {:video, %{data: data, mime: mime}}
   defp inline(mime, data), do: {:document, %{data: data, mime: mime}, nil}
 
-  defp audio_format("mpeg"), do: "mp3"
-  defp audio_format("x-wav"), do: "wav"
-  defp audio_format(f), do: f
+  # `videoMetadata` (clip offsets, fps) sits next to the media of a video part
+  defp video_meta({:video, src}, %{"videoMetadata" => %{} = meta}),
+    do: {:video, Map.put(src, :video_meta, meta)}
+
+  defp video_meta(block, _p), do: block
 
   # Gemini Files API URIs are file ids; other URIs are plain URLs
   defp file(mime, uri) do
@@ -206,7 +212,8 @@ defmodule Ket.AI.Translate.GMGen do
 
     case mime do
       "image/" <> _ -> {:image, src, nil}
-      "video/" <> _ -> fail!(:unsupported_feature, "video parts cannot be translated (#170)")
+      "video/" <> _ -> {:video, Map.put(src, :mime, mime)}
+      "audio/" <> _ -> {:audio, Map.merge(src, %{mime: mime, format: IR.audio_format(mime)})}
       _ -> {:document, Map.put(src, :mime, mime), nil}
     end
   end
@@ -324,8 +331,13 @@ defmodule Ket.AI.Translate.GMGen do
   defp user_part({:image, src, _}), do: [media(src, "image/png")]
   defp user_part({:document, src, _}), do: [media(src, "application/pdf")]
 
-  defp user_part({:audio, src}),
-    do: [%{"inlineData" => %{"mimeType" => audio_mime(src[:format]), "data" => src.data}}]
+  defp user_part({:audio, src}), do: [media(src, IR.audio_mime(src))]
+
+  # a URL video goes as fileData (YouTube and public URLs; Ket does not fetch videos)
+  defp user_part({:video, src}) do
+    part = media(src, "video/mp4")
+    [if(src[:video_meta], do: Map.put(part, "videoMetadata", src.video_meta), else: part)]
+  end
 
   defp user_part({:tool_result, id, name, inner, err}) do
     text = IR.text(inner)
@@ -354,10 +366,6 @@ defmodule Ket.AI.Translate.GMGen do
 
   defp media(%{url: url} = src, default),
     do: %{"fileData" => %{"mimeType" => src[:mime] || default, "fileUri" => url}}
-
-  defp audio_mime("mp3"), do: "audio/mpeg"
-  defp audio_mime(nil), do: "audio/wav"
-  defp audio_mime(f), do: "audio/" <> f
 
   # signatures attach to the next part; foreign function-call turns get the dummy on their first call
   defp model_parts(blocks, flags), do: model_parts(blocks, nil, false, flags, [])

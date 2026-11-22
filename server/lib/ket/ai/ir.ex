@@ -7,10 +7,11 @@ defmodule Ket.AI.IR do
       leading system text is `Request.system`; `:tool` messages hold `:tool_result` blocks)
     * tool: `%{name, description, parameters, strict, cache}`
     * blocks: `{:text, text, cache}`, `{:image, source, cache}`, `{:document, source, cache}`, `{:audio, source}`,
-      `{:tool_use, id, name, input_map}`, `{:tool_result, id, name, [block], is_error}`,
+      `{:video, source}` (04 §25.5), `{:tool_use, id, name, input_map}`, `{:tool_result, id, name, [block], is_error}`,
       `{:reasoning, family, %{text, signature, data, id}}`
     * source: `%{url}` | `%{data (base64), mime}` | `%{file_id}`, plus `detail` (images), `filename` (documents),
-      `format` (audio: `wav`, `mp3`, …)
+      `format` (audio: `wav`, `mp3`, …; OpenAI `input_audio` carries a format and no mime), `mime` (audio and video
+      from Gemini), `video_meta` (Gemini `videoMetadata`: offsets and fps, replayed to Gemini only)
     * cache: nil | `%{ttl: :m5 | :h1}`
     * reasoning family: `:anthropic`, `:google`, `:openai` (Responses encrypted reasoning), `:openrouter`
       (`reasoning_details` of another origin) or `:none` (display text only, never replayed). Signatures are
@@ -137,6 +138,22 @@ defmodule Ket.AI.IR do
   end
 
   def data_url(_), do: nil
+
+  @doc "The OpenAI `input_audio.format` of an audio mime type (`audio/mpeg` → `mp3`)."
+  @spec audio_format(String.t() | nil) :: String.t()
+  def audio_format("audio/mpeg"), do: "mp3"
+  def audio_format("audio/mp3"), do: "mp3"
+  def audio_format("audio/x-wav"), do: "wav"
+  def audio_format("audio/wave"), do: "wav"
+  def audio_format("audio/" <> f) when f != "", do: f
+  def audio_format(_), do: "wav"
+
+  @doc "The mime type of an audio source: its own, else from its OpenAI `format`."
+  @spec audio_mime(map()) :: String.t()
+  def audio_mime(%{mime: "audio/" <> _ = mime}), do: mime
+  def audio_mime(%{format: "mp3"}), do: "audio/mpeg"
+  def audio_mime(%{format: f}) when is_binary(f) and f != "", do: "audio/" <> f
+  def audio_mime(_), do: "audio/wav"
 
   @doc "The data URL of a base64 source."
   @spec to_data_url(map()) :: String.t()

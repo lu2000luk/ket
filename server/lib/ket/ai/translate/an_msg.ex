@@ -351,6 +351,9 @@ defmodule Ket.AI.Translate.ANMsg do
   defp encode_block({:audio, _}),
     do: fail!(:unsupported_feature, "Anthropic Messages has no audio input")
 
+  defp encode_block({:video, _}),
+    do: fail!(:unsupported_feature, "Anthropic Messages has no video input")
+
   defp encode_block({:tool_use, id, name, input}),
     do: [%{"type" => "tool_use", "id" => id, "name" => name, "input" => input}]
 

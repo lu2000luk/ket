@@ -47,6 +47,8 @@ defmodule KetWeb.AI.Proxy do
   (`ket-healed: 1` when repaired; an unrepairable answer is re-asked on the same target up to `retry` times, the
   usage of every round summed); streams end with `ket.citations` / `ket.healing` SSE events. Telemetry adds
   `plugins`, `web_engine`, `search_requests`, `search_cost_micros`, `files_parsed`, `plugin_usage` and `healed`.
+  A lenient request to a target without file input (`Ket.AI.Translate.accepts?/3`, 04 §25.5) gets the
+  file-parser on `pdf-text` when it did not ask for it.
 
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, `model_kind`, formats, `translated`, `status`, `abort_action`,
@@ -156,6 +158,7 @@ defmodule KetWeb.AI.Proxy do
       chat = req.kind == :chat
       # alias params go in by name in the ingress format, so translation maps them too (#74)
       req = %{req | body: with_params(req.body, t)}
+      mode = Translate.mode(AI.header(conn, "ket-translation"), req.model)
 
       {:ok,
        %{
@@ -167,9 +170,10 @@ defmodule KetWeb.AI.Proxy do
          # chat sets this when it translates (dispatch); Google embeddings are translated by the adapter
          translated: not chat and egress != nil and egress != format,
          notes: nil,
-         mode: Translate.mode(AI.header(conn, "ket-translation"), req.model),
+         mode: mode,
          snap: snap,
-         plugins: plugins,
+         plugins:
+           file_fallback(plugins, chat and mode == :lenient and egress != nil, t, egress, snap),
          run: nil,
          prior: nil,
          abort: abort_action(conn, auth, t),
@@ -186,6 +190,15 @@ defmodule KetWeb.AI.Proxy do
          }
        }}
     end
+  end
+
+  # lenient requests to a target without file input get their base64 documents parsed to text (04 §25.5)
+  defp file_fallback(plugins, false, _t, _egress, _snap), do: plugins
+
+  defp file_fallback(plugins, true, t, egress, snap) do
+    if Translate.accepts?(:file, egress, target_of(t, snap)),
+      do: plugins,
+      else: Plugins.with_file_parser(plugins)
   end
 
   # the resolved alias or catalog row must have the endpoint's kind; a model missing from the catalog is unchecked
@@ -409,9 +422,18 @@ defmodule KetWeb.AI.Proxy do
     }
   end
 
-  defp translate_target(ctx) do
-    p = ctx.target.provider
-    %{api_type: p.api_type, upstream_model: ctx.target.upstream_model, slug: p.slug}
+  defp translate_target(ctx), do: target_of(ctx.target, ctx.snap)
+
+  defp target_of(t, snap) do
+    p = t.provider
+    entry = Catalog.entry(p, t.upstream_model, Map.get(snap, :overrides, %{}))
+
+    %{
+      api_type: p.api_type,
+      upstream_model: t.upstream_model,
+      slug: p.slug,
+      capabilities: entry && entry.data["capabilities"]
+    }
   end
 
   defp translated(ctx, egress, body, notes),

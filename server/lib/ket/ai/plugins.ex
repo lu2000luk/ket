@@ -111,6 +111,23 @@ defmodule Ket.AI.Plugins do
 
   defp plugin(_), do: invalid("every plugins entry is an object with an id")
 
+  @doc """
+  `plugins` with the file-parser on its default `pdf-text` engine when the request has none: the lenient fallback for
+  targets without file input (04 §25.5, `Ket.AI.Translate.accepts?/3`).
+  """
+  @spec with_file_parser(t() | nil) :: t()
+  def with_file_parser(nil),
+    do: with_file_parser(%{web: nil, file_parser: nil, healing: nil, raw: %{}, ids: []})
+
+  def with_file_parser(%{file_parser: nil} = pl),
+    do: %{
+      pl
+      | file_parser: %{engine: :pdf_text, max_pages: 100, model: nil},
+        ids: Enum.sort(["file-parser" | pl.ids])
+    }
+
+  def with_file_parser(pl), do: pl
+
   @doc false
   def invalid(msg), do: {:error, Error.new(:invalid_input, msg, %{reason: "invalid_plugin"})}
 
