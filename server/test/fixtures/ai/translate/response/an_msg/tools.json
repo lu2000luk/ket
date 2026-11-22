@@ -1,0 +1,172 @@
+{
+  "expect": {
+    "gm_gen": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "Need the tool.",
+                "thought": true
+              },
+              {
+                "text": "Checking."
+              },
+              {
+                "functionCall": {
+                  "args": {
+                    "city": "Paris"
+                  },
+                  "id": "toolu_9",
+                  "name": "get_weather"
+                }
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "claude-sonnet-5-5",
+      "responseId": "msg_2",
+      "usageMetadata": {
+        "candidatesTokenCount": 25,
+        "promptTokenCount": 40,
+        "totalTokenCount": 65
+      }
+    },
+    "oa_chat": {
+      "choices": [
+        {
+          "finish_reason": "tool_calls",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": "Checking.",
+            "reasoning": "Need the tool.",
+            "reasoning_details": [
+              {
+                "format": "anthropic-claude-v1",
+                "index": 0,
+                "signature": "sig-an",
+                "text": "Need the tool.",
+                "type": "reasoning.text"
+              }
+            ],
+            "refusal": null,
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"city\":\"Paris\"}",
+                  "name": "get_weather"
+                },
+                "id": "toolu_9",
+                "type": "function"
+              }
+            ]
+          }
+        }
+      ],
+      "created": 0,
+      "id": "msg_2",
+      "model": "claude-sonnet-5-5",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 25,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 40,
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "total_tokens": 65
+      }
+    },
+    "oa_resp": {
+      "created_at": 0,
+      "error": null,
+      "id": "msg_2",
+      "model": "claude-sonnet-5-5",
+      "object": "response",
+      "output": [
+        {
+          "id": "rs_*",
+          "summary": [
+            {
+              "text": "Need the tool.",
+              "type": "summary_text"
+            }
+          ],
+          "type": "reasoning"
+        },
+        {
+          "content": [
+            {
+              "annotations": [],
+              "text": "Checking.",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_*",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        },
+        {
+          "arguments": "{\"city\":\"Paris\"}",
+          "call_id": "toolu_9",
+          "id": "fc_toolu_9",
+          "name": "get_weather",
+          "status": "completed",
+          "type": "function_call"
+        }
+      ],
+      "status": "completed",
+      "usage": {
+        "input_tokens": 40,
+        "input_tokens_details": {
+          "cached_tokens": 0
+        },
+        "output_tokens": 25,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 65
+      }
+    }
+  },
+  "input": {
+    "content": [
+      {
+        "signature": "sig-an",
+        "thinking": "Need the tool.",
+        "type": "thinking"
+      },
+      {
+        "text": "Checking.",
+        "type": "text"
+      },
+      {
+        "id": "toolu_9",
+        "input": {
+          "city": "Paris"
+        },
+        "name": "get_weather",
+        "type": "tool_use"
+      }
+    ],
+    "id": "msg_2",
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_reason": "tool_use",
+    "type": "message",
+    "usage": {
+      "input_tokens": 40,
+      "output_tokens": 25
+    }
+  }
+}

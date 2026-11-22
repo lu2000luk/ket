@@ -92,6 +92,7 @@ defmodule KetWeb.AIProxyTest do
       env: env.id,
       target: target,
       port: port,
+      mock_port: KetMock.Provider.port(mock),
       providers: providers,
       sk: key.(:sk),
       pk: key.(:pk),
@@ -448,10 +449,23 @@ defmodule KetWeb.AIProxyTest do
              }
            } = json(r)
 
-    # translation between formats arrives with #74
-    r = post(c, "/ai/v1/messages", %{model: "oai/gpt", messages: []}, [{"x-api-key", c.sk}])
+    # a lossy translation (an Anthropic server tool to an OpenAI target) is refused before any upstream call
+    r =
+      post(
+        c,
+        "/ai/v1/messages",
+        %{
+          model: "oai/gpt",
+          max_tokens: 10,
+          tools: [%{type: "web_search_20250305", name: "web_search"}],
+          messages: [%{role: "user", content: "x"}]
+        },
+        [{"x-api-key", c.sk}]
+      )
+
     assert r.status == 400
     assert %{"ket" => %{"code" => "unsupported_feature"}} = json(r)
+    refute_receive {:mock_request, _}, 50
 
     assert request(c, "GET", "/ai/v1/nope", bearer(c.sk), nil).status == 404
   end
@@ -610,5 +624,410 @@ defmodule KetWeb.AIProxyTest do
     r = request(c, "OPTIONS", "/ai/v1/chat/completions", [], nil)
     assert r.status == 204
     assert h(r, "access-control-allow-headers") =~ "x-api-key"
+  end
+
+  # --- translation (#74, 04 §5) --------------------------------------------------------------------------------------
+
+  # every ingress format against every built-in target that does not serve it natively (§5.1)
+  @cells [
+    {:oa_chat, "ant", "claude", "/v1/messages"},
+    {:oa_chat, "gem", "gemini", "/v1beta/models/gemini;tools=1;think=1:generateContent"},
+    {:oa_resp, "ant", "claude", "/v1/messages"},
+    {:oa_resp, "gem", "gemini", "/v1beta/models/gemini;tools=1;think=1:generateContent"},
+    {:an_msg, "oai", "gpt", "/v1/chat/completions"},
+    {:an_msg, "gem", "gemini", "/v1beta/models/gemini;tools=1;think=1:generateContent"},
+    {:gm_gen, "oai", "gpt", "/v1/chat/completions"},
+    {:gm_gen, "or", "m", "/api/v1/chat/completions"},
+    {:gm_gen, "ant", "claude", "/v1/messages"}
+  ]
+
+  defp ingress(c, :oa_chat, model, extra),
+    do:
+      post(
+        c,
+        "/ai/v1/chat/completions",
+        Map.merge(%{model: model, messages: [%{role: "user", content: "weather?"}]}, extra),
+        bearer(c.sk)
+      )
+
+  defp ingress(c, :oa_resp, model, extra),
+    do:
+      post(
+        c,
+        "/ai/v1/responses",
+        Map.merge(%{model: model, input: "weather?"}, extra),
+        bearer(c.sk)
+      )
+
+  defp ingress(c, :an_msg, model, extra),
+    do:
+      post(
+        c,
+        "/ai/v1/messages",
+        Map.merge(
+          %{model: model, max_tokens: 100, messages: [%{role: "user", content: "weather?"}]},
+          extra
+        ),
+        [{"x-api-key", c.sk}]
+      )
+
+  defp ingress(c, :gm_gen, model, extra) do
+    {stream, extra} = Map.pop(extra, :stream, false)
+    action = if stream, do: "streamGenerateContent?alt=sse", else: "generateContent"
+    body = Map.merge(%{contents: [%{role: "user", parts: [%{text: "weather?"}]}]}, extra)
+    post(c, "/ai/v1beta/models/#{model}:#{action}", body, [{"x-goog-api-key", c.sk}])
+  end
+
+  # the tool call and the reasoning of the mock (tools=1, think=1), read back in the client's format
+  defp tool_call(:oa_chat, %{"choices" => [%{"message" => m, "finish_reason" => f}]}) do
+    [%{"function" => %{"name" => name, "arguments" => args}}] = m["tool_calls"]
+    {name, JSON.decode!(args), f, m["content"], m["reasoning"]}
+  end
+
+  defp tool_call(:oa_resp, %{"output" => out, "status" => status}) do
+    %{"name" => name, "arguments" => args} = Enum.find(out, &(&1["type"] == "function_call"))
+    text = for %{"type" => "message", "content" => [%{"text" => t}]} <- out, do: t
+    rs = for %{"type" => "reasoning", "summary" => [%{"text" => t}]} <- out, do: t
+    {name, JSON.decode!(args), status, Enum.join(text), Enum.join(rs)}
+  end
+
+  defp tool_call(:an_msg, %{"content" => content, "stop_reason" => stop}) do
+    %{"name" => name, "input" => input} = Enum.find(content, &(&1["type"] == "tool_use"))
+    text = for %{"type" => "text", "text" => t} <- content, do: t
+    thinking = for %{"type" => "thinking", "thinking" => t} <- content, do: t
+    {name, input, stop, Enum.join(text), Enum.join(thinking)}
+  end
+
+  defp tool_call(:gm_gen, %{
+         "candidates" => [%{"content" => %{"parts" => parts}, "finishReason" => f}]
+       }) do
+    %{"functionCall" => %{"name" => name, "args" => args}} =
+      Enum.find(parts, & &1["functionCall"])
+
+    text = for %{"text" => t} = p <- parts, p["thought"] != true, do: t
+    thought = for %{"text" => t, "thought" => true} <- parts, do: t
+    {name, args, f, Enum.join(text), Enum.join(thought)}
+  end
+
+  @tool_stop %{oa_chat: "tool_calls", oa_resp: "completed", an_msg: "tool_use", gm_gen: "STOP"}
+
+  test "translation: every ingress format to every target that does not serve it, with tools and reasoning",
+       c do
+    for {from, slug, model, path} <- @cells do
+      upstream_model = model <> ";tools=1;think=1"
+      allow(c, slug, upstream_model)
+      r = ingress(c, from, "#{slug}/#{upstream_model}", %{})
+      assert r.status == 200, "#{from} → #{slug}: #{r.body}"
+      assert h(r, "content-type") =~ "application/json"
+
+      {name, args, stop, text, thought} = tool_call(from, json(r))
+      assert name == "get_weather" and args == %{"city" => "Paris"}, "#{from} → #{slug}"
+      assert stop == @tool_stop[from], "#{from} → #{slug}"
+      assert text =~ "tok"
+      assert thought == "mock thought", "#{from} → #{slug}"
+
+      u = upstream()
+      assert u.path == path, "#{from} → #{slug}"
+      {_, meta} = event()
+
+      assert %{status: :ok, translated: true, ingress_format: ^from, usage_estimated: false} =
+               meta
+
+      assert meta.egress_format != from
+      assert meta.usage.output == 5
+    end
+  end
+
+  # the client's stream rebuilt from its SSE: {text, tool name, tool args, stop}
+  defp stream_summary(:oa_chat, events) do
+    deltas = for %{"choices" => [%{"delta" => d} | _]} <- events, do: d
+    calls = for d <- deltas, tc <- d["tool_calls"] || [], do: tc
+
+    stop =
+      Enum.find_value(events, fn
+        %{"choices" => [%{"finish_reason" => f} | _]} when is_binary(f) -> f
+        _ -> nil
+      end)
+
+    name = Enum.find_value(calls, & &1["function"]["name"])
+    args = Enum.map_join(calls, &(&1["function"]["arguments"] || ""))
+    {Enum.map_join(deltas, &(&1["content"] || "")), name, args, stop}
+  end
+
+  defp stream_summary(:oa_resp, events) do
+    text = for %{"type" => "response.output_text.delta", "delta" => d} <- events, do: d
+
+    args =
+      for %{"type" => "response.function_call_arguments.delta", "delta" => d} <- events, do: d
+
+    name =
+      Enum.find_value(events, fn
+        %{"type" => "response.output_item.added", "item" => %{"name" => n}} -> n
+        _ -> nil
+      end)
+
+    %{"response" => %{"status" => status}} = List.last(events)
+    {Enum.join(text), name, Enum.join(args), status}
+  end
+
+  defp stream_summary(:an_msg, events) do
+    text = for %{"delta" => %{"type" => "text_delta", "text" => t}} <- events, do: t
+    args = for %{"delta" => %{"type" => "input_json_delta", "partial_json" => a}} <- events, do: a
+
+    name =
+      Enum.find_value(events, fn
+        %{"content_block" => %{"type" => "tool_use", "name" => n}} -> n
+        _ -> nil
+      end)
+
+    stop =
+      Enum.find_value(events, fn
+        %{"type" => "message_delta", "delta" => %{"stop_reason" => s}} -> s
+        _ -> nil
+      end)
+
+    {Enum.join(text), name, Enum.join(args), stop}
+  end
+
+  defp stream_summary(:gm_gen, events) do
+    parts =
+      for %{"candidates" => [%{"content" => %{"parts" => ps}} | _]} <- events, p <- ps, do: p
+
+    text = for %{"text" => t} = p <- parts, p["thought"] != true, do: t
+    call = Enum.find_value(parts, & &1["functionCall"])
+
+    stop =
+      Enum.find_value(events, fn
+        %{"candidates" => [%{"finishReason" => f} | _]} -> f
+        _ -> nil
+      end)
+
+    {Enum.join(text), call["name"], JSON.encode!(call["args"]), stop}
+  end
+
+  defp sse_events(body) do
+    body
+    |> String.replace("\r\n", "\n")
+    |> String.split("\n\n", trim: true)
+    |> Enum.flat_map(fn frame ->
+      for "data: " <> d <- String.split(frame, "\n"), d != "[DONE]", do: JSON.decode!(d)
+    end)
+  end
+
+  test "translation: streams in every cell keep text, tool calls, stop reasons and exact usage",
+       c do
+    for {from, slug, model, path} <- @cells do
+      upstream_model = model <> ";tools=1;think=1"
+      allow(c, slug, upstream_model)
+      r = ingress(c, from, "#{slug}/#{upstream_model}", %{stream: true})
+      assert r.status == 200, "#{from} → #{slug}: #{r.body}"
+      assert h(r, "content-type") =~ "text/event-stream"
+
+      {text, name, args, stop} = stream_summary(from, sse_events(r.body))
+      assert text == "tok tok tok tok tok ", "#{from} → #{slug}"
+
+      assert name == "get_weather" and JSON.decode!(args) == %{"city" => "Paris"},
+             "#{from} → #{slug}"
+
+      assert stop == @tool_stop[from], "#{from} → #{slug}"
+      if from == :oa_chat, do: assert(String.ends_with?(r.body, "data: [DONE]\n\n"))
+
+      u = upstream()
+      assert String.replace(u.path, "streamGenerateContent", "generateContent") == path
+      {_, meta} = event()
+      assert %{status: :ok, translated: true, stream: true, usage_estimated: false} = meta
+      assert meta.usage.output == 5
+    end
+  end
+
+  test "translation headers: dropped sampling params, clamped efforts, warnings", c do
+    allow(c, "ant", "claude-opus-5-5")
+
+    r =
+      ingress(c, :oa_chat, "ant/claude-opus-5-5", %{
+        temperature: 0.2,
+        top_p: 0.5,
+        reasoning_effort: "minimal",
+        messages: [
+          %{
+            role: "user",
+            content: [
+              %{type: "image_url", image_url: %{url: "data:image/png;base64,AAAA", detail: "low"}}
+            ]
+          }
+        ]
+      })
+
+    assert r.status == 200
+    assert h(r, "x-ket-dropped-params") == "temperature,top_p"
+    assert h(r, "x-ket-clamped-params") == "reasoning_effort=low"
+    assert h(r, "access-control-expose-headers") =~ "x-ket-dropped-params"
+    body = JSON.decode!(upstream().body)
+    refute Map.has_key?(body, "temperature")
+
+    assert %{
+             "thinking" => %{"type" => "adaptive"},
+             "output_config" => %{"effort" => "low"},
+             "max_tokens" => 16_000
+           } = body
+
+    {_, meta} = event()
+    assert meta.dropped_params == ["temperature", "top_p"]
+
+    # Gemini has no mid-conversation system messages and no parallel-tool control: both warned about
+    r =
+      ingress(c, :oa_chat, "gem/gemini", %{
+        parallel_tool_calls: false,
+        messages: [%{role: "user", content: "a"}, %{role: "system", content: "be brief"}]
+      })
+
+    assert r.status == 200
+    warnings = for {"ket-warning", w} <- r.headers, do: w
+    assert warnings == ["parallel_tool_calls_ignored", "system_merged"]
+
+    assert %{"systemInstruction" => %{"parts" => [%{"text" => "be brief"}]}} =
+             JSON.decode!(upstream().body)
+
+    event()
+
+    # strict-params refuses instead of dropping
+    r =
+      post(
+        c,
+        "/ai/v1/chat/completions",
+        %{
+          model: "ant/claude-opus-5-5",
+          temperature: 0.2,
+          messages: [%{role: "user", content: "x"}]
+        },
+        [
+          {"ket-translation", "strict-params"} | bearer(c.sk)
+        ]
+      )
+
+    assert r.status == 400
+    assert %{"error" => %{"code" => "unsupported_feature"}} = json(r)
+  end
+
+  test "translation modes: a forced tool_choice Opus rejects is 400 strict, auto in lenient", c do
+    allow(c, "ant", "claude-opus-5-5")
+    tools = [%{type: "function", function: %{name: "get_weather", parameters: %{type: "object"}}}]
+    extra = %{tools: tools, tool_choice: "required"}
+
+    r = ingress(c, :oa_chat, "ant/claude-opus-5-5", extra)
+    assert r.status == 400
+
+    assert %{"error" => %{"code" => "unsupported_feature", "type" => "invalid_request_error"}} =
+             json(r)
+
+    event()
+
+    r =
+      post(
+        c,
+        "/ai/v1/chat/completions",
+        Map.merge(
+          %{model: "ant/claude-opus-5-5", messages: [%{role: "user", content: "x"}]},
+          extra
+        ),
+        [
+          {"ket-translation", "lenient"} | bearer(c.sk)
+        ]
+      )
+
+    assert r.status == 200
+    assert h(r, "x-ket-clamped-params") == "tool_choice=auto"
+
+    assert %{"tool_choice" => %{"type" => "auto"}, "tools" => [%{"strict" => true}]} =
+             JSON.decode!(upstream().body)
+  end
+
+  test "translation: upstream errors come back in the ingress envelope with the provider's status",
+       c do
+    allow(c, "ant", "claude;status=400")
+    r = ingress(c, :oa_chat, "ant/claude;status=400", %{})
+    assert r.status == 400
+
+    assert %{
+             "error" => %{
+               "message" => "provider (an_msg): mock error 400",
+               "type" => "invalid_request_error"
+             }
+           } = json(r)
+
+    allow(c, "oai", "gpt;status=404")
+    r = ingress(c, :gm_gen, "oai/gpt;status=404", %{})
+    assert r.status == 404
+
+    assert %{"error" => %{"status" => "NOT_FOUND", "details" => [%{"code" => "upstream_error"}]}} =
+             json(r)
+  end
+
+  test "translation: image and document URLs are fetched and inlined for Gemini (SSRF-guarded egress)",
+       c do
+    url = "http://127.0.0.1:#{c.mock_port}/media/dot.png"
+
+    r =
+      ingress(c, :oa_chat, "gem/gemini", %{
+        messages: [
+          %{
+            role: "user",
+            content: [
+              %{type: "text", text: "what?"},
+              %{type: "image_url", image_url: %{url: url}}
+            ]
+          }
+        ]
+      })
+
+    assert r.status == 200
+    _media = upstream()
+
+    %{"contents" => [%{"parts" => [_, %{"inlineData" => inline}]}]} =
+      JSON.decode!(upstream().body)
+
+    assert inline == %{
+             "mimeType" => "image/png",
+             "data" => Base.encode64(<<137, 80, 78, 71, 13, 10, 26, 10, "mock">>)
+           }
+
+    # without the host on the allowlist the loopback fetch is refused
+    Application.put_env(:ket, Ket.AI, allow_hosts: [])
+
+    r =
+      ingress(c, :oa_chat, "gem/gemini", %{
+        messages: [%{role: "user", content: [%{type: "image_url", image_url: %{url: url}}]}]
+      })
+
+    assert r.status == 400
+    assert %{"error" => %{"code" => "invalid_input"}} = json(r)
+  end
+
+  test "translation: count_tokens goes to the target's own endpoint", c do
+    r =
+      post(
+        c,
+        "/ai/v1/messages/count_tokens",
+        %{model: "gem/gemini", messages: [%{role: "user", content: "hi"}]},
+        [{"x-api-key", c.sk}]
+      )
+
+    assert %{"input_tokens" => n} = json(r)
+    assert n > 0
+    u = upstream()
+    assert u.path == "/v1beta/models/gemini:countTokens"
+    assert %{"generateContentRequest" => %{"model" => "models/gemini"}} = JSON.decode!(u.body)
+
+    r =
+      request(
+        c,
+        "POST",
+        "/ai/v1beta/models/ant/claude:countTokens",
+        [{"x-goog-api-key", c.sk}],
+        ~s({"contents":[{"parts":[{"text":"hi"}]}]})
+      )
+
+    assert %{"totalTokens" => _} = json(r)
+    assert upstream().path == "/v1/messages/count_tokens"
   end
 end

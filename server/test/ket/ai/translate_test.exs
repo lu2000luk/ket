@@ -1,0 +1,620 @@
+defmodule Ket.AI.TranslateTest do
+  # The translation matrix of 04 §5.3 / §5.4 (§21): every request case of fixtures/ai/translate/request/<from>/ is
+  # translated to every other format and compared with its golden expectation; every upstream response of
+  # response/<egress>/ and every upstream stream of stream/<egress>/ (plus the recorded streams in
+  # bench/fixtures/ai/stream) is rendered in every other ingress format and compared with its golden file.
+  # `KET_GOLDEN_UPDATE=1` rewrites the expectations (review the diff). Generated ids and timestamps are normalized.
+  use ExUnit.Case, async: true
+  use ExUnitProperties
+
+  alias Ket.AI.{IR, ParamMatrix, Translate}
+  alias Ket.AI.IR.Request
+  alias Ket.AI.Translate.OAChat
+  alias Ket.AI.Translate.Stream, as: TStream
+  alias Mix.Tasks.Ket.Gen.AiParams
+
+  @dir Path.expand("../../fixtures/ai/translate", __DIR__)
+  @recorded Path.expand("../../../../bench/fixtures/ai/stream", __DIR__)
+  @formats [:oa_chat, :oa_resp, :an_msg, :gm_gen]
+  @update System.get_env("KET_GOLDEN_UPDATE") == "1"
+
+  # the default target per egress format; a case may override it with "targets"
+  @targets %{
+    "oa_chat" => %{"api_type" => "openai", "model" => "gpt-4.1"},
+    "oa_resp" => %{"api_type" => "openai", "model" => "gpt-5.5"},
+    "an_msg" => %{"api_type" => "anthropic", "model" => "claude-sonnet-5-5"},
+    "gm_gen" => %{"api_type" => "google", "model" => "gemini-3-flash"}
+  }
+  @api_types %{
+    "openai" => :openai,
+    "openrouter" => :openrouter,
+    "anthropic" => :anthropic,
+    "google" => :google
+  }
+  @modes %{"strict" => :strict, "lenient" => :lenient, "strict_params" => :strict_params}
+
+  # --- golden: requests ---------------------------------------------------------------------------------------------
+
+  for from <- @formats,
+      path <- Path.wildcard(Path.join([@dir, "request", "#{from}", "*.json"])) do
+    @from from
+    @path path
+    test "request #{from}/#{Path.basename(path, ".json")} → every other format" do
+      golden(@path, fn c ->
+        for to <- @formats, to != @from, into: %{}, do: {"#{to}", request_cell(c, @from, to)}
+      end)
+    end
+  end
+
+  defp request_cell(c, from, to) do
+    t = Map.merge(@targets["#{to}"], get_in(c, ["targets", "#{to}"]) || %{})
+    target = %{api_type: @api_types[t["api_type"]], upstream_model: t["model"], slug: "prv"}
+    mode = @modes[c["mode"] || "strict"]
+
+    case Translate.request(req(from, c), to, target, mode) do
+      {:ok, %{body: body, notes: notes}} -> %{"body" => json(body), "notes" => json(notes)}
+      {:error, e} -> %{"error" => Atom.to_string(e.code), "message" => e.message}
+    end
+  end
+
+  defp req(:gm_gen, c),
+    do: %{
+      format: :gm_gen,
+      model: c["path_model"] || "gem/gemini",
+      stream: c["stream"] == true,
+      body: nil,
+      raw: IR.json(c["input"])
+    }
+
+  defp req(from, c),
+    do: %{
+      format: from,
+      model: c["input"]["model"],
+      stream: c["input"]["stream"] == true,
+      body: c["input"]
+    }
+
+  # --- golden: responses --------------------------------------------------------------------------------------------
+
+  for egress <- @formats,
+      path <- Path.wildcard(Path.join([@dir, "response", "#{egress}", "*.json"])) do
+    @egress egress
+    @path path
+    test "response #{egress}/#{Path.basename(path, ".json")} → every ingress format" do
+      golden(@path, fn c ->
+        raw = IR.json(c["input"])
+
+        for to <- @formats, to != @egress, into: %{} do
+          {:ok, out} = Translate.response(@egress, to, raw)
+          {"#{to}", out |> IO.iodata_to_binary() |> JSON.decode!() |> normalize()}
+        end
+      end)
+    end
+  end
+
+  # --- golden: streams ----------------------------------------------------------------------------------------------
+
+  @streams (for egress <- @formats do
+              # inputs are `<case>.sse`; expectations are `<case>.<ingress>.sse`
+              mine =
+                [@dir, "stream", "#{egress}", "*.sse"]
+                |> Path.join()
+                |> Path.wildcard()
+                |> Enum.reject(&String.contains?(Path.basename(&1, ".sse"), "."))
+
+              recorded = Path.join(@recorded, "#{egress}.sse")
+
+              {egress,
+               [{"recorded", recorded} | Enum.map(mine, &{Path.basename(&1, ".sse"), &1})]}
+            end)
+
+  for {egress, cases} <- @streams, {name, path} <- cases, to <- @formats, to != egress do
+    @egress egress
+    @path path
+    @to to
+    @expected Path.join([@dir, "stream", "#{egress}", "#{name}.#{to}.sse"])
+    test "stream #{egress}/#{name} → #{to}" do
+      out = translate_stream(@egress, @to, [File.read!(@path)])
+      events = parse_sse(out)
+
+      if @update do
+        File.mkdir_p!(Path.dirname(@expected))
+        File.write!(@expected, render_sse(events))
+      else
+        assert events == parse_sse(File.read!(@expected)),
+               "#{@expected} differs (KET_GOLDEN_UPDATE=1 rewrites it)"
+      end
+    end
+  end
+
+  defp translate_stream(from, to, chunks) do
+    {out, s} =
+      Enum.reduce(chunks, {[], TStream.new(from, to, "air_test")}, fn c, {acc, s} ->
+        {o, s} = TStream.feed(s, c)
+        {[acc, o], s}
+      end)
+
+    {tail, _} = TStream.finish(s)
+    IO.iodata_to_binary([out, tail])
+  end
+
+  defp parse_sse(bin) do
+    bin
+    |> String.replace("\r\n", "\n")
+    |> String.split("\n\n", trim: true)
+    |> Enum.map(fn frame ->
+      lines = String.split(frame, "\n")
+
+      event =
+        Enum.find_value(lines, fn
+          "event: " <> e -> e
+          _ -> nil
+        end)
+
+      data =
+        lines
+        |> Enum.flat_map(fn
+          "data: " <> d -> [d]
+          _ -> []
+        end)
+        |> Enum.join("\n")
+
+      %{
+        "event" => event,
+        "data" => if(data == "[DONE]", do: data, else: normalize(JSON.decode!(data)))
+      }
+    end)
+  end
+
+  defp render_sse(events) do
+    Enum.map_join(events, fn %{"event" => e, "data" => d} ->
+      data = if d == "[DONE]", do: d, else: JSON.encode!(d)
+      if e, do: "event: #{e}\ndata: #{data}\n\n", else: "data: #{data}\n\n"
+    end)
+  end
+
+  property "a translated stream is the same for any split of the upstream bytes" do
+    for {egress, [{_, path} | _]} <- @streams, to <- @formats, to != egress do
+      bin = File.read!(path)
+      whole = parse_sse(translate_stream(egress, to, [bin]))
+
+      check all(cuts <- uniq_list_of(integer(0..byte_size(bin)), max_length: 6), max_runs: 15) do
+        assert parse_sse(translate_stream(egress, to, split(bin, Enum.sort(cuts)))) == whole
+      end
+    end
+  end
+
+  defp split(bin, cuts) do
+    {parts, last, _} =
+      Enum.reduce(cuts, {[], bin, 0}, fn cut, {acc, rest, at} ->
+        n = cut - at
+        <<head::binary-size(^n), tail::binary>> = rest
+        {[head | acc], tail, cut}
+      end)
+
+    Enum.reverse([last | parts])
+  end
+
+  # --- golden plumbing ----------------------------------------------------------------------------------------------
+
+  defp golden(path, fun) do
+    c = path |> File.read!() |> JSON.decode!()
+    got = normalize(fun.(c))
+
+    if @update do
+      File.write!(path, pretty(Map.put(c, "expect", got)))
+    else
+      assert c["expect"] == got, "#{path} differs (KET_GOLDEN_UPDATE=1 rewrites it)"
+    end
+  end
+
+  defp json(term), do: term |> IR.json() |> JSON.decode!()
+
+  defp pretty(map), do: Jason.encode!(map, pretty: true) <> "\n"
+
+  @id ~r/^(fc_)?(call|toolu|msg|resp|rs|fc|chatcmpl)_[0-9a-f]{24}$/
+
+  defp normalize(%{} = m) do
+    Map.new(m, fn
+      {k, v} when k in ["created", "created_at", "mock_ts"] and is_integer(v) -> {k, 0}
+      {k, v} -> {k, normalize(v)}
+    end)
+  end
+
+  defp normalize(l) when is_list(l), do: Enum.map(l, &normalize/1)
+
+  defp normalize(s) when is_binary(s) do
+    case Regex.run(@id, s) do
+      [_, fc, prefix] -> "#{fc}#{prefix}_*"
+      nil -> s
+    end
+  end
+
+  defp normalize(v), do: v
+
+  # --- round trip (§21: OA → IR → OA is identity for supported features) --------------------------------------------
+
+  defp text_gen, do: string(:alphanumeric, min_length: 1, max_length: 12)
+
+  defp user_msg do
+    gen all(t <- text_gen(), parts <- boolean(), t2 <- text_gen()) do
+      content =
+        if parts,
+          do: [
+            %{"type" => "text", "text" => t},
+            %{"type" => "image_url", "image_url" => %{"url" => "https://x.test/#{t2}.png"}}
+          ],
+          else: t
+
+      %{"role" => "user", "content" => content}
+    end
+  end
+
+  defp tool_turn do
+    gen all(id <- text_gen(), city <- text_gen(), out <- text_gen()) do
+      [
+        %{
+          "role" => "assistant",
+          "content" => :null,
+          "tool_calls" => [
+            %{
+              "id" => "call_" <> id,
+              "type" => "function",
+              "function" => %{
+                "name" => "get_weather",
+                "arguments" => JSON.encode!(%{"city" => city})
+              }
+            }
+          ]
+        },
+        %{"role" => "tool", "tool_call_id" => "call_" <> id, "content" => out}
+      ]
+    end
+  end
+
+  property "OA chat → IR → OA chat is identity for supported features" do
+    check all(
+            sys <- text_gen(),
+            turns <-
+              list_of(one_of([map(user_msg(), &[&1]), tool_turn()]), min_length: 1, max_length: 4),
+            temp <- one_of([constant(nil), float(min: 0.0, max: 1.0)]),
+            max <- one_of([constant(nil), integer(1..4000)]),
+            effort <- member_of([nil, "low", "medium", "high"])
+          ) do
+      body =
+        %{
+          "model" => "m",
+          "messages" => [%{"role" => "system", "content" => sys} | List.flatten(turns)],
+          "tools" => [
+            %{
+              "type" => "function",
+              "function" => %{"name" => "get_weather", "parameters" => %{"type" => "object"}}
+            }
+          ],
+          "temperature" => temp,
+          "max_tokens" => max,
+          "reasoning" => if(effort, do: %{"effort" => effort}),
+          "plugins" => [%{"id" => "web"}]
+        }
+        |> IR.compact()
+
+      {ir, []} = OAChat.decode_request(body)
+      assert OAChat.encode_request(ir, %{api_type: :openrouter, flags: nil}) == body
+    end
+  end
+
+  # --- format choice, modes, parameter matrix -----------------------------------------------------------------------
+
+  test "pick_format: passthrough when served, else the target's first translatable format" do
+    assert Translate.pick_format(:an_msg, [:oa_chat, :oa_resp, :an_msg]) == :an_msg
+    assert Translate.pick_format(:gm_gen, [:oa_chat, :oa_resp, :an_msg]) == :oa_chat
+    assert Translate.pick_format(:oa_chat, [:an_msg]) == :an_msg
+    assert Translate.pick_format(:oa_chat, [:oa_embed]) == nil
+  end
+
+  test "ket-translation modes (OD-64: lenient by default only for ket.auto)" do
+    assert Translate.mode(nil, "oai/gpt") == :strict
+    assert Translate.mode(nil, "ket.auto") == :lenient
+    assert Translate.mode("strict", "ket.auto") == :strict
+    assert Translate.mode("lenient", "x") == :lenient
+    assert Translate.mode("strict-params", "x") == :strict_params
+  end
+
+  test "parameter matrix: later rows win, efforts clamp to the nearest listed level" do
+    opus = ParamMatrix.flags(:anthropic, "claude-opus-5-5")
+    assert opus.sampling == [:stop]
+    assert opus.thinking_required and not opus.forced_tool_choice
+    assert opus.effort_levels == [:low, :medium, :high, :xhigh, :max]
+
+    old = ParamMatrix.flags(:anthropic, "claude-3-7-sonnet")
+    assert old.budget_tokens and old.effort_levels == [] and :temperature in old.sampling
+
+    assert ParamMatrix.flags(:google, "gemini-2.5-pro").thinking_required
+
+    assert ParamMatrix.flags(:google, "gemini-3-flash").effort_levels == [
+             :minimal,
+             :low,
+             :medium,
+             :high
+           ]
+
+    assert ParamMatrix.flags(:openrouter, "anthropic/claude-opus-5-5").forced_tool_choice
+
+    assert ParamMatrix.clamp_effort(:minimal, [:low, :medium, :high]) == :low
+    assert ParamMatrix.clamp_effort(:max, [:low, :high]) == :high
+    assert ParamMatrix.clamp_effort(:medium, [:low, :high]) == :high
+    assert ParamMatrix.clamp_effort(:medium, []) == nil
+    assert ParamMatrix.effort_for_budget(9_000) == :medium
+  end
+
+  defp ir(fields),
+    do:
+      struct(
+        Request,
+        Map.merge(
+          %{model: "m", messages: [%{role: :user, content: [{:text, "hi", nil}]}]},
+          fields
+        )
+      )
+
+  defp target(type, model), do: %{api_type: type, upstream_model: model, slug: "prv"}
+
+  test "adjust: sampling dropped (strict-params / require_parameters refuse), efforts clamped" do
+    t = target(:anthropic, "claude-opus-5-5")
+
+    ir =
+      ir(%{
+        sampling: %{temperature: 0.2, top_p: 0.9, stop: ["x"]},
+        reasoning: %{effort: :minimal, max_tokens: nil, summary: nil, exclude: nil}
+      })
+
+    assert {:ok, out, notes} = Translate.adjust(ir, :oa_chat, :an_msg, t, :strict)
+    assert out.sampling == %{stop: ["x"]}
+    assert notes.dropped == ["temperature", "top_p"]
+    assert out.reasoning.effort == :low
+    assert notes.clamped == ["reasoning_effort=low"]
+
+    assert {:error, %{code: :unsupported_feature}} =
+             Translate.adjust(ir, :oa_chat, :an_msg, t, :strict_params)
+
+    assert {:error, _} =
+             Translate.adjust(%{ir | require_parameters: true}, :oa_chat, :an_msg, t, :lenient)
+
+    # OpenRouter enforces require_parameters itself
+    {:ok, out, _} =
+      Translate.adjust(ir, :gm_gen, :oa_chat, target(:openrouter, "a/b"), :strict_params)
+
+    assert out.require_parameters
+  end
+
+  test "adjust: thinking off on a thinking-required model becomes the lowest effort; budgets ↔ efforts" do
+    none = %{effort: :none, max_tokens: nil, summary: nil, exclude: nil}
+
+    {:ok, out, notes} =
+      Translate.adjust(
+        ir(%{reasoning: none}),
+        :oa_chat,
+        :an_msg,
+        target(:anthropic, "claude-opus-5-5"),
+        :strict
+      )
+
+    assert out.reasoning.effort == :low and notes.clamped == ["reasoning_effort=low"]
+
+    {:ok, out, notes} =
+      Translate.adjust(
+        ir(%{reasoning: none}),
+        :oa_chat,
+        :an_msg,
+        target(:anthropic, "claude-3-7-sonnet"),
+        :strict
+      )
+
+    assert out.reasoning.effort == :none and notes.clamped == []
+
+    budget = %{effort: nil, max_tokens: 9_000, summary: nil, exclude: nil}
+
+    {:ok, out, notes} =
+      Translate.adjust(
+        ir(%{reasoning: budget}),
+        :an_msg,
+        :gm_gen,
+        target(:google, "gemini-3-pro"),
+        :strict
+      )
+
+    assert out.reasoning == %{budget | effort: :high, max_tokens: nil}
+    assert notes.clamped == ["reasoning.max_tokens=high"]
+
+    high = %{effort: :high, max_tokens: nil, summary: nil, exclude: nil}
+
+    {:ok, out, _} =
+      Translate.adjust(
+        ir(%{reasoning: high}),
+        :oa_chat,
+        :gm_gen,
+        target(:google, "gemini-2.5-flash"),
+        :strict
+      )
+
+    assert out.reasoning.max_tokens == ParamMatrix.budget(:high) and out.reasoning.effort == nil
+  end
+
+  test "adjust: forced tool_choice on a model that rejects it (strict → 400, lenient → auto + strict tools)" do
+    tool = %{
+      name: "f",
+      description: nil,
+      parameters: %{"type" => "object"},
+      strict: nil,
+      cache: nil
+    }
+
+    ir = ir(%{tools: [tool], tool_choice: {:tool, "f"}})
+    t = target(:anthropic, "claude-opus-5-5")
+
+    assert {:error, %{code: :unsupported_feature}} =
+             Translate.adjust(ir, :oa_chat, :an_msg, t, :strict)
+
+    {:ok, out, notes} = Translate.adjust(ir, :oa_chat, :an_msg, t, :lenient)
+    assert out.tool_choice == :auto
+    assert [%{strict: true}] = out.tools
+    assert notes.clamped == ["tool_choice=auto"]
+
+    assert {:ok, %{tool_choice: {:tool, "f"}}, _} =
+             Translate.adjust(
+               ir,
+               :oa_chat,
+               :an_msg,
+               target(:anthropic, "claude-sonnet-5-5"),
+               :strict
+             )
+  end
+
+  test "adjust: lossy features are 400 in strict and dropped with a warning in lenient" do
+    audio =
+      ir(%{
+        messages: [
+          %{role: :user, content: [{:text, "hi", nil}, {:audio, %{data: "AA==", format: "wav"}}]}
+        ]
+      })
+
+    t = target(:anthropic, "claude-sonnet-5-5")
+
+    assert {:error, %{code: :unsupported_feature}} =
+             Translate.adjust(audio, :oa_chat, :an_msg, t, :strict)
+
+    {:ok, out, notes} = Translate.adjust(audio, :oa_chat, :an_msg, t, :lenient)
+    assert [%{content: [{:text, "hi", nil}]}] = out.messages
+    assert notes.warnings == ["dropped=audio_input"]
+
+    files = ir(%{messages: [%{role: :user, content: [{:document, %{file_id: "file-1"}, nil}]}]})
+
+    assert {:error, _} =
+             Translate.adjust(
+               files,
+               :oa_chat,
+               :gm_gen,
+               target(:google, "gemini-3-flash"),
+               :strict
+             )
+
+    server = ir(%{server_tools: [{:an_msg, %{"type" => "web_search_20250305"}}]})
+    assert {:ok, _, _} = Translate.adjust(server, :an_msg, :an_msg, t, :strict)
+
+    assert {:error, _} =
+             Translate.adjust(server, :an_msg, :oa_chat, target(:openai, "gpt-4.1"), :strict)
+
+    assert {:error, _} =
+             Translate.adjust(
+               ir(%{n: 2}),
+               :oa_chat,
+               :gm_gen,
+               target(:google, "gemini-3-flash"),
+               :strict
+             )
+  end
+
+  test "adjust: mid-conversation system messages merge where the target has none (ket-warning system_merged)" do
+    msgs = [
+      %{role: :user, content: [{:text, "a", nil}]},
+      %{role: :system, content: [{:text, "be brief", nil}]}
+    ]
+
+    ir = ir(%{system: [{:text, "top", nil}], messages: msgs})
+
+    {:ok, out, notes} =
+      Translate.adjust(ir, :oa_chat, :gm_gen, target(:google, "gemini-3-flash"), :strict)
+
+    assert out.system == [{:text, "top", nil}, {:text, "be brief", nil}]
+    assert notes.warnings == ["system_merged"]
+
+    {:ok, out, notes} =
+      Translate.adjust(ir, :oa_chat, :an_msg, target(:anthropic, "claude-sonnet-5-5"), :strict)
+
+    assert length(out.messages) == 2 and notes.warnings == []
+
+    {:ok, _, notes} =
+      Translate.adjust(ir, :oa_chat, :an_msg, target(:anthropic, "claude-3-7-sonnet"), :strict)
+
+    assert notes.warnings == ["system_merged"]
+  end
+
+  test "malformed client bodies are 400, never a crash" do
+    for body <- [
+          %{"messages" => [%{"role" => "tool"}]},
+          %{"messages" => [%{"role" => "user", "content" => 5}]},
+          %{"messages" => [1]}
+        ] do
+      assert {:error, %{code: :invalid_input}} =
+               Translate.request(
+                 %{format: :oa_chat, model: "m", stream: false, body: body},
+                 :an_msg,
+                 target(:anthropic, "x"),
+                 :strict
+               )
+    end
+
+    assert {:error, %{code: :invalid_input}} =
+             Translate.request(
+               %{format: :gm_gen, model: "m", stream: false, body: nil, raw: "[]"},
+               :an_msg,
+               target(:anthropic, "x"),
+               :strict
+             )
+  end
+
+  test "upstream errors keep the provider's message and status in the ingress envelope" do
+    raw = ~s({"type":"error","error":{"type":"invalid_request_error","message":"bad thing"}})
+
+    out =
+      raw
+      |> then(&Translate.error(:an_msg, :oa_chat, 400, &1, "air_1"))
+      |> IO.iodata_to_binary()
+      |> JSON.decode!()
+
+    assert %{
+             "error" => %{
+               "message" => "provider (an_msg): bad thing",
+               "type" => "invalid_request_error"
+             }
+           } = out
+
+    out =
+      Translate.error(:oa_chat, :gm_gen, 429, ~s({"error":{"message":"slow down"}}), "air_1")
+      |> IO.iodata_to_binary()
+
+    assert %{"error" => %{"code" => 429, "status" => "RESOURCE_EXHAUSTED"}} = JSON.decode!(out)
+  end
+
+  test "count_tokens translates to the target's endpoint and back" do
+    req = %{
+      format: :an_msg,
+      model: "m",
+      stream: false,
+      op: :count_tokens,
+      body: %{
+        "model" => "m",
+        "system" => "s",
+        "messages" => [%{"role" => "user", "content" => "hi"}]
+      }
+    }
+
+    {:ok, body} = Translate.count_request(req, :gm_gen, target(:google, "gemini-3-flash"))
+
+    assert %{
+             "generateContentRequest" => %{
+               "model" => "models/gemini-3-flash",
+               "contents" => [_],
+               "systemInstruction" => _
+             }
+           } = body
+
+    assert {:ok, out} = Translate.count_response(:gm_gen, :an_msg, ~s({"totalTokens":12}))
+    assert JSON.decode!(IO.iodata_to_binary(out)) == %{"input_tokens" => 12}
+  end
+
+  test "docs/reference/ai-parameters.md is up to date (run `mix ket.gen.ai_params`)" do
+    {path, text} = AiParams.output()
+    assert File.read!(path) == text, "#{path} is stale: run `mix ket.gen.ai_params`"
+  end
+end

@@ -1,0 +1,109 @@
+{
+  "expect": {
+    "an_msg": {
+      "content": [
+        {
+          "text": "Once upon",
+          "type": "text"
+        }
+      ],
+      "id": "chatcmpl-3",
+      "model": "gpt-4.1",
+      "role": "assistant",
+      "stop_reason": "max_tokens",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 5,
+        "output_tokens": 2
+      }
+    },
+    "gm_gen": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "Once upon"
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "MAX_TOKENS",
+          "index": 0
+        }
+      ],
+      "modelVersion": "gpt-4.1",
+      "responseId": "chatcmpl-3",
+      "usageMetadata": {
+        "candidatesTokenCount": 2,
+        "promptTokenCount": 5,
+        "totalTokenCount": 7
+      }
+    },
+    "oa_resp": {
+      "created_at": 0,
+      "error": null,
+      "id": "chatcmpl-3",
+      "incomplete_details": {
+        "reason": "max_output_tokens"
+      },
+      "model": "gpt-4.1",
+      "object": "response",
+      "output": [
+        {
+          "content": [
+            {
+              "annotations": [],
+              "text": "Once upon",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_*",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        }
+      ],
+      "status": "incomplete",
+      "usage": {
+        "input_tokens": 5,
+        "input_tokens_details": {
+          "cached_tokens": 0
+        },
+        "output_tokens": 2,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 7
+      }
+    }
+  },
+  "input": {
+    "choices": [
+      {
+        "finish_reason": "length",
+        "index": 0,
+        "message": {
+          "content": "Once upon",
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1,
+    "id": "chatcmpl-3",
+    "model": "gpt-4.1",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 2,
+      "prompt_tokens": 5,
+      "total_tokens": 7
+    }
+  }
+}

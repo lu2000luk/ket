@@ -19,6 +19,7 @@ defmodule KetMock.Provider do
       `DELETE …/videos/<id>` (cancel)
     * probes: `GET …/models` (OpenRouter's models list from `bench/fixtures/ai/openrouter_models.json`, or
       `openrouter_models_v2.json` with `?catalog=v2`: the catalog sync's source), `GET …/key`
+    * media: `GET …/media/<name>` answers a tiny PNG (`.png`) or PDF (`.pdf`), for URL inlining tests
 
   Knobs, from `x-mock-<name>` request headers (set them as the provider's static `headers`) or from `;name=value`
   suffixes on the model id (`gpt;chunks=3;ttft=50`, which also works in a Gemini path segment):
@@ -28,6 +29,9 @@ defmodule KetMock.Provider do
     * `status` an error status in the format's native envelope, `retry_after` seconds for it
     * `fail_after` N: close the connection after N content chunks (mid-stream failure)
     * `cost` OpenRouter `usage.cost` in USD, `no_usage=1` leaves usage out, `video_fail=1`
+    * `think=1` reasoning before the text, in the format's shape (signature `sig-mock`, Responses
+      `encrypted_content` `enc-mock`); `tools=1` a `get_weather({"city":"Paris"})` tool call after the text, with the
+      format's tool-call stop reason (streamed arguments come in two chunks)
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -114,6 +118,15 @@ defmodule KetMock.Provider do
   defp route(conn, "DELETE", [id, "videos" | _], _b, o), do: video_cancel(conn, id, o)
   defp route(conn, "GET", ["models" | _], _b, _o), do: models(conn)
   defp route(conn, "GET", ["key" | _], _b, _o), do: json(conn, 200, %{data: %{label: "mock"}})
+
+  defp route(conn, "GET", [name, "media" | _], _b, _o) do
+    {type, bytes} =
+      if String.ends_with?(name, ".pdf"),
+        do: {"application/pdf", "%PDF-1.4 mock"},
+        else: {"image/png", <<137, 80, 78, 71, 13, 10, 26, 10, "mock">>}
+
+    conn |> put_resp_header("content-type", type) |> send_resp(200, bytes)
+  end
 
   defp route(conn, "POST", rev, body, _o) do
     case gemini(rev) do
@@ -246,7 +259,71 @@ defmodule KetMock.Provider do
 
   defp est(req), do: max(div(byte_size(JSON.encode!(req)), 4), 1)
 
+  @thought "mock thought"
+  @tool_args ~s({"city":"Paris"})
+
   defp whole(fmt, model, k, req) do
+    fmt |> whole_base(model, k, req) |> whole_extras(fmt, k["think"] == "1", k["tools"] == "1")
+  end
+
+  defp whole_extras(body, _fmt, false, false), do: body
+
+  defp whole_extras(body, :oa, think, tools) do
+    update_in(body, [:choices, Access.at(0)], fn c ->
+      msg = c.message
+
+      msg =
+        if think,
+          do:
+            Map.merge(msg, %{
+              reasoning: @thought,
+              reasoning_details: [%{type: "reasoning.text", text: @thought, signature: "sig-mock", format: "unknown", index: 0}]
+            }),
+          else: msg
+
+      msg =
+        if tools,
+          do:
+            Map.put(msg, :tool_calls, [
+              %{id: "call_mock", type: "function", function: %{name: "get_weather", arguments: @tool_args}}
+            ]),
+          else: msg
+
+      %{c | message: msg, finish_reason: if(tools, do: "tool_calls", else: c.finish_reason)}
+    end)
+  end
+
+  defp whole_extras(body, :rs, think, tools) do
+    pre = if think, do: [%{type: "reasoning", id: "rs_mock", summary: [%{type: "summary_text", text: @thought}], encrypted_content: "enc-mock"}], else: []
+
+    post =
+      if tools,
+        do: [%{type: "function_call", id: "fc_mock", call_id: "call_mock", name: "get_weather", arguments: @tool_args, status: "completed"}],
+        else: []
+
+    %{body | output: pre ++ body.output ++ post}
+  end
+
+  defp whole_extras(body, :an, think, tools) do
+    pre = if think, do: [%{type: "thinking", thinking: @thought, signature: "sig-mock"}], else: []
+    post = if tools, do: [%{type: "tool_use", id: "toolu_mock", name: "get_weather", input: %{city: "Paris"}}], else: []
+    %{body | content: pre ++ body.content ++ post, stop_reason: if(tools, do: "tool_use", else: body.stop_reason)}
+  end
+
+  defp whole_extras(body, :gm, think, tools) do
+    update_in(body, [:candidates, Access.at(0), :content, :parts], fn parts ->
+      pre = if think, do: [%{text: @thought, thought: true}], else: []
+
+      post =
+        if tools,
+          do: [%{functionCall: %{name: "get_weather", args: %{city: "Paris"}}, thoughtSignature: "sig-mock"}],
+          else: []
+
+      pre ++ parts ++ post
+    end)
+  end
+
+  defp whole_base(fmt, model, k, req) do
     content = String.duplicate(text(k), int(k, "chunks", 5))
     u = if k["no_usage"] == "1", do: nil, else: usage(fmt, k, req)
 
@@ -308,17 +385,23 @@ defmodule KetMock.Provider do
     u = if k["no_usage"] == "1", do: nil, else: usage(fmt, k, req)
     include_usage = fmt != :oa or get_in(req, ["stream_options", "include_usage"]) == true
 
-    {:ok, conn} = send_events(conn, start_events(fmt, model, u))
+    think = k["think"] == "1"
+    tools = k["tools"] == "1"
+
+    {:ok, conn} = send_events(conn, start_events(fmt, model, u, think))
+    {:ok, conn} = send_events(conn, think_events(fmt, model, think))
+    {:ok, conn} = send_events(conn, text_open(fmt, think))
 
     Enum.each(1..n//1, fn i ->
       if i > 1, do: wait(k, "chunk_ms")
       if fail_after >= 0 and i > fail_after, do: die()
-      send_events(conn, delta_events(fmt, model, text(k), u))
+      send_events(conn, delta_events(fmt, model, text(k), think))
     end)
 
     if fail_after >= 0, do: die()
 
-    {:ok, conn} = send_events(conn, end_events(fmt, model, u, include_usage))
+    {:ok, conn} = send_events(conn, tool_events(fmt, model, tools, think))
+    {:ok, conn} = send_events(conn, end_events(fmt, model, u, include_usage, tools, think))
     conn
   end
 
@@ -340,6 +423,10 @@ defmodule KetMock.Provider do
             else: ["data: ", data, "\n\n"]
 
         chunk(conn, frame)
+
+      # the client went away (an abort test): stop quietly
+      _event, {:error, _} ->
+        die()
     end)
   end
 
@@ -356,12 +443,12 @@ defmodule KetMock.Provider do
     )
   end
 
-  defp start_events(:oa, model, _u), do: [{nil, oa_chunk(model, %{role: "assistant", content: ""}, nil)}]
+  defp start_events(:oa, model, _u, _think), do: [{nil, oa_chunk(model, %{role: "assistant", content: ""}, nil)}]
 
-  defp start_events(:rs, model, _u),
+  defp start_events(:rs, model, _u, _think),
     do: [{"response.created", %{type: "response.created", response: %{id: "resp_mock", model: model, status: "in_progress"}}}]
 
-  defp start_events(:an, model, u) do
+  defp start_events(:an, model, u, _think) do
     input = (u && u.input_tokens) || 0
 
     [
@@ -377,45 +464,136 @@ defmodule KetMock.Provider do
            usage: %{input_tokens: input, output_tokens: 1, cache_read_input_tokens: 0}
          }
        }},
-      {"content_block_start", %{type: "content_block_start", index: 0, content_block: %{type: "text", text: ""}}},
       {"ping", %{type: "ping"}}
     ]
   end
 
-  defp start_events(:gm, _model, _u), do: []
+  defp start_events(:gm, _model, _u, _think), do: []
 
-  defp delta_events(:oa, model, t, _u), do: [{nil, oa_chunk(model, %{content: t}, nil)}]
+  # Anthropic content-block index of the text block (the thinking block is 0 when present)
+  defp ti(think), do: if(think, do: 1, else: 0)
 
-  defp delta_events(:rs, _model, t, _u),
+  defp text_open(:an, think),
+    do: [{"content_block_start", %{type: "content_block_start", index: ti(think), content_block: %{type: "text", text: ""}}}]
+
+  defp text_open(_fmt, _think), do: []
+
+  defp think_events(_fmt, _model, false), do: []
+  defp think_events(:oa, model, true), do: [{nil, oa_chunk(model, %{reasoning: @thought}, nil)}]
+
+  defp think_events(:rs, _model, true),
+    do: [
+      {"response.output_item.added", %{type: "response.output_item.added", output_index: 0, item: %{type: "reasoning", id: "rs_mock", summary: []}}},
+      {"response.reasoning_summary_text.delta",
+       %{type: "response.reasoning_summary_text.delta", item_id: "rs_mock", output_index: 0, summary_index: 0, delta: @thought}},
+      {"response.output_item.done",
+       %{
+         type: "response.output_item.done",
+         output_index: 0,
+         item: %{type: "reasoning", id: "rs_mock", summary: [%{type: "summary_text", text: @thought}], encrypted_content: "enc-mock"}
+       }}
+    ]
+
+  defp think_events(:an, _model, true),
+    do: [
+      {"content_block_start", %{type: "content_block_start", index: 0, content_block: %{type: "thinking", thinking: "", signature: ""}}},
+      {"content_block_delta", %{type: "content_block_delta", index: 0, delta: %{type: "thinking_delta", thinking: @thought}}},
+      {"content_block_delta", %{type: "content_block_delta", index: 0, delta: %{type: "signature_delta", signature: "sig-mock"}}},
+      {"content_block_stop", %{type: "content_block_stop", index: 0}}
+    ]
+
+  defp think_events(:gm, model, true),
+    do: [{nil, %{candidates: [%{content: %{role: "model", parts: [%{text: @thought, thought: true}]}, index: 0}], modelVersion: model}}]
+
+  defp tool_events(_fmt, _model, false, _think), do: []
+
+  defp tool_events(:oa, model, true, _think) do
+    start = %{index: 0, id: "call_mock", type: "function", function: %{name: "get_weather", arguments: ""}}
+
+    [
+      {nil, oa_chunk(model, %{tool_calls: [start]}, nil)},
+      {nil, oa_chunk(model, %{tool_calls: [%{index: 0, function: %{arguments: ~s({"city":)}}]}, nil)},
+      {nil, oa_chunk(model, %{tool_calls: [%{index: 0, function: %{arguments: ~s("Paris"})}}]}, nil)}
+    ]
+  end
+
+  defp tool_events(:rs, _model, true, think) do
+    i = if think, do: 2, else: 1
+    item = %{type: "function_call", id: "fc_mock", call_id: "call_mock", name: "get_weather", arguments: ""}
+
+    [
+      {"response.output_item.added", %{type: "response.output_item.added", output_index: i, item: Map.put(item, :status, "in_progress")}},
+      {"response.function_call_arguments.delta",
+       %{type: "response.function_call_arguments.delta", item_id: "fc_mock", output_index: i, delta: ~s({"city":)}},
+      {"response.function_call_arguments.delta",
+       %{type: "response.function_call_arguments.delta", item_id: "fc_mock", output_index: i, delta: ~s("Paris"})}},
+      {"response.output_item.done",
+       %{type: "response.output_item.done", output_index: i, item: %{item | arguments: @tool_args} |> Map.put(:status, "completed")}}
+    ]
+  end
+
+  defp tool_events(:an, _model, true, think) do
+    i = ti(think) + 1
+
+    [
+      {"content_block_start",
+       %{type: "content_block_start", index: i, content_block: %{type: "tool_use", id: "toolu_mock", name: "get_weather", input: %{}}}},
+      {"content_block_delta", %{type: "content_block_delta", index: i, delta: %{type: "input_json_delta", partial_json: ~s({"city":)}}},
+      {"content_block_delta", %{type: "content_block_delta", index: i, delta: %{type: "input_json_delta", partial_json: ~s("Paris"})}}},
+      {"content_block_stop", %{type: "content_block_stop", index: i}}
+    ]
+  end
+
+  defp tool_events(:gm, model, true, _think),
+    do: [
+      {nil,
+       %{
+         candidates: [
+           %{
+             content: %{role: "model", parts: [%{functionCall: %{name: "get_weather", args: %{city: "Paris"}}, thoughtSignature: "sig-mock"}]},
+             index: 0
+           }
+         ],
+         modelVersion: model
+       }}
+    ]
+
+  defp delta_events(:oa, model, t, _think), do: [{nil, oa_chunk(model, %{content: t}, nil)}]
+
+  defp delta_events(:rs, _model, t, _think),
     do: [{"response.output_text.delta", %{type: "response.output_text.delta", output_index: 0, content_index: 0, delta: t}}]
 
-  defp delta_events(:an, _model, t, _u),
-    do: [{"content_block_delta", %{type: "content_block_delta", index: 0, delta: %{type: "text_delta", text: t}}}]
+  defp delta_events(:an, _model, t, think),
+    do: [{"content_block_delta", %{type: "content_block_delta", index: ti(think), delta: %{type: "text_delta", text: t}}}]
 
-  defp delta_events(:gm, model, t, _u),
+  defp delta_events(:gm, model, t, _think),
     do: [{nil, %{candidates: [%{content: %{role: "model", parts: [%{text: t}]}, index: 0}], modelVersion: model}}]
 
-  defp end_events(:oa, model, u, include_usage) do
-    last = [{nil, oa_chunk(model, %{}, "stop")}]
+  defp end_events(:oa, model, u, include_usage, tools, _think) do
+    last = [{nil, oa_chunk(model, %{}, if(tools, do: "tool_calls", else: "stop"))}]
     usage = if u && include_usage, do: [{nil, %{oa_chunk(model, %{}, nil, %{usage: u}) | choices: []}}], else: []
     last ++ usage ++ [:done]
   end
 
-  defp end_events(:rs, model, u, _),
+  defp end_events(:rs, model, u, _, _tools, _think),
     do: [
       {"response.completed",
        %{type: "response.completed", response: %{id: "resp_mock", model: model, status: "completed", usage: u}}}
     ]
 
-  defp end_events(:an, _model, u, _),
+  defp end_events(:an, _model, u, _, tools, think),
     do: [
-      {"content_block_stop", %{type: "content_block_stop", index: 0}},
+      {"content_block_stop", %{type: "content_block_stop", index: ti(think)}},
       {"message_delta",
-       %{type: "message_delta", delta: %{stop_reason: "end_turn"}, usage: %{output_tokens: (u && u.output_tokens) || 0}}},
+       %{
+         type: "message_delta",
+         delta: %{stop_reason: if(tools, do: "tool_use", else: "end_turn")},
+         usage: %{output_tokens: (u && u.output_tokens) || 0}
+       }},
       {"message_stop", %{type: "message_stop"}}
     ]
 
-  defp end_events(:gm, model, u, _),
+  defp end_events(:gm, model, u, _, _tools, _think),
     do: [
       {nil,
        %{

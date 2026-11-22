@@ -1,0 +1,124 @@
+{
+  "expect": {
+    "an_msg": {
+      "body": {
+        "max_tokens": 16000,
+        "messages": [
+          {
+            "content": "hi",
+            "role": "user"
+          }
+        ],
+        "model": "anthropic/claude-sonnet-5-5",
+        "temperature": 0.3,
+        "thinking": {
+          "budget_tokens": 3000,
+          "type": "enabled"
+        },
+        "top_k": 40
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "hi"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "generationConfig": {
+          "temperature": 0.3,
+          "thinkingConfig": {
+            "thinkingLevel": "low"
+          },
+          "topK": 40
+        }
+      },
+      "notes": {
+        "clamped": [
+          "reasoning.max_tokens=low"
+        ],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "input": [
+          {
+            "content": [
+              {
+                "text": "hi",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "openai/gpt-5.5",
+        "reasoning": {
+          "effort": "low"
+        },
+        "store": false,
+        "temperature": 0.3
+      },
+      "notes": {
+        "clamped": [
+          "reasoning.max_tokens=low"
+        ],
+        "dropped": [
+          "top_k"
+        ],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "messages": [
+      {
+        "content": "hi",
+        "role": "user"
+      }
+    ],
+    "model": "or/m",
+    "plugins": [
+      {
+        "id": "web"
+      }
+    ],
+    "provider": {
+      "order": [
+        "x"
+      ]
+    },
+    "reasoning": {
+      "exclude": true,
+      "max_tokens": 3000
+    },
+    "temperature": 0.3,
+    "top_k": 40
+  },
+  "note": "OpenRouter extensions (reasoning{}, top_k, provider.require_parameters, plugins) to OpenRouter-only egress fields",
+  "targets": {
+    "an_msg": {
+      "api_type": "openrouter",
+      "model": "anthropic/claude-sonnet-5-5"
+    },
+    "oa_resp": {
+      "api_type": "openrouter",
+      "model": "openai/gpt-5.5"
+    }
+  }
+}
