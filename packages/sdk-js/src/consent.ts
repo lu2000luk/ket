@@ -33,6 +33,14 @@ const BIT: Record<Purpose, number> = {
   ai_logging: CONSENT_AI_LOGGING,
 };
 
+/** The bitmask of a recorded state: PRESENT plus the granted purposes (server SDKs, per event). */
+export const purposeBits = (p: Partial<Record<Purpose, boolean>>): number =>
+  PURPOSES.reduce((b, k) => (p[k] ? b | BIT[k] : b), CONSENT_PRESENT);
+
+/** `$consent` record purposes: every purpose granted or denied. */
+export const recorded = (p: Partial<Record<Purpose, boolean>>) =>
+  Object.fromEntries(PURPOSES.map((k) => [k, p[k] ? "granted" : "denied"]));
+
 /** A recorded decision. `at` -1: migrated from the legacy optIn/optOut flag (never re-prompts). */
 export interface Decision {
   p: Record<Purpose, boolean>;

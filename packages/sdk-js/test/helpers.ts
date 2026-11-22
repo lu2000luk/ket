@@ -72,8 +72,7 @@ export function mockEdge(handler: Handler = () => undefined) {
     reqs,
     batches: () => reqs.filter((r) => r.path === "/i/v1/batch"),
     /** `$consent` proof records sent while analytics was not granted (`/i/v1/e`). */
-    proofs: () =>
-      reqs.filter((r) => r.path === "/i/v1/e").map((r) => JSON.parse(r.body as string)),
+    proofs: () => reqs.filter((r) => r.path === "/i/v1/e").map((r) => JSON.parse(r.body as string)),
     kpk: () =>
       reqs
         .filter((r) => r.path === "/i/v1/batch")

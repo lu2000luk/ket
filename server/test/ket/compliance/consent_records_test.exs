@@ -196,6 +196,14 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       assert %{"consent_region" => nil, "consent_mode" => "opt_in"} = bootstrap(sk, "US")
     end
 
+    test "every install serves the banner's shadcn registry item" do
+      conn = :get |> conn("/r/consent-banner.json") |> PathDispatch.call(PathDispatch.init([]))
+      assert conn.status == 200
+      assert %{"name" => "consent-banner", "files" => [%{"content" => src}]} = Jason.decode!(conn.resp_body)
+      assert src =~ "export function ConsentBanner"
+      assert :get |> conn("/r/other.json") |> PathDispatch.call(PathDispatch.init([])) |> Map.get(:status) == 404
+    end
+
     test "a key is required" do
       conn = :get |> conn("/f/v1/bootstrap") |> PathDispatch.call(PathDispatch.init([]))
       assert conn.status == 401

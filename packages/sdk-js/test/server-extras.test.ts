@@ -82,6 +82,39 @@ describe("capture shortcuts and forwarding", () => {
     expect(c).toMatchObject({ event: "$groupidentify", set: { n: 1 } });
   });
 
+  test("setConsent records a decision; consent per event and per scope sets the bitmask (06 §5.3.3)", async () => {
+    const edge = mockEdge();
+    const k = mk();
+    k.setConsent({
+      userId: "u",
+      purposes: { analytics: true, marketing: false },
+      policyVersion: "3",
+      source: "settings",
+    });
+    k.track({ event: "a", userId: "u", consent: { analytics: true, personalization: true } });
+    k.withContext({ userId: "u", consent: { analytics: true } }, () => k.track({ event: "b" }));
+    k.track({ event: "c", userId: "u" });
+    await k.flush();
+    const [rec, a, b, c] = events(edge.reqs);
+    expect(rec).toMatchObject({
+      event: "$consent",
+      app_user_id: "u",
+      consent: 0x4001,
+      properties: {
+        purposes: {
+          analytics: "granted",
+          marketing: "denied",
+          personalization: "denied",
+          replay: "denied",
+          ai_logging: "denied",
+        },
+        policy_version: "3",
+        source: "settings",
+      },
+    });
+    expect([a.consent, b.consent, c.consent]).toEqual([0x4005, 0x4001, 0]);
+  });
+
   test("requestMeta: proxy headers first (unless trustProxy is false), no query in the url", () => {
     const node = {
       headers: { "x-forwarded-for": "198.51.100.1, 10.0.0.1", "user-agent": "UA" },

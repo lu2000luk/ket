@@ -38,11 +38,23 @@ describe("consent helpers", () => {
   test("consent, hasOptedIn and hasOptedOut follow the decision", () => {
     mockEdge();
     const ket = mk({ consent: "pending" });
-    expect([ket.consent.get().analytics, ket.hasOptedIn(), ket.hasOptedOut()]).toEqual(["pending", false, false]);
+    expect([ket.consent.get().analytics, ket.hasOptedIn(), ket.hasOptedOut()]).toEqual([
+      "pending",
+      false,
+      false,
+    ]);
     ket.optIn();
-    expect([ket.consent.get().analytics, ket.hasOptedIn(), ket.hasOptedOut()]).toEqual(["granted", true, false]);
+    expect([ket.consent.get().analytics, ket.hasOptedIn(), ket.hasOptedOut()]).toEqual([
+      "granted",
+      true,
+      false,
+    ]);
     ket.optOut();
-    expect([ket.consent.get().analytics, ket.hasOptedIn(), ket.hasOptedOut()]).toEqual(["denied", false, true]);
+    expect([ket.consent.get().analytics, ket.hasOptedIn(), ket.hasOptedOut()]).toEqual([
+      "denied",
+      false,
+      true,
+    ]);
   });
 
   test("a denied page load does not create the IndexedDB queue", async () => {

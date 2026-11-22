@@ -782,8 +782,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     uid = null;
     sp = {};
     groups = {};
-    if (storeCache)
-      chain = chain.then(async () => (await getStore()).clear()).catch((e) => log(e));
+    if (storeCache) chain = chain.then(async () => (await getStore()).clear()).catch((e) => log(e));
   };
 
   const consentCbs = new Set<(s: ConsentState) => void>();
@@ -802,7 +801,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     const w = globalThis as { gtag?: (...a: unknown[]) => void; dataLayer?: unknown[] };
     if (typeof w.gtag === "function") w.gtag("consent", "update", u);
     else {
-      const dl = (w.dataLayer ??= []);
+      w.dataLayer ??= [];
+      const dl = w.dataLayer;
       // gtag.js reads Arguments objects from the dataLayer, not arrays
       (function (..._a: unknown[]) {
         // biome-ignore lint/complexity/noArguments: gtag's own dataLayer format
