@@ -53,6 +53,26 @@ defmodule Ket.AI.Playground do
   def topic(run_id), do: "ai_playground:" <> run_id
 
   defp one(snap, target, run_id, model, messages, params, timeout) do
+    r =
+      complete(snap, target, model, messages, params,
+        timeout_ms: timeout,
+        purpose: "playground",
+        meta: %{playground_run_id: run_id}
+      )
+
+    Phoenix.PubSub.broadcast(Ket.PubSub, topic(run_id), {:ai_playground, run_id, r})
+    r
+  end
+
+  @doc """
+  One non-streamed call of `messages` to `model` (an alias or `<provider>/<model>`) in `target`'s environment, as
+  the playground makes it; also used by evals (#168). Opts: `timeout_ms` (default 60 s), `purpose` (default
+  `playground`), `meta` (extra request-row metadata). Returns the playground result map (`ok`, `text`, `usage`,
+  `cost_micros` when the provider reports it, `latency_ms`, `provider_id`, `upstream_model`, `error`).
+  """
+  @spec complete(map(), map(), String.t(), [map()], map(), keyword()) :: map()
+  def complete(snap, target, model, messages, params, opts \\ []) do
+    timeout = Keyword.get(opts, :timeout_ms, @default_timeout_ms)
     t0 = System.monotonic_time(:microsecond)
 
     r =
@@ -74,8 +94,7 @@ defmodule Ket.AI.Playground do
         {:error, %Error{} = e} -> failed(model, e)
       end
 
-    emit(target, run_id, model, r, t0)
-    Phoenix.PubSub.broadcast(Ket.PubSub, topic(run_id), {:ai_playground, run_id, r})
+    emit(target, model, r, t0, opts)
     r
   end
 
@@ -191,40 +210,42 @@ defmodule Ket.AI.Playground do
       error: %{code: Atom.to_string(e.code), message: e.message}
     }
 
-  defp emit(target, run_id, model, r, t0) do
+  defp emit(target, model, r, t0, opts) do
     :telemetry.execute(
       [:ket, :ai, :request],
       %{duration_us: System.monotonic_time(:microsecond) - t0, overhead_us: 0, ttft_us: nil},
-      %{
-        request_id: Ket.ID.generate("air"),
-        org_id: target.org_id,
-        env_id: target.env_id,
-        key_id: nil,
-        key_kind: nil,
-        model: model,
-        provider_id: r.provider_id,
-        api_type: nil,
-        upstream_model: r.upstream_model,
-        ingress_format: :oa_chat,
-        egress_format: r.format && String.to_existing_atom(r.format),
-        translated: false,
-        stream: false,
-        attempts: 1,
-        abort_action: nil,
-        usage: r.usage,
-        usage_estimated: false,
-        finish_reason: r.finish_reason,
-        error: r.error && r.error.code,
-        status: if(r.ok, do: :ok, else: :error),
-        http_status: r.status,
-        cache_status: :none,
-        saved_usage: nil,
-        guardrail_flags: [],
-        prompt_version_id: nil,
-        origin: :ket_feature,
-        purpose: "playground",
-        playground_run_id: run_id
-      }
+      Map.merge(
+        %{
+          request_id: Ket.ID.generate("air"),
+          org_id: target.org_id,
+          env_id: target.env_id,
+          key_id: nil,
+          key_kind: nil,
+          model: model,
+          provider_id: r.provider_id,
+          api_type: nil,
+          upstream_model: r.upstream_model,
+          ingress_format: :oa_chat,
+          egress_format: r.format && String.to_existing_atom(r.format),
+          translated: false,
+          stream: false,
+          attempts: 1,
+          abort_action: nil,
+          usage: r.usage,
+          usage_estimated: false,
+          finish_reason: r.finish_reason,
+          error: r.error && r.error.code,
+          status: if(r.ok, do: :ok, else: :error),
+          http_status: r.status,
+          cache_status: :none,
+          saved_usage: nil,
+          guardrail_flags: [],
+          prompt_version_id: nil,
+          origin: :ket_feature,
+          purpose: Keyword.get(opts, :purpose, "playground")
+        },
+        Keyword.get(opts, :meta, %{})
+      )
     )
   end
 end

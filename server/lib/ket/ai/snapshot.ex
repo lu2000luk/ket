@@ -5,13 +5,14 @@ defmodule Ket.AI.Snapshot do
   models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
   catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, the environment's
   compiled routing rules (`Ket.AI.RoutingRules.compiled/1`, §7.2), its compiled guardrails (`Ket.AI.Guardrails.load/1`,
-  §14) and its labelled prompt versions (`Ket.AI.Prompts.load/1`, §15.1). A request reads it with one ETS lookup; no
+  §14), its labelled prompt versions (`Ket.AI.Prompts.load/1`, §15.1) and its enabled online evals
+  (`Ket.AI.Evals.load_online/1`, §15.3). A request reads it with one ETS lookup; no
   app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
   on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}`
-  (that env: direct models, alias mappings, guardrails or prompt labels changed), `:ai_catalog_changed` (every entry,
+  (that env: direct models, alias mappings, guardrails, prompt labels or online evals changed), `:ai_catalog_changed` (every entry,
   after reloading `Ket.AI.Catalog`'s base on this node), flushed
   locally by the writer and on other nodes by this process's PubSub subscription.
 
@@ -21,7 +22,17 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{Aliases, Catalog, DirectModel, Guardrails, Prompts, Provider, Providers, RoutingRules}
+  alias Ket.AI.{
+    Aliases,
+    Catalog,
+    DirectModel,
+    Guardrails,
+    Prompts,
+    Provider,
+    Providers,
+    RoutingRules
+  }
+
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -36,6 +47,7 @@ defmodule Ket.AI.Snapshot do
           rules: [map()],
           guardrails: [Guardrails.compiled()],
           prompts: %{{String.t(), String.t()} => Ket.AI.PromptVersion.t()},
+          online_evals: [map()],
           at: integer()
         }
 
@@ -145,6 +157,7 @@ defmodule Ket.AI.Snapshot do
       rules: RoutingRules.compiled(env_id),
       guardrails: Guardrails.load(env_id),
       prompts: Prompts.load(env_id),
+      online_evals: Ket.AI.Evals.load_online(env_id),
       at: now
     }
   end
@@ -216,6 +229,10 @@ defmodule Ket.AI.Snapshot do
 
   defp alias_targets(%{decider: {p, m}}, %{slug: "ket.decider", mapping: nil} = a),
     do: usable([alias_target(a, nil, p, %{"upstream_model" => m})], a)
+
+  # an unmapped ket.judge (evals, 04 §15.3) judges with ket.decider's targets
+  defp alias_targets(%{aliases: %{"ket.decider" => d}} = snap, %{slug: "ket.judge", mapping: nil}),
+       do: alias_targets(snap, d)
 
   defp alias_targets(_snap, %{mapping: nil, slug: slug}),
     do:

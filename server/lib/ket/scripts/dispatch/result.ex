@@ -16,6 +16,7 @@ defmodule Ket.Scripts.Dispatch.Result do
   | `Record<string, PolicyAssignment \\| null> \\| undefined` | an object |
   | `AiUpstreamRequest`, `AiClientResponse`, `AiStreamResult`, `AiErrorVerdict`, `InsightTransformResult` | an object |
   | `Response \\| JsonValue`, `CompVal<K>` | any JSON value (the call site checks the rest) |
+  | `EvalScore \| undefined` | a number, a boolean, or `{"score"?: number, "passed"?: boolean, "reason"?}` |
 
   Unknown schema names accept any JSON value.
   """
@@ -43,6 +44,13 @@ defmodule Ket.Scripts.Dispatch.Result do
 
   def valid?("PolicyTargetResult | undefined", %{"cohort" => c}), do: is_binary(c)
   def valid?("Record<string, PolicyAssignment | null> | undefined", r), do: is_map(r)
+
+  def valid?("EvalScore | undefined", r) when is_number(r) or is_boolean(r), do: true
+
+  def valid?("EvalScore | undefined", %{} = r),
+    do: is_number(r["score"]) or is_boolean(r["passed"])
+
+  def valid?("EvalScore | undefined", _r), do: false
   def valid?(schema, r) when schema in @objects, do: is_map(r)
 
   def valid?(schema, _r)

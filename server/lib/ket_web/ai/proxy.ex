@@ -66,6 +66,7 @@ defmodule KetWeb.AI.Proxy do
     Cache,
     Catalog,
     Conversations,
+    Evals,
     Formats,
     Guardrails,
     Prompts,
@@ -190,6 +191,7 @@ defmodule KetWeb.AI.Proxy do
          abort: abort_action(conn, auth, t, plan.abort),
          guard: guard,
          cache: cache,
+         online: online(snap, req, plan, t, requested),
          prompt_version_id: prompt && prompt.id,
          prompt_ref: prompt && requested,
          reason: guard.reason || if(prompt, do: "prompt", else: plan.reason),
@@ -320,6 +322,40 @@ defmodule KetWeb.AI.Proxy do
         end
       end
     end
+  end
+
+  # online evals (04 §15.3) sampling this request; never with a hook's log mode none / metadata
+  defp online(snap, req, plan, t, requested) do
+    if req.op == :chat and plan.log_mode not in ["none", "metadata"],
+      do:
+        Evals.sample(Map.get(snap, :online_evals, []), [
+          requested,
+          plan.model,
+          t[:alias],
+          req.model
+        ]),
+      else: []
+  end
+
+  defp online_after(%{online: []}, _n, _text), do: :ok
+  defp online_after(_ctx, 0, _text), do: :ok
+
+  defp online_after(ctx, _n, text) do
+    req = decoded(ctx.req)
+
+    input =
+      if is_map(req.body),
+        do: req.format |> Text.request_strings(req.body) |> Enum.join("
+"),
+        else: ""
+
+    Evals.enqueue_online(ctx.online, %{
+      env_id: ctx.auth.env_id,
+      request_id: ctx.rid,
+      model: model_name(ctx),
+      input: input,
+      output: text
+    })
   end
 
   defp plan_alias(%{targets: [t | _]}), do: t[:alias]
@@ -755,6 +791,9 @@ defmodule KetWeb.AI.Proxy do
           ov
         )
 
+        if ctx.online != [] and n > 0,
+          do: online_after(ctx, n, Text.output(ctx.req.format, Usage.decode(out) || %{}))
+
         conn
 
       {:error, e, flags} ->
@@ -826,7 +865,7 @@ defmodule KetWeb.AI.Proxy do
     post = ctx.guard.post
     hold = Enum.any?(post, &(&1.stream_mode == :buffered))
     write_cache = n > 0 and match?(%{write: true}, ctx.cache)
-    collect = hold or post != [] or write_cache
+    collect = hold or post != [] or write_cache or (n > 0 and ctx.online != [])
 
     conn = if hold, do: conn, else: open_stream(conn, ctx, r, n, t_sent, t_head)
     overhead = t_sent - ctx.t0 + (now_us() - t_head)
@@ -882,6 +921,9 @@ defmodule KetWeb.AI.Proxy do
       now_us(),
       overhead
     )
+
+    if status == :ok and is_list(acc.buf),
+      do: online_after(ctx, n, Text.sse_output(ctx.req.format, Enum.reverse(acc.buf)))
 
     conn
   end
@@ -999,7 +1041,8 @@ defmodule KetWeb.AI.Proxy do
   # --- headers and telemetry --------------------------------------------------------------------------------------
 
   # the name the client sees: the prompt ref, else the serving alias, else the planned model
-  defp model_name(ctx), do: ctx.prompt_ref || ctx.target[:alias] || ctx.plan.model || ctx.req.model
+  defp model_name(ctx),
+    do: ctx.prompt_ref || ctx.target[:alias] || ctx.plan.model || ctx.req.model
 
   defp ket_headers(conn, ctx, up_headers, n) do
     conn =

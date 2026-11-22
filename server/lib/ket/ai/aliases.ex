@@ -4,8 +4,8 @@ defmodule Ket.AI.Aliases do
   `default_params`, tags) plus one mapping per environment (`Ket.AI.AliasMapping`: targets, strategy, retry,
   timeouts, sticky, response cache, client-abort action). There are no env-only aliases.
 
-  Reserved aliases: every project has `default` (used when a request names no model) and `ket.decider` (kind
-  `decision`, §7.5). Until first written they are virtual (listed, resolvable, not stored); `update/3` and
+  Reserved aliases: every project has `default` (used when a request names no model), `ket.decider` (kind
+  `decision`, §7.5) and `ket.judge` (kind `decision`, the eval judge, §15.3, #168). Until first written they are virtual (listed, resolvable, not stored); `update/3` and
   `set_targets/3` store them. They cannot be deleted or renamed, and the whole `ket.` prefix is refused for
   customer aliases (`invalid_input`, `details.reason = "reserved_alias"`).
 
@@ -26,7 +26,10 @@ defmodule Ket.AI.Aliases do
       {:chat, "The project's default model: requests without a model use it (04 §2.2)."},
     "ket.decider" =>
       {:decision,
-       "Ket's decision model for smartDecide and ket.auto (04 §7.5). Unmapped, it uses the cheapest catalog model with json_schema among the environment's providers."}
+       "Ket's decision model for smartDecide and ket.auto (04 §7.5). Unmapped, it uses the cheapest catalog model with json_schema among the environment's providers."},
+    "ket.judge" =>
+      {:decision,
+       "Ket's judge for llm_judge evaluators (04 §15.3). Unmapped, it uses ket.decider's targets."}
   }
   @slug ~r/\A[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}\z/
   @strategies ~w(priority_weighted lowest_cost lowest_latency balanced)

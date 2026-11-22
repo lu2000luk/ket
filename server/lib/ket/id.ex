@@ -7,7 +7,7 @@ defmodule Ket.ID do
   use Boundary, deps: [], exports: [Type, Schema]
 
   @prefixes ~w(agr air alr amm art asy att aud aut bdg bsp cfg chn cli cmp cnn cnv coh crs dev dig
-    dlv dom dpl dpr dsh dsr dst enr env evl evr evt exp exr fbk fcl flg fnd frp fsc grd iam ins inv
+    dlv dom dpl dpr dsh dsi dsr dst enr env evl evo evr evt exp exr fbk fcl flg fnd frp fsc grd iam ins inv
     iss job jrn key kvk lnk lyr mdl mem met msg oac ofr org plm pmv pol prj prm prp prv ref rel repo
     res rev rfp rmt rpt rtr scr scv sec ses sqh srv sso stm sub tea tpl usr vk wdl whk)
 
