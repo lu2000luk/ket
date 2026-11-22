@@ -123,6 +123,52 @@ defmodule Ket.Ops.FlagsTest do
              create(c, admin, %{"key" => "x", "value_type" => "branch"})
   end
 
+  test "expected_version refuses a stale state write; clear unsets optional definition fields",
+       c do
+    admin = member(c, "project_admin")
+    {:ok, _} = create(c, admin, %{"description" => "d", "expires_on" => "2030-01-01"})
+    env = %{"env_id" => c.prod, "key" => "f"}
+
+    assert {:ok, %{version: 2}} =
+             Ops.run(
+               "flags.update",
+               admin,
+               Map.merge(env, %{"expected_version" => 1, "bucket_by" => "anonymous"})
+             )
+
+    assert {:error, %Error{code: :conflict}} =
+             Ops.run(
+               "flags.update",
+               admin,
+               Map.merge(env, %{"expected_version" => 1, "bucket_by" => "user"})
+             )
+
+    assert {:ok, %{bucket_by: "anonymous", version: 2}} = Ops.run("flags.get", admin, env)
+
+    owner = admin.id
+
+    assert {:ok, %{owner_member_id: ^owner}} =
+             Ops.run("flags.update_definition", admin, %{
+               "project_id" => c.p.id,
+               "key" => "f",
+               "owner_member_id" => owner
+             })
+
+    assert {:ok, %{owner_member_id: nil, expires_on: nil, description: nil, name: "F"}} =
+             Ops.run("flags.update_definition", admin, %{
+               "project_id" => c.p.id,
+               "key" => "f",
+               "clear" => ["owner_member_id", "expires_on", "description"]
+             })
+
+    assert {:error, %Error{code: :invalid_input}} =
+             Ops.run("flags.update_definition", admin, %{
+               "project_id" => c.p.id,
+               "key" => "f",
+               "clear" => ["name"]
+             })
+  end
+
   test "authz matrix: everyone reads, only project_admin and developer write", c do
     {:ok, _} = create(c, member(c, "project_admin"))
 

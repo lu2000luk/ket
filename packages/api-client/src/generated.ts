@@ -3539,6 +3539,8 @@ export interface Ops {
       default_serve?: { [key: string]: unknown };
       /** Environment id (`env_...`) */
       env_id: string;
+      /** refuse with conflict unless the stored state is at this version (stale editors) */
+      expected_version?: number;
       /** run the flags.evaluate:<key> hook */
       hook_enabled?: boolean;
       /** Flag key */
@@ -3558,6 +3560,8 @@ export interface Ops {
   /** Change a flag's definition */
   "flags.update_definition": {
     input: {
+      /** optional fields to unset */
+      clear?: Array<"owner_member_id" | "expires_on" | "description" | "value_schema">;
       /** may be served to pk (client) SDKs */
       client_visible?: boolean;
       description?: string;

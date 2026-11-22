@@ -16,7 +16,15 @@ defmodule Ket.Ops.Flags.UpdateDefinition do
         Map.merge(Definition.properties(), %{
           project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
           key: Definition.key_property(),
-          new_key: %Schema{type: :string, description: "renames the flag (SDK code must follow)"}
+          new_key: %Schema{type: :string, description: "renames the flag (SDK code must follow)"},
+          clear: %Schema{
+            type: :array,
+            items: %Schema{
+              type: :string,
+              enum: ~w(owner_member_id expires_on description value_schema)
+            },
+            description: "optional fields to unset"
+          }
         }),
       required: [:project_id, :key],
       additionalProperties: false
@@ -29,7 +37,7 @@ defmodule Ket.Ops.Flags.UpdateDefinition do
     description: """
     Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,
     owner, tags, expires_on, client_visible, or the key (new_key). value_type cannot change. Fields not passed are
-    kept; variants replaces the whole list. A variant still served in an environment (off_variant, rules,
+    kept (clear unsets owner_member_id, expires_on, description or value_schema); variants replaces the whole list. A variant still served in an environment (off_variant, rules,
     targets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's
     prerequisite cannot be renamed.
     """,
@@ -79,7 +87,8 @@ defmodule Ket.Ops.Flags.UpdateDefinition do
 
     attrs =
       params
-      |> Map.drop([:project_id, :key, :new_key])
+      |> Map.drop([:project_id, :key, :new_key, :clear])
+      |> Map.merge(Map.new(params[:clear] || [], &{clear_field(&1), nil}))
       |> Map.put(:key, params[:new_key] || input.key)
 
     project_id = opts[:target].project_id
@@ -89,4 +98,9 @@ defmodule Ket.Ops.Flags.UpdateDefinition do
       {:ok, Definition.render(flag), Definition.diff(old, flag, @fields)}
     end
   end
+
+  defp clear_field("owner_member_id"), do: :owner_member_id
+  defp clear_field("expires_on"), do: :expires_on
+  defp clear_field("description"), do: :description
+  defp clear_field("value_schema"), do: :value_schema
 end

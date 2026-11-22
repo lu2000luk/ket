@@ -10677,7 +10677,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX\n`expr` and either `serve` or a percentage `rollout` 0..100000 with a `split`), targets (unit ids per variant),\nprerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule\nexpressions are compiled at save; an invalid one fails with its line and column. Turn the flag on or off\nwith flags.toggle.\n",
+        "description": "Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX\r\n`expr` and either `serve` or a percentage `rollout` 0..100000 with a `split`), targets (unit ids per variant),\r\nprerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule\r\nexpressions are compiled at save; an invalid one fails with its line and column. With expected_version the\r\nwrite is refused (conflict) when the state changed since. Turn the flag on or off with flags.toggle.\r\n",
         "operationId": "flags.update",
         "parameters": [
           {
@@ -10730,6 +10730,13 @@
                   "default_serve": {
                     "description": "`{\"variant\": k}` or `{\"rollout\": 0..100000, \"split\": [[k, weight], ...]}` (weights sum to 100000)",
                     "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expected_version": {
+                    "description": "refuse with conflict unless the stored state is at this version (stale editors)",
+                    "minimum": 1,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -26197,7 +26204,7 @@
     "/api/v1/projects/{project_id}/flags/{key}": {
       "patch": {
         "callbacks": {},
-        "description": "Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,\nowner, tags, expires_on, client_visible, or the key (new_key). value_type cannot change. Fields not passed are\nkept; variants replaces the whole list. A variant still served in an environment (off_variant, rules,\ntargets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's\nprerequisite cannot be renamed.\n",
+        "description": "Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,\r\nowner, tags, expires_on, client_visible, or the key (new_key). value_type cannot change. Fields not passed are\r\nkept (clear unsets owner_member_id, expires_on, description or value_schema); variants replaces the whole list. A variant still served in an environment (off_variant, rules,\r\ntargets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's\r\nprerequisite cannot be renamed.\r\n",
         "operationId": "flags.update_definition",
         "parameters": [
           {
@@ -26231,6 +26238,23 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "clear": {
+                    "description": "optional fields to unset",
+                    "items": {
+                      "enum": [
+                        "owner_member_id",
+                        "expires_on",
+                        "description",
+                        "value_schema"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "client_visible": {
                     "description": "may be served to pk (client) SDKs",
                     "type": "boolean",

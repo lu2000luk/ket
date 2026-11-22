@@ -15,7 +15,13 @@ defmodule Ket.Ops.Flags.Update do
       properties:
         Map.merge(EnvFlag.state_properties(), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
-          key: Definition.key_property()
+          key: Definition.key_property(),
+          expected_version: %Schema{
+            type: :integer,
+            minimum: 1,
+            description:
+              "refuse with conflict unless the stored state is at this version (stale editors)"
+          }
         }),
       required: [:env_id, :key],
       additionalProperties: false
@@ -29,8 +35,8 @@ defmodule Ket.Ops.Flags.Update do
     Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX
     `expr` and either `serve` or a percentage `rollout` 0..100000 with a `split`), targets (unit ids per variant),
     prerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule
-    expressions are compiled at save; an invalid one fails with its line and column. Turn the flag on or off
-    with flags.toggle.
+    expressions are compiled at save; an invalid one fails with its line and column. With expected_version the
+    write is refused (conflict) when the state changed since. Turn the flag on or off with flags.toggle.
     """,
     permission: "flags:write",
     scope: :environment,
@@ -95,11 +101,22 @@ defmodule Ket.Ops.Flags.Update do
   @impl true
   def run(actor, input, opts) do
     env_id = opts[:target].env_id
-    attrs = Map.drop(Ket.Op.params(input), [:env_id, :key])
+    attrs = Map.drop(Ket.Op.params(input), [:env_id, :key, :expected_version])
 
+    # shortcut: the version check reads before the write transaction, so two saves racing within it both pass;
+    # move it into Store.update when concurrent API writers need strict compare-and-set.
     with {:ok, old} <- Store.get(env_id, input.key),
+         :ok <- expected(input.expected_version, old.version),
          {:ok, new} <- Store.update(env_id, input.key, attrs, actor) do
       {:ok, EnvFlag.render(new), Definition.diff(old, new, @fields)}
     end
   end
+
+  defp expected(nil, _), do: :ok
+  defp expected(v, v), do: :ok
+
+  defp expected(v, current),
+    do:
+      {:error,
+       Ket.Error.new(:conflict, "flag state is at version #{current}, not #{v}; reload it")}
 end

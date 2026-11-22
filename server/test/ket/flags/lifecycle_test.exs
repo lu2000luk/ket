@@ -245,6 +245,21 @@ defmodule Ket.Flags.LifecycleTest do
              })
   end
 
+  test "exposures and code refs need flags:read on the project", c do
+    create!(c, "f")
+    {:ok, other} = Tenancy.create_org(%{slug: "other", name: "Other"})
+    mem = Repo.insert!(%Member{email: "x#{System.unique_integer([:positive])}@b.c"})
+    outsider = %Actor{kind: :member, id: mem.id, org_id: other.id, request_id: "req-2"}
+
+    for {op, input} <- [
+          {"flags.exposures", %{"env_id" => c.prod.id, "key" => "f"}},
+          {"flags.list_code_refs", %{"project_id" => c.p.id, "key" => "f"}}
+        ] do
+      assert {:error, %Error{code: code}} = Ops.run(op, outsider, input)
+      assert code in [:forbidden, :not_found], "#{op}: #{code}"
+    end
+  end
+
   test "bad code refs are refused", c do
     assert {:error, %Error{code: :invalid_input}} =
              Ops.run("flags.upload_code_refs", c.actor, %{
