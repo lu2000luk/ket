@@ -13,6 +13,10 @@ defmodule KetWeb.Edge.Hooks do
   6. the `webhooks.receive` job is inserted (`Ket.Scripts.Jobs.WebhookReceive`), then `202 {"status":"accepted"}`.
      A replayed or redelivered request within the scheme's window gets the same 202 and no second job.
 
+  An endpoint a linked git remote owns (03 §21.6) is verified the same way (`Ket.Webhooks.verify_incoming/4`: no
+  48 KiB or UTF-8 limit, nothing stored) and queues a `Ket.Scripts.Jobs.SyncRemote` instead; a delivery while a
+  sync already waits is logged `duplicate` (one sync covers both).
+
   A `rev_` id is a revenue source (`Ket.Revenue`, 02 §7.8): the same steps, verified by `Ket.Revenue.receive/3`
   (Stripe signature, App Store JWS chain, Play OIDC token) and imported by a `Ket.Revenue.Jobs.Import` job; a
   notification Ket ignores (the other App Store environment) is a 202 without a job. Unknown `rev_` ids share the
@@ -24,9 +28,10 @@ defmodule KetWeb.Edge.Hooks do
   import Plug.Conn
 
   alias Ket.Error
+  alias Ket.Git.Remotes
   alias Ket.Ingest.{Inflight, RateLimit}
   alias Ket.Revenue
-  alias Ket.Scripts.Jobs.WebhookReceive
+  alias Ket.Scripts.Jobs.{SyncRemote, WebhookReceive}
   alias Ket.Webhooks
   alias KetWeb.Problem
 
@@ -81,8 +86,16 @@ defmodule KetWeb.Edge.Hooks do
   defp accept(e, conn, body, ip) do
     opts = [url: signed_url(conn, e), ip: ip]
 
-    with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body, opts),
-         do: WebhookReceive.enqueue(args, period)
+    case Remotes.for_webhook(e.id) do
+      nil ->
+        with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body, opts),
+             do: WebhookReceive.enqueue(args, period)
+
+      # a linked git remote's endpoint: the verified payload only triggers a sync (03 §21.6)
+      remote ->
+        with :ok <- Webhooks.verify_incoming(e, conn.req_headers, body, opts),
+             do: SyncRemote.enqueue(remote.id, "webhook")
+    end
   end
 
   defp declared_size(conn) do

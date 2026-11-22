@@ -12,7 +12,7 @@ only) and run only when a developer is deciding a move: `just bench native`, or 
 `cd server && MIX_ENV=test mix run --no-start bench/native/<name>.exs [quick]` (Windows: `MIX_ENV=test scripts/dmix run
 --no-start bench/native/<name>.exs`). Recipe and decision rules: `docs/guides/self-hosting/profiling.md`.
 
-`git/`: git budgets R17–R19 (03 §17, #158): `advertise.exs` (200-ref advertisement), `push.exs` (one changed script),
-`clone.exs` (50 scripts / 5 MB), in process through `KetWeb.PathDispatch`. Not in the `bench-micro` gate; run on request:
+`git/`: git budgets R17–R20 (03 §17, #158, #161): `advertise.exs` (200-ref advertisement), `push.exs` (one changed script),
+`clone.exs` (50 scripts / 5 MB), in process through `KetWeb.PathDispatch`; `remote_sync.exs` (R20: a linked-remote sync from a local bare repo served by `git upload-pack`, needs `git`). Not in the `bench-micro` gate; run on request:
 `cd server && KET_APP_DB_URL=file:/tmp/ket-bench-git/app.db MIX_ENV=test mix run bench/git/<name>.exs [quick]` (Windows:
 `KET_APP_DB_URL=file:/tmp/ket-bench-git/app.db MIX_ENV=test scripts/dmix run bench/git/<name>.exs`).

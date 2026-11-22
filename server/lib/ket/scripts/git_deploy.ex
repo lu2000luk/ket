@@ -436,11 +436,14 @@ defmodule Ket.Scripts.GitDeploy do
     |> Enum.filter(fn {slug, tree, _} ->
       Regex.match?(@slug, slug) and needs_build?(pid, slug, tree)
     end)
-    |> Task.async_stream(&build_dir(actor, pid, &1),
+    # one slug's trees build in turn (its script row and version numbers are created once), slugs in parallel
+    |> Enum.group_by(&elem(&1, 0))
+    |> Map.values()
+    |> Task.async_stream(fn dirs -> Enum.map(dirs, &build_dir(actor, pid, &1)) end,
       max_concurrency: @max_parallel,
       timeout: :infinity
     )
-    |> Enum.map(fn {:ok, line} -> line end)
+    |> Enum.flat_map(fn {:ok, lines} -> lines end)
   end
 
   defp needs_build?(pid, slug, tree) do
@@ -604,7 +607,7 @@ defmodule Ket.Scripts.GitDeploy do
          env: env,
          changes: changes,
          cap_diff: cap_diff,
-         approval: approval(ctx.actor, ctx.project, env, cap_diff)
+         approval: approval(ctx.actor, ctx.project, env, cap_diff, ctx.options)
        }}
     end
   end
@@ -730,12 +733,16 @@ defmodule Ket.Scripts.GitDeploy do
 
   defp option(options, key), do: Map.get(options, key, Map.get(options, Atom.to_string(key)))
 
-  defp approval(actor, project, env, cap_diff) do
+  defp approval(actor, project, env, cap_diff, options) do
     res = Git.resource(project, env.id)
 
     cond do
       protected?(env) ->
         {:request, "#{env.slug} requires approval for deploys"}
+
+      # a linked remote's sync with `auto_deploy: off` (03 §21.6)
+      option(options, :auto_deploy) in [:off, "off"] ->
+        {:request, "auto-deploy is off for the linked remote"}
 
       not Authz.can?(actor, "scripts:deploy", res) ->
         {:request, "the pusher lacks scripts:deploy on #{env.slug}"}
