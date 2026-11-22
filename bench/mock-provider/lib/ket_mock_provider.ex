@@ -39,6 +39,7 @@ defmodule KetMock.Provider do
       request reports a cache write (Anthropic `cache_creation_input_tokens`, OpenAI-format `cache_write_tokens` when
       the body carries `cache_control` markers), a repeat reports all but one prompt token as cache reads in the
       format's own fields; `cached=N` / `cache_write=N` force the numbers
+    * `reply` the text of every content chunk instead of `tok ` (log redaction tests: `gpt;chunks=1;reply=…`)
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -281,6 +282,7 @@ defmodule KetMock.Provider do
     json(conn, 200, %{name: name, model: req["model"], usageMetadata: %{totalTokenCount: tokens}})
   end
 
+  defp text(%{"reply" => r}), do: r
   defp text(k), do: binary_part(String.duplicate("tok ", 64), 0, min(int(k, "chunk_bytes", 4), 256))
 
   defp usage(fmt, k, req) do

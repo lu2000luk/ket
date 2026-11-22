@@ -3,7 +3,9 @@ defmodule Ket.AI.Snapshot do
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
   models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
-  catalog overrides and the default `ket.decider` target (§7.5) when that alias has no mapping. A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, its AI settings
+  (`Ket.AI.Settings`, custom redaction patterns compiled) and the env facts the request row and the spend windows need
+  (`org_id`, `project_id`, `retention_days`, the project timezone `tz`). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
@@ -17,7 +19,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers}
+  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers, Settings, Window}
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -29,6 +31,17 @@ defmodule Ket.AI.Snapshot do
           aliases: %{String.t() => map()},
           overrides: map(),
           decider: {Provider.t(), String.t()} | nil,
+          env: %{
+            org_id: String.t() | nil,
+            project_id: String.t() | nil,
+            retention_days: pos_integer(),
+            tz: String.t()
+          },
+          settings: %{
+            log_level: :none | :metadata | :full,
+            body_retention_days: pos_integer(),
+            redact: [{String.t(), term()}]
+          },
           at: integer()
         }
 
@@ -119,7 +132,10 @@ defmodule Ket.AI.Snapshot do
       |> Map.new()
 
     providers = Map.new(Providers.effective(env_id), &{&1.slug, &1})
-    project_id = with %{project_id: pid} <- Tenancy.get_environment(env_id), do: pid
+    env = Tenancy.get_environment(env_id)
+    project_id = env && env.project_id
+    prj = project_id && Tenancy.get_project(project_id)
+    ai = Settings.effective(env && env.settings)
     aliases = if project_id, do: Aliases.compiled(project_id, env_id), else: %{}
     overrides = Catalog.overrides(project_id)
 
@@ -135,6 +151,17 @@ defmodule Ket.AI.Snapshot do
       aliases: aliases,
       overrides: overrides,
       decider: decider,
+      env: %{
+        org_id: prj && prj.org_id,
+        project_id: env && env.project_id,
+        retention_days: (env && env.retention_days) || 365,
+        tz: if(prj && Window.valid_tz?(prj.timezone), do: prj.timezone, else: "UTC")
+      },
+      settings: %{
+        log_level: Ket.AI.LogLevel.parse(ai["log_level"]),
+        body_retention_days: ai["body_retention_days"],
+        redact: Settings.compile(ai["redact_patterns"])
+      },
       at: now
     }
   end

@@ -85,9 +85,17 @@ defmodule Ket.Roles do
     if Runtime.enabled?(), do: [{Runtime, boot}, {Dispatch, boot}], else: []
   end
 
-  # the env AI snapshot, the idle upstream connections and the prompt-cache table of the proxy (04 §3.1, §4.3, §8)
-  defp children(:ai),
-    do: [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.PromptCache, {Ket.AI.PromptCache, :rpm}]
+  # the env AI snapshot, the idle upstream connections and the prompt-cache table of the proxy (04 §3.1, §4.3, §8),
+  # the spend counters (§10.1)
+  # and the request row / body writer (§12.2; `config :ket, Ket.AI.Observe, writer: false` leaves it out)
+  defp children(:ai) do
+    writer =
+      if Keyword.get(Application.get_env(:ket, Ket.AI.Observe, []), :writer, true),
+        do: [Ket.AI.Observe.Writer],
+        else: []
+
+    [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.PromptCache, {Ket.AI.PromptCache, :rpm}, Ket.AI.Spend] ++ writer
+  end
 
   defp children(_role), do: []
 end

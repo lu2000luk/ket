@@ -9,20 +9,26 @@ defmodule Ket.AI do
   `Ket.AI.Usage` (passthrough usage, §3.4, §5.5); translation (#74): `Ket.AI.IR`, `Ket.AI.Translate` (codecs per format,
   `Translate.Stream` for SSE) and `Ket.AI.ParamMatrix` (`priv/ai/param_matrix.json`, §5.3); prompt caching (#77, §8):
   `Ket.AI.PromptCache` (markers), `Ket.AI.Router.Sticky` (sticky routing), `Ket.AI.Cost` and `Ket.AI.CacheReport`
-  (OpenRouter-shaped usage, cost), `Ket.AI.Adapter.Google.CacheManager` (Gemini explicit cache). The `/ai/` routes are
-  `KetWeb.AI`. Ops: `ai_providers.*` and `ai_direct_models.*` (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog`
-  (shipped `priv/ai/catalog.json`, the daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and
-  `Ket.AI.Aliases` (alias definitions and per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and
-  `ai_catalog.*`.
+  (OpenRouter-shaped usage, cost), `Ket.AI.Adapter.Google.CacheManager` (Gemini explicit cache); spend and logging
+  (#79): `Ket.AI.Window` (R-12 windows), `Ket.AI.Spend` (live counters, §10.1), `Ket.AI.Settings` (env AI settings),
+  `Ket.AI.LogLevel` (§12.1), `Ket.AI.Capture` (response capture buffer), `Ket.AI.Redact` (§12.3) and `Ket.AI.Observe`
+  (request rows, bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`, `Ket.AI.Observe.Read`). The `/ai/` routes are
+  `KetWeb.AI`. Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`, `ai_spend.*` and `ai_requests.*`
+  (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the daily OpenRouter sync
+  `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and per-env mappings,
+  resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`.
   """
   use Boundary,
     deps: [
+      Ket.CH,
       Ket.Egress,
       Ket.Error,
       Ket.ID,
+      Ket.Ingest,
       Ket.Repo,
       Ket.Scripts,
       Ket.Secrets,
+      Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.Vault
@@ -35,17 +41,23 @@ defmodule Ket.AI do
       Attempt,
       CacheReport,
       CacheReport.Stream,
+      Capture,
       Catalog,
       CatalogEntry,
       CatalogOverride,
-      Cost,
       Conns,
+      Cost,
       DirectModel,
       Formats,
       IR,
       Jobs.CatalogSync,
       ModelAlias,
       ParamMatrix,
+      Jobs.PruneBodies,
+      LogLevel,
+      Observe,
+      Observe.Read,
+      Observe.Writer,
       Presets,
       Probe,
       Provider,
@@ -53,17 +65,23 @@ defmodule Ket.AI do
       PromptCache,
       ProviderRow,
       Providers,
+      Redact,
       Redacted,
       Relay,
       Router.Sticky,
+      Settings,
       Snapshot,
+      Spend,
       SSE.Scan,
       Translate,
       Translate.Stream,
-      Usage
+      Usage,
+      Window
     ]
 
   @doc false
-  # Oban: the daily catalog sync (04 §6.1); the job itself checks KET_AI_CATALOG_SYNC
-  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron()]]
+  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC) and the daily prune of stored
+  # AI body objects (§12.2)
+  def jobs,
+    do: [crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.PruneBodies.cron()]]
 end

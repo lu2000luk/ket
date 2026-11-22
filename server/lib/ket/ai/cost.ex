@@ -66,6 +66,13 @@ defmodule Ket.AI.Cost do
     }
   end
 
+  @doc """
+  The recorded cost of `usage` (04 §10.1, what the spend counters and `ai_requests` get): `compute/3`'s
+  `cost_micros` (the provider-reported cost first), 0 without usage or prices.
+  """
+  @spec of(map() | nil, prices() | nil, atom()) :: non_neg_integer()
+  def of(usage, prices, format), do: max(compute(usage, prices, format).cost_micros || 0, 0)
+
   defp diff(a, b) when is_integer(a) and is_integer(b), do: a - b
   defp diff(_, _), do: nil
 
