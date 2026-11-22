@@ -100,11 +100,14 @@ defmodule Ket.AI.Catalog.OpenRouter do
   defp usd(v, exp) when is_float(v), do: scaled(Decimal.from_float(v), exp)
   defp usd(_, _), do: nil
 
-  defp scaled(d, exp) do
+  # NaN/Infinity raise in to_integer; a huge exponent would build an enormous bignum
+  defp scaled(%Decimal{coef: coef, exp: e} = d, exp) when is_integer(coef) and abs(e) <= 30 do
     if Decimal.negative?(d),
       do: nil,
       else: d |> Decimal.mult(Decimal.new(1, 1, exp)) |> Decimal.round(0) |> Decimal.to_integer()
   end
+
+  defp scaled(_d, _exp), do: nil
 
   defp nonzero(0), do: nil
   defp nonzero(v), do: v

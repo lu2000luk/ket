@@ -102,6 +102,30 @@ defmodule Ket.AI.CatalogTest do
     assert {:error, :bad_shape} = OpenRouter.parse(%{"models" => []})
   end
 
+  test "non-finite or huge-exponent prices are dropped, not raised on" do
+    list =
+      for {id, v} <- [{"a", "NaN"}, {"b", "Infinity"}, {"c", "1e999999999"}, {"d", "0.000003"}],
+          do: %{"id" => id, "pricing" => %{"prompt" => v, "completion" => v}}
+
+    assert {:ok, models} = OpenRouter.parse(%{"data" => list})
+    for id <- ~w(a b c), do: assert(models[id]["price_input"] == nil)
+    assert models["d"]["price_input"] == 3_000_000
+  end
+
+  test "a list under half the current one tombstones nothing" do
+    assert {:ok, %{removed: 0}} =
+             Catalog.store("t", Map.new(1..4, &{"m#{&1}", %{"kind" => "chat"}}))
+
+    assert {:ok, %{removed: 0}} = Catalog.store("t", %{"m1" => %{"kind" => "chat"}})
+
+    assert {:ok, %{removed: 2}} =
+             Catalog.store("t", Map.new(1..2, &{"m#{&1}", %{"kind" => "chat"}}))
+  end
+
+  test "a malformed provider id is not_found, not a crash", c do
+    assert {:error, %{code: :not_found}} = Catalog.override(c.prj.id, "prv_x", "m", %{})
+  end
+
   test "sources: presets by apiType and host, plus the single-vendor apiTypes" do
     assert Catalog.sources(%{api_type: :openai, base_url: "https://api.openai.com/v1"}) == [
              "openai"
@@ -279,6 +303,9 @@ defmodule Ket.AI.CatalogTest do
     assert Catalog.cost(d, %{input: 1, cache_write_5m: 10}) == {3, true}
     assert Catalog.cost(d, %{input: 1_000, upstream_cost_micros: 42}) == {42, false}
     assert Catalog.cost(nil, %{input: 1}) == {0, true}
+    # sub-micro requests still cost something
+    assert Catalog.cost(%{"price_input" => 20_000}, %{input: 10}) == {1, false}
+    assert Catalog.cost(%{"price_input" => 20_000}, %{input: 0}) == {0, false}
   end
 
   test "the default decider: cheapest priced json_schema chat model, :free skipped", c do

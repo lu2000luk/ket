@@ -76,13 +76,17 @@ defmodule Ket.AI.Aliases do
   end
 
   defp find(project_id, "mdl_" <> _ = id) do
-    case Repo.one(
-           from(a in ModelAlias,
-             where: a.id == ^id and a.project_id == ^project_id and is_nil(a.deleted_at)
-           )
-         ) do
-      nil -> {:error, Error.new(:not_found, "no alias #{inspect(id)} in this project")}
-      a -> {:ok, a}
+    case Ket.ID.decode(id, "mdl") != :error and
+           Repo.one(
+             from(a in ModelAlias,
+               where: a.id == ^id and a.project_id == ^project_id and is_nil(a.deleted_at)
+             )
+           ) do
+      r when r in [nil, false] ->
+        {:error, Error.new(:not_found, "no alias #{inspect(id)} in this project")}
+
+      a ->
+        {:ok, a}
     end
   end
 
@@ -148,6 +152,7 @@ defmodule Ket.AI.Aliases do
     tx(fn ->
       with {:ok, a} <- find(project_id, ref),
            :ok <- rename(a, attrs["slug"]),
+           :ok <- rekind(a, attrs["kind"]),
            {:ok, fields} <- definition(attrs, a.kind),
            {:ok, a} <- stored(a),
            fields = if(attrs["slug"], do: Map.put(fields, :slug, attrs["slug"]), else: fields),
@@ -191,6 +196,14 @@ defmodule Ket.AI.Aliases do
     do: {:error, reserved_error("alias #{s} is reserved and cannot be renamed")}
 
   defp rename(_a, new), do: slug(new)
+
+  defp rekind(%{slug: s, kind: k}, new) when is_map_key(@reserved, s) and new != nil do
+    if to_string(k) == to_string(new),
+      do: :ok,
+      else: {:error, reserved_error("alias #{s} is reserved and its kind cannot be changed")}
+  end
+
+  defp rekind(_a, _new), do: :ok
 
   @doc "Soft-deletes an alias and drops its env mappings (reserved aliases cannot be deleted)."
   @spec delete(String.t(), String.t()) :: {:ok, view()} | {:error, Error.t()}

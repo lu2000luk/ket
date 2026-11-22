@@ -77,6 +77,14 @@ defmodule Ket.AI.AliasesTest do
     assert {:error, %{details: %{reason: "reserved_alias"}}} =
              Aliases.update(c.prj.id, "ket.decider", %{slug: "decider"})
 
+    assert {:error, %{details: %{reason: "reserved_alias"}}} =
+             Aliases.update(c.prj.id, "default", %{kind: "embedding"})
+
+    assert {:error, %{details: %{reason: "reserved_alias"}}} =
+             Aliases.update(c.prj.id, "ket.decider", %{kind: "chat"})
+
+    assert {:error, %{code: :not_found}} = Aliases.update(c.prj.id, "mdl_x", %{description: "d"})
+
     # describing a reserved alias stores it
     assert {:ok, %{alias: %{id: "mdl_" <> _, slug: "default"}}, _} =
              Aliases.update(c.prj.id, "default", %{usage_description: "general purpose"})

@@ -119,7 +119,9 @@ defmodule KetWeb.AI.Proxy do
          {:ok, adapter} <- adapter(t.provider) do
       formats = adapter.formats(t.provider, :chat, t.upstream_model)
       native = format in formats
-      body = with_params(req.body, t)
+
+      # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
+      body = if req.op == :chat, do: with_params(req.body, t), else: req.body
 
       {:ok,
        %{

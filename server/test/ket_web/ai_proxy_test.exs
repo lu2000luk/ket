@@ -585,6 +585,29 @@ defmodule KetWeb.AIProxyTest do
              json(request(c, "GET", "/ai/v1/models", bearer(c.vk), nil))
   end
 
+  test "count_tokens through an alias does not get its generation params", c do
+    {:ok, _} =
+      Ket.AI.Aliases.create(c.target.project_id, %{
+        slug: "smart",
+        default_params: %{"temperature" => 0.5, "max_tokens" => 10}
+      })
+
+    {:ok, _} =
+      Ket.AI.Aliases.set_targets(c.env, "smart", %{
+        targets: [%{provider_id: c.providers["ant"], upstream_model: "claude"}]
+      })
+
+    r =
+      post(c, "/ai/v1/messages/count_tokens", %{model: "smart", messages: []}, [
+        {"x-api-key", c.sk}
+      ])
+
+    assert r.status == 200
+    body = JSON.decode!(upstream().body)
+    assert body["model"] == "claude"
+    refute Map.has_key?(body, "temperature") or Map.has_key?(body, "max_tokens")
+  end
+
   test "an alias of another kind is refused on a chat endpoint; no model needs alias default",
        c do
     {:ok, _} = Ket.AI.Aliases.create(c.target.project_id, %{slug: "emb", kind: "embedding"})
