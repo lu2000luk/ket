@@ -3280,7 +3280,7 @@ defmodule KetWeb.AI.Proxy do
     conv = ctx.plan[:conversation]
 
     # 04 §13.3: what this request says about the conversation's previous assistant message (numbers only)
-    follow = conv && Satisfaction.followup(ctx.req, conv)
+    follow = conv && followup(ctx.req, conv)
 
     ttft =
       case fields[:first_token_at] do
@@ -3430,6 +3430,15 @@ defmodule KetWeb.AI.Proxy do
       with %Capture{} = c <- fields[:response], do: Capture.discard(c)
   end
 
+  # a satisfaction bug must never skip the request row (usage, cost, budgets) emitted below
+  defp followup(req, conv) do
+    Satisfaction.followup(req, conv)
+  rescue
+    e ->
+      Logger.warning("ket ai satisfaction: follow-up features skipped: #{Exception.message(e)}")
+      nil
+  end
+
   # 04 §13.3: the provisional estimate of this message and the window close of the previous one
   defp satisfaction(ctx, conv, fields, follow, ttft_us) do
     if Satisfaction.Writer.running?() do
@@ -3477,7 +3486,7 @@ defmodule KetWeb.AI.Proxy do
       target: {t.provider.id, t.upstream_model},
       message_id: ctx.obs.message_id,
       # regenerate vs edit detection on the next request (04 §13.1)
-      changes: if(follow, do: %{last_user_hash: follow.hash}, else: %{})
+      changes: if(follow, do: follow.changes, else: %{})
     })
 
     if ctx.plan[:bg_ctx] && fields[:status] == :ok,

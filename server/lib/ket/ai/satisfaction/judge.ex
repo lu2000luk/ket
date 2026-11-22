@@ -3,8 +3,9 @@ defmodule Ket.AI.Satisfaction.Judge do
   The sampled LLM judge (04 §13.3, opt-in per env, OD-60): alias `ket.judge` gets the last user message, the
   assistant output and the next user message, and answers `{satisfaction: 1..5, reasons[]}` as structured output in
   the target's native format (OpenAI/OpenRouter `response_format` json_schema, Anthropic a forced `judge` tool,
-  Gemini `responseSchema`). An unmapped `ket.judge` uses the cheapest catalog chat model with `json_schema` among the
-  environment's providers. Its targets are tried in order until `timeout_ms` (10 s); the call emits
+  Gemini `responseSchema`). An unmapped `ket.judge` (no alias or no targets) uses the cheapest catalog chat model with `json_schema` among the
+  environment's providers; a mapped one whose targets are all unusable is
+  `{:error, :no_judge}` (the content never goes to a provider the admin did not map). Its targets are tried in order until `timeout_ms` (10 s); the call emits
   `[:ket, :ai, :request]` with `origin: "ket_feature"`, `purpose: "judge"`.
 
   The texts are passed in memory only (never stored or logged); the result is a number.
@@ -37,12 +38,14 @@ defmodule Ket.AI.Satisfaction.Judge do
     end
   end
 
-  defp targets(snap) do
+  @doc false
+  def targets(snap) do
     case Snapshot.resolve(snap, "ket.judge", :sk) do
       {:ok, ts} ->
         ts
 
-      {:error, _} ->
+      # only an unmapped alias falls back: a mapped judge whose targets are down must not go elsewhere
+      {:error, %Ket.Error{code: :unknown_model}} ->
         case Catalog.cheapest_structured(
                Map.values(snap.providers),
                Map.get(snap, :overrides, %{})
@@ -50,6 +53,9 @@ defmodule Ket.AI.Satisfaction.Judge do
           {p, m} -> [%{provider: p, upstream_model: m, alias_id: nil}]
           nil -> []
         end
+
+      {:error, _} ->
+        []
     end
   end
 
@@ -70,8 +76,7 @@ defmodule Ket.AI.Satisfaction.Judge do
   defp clip(s) when is_binary(s) and byte_size(s) <= @max_text, do: s
 
   defp clip(s) when is_binary(s) do
-    cut = binary_part(s, 0, @max_text)
-    if String.valid?(cut), do: cut, else: String.slice(cut, 0, String.length(cut) - 1)
+    s |> binary_part(0, @max_text) |> String.replace_invalid("")
   end
 
   defp clip(_), do: ""

@@ -10,17 +10,19 @@ defmodule Ket.AI.SatisfactionTest do
 
   @fixture Path.expand("../../../../bench/fixtures/ai/satisfaction_labelled.json", __DIR__)
 
-  defp conv(prev_len, len, last_user \\ nil, now \\ 1_000_000) do
+  @fresh %{state: "new", entry: %{turns: 0, messages: 0, last_seen_ms: 0}}
+
+  # the conversation after a previous request `prev_msgs` (nil: no hashes kept)
+  defp conv(prev_msgs, now \\ 1_000_000) do
+    changes = if prev_msgs, do: S.followup(req(prev_msgs), @fresh).changes, else: %{}
+
     %{
       state: "ok",
-      length: len,
-      entry: %{
-        turns: 1,
-        messages: prev_len,
-        last_message_id: "msg_prev",
-        last_seen_ms: now - 5_000,
-        last_user_hash: last_user && :crypto.hash(:sha256, last_user) |> binary_part(0, 8)
-      }
+      entry:
+        Map.merge(
+          %{turns: 1, messages: 0, last_message_id: "msg_prev", last_seen_ms: now - 5_000},
+          changes
+        )
     }
   end
 
@@ -30,23 +32,24 @@ defmodule Ket.AI.SatisfactionTest do
 
   describe "follow-up (the next request of the conversation)" do
     test "a new conversation has nothing to say about a previous message, but keeps the hash" do
-      fresh = %{state: "new", length: 1, entry: %{turns: 0, messages: 0, last_seen_ms: 0}}
-      assert %{features: nil, hash: <<_::64>>, texts: nil} = S.followup(req([u("hi")]), fresh)
-      assert S.followup(req([]), conv(1, 1)) == nil
-      assert S.followup(%{body: nil}, conv(1, 1)) == nil
+      assert %{features: nil, changes: %{last_user_hash: <<_::64>>}, texts: nil} =
+               S.followup(req([u("hi")]), @fresh)
+
+      assert S.followup(req([]), conv(nil)) == nil
+      assert S.followup(%{body: nil}, conv(nil)) == nil
       assert S.followup(req([u("hi")]), nil) == nil
     end
 
-    test "same length and the same last user message is a regenerate, a different one an edit" do
+    test "the same messages again are a regenerate, the same prefix with another last message an edit" do
       msgs = [u("how do I sort a list"), a("use sort"), u("in python")]
 
       assert %{features: %{"srv_regenerate" => 1, "followed" => 1, "gap_ms" => 5_000}} =
-               S.followup(req(msgs), conv(3, 3, "in python"), 1_000_000)
+               S.followup(req(msgs), conv(msgs), 1_000_000)
 
       edited = List.replace_at(msgs, 2, u("in elixir"))
 
       assert %{features: %{"srv_edit" => 1} = f} =
-               S.followup(req(edited), conv(3, 3, "in python"))
+               S.followup(req(edited), conv(msgs))
 
       refute Map.has_key?(f, "srv_regenerate")
     end
@@ -59,7 +62,7 @@ defmodule Ket.AI.SatisfactionTest do
       ]
 
       assert %{features: f, texts: {"how do I sort a list in python", "use sorted()", _}} =
-               S.followup(req(msgs), conv(1, 3, "how do I sort a list in python"))
+               S.followup(req(msgs), conv([u("how do I sort a list in python")]))
 
       assert f["similarity"] >= 0.6 and f["negativity"] == 0 and f["gratitude"] == 0
       assert S.inputs(Map.merge(f, %{"out_tokens" => 10}))["rephrase"] == 1
@@ -67,16 +70,16 @@ defmodule Ket.AI.SatisfactionTest do
       neg = [u("sort"), a("x"), u("No, that's not what I asked. Still wrong.")]
 
       assert %{features: %{"negativity" => 1, "gratitude" => 0}} =
-               S.followup(req(neg), conv(1, 3, "sort"))
+               S.followup(req(neg), conv([u("sort")]))
 
       thanks = [u("sort"), a("x"), u("Perfect, thank you!")]
 
       assert %{features: %{"negativity" => 0, "gratitude" => 1}} =
-               S.followup(req(thanks), conv(1, 3, "sort"))
+               S.followup(req(thanks), conv([u("sort")]))
 
       # words inside words do not count
       plain = [u("sort"), a("x"), u("now sort the notes")]
-      assert %{features: %{"negativity" => 0}} = S.followup(req(plain), conv(1, 3, "sort"))
+      assert %{features: %{"negativity" => 0}} = S.followup(req(plain), conv([u("sort")]))
     end
 
     test "Anthropic content parts, Responses input and Gemini contents" do
@@ -86,10 +89,10 @@ defmodule Ket.AI.SatisfactionTest do
         u("thanks")
       ]
 
-      assert %{features: %{"gratitude" => 1}} = S.followup(req(parts), conv(1, 3, "q"))
+      assert %{features: %{"gratitude" => 1}} = S.followup(req(parts), conv([u("q")]))
 
       resp = %{body: %{"input" => [u("q"), a("x"), u("great")]}}
-      assert %{features: %{"gratitude" => 1}} = S.followup(resp, conv(1, 3, "q"))
+      assert %{features: %{"gratitude" => 1}} = S.followup(resp, conv([u("q")]))
 
       gem = %{
         body: %{
@@ -102,7 +105,52 @@ defmodule Ket.AI.SatisfactionTest do
       }
 
       assert %{features: %{"negativity" => 1}, texts: {"q", "x", "wrong"}} =
-               S.followup(gem, conv(1, 3, "q"))
+               S.followup(gem, conv([u("q")]))
+    end
+
+    test "stateless and windowed requests are plain follow-ups; a tool loop step is a continuation" do
+      # Responses with only the new message (previous_response_id / server-side memory)
+      one = %{body: %{"input" => "how do I sort"}}
+      two = %{body: %{"input" => "and in reverse?"}}
+      c0 = conv(nil)
+      c1 = %{c0 | entry: Map.merge(c0.entry, S.followup(one, @fresh).changes)}
+      assert %{features: f} = S.followup(two, c1)
+      refute Map.has_key?(f, "srv_edit") or Map.has_key?(f, "srv_regenerate")
+      assert %{features: %{"srv_regenerate" => 1}} = S.followup(one, c1)
+
+      # a sliding window of two messages
+      w1 = [u("a question"), a("an answer")] ++ [u("q2")]
+      w2 = [a("an answer"), u("q2"), a("x")] ++ [u("q3")]
+      assert %{features: f} = S.followup(req(w2), conv(w1))
+      refute Map.has_key?(f, "srv_edit") or Map.has_key?(f, "srv_regenerate")
+
+      # OpenAI tool loop: the same last user message, a tool result after it
+      p = [u("fix this error, still broken")]
+
+      tool =
+        p ++
+          [%{"role" => "assistant", "tool_calls" => []}, %{"role" => "tool", "content" => "ok"}]
+
+      assert %{features: nil, texts: nil, changes: %{}} = S.followup(req(tool), conv(p))
+
+      # Anthropic: the tool result is a user turn without text
+      res = %{"role" => "user", "content" => [%{"type" => "tool_result", "content" => "ok"}]}
+      atool = p ++ [a("calling"), res]
+      assert %{features: nil} = S.followup(req(atool), conv(p))
+
+      # the same text as a new turn is a follow-up, not a continuation
+      again = p ++ [a("done"), u("fix this error, still broken")]
+      assert %{features: %{"negativity" => 1}} = S.followup(req(again), conv(p))
+    end
+
+    test "a long multibyte message cut at any offset never raises" do
+      for pad <- 0..12, ch <- ["日", "ไ", "😀", "é"] do
+        long = String.duplicate("a", pad) <> String.duplicate(ch, 600)
+        msgs = [u("q"), a("x"), u(long)]
+
+        assert %{features: %{"followed" => 1}, changes: %{}} =
+                 S.followup(req(msgs), conv([u("q")]))
+      end
     end
 
     test "trigram Jaccard" do
@@ -136,6 +184,16 @@ defmodule Ket.AI.SatisfactionTest do
       assert S.label(%{"signal" => "sentiment", "value" => "neutral"}, S.default_options()) == 0.5
       assert S.label(%{"signal" => "sentiment", "value" => "gone"}, S.default_options()) == nil
       assert S.label(%{"signal" => "rating", "value" => 9}, []) == 0.9
+      # not a number is no label (not the worst one)
+      assert S.label(%{"signal" => "rating", "value" => "great"}, []) == nil
+      assert S.label(%{"signal" => "rating", "value" => ""}, []) == nil
+      assert S.label(%{"signal" => "rating", "value" => "4"}, []) == 0.75
+    end
+
+    test "hostile dwell values are bounded per signal" do
+      huge = for _ <- 1..3, do: %{"signal" => "dwell", "ms" => 1.7e308}
+      assert {%{"dwell_ms" => 10_800_000}, nil} = S.sdk(huge)
+      assert {%{"dwell_ms" => 0}, nil} = S.sdk([%{"signal" => "dwell", "ms" => -5.0e9}])
     end
 
     test "heuristic-1: direction, confidence grows with agreeing signals, top factors" do
@@ -259,6 +317,25 @@ defmodule Ket.AI.SatisfactionTest do
       assert %{judge: 5, label: 1.0, label_weight: 0.3, explicit_rating: nil} = row
       assert row.top_factors["judge"] == 2.0
     end
+
+    test "only an unmapped ket.judge falls back to the cheapest model" do
+      # a provider value the catalog fallback cannot read: reaching the fallback raises
+      bogus = %{"x" => %{id: "prv_other"}}
+      down = %{slug: "ket.judge", mapping: %{targets: [%{"provider_id" => "prv_gone"}]}}
+
+      assert Ket.AI.Satisfaction.Judge.targets(%{
+               aliases: %{"ket.judge" => down},
+               providers: bogus,
+               overrides: %{}
+             }) == []
+
+      assert Ket.AI.Satisfaction.Judge.targets(%{aliases: %{}, providers: %{}, overrides: %{}}) ==
+               []
+
+      assert_raise KeyError, fn ->
+        Ket.AI.Satisfaction.Judge.targets(%{aliases: %{}, providers: bogus, overrides: %{}})
+      end
+    end
   end
 
   describe "learned model and evaluation" do
@@ -274,6 +351,17 @@ defmodule Ket.AI.SatisfactionTest do
                  %{score: 0.0, label: 0.0, confidence: 1.0},
                  %{score: 1.0, label: 1.0, confidence: 1.0}
                ])
+    end
+
+    test "a judge-labelled row does not teach or score the judge input (no label leakage)" do
+      rows =
+        for i <- 1..200 do
+          j = if rem(i, 2) == 0, do: 5, else: 1
+          %{features: %{"judge" => j}, label: (j - 1) / 4, weight: 0.3}
+        end
+
+      preds = Learn.predict(%{"bias" => 0.0, "weights" => %{"judge" => 10.0}}, rows)
+      assert Enum.all?(preds, &(&1.score == 0.5))
     end
 
     test "fit recovers the direction of separable signals" do

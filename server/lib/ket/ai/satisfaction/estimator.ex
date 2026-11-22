@@ -24,6 +24,7 @@ defmodule Ket.AI.Satisfaction.Estimator do
   alias Ket.AI.Satisfaction
   alias Ket.AI.Satisfaction.{Learn, Settings, Store}
   alias Ket.Scripts.Dispatch
+  require Logger
 
   @max_updates 3
   @judge_weight 0.3
@@ -90,12 +91,14 @@ defmodule Ket.AI.Satisfaction.Estimator do
 
       new =
         Enum.flat_map(items, fn item ->
-          with %{} = prev <- latest[item["id"]],
-               %{} = row <- next(prev, item, Map.get(signals, item["id"], []), options, now, opts) do
-            [row]
-          else
-            _ -> []
-          end
+          safe_next(
+            latest[item["id"]],
+            item,
+            Map.get(signals, item["id"], []),
+            options,
+            now,
+            opts
+          )
         end)
 
       with :ok <- insert(new, opts) do
@@ -104,6 +107,23 @@ defmodule Ket.AI.Satisfaction.Estimator do
       end
     end
   end
+
+  # one bad message (hostile signals) is skipped and logged, never fails the batch or the sweep
+  defp safe_next(%{} = prev, item, signals, options, now, opts) do
+    case next(prev, item, signals, options, now, opts) do
+      %{} = row -> [row]
+      _ -> []
+    end
+  rescue
+    e ->
+      Logger.warning(
+        "ket ai satisfaction: estimate of #{prev.message_id} skipped: #{Exception.message(e)}"
+      )
+
+      []
+  end
+
+  defp safe_next(_prev, _item, _signals, _options, _now, _opts), do: []
 
   defp insert(rows, opts) do
     case Store.insert(rows, opts) do
