@@ -6,33 +6,53 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
+	"time"
 )
 
 type envelope struct {
-	header, itemHeader map[string]any
-	crash              crashEvent
+	header map[string]any
+	crash  crashEvent
+	report map[string]any // the client_report item, or nil
 }
 
 func parseEnvelope(t *testing.T, b []byte) envelope {
 	t.Helper()
 	var e envelope
 	h, rest, _ := bytes.Cut(b, []byte("\n"))
-	ih, rest, _ := bytes.Cut(rest, []byte("\n"))
-	if json.Unmarshal(h, &e.header) != nil || json.Unmarshal(ih, &e.itemHeader) != nil {
+	if json.Unmarshal(h, &e.header) != nil {
 		t.Fatalf("envelope %q", b)
 	}
-	n, _ := e.itemHeader["length"].(float64)
-	if int(n) > len(rest) || e.itemHeader["type"] != "ket.crash" || string(rest[int(n):]) != "\n" {
-		t.Fatalf("item %v / %q", e.itemHeader, rest)
-	}
-	if err := json.Unmarshal(rest[:int(n)], &e.crash); err != nil {
-		t.Fatal(err)
+	for i := 0; len(rest) > 0; i++ {
+		var ih map[string]any
+		line, r, _ := bytes.Cut(rest, []byte("\n"))
+		if json.Unmarshal(line, &ih) != nil {
+			t.Fatalf("item header %q", line)
+		}
+		n, _ := ih["length"].(float64)
+		if int(n) >= len(r) || r[int(n)] != '\n' {
+			t.Fatalf("item %v / %q", ih, r)
+		}
+		var dst any = &e.report
+		if i == 0 {
+			if ih["type"] != "ket.crash" {
+				t.Fatalf("first item %v", ih)
+			}
+			dst = &e.crash
+		} else if ih["type"] != "client_report" {
+			t.Fatalf("item %v", ih)
+		}
+		if err := json.Unmarshal(r[:int(n)], dst); err != nil {
+			t.Fatal(err)
+		}
+		rest = r[int(n)+1:]
 	}
 	return e
 }
@@ -177,12 +197,122 @@ func TestMiddlewareKeepsFlusherAndHijacker(t *testing.T) {
 func TestInApp(t *testing.T) {
 	defer func(m string) { mainModule = m }(mainModule)
 	mainModule = "api"
-	for pkg, want := range map[string]bool{
-		"main": true, "api": true, "api/handlers": true, "github.com/x/y": true,
-		"net/http": false, "apix/y": false, "encoding/json": false,
+	dep := "/home/u/go/pkg/mod/github.com/go-chi/chi/v5@v5.2.0/mux.go"
+	for _, c := range []struct {
+		pkg, file string
+		want      bool
+	}{
+		{"main", "/src/main.go", true}, {"api", "/src/api.go", true}, {"api/handlers", "/src/h.go", true},
+		{"github.com/x/y", "/src/x/y.go", true}, {"net/http", "/go/src/net/http/server.go", false},
+		{"apix/y", "/src/y.go", false}, {"encoding/json", "/go/src/encoding/json/x.go", false},
+		{"github.com/go-chi/chi/v5", dep, false}, {"github.com/x/y", "/src/vendor/github.com/x/y/y.go", false},
 	} {
-		if inApp(pkg) != want {
-			t.Errorf("inApp(%q) = %v", pkg, !want)
+		if inApp(c.pkg, c.file) != c.want {
+			t.Errorf("inApp(%q, %q) = %v", c.pkg, c.file, !c.want)
 		}
+	}
+}
+
+func TestMiddlewareAbortsAfterPartialWrite(t *testing.T) {
+	c, h := crashClient(t)
+	handler := c.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"id":1},`))
+		panic("halfway")
+	}), nil)
+	func() {
+		defer func() {
+			if recover() != http.ErrAbortHandler {
+				t.Fatal("a panic after a write must abort the response")
+			}
+		}()
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/list", nil))
+	}()
+	eventually(t, "the envelope", func() bool { return len(h.on("/i/v1/envelope")) == 1 })
+}
+
+func TestCrashExtraFallbackKeepsTheRest(t *testing.T) {
+	c, h := crashClient(t)
+	c.CaptureException(context.Background(), errors.New("x"),
+		CrashOptions{Tags: map[string]string{"t": "1"}, Extra: map[string]any{"bad": math.NaN(), "ok": 1}})
+	eventually(t, "the envelope", func() bool { return len(h.on("/i/v1/envelope")) == 1 })
+	e := parseEnvelope(t, h.on("/i/v1/envelope")[0].body).crash
+	if _, bad := e.Extra["bad"]; bad || e.Release != "api@1.2.3" || e.Tags["t"] != "1" || e.Extra["ok"] != float64(1) {
+		t.Fatalf("%+v", e)
+	}
+}
+
+func rulesFile(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "rules.json")
+	if err := os.WriteFile(path, []byte(payloadV1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestCrashRulesAndClientReport(t *testing.T) {
+	h := &fakeHTTP{handle: ok200}
+	c := newTest(t, h, newClock(), Options{RulesPath: rulesFile(t), IgnoreErrors: []string{"context canceled"},
+		CrashBeforeSend: func(m map[string]any) map[string]any {
+			if m["level"] == "warning" {
+				return nil
+			}
+			m["tags"] = map[string]string{"redacted": "yes"}
+			return m
+		}})
+	bg := context.Background()
+	c.CaptureException(bg, context.Canceled, CrashOptions{})                // ignored: not counted
+	c.CaptureException(bg, errors.New("w"), CrashOptions{Level: "warning"}) // before_send
+	c.o.CrashSampleRate = 1e-300
+	c.CaptureException(bg, errors.New("s"), CrashOptions{}) // sample_rate
+	c.o.CrashSampleRate = 0
+	c.CaptureException(bg, errors.New("one"), CrashOptions{})
+	eventually(t, "the envelope", func() bool { return len(h.on("/i/v1/envelope")) == 1 })
+	c.CaptureException(bg, errors.New("two"), CrashOptions{})
+	eventually(t, "two envelopes", func() bool { return len(h.on("/i/v1/envelope")) == 2 })
+	reqs := h.on("/i/v1/envelope")
+	first, second := parseEnvelope(t, reqs[0].body), parseEnvelope(t, reqs[1].body)
+	if first.crash.Exception[0].Value != "one" || first.crash.Tags["redacted"] != "yes" {
+		t.Fatalf("first %+v", first.crash)
+	}
+	got := map[string]float64{}
+	des, _ := first.report["discarded_events"].([]any)
+	for _, d := range des {
+		m := d.(map[string]any)
+		got[m["reason"].(string)] = m["quantity"].(float64)
+	}
+	if len(got) != 2 || got["before_send"] != 1 || got["sample_rate"] != 1 {
+		t.Fatalf("client report %v", first.report)
+	}
+	if second.report != nil {
+		t.Fatalf("a delivered report is sent again: %v", second.report)
+	}
+}
+
+func TestCrashRetriesWithBackoff(t *testing.T) {
+	clk := newClock()
+	var mu sync.Mutex
+	statuses := []int{503, 0, 200} // 0: a network error
+	h := &fakeHTTP{handle: func(*rec) *http.Response {
+		mu.Lock()
+		defer mu.Unlock()
+		s := statuses[0]
+		if len(statuses) > 1 {
+			statuses = statuses[1:]
+		}
+		if s == 0 {
+			return nil
+		}
+		return resp(s, "")
+	}}
+	c := newTest(t, h, clk, Options{RulesPath: rulesFile(t)})
+	c.CaptureException(context.Background(), errors.New("x"), CrashOptions{})
+	eventually(t, "three attempts", func() bool {
+		clk.Advance(time.Minute)
+		return len(h.on("/i/v1/envelope")) == 3
+	})
+	reqs := h.on("/i/v1/envelope")
+	if parseEnvelope(t, reqs[0].body).crash.EventID != parseEnvelope(t, reqs[2].body).crash.EventID {
+		t.Fatal("a retry must resend the same crash")
 	}
 }

@@ -57,10 +57,12 @@ type App struct {
 // Details is one flag evaluation (05 §19).
 type Details = flags.Result
 
-// ErrNotReady is the errorCode of a read before the first rules payload (05 §6.3).
+// ErrNotReady is the errorCode of a read before the first rules payload (05 §6.3); ErrInvalidContext of a read
+// whose EvalContext cannot be encoded as JSON (a NaN or infinite number, a func or chan).
 const (
-	ErrNotReady      = "NOT_READY"
-	ErrRemoteTimeout = "REMOTE_TIMEOUT"
+	ErrNotReady       = "NOT_READY"
+	ErrRemoteTimeout  = "REMOTE_TIMEOUT"
+	ErrInvalidContext = "INVALID_CONTEXT"
 )
 
 const (
@@ -193,7 +195,11 @@ func (f *Flags) Evaluate(ctx context.Context, ec EvalContext, key string, def an
 	if rs == nil {
 		return Details{Key: key, Value: def, Reason: flags.ReasonError, ErrorCode: ErrNotReady}
 	}
-	raw, _ := json.Marshal(ec)
+	raw, err := json.Marshal(ec)
+	if err != nil { // a NaN/Inf, func or chan property: evaluating it as an empty context would be silently wrong
+		f.c.logf("flag %s: context cannot be encoded: %v", key, err)
+		return Details{Key: key, Value: def, Reason: flags.ReasonError, ErrorCode: ErrInvalidContext}
+	}
 	m, _ := flags.Decode(raw)
 	ctxMap, _ := m.(map[string]any)
 	r := rs.Evaluate(key, ctxMap, o)

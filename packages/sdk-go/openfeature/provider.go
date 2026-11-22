@@ -91,6 +91,8 @@ func resolve[T any](p *Provider, ctx context.Context, flag string, def T, typ st
 		out.ResolutionError = of.NewTypeMismatchResolutionError(flag)
 	case ket.ErrNotReady:
 		out.ResolutionError = of.NewProviderNotReadyResolutionError("flag rules not loaded")
+	case ket.ErrInvalidContext:
+		out.ResolutionError = of.NewInvalidContextResolutionError("the evaluation context cannot be encoded")
 	default:
 		out.ResolutionError = of.NewGeneralResolutionError(d.ErrorCode)
 	}

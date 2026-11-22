@@ -83,6 +83,12 @@ type Options struct {
 	// Release and Environment label crash reports (e.g. "api@1.4.2", "production").
 	Release     string
 	Environment string
+	// CrashSampleRate is the share of crashes sent, between 0 and 1; 0 (the default) sends all.
+	CrashSampleRate float64
+	// IgnoreErrors: a crash whose outermost error message, or "type: message", contains one of these is not sent.
+	IgnoreErrors []string
+	// CrashBeforeSend runs last on every crash with its ket.crash JSON (06 §2.2.2), for redaction; nil drops it.
+	CrashBeforeSend func(map[string]any) map[string]any
 
 	// DisableFlags skips the rules download and stream; flag reads then return their defaults.
 	DisableFlags bool
@@ -125,6 +131,7 @@ type Client struct {
 	nextAt      time.Time
 	pausedUntil time.Time
 	closed      bool
+	crashLost   map[string]int // crashes not sent, by reason, until a client_report carries them
 
 	// owned by the send loop
 	sent     map[string]bool
@@ -133,7 +140,7 @@ type Client struct {
 	codec    wire.Codec
 
 	kick     chan struct{}
-	crashes  chan []byte
+	crashes  chan crashItem
 	flushReq chan chan struct{}
 	stop     chan struct{}
 	done     chan struct{} // closed when the first Shutdown has finished
@@ -181,7 +188,7 @@ func New(key string, o Options) (*Client, error) {
 		key: key, host: host, o: o, http: &http.Client{Transport: o.Transport}, clock: o.Clock,
 		libCtx: Props{{Key: "$lib", Value: lib}, {Key: "$lib_version", Value: Version}},
 		sent:   map[string]bool{}, codec: wire.CodecZstd,
-		kick: make(chan struct{}, 1), crashes: make(chan []byte, crashQueue), flushReq: make(chan chan struct{}), stop: make(chan struct{}), done: make(chan struct{}),
+		kick: make(chan struct{}, 1), crashes: make(chan crashItem, crashQueue), crashLost: map[string]int{}, flushReq: make(chan chan struct{}), stop: make(chan struct{}), done: make(chan struct{}),
 	}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.Flags = newFlags(c)
@@ -338,6 +345,11 @@ func (c *Client) enqueue(e Event) {
 		ok = s.sanitize(&e)
 	}
 	c.mu.Lock()
+	if c.closed { // Shutdown began after the check above: its drain would not see this event
+		c.mu.Unlock()
+		c.logf("event after shutdown dropped")
+		return
+	}
 	c.counters.droppedValues += s.droppedValues
 	if !ok {
 		c.counters.dropped++
@@ -605,12 +617,11 @@ func (c *Client) pass() {
 			c.logf("ingest answered %d: sending paused for 1 h", status)
 			return
 		case status == 0 || status >= 500 || retryable[status]:
-			backoff := float64(backoffBase) * math.Pow(2, float64(c.attempts))
-			jitter := time.Duration(mrand.Float64() * min(float64(backoffCap), backoff))
+			wait := max(jitter(c.attempts), retryAfter)
 			c.attempts++
 			c.mu.Lock()
 			c.counters.retries++
-			c.nextAt = c.clock.Now().Add(max(jitter, retryAfter))
+			c.nextAt = c.clock.Now().Add(wait)
 			c.mu.Unlock()
 		default:
 			c.drop("rejected with " + strconv.Itoa(status))
@@ -758,15 +769,24 @@ func (c *Client) post(f *frame, now time.Time) (status int, retryAfter time.Dura
 		text = string(b)
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
-	if v := res.Header.Get("Retry-After"); v != "" {
+	return res.StatusCode, c.retryAfter(res.Header), text
+}
+
+// retryAfter reads a Retry-After header (seconds or an HTTP date); 0 when absent.
+func (c *Client) retryAfter(h http.Header) (d time.Duration) {
+	if v := h.Get("Retry-After"); v != "" {
 		if s, err := strconv.ParseFloat(v, 64); err == nil {
-			retryAfter = time.Duration(s * float64(time.Second))
+			d = time.Duration(s * float64(time.Second))
 		} else if t, err := http.ParseTime(v); err == nil {
-			retryAfter = t.Sub(c.clock.Now())
+			d = t.Sub(c.clock.Now())
 		}
-		retryAfter = max(retryAfter, 0)
 	}
-	return res.StatusCode, retryAfter, text
+	return max(d, 0)
+}
+
+// jitter is the full-jitter backoff of a retry: random up to 1 s * 2^attempts, capped at 5 min.
+func jitter(attempts int) time.Duration {
+	return time.Duration(mrand.Float64() * min(float64(backoffCap), float64(backoffBase)*math.Pow(2, float64(attempts))))
 }
 
 // newUUIDv7 is a batch id: 48-bit epoch ms, version 7, random bits.
