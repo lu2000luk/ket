@@ -22,12 +22,29 @@ defmodule Ket.AI.Batches do
     * Cancel: `cancel/3` asks the provider (native) and marks `cancelling`; the next step ends it `cancelled`
       with the finished items.
 
+  Public `vk` keys hold at most `vk_max_open_batches` (config, default 10) unfinished batches. A batch that has not
+  ended 6 hours past `expires_at` (provider unreachable, output unwritable) ends `failed` (`not_ended`); one whose
+  input cannot be read ends `failed` (`input_file_gone`). Native costs are half the list price (the providers'
+  batch discount).
+
   shortcut: budgets are not reserved at submit yet: `est_cost_micros` is what `Ket.AI.Budgets` (#79) reserves and
   releases at the terminal state once it exists. Custom providers cannot batch (their scripts run per request).
   """
   import Ecto.Query
 
-  alias Ket.AI.{Adapter, Attempt, Batch, Catalog, Files, Formats, Relay, Snapshot, Usage}
+  alias Ket.AI.{
+    Adapter,
+    Attempt,
+    Batch,
+    Catalog,
+    Files,
+    Formats,
+    Relay,
+    Snapshot,
+    StoredFile,
+    Usage
+  }
+
   alias Ket.AI.Batches.Upstream
   alias Ket.{Error, Repo, Storage}
 
@@ -43,6 +60,9 @@ defmodule Ket.AI.Batches do
   @concurrency 5
   @terminal [:completed, :failed, :expired, :cancelled]
   @default_output_tokens 1024
+  # past expires_at + grace a batch that has not ended (upstream unreachable, output unwritable) fails
+  @grace_s 6 * 3_600
+  @default_vk_open 10
 
   @type ctx :: %{scope: map(), owner: Files.owner(), snap: map()}
 
@@ -58,7 +78,8 @@ defmodule Ket.AI.Batches do
   """
   @spec create(ctx(), map()) :: {:ok, Batch.t()} | {:error, Error.t()}
   def create(ctx, params) do
-    with {:ok, format} <- endpoint(params["endpoint"]),
+    with :ok <- open_ok(ctx.owner, ctx.scope.env_id),
+         {:ok, format} <- endpoint(params["endpoint"]),
          {:ok, window} <- window(params["completion_window"]),
          {:ok, meta} <- metadata(params["metadata"]),
          {:ok, file} <- input_file(ctx, params["input_file_id"]),
@@ -95,7 +116,7 @@ defmodule Ket.AI.Batches do
             request_counts: %{"total" => length(lines), "completed" => 0, "failed" => 0},
             metadata: meta,
             times: %{"in_progress_at" => DateTime.to_unix(now)},
-            est_cost_micros: estimate(lines, entry),
+            est_cost_micros: discount(mode, estimate(lines, entry)),
             expires_at: DateTime.add(now, window, :second)
           })
 
@@ -104,6 +125,30 @@ defmodule Ket.AI.Batches do
       end
     end
   end
+
+  # a public vk key holds at most `vk_max_open_batches` unfinished batches (config, default 10)
+  defp open_ok(%{kind: :vk, key_id: k}, env_id) do
+    max =
+      Keyword.get(Application.get_env(:ket, Ket.AI, []), :vk_max_open_batches, @default_vk_open)
+
+    n =
+      Repo.aggregate(
+        from(b in Batch,
+          where: b.env_id == ^env_id and b.key_id == ^k and b.status not in ^@terminal
+        ),
+        :count
+      )
+
+    if n < max,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(:rate_limited, "a vk key has at most #{max} unfinished batches", %{
+           reason: "too_many_batches"
+         })}
+  end
+
+  defp open_ok(_owner, _env_id), do: :ok
 
   defp endpoint(e) do
     case Map.fetch(@endpoints, e) do
@@ -151,7 +196,12 @@ defmodule Ket.AI.Batches do
     end
   end
 
-  defp batch_model(m, _lines) when is_binary(m) and m != "", do: {:ok, m}
+  defp batch_model(m, lines) when is_binary(m) and m != "" do
+    case Enum.find(lines, &(&1["body"]["model"] not in [nil, :null, m])) do
+      nil -> {:ok, m}
+      l -> bad("request #{l["custom_id"]} names another model than the batch's #{m}")
+    end
+  end
 
   defp batch_model(_, lines) do
     case lines |> Enum.map(& &1["body"]["model"]) |> Enum.uniq() do
@@ -359,9 +409,17 @@ defmodule Ket.AI.Batches do
   end
 
   defp advance(b, p, now) do
-    expiring = now >= DateTime.to_unix(b.expires_at) and not Map.has_key?(b.times, "expiring")
+    expires = DateTime.to_unix(b.expires_at)
+    expiring = now >= expires and not Map.has_key?(b.times, "expiring")
 
     cond do
+      now >= expires + @grace_s ->
+        _ = delete_parts(b)
+
+        finish(
+          fail(b, "not_ended", "the batch did not end within 6 hours past its completion window")
+        )
+
       expiring and b.mode == :native ->
         _ = Upstream.cancel(p, b.upstream_id)
         save(b, status: :cancelling, times: Map.put(b.times, "expiring", now))
@@ -374,7 +432,7 @@ defmodule Ket.AI.Batches do
       b.mode == :native ->
         poll(b, p, now)
 
-      b.status == :cancelling ->
+      b.status == :cancelling or Map.has_key?(b.times, "expiring") ->
         finalize(b, p, read_parts(b), now)
 
       true ->
@@ -409,7 +467,7 @@ defmodule Ket.AI.Batches do
     end
   end
 
-  # transient upstream trouble: try again later (the completion window still bounds the batch)
+  # transient trouble: try again later (`advance` fails the batch past the completion window plus @grace_s)
   defp retry_later(b) do
     save(b, polls: b.polls + 1)
     {:again, 60}
@@ -423,7 +481,11 @@ defmodule Ket.AI.Batches do
   # Gemini answers may carry no keys: map them to the input lines by position
   defp keyed(b, results) do
     if Enum.any?(results, &match?({:index, _}, &1.custom_id)) do
-      ids = b |> input_lines() |> Enum.map(& &1["custom_id"])
+      ids =
+        case input_lines(b) do
+          {:ok, lines} -> Enum.map(lines, & &1["custom_id"])
+          :error -> []
+        end
 
       for r <- results do
         case r.custom_id do
@@ -436,27 +498,38 @@ defmodule Ket.AI.Batches do
     end
   end
 
+  # read past the file's own expiry: `Ket.AI.Files` keeps a running batch's input (no delete, no prune)
   defp input_lines(b) do
-    with {:ok, f} <- Files.get(b.env_id, b.input_file_id, %{kind: :system, key_id: nil}),
+    with %StoredFile{} = f <- Repo.get(StoredFile, b.input_file_id),
          {:ok, data} <- Files.read(f),
          {:ok, lines} <- Files.batch_lines(data) do
-      lines
+      {:ok, lines}
     else
-      _ -> []
+      _ -> :error
     end
   end
 
   # emulated: the next @chunk items, @concurrency at a time; results go to a part object per chunk
   # shortcut: the input file is re-read and re-parsed every step; cache the parsed lines if large files show up
   defp run_chunk(b, p, now) do
+    case input_lines(b) do
+      {:ok, lines} ->
+        run_chunk(b, p, lines, now)
+
+      :error ->
+        _ = delete_parts(b)
+        finish(fail(b, "input_file_gone", "the batch's input file could not be read"))
+    end
+  end
+
+  defp run_chunk(b, p, lines, now) do
     format = Map.fetch!(@endpoints, b.endpoint)
     {:ok, adapter} = Adapter.module(p)
-    lines = input_lines(b)
     chunk = lines |> Enum.drop(b.cursor) |> Enum.take(@chunk)
 
     results =
       chunk
-      |> Task.async_stream(&run_item(p, adapter, format, b.upstream_model, &1),
+      |> Task.async_stream(&safe_item(p, adapter, format, b.upstream_model, &1),
         max_concurrency: @concurrency,
         timeout: :infinity,
         ordered: true
@@ -483,6 +556,23 @@ defmodule Ket.AI.Batches do
       do: finalize(b, p, read_parts(b), now),
       else: {:again, 1}
   end
+
+  # one bad line fails its item, never the step (a rerun would bill the chunk's other items again)
+  defp safe_item(p, adapter, format, model, line) do
+    run_item(p, adapter, format, model, line)
+  rescue
+    _ -> item_crash(line)
+  catch
+    _, _ -> item_crash(line)
+  end
+
+  defp item_crash(line),
+    do: %{
+      custom_id: line["custom_id"],
+      status_code: 0,
+      body: nil,
+      error: err(:internal, "the request could not be sent")
+    }
 
   defp run_item(p, adapter, format, model, line) do
     body = upstream_line(line, format, model)["body"]
@@ -543,7 +633,17 @@ defmodule Ket.AI.Batches do
 
   # --- terminal ------------------------------------------------------------------------------------------------------
 
+  # the row is reloaded: a cancel that landed during the last step decides the terminal status
   defp finalize(b, p, results, now) do
+    case Repo.get(Batch, b.id) do
+      %Batch{status: s} = b when s not in @terminal -> finalize_fresh(b, p, results, now)
+      _ -> :done
+    end
+  end
+
+  # files first, then the terminal row, then the request events: a crash before the save re-runs only file writes,
+  # never re-emits events (usage accounting)
+  defp finalize_fresh(b, p, results, now) do
     format = Map.fetch!(@endpoints, b.endpoint)
     snap = Snapshot.get(b.env_id)
     entry = Catalog.entry(p, b.upstream_model, Map.get(snap, :overrides, %{}))
@@ -556,36 +656,55 @@ defmodule Ket.AI.Batches do
       end
 
     {ok, failed} = Enum.split_with(items, &(&1.status_code in 200..299 and &1.error == nil))
-    out = write(b, owner, ok, "output", &output_line/1)
-    errs = write(b, owner, failed, "error", &output_line/1)
 
-    {usage, cost} = emit_items(b, p, format, entry, items)
+    with {:ok, out} <- write(b, owner, ok, "output", &output_line/1),
+         {:ok, errs} <- write_or_undo(b, owner, failed, out) do
+      priced = price(b, format, entry, items)
+      {usage, cost} = totals(priced)
 
-    status =
-      cond do
-        Map.has_key?(b.times, "expiring") -> :expired
-        b.status == :cancelling -> :cancelled
-        true -> :completed
-      end
+      status =
+        cond do
+          Map.has_key?(b.times, "expiring") -> :expired
+          b.status == :cancelling -> :cancelled
+          true -> :completed
+        end
 
-    stamp = %{completed: "completed_at", expired: "expired_at", cancelled: "cancelled_at"}[status]
+      stamp =
+        %{completed: "completed_at", expired: "expired_at", cancelled: "cancelled_at"}[status]
 
-    save(b,
-      status: status,
-      output_file_id: out,
-      error_file_id: errs,
-      request_counts: %{
-        "total" => max(b.request_counts["total"] || 0, length(items)),
-        "completed" => length(ok),
-        "failed" => length(failed)
-      },
-      usage: usage,
-      cost_micros: cost,
-      times: b.times |> Map.put("finalizing_at", now) |> Map.put(stamp, now)
-    )
+      b =
+        save(b,
+          status: status,
+          output_file_id: out,
+          error_file_id: errs,
+          request_counts: %{
+            "total" => max(b.request_counts["total"] || 0, length(items)),
+            "completed" => length(ok),
+            "failed" => length(failed)
+          },
+          usage: usage,
+          cost_micros: cost,
+          times: b.times |> Map.put("finalizing_at", now) |> Map.put(stamp, now)
+        )
 
-    _ = delete_parts(b)
-    :done
+      emit_items(b, p, format, priced)
+      _ = delete_parts(b)
+      :done
+    else
+      # the parts stay: the next step writes the files again
+      :error -> retry_later(b)
+    end
+  end
+
+  defp write_or_undo(b, owner, failed, out) do
+    case write(b, owner, failed, "error", &output_line/1) do
+      {:ok, errs} ->
+        {:ok, errs}
+
+      :error ->
+        if out, do: _ = Files.delete(b.env_id, out, owner)
+        :error
+    end
   end
 
   defp delete_parts(%{mode: :emulated} = b) do
@@ -605,7 +724,7 @@ defmodule Ket.AI.Batches do
       "error" => i.error
     }
 
-  defp write(_b, _owner, [], _name, _fun), do: nil
+  defp write(_b, _owner, [], _name, _fun), do: {:ok, nil}
 
   defp write(b, owner, items, name, fun) do
     data = Enum.map_join(items, "\n", &Jason.encode!(fun.(&1))) <> "\n"
@@ -614,17 +733,39 @@ defmodule Ket.AI.Batches do
            purpose: "batch_output",
            filename: "#{b.id}_#{name}.jsonl"
          }) do
-      {:ok, f} -> f.id
-      {:error, _} -> nil
+      {:ok, f} -> {:ok, f.id}
+      {:error, _} -> :error
     end
   end
 
-  # one request event per item (04 §25.6); returns the batch's summed usage and cost
-  defp emit_items(b, p, format, entry, items) do
-    Enum.reduce(items, {%{"input" => 0, "output" => 0}, 0}, fn i, {sum, cost} ->
+  # each item with its usage, estimated flag and cost
+  defp price(b, format, entry, items) do
+    for i <- items do
       {usage, est} = item_usage(format, i)
       c = if usage && entry, do: elem(Catalog.cost(entry.data, usage), 0), else: 0
+      {i, usage, est, discount(b.mode, c)}
+    end
+  end
 
+  # native batch APIs (OpenAI, Anthropic, Gemini) bill half the list price
+  defp discount(:native, micros), do: div(micros, 2)
+  defp discount(_mode, micros), do: micros
+
+  defp totals(priced) do
+    Enum.reduce(priced, {%{"input" => 0, "output" => 0}, 0}, fn {_i, usage, _est, c},
+                                                                {sum, cost} ->
+      sum =
+        if usage,
+          do: %{"input" => sum["input"] + usage.input, "output" => sum["output"] + usage.output},
+          else: sum
+
+      {sum, cost + c}
+    end)
+  end
+
+  # one request event per item (04 §25.6)
+  defp emit_items(b, p, format, priced) do
+    for {i, usage, est, _c} <- priced do
       :telemetry.execute(
         [:ket, :ai, :request],
         %{duration_us: 0, overhead_us: 0, ttft_us: nil},
@@ -657,14 +798,9 @@ defmodule Ket.AI.Batches do
           custom_id: i.custom_id
         }
       )
+    end
 
-      sum =
-        if usage,
-          do: %{"input" => sum["input"] + usage.input, "output" => sum["output"] + usage.output},
-          else: sum
-
-      {sum, cost + c}
-    end)
+    :ok
   end
 
   defp item_usage(format, %{body: body}) when is_map(body) do

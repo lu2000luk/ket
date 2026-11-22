@@ -56,6 +56,7 @@ defmodule KetWeb.AI.Batches do
     q = conn.query_params
 
     with {:ok, limit} <- int_param(q["limit"]),
+         :ok <- strings(q, ~w(purpose after order)),
          {:ok, {rows, more}} <-
            Files.list(auth.env_id, owner,
              purpose: q["purpose"],
@@ -111,6 +112,7 @@ defmodule KetWeb.AI.Batches do
     q = conn.query_params
 
     with {:ok, limit} <- int_param(q["limit"]),
+         :ok <- strings(q, ~w(after)),
          {:ok, {rows, more}} <- Batches.list(auth.env_id, owner, limit: limit, after: q["after"]) do
       {:ok, conn, 200, list_body(Enum.map(rows, &Batches.view/1), more)}
     else
@@ -164,10 +166,19 @@ defmodule KetWeb.AI.Batches do
 
   defp int_param(nil), do: {:ok, nil}
 
-  defp int_param(v) do
+  defp int_param(v) when is_binary(v) do
     case Integer.parse(v) do
       {n, ""} when n > 0 -> {:ok, n}
       _ -> {:error, Error.new(:invalid_input, "limit is a positive integer")}
+    end
+  end
+
+  defp int_param(_), do: {:error, Error.new(:invalid_input, "limit is a positive integer")}
+
+  defp strings(q, names) do
+    case Enum.find(names, &(q[&1] != nil and not is_binary(q[&1]))) do
+      nil -> :ok
+      n -> {:error, Error.new(:invalid_input, "#{n} is a string")}
     end
   end
 
@@ -202,6 +213,9 @@ defmodule KetWeb.AI.Batches do
       conn
       |> put_resp_header("content-type", f.mime)
       |> put_resp_header("cache-control", "private, no-store")
+      # uploads carry the uploader's MIME type: never rendered from the API origin
+      |> put_resp_header("x-content-type-options", "nosniff")
+      |> put_resp_header("content-disposition", "attachment")
 
     case source do
       {:file, path} -> send_file(conn, 200, path)

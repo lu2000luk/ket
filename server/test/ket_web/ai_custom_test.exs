@@ -696,6 +696,21 @@ defmodule KetWeb.AICustomTest do
     refute_received {:hook, _, _}
   end
 
+  test "a format the script cannot take (Gemini Interactions) is 400 unsupported_feature, no script call",
+       c do
+    r =
+      request(
+        c,
+        "/ai/v1beta/interactions",
+        [{"x-goog-api-key", c.sk}],
+        Jason.encode!(%{model: "cst/m", input: "hi"})
+      )
+
+    assert r.status == 400
+    assert r.body =~ "unsupported_feature"
+    refute_received {:hook, _, _}
+  end
+
   test "no deployed conversion script in the environment: 503 no_healthy_target", c do
     :ok =
       Dispatch.install(c.env.id, %{version: 2, project_id: c.prj.id, org_id: c.org.id, hooks: %{}})

@@ -83,6 +83,18 @@ defmodule Ket.AI.Audio do
     "flac" => 24_000
   }
 
+  # the highest plausible bytes per second per container (48 kHz 24-bit stereo PCM, 320 kbit/s MP3/AAC, 510 kbit/s
+  # Opus): a header claiming fewer seconds than `bytes / rate` lies
+  @max_rates %{wav: 288_000, flac: 288_000, mp3: 40_000, m4a: 40_000, ogg: 64_000, webm: 64_000}
+
+  @doc """
+  The fewest seconds `bin` can hold (its size at the container's highest plausible bitrate): the floor of an
+  uploaded file's billed duration, since its header is written by the caller.
+  """
+  @spec min_seconds(binary()) :: float()
+  def min_seconds(bin) when is_binary(bin),
+    do: Float.round(byte_size(bin) / Map.get(@max_rates, detect(bin), 288_000), 3)
+
   @doc "Estimated seconds of `bytes` of generated speech in `format` (`mp3` when unknown)."
   @spec estimate_seconds(String.t() | nil, non_neg_integer()) :: float()
   def estimate_seconds(format, bytes),

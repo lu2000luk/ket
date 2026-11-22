@@ -83,6 +83,12 @@ defmodule Ket.AI.Adapter.Custom do
   @doc "The script-facing name of ingress format `format` (03 §7 `AiClientFormat`)."
   def client_format(format), do: Map.fetch!(@client_formats, format)
 
+  @doc "Whether a custom provider's script takes ingress format `format`."
+  def client_format?(format), do: Map.has_key?(@client_formats, format)
+
+  @doc "The script-facing names of the formats a custom provider takes."
+  def client_formats, do: @client_formats |> Map.values() |> Enum.sort()
+
   @doc "The ingress format of a script-facing name, `:error` when unknown."
   def format_of(name), do: Map.fetch(@formats_by_name, name)
 
