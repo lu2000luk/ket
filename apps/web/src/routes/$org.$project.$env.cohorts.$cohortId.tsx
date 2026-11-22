@@ -9,6 +9,7 @@ import { CsvImportDialog } from "@/components/data/csv-import";
 import { Choice, Confirm, LoadMore, PageHeader } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { TimeChart } from "@/components/data/time-chart";
+import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,7 @@ function CohortPage() {
         }
         actions={
           <>
+            <OpenInScratchpad kind="cohort" id={c.id} />
             {write && (
               <Button
                 variant="outline"

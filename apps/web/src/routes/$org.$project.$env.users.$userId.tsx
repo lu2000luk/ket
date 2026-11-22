@@ -10,6 +10,7 @@ import { EventTable } from "@/components/data/event-table";
 import { KvPanel } from "@/components/data/kv-panel";
 import { Choice, Confirm, LoadMore, PageHeader, PropList } from "@/components/data/parts";
 import { TimeChart } from "@/components/data/time-chart";
+import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, NotFound, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,6 +77,7 @@ function UserPage() {
     <div className="flex flex-col gap-6 p-6">
       <PageHeader
         title={user ? userLabel(user) : userId}
+        actions={<OpenInScratchpad kind="user" id={id} />}
         description={
           user ? (
             <span className="font-mono">{user.user_id}</span>

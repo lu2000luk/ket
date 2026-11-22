@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
+import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +19,23 @@ import {
 import { type EventRow, showValue } from "@/lib/data";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { JsonView } from "./parts";
+
+/** "Open in scratchpad" for an expanded event (and its session), 08 §13. */
+function EventScratch({ e }: { e: EventRow }) {
+  return (
+    <div className="mb-2 flex flex-wrap gap-2">
+      <OpenInScratchpad kind="event" id={e.uuid} size="xs" label={t("scratch.open_event_in")} />
+      {e.session_id && (
+        <OpenInScratchpad
+          kind="session"
+          id={String(e.session_id)}
+          size="xs"
+          label={t("scratch.open_session_in")}
+        />
+      )}
+    </div>
+  );
+}
 
 export const CONTEXT_COLUMNS = [
   "os",
@@ -172,6 +190,7 @@ export function EventTable({
               {expanded && !windowed && (
                 <TableRow>
                   <TableCell colSpan={span}>
+                    <EventScratch e={e} />
                     <JsonView value={e} label={t("events.details_of", { event: e.event })} />
                   </TableCell>
                 </TableRow>
@@ -195,7 +214,10 @@ export function EventTable({
         {table}
       </div>
       {openRow && (
-        <JsonView value={openRow} label={t("events.details_of", { event: openRow.event })} />
+        <div>
+          <EventScratch e={openRow} />
+          <JsonView value={openRow} label={t("events.details_of", { event: openRow.event })} />
+        </div>
       )}
     </div>
   );

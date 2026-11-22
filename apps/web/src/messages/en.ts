@@ -3,6 +3,7 @@ import { crashes } from "./crashes";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
 import { insightsEn } from "./insights";
+import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 
 export const en = {
@@ -10,6 +11,7 @@ export const en = {
   ...enSettings,
   ...insightsEn,
   ...scripts,
+  ...scratchpad,
   "account.appearance": "Appearance",
   "account.email_help":
     "Changing the sign-in email needs email verification, which is not available yet.",

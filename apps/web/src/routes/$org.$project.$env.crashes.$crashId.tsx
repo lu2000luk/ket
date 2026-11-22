@@ -5,6 +5,7 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { ArrowLeft, Copy, Paperclip } from "lucide-react";
 import type { ReactNode } from "react";
 import { StackTrace } from "@/components/crashes/stack-trace";
+import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -93,6 +94,16 @@ function Crash() {
           <span className="text-muted-foreground text-sm">
             <time dateTime={c.ts}>{formatDateTime(c.ts)}</time>
           </span>
+          <div className="ms-auto flex flex-wrap gap-2">
+            <OpenInScratchpad kind="crash" id={c.id} />
+            {p.session_id && (
+              <OpenInScratchpad
+                kind="session"
+                id={String(p.session_id)}
+                label={t("scratch.open_session_in")}
+              />
+            )}
+          </div>
         </div>
       </header>
       <Summary c={c} p={p} />

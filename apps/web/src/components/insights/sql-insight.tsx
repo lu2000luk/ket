@@ -1,6 +1,8 @@
 // A saved SQL insight (`kind: "sql"`, 02 §10.9) shown read-only: its query, declared params and the result of
 // `insights.run` as a table. Editing it (KetQL editor, viz picker, transforms) is roadmap #155.
+
 import { DataTable } from "@/components/charts/chart-frame";
+import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -35,11 +37,14 @@ export function SqlInsight({
   );
   return (
     <div className="flex flex-col gap-4 p-6">
-      <header>
-        <h1 className="font-semibold text-2xl">{insight.name}</h1>
-        {insight.description && (
-          <p className="text-muted-foreground text-sm">{insight.description}</p>
-        )}
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="break-words font-semibold text-2xl">{insight.name}</h1>
+          {insight.description && (
+            <p className="text-muted-foreground text-sm">{insight.description}</p>
+          )}
+        </div>
+        <OpenInScratchpad kind="insight" id={insight.id} />
       </header>
       <Card>
         <CardHeader>

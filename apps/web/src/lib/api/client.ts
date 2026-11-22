@@ -1,9 +1,15 @@
 // The dashboard's only way to the server (08 §2.6): Ops by name through the generated @ket/api client (#106),
 // plus the session/bootstrap routes (`request`, KetWeb.Session). `ops.gen.ts` stays for the palette's summaries.
-import { createClient, KetApiError, type KetApiErrorInit } from "@ket/api";
+import {
+  createClient,
+  KetApiError,
+  type KetApiErrorInit,
+  type StreamEvent,
+  type StreamOptions,
+} from "@ket/api";
 import { OPS, type OpName } from "./ops.gen";
 
-export type { OpName };
+export type { OpName, StreamEvent };
 
 /** A failed call: @ket/api's `KetApiError` (code, status, details, requestId) with the shell's positional form. */
 export class ApiError extends KetApiError {
@@ -31,6 +37,11 @@ export type OpInput = Record<string, unknown>;
 export interface RequestOpts {
   signal?: AbortSignal;
 }
+/** A `text/event-stream` read below `/api/v1` (reconnects resend `Last-Event-ID`). */
+export type SseOpts = Pick<
+  StreamOptions,
+  "signal" | "reconnect" | "maxReconnects" | "retryMs" | "lastEventId"
+>;
 
 export interface Api {
   op<T = unknown>(name: OpName, input?: OpInput, opts?: RequestOpts): Promise<T>;
@@ -40,6 +51,8 @@ export interface Api {
     body?: unknown,
     opts?: RequestOpts,
   ): Promise<T>;
+  /** The events of an SSE route below `/api/v1`; an `error` event (or a refused connect) throws an ApiError. */
+  sse<T = unknown>(path: string, opts?: SseOpts): AsyncGenerator<StreamEvent<T>>;
   setCsrf(token: string | null): void;
 }
 
@@ -125,6 +138,16 @@ export function createApi(opts: ApiOptions = {}): Api {
     op<T>(name: OpName, input: OpInput = {}, ro?: RequestOpts) {
       // the generated client builds the URL (path params, JSON query values) and maps problems to errors
       return guarded(name, () => client.op(name as never, input as never, ro) as Promise<T>);
+    },
+    async *sse<T>(path: string, so: SseOpts = {}) {
+      // @ket/api's sse() helper: Last-Event-ID reconnects, `error` events as errors
+      try {
+        yield* client.sse<T>(base + path, so);
+      } catch (raw) {
+        const e = asApiError(raw);
+        if (e instanceof ApiError && e.status === 401) opts.onUnauthenticated?.();
+        throw e;
+      }
     },
     setCsrf(token) {
       csrf = token;
