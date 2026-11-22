@@ -9,15 +9,20 @@ defmodule Ket.AI do
   `Ket.AI.Usage` (passthrough usage, §3.4, §5.5). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*` and
   `ai_direct_models.*` (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the
   daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and
-  per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`.
+  per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`. Smart routing (#76):
+  `Ket.AI.Router` (the §7.1 pipeline, target filter and order), `Ket.AI.RoutingRules` (env rules, KEX),
+  `Ket.AI.Hooks` (`ai.onRequest.initialPickModel`), `Ket.AI.Decide` (smartDecide, bridge op `ai.smart_decide`,
+  `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`.
   """
   use Boundary,
     deps: [
       Ket.Egress,
       Ket.Error,
+      Ket.Flags,
       Ket.ID,
       Ket.Repo,
       Ket.Scripts,
+      Ket.Shard,
       Ket.Secrets,
       Ket.Tenancy,
       Ket.Types.JSON,
@@ -32,8 +37,10 @@ defmodule Ket.AI do
       CatalogEntry,
       CatalogOverride,
       Conns,
+      Decide,
       DirectModel,
       Formats,
+      Hooks,
       Jobs.CatalogSync,
       ModelAlias,
       Presets,
@@ -44,6 +51,10 @@ defmodule Ket.AI do
       Providers,
       Redacted,
       Relay,
+      Router,
+      Router.Health,
+      RoutingRule,
+      RoutingRules,
       Snapshot,
       SSE.Scan,
       Usage

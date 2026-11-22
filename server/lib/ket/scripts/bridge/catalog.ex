@@ -44,7 +44,8 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "computed.delete" => {"computed:write", {H, :computed_delete}},
     "computed.list" => {"computed:read", {:op, "computed.list"}},
     "jobs.enqueue" => {"jobs:write", {:unavailable, "script jobs, #61"}},
-    "ai.smart_decide" => {"ai:read", {:unavailable, "smartDecide, #76"}},
+    # Ket.AI depends on this boundary, so its module is named at run time (no compile-time cycle)
+    "ai.smart_decide" => {"ai:read", {Module.concat(["Ket", "AI", "Decide"]), :bridge}},
     "ai.complete" => {"ai:write", {:unavailable, "the AI proxy, #73"}},
     "secrets.get" => {nil, {Ket.Scripts.Bridge.Secrets, :get}},
     "flags.evaluate" => {"flags:read", {H, :flags_evaluate}},

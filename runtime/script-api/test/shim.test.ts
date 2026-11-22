@@ -504,6 +504,34 @@ describe("globals", () => {
     expect(Buffer.from(f.body_b64, "base64").toString()).toBe('{"a":1}');
   });
 
+  test("AI request ctx: models from the ctx, smartDecide defaults to lastUserMessage (04 §7.3, §7.5)", async () => {
+    const { env, seen } = fake((op) =>
+      op === "ai.smart_decide" ? { ok: true, data: { choice: "cheaper" } } : { ok: true, data: {} },
+    );
+    g.ai.onRequest.initialPickModel = async (ctx: G) =>
+      ctx.requestedModel === ctx.models("default")
+        ? await g.utils.smartDecide({ mode: "pickModel", models: ctx.models.forDeciding() })
+        : undefined;
+    const models = [
+      { alias: "default", id: "mdl_d", usageDescription: null, tags: [] },
+      { alias: "cheaper", id: "mdl_c", usageDescription: "cheap", tags: [] },
+    ];
+    const ctx = {
+      request: { lastUserMessage: "summarize this" },
+      requestedModel: models[0],
+      models,
+      project: { timezone: "UTC" },
+    };
+    const out = (await entry(env).e.invoke(call("ai.onRequest.initialPickModel", { ctx }))) as G;
+    expect(out.result).toBe("cheaper");
+    const d = seen.find((s) => s.op === "ai.smart_decide")?.args as G;
+    expect(d).toMatchObject({
+      mode: "pickModel",
+      candidates: ["cheaper"],
+      input: "summarize this",
+    });
+  });
+
   test("utils.app.db: sql, mongo collections, http replies gain json()/text()", async () => {
     const { env, seen } = fake((_op, args) => {
       if (args.kind_op === "get")
