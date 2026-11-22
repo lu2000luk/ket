@@ -726,9 +726,17 @@ function appDb(name) {
   return new Proxy(
     {},
     {
-      get: (_t, m) => m === "collection" ? collection : m === "query" ? (sql, params = [], o) => q("sql.query", { sql, params }, o) : (...args) => q(m, { args })
+      get: (_t, m) => m === "collection" ? collection : m === "query" ? (sql, params = [], o) => q("sql.query", { sql, params }, o) : (...args) => q(m, { args }).then(httpResult)
     }
   );
+}
+function httpResult(r) {
+  if (r === null || typeof r !== "object") return r;
+  const o = r;
+  if (typeof o.status !== "number" || typeof o.headers !== "object" || !("body" in o)) return r;
+  const body = o.body;
+  const text = () => typeof body === "string" ? body : Buffer.from(String(body?.$base64 ?? ""), "base64").toString("utf8");
+  return { ...o, text, json: () => JSON.parse(text()) };
 }
 var duration = (ms) => (n) => n * ms;
 var utils = {
