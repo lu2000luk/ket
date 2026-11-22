@@ -1738,6 +1738,28 @@ declare global {
       smartDecide(req: DecideBase & { mode: "boolean"; question: string }): Promise<boolean | undefined>;
       /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */
       ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };
+      /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */
+      scratchpad: ScratchpadUtils;
+    }
+
+    // ───────── scratchpad (§22) ─────────
+    type ScratchKind = "user" | "event" | "flag" | "cohort" | "insight" | "crash" | "session";
+    interface ScratchContext { readonly kind: ScratchKind; readonly id: string; readonly data: JsonValue }
+    /** Page context of a scratch run, loaded through the read Ops with the caller's permissions. */
+    interface ScratchpadUtils {
+      /** The `context` the run was started with, loaded; null without one. */
+      current(): Promise<ScratchContext | null>;
+      /** The run's `args` (null when none). */
+      args(): JsonValue;
+      /** `usr_…` id */
+      user(id: string): Promise<JsonObject>;
+      event(uuid: string): Promise<JsonObject>;
+      flag(key: string): Promise<JsonObject>;
+      cohort(id: string): Promise<JsonObject>;
+      insight(id: string): Promise<JsonObject>;
+      crash(id: string): Promise<JsonObject>;
+      /** The session's events, oldest first (at most 1000; `truncated` past that). */
+      session(id: string): Promise<{ id: string; events: JsonObject[]; truncated: boolean }>;
     }
 
     interface KetError extends Error { readonly code: "deadline_exceeded" | "forbidden_capability" | "unknown_model" | "unknown_client" | "conflict"
@@ -2969,3 +2991,13 @@ Owner: "a js scratchpad ... write a script and run it with your user capabilitie
 - **Save as script**: Op `scripts.scratch_promote` creates a script draft from the source (the dashboard opens it in the editor).
 - `ket scratch <file>` in `@ket/cli` runs a local file the same way against an instance.
 
+
+**As built (Milestone D, #171).** `Ket.Scripts.Scratch` and its per-run process `Ket.Scripts.Scratch.Run`; Ops `scripts.scratch_run` (`POST /api/v1/environments/:env_id/scratch_runs`), `scripts.scratch_stream` (`GET .../scratch_runs/:run_id/stream`: SSE with `accept: text/event-stream`, else the buffered page `{events, done, next}` after `after`, so MCP, batch and pollers read it too), `scripts.scratch_cancel` (`POST .../:run_id/cancel`) and `scripts.scratch_promote` (`POST .../scratch_runs/promote`). Decisions the text leaves open:
+- Permission `scripts:write` (as `scripts.test`; `scripts:test` is not a registered permission). `scripts.scratch_run` is `risk: read` with `audit_read`: its one audit row is `read:scripts.scratch_run` with the run id, lang, `allow_writes`, context and the source's sha256 and size (not the source). The run id is an `inv_` id. Only the caller who started a run (same actor kind and id) can stream or cancel it; anyone else gets `not_found`.
+- The source is a function body: top-level `await` and `return` (the result) work; static imports (also npm, resolved through esm.sh without a lock) are hoisted onto line 1 with the function header, so line numbers stay. `Ket.Scripts.Build.scratch_bundle/2` runs steps 1-3 of §9.2 in a temp dir; the bundle is served to workerd under `inv_…:<sha12>:<env>` only while the run lasts. The shim's `scratch` entrypoint skips the ctx (no `ctx`; config and models are not loaded), captures `console.*` into the run's log, streams every log line with `log.flush` per microtask turn and settles every floating call before answering, so `done` comes after the last event.
+- Ceiling: each bridge catalog capability whose permission the caller holds in the env (`kv:*` as `users:*`, `policies:*` as `experiments:*`), plus `connectors:read|write` (connector access as for an Elixir hook) and `secrets:read` (needed for `secrets.get`). Op-backed bridge ops run as the caller (`via: "scratchpad"`, the run id as audit `request_id`), so R-19 key grants apply too; non-Op writes (KV, user props, events, computed, flag overrides) get an audit row `bridge:<op>` from the bridge. Read-only means: every op with a non-`read` capability or backed by a non-`read` Op is refused, connectors only read and `ext.call` (effects unknown) is refused. `net.fetch` stays allowed (egress per §5.5). A caller without `pii:read` gets PII-tagged values masked (OD-26) in what non-Op bridge handlers answer the run; Op-backed ops mask their own output.
+- `utils.scratchpad.current()` is async (it loads the context's entity when called), `utils.scratchpad.args()` returns the run's `args`; the loaders use bridge op `scratchpad.load {kind, id}` → `users.get`, `events.list {uuid}` (first row), `flags.get`, `cohorts.get`, `insights.get`, `crashes.get`, `events.list {session_id}` (`{id, events oldest first, truncated}`; at most 1000). [added] `events.list` takes `uuid` and `session_id` filters (all retention).
+- Events: `{id, event, ts, data}` (ids 1, 2, ...); `log` `{level, message, attrs?, at}`, `call` `{op, args (secret values and secret-looking text redacted, ≤ 1 KB), status, us}`, `result` `{value}`, `error` `{name, message, stack?, diagnostics?}`, `done` `{status: ok|error|timeout|killed|cancelled|build_failed, wall_ms, build_ms, cpu_ms, bridge_calls, dropped}`; at most 2,000 log and call events per run. SSE: `Last-Event-ID` or `?after=` resumes, a ping every 15 s re-runs the Op (a run gone or access lost ends the stream with `event: error`).
+- Limits: the bridge limits of a run are 1,500 calls (log flushes included), 20 `net.fetch`, 50 `appdb.query`; the per-caller rate is a token bucket (30, then one per 2 s) on the node that takes the request (shortcut: per node), the 3-at-once limit is cluster-wide (pg group). Cancel moves the invocation's deadline to the past: its bridge calls fail at once, a busy isolate is killed by the watchdog, an awaiting one runs to its own deadline without authority.
+- `scripts.scratch_promote` creates a new script (`slug`, `name`) or a version of `script_id` whose `index.ts` is the body as `export async function main()`, imports hoisted, built and not deployed.
+- `ket scratch <file> [--env] [--write [--confirm]] [--context kind:id] [--args json] [--timeout ms] [--json] [--save slug]` streams the events (resuming a dropped stream after the last id) and exits 0 when the run is `ok`.

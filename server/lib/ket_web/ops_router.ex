@@ -27,7 +27,8 @@ defmodule KetWeb.OpsRouter do
 
   Routes besides the Ops: `GET /api/v1/openapi.json` (the committed document, public, ETag), `POST /api/v1/batch`
   (≤ 50 `{name, input}` calls, each authorized and audited on its own, non-atomic, results in order, one
-  rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`.
+  rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`, and `scripts.scratch_stream` through
+  `KetWeb.ScratchStream` when the request accepts `text/event-stream`.
 
   Dashboard calls authenticate with the `ket_session` cookie instead (`KetWeb.Session.rest_actor/1`; `x-ket-csrf` on
   every non-GET): the member acts in the org of the resource each call names. `keys.create`/`keys.rotate` need sudo
@@ -40,7 +41,7 @@ defmodule KetWeb.OpsRouter do
   require Logger
 
   alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops}
-  alias KetWeb.{EventsTail, Problem, RequestId, Session}
+  alias KetWeb.{EventsTail, Problem, RequestId, ScratchStream, Session}
 
   @max_body 8 * 1024 * 1024
   @max_batch 50
@@ -132,6 +133,12 @@ defmodule KetWeb.OpsRouter do
       {:ok, "events.tail", %{"env_id" => env_id}} ->
         EventsTail.call(conn, env_id, rid)
 
+      # 03 §22: SSE for an EventSource, the buffered page as JSON otherwise
+      {:ok, "scripts.scratch_stream", params} ->
+        if event_stream?(conn),
+          do: ScratchStream.call(conn, params, rid),
+          else: op_route(conn, rid, "scripts.scratch_stream", params)
+
       {:ok, name, path_params} ->
         op_route(conn, rid, name, path_params)
 
@@ -142,6 +149,9 @@ defmodule KetWeb.OpsRouter do
         Problem.send(conn, Error.new(:not_found, "no such route"))
     end
   end
+
+  defp event_stream?(conn),
+    do: conn |> get_req_header("accept") |> Enum.any?(&String.contains?(&1, "text/event-stream"))
 
   defp op_route(conn, rid, name, path_params) do
     {:ok, op} = Ops.fetch(name)

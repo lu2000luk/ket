@@ -106,7 +106,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "offers.grant" => {"offers:write", {:unavailable, "offers, #119"}},
     "offers.revoke" => {"offers:write", {:unavailable, "offers, #119"}},
     "journeys.enroll" => {"messaging:write", {:unavailable, "journeys, #117"}},
-    "log.flush" => {nil, {H, :log_flush}}
+    "log.flush" => {nil, {H, :log_flush}},
+    # utils.scratchpad.* (03 §22): scratch runs only; the read Op of each kind checks the caller's permission
+    "scratchpad.load" => {nil, {Ket.Scripts.Scratch, :load}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

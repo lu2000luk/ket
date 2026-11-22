@@ -20,5 +20,9 @@
   ],
   "script_types.generate": ["GET", "/api/v1/projects/:project_id/script-types"],
   "script_runtime.get": ["GET", "/api/v1/projects/:project_id/scripts/runtime"],
-  "scripts.dev_bridge": ["POST", "/api/v1/environments/:env_id/scripts/dev-bridge"]
+  "scripts.dev_bridge": ["POST", "/api/v1/environments/:env_id/scripts/dev-bridge"],
+  "scripts.scratch_run": ["POST", "/api/v1/environments/:env_id/scratch_runs"],
+  "scripts.scratch_stream": ["GET", "/api/v1/environments/:env_id/scratch_runs/:run_id/stream"],
+  "scripts.scratch_cancel": ["POST", "/api/v1/environments/:env_id/scratch_runs/:run_id/cancel"],
+  "scripts.scratch_promote": ["POST", "/api/v1/environments/:env_id/scratch_runs/promote"]
 }

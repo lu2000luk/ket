@@ -1290,6 +1290,38 @@
         "x-struct": "Elixir.Ket.Ops.Insights.List.Output",
         "x-validate": null
       },
+      "ScriptsScratchCancelled": {
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "running",
+              "ok",
+              "error",
+              "timeout",
+              "killed",
+              "cancelled",
+              "build_failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptsScratchCancelled",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.ScratchCancel.Output",
+        "x-validate": null
+      },
       "RevenueCustomer": {
         "properties": {
           "app_user_id": {
@@ -3953,6 +3985,20 @@
         "title": "RevenueQueryOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Revenue.Query.Output",
+        "x-validate": null
+      },
+      "ScriptsScratchPromoted": {
+        "properties": {
+          "script": {
+            "$ref": "#/components/schemas/Script"
+          },
+          "version": {
+            "$ref": "#/components/schemas/ScriptVersion"
+          }
+        },
+        "title": "ScriptsScratchPromoted",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.ScratchPromote.Output",
         "x-validate": null
       },
       "EventsListDefinitionsOutput": {
@@ -10418,6 +10464,86 @@
         "x-struct": "Elixir.Ket.Ops.Git.Schemas.Ident",
         "x-validate": null
       },
+      "ScriptsScratchEvents": {
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "events": {
+            "items": {
+              "properties": {
+                "data": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "event": {
+                  "enum": [
+                    "log",
+                    "call",
+                    "result",
+                    "error",
+                    "done"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "1, 2, ... (SSE `id`, pass as `after`)",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "description": "Unix ms",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "the last event id returned",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "running",
+              "ok",
+              "error",
+              "timeout",
+              "killed",
+              "cancelled",
+              "build_failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptsScratchEvents",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.ScratchStream.Output",
+        "x-validate": null
+      },
       "ScriptVersion": {
         "properties": {
           "api_version": {
@@ -13140,6 +13266,44 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.SourcesList.Output",
         "x-validate": null
       },
+      "ScriptsScratchRun": {
+        "properties": {
+          "capabilities": {
+            "description": "the bridge capabilities of the run: the caller's permissions here",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "read_only": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "description": "`inv_` id of the run",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "running"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptsScratchRun",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.ScratchRun.Output",
+        "x-validate": null
+      },
       "ExportRun": {
         "properties": {
           "attempts": {
@@ -14643,6 +14807,69 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/scratch_runs/{run_id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "description": "Cancels a running scratch run started by the caller: its bridge calls are refused from now on, a busy isolate is\nkilled by the watchdog, and its last event is done with status cancelled. A finished run is left as it is.\n",
+        "operationId": "scripts.scratch_cancel",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`inv_` id from scripts.scratch_run",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`inv_` id from scripts.scratch_run",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsScratchCancelled"
+                }
+              }
+            },
+            "description": "Cancel a scratch run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel a scratch run",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "scripts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/group_types": {
       "get": {
         "callbacks": {},
@@ -14690,6 +14917,152 @@
         ],
         "x-ket-confirm": "never",
         "x-ket-permission": "users:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/scratch_runs": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs `source` once in this environment as the caller, without saving it (a scratchpad): no version, no\ndeployment, only an audit row. Returns `run_id` at once; read the live events with scripts.scratch_stream\n(SSE on GET .../scratch_runs/:run_id/stream). The script can do what the caller may do here (`capabilities`).\nIt is read-only unless `allow_writes`: every write then fails with forbidden_capability, details.reason\nscratch_read_only. In production, `allow_writes` needs `confirm: true`. Writes are audited as the caller with\nvia scratchpad and the run id. `context` ({kind, id}: user, event, flag, cohort, insight, crash, session) is\nloaded by utils.scratchpad.current(); utils.scratchpad.user(id) etc. load others, `args` is\nutils.scratchpad.args(). Limits: timeout_ms (default 10000, at most 30000), 30 runs per minute\nand 3 at once per caller. Events are kept 10 minutes.\n",
+        "operationId": "scripts.scratch_run",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allow_writes": {
+                    "default": false,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "args": {
+                    "description": "any JSON value, returned by utils.scratchpad.args()",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "confirm": {
+                    "description": "required with allow_writes in production",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "context": {
+                    "additionalProperties": false,
+                    "description": "the page entity, returned by utils.scratchpad.current()",
+                    "properties": {
+                      "id": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "enum": [
+                          "user",
+                          "event",
+                          "flag",
+                          "cohort",
+                          "insight",
+                          "crash",
+                          "session"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lang": {
+                    "default": "ts",
+                    "enum": [
+                      "ts",
+                      "js"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "the script body: top-level await and return (the result) work, static imports (npm via esm.sh) are hoisted",
+                    "maxLength": 1048576,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "default": 10000,
+                    "maximum": 30000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "source"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.ScratchRun.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsScratchRun"
+                }
+              }
+            },
+            "description": "Run a scratch script once"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run a scratch script once",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "scripts:write",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -16666,6 +17039,118 @@
         "x-ket-permission": "keys:write",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/scratch_runs/promote": {
+      "post": {
+        "callbacks": {},
+        "description": "Saves a scratch body as a script draft: a new script (`slug`, `name`) or a new version of `script_id`, built like\nany version and not deployed. The body becomes `export async function main()` in index.ts (index.js for js),\nimports hoisted, so the draft builds as is; register `main` as a hook (e.g. `schedules.cron(name, spec).run =\nmain`) before deploying it. The dashboard opens the draft in the script editor.\n",
+        "operationId": "scripts.scratch_promote",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "lang": {
+                    "default": "ts",
+                    "enum": [
+                      "ts",
+                      "js"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "a new script's name",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script_id": {
+                    "description": "add the draft as a new version of this script (`scr_` id or slug)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "a new script's slug (without script_id)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "the script body: top-level await and return (the result) work, static imports (npm via esm.sh) are hoisted",
+                    "maxLength": 1048576,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "source"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.ScratchPromote.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsScratchPromoted"
+                }
+              }
+            },
+            "description": "Save a scratch as a script draft"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Save a scratch as a script draft",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "scripts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/scripts/runtime": {
@@ -19968,6 +20453,100 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/environments/{env_id}/scratch_runs/{run_id}/stream": {
+      "get": {
+        "callbacks": {},
+        "description": "The events of a scratch run started by the caller, in order: log (console.* lines: level, message, attrs),\ncall (each bridge op with op, redacted args, status and duration in µs), result (value, the returned JSON),\nerror (name, message, stack; diagnostics for a build failure) and finally done (status ok, error, timeout,\nkilled, cancelled or build_failed, wall_ms, build_ms, cpu_ms, bridge_calls). Pass the last `next` as `after` to\npoll for more until `done`. GET on this route with accept: text/event-stream streams them live as SSE (event\nid = `id`, Last-Event-ID resumes). Runs are kept 10 minutes; another member's run is not_found.\n",
+        "operationId": "scripts.scratch_stream",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`inv_` id from scripts.scratch_run",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`inv_` id from scripts.scratch_run",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "last event id seen",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "last event id seen",
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsScratchEvents"
+                }
+              }
+            },
+            "description": "Read a scratch run's events"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a scratch run's events",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "events"
+        },
+        "x-ket-permission": "scripts:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/connectors/{id}/test": {
@@ -34311,7 +34890,7 @@
     "/api/v1/environments/{env_id}/events/search": {
       "post": {
         "callbacks": {},
-        "description": "Lists the environment's stored events, newest first: name, time, distinct id, canonical `usr_` id, session,\nproperties and the device, location and page context. `events` keeps only those names, `filters` any insight\nfilter (event, user, cohort or group scope; all must match), `user_id` one user's events (merged identities\nincluded), `since` (default 30 days ago) / `until` bound the time, `include_bots` adds events flagged as\nbots. `limit` per page (default 100, at most 1000); pass `next` as `after` for the following page (null at\nthe end). Live events: events.tail. Without pii:read, PII-tagged property values are \"[pii]\".\n",
+        "description": "Lists the environment's stored events, newest first: name, time, distinct id, canonical `usr_` id, session,\nproperties and the device, location and page context. `events` keeps only those names, `filters` any insight\nfilter (event, user, cohort or group scope; all must match), `user_id` one user's events (merged identities\nincluded), `uuid` one event, `session_id` one session's events, `since` (default 30 days ago) / `until` bound the time, `include_bots` adds events flagged as\nbots. `limit` per page (default 100, at most 1000); pass `next` as `after` for the following page (null at\nthe end). Live events: events.tail. Without pii:read, PII-tagged property values are \"[pii]\".\n",
         "operationId": "events.list",
         "parameters": [
           {
@@ -34445,6 +35024,13 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "session_id": {
+                    "description": "only this session's events (all retention)",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "since": {
                     "description": "inclusive; default 30 days ago",
                     "format": "date-time",
@@ -34461,6 +35047,13 @@
                   },
                   "user_id": {
                     "description": "only this user's events (`usr_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "uuid": {
+                    "description": "only the event with this uuid (all retention)",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null

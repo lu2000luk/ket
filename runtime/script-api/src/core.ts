@@ -88,6 +88,9 @@ export class Inv {
   private queue: Queued[] = [];
   private logBytes = 0;
   private logsFull = false;
+  /** A scratch run (03 §22): its context and args; its log lines are also streamed live (`log.flush`). */
+  scratch?: { context: { kind: string; id: string } | null; args: unknown };
+  private live: LogLine[] | null = null;
 
   constructor(env: BridgeEnv, id: string, deadline: number, rid?: string) {
     this.env = env;
@@ -166,6 +169,26 @@ export class Inv {
     } else {
       this.logs.push(line);
     }
+    this.stream(this.logs[this.logs.length - 1]);
+  }
+
+  /** From now on every log line also goes out as it happens: one `log.flush` per microtask turn (03 §22). */
+  streamLogs(): void {
+    this.live = [];
+  }
+
+  private stream(line: LogLine): void {
+    if (!this.live) return;
+    this.live.push(line);
+    if (this.live.length > 1) return;
+    queueMicrotask(() => {
+      const lines = this.live ?? [];
+      this.live = [];
+      // tracked, so the invocation settles only once its lines are out (the response then carries no new ones)
+      this.track(
+        this.env.call(this.id, { deadline: this.deadline, rid: this.rid }, "log.flush", { lines }),
+      );
+    });
   }
 
   /** `<key>:<hook>:<seq>`: a hook and its `.background` twin share the invocation key but never a write key. */
@@ -234,6 +257,8 @@ export function errMsg(e: unknown): string {
 
 const als = new AsyncLocalStorage<Inv>();
 export const runIn = <T>(inv: Inv, f: () => T): T => als.run(inv, f);
+/** The invocation the running code belongs to, if any (console capture). */
+export const curOrNull = (): Inv | undefined => als.getStore();
 /** The invocation the running code belongs to; module scope (manifest extraction) and stray timers have none. */
 export function cur(): Inv {
   const inv = als.getStore();

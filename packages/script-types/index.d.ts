@@ -1075,6 +1075,28 @@ declare global {
       smartDecide(req: DecideBase & { mode: "boolean"; question: string }): Promise<boolean | undefined>;
       /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */
       ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };
+      /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */
+      scratchpad: ScratchpadUtils;
+    }
+
+    // ───────── scratchpad (§22) ─────────
+    type ScratchKind = "user" | "event" | "flag" | "cohort" | "insight" | "crash" | "session";
+    interface ScratchContext { readonly kind: ScratchKind; readonly id: string; readonly data: JsonValue }
+    /** Page context of a scratch run, loaded through the read Ops with the caller's permissions. */
+    interface ScratchpadUtils {
+      /** The `context` the run was started with, loaded; null without one. */
+      current(): Promise<ScratchContext | null>;
+      /** The run's `args` (null when none). */
+      args(): JsonValue;
+      /** `usr_…` id */
+      user(id: string): Promise<JsonObject>;
+      event(uuid: string): Promise<JsonObject>;
+      flag(key: string): Promise<JsonObject>;
+      cohort(id: string): Promise<JsonObject>;
+      insight(id: string): Promise<JsonObject>;
+      crash(id: string): Promise<JsonObject>;
+      /** The session's events, oldest first (at most 1000; `truncated` past that). */
+      session(id: string): Promise<{ id: string; events: JsonObject[]; truncated: boolean }>;
     }
 
     interface KetError extends Error { readonly code: "deadline_exceeded" | "forbidden_capability" | "unknown_model" | "unknown_client" | "conflict"

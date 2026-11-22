@@ -23,6 +23,9 @@ defmodule Ket.Scripts do
   Git (03 §21, roadmap #159): `Ket.Scripts.GitDeploy` (env branches synthesized from the deployments, branch
   builds deduped by tree sha, deploys through pushes, the `Ket.Git.Effects` of the ref-update pipeline) and
   `Ket.Scripts.DeployRequests` (pending deploys of protected environments, approved by a second member).
+
+  Scratchpad (03 §22, roadmap #171): `Ket.Scripts.Scratch` (a source run once as its caller, live events, no
+  version) and its per-run process `Ket.Scripts.Scratch.Run`.
   """
   use Boundary,
     deps: [
@@ -99,6 +102,7 @@ defmodule Ket.Scripts do
       Runtime,
       Schedules,
       Schedules.Schedule,
+      Scratch,
       Script,
       Store,
       Version
@@ -114,6 +118,9 @@ defmodule Ket.Scripts do
         [
           # flags.evaluate:<key> decisions, 60 s (03 §6.2)
           Ket.Scripts.FlagHook,
+          # scratch runs (03 §22): started on the node that invokes them, their build-and-invoke tasks
+          {DynamicSupervisor, name: Ket.Scripts.Scratch.Sup, strategy: :one_for_one},
+          {Task.Supervisor, name: Ket.Scripts.Scratch.Tasks},
           %{
             id: :scripts_quarantine_hook,
             start: {Deployments, :attach, []},

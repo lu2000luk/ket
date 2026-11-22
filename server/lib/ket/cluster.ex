@@ -16,6 +16,14 @@ defmodule Ket.Cluster do
   def join(role, pid \\ self()), do: :pg.join(@scope, {:ket_role, role}, pid)
   def leave(role, pid \\ self()), do: :pg.leave(@scope, {:ket_role, role}, pid)
 
+  @doc "Joins `pid` to the cluster-wide group `group` (any term but `{:ket_role, _}`), e.g. a scratch run (03 §22)."
+  def join_group(group, pid \\ self()), do: :pg.join(@scope, group, pid)
+  def leave_group(group, pid \\ self()), do: :pg.leave(@scope, group, pid)
+
+  @doc "The pids of group `group` on every node (an ETS read)."
+  @spec group(term()) :: [pid()]
+  def group(group), do: :pg.get_members(@scope, group)
+
   @doc "Monitors the role group: `{ref, pids}`, then `{ref, :join | :leave, group, pids}` messages."
   def monitor(role), do: :pg.monitor(@scope, {:ket_role, role})
 

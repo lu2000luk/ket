@@ -378,3 +378,63 @@ test("login: OAuth device flow (RFC 8628) when the server offers it", async () =
     await srv.close();
   }
 });
+
+test("ket scratch runs a file once, streams its events and resumes a dropped stream", async () => {
+  process.env.KET_TOKEN = "ket_sat_test";
+  const ev = (id: number, event: string, data: object) =>
+    `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify({ id, event, ts: 1, data })}\n\n`;
+  let streams = 0;
+  const srv = await fakeKet({
+    "POST /api/v1/environments/:env_id/scratch_runs": () => ({
+      body: { run_id: "inv_1", status: "running", read_only: true, capabilities: [] },
+    }),
+    "GET /api/v1/environments/:env_id/scratch_runs/:run_id/stream": (r) =>
+      ++streams === 1
+        ? { sse: ["retry: 2000\n\n", ev(1, "log", { level: "info", message: "hi" })] }
+        : {
+            sse: [
+              ev(Number(r.query.after) + 1, "result", { value: { n: 42 } }),
+              ev(Number(r.query.after) + 2, "done", { status: "ok", wall_ms: 3 }),
+            ],
+          },
+    "POST /api/v1/environments/:env_id/scratch_runs/promote": (r) => ({
+      body: { script: { id: `scr_${r.body.slug}` }, version: { id: "scv_1", status: "building" } },
+    }),
+  });
+  try {
+    const dir = project(srv.url, "scratch");
+    writeFileSync(join(dir, "s.ts"), "console.log('hi');\nreturn { n: 42 };\n");
+    const r = await ket(
+      ["scratch", "s.ts", "--context", "user:usr_1", "--args", '{"a":1}', "--timeout", "500"],
+      dir,
+    );
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /info {2}hi/);
+    assert.match(r.out, /"n": 42/);
+    assert.match(r.err, /inv_1 \(read-only\)/);
+    const run = srv.reqs.find((q) => q.method === "POST");
+    assert.equal(run?.path, "/api/v1/environments/env_dev/scratch_runs");
+    assert.deepEqual(run?.body, {
+      source: "console.log('hi');\nreturn { n: 42 };\n",
+      lang: "ts",
+      allow_writes: false,
+      context: { kind: "user", id: "usr_1" },
+      args: { a: 1 },
+      timeout_ms: 500,
+    });
+    const gets = srv.reqs.filter((q) => q.method === "GET");
+    assert.deepEqual(
+      gets.map((q) => [q.query.after, q.headers.accept]),
+      [
+        ["0", "text/event-stream"],
+        ["1", "text/event-stream"],
+      ],
+    );
+    const saved = await ket(["scratch", "s.ts", "--save", "nightly"], dir);
+    assert.equal(saved.code, 0, saved.err);
+    assert.match(saved.out, /saved as scr_nightly version scv_1 \(building\)/);
+  } finally {
+    delete process.env.KET_TOKEN;
+    await srv.close();
+  }
+});
