@@ -120,22 +120,21 @@ defmodule Ket.AI.RoutingRules do
 
     with {:ok, env} <- env(env_id),
          {:ok, fields} <- fields(env, attrs, true) do
-      Repo.transact_write(fn ->
-        rules = ordered(env_id)
+      Repo.transact_write(fn -> insert_rule(env_id, attrs["position"], fields) end)
+    end
+  end
 
-        if length(rules) >= @max_rules do
-          {:error, Error.new(:invalid_input, "an environment has at most #{@max_rules} rules")}
-        else
-          pos = clamp(attrs["position"], length(rules))
-          shift(rules, pos, 1)
+  defp insert_rule(env_id, position, fields) do
+    rules = ordered(env_id)
 
-          rule =
-            Repo.insert!(struct(%RoutingRule{env_id: env_id, position: pos}, fields))
-
-          changed(env_id)
-          {:ok, rule}
-        end
-      end)
+    if length(rules) >= @max_rules do
+      {:error, Error.new(:invalid_input, "an environment has at most #{@max_rules} rules")}
+    else
+      pos = clamp(position, length(rules))
+      shift(rules, pos, 1)
+      rule = Repo.insert!(struct(%RoutingRule{env_id: env_id, position: pos}, fields))
+      changed(env_id)
+      {:ok, rule}
     end
   end
 

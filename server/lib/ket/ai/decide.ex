@@ -77,39 +77,42 @@ defmodule Ket.AI.Decide do
     # the mode first: a malformed call never loads the snapshot
     with {:ok, _} <- mode(args["mode"]),
          snap = opts[:snap] || Snapshot.get(env_id),
-         {:ok, q} <- question(snap, args),
-         q =
-           Map.merge(q, %{
-             overrides: Map.get(snap, :overrides, %{}),
-             alias: opts[:alias] || "ket.decider"
-           }) do
-      key = cache_key(env_id, q)
+         {:ok, q} <- question(snap, args) do
+      q =
+        Map.merge(q, %{
+          overrides: Map.get(snap, :overrides, %{}),
+          alias: opts[:alias] || "ket.decider"
+        })
 
-      case cached(key) do
-        # the key leaves out min_confidence, so each caller's threshold applies to the cached answer
-        {:ok, %{confidence: c}} when is_number(c) and c < q.min_confidence ->
-          {:ok, none("low_confidence")}
-
-        {:ok, hit} ->
-          hit = Map.put(hit, :status, "cached")
-
-          {:ok,
-           if(opts[:with_usage], do: Map.merge(hit, %{usage: nil, cost_micros: 0}), else: hit)}
-
-        :miss ->
-          timeout = timeout(q.timeout_ms, opts[:deadline_mono_ms])
-          answer = if timeout > 0, do: call(snap, env_id, q, timeout, opts), else: none("timeout")
-
-          case answer do
-            %{status: "ok"} = a ->
-              put(key, Map.take(a, [:choice, :confidence]), q.ttl_ms)
-              {:ok, a}
-
-            a ->
-              {:ok, a}
-          end
-      end
+      {:ok, resolve(env_id, snap, q, opts)}
     end
+  end
+
+  defp resolve(env_id, snap, q, opts) do
+    key = cache_key(env_id, q)
+
+    case cached(key) do
+      # the key leaves out min_confidence, so each caller's threshold applies to the cached answer
+      {:ok, %{confidence: c}} when is_number(c) and c < q.min_confidence ->
+        none("low_confidence")
+
+      {:ok, hit} ->
+        hit = Map.put(hit, :status, "cached")
+        if opts[:with_usage], do: Map.merge(hit, %{usage: nil, cost_micros: 0}), else: hit
+
+      :miss ->
+        fresh(key, env_id, snap, q, opts)
+    end
+  end
+
+  defp fresh(key, env_id, snap, q, opts) do
+    timeout = timeout(q.timeout_ms, opts[:deadline_mono_ms])
+    answer = if timeout > 0, do: call(snap, env_id, q, timeout, opts), else: none("timeout")
+    # only a real answer is cached
+    if match?(%{status: "ok"}, answer),
+      do: put(key, Map.take(answer, [:choice, :confidence]), q.ttl_ms)
+
+    answer
   end
 
   # --- input --------------------------------------------------------------------------------------------------------
@@ -585,11 +588,14 @@ defmodule Ket.AI.Decide do
   end
 
   defp decision_answer(probs, _q) do
-    case Enum.max_by(probs, fn {_, p} -> if is_number(p), do: p, else: -1 end, fn -> nil end) do
+    case Enum.max_by(probs, fn {_, p} -> prob(p) end, fn -> nil end) do
       {c, p} when is_number(p) -> {:ok, %{choice: c, confidence: p / 1}}
       _ -> :error
     end
   end
+
+  defp prob(p) when is_number(p), do: p
+  defp prob(_), do: -1
 
   # --- telemetry ----------------------------------------------------------------------------------------------------
 

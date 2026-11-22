@@ -1,5 +1,6 @@
 defmodule Ket.Ops.AI.Playground.Run do
   @moduledoc "Op `ai_playground.run` (04 §15.2)."
+  alias Ket.AI.{Playground, Prompts}
   alias Ket.Ops.AI.Guardrail
   alias OpenApiSpex.Schema
 
@@ -142,7 +143,7 @@ defmodule Ket.Ops.AI.Playground.Run do
 
     with {:ok, messages} <- messages(t, input),
          {:ok, out} <-
-           Ket.AI.Playground.run(
+           Playground.run(
              t,
              run_id,
              input.targets,
@@ -171,26 +172,26 @@ defmodule Ket.Ops.AI.Playground.Run do
   defp messages(t, %{prompt: %{} = p}) do
     p = Guardrail.strings(p)
 
-    with {:ok, prompt} <- Ket.AI.Prompts.fetch(t.project_id, to_string(p["slug"] || "")),
+    with {:ok, prompt} <- Prompts.fetch(t.project_id, to_string(p["slug"] || "")),
          {:ok, v} <- version(prompt, t, p),
-         do: Ket.AI.Prompts.messages(v, p["variables"] || %{})
+         do: Prompts.messages(v, p["variables"] || %{})
   end
 
   defp messages(_t, _input),
     do: {:error, Ket.Error.new(:invalid_input, "give messages or prompt")}
 
   defp version(prompt, _t, %{"version" => n}) when is_integer(n),
-    do: Ket.AI.Prompts.version(prompt, n)
+    do: Prompts.version(prompt, n)
 
   defp version(prompt, t, p) do
-    label = p["label"] || Ket.AI.Prompts.default_label()
+    label = p["label"] || Prompts.default_label()
 
     case Enum.find(
-           Ket.AI.Prompts.details(prompt).labels,
+           Prompts.details(prompt).labels,
            &(&1.env_id == t.env_id and &1.label == label)
          ) do
       nil -> {:error, Ket.Error.new(:not_found, "label #{label} is not set in this environment")}
-      l -> Ket.AI.Prompts.version(prompt, l.version_id)
+      l -> Prompts.version(prompt, l.version_id)
     end
   end
 

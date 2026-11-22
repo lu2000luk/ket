@@ -55,11 +55,7 @@ defmodule Ket.AI.Observe.Read do
       params =
         params
         |> put_range(filters)
-        |> then(fn p ->
-          if cursor,
-            do: Map.merge(p, %{"c_ts" => elem(cursor, 0), "c_id" => elem(cursor, 1)}),
-            else: p
-        end)
+        |> put_cursor(cursor)
         |> Map.put("limit", limit + 1)
 
       sql = """
@@ -68,13 +64,20 @@ defmodule Ket.AI.Observe.Read do
       ORDER BY ts DESC, uuid DESC LIMIT {limit:UInt32}
       """
 
-      with {:ok, rows} <- query(opts, sql, params) do
-        page = rows |> Enum.take(limit) |> Enum.map(&row(&1, opts))
-        next = if length(rows) > limit, do: encode_cursor(List.last(page))
-        {:ok, %{requests: page, next: next}}
-      end
+      list_page(opts, sql, params, limit)
     end
   end
+
+  defp list_page(opts, sql, params, limit) do
+    with {:ok, rows} <- query(opts, sql, params) do
+      page = rows |> Enum.take(limit) |> Enum.map(&row(&1, opts))
+      next = if length(rows) > limit, do: encode_cursor(List.last(page))
+      {:ok, %{requests: page, next: next}}
+    end
+  end
+
+  defp put_cursor(p, nil), do: p
+  defp put_cursor(p, {ts, id}), do: Map.merge(p, %{"c_ts" => ts, "c_id" => id})
 
   @doc "One request of `env_id` by its `air_` id."
   @spec get(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -123,20 +126,8 @@ defmodule Ket.AI.Observe.Read do
         {:ok, [[_, _, _, _, _, _, 1]]} ->
           {:error, Error.new(:not_found, "the bodies of this request are past their retention")}
 
-        {:ok, [[req, resp, req_ref, resp_ref, kind, redactions, _]]} ->
-          with {:ok, req} <- side(req, req_ref),
-               {:ok, resp} <- side(resp, resp_ref) do
-            mask? = Keyword.get(opts, :mask_pii, true)
-
-            {:ok,
-             %{
-               request: view(req, :json, mask?),
-               response: view(resp, if(kind == "sse", do: :sse, else: :json), mask?),
-               response_kind: kind,
-               redactions: redactions,
-               masked: mask?
-             }}
-          end
+        {:ok, [row]} ->
+          bodies(row, opts)
 
         {:ok, []} ->
           {:error, Error.new(:not_found, "no bodies are stored for this request")}
@@ -144,6 +135,22 @@ defmodule Ket.AI.Observe.Read do
         e ->
           e
       end
+    end
+  end
+
+  defp bodies([req, resp, req_ref, resp_ref, kind, redactions, _], opts) do
+    with {:ok, req} <- side(req, req_ref),
+         {:ok, resp} <- side(resp, resp_ref) do
+      mask? = Keyword.get(opts, :mask_pii, true)
+
+      {:ok,
+       %{
+         request: view(req, :json, mask?),
+         response: view(resp, if(kind == "sse", do: :sse, else: :json), mask?),
+         response_kind: kind,
+         redactions: redactions,
+         masked: mask?
+       }}
     end
   end
 
@@ -196,39 +203,8 @@ defmodule Ket.AI.Observe.Read do
     tz = q.tz
     {table, tcol, sums} = spend_source(q.period)
 
-    win =
-      case q.period do
-        :minute -> "toStartOfMinute(#{tcol})"
-        :hour -> "toStartOfHour(#{tcol})"
-        :day -> "toStartOfDay(#{tcol}, {tz:String})"
-        :week -> "toDateTime(toStartOfWeek(#{tcol}, 1, {tz:String}), {tz:String})"
-        :month -> "toDateTime(toStartOfMonth(#{tcol}, {tz:String}), {tz:String})"
-        :year -> "toDateTime(toStartOfYear(#{tcol}, {tz:String}), {tz:String})"
-      end
-
-    group =
-      case q[:group_by] do
-        nil ->
-          "''"
-
-        :key ->
-          "toString(key_id)"
-
-        :user ->
-          "toString(user_id)"
-
-        :alias ->
-          "toString(alias_id)"
-
-        :model ->
-          "toString(#{if table == "ai_requests", do: "resolved_model", else: "upstream_model"})"
-
-        :provider ->
-          "toString(#{if table == "ai_requests", do: "provider_connection_id", else: "provider_id"})"
-
-        :app ->
-          "CAST(app, 'String')"
-      end
+    win = window_expr(q.period, tcol)
+    group = group_expr(q[:group_by], table == "ai_requests")
 
     sql = """
     SELECT toUnixTimestamp(#{win}) AS w, #{group} AS g, #{sums}
@@ -399,6 +375,30 @@ defmodule Ket.AI.Observe.Read do
     end
   end
 
+  defp window_expr(:minute, tcol), do: "toStartOfMinute(#{tcol})"
+  defp window_expr(:hour, tcol), do: "toStartOfHour(#{tcol})"
+  defp window_expr(:day, tcol), do: "toStartOfDay(#{tcol}, {tz:String})"
+
+  defp window_expr(:week, tcol),
+    do: "toDateTime(toStartOfWeek(#{tcol}, 1, {tz:String}), {tz:String})"
+
+  defp window_expr(:month, tcol),
+    do: "toDateTime(toStartOfMonth(#{tcol}, {tz:String}), {tz:String})"
+
+  defp window_expr(:year, tcol),
+    do: "toDateTime(toStartOfYear(#{tcol}, {tz:String}), {tz:String})"
+
+  # `raw?`: the raw `ai_requests` rows (minute windows), else the rollup with its own column names
+  defp group_expr(nil, _raw?), do: "''"
+  defp group_expr(:key, _raw?), do: "toString(key_id)"
+  defp group_expr(:user, _raw?), do: "toString(user_id)"
+  defp group_expr(:alias, _raw?), do: "toString(alias_id)"
+  defp group_expr(:model, true), do: "toString(resolved_model)"
+  defp group_expr(:model, false), do: "toString(upstream_model)"
+  defp group_expr(:provider, true), do: "toString(provider_connection_id)"
+  defp group_expr(:provider, false), do: "toString(provider_id)"
+  defp group_expr(:app, _raw?), do: "CAST(app, 'String')"
+
   # --- lifecycle ------------------------------------------------------------------------------------------------
 
   @doc "Object keys of `user_id`'s stored bodies in `env_id`."
@@ -421,16 +421,18 @@ defmodule Ket.AI.Observe.Read do
     with {:ok, u} <- id(user_id, "usr", "user_id") do
       p = %{"env" => uuid!(env_id, "env"), "user" => u}
 
-      Enum.reduce_while(~w(ai_bodies ai_requests), :ok, fn t, :ok ->
-        case write(
-               opts,
-               "DELETE FROM #{t} WHERE env_id = {env:UUID} AND user_id = {user:UUID}",
-               p
-             ) do
-          :ok -> {:cont, :ok}
-          e -> {:halt, e}
-        end
-      end)
+      Enum.reduce_while(~w(ai_bodies ai_requests), :ok, &delete_user_rows(&1, &2, opts, p))
+    end
+  end
+
+  defp delete_user_rows(table, :ok, opts, p) do
+    case write(
+           opts,
+           "DELETE FROM #{table} WHERE env_id = {env:UUID} AND user_id = {user:UUID}",
+           p
+         ) do
+      :ok -> {:cont, :ok}
+      e -> {:halt, e}
     end
   end
 
@@ -459,21 +461,17 @@ defmodule Ket.AI.Observe.Read do
 
   defp filter_params(filters, params) do
     Enum.reduce_while(@filters, {:ok, params}, fn {k, _, type}, {:ok, p} ->
-      case {filters[k], type} do
-        {nil, _} ->
-          {:cont, {:ok, p}}
-
-        {v, "UUID"} ->
-          case id(v, @prefixes[k], Atom.to_string(k)) do
-            {:ok, u} -> {:cont, {:ok, Map.put(p, Atom.to_string(k), u)}}
-            e -> {:halt, e}
-          end
-
-        {v, _} ->
-          {:cont, {:ok, Map.put(p, Atom.to_string(k), v)}}
+      case filter_param(k, filters[k], type) do
+        :skip -> {:cont, {:ok, p}}
+        {:ok, v} -> {:cont, {:ok, Map.put(p, Atom.to_string(k), v)}}
+        e -> {:halt, e}
       end
     end)
   end
+
+  defp filter_param(_k, nil, _type), do: :skip
+  defp filter_param(k, v, "UUID"), do: id(v, @prefixes[k], Atom.to_string(k))
+  defp filter_param(_k, v, _type), do: {:ok, v}
 
   defp range(f),
     do:

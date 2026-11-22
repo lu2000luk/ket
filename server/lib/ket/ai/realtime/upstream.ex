@@ -34,18 +34,22 @@ defmodule Ket.AI.Realtime.Upstream do
          {:ok, conn, head} <-
            head(conn, ref, deadline, %{status: nil, headers: [], data: [], done: false}),
          {:ok, conn, ws} <- accept(conn, ref, head) do
-      case Mint.HTTP.set_mode(conn, :active) do
-        {:ok, conn} ->
-          up = %__MODULE__{conn: conn, ref: ref, ws: ws}
+      activate(conn, ref, ws, head.data)
+    end
+  end
 
-          case decode(up, IO.iodata_to_binary(head.data)) do
-            {:ok, up, frames} -> {:ok, up, frames}
-            {:error, up, reason} -> close_conn(up.conn, {:handshake, reason})
-          end
+  defp activate(conn, ref, ws, data) do
+    case Mint.HTTP.set_mode(conn, :active) do
+      {:ok, conn} ->
+        up = %__MODULE__{conn: conn, ref: ref, ws: ws}
 
-        {:error, e} ->
-          close_conn(conn, {:closed, reason(e)})
-      end
+        case decode(up, IO.iodata_to_binary(data)) do
+          {:ok, up, frames} -> {:ok, up, frames}
+          {:error, up, reason} -> close_conn(up.conn, {:handshake, reason})
+        end
+
+      {:error, e} ->
+        close_conn(conn, {:closed, reason(e)})
     end
   end
 
@@ -78,23 +82,25 @@ defmodule Ket.AI.Realtime.Upstream do
   defp head(conn, ref, deadline, acc) do
     ms = deadline - now()
 
-    if ms <= 0 do
-      close_conn(conn, :timeout)
-    else
-      case Mint.HTTP.recv(conn, 0, ms) do
-        {:ok, conn, responses} ->
-          acc = Enum.reduce(responses, acc, &response(&1, &2, ref))
+    if ms <= 0,
+      do: close_conn(conn, :timeout),
+      else: recv_head(conn, ref, deadline, acc, ms)
+  end
 
-          if acc.done or (acc.status not in [nil, 101] and acc.headers != []),
-            do: {:ok, conn, acc},
-            else: head(conn, ref, deadline, acc)
+  defp recv_head(conn, ref, deadline, acc, ms) do
+    case Mint.HTTP.recv(conn, 0, ms) do
+      {:ok, conn, responses} ->
+        acc = Enum.reduce(responses, acc, &response(&1, &2, ref))
 
-        {:error, conn, %Mint.TransportError{reason: :timeout}, _} ->
-          close_conn(conn, :timeout)
+        if acc.done or (acc.status not in [nil, 101] and acc.headers != []),
+          do: {:ok, conn, acc},
+          else: head(conn, ref, deadline, acc)
 
-        {:error, conn, e, _} ->
-          close_conn(conn, {:closed, reason(e)})
-      end
+      {:error, conn, %Mint.TransportError{reason: :timeout}, _} ->
+        close_conn(conn, :timeout)
+
+      {:error, conn, e, _} ->
+        close_conn(conn, {:closed, reason(e)})
     end
   end
 
@@ -122,17 +128,21 @@ defmodule Ket.AI.Realtime.Upstream do
 
       {:ok, conn, responses} ->
         data = for {:data, ref, d} <- responses, ref == up.ref, do: d
-
-        with {:ok, up, frames} <- decode(%{up | conn: conn}, IO.iodata_to_binary(data)) do
-          if Mint.HTTP.open?(up.conn),
-            do: {:ok, up, frames},
-            else: {:ok, up, frames ++ [{:close, 1006, ""}]}
-        end
+        up |> Map.put(:conn, conn) |> decode(IO.iodata_to_binary(data)) |> closed_frame()
 
       {:error, conn, e, _} ->
         {:error, %{up | conn: conn}, reason(e)}
     end
   end
+
+  # a socket closed without a close frame
+  defp closed_frame({:ok, up, frames}) do
+    if Mint.HTTP.open?(up.conn),
+      do: {:ok, up, frames},
+      else: {:ok, up, frames ++ [{:close, 1006, ""}]}
+  end
+
+  defp closed_frame(error), do: error
 
   defp decode(up, ""), do: {:ok, up, []}
 

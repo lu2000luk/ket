@@ -32,6 +32,8 @@ defmodule Ket.AI.Capture do
     end
   end
 
+  # the spool dir and file name are built here from tmp_dir and integers, never from request input
+  # sobelow_skip ["Traversal.FileModule"]
   defp spill(c) do
     dir = Path.join(System.tmp_dir!(), "ket-ai-spool")
     path = Path.join(dir, "#{System.unique_integer([:positive])}-#{:erlang.phash2(self())}.spool")
@@ -74,6 +76,8 @@ defmodule Ket.AI.Capture do
   @spec discard(t()) :: :ok
   def discard(%__MODULE__{file: nil}), do: :ok
 
+  # `c.path` is the spool path spill/1 built, never request input
+  # sobelow_skip ["Traversal.FileModule"]
   def discard(c) do
     :file.close(c.file)
     File.rm(c.path)

@@ -7,8 +7,8 @@ defmodule KetWeb.AIKindsTest do
   # request validation, unit usage and cost. Shares the key cache and the AI snapshot: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Keys, Tenancy}
   alias Ket.AI.{Aliases, Catalog, Providers, Usage}
+  alias Ket.{Keys, Tenancy}
 
   @fixtures Path.expand("../../../bench/fixtures/ai/kinds", __DIR__)
   @golden ~w(openai_embeddings openrouter_embeddings google_embeddings openrouter_rerank openai_rerank

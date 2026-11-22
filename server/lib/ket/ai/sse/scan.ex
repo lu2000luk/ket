@@ -144,36 +144,8 @@ defmodule Ket.AI.SSE.Scan do
     end
   end
 
-  defp data(%{format: :an_msg} = s, data, now) do
-    type = s.event || Usage.string_after(data, "\"type\":\"")
-
-    case type do
-      "message_start" ->
-        msg = field(Usage.decode(data), "message") || %{}
-        %{s | usage: Usage.merge(s.usage, field(msg, "usage"))}
-
-      "message_delta" ->
-        m = Usage.decode(data) || %{}
-        finish = m |> field("delta") |> then(&(&1 && str(&1["stop_reason"])))
-        %{s | usage: Usage.merge(s.usage, field(m, "usage")), finish: finish || s.finish}
-
-      "content_block_delta" ->
-        s = first_token(s, now)
-
-        %{
-          s
-          | out_bytes:
-              s.out_bytes +
-                text_bytes(data, ["\"text\":\"", "\"partial_json\":\"", "\"thinking\":\""])
-        }
-
-      "error" ->
-        %{s | error: true}
-
-      _ ->
-        s
-    end
-  end
+  defp data(%{format: :an_msg} = s, data, now),
+    do: an_msg(s.event || Usage.string_after(data, "\"type\":\""), s, data, now)
 
   defp data(%{format: :gm_gen} = s, data, now) do
     s = first_token(s, now)
@@ -203,6 +175,26 @@ defmodule Ket.AI.SSE.Scan do
   end
 
   defp data(s, _data, _now), do: s
+
+  defp an_msg("message_start", s, data, _now) do
+    msg = field(Usage.decode(data), "message") || %{}
+    %{s | usage: Usage.merge(s.usage, field(msg, "usage"))}
+  end
+
+  defp an_msg("message_delta", s, data, _now) do
+    m = Usage.decode(data) || %{}
+    finish = m |> field("delta") |> then(&(&1 && str(&1["stop_reason"])))
+    %{s | usage: Usage.merge(s.usage, field(m, "usage")), finish: finish || s.finish}
+  end
+
+  defp an_msg("content_block_delta", s, data, now) do
+    s = first_token(s, now)
+    keys = ["\"text\":\"", "\"partial_json\":\"", "\"thinking\":\""]
+    %{s | out_bytes: s.out_bytes + text_bytes(data, keys)}
+  end
+
+  defp an_msg("error", s, _data, _now), do: %{s | error: true}
+  defp an_msg(_type, s, _data, _now), do: s
 
   defp first_token(%{first_token_at: nil} = s, now), do: %{s | first_token_at: now}
   defp first_token(s, _now), do: s
