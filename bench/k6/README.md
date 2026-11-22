@@ -1,6 +1,6 @@
 # k6 load scenarios
 
-Filled by roadmap #8, #20 and #73; flags and query scenarios follow their issues.
+Filled by roadmap #8, #20, #73 and #76; flags and query scenarios follow their issues.
 
 ## Ingest: I1 (packed, 50 ev/req) and I2 (JSON, 1 ev/req)
 
@@ -58,3 +58,25 @@ TARGET=direct MOCK_URL=http://mock.bench:19400/v1 STREAMS=10000 k6 run ai_stream
 
 Knobs: `RATE`, `DURATION`, `VUS` / `MAX_VUS`, `BODY_BYTES` (AI2 uses `BODY_BYTES=1048576 RATE=250`), `MODEL`,
 `STREAMS`, `CHUNKS`, `CHUNK_MS`. Raise the node's `ulimit -n` above the stream count.
+
+## AI proxy with a sync hook: AI3 (#76)
+
+| Id | Scenario | Target | k6 thresholds |
+|---|---|---|---|
+| AI3 | `ai_proxy_hook.js` | 1,000 req/s per workerd process, p50 2 ms, p99 15 ms added with one trivial sync hook | `ket_overhead_ms p(50)<2, p(99)<15` |
+
+Same mock and provider as above. Create an alias `bench` mapped to `mock/gpt` (`ai_aliases.create`,
+`ai_aliases.set_targets`) and deploy a script whose only hook is
+
+```ts
+ai.onRequest.initialPickModel = () => undefined;
+```
+
+to the bench environment, then:
+
+```sh
+cd bench/k6
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... k6 run ai_proxy_hook.js
+```
+
+Knobs: `RATE`, `DURATION`, `VUS` / `MAX_VUS`, `BODY_BYTES`, `MODEL`. Scale `RATE` with `KET_WORKERD_PROCESSES`.
