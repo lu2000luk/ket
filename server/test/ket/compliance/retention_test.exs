@@ -122,6 +122,28 @@ defmodule Ket.Compliance.RetentionTest do
       assert %{hour: 2, minute: 30} = a.scheduled_at
     end
 
+    test "kinds without enforcement answer not_enforced", c do
+      assert {:ok, %{existing_data: "not_enforced"}} = set_policy(c, "dsr_records", 400)
+      assert {:ok, %{existing_data: "not_enforced"}} = set_policy(c, "attachments", 10)
+
+      assert {:ok, %{existing_data: "deleted_at_next_window"}} =
+               set_policy(c, "audit_entries", 100)
+    end
+
+    test "the daily sweep job is not de-duplicated against a pending targeted job", c do
+      start_oban()
+      assert {:ok, _} = set_policy(c, "events", 50)
+      {_, ApplyRetention, args: args} = ApplyRetention.cron()
+      assert {:ok, %{conflict?: false}} = args |> ApplyRetention.new() |> Oban.insert()
+      assert {:ok, %{conflict?: true}} = args |> ApplyRetention.new() |> Oban.insert()
+      assert length(jobs()) == 2
+    end
+
+    test "retries back off up to an hour" do
+      assert ApplyRetention.backoff(%Oban.Job{attempt: 1}) == 120
+      assert ApplyRetention.backoff(%Oban.Job{attempt: 20}) == 3_600
+    end
+
     test "environments.update shortening retention_days schedules the events job", c do
       start_oban()
 
@@ -236,6 +258,14 @@ defmodule Ket.Compliance.RetentionTest do
       ]
 
       {:ok, []} = DB.write(nil, for(k <- keys, do: {k, %{n: 1}, 0, 1}))
+      # an undecodable stored subject is skipped, not fatal
+      Repo.insert!(%DB.Row{
+        env_id: c.env.id,
+        subject: <<1, "junk">>,
+        state: <<>>,
+        version: 1,
+        updated_at: old
+      })
 
       for {env, u} <- [{c.env.id, u1}, {c.env.id, u2}, {c.other.id, u1}] do
         now = DateTime.utc_now()
@@ -278,6 +308,12 @@ defmodule Ket.Compliance.RetentionTest do
       u = Ket.ID.encode("usr", <<7::128>>)
       {:ok, _} = Ket.Computed.put(sys, c.env.id, "score", 5, user_id: u)
       {:ok, _} = Ket.Computed.put(sys, c.env.id, "banner", "hi")
+      # a value already past its TTL is wiped too
+      u2 = Ket.ID.encode("usr", <<8::128>>)
+      {:ok, _} = Ket.Computed.put(sys, c.env.id, "score", 6, user_id: u2)
+      past = DateTime.add(DateTime.utc_now(), -9 * @day)
+
+      Repo.update_all(from(v in Value, where: v.value == "6"), set: [expires_at: past])
       Repo.update_all(Value, set: [updated_at: DateTime.add(DateTime.utc_now(), -10 * @day)])
 
       assert {:ok, _} = set_policy(c, "computed", 5)
@@ -285,7 +321,9 @@ defmodule Ket.Compliance.RetentionTest do
 
       assert {:ok, nil} = Ket.Computed.get(c.env.id, "score", u)
       assert {:ok, %{value: "hi"}} = Ket.Computed.get(c.env.id, "banner")
-      assert [2] = Repo.all(from v in Value, where: v.subject != "", select: v.version)
+
+      assert [{2, "null"}, {2, "null"}] =
+               Repo.all(from v in Value, where: v.subject != "", select: {v.version, v.value})
     end
   end
 

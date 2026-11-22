@@ -139,9 +139,10 @@ defmodule Ket.Compliance.ObjectRefs do
     end
   end
 
-  # a failed object delete keeps every ref (the only record of its key)
+  # a failed object delete keeps every ref (the only record of its key); an invalid key can never be deleted, so
+  # it is skipped (its ref goes) instead of blocking every later batch
   defp delete_objects(keys) do
-    case Enum.reject(keys, &(Ket.Storage.delete(&1) == :ok)) do
+    case Enum.reject(keys, &(Ket.Storage.delete(&1) in [:ok, {:error, :invalid_key}])) do
       [] -> :ok
       failed -> {:error, Error.new(:unavailable, "#{length(failed)} objects not deleted")}
     end

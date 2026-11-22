@@ -1148,7 +1148,12 @@ Actions per class and context (env policy; defaults below):
   increasing, no change notification). `ai_bodies` stays the AI setting `body_retention_days` (04 §12.3) and is not
   a policy kind. Kinds whose stores do not exist yet (`sessions_release`, `debug_artifacts`, `deliveries`,
   `consent_records`, `agent_transcripts`, app-DB `feedback`, `dsr_records`) are stored and listed; their writers
-  read `Retention.days/2` and add their tables to `Ket.Compliance.Retention.Stores`.
+  read `Retention.days/2` and add their tables to `Ket.Compliance.Retention.Stores`. Review fixes (Milestone E):
+  `retention_policies.update` answers `existing_data: "not_enforced"` for those kinds and for the object kinds
+  (no writer registers `object_refs` yet); the `users` / `user_devices` rollups (aggregating, no TTL) are deleted
+  per key by merged `max(last_seen)` on a shortened `events` policy and past their stamped `retention_days` by the
+  daily cron (args `{"sweep": true}`, so it never coalesces with a targeted job); `ApplyRetention` retries 30 times
+  with backoff up to 1 h; an object ref with an invalid key is skipped instead of blocking later purges.
 - Legal hold (later): `legal_holds (env_id, scope: env|user|issue, subject, reason, until)` suspends DSR erase and retention purge for matching data. Every hold is audited.
 
 ### 5.6 DSAR pipeline

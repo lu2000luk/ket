@@ -162,5 +162,10 @@ defmodule Ket.Shard.Store.DB do
   defp decode_subject(<<0, subject::binary>>), do: subject
   # the DB is trusted (R-1), as in decode/2
   # sobelow_skip ["Misc.BinToTerm"]
-  defp decode_subject(<<1, bin::binary>>), do: :erlang.binary_to_term(bin)
+  # an undecodable subject (an encoding change) is kept by retention instead of aborting the purge
+  defp decode_subject(<<1, bin::binary>>) do
+    :erlang.binary_to_term(bin)
+  rescue
+    ArgumentError -> :undecodable
+  end
 end

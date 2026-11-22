@@ -2,6 +2,7 @@ defmodule Ket.Ops.RetentionPolicies.Update do
   @moduledoc "Op `retention_policies.update` (06 §5.5, §7): always needs a human approval for agents."
 
   alias Ket.Compliance.Retention
+  alias Ket.Compliance.Retention.Stores
   alias Ket.Ops.RetentionPolicies.Policy
   alias OpenApiSpex.Schema
 
@@ -40,10 +41,10 @@ defmodule Ket.Ops.RetentionPolicies.Update do
         policy: Policy,
         existing_data: %Schema{
           type: :string,
-          enum: ["deleted_at_next_window", "keeps_old_expiry", "unchanged"],
+          enum: ["deleted_at_next_window", "keeps_old_expiry", "unchanged", "not_enforced"],
           description:
             "shorter: existing data past the new retention is deleted at the next daily window (02:30 UTC); " <>
-              "longer: existing data keeps its old expiry"
+              "longer: existing data keeps its old expiry; not_enforced: no job deletes this kind yet"
         }
       }
     })
@@ -57,7 +58,9 @@ defmodule Ket.Ops.RetentionPolicies.Update do
     retention_policies.list), or resets it to the default with days null. New data gets the new retention. A
     shorter retention deletes existing data past it at the next daily window (02:30 UTC); a longer one applies to
     new data only, existing data keeps its old expiry. For user_kv and computed, days without a write after which
-    a user's User Store keys or computed values are removed.
+    a user's User Store keys or computed values are removed. Enforced today: events, crash_occurrences, feedback
+    (ClickHouse mirror), ai_requests, flag_exposures, script_invocations, audit_entries, user_kv, computed; other
+    kinds are stored and answer existing_data not_enforced.
     """,
     permission: "compliance:admin",
     scope: :environment,
@@ -87,7 +90,10 @@ defmodule Ket.Ops.RetentionPolicies.Update do
   def run(_actor, input, opts) do
     with {:ok, policy, {old, new}} <-
            Retention.put(opts[:target].env, input.data_kind, input.days) do
-      {:ok, %{policy: policy, existing_data: existing(old, new)},
+      existing =
+        if Stores.enforced?(input.data_kind), do: existing(old, new), else: "not_enforced"
+
+      {:ok, %{policy: policy, existing_data: existing},
        %{data_kind: input.data_kind, days: [old, new]}}
     end
   end

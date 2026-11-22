@@ -38,6 +38,10 @@ defmodule Ket.Compliance.Retention.Stores do
     "script_invocations" => [{"script_invocations", "ts"}]
   }
 
+  # per-user rollups of `events` (AggregatingMergeTree: no TTL possible) => their merge key; a row goes when the
+  # key's merged max(last_seen) is past the cutoff, so unmerged partial rows of an active key stay
+  @rollups %{"users" => "(env_id, user_id)", "user_devices" => "(env_id, user_id, device_id)"}
+
   # kinds whose tables keep a fixed TTL (days): policies below it are enforced by a daily DELETE
   @fixed %{"script_invocations" => 30}
 
@@ -70,6 +74,7 @@ defmodule Ket.Compliance.Retention.Stores do
       cutoff = (opts[:now] || System.os_time(:second)) - days * @day
 
       with :ok <- delete_tables(env_id, tables(kind), cutoff, opts),
+           :ok <- delete_rollups(env_id, kind, cutoff, opts),
            {:ok, n} <- delete_objects(env_id, kind, cutoff, opts) do
         Logger.info("ket retention: applied #{kind} (#{days} d) to #{env_id}")
         {:ok, %{tables: length(tables(kind)), objects: n}}
@@ -77,6 +82,36 @@ defmodule Ket.Compliance.Retention.Stores do
     else
       _ -> {:ok, %{tables: 0, objects: 0}}
     end
+  end
+
+  @doc """
+  Whether a policy of `kind` is enforced today (ClickHouse tables or an app-DB purge). Object kinds are not: no
+  store registers object refs yet.
+  """
+  @spec enforced?(String.t()) :: boolean()
+  def enforced?(kind),
+    do: Map.has_key?(@ch, kind) or kind in ~w(audit_entries user_kv computed)
+
+  @doc """
+  The daily sweep of the per-user rollups (`users`, `user_devices`): deletes every key whose last event is older
+  than its stamped `retention_days`, since aggregating tables cannot carry a TTL.
+  """
+  @spec sweep_rollups(keyword()) :: :ok | {:error, Error.t()}
+  def sweep_rollups(opts \\ []) do
+    params = %{"now" => opts[:now] || System.os_time(:second)}
+
+    Enum.reduce_while(@rollups, :ok, fn {table, key}, :ok ->
+      sql = """
+      DELETE FROM #{table} WHERE #{key} IN (SELECT #{key} FROM #{table} GROUP BY #{key}
+        HAVING max(retention_days) > 0
+          AND max(last_seen) + toIntervalDay(max(retention_days)) < toDateTime({now:Int64}, 'UTC'))
+      """
+
+      case ch_write(opts, sql, params) do
+        :ok -> {:cont, :ok}
+        e -> {:halt, e}
+      end
+    end)
   end
 
   @doc "The fixed-TTL sweep: `apply_policy/3` for every policy shorter than its table's fixed TTL. Returns how many ran."
@@ -96,8 +131,7 @@ defmodule Ket.Compliance.Retention.Stores do
   end
 
   defp delete_tables(env_id, tables, cutoff, opts) do
-    {:ok, bin} = Ket.ID.decode(env_id, "env")
-    params = %{"env" => Ecto.UUID.cast!(bin), "cutoff" => cutoff}
+    params = %{"env" => env_uuid(env_id), "cutoff" => cutoff}
 
     Enum.reduce_while(tables, :ok, fn {table, ts}, :ok ->
       sql =
@@ -108,6 +142,29 @@ defmodule Ket.Compliance.Retention.Stores do
         e -> {:halt, e}
       end
     end)
+  end
+
+  defp delete_rollups(env_id, "events", cutoff, opts) do
+    params = %{"env" => env_uuid(env_id), "cutoff" => cutoff}
+
+    Enum.reduce_while(@rollups, :ok, fn {table, key}, :ok ->
+      sql = """
+      DELETE FROM #{table} WHERE env_id = {env:UUID} AND #{key} IN (SELECT #{key} FROM #{table}
+        WHERE env_id = {env:UUID} GROUP BY #{key} HAVING max(last_seen) < toDateTime({cutoff:Int64}, 'UTC'))
+      """
+
+      case ch_write(opts, sql, params) do
+        :ok -> {:cont, :ok}
+        e -> {:halt, e}
+      end
+    end)
+  end
+
+  defp delete_rollups(_env_id, _kind, _cutoff, _opts), do: :ok
+
+  defp env_uuid(env_id) do
+    {:ok, bin} = Ket.ID.decode(env_id, "env")
+    Ecto.UUID.cast!(bin)
   end
 
   defp delete_objects(env_id, kind, cutoff, opts) do

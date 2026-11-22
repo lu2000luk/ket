@@ -22,7 +22,8 @@ defmodule Ket.Compliance.RetentionCHTest do
   setup %{fx: fx, tmp_dir: dir} do
     {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
 
-    for t <- ~w(events sessions flag_exposures crash_occurrences script_invocations object_refs),
+    for t <-
+          ~w(events sessions users flag_exposures crash_occurrences script_invocations object_refs),
         do: Ch.query!(ch, "TRUNCATE TABLE #{t}")
 
     Application.put_env(:ket, Ket.Compliance.Retention, conn: ch)
@@ -134,7 +135,10 @@ defmodule Ket.Compliance.RetentionCHTest do
 
     assert count(c.ch, "events", c.env.id) == [[1]]
     assert count(c.ch, "sessions", c.env.id) == [[1]]
+    # the per-user rollup of the 50-day-old user goes too
+    assert count(c.ch, "users", c.env.id) == [[1]]
     assert count(c.ch, "events", c.other.id) == [[2]]
+    assert count(c.ch, "users", c.other.id) == [[2]]
     # another kind: untouched until its own policy changes
     assert count(c.ch, "flag_exposures", c.env.id) == [[1]]
 
@@ -162,8 +166,14 @@ defmodule Ket.Compliance.RetentionCHTest do
       )
     end
 
+    # per-user rollups past their stamped retention (no TTL on aggregating tables)
+    event(c.ch, c.env.id, 1, 10, 5)
+    event(c.ch, c.env.id, 2, 10, 30)
+
     assert {:ok, _} = set_policy(c, "script_invocations", 5)
-    assert :ok = ApplyRetention.perform(%Oban.Job{args: %{}})
+    assert :ok = ApplyRetention.perform(%Oban.Job{args: %{"sweep" => true}})
+
+    assert count(c.ch, "users", c.env.id) == [[1]]
 
     assert count(c.ch, "script_invocations", c.env.id) == [[1]]
     assert count(c.ch, "script_invocations", c.other.id) == [[1]]
@@ -189,14 +199,16 @@ defmodule Ket.Compliance.RetentionCHTest do
         }
       end
 
-    assert :ok = ObjectRefs.insert(refs, [])
+    # a ref whose key can never be deleted does not block the others
+    bad = %{hd(refs) | key: "../bad", ts: DateTime.from_unix!(ago(35))}
+    assert :ok = ObjectRefs.insert([bad | refs], [])
     [old, mid, new] = Enum.map(refs, & &1.key)
 
     assert :ok = PurgeObjects.perform(%Oban.Job{args: %{}})
     assert {:error, _} = Ket.Storage.get(old)
     assert {:ok, "x"} = Ket.Storage.get(mid)
     # refs outlive their objects (TTL + 7 days); a second run is a no-op
-    assert count(c.ch, "object_refs", c.env.id) == [[3]]
+    assert count(c.ch, "object_refs", c.env.id) == [[4]]
     assert :ok = PurgeObjects.perform(%Oban.Job{args: %{}})
 
     assert {:ok, _} = set_policy(c, "attachments", 10)
