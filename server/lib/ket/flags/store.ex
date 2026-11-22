@@ -582,6 +582,17 @@ defmodule Ket.Flags.Store do
       |> Repo.update()
       |> result()
 
+  @doc """
+  Bumps the config version of every live env of the project and broadcasts the change (in the caller's
+  transaction), so snapshots and streams rebuild from the stored rows: `Ket.Flags.Lifecycle` calls it when an
+  archived flag's 30 days end (OD-49).
+  """
+  @spec republish(String.t()) :: :ok
+  def republish(project_id) do
+    for e <- Tenancy.list_environments(project_id), do: changed(e.id, nil)
+    :ok
+  end
+
   defp changed(env_id, toggle) do
     version = Tenancy.bump_config_version(env_id)
 

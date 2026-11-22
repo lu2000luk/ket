@@ -151,12 +151,23 @@ defmodule Ket.Ops.Flags.EnvFlag do
         allow_user_overrides: %Schema{type: :boolean},
         allow_script_control: %Schema{type: :boolean},
         locality: %Schema{type: :string, enum: ["local", "server"]},
-        updated_by: %Schema{type: :string, nullable: true}
+        updated_by: %Schema{type: :string, nullable: true},
+        lifecycle_status: %Schema{
+          type: :string,
+          nullable: true,
+          description:
+            "flags.list / flags.get: the status of the last daily lifecycle check (new, active, launched, " <>
+              "inactive, expired, stale), null before the first (05 §7.2)"
+        }
       })
   })
 
   @doc false
   def render(e), do: e |> Map.from_struct() |> Map.drop([:branch_scope, :branch_priority, :salt])
+
+  @doc false
+  # the flag's stored lifecycle badge (`Ket.Flags.Lifecycle.statuses/1`)
+  def render(e, statuses), do: e |> render() |> Map.put(:lifecycle_status, statuses[e.id])
 
   @doc false
   def state_properties do

@@ -36,6 +36,7 @@ defmodule Ket.Events.Builtin do
     "$ai_interaction" =>
       {~w($ai_conversation_id), ~w($ai_conversation_id $ai_message_id signal value)},
     "$flag_exposure" => {[], ~w($flag_key $variant)},
+    "$flag_eval_summary" => {~w($evals), ~w($evals)},
     "$survey_shown" => {[], ~w($survey_id)},
     "$survey_response" => {[], ~w($survey_id)},
     "$opt_in" => {[], []},

@@ -63,7 +63,8 @@ defmodule Ket.Webhooks do
   # the subscribable event catalog; later steps add their types here
   @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered
                   git_remote.failing git_remote.recovered script.canary_rolled_back script.canary_stepped
-                  script.canary_promoted script.quarantined)
+                  script.canary_promoted script.quarantined flag.stale flag.code_refs_removed flag.archive_ended
+                  flag.stale_digest)
 
   @catalog %{
     "computed.updated" => %{
@@ -205,6 +206,71 @@ defmodule Ket.Webhooks do
         track: "stable",
         outcome: "quarantined",
         reason: "quarantined after repeated watchdog kills"
+      }
+    },
+    "flag.stale" => %{
+      description:
+        "The daily flag lifecycle check (05 §7.2) found a temporary flag newly stale: launched (one variant served " <>
+          "for 14 days, no change), inactive (no evaluation or exposure for 30 days), expired or its code " <>
+          "references gone. Sent once per flag until it stops being stale. Goes to the project's production env.",
+      example: %{
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        flag_id: "flg_01h455vb4pex5vsknk084sn02q",
+        key: "old-banner",
+        status: "stale",
+        owner_member_id: "mem_01h455vb4pex5vsknk084sn02q",
+        launched: true,
+        inactive: false,
+        expired: false,
+        refs_removed: false,
+        dominant_variant: "on",
+        code_refs: 0,
+        safe_to_archive: true
+      }
+    },
+    "flag.code_refs_removed" => %{
+      description:
+        "The last code reference of a live flag disappeared from the uploads of `ket flags scan` " <>
+          "(flags.upload_code_refs); sent by the next lifecycle check, once per removal (05 §7.2).",
+      example: %{
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        flag_id: "flg_01h455vb4pex5vsknk084sn02q",
+        key: "old-banner",
+        owner_member_id: nil,
+        refs_removed_at: "2026-11-21T10:00:00.000000Z"
+      }
+    },
+    "flag.archive_ended" => %{
+      description:
+        "An archived flag's 30 days of serving its frozen state ended (OD-49): it left every SDK payload, so " <>
+          "callers now get their own default (FLAG_NOT_FOUND). flags.restore still brings it back.",
+      example: %{
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        flag_id: "flg_01h455vb4pex5vsknk084sn02q",
+        key: "old-banner",
+        archived_at: "2026-10-21T10:00:00.000000Z"
+      }
+    },
+    "flag.stale_digest" => %{
+      description:
+        "Weekly digest (Mondays) of a project's stale flags grouped by owner (05 §7.2); `owners` lists each " <>
+          "owner (null = no owner) with their stale flags. Not sent when the project has none.",
+      example: %{
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        count: 1,
+        owners: [
+          %{
+            owner_member_id: "mem_01h455vb4pex5vsknk084sn02q",
+            flags: [
+              %{
+                key: "old-banner",
+                status: "stale",
+                stale_since: "2026-11-01T03:15:00.000000Z",
+                code_refs: 0
+              }
+            ]
+          }
+        ]
       }
     },
     "webhook.test" => %{

@@ -48,3 +48,25 @@ defmodule Ket.Flags.CodeRef do
     field :inserted_at, :utc_datetime_usec
   end
 end
+
+defmodule Ket.Flags.LifecycleState do
+  @moduledoc """
+  What `Ket.Flags.Lifecycle` last stored for a flag (`flag_lifecycle_states`, 05 §7.2): the status of the last
+  check (the list badge), `stale_since`, when its last code reference disappeared (`refs_removed_at`) and was
+  notified, and `archive_ended_for` (the `archived_at` whose 30-day grace already ended, OD-49).
+  """
+  use Ecto.Schema
+
+  @primary_key {:flag_id, Ket.ID.Type, prefix: "flg", autogenerate: false}
+  @timestamps_opts [type: :utc_datetime_usec]
+  schema "flag_lifecycle_states" do
+    field :project_id, Ket.ID.Type, prefix: "prj"
+    field :status, :string
+    field :checked_at, :utc_datetime_usec
+    field :stale_since, :utc_datetime_usec
+    field :refs_removed_at, :utc_datetime_usec
+    field :refs_notified_at, :utc_datetime_usec
+    field :archive_ended_for, :utc_datetime_usec
+    timestamps()
+  end
+end
