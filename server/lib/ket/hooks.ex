@@ -26,7 +26,7 @@ defmodule Ket.Hooks do
   `ext_functions/0` exposes functions to JS scripts as `utils.ext.<name>(args)` (bridge op `ext.call`), and
   `capabilities/0` the capabilities the module asks for (shown in the deploy diff; the BEAM cannot enforce them).
   """
-  use Boundary, deps: [Ket.Error], exports: [API]
+  use Boundary, deps: [Ket.Alerts, Ket.Error], exports: [API]
 
   @type ctx :: map()
   @type effect :: %{required(String.t()) => term()}

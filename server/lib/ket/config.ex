@@ -26,6 +26,7 @@ defmodule Ket.Config do
     app_db_pool_size: [type: :pos_integer, default: 20],
     ch_url: [type: {:or, [:string, nil]}],
     valkey_url: [type: {:or, [:string, nil]}],
+    smtp_url: [type: {:or, [:string, nil]}],
     ch_read_url: [type: {:or, [:string, nil]}],
     ch_cluster: [type: {:or, [:string, nil]}],
     ch_canon_fn: [type: :string, default: "ket_canon"],
@@ -154,12 +155,14 @@ defmodule Ket.Config do
     # AI response cache (04 §8.7): L1 size per node
     {:ai_resp_cache_mb, "KET_AI_RESP_CACHE_MB", :pos_int, false},
     # optional Valkey/Redis (01 §6.2 L2): the AI response cache L2 (04 §8.7) and global AI rate limits (04 §10.3)
-    {:valkey_url, "KET_VALKEY_URL", :url, false}
+    {:valkey_url, "KET_VALKEY_URL", :url, false},
+    # alert email (06 §2.10): smtp[s]://[user:pass@]host[:port][?from=address] (Ket.Alerts.SMTP)
+    {:smtp_url, "KET_SMTP_URL", :url, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
   @secrets [:secret_key_base, :ch_password, :encryption_keys]
-  @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :valkey_url]
+  @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :valkey_url, :smtp_url]
 
   @doc "Every role name, in canonical order."
   def roles, do: @roles
