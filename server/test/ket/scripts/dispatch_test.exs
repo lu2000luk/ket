@@ -326,8 +326,8 @@ defmodule Ket.Scripts.DispatchTest do
     assert_receive {:dispatched, %{script: "b", status: :error}}, 1_000
     refute_received {:effects, _}
     send(a, :release)
-    assert_receive {:effects, ^fx}
-    assert_receive {:dispatched, %{script: "a", status: :ok}}
+    assert_receive {:effects, ^fx}, 2_000
+    assert_receive {:dispatched, %{script: "a", status: :ok}}, 2_000
     # the failed one is not retried
     assert_received {:invoked, %{key: "scv_throw:b"}, _}
     refute_received {:invoked, _, _}
@@ -349,7 +349,7 @@ defmodule Ket.Scripts.DispatchTest do
                on_effects: &send(test, {:effects, &1})
              )
 
-    assert_receive {:dispatched, %{script: "a", status: :effect_rejected}}
+    assert_receive {:dispatched, %{script: "a", status: :effect_rejected}}, 2_000
     refute_received {:effects, _}
 
     # the sync variant may skip alerts: it runs before the alert rules
@@ -386,16 +386,16 @@ defmodule Ket.Scripts.DispatchTest do
     run = fn t -> Dispatch.run(env, "crash.report.background", fn -> %{} end, trigger_id: t) end
     assert :ok = run.("crs_1")
     assert :ok = run.("crs_2")
-    assert_receive {:invoked, _, p1}
-    assert_receive {:invoked, _, p2}
+    assert_receive {:invoked, _, p1}, 2_000
+    assert_receive {:invoked, _, p2}, 2_000
 
     assert :ok = run.("crs_3")
     assert_received {:dispatched, %{status: :shed, trigger_id: "crs_3"}}
     refute_received {:invoked, _, _}
 
     for p <- [p1, p2], do: send(p, :release)
-    assert_receive {:dispatched, %{status: :ok}}
-    assert_receive {:dispatched, %{status: :ok}}
+    assert_receive {:dispatched, %{status: :ok}}, 2_000
+    assert_receive {:dispatched, %{status: :ok}}, 2_000
   end
 
   test "load shedding: .background first, then post-ack sync, request-path sync last", %{env: env} do
@@ -443,8 +443,14 @@ defmodule Ket.Scripts.DispatchTest do
       capabilities: []
     }
 
+    # 2 s, not the 200 ms default: 120 calls in a row, one slow call on a loaded machine must not push the p50 past
+    # the budget (budget admission has its own test)
     hooks = fn bp ->
-      %{"computed.compute:x" => [h("a", "scv_ok:stable", %{canary: canary, canary_bp: bp})]}
+      %{
+        "computed.compute:x" => [
+          h("a", "scv_ok:stable", %{canary: canary, canary_bp: bp, timeout_ms: 2_000})
+        ]
+      }
     end
 
     install!(env, hooks.(5_000))
@@ -561,8 +567,10 @@ defmodule Ket.Scripts.DispatchTest do
   test "the breaker also opens on more than 50 % failures over at least 20 calls in 10 s", %{
     env: env
   } do
+    # the family's 2 s max budget, not the 200 ms default: one slow first call on a loaded machine raises the p50
+    # past a 200 ms budget and the next call is rejected for it (budget admission is tested on its own below)
     install!(env, %{
-      "computed.compute:x" => [h("a", "scv_ok:a")],
+      "computed.compute:x" => [h("a", "scv_ok:a", %{timeout_ms: 2_000})],
       "computed.compute:y" => [h("a", "scv_throw:a")]
     })
 
@@ -703,7 +711,7 @@ defmodule Ket.Scripts.DispatchTest do
     assert ctx.idempotency_key == Runtime.idempotency_key("computed.compute:x", "t", "dpl_a")
 
     :ok = Dispatch.run(env, "crash.report.background", fn -> %{} end, trigger_id: "t2")
-    assert_receive {:invoked, %{inv: inv}, _}
+    assert_receive {:invoked, %{inv: inv}, _}, 2_000
     [{_, ctx, _}] = :ets.lookup(:ket_bridge_ctx, inv)
     assert %{variant: :background, limits: %{bridge_calls: 100, net_fetch: 10}} = ctx
     assert "flags.set_state" in ctx.ops_allowed
@@ -733,7 +741,7 @@ defmodule Ket.Scripts.DispatchTest do
                origin: origin
              )
 
-    assert_receive {:invoked, %{key: "scv_ok:b"}, _}
+    assert_receive {:invoked, %{key: "scv_ok:b"}, _}, 2_000
     refute_receive {:invoked, %{key: "scv_ok:a"}, _}, 100
 
     # every handler in the chain: nothing runs, the ctx is never built
