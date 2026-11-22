@@ -196,6 +196,8 @@ defmodule Ket.AI.Usage do
 
   defp int(_, _), do: 0
 
+  # clamped: the row's Int64 cost and the spend counters must survive a hostile or buggy upstream value
+  defp cost(c) when is_number(c) and c >= 4.0e12, do: 4_000_000_000_000_000_000
   defp cost(c) when is_number(c) and c >= 0, do: round(c * 1_000_000)
   defp cost(_), do: nil
 end

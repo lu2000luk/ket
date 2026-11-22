@@ -298,19 +298,26 @@ defmodule Ket.AI.Observe.Read do
     end
   end
 
-  @expired "(request_ref != '' OR response_ref != '') AND toDateTime(ts) + toIntervalDay(body_retention_days) < now()"
+  @expired "(request_ref != '' OR response_ref != '') AND toDateTime(ts) + toIntervalDay(body_retention_days) < toDateTime({cutoff:Int64}, 'UTC')"
 
-  @doc "Object keys of bodies past their retention."
+  @doc "Object keys of bodies past their retention at `opts[:cutoff]` (unix seconds, default now)."
   @spec expired_refs(keyword()) :: {:ok, [String.t()]} | {:error, Error.t()}
   def expired_refs(opts) do
     with {:ok, rows} <-
-           query(opts, "SELECT request_ref, response_ref FROM ai_bodies WHERE #{@expired}", %{}),
+           query(
+             opts,
+             "SELECT request_ref, response_ref FROM ai_bodies WHERE #{@expired}",
+             cutoff(opts)
+           ),
          do: {:ok, for(r <- rows, ref <- r, ref != "", do: ref)}
   end
 
-  @doc "Deletes the `ai_bodies` rows whose objects `expired_refs/1` named."
+  @doc "Deletes the `ai_bodies` rows whose objects `expired_refs/1` named (pass the same `cutoff`)."
   @spec delete_expired(keyword()) :: :ok | {:error, Error.t()}
-  def delete_expired(opts), do: write(opts, "DELETE FROM ai_bodies WHERE #{@expired}", %{})
+  def delete_expired(opts),
+    do: write(opts, "DELETE FROM ai_bodies WHERE #{@expired}", cutoff(opts))
+
+  defp cutoff(opts), do: %{"cutoff" => opts[:cutoff] || System.os_time(:second)}
 
   # --- helpers --------------------------------------------------------------------------------------------------
 

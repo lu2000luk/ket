@@ -12,10 +12,17 @@ defmodule Ket.AI.Observe do
        then telemetry `[:ket, :ai, :observe, :recorded]` (`%{cost_micros}`, `%{env_id, request_id, log_level,
        log_level_source}`).
 
+  A body side over 8 MB is stored as `{"$truncated": {"bytes": n}}` (the writer's regex and zstd work stays bounded).
+  Spend counters are in memory; their ClickHouse base and repair read `ai_requests`, so requests logged at `none`
+  and rows the writer sheds under overload are missing from the counters after a restart (they under-count).
+
   `forget_user/3` (DSR) and `prune_bodies/1` (the daily lifecycle of stored body objects) are here too.
   """
   alias Ket.AI.{Capture, Cost, LogLevel, Snapshot, Spend}
   alias Ket.AI.Observe.{Read, Writer}
+
+  # shortcut: a per-side cap, not a byte budget over the writer's queue; add one if `full` envs see huge bodies
+  @side_max 8 * 1_048_576
 
   @doc """
   Records one finished request. `r` holds the request facts (`request_id`, `ts_ms`, `env_id`, `org_id`, `key_id`,
@@ -43,7 +50,7 @@ defmodule Ket.AI.Observe do
         r[:consent_denied] == true
       )
 
-    response = response(r[:response], level)
+    {response, kind} = truncate(response(r[:response], level), r[:response_kind] || :json)
 
     if level != :none do
       row = row(r, snap, user_id, cost, level, source)
@@ -51,9 +58,9 @@ defmodule Ket.AI.Observe do
       bodies =
         if level == :full,
           do: %{
-            request: r[:request_body] || "",
+            request: elem(truncate(r[:request_body] || "", :json), 0),
             response: response,
-            kind: r[:response_kind] || :json,
+            kind: kind,
             org_id: snap.env.org_id,
             project_id: snap.env.project_id,
             retention_days: snap.settings.body_retention_days,
@@ -88,6 +95,11 @@ defmodule Ket.AI.Observe do
 
   defp response(bin, :full) when is_binary(bin), do: bin
   defp response(_, _), do: nil
+
+  defp truncate(bin, _kind) when is_binary(bin) and byte_size(bin) > @side_max,
+    do: {~s({"$truncated":{"bytes":#{byte_size(bin)}}}), :json}
+
+  defp truncate(bin, kind), do: {bin, kind}
 
   @doc "Tokens a request counts in spend: input (uncached) + output + cache reads + cache writes."
   @spec tokens(map() | nil) :: non_neg_integer()
@@ -173,7 +185,7 @@ defmodule Ket.AI.Observe do
           {:ok, non_neg_integer()} | {:error, term()}
   def forget_user(env_id, user_id, opts \\ []) do
     with {:ok, refs} <- Read.user_refs(env_id, user_id, opts),
-         n = Enum.count(refs, &(Ket.Storage.delete(&1) == :ok)),
+         {:ok, n} <- delete_objects(refs),
          :ok <- Read.delete_user(env_id, user_id, opts),
          do: {:ok, n}
   end
@@ -184,9 +196,28 @@ defmodule Ket.AI.Observe do
   """
   @spec prune_bodies(keyword()) :: {:ok, non_neg_integer()} | {:error, term()}
   def prune_bodies(opts \\ []) do
+    # one cutoff for both queries: a row crossing expiry in between is not deleted without its object
+    opts = Keyword.put_new(opts, :cutoff, System.os_time(:second))
+
     with {:ok, refs} <- Read.expired_refs(opts),
-         n = Enum.count(refs, &(Ket.Storage.delete(&1) == :ok)),
+         {:ok, n} <- delete_objects(refs),
          :ok <- Read.delete_expired(opts),
          do: {:ok, n}
+  end
+
+  # a failed object delete keeps every row (the only record of its key); deletes are idempotent, so the next run
+  # retries them all
+  defp delete_objects(refs) do
+    case Enum.reject(refs, &(Ket.Storage.delete(&1) == :ok)) do
+      [] ->
+        {:ok, length(refs)}
+
+      failed ->
+        {:error,
+         Ket.Error.new(
+           :unavailable,
+           "#{length(failed)} of #{length(refs)} body objects not deleted"
+         )}
+    end
   end
 end
