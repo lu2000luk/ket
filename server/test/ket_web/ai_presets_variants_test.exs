@@ -192,6 +192,8 @@ defmodule KetWeb.AIPresetsVariantsTest do
     assert names(c, "m:floor") == ["oai/free", "or/cheap", "oai/dear"]
     assert names(c, "m:free") == ["oai/free"]
     assert names(c, "m:extended") == ["or/cheap", "oai/dear", "oai/free"]
+    # variants compose: an explicit sort stays primary over :extended
+    assert names(c, "m:extended:floor") == ["oai/free", "or/cheap", "oai/dear"]
 
     # :nitro sorts by throughput (TTFT until #165)
     {:ok, p} = plan(c, "m")
@@ -220,6 +222,8 @@ defmodule KetWeb.AIPresetsVariantsTest do
              plan(c, "m:bogus")
 
     assert {:error, %{code: :invalid_model_variant}} = plan(c, "m:bogus:nitro")
+    # a suffix that is no variant word keeps the resolve error
+    assert {:error, %{code: :unknown_model}} = plan(c, "m:8b")
     assert {:error, %{code: :unknown_model}} = plan(c, "nope:nitro")
 
     # a name that resolves as written keeps its colons (upstream names like llama3:free)
@@ -379,6 +383,59 @@ defmodule KetWeb.AIPresetsVariantsTest do
     assert {:error, %{code: :unknown_model}} = plan(c, "@preset/s")
     # the name is free again
     {:ok, _} = RequestPresets.create(c.prj.id, %{name: "s"})
+  end
+
+  test "preset pins, nested nulls, request guardrails and the preset system in the token estimate",
+       c do
+    {:ok, _} =
+      RequestPresets.create(c.prj.id, %{
+        name: "s",
+        model: "m",
+        system: String.duplicate("x", 4000),
+        params: %{"response_format" => %{"type" => "json_schema", "strict" => nil}}
+      })
+
+    {:ok, _, _} = RequestPresets.update(c.prj.id, "s", %{system: "v2"})
+    snap = Snapshot.get(c.env)
+
+    pre = fn model, kind, extra ->
+      body =
+        Map.merge(
+          %{"model" => model, "messages" => [%{"role" => "user", "content" => "hi"}]},
+          extra
+        )
+
+      {:ok, req} = Formats.parse(:oa_chat, JSON.encode!(body), [])
+      Router.prelude(snap, %{env_id: c.env, req: req, auth: %{kind: kind, key_id: nil}})
+    end
+
+    # only secret keys pin a version; out-of-range pins never reach the DB
+    assert {:error, %{code: :unknown_model}} = pre.("@preset/s@1", :pk, %{})
+    assert {:ok, %{req: %{body: b}}, %{preset: %{version: 2}}} = pre.("@preset/s", :pk, %{})
+
+    assert {:ok, %{req: %{est_input_tokens: est}}, %{preset: %{version: 1}}} =
+             pre.("@preset/s@1", :sk, %{})
+
+    assert {:error, %{code: :unknown_model}} = pre.("@preset/s@99999999999", :sk, %{})
+    assert {:error, %{code: :unknown_model}} = pre.("@preset/s@3", :sk, %{})
+
+    # a nested JSON null in the template stays a JSON null upstream (not the string "nil")
+    assert b["response_format"] == %{"type" => "json_schema", "strict" => :null}
+
+    # the preset's system prompt counts toward the context estimate
+    {:ok, plain} =
+      Formats.parse(
+        :oa_chat,
+        JSON.encode!(%{"model" => "m", "messages" => [%{"role" => "user", "content" => "hi"}]}),
+        []
+      )
+
+    assert est >= plain.est_input_tokens + 1000
+
+    # request guardrails are bounded like a template's
+    many = Enum.map(1..60, &"g#{&1}") ++ ["", String.duplicate("y", 200), 7]
+    {:ok, _, %{guardrails: g}} = pre.("m", :sk, %{"guardrails" => many})
+    assert length(g) == 50 and Enum.all?(g, &(byte_size(&1) in 1..128))
   end
 
   test "ai_presets.* are Ops", c do
