@@ -45,6 +45,7 @@ defmodule Ket.Crashes.IssueWriter do
   @max_pending 20_000
   @max_events 10_000
   @max_reports 256
+  @reserved_reports 256
   @max_issue_reports 10
   @max_releases 20
   @day_s 86_400
@@ -226,13 +227,20 @@ defmodule Ket.Crashes.IssueWriter do
 
   defp add_event(s, _t), do: s
 
-  # the alert reports (`Ket.Crashes.Alerts`): at most 10 per issue and 256 per flush (each holds its event)
-  defp add_report(%{n_reports: n} = s, %{report: %{} = r, issue_id: id}) when n < @max_reports do
+  # the alert reports (`Ket.Crashes.Alerts`): at most 10 per issue and 256 per flush (each holds its event); an
+  # issue's first report may also use 256 reserved slots, so busy known issues cannot starve a new issue's alert
+  defp add_report(%{n_reports: n} = s, %{report: %{} = r, issue_id: id}) do
     case Map.get(s.reports, id, []) do
-      rs when length(rs) < @max_issue_reports ->
+      rs
+      when (rs == [] and n < @max_reports + @reserved_reports) or
+             (length(rs) < @max_issue_reports and n < @max_reports) ->
         %{s | reports: Map.put(s.reports, id, [r | rs]), n_reports: n + 1}
 
       _ ->
+        :telemetry.execute([:ket, :crashes, :alerts, :report_dropped], %{count: 1}, %{
+          issue_id: id
+        })
+
         s
     end
   end

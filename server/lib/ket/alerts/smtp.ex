@@ -210,8 +210,8 @@ defmodule Ket.Alerts.SMTP do
 
     body =
       text
-      |> String.replace("\r\n", "\n")
-      |> String.split("\n")
+      # a lone CR is a line break too: `<CR>.<CRLF>` must not end DATA early (SMTP smuggling)
+      |> String.split(~r/\r\n?|\n/)
       |> Enum.map(fn
         "." <> _ = l -> "." <> l
         l -> l

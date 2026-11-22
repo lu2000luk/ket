@@ -291,7 +291,9 @@ defmodule Ket.Crashes.AlertsTest do
       assert [discord, hook] = jobs()
       assert discord.args["action"] == 0 and hook.args["action"] == 1
       assert discord.args["reasons"] == ["new_issue"] and discord.args["short_id"] =~ "WEB-"
-      assert discord.args["client"] == "server" and discord.args["content"] =~ "TypeError: boom"
+      assert discord.args["client"] == "server"
+      # the crash text is only in the args of an attaching Discord action
+      assert discord.args["content"] == nil and hook.args["content"] == nil
 
       # within the interval: throttled
       Alerts.process(%{created: [id], regressed: [], reports: %{id => [r]}}, counts(%{}))
@@ -320,6 +322,67 @@ defmodule Ket.Crashes.AlertsTest do
       # a deleted rule cancels its queued job
       Repo.delete_all(AlertRule)
       assert {:cancel, _} = perform(discord)
+    end
+
+    test "an out-of-range breadcrumb ts renders as unknown and the alert still fires", c do
+      rule!(c, %{
+        "conditions" => [%{"type" => "new_issue"}],
+        "actions" => [%{"type" => "discord", "url_secret" => "alertsWebhook"}]
+      })
+
+      {id, r} = issue!(c, 1)
+
+      r =
+        put_in(r.event["breadcrumbs"], [%{"ts" => 100_000_000_000_000_000_000, "message" => "m"}])
+
+      Alerts.process(%{created: [id], regressed: [], reports: %{id => [r]}}, counts(%{}))
+      assert [job] = jobs()
+      assert job.args["content"] =~ "[--:--:--.---] default m"
+    end
+
+    test "busy known issues cannot take a new issue's report slot", c do
+      ref = make_ref()
+      me = self()
+
+      :telemetry.attach(
+        ref,
+        [:ket, :crashes, :alerts, :report_dropped],
+        fn _, _, meta, _ -> send(me, {:dropped, meta.issue_id}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(ref) end)
+      ts = DateTime.utc_now()
+
+      touch = fn n ->
+        f = Grouping.hash(["slots", Integer.to_string(n)])
+        id = Ket.ID.derive_issue(c.env.id, f)
+
+        IssueWriter.seen(%{
+          env_id: c.env.id,
+          issue_id: id,
+          fingerprint: Base.encode16(f, case: :lower),
+          title: "E: #{n}",
+          culprit: "f",
+          platform: "javascript",
+          level: "error",
+          priority: 2,
+          ts: ts,
+          release: "",
+          assignee: nil,
+          event: nil,
+          report: report(c, id, ts, [])
+        })
+
+        id
+      end
+
+      # 26 issues x 10 reports: 256 fit, the last 4 are dropped
+      for n <- 1..26, _ <- 1..10, do: touch.(n)
+      fresh = touch.(27)
+      IssueWriter.flush()
+      for _ <- 1..4, do: assert_receive({:dropped, _})
+      refute_received {:dropped, ^fresh}
     end
 
     test "frequency, users, all-match, skip and hook-free priority; escalation", c do
@@ -427,6 +490,17 @@ defmodule Ket.Crashes.AlertsTest do
       assert_receive {:http, "/slack-hook", _, body}
       assert %{"text" => "*T*\nx\nhttps://ket.example/i"} = Jason.decode!(body)
 
+      # untrusted crash text cannot ping or label links in Slack
+      evil = %{msg | title: "<!channel>", text: "<https://evil|re-auth> & y"}
+      assert :ok = Channels.deliver(%{"type" => "slack", "url" => c.base <> "/slack-hook"}, evil)
+      assert_receive {:http, "/slack-hook", _, body}
+
+      assert %{
+               "text" =>
+                 "*&lt;!channel&gt;*\n&lt;https://evil|re-auth&gt; &amp; y\nhttps://ket.example/i"
+             } =
+               Jason.decode!(body)
+
       assert :ok =
                Channels.deliver(%{"type" => "slack", "token" => "xoxb-1", "channel" => "C1"}, msg)
 
@@ -470,7 +544,7 @@ defmodule Ket.Crashes.AlertsTest do
                Channels.deliver(%{"type" => "email", "to" => ["a@b.c", "d@e.f"]}, %{
                  msg
                  | title: title,
-                   text: ".hidden\nline"
+                   text: ".hidden\nline\r.\r\nMAIL FROM:<a@b>"
                })
 
       assert_receive {:smtp, lines, data}, 5_000
@@ -481,6 +555,8 @@ defmodule Ket.Crashes.AlertsTest do
       assert data =~ "Subject: =?UTF-8?B?" <> Base.encode64("[Ket] boom  Bcc: evil@x.y") <> "?="
       # dot-stuffed body
       assert data =~ "\r\n..hidden\r\nline"
+      # a lone CR is a line break, so `<CR>.<CRLF>` is dot-stuffed (no SMTP smuggling)
+      assert data =~ "line\r\n..\r\nMAIL FROM:<a@b>"
       Task.await(server)
     end
   end
