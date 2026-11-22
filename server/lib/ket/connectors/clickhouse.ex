@@ -10,9 +10,9 @@ defmodule Ket.Connectors.ClickHouse do
   `kind_op` `sql.query` (alias `query`), payload `{sql, params}` -> `{columns, rows, rowCount, truncated,
   command}`. Params use ClickHouse placeholders: a list for `{$0:Type}`, `{$1:Type}`, ... or an object for
   `{name:Type}`. Every query carries `max_execution_time` (the statement timeout, whole seconds, at least 1);
-  read access adds `readonly=1` (sent last, so the other settings still apply). SELECT, WITH, SHOW, DESCRIBE,
-  EXPLAIN and EXISTS results are streamed as `JSONCompactEachRowWithNamesAndTypes` and cut at `max_rows` or
-  4 MiB (`truncated: true`; the connection is closed to stop the server). Values are ClickHouse's JSON: 64-bit
+  read access adds `readonly=1` (sent last, so the other settings still apply). Every read-access statement and
+  SELECT, WITH, SHOW, DESCRIBE, EXPLAIN and EXISTS results are streamed as `JSONCompactEachRowWithNamesAndTypes` and cut at `max_rows` or
+  4 MiB, also a single unfinished row (`truncated: true`; the connection is closed to stop the server). Values are ClickHouse's JSON: 64-bit
   integers and decimals as ClickHouse writes them (`output_format_json_quote_64bit_integers` of the server or
   user profile decides whether 64-bit integers are quoted), dates as strings. Other statements
   (INSERT, DDL; write access) report `rowCount` from the written rows.
@@ -116,9 +116,11 @@ defmodule Ket.Connectors.ClickHouse do
 
       qopts = [settings: settings, timeout: opts.timeout]
 
-      if Driver.read_statement?(sql, ~w(select with show describe desc explain exists)),
-        do: stream(pool, sql, params, qopts, opts),
-        else: once(pool, sql, params, qopts)
+      # readonly=1 already refuses writes, and only the stream caps the bytes read
+      if opts.access == :read or
+           Driver.read_statement?(sql, ~w(select with show describe desc explain exists)),
+         do: stream(pool, sql, params, qopts, opts),
+         else: once(pool, sql, params, qopts)
     end
   rescue
     e in Ch.Error -> {:error, error(e)}
@@ -208,8 +210,14 @@ defmodule Ket.Connectors.ClickHouse do
       end
     end)
     |> case do
-      {:halt, result} -> {:halt, result}
-      acc -> {:cont, acc}
+      {:halt, result} ->
+        {:halt, result}
+
+      # an unfinished row past the cap would be dropped by the 4 MiB rule anyway
+      acc ->
+        if byte_size(acc.buffer) > Driver.max_bytes(),
+          do: {:halt, %{acc | truncated: true}},
+          else: {:cont, acc}
     end
   end
 

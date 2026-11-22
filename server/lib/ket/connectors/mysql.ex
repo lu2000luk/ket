@@ -12,7 +12,9 @@ defmodule Ket.Connectors.MySQL do
   connector's setting and the caller's remaining time) and runs in its own transaction: read access uses `START
   TRANSACTION READ ONLY` and always rolls back; a `read_only` connector also starts every session with `SET
   SESSION TRANSACTION READ ONLY`. SELECT / WITH results are read through a server-side cursor and cut at
-  `max_rows` or 4 MiB (`truncated: true`).
+  `max_rows` or 4 MiB (`truncated: true`). READ ONLY does not stop `SET GLOBAL`, `KILL`, `INTO OUTFILE`, `USE` or
+  session `SET`s (which stay on the pooled connection): give `read_only` and model-query connectors a read-only
+  database user.
 
   Params are JSON values (objects and arrays are sent as JSON text, `{"$base64": ...}` as bytes). Results:
   DECIMAL as a string, dates and times ISO 8601, JSON columns decoded, non-UTF-8 bytes as `{"$base64": ...}`.

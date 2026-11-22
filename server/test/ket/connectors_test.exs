@@ -129,7 +129,8 @@ defmodule Ket.ConnectorsTest do
             "  -- c\n select 1",
             "/* x */ WITH a AS (SELECT 1) SELECT * FROM a",
             "(SELECT 1)",
-            "SELECT ';' ;"
+            "SELECT ';' ;",
+            "WITH a AS (SELECT 'delete from t' AS s) SELECT replace(s, 'x', 'y') FROM a"
           ],
           do: assert(Driver.read_statement?(s), s)
 
@@ -138,6 +139,9 @@ defmodule Ket.ConnectorsTest do
             "SELECT 1; DROP TABLE t",
             "PRAGMA writable_schema = 1",
             "-- SELECT\nDELETE FROM t",
+            "WITH x AS (SELECT 1) DELETE FROM t",
+            "with x as (select (1)) update t set a = 1",
+            "WITH x AS (SELECT 1) INSERT OR REPLACE INTO t SELECT * FROM x",
             ""
           ],
           do: refute(Driver.read_statement?(s), s)
@@ -371,6 +375,10 @@ defmodule Ket.ConnectorsTest do
 
       assert verify[:verify] == :verify_peer and
                verify[:server_name_indication] == ~c"db.example.com"
+
+      # a ca_pem without a mode verifies, also on a private address
+      ca = Driver.tls(%{tls: %{"ca_pem" => "pem"}, host: "db.lan", ip: {10, 0, 0, 1}})
+      assert ca[:verify] == :verify_peer
 
       assert Driver.tls(%{tls: %{"mode" => "require"}, host: "x", ip: {10, 0, 0, 1}}) == [
                verify: :verify_none
