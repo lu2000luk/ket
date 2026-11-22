@@ -281,6 +281,12 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "supports_rerank": {
+                "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
               "supports_responses": {
                 "type": "boolean",
                 "x-struct": null,
@@ -288,6 +294,12 @@
               },
               "supports_stream": {
                 "description": "custom: the script has convertStream",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "supports_video": {
+                "description": "openai: the server exposes the OpenAI Videos job API",
                 "type": "boolean",
                 "x-struct": null,
                 "x-validate": null
@@ -1689,6 +1701,12 @@
                       "x-struct": null,
                       "x-validate": null
                     },
+                    "supports_rerank": {
+                      "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
                     "supports_responses": {
                       "type": "boolean",
                       "x-struct": null,
@@ -1696,6 +1714,12 @@
                     },
                     "supports_stream": {
                       "description": "custom: the script has convertStream",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "supports_video": {
+                      "description": "openai: the server exposes the OpenAI Videos job API",
                       "type": "boolean",
                       "x-struct": null,
                       "x-validate": null
@@ -15443,7 +15467,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the models of every provider this environment can use (04 §6.1): kind, context window, prices (integer\r\nmicro-USD per million tokens, per-unit prices per unit), cache mode and capabilities, from the project's\r\noverrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access shows the\r\nper-model toggle (ai_direct_models.set). Filters provider_id, kind, capability, q. Paged by the direct name,\r\n`limit` (default 50) and `after`.\r\n",
+        "description": "Lists the models of every provider this environment can use (04 §6.1): kind, context window, prices (integer\nmicro-USD per million tokens, per-unit prices per unit), cache mode and capabilities, from the project's\noverrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access shows the\nper-model toggle (ai_direct_models.set). Filters provider_id, kind, capability, q. Paged by the direct name,\n`limit` (default 50) and `after`.\n",
         "operationId": "ai_catalog.list",
         "parameters": [
           {
@@ -21781,7 +21805,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs the daily catalog sync now (04 §6.1): fetches OpenRouter's public models list, stores a new price version\r\nfor every changed model (history kept, so past costs stay exact) and refreshes every environment. Refused with\r\ninvalid_input when the install disables sync (KET_AI_CATALOG_SYNC=false, air-gapped); upstream_error when the\r\nsource cannot be read, leaving the catalog as it was. The catalog is install-wide.\r\n",
+        "description": "Runs the daily catalog sync now (04 §6.1): fetches OpenRouter's public models list, stores a new price version\nfor every changed model (history kept, so past costs stay exact) and refreshes every environment. Refused with\ninvalid_input when the install disables sync (KET_AI_CATALOG_SYNC=false, air-gapped); upstream_error when the\nsource cannot be read, leaving the catalog as it was. The catalog is install-wide.\n",
         "operationId": "ai_catalog.sync",
         "parameters": [
           {
@@ -29083,7 +29107,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Reads one model of a provider in this environment's catalog (04 §6.1), with overrides merged and its direct\r\naccess state. not_found when the provider is not in the environment's effective set or no source lists the\r\nmodel (declare it with ai_catalog.override).\r\n",
+        "description": "Reads one model of a provider in this environment's catalog (04 §6.1), with overrides merged and its direct\naccess state. not_found when the provider is not in the environment's effective set or no source lists the\nmodel (declare it with ai_catalog.override).\n",
         "operationId": "ai_catalog.get",
         "parameters": [
           {
@@ -30467,6 +30491,12 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "supports_rerank": {
+                        "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "supports_responses": {
                         "type": "boolean",
                         "x-struct": null,
@@ -30474,6 +30504,12 @@
                       },
                       "supports_stream": {
                         "description": "custom: the script has convertStream",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "supports_video": {
+                        "description": "openai: the server exposes the OpenAI Videos job API",
                         "type": "boolean",
                         "x-struct": null,
                         "x-validate": null
@@ -32445,7 +32481,7 @@
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets the project's override of one provider model (04 §6.1): fields such as kind, prices, context window,\r\ncache_mode and capabilities, merged over the synced or shipped row (null clears a field). A model no source\r\nlists, e.g. on a self-hosted or custom provider, is declared this way; aliases then check its kind and\r\ncapabilities and the proxy prices it. reset: true removes the override.\r\n",
+        "description": "Sets the project's override of one provider model (04 §6.1): fields such as kind, prices, context window,\ncache_mode and capabilities, merged over the synced or shipped row (null clears a field). A model no source\nlists, e.g. on a self-hosted or custom provider, is declared this way; aliases then check its kind and\ncapabilities and the proxy prices it. reset: true removes the override.\n",
         "operationId": "ai_catalog.override",
         "parameters": [
           {
@@ -35112,6 +35148,12 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "supports_rerank": {
+                        "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "supports_responses": {
                         "type": "boolean",
                         "x-struct": null,
@@ -35119,6 +35161,12 @@
                       },
                       "supports_stream": {
                         "description": "custom: the script has convertStream",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "supports_video": {
+                        "description": "openai: the server exposes the OpenAI Videos job API",
                         "type": "boolean",
                         "x-struct": null,
                         "x-validate": null

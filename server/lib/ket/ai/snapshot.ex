@@ -41,7 +41,7 @@ defmodule Ket.AI.Snapshot do
           required(:provider) => Provider.t(),
           required(:upstream_model) => String.t(),
           required(:on_client_abort) => :cancel | :drain,
-          optional(:kind) => atom(),
+          optional(:kind) => atom() | nil,
           optional(:alias) => String.t() | nil,
           optional(:alias_id) => String.t() | nil,
           optional(:route_reason) => :alias | :direct,
@@ -305,7 +305,8 @@ defmodule Ket.AI.Snapshot do
       provider: p,
       upstream_model: upstream,
       on_client_abort: abort,
-      kind: Catalog.kind(entry && entry.data),
+      # nil: not in the catalog, so the kind is unchecked (04 §24.1)
+      kind: entry && Catalog.kind(entry.data),
       alias: nil,
       alias_id: nil,
       route_reason: :direct,

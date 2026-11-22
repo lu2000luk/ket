@@ -24,9 +24,18 @@ defmodule KetWeb.AI.Proxy do
       `retry-after` ≤ 2 s is retried on the same target up to `max_attempts` (3); any other upstream error is passed
       through with its status and body; transport failures → `upstream_error` (502) / `upstream_timeout` (504).
 
+  * Other kinds (04 §24.1, #140): `/ai/v1/embeddings` (`:oa_embed`) and `/ai/v1/rerank` (`:rerank`). The resolved
+    alias's kind, or the catalog row's for a direct name, must be the endpoint's (`wrong_kind`; a name the catalog
+    does not list is unchecked). The first target whose adapter serves the kind is used (`Ket.AI.Adapter.formats/4`;
+    none → `unsupported_feature`): passthrough to `openai` / `openrouter` (and `openai`-type rerank servers), Google
+    embeddings translated to `batchEmbedContents` and back (upstream errors then come in the OpenAI envelope).
+    Rerank honours the catalog's `max_documents`. Usage a provider does not report is estimated and flagged
+    (`usage_estimated`): embedding tokens as input bytes / 4, rerank `ceil(documents / 100)` search units. No
+    conversation id is forwarded for these kinds.
+
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
-  (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
-  `finish_reason`), which the `ai_requests` writer (#79) consumes.
+  (Ket's own time, §3.2), `ttft_us`; metadata ids, `model_kind`, formats, `translated`, `status`, `abort_action`,
+  `usage` (with the §24.1 unit fields), `usage_estimated`, `finish_reason`), which the `ai_requests` writer (#79) consumes.
 
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
   `drain_max_ms`, `max_body_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
@@ -35,7 +44,7 @@ defmodule KetWeb.AI.Proxy do
   """
   import Plug.Conn
 
-  alias Ket.AI.{Adapter, Attempt, Formats, Relay, Snapshot, Usage}
+  alias Ket.AI.{Adapter, Attempt, Catalog, Formats, Relay, Snapshot, Usage}
   alias Ket.AI.SSE.Scan
   alias Ket.Error
   alias KetWeb.AI
@@ -107,10 +116,11 @@ defmodule KetWeb.AI.Proxy do
   defp prepare(conn, auth, format, raw, opts) do
     with {:ok, req} <- Formats.parse(format, raw, opts),
          snap = Snapshot.get(auth.env_id),
-         {:ok, [t | _]} <- Snapshot.resolve(snap, req.model, auth.kind),
-         :ok <- chat_kind(t),
+         {:ok, [first | _] = ts} <- Snapshot.resolve(snap, req.model, auth.kind),
+         :ok <- kind_ok(first, req.kind),
+         {:ok, t, egress, entry} <- pick(ts, req, snap),
+         :ok <- documents_ok(req, t, entry),
          {:ok, adapter} <- adapter(t.provider) do
-      native = format in adapter.formats(t.provider, :chat, t.upstream_model)
       body = with_params(req.body, t)
 
       {:ok,
@@ -118,36 +128,97 @@ defmodule KetWeb.AI.Proxy do
          req: req,
          target: t,
          adapter: adapter,
-         native: native,
+         native: egress != nil,
+         translated: egress != nil and egress != format,
          abort: abort_action(conn, auth, t),
          attempt: %Attempt{
-           format: format,
+           format: egress || format,
            upstream_model: t.upstream_model,
            body: body,
            op: req.op,
            forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
            stream: req.stream,
            client_headers: conn.req_headers,
-           conversation_id: AI.header(conn, "ket-conversation-id")
+           # conversations are chat-only (04 §24.1)
+           conversation_id: if(req.kind == :chat, do: AI.header(conn, "ket-conversation-id"))
          }
        }}
     end
   end
 
-  defp chat_kind(t) do
+  # the resolved alias or catalog row must have the endpoint's kind; a model missing from the catalog is unchecked
+  defp kind_ok(t, kind) do
     case Map.get(t, :kind, :chat) do
-      :chat ->
+      k when k == kind or k == nil ->
         :ok
 
       k ->
         {:error,
          Error.new(
            :invalid_input,
-           "#{t[:alias] || "#{t.provider.slug}/#{t.upstream_model}"} is a #{k} model; this endpoint serves chat",
+           "#{t[:alias] || "#{t.provider.slug}/#{t.upstream_model}"} is a #{k} model; this endpoint serves #{kind}",
            %{reason: "wrong_kind"}
          )}
     end
   end
+
+  # Kind-aware target filtering (04 §24.1): the first target whose adapter serves the kind, with the egress format
+  # (the ingress one, or Google embeddings translated). Chat keeps the first target: a chat format it does not serve
+  # natively waits for translation (#74), and a custom provider is answered by `adapter/1`.
+  defp pick([t | _], %{kind: :chat, format: f}, _snap) do
+    native = f in Adapter.formats(t.provider, :chat, t.upstream_model, nil)
+    {:ok, t, if(native, do: f), nil}
+  end
+
+  defp pick(ts, req, snap) do
+    overrides = Map.get(snap, :overrides, %{})
+
+    found =
+      Enum.find_value(ts, fn t ->
+        entry = Catalog.entry(t.provider, t.upstream_model, overrides)
+
+        case egress(t, req.kind, req.format, entry) do
+          nil -> if Adapter.module(t.provider) == :error, do: {t, nil, entry}
+          e -> {t, e, entry}
+        end
+      end)
+
+    case found do
+      {t, e, entry} ->
+        {:ok, t, e, entry}
+
+      nil ->
+        t = hd(ts)
+
+        {:error,
+         Error.new(
+           :unsupported_feature,
+           "#{t[:alias] || "#{t.provider.slug}/#{t.upstream_model}"}: #{t.provider.slug} (#{t.provider.api_type}) does not serve #{req.kind} models"
+         )}
+    end
+  end
+
+  defp egress(t, kind, format, entry) do
+    fs = Adapter.formats(t.provider, kind, t.upstream_model, entry && entry.data)
+
+    cond do
+      format in fs -> format
+      kind == :embedding and :gm_embed in fs -> :gm_embed
+      true -> nil
+    end
+  end
+
+  # rerank: the catalog's `max_documents` (04 §24.2)
+  defp documents_ok(%{kind: :rerank, items: n}, t, %{data: %{"max_documents" => max}})
+       when is_integer(max) and n > max,
+       do:
+         {:error,
+          Error.new(
+            :invalid_input,
+            "#{t.provider.slug}/#{t.upstream_model} takes at most #{max} documents (got #{n})"
+          )}
+
+  defp documents_ok(_req, _t, _entry), do: :ok
 
   defp with_params(body, t) when is_map(body) do
     # stored params come back through Jason (nil for null), the body encoder is :json (null is :null)
@@ -293,16 +364,32 @@ defmodule KetWeb.AI.Proxy do
         )
 
       {_, code, _} ->
+        {ctype, body} = error_body(ctx, r, body)
+
         conn =
           conn
           |> ket_headers(ctx, r, n)
-          |> put_resp_header("content-type", content_type(r.headers, "application/json"))
+          |> put_resp_header("content-type", ctype)
           |> send_resp(r.status, body)
 
         emit(ctx, n, %{status: :upstream_error, error: code, http_status: r.status}, now_us(), 0)
         conn
     end
   end
+
+  # a translated request gets the upstream error in the client's envelope, with the upstream status and message
+  defp error_body(%{translated: true} = ctx, r, body) do
+    msg =
+      case Usage.decode(body) do
+        %{"error" => %{"message" => m}} when is_binary(m) -> String.slice(m, 0, 2000)
+        _ -> "the provider answered #{r.status}"
+      end
+
+    e = %{Error.new(:upstream_error, msg) | status: r.status}
+    {"application/json", Formats.error(ctx.req.format, e, ctx.rid)}
+  end
+
+  defp error_body(_ctx, r, body), do: {content_type(r.headers, "application/json"), body}
 
   defp fail(conn, ctx, %Error{} = e, n) do
     conn = AI.error(conn, ctx.req.format, e, ctx.rid)
@@ -316,6 +403,7 @@ defmodule KetWeb.AI.Proxy do
     case Relay.read_body(r, ctx.cfg.max_body_bytes, ctx.cfg.ttfb_timeout_ms) do
       {:ok, body} ->
         t_done = now_us()
+        {body, exact} = translate(ctx, body)
         {u, finish} = Usage.extract(ctx.req.format, body)
 
         conn =
@@ -325,7 +413,7 @@ defmodule KetWeb.AI.Proxy do
           |> put_resp_header("content-type", content_type(r.headers, "application/json"))
           |> send_resp(r.status, body)
 
-        usage = Usage.normalize(ctx.req.format, u)
+        {usage, est} = settle(ctx, Usage.normalize(ctx.req.format, u))
 
         emit(
           ctx,
@@ -333,8 +421,8 @@ defmodule KetWeb.AI.Proxy do
           %{
             status: :ok,
             http_status: r.status,
-            usage: usage || estimated(nil, ctx, 0),
-            usage_estimated: usage == nil,
+            usage: usage,
+            usage_estimated: est or not exact,
             finish_reason: finish
           },
           now_us(),
@@ -358,6 +446,28 @@ defmodule KetWeb.AI.Proxy do
         fail(conn, ctx, Error.new(:upstream_error, "the provider closed the connection"), n)
     end
   end
+
+  # a translated answer in the client's shape (Google embeddings, 04 §24.2); `exact` is false when its usage is Ket's
+  defp translate(%{translated: true} = ctx, body),
+    do:
+      Adapter.translate_response(ctx.attempt.format, body, %{
+        model: ctx.target.upstream_model,
+        est_input_tokens: ctx.req.est_input_tokens
+      })
+
+  defp translate(_ctx, body), do: {body, true}
+
+  # no usage, or a rerank answer without search units or tokens: Ket's estimate (04 §24.1), flagged
+  # (rerank is billed in search units, so no token estimate there)
+  defp settle(%{req: %{kind: :rerank}} = ctx, nil),
+    do: {Map.merge(Usage.normalize(:rerank, %{}), ctx.req.est_units), true}
+
+  defp settle(%{req: %{kind: :rerank}} = ctx, %{search_units: 0, input: 0} = u),
+    do: {Map.merge(u, ctx.req.est_units), true}
+
+  defp settle(ctx, nil), do: {estimated(nil, ctx, 0), true}
+
+  defp settle(_ctx, u), do: {u, false}
 
   # --- streamed ---------------------------------------------------------------------------------------------------
 
@@ -451,7 +561,7 @@ defmodule KetWeb.AI.Proxy do
   # 04 §3.5: input from the stream's own usage (Anthropic message_start) or the request estimate; output from the
   # content bytes seen
   defp estimated(usage, ctx, out_bytes) do
-    u = usage || Usage.normalize(ctx.req.format, %{})
+    u = usage || Map.merge(Usage.normalize(ctx.req.format, %{}), ctx.req.est_units)
     input = if u.input + u.cache_read > 0, do: u.input, else: ctx.req.est_input_tokens
     %{u | input: input, output: max(u.output, div(out_bytes, 4))}
   end
@@ -521,9 +631,10 @@ defmodule KetWeb.AI.Proxy do
           provider_id: p.id,
           api_type: p.api_type,
           upstream_model: ctx.target.upstream_model,
+          model_kind: ctx.req.kind,
           ingress_format: ctx.req.format,
-          egress_format: ctx.req.format,
-          translated: false,
+          egress_format: ctx.attempt.format,
+          translated: ctx.translated,
           stream: ctx.req.stream,
           attempts: n,
           abort_action: nil,

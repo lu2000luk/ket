@@ -9,7 +9,7 @@ defmodule Ket.AI.Adapter.Google do
   """
   @behaviour Ket.AI.Adapter
 
-  alias Ket.AI.Adapter
+  alias Ket.AI.{Adapter, Usage}
 
   @impl true
   def api_type, do: :google
@@ -35,7 +35,9 @@ defmodule Ket.AI.Adapter.Google do
       action ->
         base = if Adapter.versioned?(p.base_url, ["/v1beta", "/v1"]), do: "", else: "/v1beta"
         path = base <> "/models/" <> URI.encode(a.upstream_model) <> action
-        Adapter.post(p, Adapter.join(p.base_url, path), [], body(a, raw), a.stream)
+
+        with {:ok, body} <- body(a, raw),
+             do: Adapter.post(p, Adapter.join(p.base_url, path), [], body, a.stream)
     end
   end
 
@@ -46,9 +48,81 @@ defmodule Ket.AI.Adapter.Google do
   defp action(%{format: :gm_tts}), do: ":interactions"
   defp action(_), do: nil
 
-  # Gemini bodies carry no model: decoded ones (other kinds, built by #140+) are encoded as they are
-  defp body(%{body: body}, _raw) when is_map(body), do: body
-  defp body(_a, raw), do: raw
+  # Gemini chat bodies are forwarded as they came; embeddings are translated from the OpenAI shape (04 §24.2)
+  defp body(%{format: :gm_embed, body: b, upstream_model: m}, _raw), do: embed_request(b, m)
+  defp body(%{body: body}, _raw) when is_map(body), do: {:ok, body}
+  defp body(_a, raw), do: {:ok, raw}
+
+  # Voyage-style `input_type` maps to Gemini's task type
+  @task_types %{"query" => "RETRIEVAL_QUERY", "document" => "RETRIEVAL_DOCUMENT"}
+
+  defp embed_request(b, model) do
+    input = b["input"]
+
+    cond do
+      b["encoding_format"] == "base64" ->
+        unsupported("encoding_format base64 is not served by Google embeddings")
+
+      not (is_binary(input) or (is_list(input) and Enum.all?(input, &is_binary/1))) ->
+        unsupported("token-array input is not served by Google embeddings")
+
+      true ->
+        req =
+          %{"model" => "models/" <> model}
+          |> put_opt("outputDimensionality", b["dimensions"])
+          |> put_opt("taskType", Map.get(@task_types, b["input_type"]))
+
+        {:ok,
+         %{
+           "requests" =>
+             for(
+               t <- List.wrap(input),
+               do: Map.put(req, "content", %{"parts" => [%{"text" => t}]})
+             )
+         }}
+    end
+  end
+
+  defp put_opt(m, _k, nil), do: m
+  defp put_opt(m, k, v), do: Map.put(m, k, v)
+
+  defp unsupported(msg), do: {:error, Ket.Error.new(:unsupported_feature, msg)}
+
+  @doc """
+  A `batchEmbedContents` answer as an OpenAI embeddings list (04 §24.2): `data[i].embedding = embeddings[i].values`,
+  `model` the upstream model, usage from `usageMetadata.promptTokenCount` when Google reports it (exact), else the
+  request estimate (`est_input_tokens`, input bytes / 4). A body of another shape is returned unchanged.
+  """
+  @spec embeddings_response(binary(), map()) :: {binary(), boolean()}
+  def embeddings_response(body, %{model: model, est_input_tokens: est}) do
+    case Usage.decode(body) do
+      %{"embeddings" => list} = doc when is_list(list) ->
+        data =
+          for {e, i} <- Enum.with_index(list),
+              do: %{"object" => "embedding", "index" => i, "embedding" => values(e)}
+
+        {exact, n} =
+          case doc["usageMetadata"] do
+            %{"promptTokenCount" => n} when is_integer(n) and n >= 0 -> {true, n}
+            _ -> {false, est}
+          end
+
+        out = %{
+          "object" => "list",
+          "data" => data,
+          "model" => model,
+          "usage" => %{"prompt_tokens" => n, "total_tokens" => n}
+        }
+
+        {IO.iodata_to_binary(:json.encode(out)), exact}
+
+      _ ->
+        {body, false}
+    end
+  end
+
+  defp values(%{"values" => v}) when is_list(v), do: v
+  defp values(_), do: []
 
   @impl true
   def classify_error(status, headers, body), do: Adapter.classify(status, headers, body)

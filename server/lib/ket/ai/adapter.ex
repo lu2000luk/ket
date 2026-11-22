@@ -12,6 +12,10 @@ defmodule Ket.AI.Adapter do
   Formats: chat `:oa_chat | :oa_resp | :an_msg | :gm_gen`; other kinds `:oa_embed`, `:gm_embed`, `:rerank`,
   `:oa_image`, `:gm_image`, `:oa_video`, `:oa_speech`, `:gm_tts`, `:oa_transcribe`, `:or_stt`, `:gm_stt`,
   `:or_decision` (their endpoints arrive with #140 to #143).
+
+  As built (#140): `formats/4` is what the proxy and the alias checks ask (the adapter's `formats/3` plus `:rerank`
+  on an `openai` server whose catalog row has the `supports_rerank` capability); `translate_response/3` converts a
+  translated non-chat answer back to the client shape (Google `batchEmbedContents` → OpenAI embeddings).
   """
   alias Ket.AI.{Attempt, Probe, Provider}
   alias Ket.Error
@@ -50,6 +54,35 @@ defmodule Ket.AI.Adapter do
   @doc "The adapter module of `provider`'s apiType, or `:error` (`custom`)."
   @spec module(Provider.t()) :: {:ok, module()} | :error
   def module(%Provider{api_type: t}), do: Map.fetch(@adapters, t)
+
+  @doc """
+  The formats `p` serves for `kind` and `model` (04 §24.1): the adapter's `formats/3`, plus `:rerank` for an `openai`
+  server whose catalog `data` lists `supports_rerank`. `[]` for a `custom` provider (its script decides, #139).
+  """
+  @spec formats(Provider.t(), kind(), String.t(), map() | nil) :: [atom()]
+  def formats(p, kind, model, data) do
+    case module(p) do
+      {:ok, m} ->
+        case m.formats(p, kind, model) do
+          [] when kind == :rerank and p.api_type == :openai ->
+            if "supports_rerank" in ((data || %{})["capabilities"] || []), do: [:rerank], else: []
+
+          fs ->
+            fs
+        end
+
+      :error ->
+        []
+    end
+  end
+
+  @doc """
+  The client-shaped body of a translated non-chat answer (`egress` the upstream format): `{body, exact_usage?}`.
+  `ctx`: `model` (the upstream model), `est_input_tokens`.
+  """
+  @spec translate_response(atom(), binary(), map()) :: {binary(), boolean()}
+  def translate_response(:gm_embed, body, ctx),
+    do: Ket.AI.Adapter.Google.embeddings_response(body, ctx)
 
   # --- shared by the adapters -------------------------------------------------------------------------------------
 
