@@ -94,11 +94,20 @@ defmodule Ket.Feedback.Triage do
       texts
       |> Enum.with_index(1)
       |> Enum.map_join("\n\n", fn {t, i} ->
-        "<item id=\"#{i}\">\n#{String.slice(t, 0, @clip)}\n</item>"
+        "<item id=\"#{i}\">\n#{t |> String.slice(0, @clip) |> escape()}\n</item>"
       end)
 
     {system, user}
   end
+
+  @doc "`text` with `&`, `<` and `>` escaped, so an item cannot close its `<item>` tag (prompt injection)."
+  @spec escape(String.t()) :: String.t()
+  def escape(text),
+    do:
+      text
+      |> String.replace("&", "&amp;")
+      |> String.replace("<", "&lt;")
+      |> String.replace(">", "&gt;")
 
   @doc """
   Parses the model's answer for `n` items against the option values of `options`: `%{index => result}` (1-based),
@@ -156,7 +165,11 @@ defmodule Ket.Feedback.Triage do
   end
 
   defp label(v) when is_binary(v) do
-    case v |> String.trim() |> String.downcase() |> String.slice(0, 64) do
+    case v
+         |> String.replace(<<0>>, "")
+         |> String.trim()
+         |> String.downcase()
+         |> String.slice(0, 64) do
       "" -> nil
       s -> s
     end

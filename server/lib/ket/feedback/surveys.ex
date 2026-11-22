@@ -36,6 +36,7 @@ defmodule Ket.Feedback.Surveys do
   @day_ms 86_400_000
   @max_open_text 2_000
   @max_rows 100_000
+  @page 5_000
 
   @doc "The question types."
   def types, do: @types
@@ -432,7 +433,7 @@ defmodule Ket.Feedback.Surveys do
   @spec for_request(String.t(), map(), keyword()) :: {[map()], (-> any())}
   def for_request(env_id, ctx, opts \\ []) do
     with [_ | _] = actives <- active(env_id),
-         %{ctx: full} <- Snapshot.context(env_id, ctx, opts),
+         %{ctx: full, verified: verified} <- Snapshot.context(env_id, ctx, opts),
          usr when is_binary(usr) <- get_in(full, ["user", "id"]),
          %{} = cfg <- Settings.for_env(env_id) do
       now = System.os_time(:millisecond)
@@ -444,13 +445,22 @@ defmodule Ket.Feedback.Surveys do
 
       wire = for {s, _} <- picked, do: wire(s, cfg)
 
-      if wire != [] and Keyword.get(opts, :mark, true),
+      # an unverified claimed appId must not write another user's markers (cooldown poisoning, row growth)
+      if wire != [] and Keyword.get(opts, :mark, true) and markable?(full, verified),
         do: {wire, fn -> UserKV.put_reserved(env_id, usr, @last_shown, now) end},
         else: {wire, fn -> :ok end}
     else
       _ -> {[], fn -> :ok end}
     end
   end
+
+  @doc """
+  Whether a caller may write the survey markers of `ctx`'s user: a verified identity (`Snapshot.context/3`), or an
+  anonymous-only one (the id derives from the caller's own `anonymousId`).
+  """
+  @spec markable?(map(), boolean()) :: boolean()
+  def markable?(_ctx, true), do: true
+  def markable?(ctx, false), do: get_in(ctx, ["user", "appId"]) in [nil, ""]
 
   defp kv(env_id, usr) do
     case UserKV.list(env_id, usr, "$survey") do
@@ -681,28 +691,67 @@ defmodule Ket.Feedback.Surveys do
     q =
       from(e in Entry,
         where: e.env_id == ^env_id and e.survey_id == ^s.id and is_nil(e.deleted_at),
-        limit: @max_rows,
-        select: {e.metadata, e.sentiment_value, e.sentiment_score}
+        order_by: [asc: e.id],
+        limit: @page,
+        select: {e.id, e.metadata, e.sentiment_value, e.sentiment_score}
       )
+      |> since(opts[:since])
+      |> until(opts[:until])
 
-    rows = q |> since(opts[:since]) |> until(opts[:until]) |> Repo.all()
-    answers = Enum.map(rows, fn {m, _, _} -> (m || %{})["answers"] || %{} end)
-    scores = for {_, _, sc} <- rows, is_number(sc), do: sc
+    acc = collect(q, nil, %{n: 0, answers: %{}, scores: [], values: []}, s.questions)
 
     %{
       survey_id: s.id,
-      responses: length(rows),
-      questions:
-        for(
-          q <- s.questions,
-          do: question_stats(q, for(a <- answers, v = a[q["id"]], v != nil, do: v))
-        ),
-      sentiment: %{
-        average_score: average(scores),
-        counts: rows |> Enum.map(&elem(&1, 1)) |> Enum.reject(&is_nil/1) |> Enum.frequencies()
-      }
+      responses: acc.n,
+      questions: for(q <- s.questions, do: question_stats(q, Map.get(acc.answers, q["id"], []))),
+      sentiment: %{average_score: average(acc.scores), counts: Enum.frequencies(acc.values)}
     }
   end
+
+  # pages of @page rows, so only one page of metadata is held at a time
+  defp collect(_q, _after, %{n: n} = acc, _questions) when n >= @max_rows, do: acc
+
+  defp collect(q, after_id, acc, questions) do
+    rows = q |> after_row(after_id) |> Repo.all()
+    acc = Enum.reduce(rows, acc, &add_row(&1, &2, questions))
+
+    if length(rows) < @page,
+      do: acc,
+      else: collect(q, rows |> List.last() |> elem(0), acc, questions)
+  end
+
+  defp after_row(q, nil), do: q
+  defp after_row(q, id), do: where(q, [e], e.id > ^id)
+
+  defp add_row({_id, meta, value, score}, acc, questions) do
+    given =
+      case meta do
+        %{"answers" => %{} = a} -> a
+        _ -> %{}
+      end
+
+    %{
+      acc
+      | n: acc.n + 1,
+        answers: Enum.reduce(questions, acc.answers, &add_answer(&1, given[&1["id"]], &2)),
+        scores: if(is_number(score), do: [score | acc.scores], else: acc.scores),
+        values: if(value, do: [value | acc.values], else: acc.values)
+    }
+  end
+
+  # an answer stored before the question changed type is left out instead of breaking the math
+  defp add_answer(_q, nil, answers), do: answers
+
+  defp add_answer(q, v, answers) do
+    case answer(q, v) do
+      {:ok, v} -> Map.update(answers, q["id"], [kept(q, v)], &[kept(q, v) | &1])
+      :error -> answers
+    end
+  end
+
+  # open text is only counted: keep no copy of the text
+  defp kept(%{"type" => "open_text"}, _v), do: true
+  defp kept(_q, v), do: v
 
   defp since(q, nil), do: q
   defp since(q, t), do: where(q, [e], e.inserted_at >= ^t)

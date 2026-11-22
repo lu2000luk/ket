@@ -21,7 +21,7 @@ defmodule Ket.Feedback.Jobs.Submitted do
   use Oban.Worker, queue: :default, max_attempts: 10
 
   alias Ket.Error
-  alias Ket.Feedback.{Entry, Inbox, Settings, Store, Surveys}
+  alias Ket.Feedback.{Entry, Inbox, Settings, Store, Survey, Surveys}
   alias Ket.Repo
   alias Ket.Scripts.{Dispatch, HookUser}
 
@@ -62,8 +62,10 @@ defmodule Ket.Feedback.Jobs.Submitted do
 
   defp survey(e) do
     at = DateTime.to_unix(e.inserted_at, :millisecond)
-    if e.user_id, do: Surveys.mark_responded(e.env_id, e.user_id, e.survey_id, at)
-    answers = (e.metadata || %{})["answers"] || %{}
+    if e.user_id && markable?(e), do: Surveys.mark_responded(e.env_id, e.user_id, e.survey_id, at)
+
+    # free text stays in the feedback row (masked there); the analytics event keeps scores and choices
+    answers = Map.drop((e.metadata || %{})["answers"] || %{}, open_text_ids(e.survey_id))
 
     props =
       %{
@@ -81,6 +83,19 @@ defmodule Ket.Feedback.Jobs.Submitted do
 
     send_event(e, "$survey_response", props, survey_uuid(e.id))
   end
+
+  defp open_text_ids(survey_id) do
+    case Repo.get(Survey, survey_id) do
+      %{questions: qs} -> for %{"type" => "open_text", "id" => id} <- qs, do: id
+      nil -> []
+    end
+  end
+
+  # an unproven claimed appId may not mark that user answered (unless the env accepts claimed identities)
+  defp markable?(e),
+    do:
+      e.identity_verified or is_nil(e.app_user_id) or
+        not Ket.Keys.require_verified_identity?(e.env_id)
 
   defp nps_category(%{rating_scale: 10, rating: r}) when r >= 9, do: "promoter"
   defp nps_category(%{rating_scale: 10, rating: r}) when r >= 7, do: "passive"

@@ -255,8 +255,8 @@ defmodule Ket.Feedback.Clusters do
     Repo.update_all(
       from(c in Cluster, where: c.id == ^id and c.title_edited == false),
       set: [
-        title: String.slice(title, 0, @max_title),
-        summary: summary && String.slice(summary, 0, @max_summary),
+        title: title |> String.replace(<<0>>, "") |> String.slice(0, @max_title),
+        summary: summary && summary |> String.replace(<<0>>, "") |> String.slice(0, @max_summary),
         titled_size: current_size(id),
         updated_at: DateTime.utc_now()
       ]
@@ -284,12 +284,23 @@ defmodule Ket.Feedback.Clusters do
   # -- recluster
 
   @doc """
-  Recomputes the open clusters of `env_id` (embedding `model`) from `vectors` (`%{fbk_id => vector}`, the members'
-  stored embeddings): centroids, merges at similarity ≥ 0.9 (into the larger cluster), sizes. Returns the open
-  clusters that need a title afterwards.
+  Recomputes the open clusters of `env_id` (embedding `model`) from the members' stored embeddings: centroids,
+  merges at similarity ≥ 0.9 (into the larger cluster), sizes. `centroid` maps a cluster's member ids to the mean of
+  their embeddings (`{:ok, vector | nil}`; an error or nil keeps the old centroid), or is a `%{fbk_id => vector}`
+  map. Returns the open clusters that need a title afterwards.
   """
-  @spec recluster(String.t(), String.t(), %{String.t() => [float()]}) :: {:ok, [Cluster.t()]}
-  def recluster(env_id, model, vectors) do
+  @spec recluster(
+          String.t(),
+          String.t(),
+          %{String.t() => [float()]} | ([String.t()] -> {:ok, [float()] | nil} | {:error, term()})
+        ) :: {:ok, [Cluster.t()]}
+  def recluster(env_id, model, %{} = vectors),
+    do:
+      recluster(env_id, model, fn ids ->
+        {:ok, for(id <- ids, v = vectors[id], v != nil, do: v) |> mean() |> nil_if_empty()}
+      end)
+
+  def recluster(env_id, model, centroid) when is_function(centroid, 1) do
     now = DateTime.utc_now()
 
     clusters =
@@ -300,7 +311,7 @@ defmodule Ket.Feedback.Clusters do
       )
 
     members = members(env_id)
-    fresh = Enum.map(clusters, &refresh(&1, Map.get(members, &1.id, []), vectors))
+    fresh = Enum.map(clusters, &refresh(&1, Map.get(members, &1.id, []), centroid))
     {kept, merges} = merge(Enum.sort_by(fresh, & &1.size, :desc))
 
     {:ok, _} =
@@ -324,10 +335,18 @@ defmodule Ket.Feedback.Clusters do
       )
       |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
 
-  defp refresh(c, ids, vectors) do
-    vs = for id <- ids, v = vectors[id], v != nil, do: v
-    %{c | centroid: if(vs == [], do: c.centroid, else: mean(vs)), size: length(ids)}
+  defp refresh(c, ids, centroid) do
+    v =
+      case ids != [] && centroid.(ids) do
+        {:ok, [_ | _] = v} -> v
+        _ -> c.centroid
+      end
+
+    %{c | centroid: v, size: length(ids)}
   end
+
+  defp nil_if_empty([]), do: nil
+  defp nil_if_empty(v), do: v
 
   defp merge_into({from_id, into_id}, now) do
     Repo.update_all(from(e in Entry, where: e.cluster_id == ^from_id), set: [cluster_id: into_id])
