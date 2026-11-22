@@ -12,6 +12,10 @@ defmodule Ket.Storage do
   public listener (`api` role) with no other auth: the token is `base64url(JSON {k, e, f}).base64url(HMAC)`,
   HMAC-SHA256 under a key derived from `KET_SECRET_KEY_BASE`, so it names one key until its expiry (`e`, unix
   seconds) and cannot be altered. Without a secret key base (dev) a random per-node key is used.
+
+  Uploads (added #86): `presign_put/4` returns `<KET_PUBLIC_URL>/api/v1/uploads/<token>`, served by `KetWeb.Uploads`:
+  a `PUT` of at most `max_bytes` streamed into the key. Its token has the same shape under a key derived for
+  uploads only (`{k, e, m}`, `m` the byte cap), so a download token never authorizes an upload or the reverse.
   """
   use Boundary, deps: [], exports: []
 
@@ -88,7 +92,7 @@ defmodule Ket.Storage do
       exp = Keyword.get_lazy(opts, :now, fn -> System.os_time(:second) end) + min(ttl_s, @max_ttl)
       claims = %{k: key, e: exp, f: opts[:filename] || Path.basename(key)}
       payload = Base.url_encode64(Jason.encode!(claims), padding: false)
-      {:ok, public_url() <> "/api/v1/objects/" <> payload <> "." <> sign(payload)}
+      {:ok, public_url() <> "/api/v1/objects/" <> payload <> "." <> sign(payload, :get)}
     else
       {:error, :invalid_key}
     end
@@ -100,7 +104,7 @@ defmodule Ket.Storage do
     now = Keyword.get_lazy(opts, :now, fn -> System.os_time(:second) end)
 
     with [payload, sig] <- String.split(token, ".", parts: 2),
-         true <- Plug.Crypto.secure_compare(sign(payload), sig),
+         true <- Plug.Crypto.secure_compare(sign(payload, :get), sig),
          {:ok, json} <- Base.url_decode64(payload, padding: false),
          {:ok, %{"k" => key, "e" => exp, "f" => name}} when is_integer(exp) <- Jason.decode(json),
          true <- valid_key?(key) and is_binary(name) do
@@ -110,16 +114,55 @@ defmodule Ket.Storage do
     end
   end
 
-  defp sign(payload),
-    do: :crypto.mac(:hmac, :sha256, signing_key(), payload) |> Base.url_encode64(padding: false)
-
-  defp signing_key do
-    case Application.get_env(:ket, :boot, [])[:secret_key_base] ||
-           Application.get_env(:ket, __MODULE__, [])[:secret] do
-      nil -> node_key()
-      secret -> :crypto.mac(:hmac, :sha256, secret, "ket-storage-presign-v1")
+  @doc """
+  An upload URL for `key` valid for `ttl_s` seconds (at most 7 days): one `PUT` body of at most `max_bytes`
+  replaces the object. Opts: `now` (unix seconds, tests).
+  """
+  @spec presign_put(String.t(), pos_integer(), pos_integer(), keyword()) ::
+          {:ok, String.t()} | {:error, term()}
+  def presign_put(key, ttl_s, max_bytes, opts \\ [])
+      when is_integer(ttl_s) and ttl_s > 0 and is_integer(max_bytes) and max_bytes > 0 do
+    if valid_key?(key) do
+      exp = Keyword.get_lazy(opts, :now, fn -> System.os_time(:second) end) + min(ttl_s, @max_ttl)
+      payload = Base.url_encode64(Jason.encode!(%{k: key, e: exp, m: max_bytes}), padding: false)
+      {:ok, public_url() <> "/api/v1/uploads/" <> payload <> "." <> sign(payload, :put)}
+    else
+      {:error, :invalid_key}
     end
   end
+
+  @doc "Checks an upload token: `{:ok, %{key, max_bytes}}`, or `{:error, :invalid | :expired}`."
+  @spec verify_put(String.t(), keyword()) :: {:ok, map()} | {:error, :invalid | :expired}
+  def verify_put(token, opts \\ []) when is_binary(token) do
+    now = Keyword.get_lazy(opts, :now, fn -> System.os_time(:second) end)
+
+    with [payload, sig] <- String.split(token, ".", parts: 2),
+         true <- Plug.Crypto.secure_compare(sign(payload, :put), sig),
+         {:ok, json} <- Base.url_decode64(payload, padding: false),
+         {:ok, %{"k" => key, "e" => exp, "m" => max}} when is_integer(exp) and is_integer(max) <-
+           Jason.decode(json),
+         true <- valid_key?(key) do
+      if exp >= now, do: {:ok, %{key: key, max_bytes: max}}, else: {:error, :expired}
+    else
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp sign(payload, purpose),
+    do:
+      :crypto.mac(:hmac, :sha256, signing_key(purpose), payload)
+      |> Base.url_encode64(padding: false)
+
+  defp signing_key(purpose) do
+    case Application.get_env(:ket, :boot, [])[:secret_key_base] ||
+           Application.get_env(:ket, __MODULE__, [])[:secret] do
+      nil -> :crypto.mac(:hmac, :sha256, node_key(), Atom.to_string(purpose))
+      secret -> :crypto.mac(:hmac, :sha256, secret, label(purpose))
+    end
+  end
+
+  defp label(:get), do: "ket-storage-presign-v1"
+  defp label(:put), do: "ket-storage-presign-put-v1"
 
   # dev without KET_SECRET_KEY_BASE: links work on this node until it restarts
   defp node_key do

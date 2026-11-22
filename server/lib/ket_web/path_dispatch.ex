@@ -4,7 +4,7 @@ defmodule KetWeb.PathDispatch do
 
   `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
-  (`KetWeb.Objects`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
+  (`KetWeb.Objects`) and presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
   document) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
@@ -13,7 +13,7 @@ defmodule KetWeb.PathDispatch do
   @behaviour Plug
 
   alias Ket.Error
-  alias KetWeb.{Edge.Router, Git, Objects, OpsRouter, Problem, Session}
+  alias KetWeb.{Edge.Router, Git, Objects, OpsRouter, Problem, Session, Uploads}
 
   @edge ~w(i f c ofrep)
   @roles ~w(edge api ai)a
@@ -57,6 +57,9 @@ defmodule KetWeb.PathDispatch do
 
   def call(%{path_info: ["api", "v1", "objects", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Objects.call(conn, token) end)
+
+  def call(%{path_info: ["api", "v1", "uploads", token]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> Uploads.call(conn, token) end)
 
   # dashboard sign-in and bootstrap (01 §4.4, 08 §2.8)
   def call(%{path_info: ["api", "v1", top | _] = path} = conn, roles)

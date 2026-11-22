@@ -7,3 +7,5 @@
 *.body binary
 # recorded SSE streams are byte-exact (some providers frame with CRLF)
 *.sse -text
+*.elf binary
+*.dsym binary
