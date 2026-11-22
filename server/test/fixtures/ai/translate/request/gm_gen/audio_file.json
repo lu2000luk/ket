@@ -1,0 +1,35 @@
+{
+  "expect": {
+    "an_msg": {
+      "error": "unsupported_feature",
+      "message": "provider file ids cannot be used across formats (prv serves an_msg); send ket-translation: lenient to drop it"
+    },
+    "oa_chat": {
+      "error": "unsupported_feature",
+      "message": "provider file ids cannot be used across formats (prv serves oa_chat); send ket-translation: lenient to drop it"
+    },
+    "oa_resp": {
+      "error": "unsupported_feature",
+      "message": "provider file ids cannot be used across formats (prv serves oa_resp); send ket-translation: lenient to drop it"
+    }
+  },
+  "input": {
+    "contents": [
+      {
+        "parts": [
+          {
+            "text": "Transcribe"
+          },
+          {
+            "fileData": {
+              "fileUri": "https://generativelanguage.googleapis.com/v1beta/files/abc123",
+              "mimeType": "audio/mpeg"
+            }
+          }
+        ],
+        "role": "user"
+      }
+    ]
+  },
+  "note": "audio by Gemini Files API uri (#170): a provider file id, refused across formats (strict)"
+}

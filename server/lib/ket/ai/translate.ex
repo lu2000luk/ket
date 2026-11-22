@@ -11,6 +11,12 @@ defmodule Ket.AI.Translate do
   clamped (`x-ket-clamped-params`); lossy features (`capabilities/0` cells `:no`) are `400 unsupported_feature`
   unless the mode is `:lenient`, which drops them with a `ket-warning`.
 
+  Multimodal inputs (04 §25.5, #170): audio, video and document parts are checked per target by `accepts?/3` (the
+  egress format, the matrix flags `audio_input` / `video_input` / `file_input` and the catalog row's `audio` /
+  `video` / `pdf` capabilities). A part the target cannot take is lossy: `400 unsupported_feature` in strict mode
+  (documents name the `file-parser` plugin), dropped in lenient mode, where the proxy also runs the file-parser
+  (`pdf-text`) first so base64 documents reach the model as text.
+
   `custom` providers never come here (their script converts, §4.4), nor do other model kinds (§24).
   """
   alias Ket.AI.{Formats, IR, ParamMatrix, Usage}
@@ -27,7 +33,13 @@ defmodule Ket.AI.Translate do
 
   @type mode :: :strict | :lenient | :strict_params
   @type notes :: %{dropped: [String.t()], clamped: [String.t()], warnings: [String.t()]}
-  @type target :: %{api_type: atom(), upstream_model: String.t(), slug: String.t()}
+  # `capabilities`: the catalog row's (nil when the model has no row: unchecked)
+  @type target :: %{
+          required(:api_type) => atom(),
+          required(:upstream_model) => String.t(),
+          required(:slug) => String.t(),
+          optional(:capabilities) => [String.t()] | nil
+        }
 
   @doc "The chat formats this module translates between."
   def formats, do: @formats
@@ -74,8 +86,13 @@ defmodule Ket.AI.Translate do
       {"Images (base64, URL)", all.(:yes)},
       {"Image `detail`", %{all.(:yes) | an_msg: :warn, gm_gen: :warn}},
       {"PDF / documents (base64)", all.(:yes)},
+      {"Documents by URL (fetched and inlined for OpenAI Chat, except OpenRouter, and Gemini)",
+       all.(:yes)},
       {"Provider file ids (cross-format)", all.(:no)},
-      {"Audio input", %{all.(:yes) | an_msg: :no, oa_resp: :no}},
+      {"Audio input (base64; URLs fetched and inlined)",
+       %{all.(:yes) | an_msg: :no, oa_resp: :no}},
+      {"Video input (URL or base64; models with video input)",
+       %{all.(:yes) | an_msg: :no, oa_resp: :no}},
       {"Structured output (JSON schema)", all.(:yes)},
       {"JSON mode (`json_object`)", %{all.(:yes) | an_msg: :no}},
       {"Parallel tool-call control", %{all.(:yes) | gm_gen: :warn}},
@@ -229,6 +246,8 @@ defmodule Ket.AI.Translate do
     steps = [
       &file_ids/1,
       &audio/1,
+      &video/1,
+      &documents/1,
       &server_tools/1,
       &candidates/1,
       &json_object/1,
@@ -295,6 +314,9 @@ defmodule Ket.AI.Translate do
   end
 
   defp file_id?({kind, %{file_id: _}, _}) when kind in [:image, :document], do: true
+  defp file_id?({kind, %{file_id: _}}) when kind in [:audio, :video], do: true
+
+  # shortcut: Ket's own file ids (/ai/v1/files, 04 §25.6) are not resolved yet; they land with #166
   defp file_id?(_), do: false
 
   defp file_ids(%{from: same, to: same} = st), do: {:ok, st}
@@ -311,10 +333,30 @@ defmodule Ket.AI.Translate do
       else: {:ok, st}
   end
 
+  @doc """
+  Whether `target` takes `kind` (`:audio | :video | :file`) input parts when sent `format` (04 §25.5): the format
+  has the part, the parameter matrix flag is on and the catalog row lists the capability (`audio`, `video`, `pdf`;
+  unchecked when the model has no row). OpenRouter takes files for every model (it parses them itself).
+  """
+  @spec accepts?(:audio | :video | :file, atom(), target()) :: boolean()
+  def accepts?(kind, format, target) do
+    flags = ParamMatrix.flags(target.api_type, target.upstream_model)
+    caps = Map.get(target, :capabilities)
+    listed? = fn cap -> caps == nil or cap in caps end
+
+    case kind do
+      :audio -> format in [:oa_chat, :gm_gen] and flags.audio_input and listed?.("audio")
+      :video -> format in [:oa_chat, :gm_gen] and flags.video_input and listed?.("video")
+      :file -> target.api_type == :openrouter or (flags.file_input and listed?.("pdf"))
+    end
+  end
+
+  defp model_name(st), do: "#{st.target.slug}/#{st.target.upstream_model}"
+
   defp audio?(b), do: match?({:audio, _}, b)
 
   defp audio(st) do
-    no_audio = st.to in [:an_msg, :oa_resp] or not st.flags.audio_input
+    no_audio = not accepts?(:audio, st.to, st.target)
 
     if no_audio and any_block?(st.ir, &audio?/1),
       do:
@@ -323,6 +365,35 @@ defmodule Ket.AI.Translate do
           "audio_input",
           "audio input is not supported",
           &drop_blocks(&1, fn b -> audio?(b) end)
+        ),
+      else: {:ok, st}
+  end
+
+  defp video?(b), do: match?({:video, _}, b)
+
+  defp video(st) do
+    if any_block?(st.ir, &video?/1) and not accepts?(:video, st.to, st.target),
+      do:
+        lossy(
+          st,
+          "video_input",
+          "video input is not supported by #{model_name(st)}",
+          &drop_blocks(&1, fn b -> video?(b) end)
+        ),
+      else: {:ok, st}
+  end
+
+  defp document?(b), do: match?({:document, _, _}, b)
+
+  defp documents(st) do
+    if any_block?(st.ir, &document?/1) and not accepts?(:file, st.to, st.target),
+      do:
+        lossy(
+          st,
+          "file_input",
+          "file input is not supported by #{model_name(st)}; add plugins: [{\"id\": \"file-parser\"}] " <>
+            "to send its text",
+          &drop_blocks(&1, fn b -> document?(b) end)
         ),
       else: {:ok, st}
   end
@@ -395,9 +466,16 @@ defmodule Ket.AI.Translate do
     end
   end
 
-  # Gemini takes no URLs for images/documents and OpenAI Chat none for documents: Ket fetches and inlines (§5.3)
+  # Gemini takes no URLs for images/documents/audio and OpenAI Chat none for documents/audio: Ket fetches and
+  # inlines (§5.3, §25.5); OpenRouter takes document URLs, video URLs go as they are
   defp inline_urls(%{to: to} = st) when to in [:gm_gen, :oa_chat] do
-    kinds = if to == :gm_gen, do: [:image, :document], else: [:document]
+    kinds =
+      cond do
+        to == :gm_gen -> [:image, :document, :audio]
+        st.target.api_type == :openrouter -> [:audio]
+        true -> [:document, :audio]
+      end
+
     fetch? = &url_block?(&1, kinds)
 
     if any_block?(st.ir, fetch?),
@@ -408,12 +486,14 @@ defmodule Ket.AI.Translate do
   defp inline_urls(st), do: {:ok, st}
 
   defp url_block?({k, %{url: url}, _}, kinds) when is_binary(url), do: k in kinds
+  defp url_block?({:audio, %{url: url}}, kinds) when is_binary(url), do: :audio in kinds
   defp url_block?(_b, _kinds), do: false
 
   defp inline_all(st, fetch?) do
     urls =
-      for {kind, %{url: url}, _} = b <- all_blocks(st.ir),
+      for b <- all_blocks(st.ir),
           fetch?.(b),
+          {kind, url} = block_url(b),
           IR.data_url(url) == nil,
           do: {url, kind}
 
@@ -432,6 +512,15 @@ defmodule Ket.AI.Translate do
     data = IR.data_url(url) || Map.fetch!(fetched, url)
     {kind, src |> Map.delete(:url) |> Map.merge(data), cache}
   end
+
+  defp inline({:audio, %{url: url} = src}, fetched) do
+    data = IR.data_url(url) || Map.fetch!(fetched, url)
+    src = src |> Map.delete(:url) |> Map.merge(data)
+    {:audio, Map.put(src, :format, IR.audio_format(src.mime))}
+  end
+
+  defp block_url({kind, %{url: url}, _}), do: {kind, url}
+  defp block_url({:audio, %{url: url}}), do: {:audio, url}
 
   defp fetch_all([], _deadline, _budget, acc), do: acc
 
@@ -469,6 +558,7 @@ defmodule Ket.AI.Translate do
 
   defp mime({_, v}, _kind), do: v |> String.split(";") |> hd() |> String.trim()
   defp mime(nil, :image), do: "image/png"
+  defp mime(nil, :audio), do: "audio/wav"
   defp mime(nil, _kind), do: "application/pdf"
 
   # explicit cache markers go only where they mean something: Anthropic, and OpenRouter (which forwards them);

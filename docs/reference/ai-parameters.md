@@ -19,6 +19,10 @@ or `strict-params`.
   becomes `auto` with `strict: true` tools and `x-ket-clamped-params: tool_choice=auto`.
 - Lossy features (cells marked "no" below) are `400 unsupported_feature` unless the mode is `lenient`, which
   drops them with a `ket-warning`. Cells marked "warn" are translated with a `ket-warning`.
+- Audio, video and document parts are checked per target: the egress format, the Audio / Video / File input
+  columns below and the catalog row's `audio` / `video` / `pdf` capabilities (unchecked for a model the catalog
+  does not list). A part the target cannot take is a lossy feature; in `lenient` mode base64 documents are first
+  parsed to text by the `file-parser` plugin (`pdf-text`), which a strict request can ask for explicitly.
 
 ## Feature support by egress format
 
@@ -30,8 +34,10 @@ or `strict-params`.
 | Images (base64, URL) | yes | yes | yes | yes |
 | Image `detail` | yes | yes | warn | warn |
 | PDF / documents (base64) | yes | yes | yes | yes |
+| Documents by URL (fetched and inlined for OpenAI Chat, except OpenRouter, and Gemini) | yes | yes | yes | yes |
 | Provider file ids (cross-format) | no | no | no | no |
-| Audio input | yes | no | no | yes |
+| Audio input (base64; URLs fetched and inlined) | yes | no | no | yes |
+| Video input (URL or base64; models with video input) | yes | no | no | yes |
 | Structured output (JSON schema) | yes | yes | yes | yes |
 | JSON mode (`json_object`) | yes | yes | no | yes |
 | Parallel tool-call control | yes | yes | yes | warn |
@@ -44,24 +50,24 @@ or `strict-params`.
 
 Later rows override earlier ones for models they match.
 
-| apiType | Model | Sampling params | Effort levels | Thinking required | Budget tokens | Forced tool_choice | Mid-conversation system | Audio input | Max output | Note |
-|---|---|---|---|---|---|---|---|---|---|---|
-| `anthropic` | `*` | `temperature`, `top_p`, `top_k`, `stop` | — | no | yes | yes | no | no | 64000 | older Claude models: sampling and budget_tokens thinking, no effort levels |
-| `anthropic` | `claude-opus-4*` | `temperature`, `top_p`, `top_k`, `stop` | — | no | yes | yes | no | no | 32000 |  |
-| `anthropic` | `claude-sonnet-4-5*` | `temperature`, `top_p`, `top_k`, `stop` | `low`, `medium`, `high` | no | yes | yes | no | no | 64000 |  |
-| `anthropic` | `claude-opus-4-5*` | `temperature`, `top_p`, `top_k`, `stop` | `low`, `medium`, `high` | no | yes | yes | no | no | 64000 |  |
-| `anthropic` | `claude-sonnet-5*` | `stop` | `low`, `medium`, `high`, `xhigh`, `max` | no | no | yes | yes | no | 128000 | current models: sampling rejected, adaptive thinking with effort [verify] |
-| `anthropic` | `claude-opus-5*` | `stop` | `low`, `medium`, `high`, `xhigh`, `max` | yes | no | no | yes | no | 128000 | Opus 5.5 migration guide: non-default temperature/top_p/top_k rejected, effort low..max, thinking cannot be disabled, forced tool_choice rejected with thinking on [verify] |
-| `anthropic` | `claude-haiku-5*` | `stop` | `low`, `medium`, `high` | no | no | yes | yes | no | 64000 |  |
-| `google` | `*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `low`, `high` | no | no | yes | no | yes | 65536 |  |
-| `google` | `gemini-2*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | — | no | yes | yes | no | yes | 65536 | 2.x: thinkingBudget tokens, no levels |
-| `google` | `gemini-2.5-pro*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | — | yes | yes | yes | no | yes | 65536 | thinking cannot be turned off [verify] |
-| `google` | `gemini-3*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `low`, `high` | yes | no | yes | no | yes | 65536 | thinkingLevel; function-call turns need thought signatures [verify] |
-| `google` | `gemini-3-flash*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `minimal`, `low`, `medium`, `high` | yes | no | yes | no | yes | 65536 |  |
-| `openai` | `*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | no | no | yes | yes | yes | — | any OpenAI-compatible server: everything is forwarded |
-| `openai` | `gpt-*` | `temperature`, `top_p`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | — | no | no | yes | yes | yes | — | OpenAI GPT models: no top_k, no reasoning effort before GPT-5 |
-| `openai` | `gpt-5*` | `stop`, `seed`, `logprobs`, `top_logprobs` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` | no | no | yes | yes | yes | — | reasoning models: non-default sampling is rejected [verify] |
-| `openai` | `o1*` | `stop`, `seed` | `low`, `medium`, `high` | no | no | yes | yes | yes | — |  |
-| `openai` | `o3*` | `stop`, `seed` | `low`, `medium`, `high` | no | no | yes | yes | yes | — |  |
-| `openai` | `o4*` | `stop`, `seed` | `low`, `medium`, `high` | no | no | yes | yes | yes | — |  |
-| `openrouter` | `*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | no | yes | yes | yes | yes | — | OpenRouter normalizes parameters per upstream itself and drops what a model does not take; provider.require_parameters is forwarded instead of a Ket 400 |
+| apiType | Model | Sampling params | Effort levels | Thinking required | Budget tokens | Forced tool_choice | Mid-conversation system | Audio input | Video input | File input | Max output | Note |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `anthropic` | `*` | `temperature`, `top_p`, `top_k`, `stop` | — | no | yes | yes | no | no | no | yes | 64000 | older Claude models: sampling and budget_tokens thinking, no effort levels |
+| `anthropic` | `claude-opus-4*` | `temperature`, `top_p`, `top_k`, `stop` | — | no | yes | yes | no | no | no | yes | 32000 |  |
+| `anthropic` | `claude-sonnet-4-5*` | `temperature`, `top_p`, `top_k`, `stop` | `low`, `medium`, `high` | no | yes | yes | no | no | no | yes | 64000 |  |
+| `anthropic` | `claude-opus-4-5*` | `temperature`, `top_p`, `top_k`, `stop` | `low`, `medium`, `high` | no | yes | yes | no | no | no | yes | 64000 |  |
+| `anthropic` | `claude-sonnet-5*` | `stop` | `low`, `medium`, `high`, `xhigh`, `max` | no | no | yes | yes | no | no | yes | 128000 | current models: sampling rejected, adaptive thinking with effort [verify] |
+| `anthropic` | `claude-opus-5*` | `stop` | `low`, `medium`, `high`, `xhigh`, `max` | yes | no | no | yes | no | no | yes | 128000 | Opus 5.5 migration guide: non-default temperature/top_p/top_k rejected, effort low..max, thinking cannot be disabled, forced tool_choice rejected with thinking on [verify] |
+| `anthropic` | `claude-haiku-5*` | `stop` | `low`, `medium`, `high` | no | no | yes | yes | no | no | yes | 64000 |  |
+| `google` | `*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `low`, `high` | no | no | yes | no | yes | yes | yes | 65536 |  |
+| `google` | `gemini-2*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | — | no | yes | yes | no | yes | yes | yes | 65536 | 2.x: thinkingBudget tokens, no levels |
+| `google` | `gemini-2.5-pro*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | — | yes | yes | yes | no | yes | yes | yes | 65536 | thinking cannot be turned off [verify] |
+| `google` | `gemini-3*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `low`, `high` | yes | no | yes | no | yes | yes | yes | 65536 | thinkingLevel; function-call turns need thought signatures [verify] |
+| `google` | `gemini-3-flash*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `minimal`, `low`, `medium`, `high` | yes | no | yes | no | yes | yes | yes | 65536 |  |
+| `openai` | `*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | no | no | yes | yes | yes | yes | yes | — | any OpenAI-compatible server: everything is forwarded (video_url parts too, as vLLM takes them) |
+| `openai` | `gpt-*` | `temperature`, `top_p`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | — | no | no | yes | yes | yes | no | yes | — | OpenAI GPT models: no top_k, no reasoning effort before GPT-5 |
+| `openai` | `gpt-5*` | `stop`, `seed`, `logprobs`, `top_logprobs` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` | no | no | yes | yes | yes | no | yes | — | reasoning models: non-default sampling is rejected [verify] |
+| `openai` | `o1*` | `stop`, `seed` | `low`, `medium`, `high` | no | no | yes | yes | yes | no | yes | — |  |
+| `openai` | `o3*` | `stop`, `seed` | `low`, `medium`, `high` | no | no | yes | yes | yes | no | yes | — |  |
+| `openai` | `o4*` | `stop`, `seed` | `low`, `medium`, `high` | no | no | yes | yes | yes | no | yes | — |  |
+| `openrouter` | `*` | `temperature`, `top_p`, `top_k`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logprobs`, `top_logprobs` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | no | yes | yes | yes | yes | yes | yes | — | OpenRouter normalizes parameters per upstream itself and drops what a model does not take; provider.require_parameters is forwarded instead of a Ket 400 |

@@ -1,0 +1,108 @@
+{
+  "expect": {
+    "an_msg": {
+      "body": {
+        "max_tokens": 16000,
+        "messages": [
+          {
+            "content": "Read",
+            "role": "user"
+          }
+        ],
+        "model": "claude-sonnet-5-5"
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": [
+          "dropped=file_input"
+        ]
+      }
+    },
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "Read"
+              }
+            ],
+            "role": "user"
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": [
+          "dropped=file_input"
+        ]
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Read",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "gpt-5.5",
+        "store": false
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": [
+          "dropped=file_input"
+        ]
+      }
+    }
+  },
+  "input": {
+    "messages": [
+      {
+        "content": [
+          {
+            "text": "Read",
+            "type": "text"
+          },
+          {
+            "file": {
+              "file_data": "data:application/pdf;base64,JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+              "filename": "a.pdf"
+            },
+            "type": "file"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "model": "oai/gpt"
+  },
+  "mode": "lenient",
+  "note": "lenient: the PDF part is dropped with a warning for targets without file input (the proxy parses it to text first, 04 §25.5)",
+  "targets": {
+    "an_msg": {
+      "capabilities": [
+        "tools"
+      ]
+    },
+    "gm_gen": {
+      "capabilities": [
+        "tools"
+      ]
+    },
+    "oa_resp": {
+      "capabilities": [
+        "tools"
+      ]
+    }
+  }
+}

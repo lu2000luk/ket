@@ -44,7 +44,7 @@ defmodule Ket.AI.Catalog do
   @kinds ~w(chat embedding rerank image video tts stt decision)
   @kind_atoms Map.new(Ket.AI.Adapter.kinds(), &{Atom.to_string(&1), &1})
   @cache_modes ~w(explicit_markers automatic implicit none)
-  @capabilities ~w(tools vision pdf audio json_schema reasoning forced_tool_choice sampling_params
+  @capabilities ~w(tools vision pdf audio video json_schema reasoning forced_tool_choice sampling_params
     mid_conversation_system budget_tokens mid_conversation_effort thinking_required supports_rerank)
   @efforts ~w(minimal low medium high xhigh max)
   @fields Map.merge(Map.new(@ints, &{&1, :integer}), %{

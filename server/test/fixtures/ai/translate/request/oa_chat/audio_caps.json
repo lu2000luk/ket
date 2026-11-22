@@ -1,0 +1,46 @@
+{
+  "expect": {
+    "an_msg": {
+      "error": "unsupported_feature",
+      "message": "audio input is not supported (prv serves an_msg); send ket-translation: lenient to drop it"
+    },
+    "gm_gen": {
+      "error": "unsupported_feature",
+      "message": "audio input is not supported (prv serves gm_gen); send ket-translation: lenient to drop it"
+    },
+    "oa_resp": {
+      "error": "unsupported_feature",
+      "message": "audio input is not supported (prv serves oa_resp); send ket-translation: lenient to drop it"
+    }
+  },
+  "input": {
+    "messages": [
+      {
+        "content": [
+          {
+            "text": "Listen",
+            "type": "text"
+          },
+          {
+            "input_audio": {
+              "data": "UklGRiQAAABXQVZFZm10IBAAAAABAAEA",
+              "format": "mp3"
+            },
+            "type": "input_audio"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "model": "oai/gpt"
+  },
+  "note": "audio to a Gemini model whose catalog row lacks audio (strict 400); a data-URL-free input_audio part",
+  "targets": {
+    "gm_gen": {
+      "capabilities": [
+        "tools",
+        "vision"
+      ]
+    }
+  }
+}

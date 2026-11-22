@@ -1,0 +1,85 @@
+{
+  "expect": {
+    "an_msg": {
+      "body": {
+        "max_tokens": 16000,
+        "messages": [
+          {
+            "content": "Describe",
+            "role": "user"
+          }
+        ],
+        "model": "claude-sonnet-5-5"
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": [
+          "dropped=video_input"
+        ]
+      }
+    },
+    "oa_chat": {
+      "body": {
+        "messages": [
+          {
+            "content": "Describe",
+            "role": "user"
+          }
+        ],
+        "model": "gpt-4.1"
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": [
+          "dropped=video_input"
+        ]
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Describe",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "gpt-5.5",
+        "store": false
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": [
+          "dropped=video_input"
+        ]
+      }
+    }
+  },
+  "input": {
+    "contents": [
+      {
+        "parts": [
+          {
+            "text": "Describe"
+          },
+          {
+            "inlineData": {
+              "data": "AAAAIGZ0eXBpc29tAAACAGlzb21pc28y",
+              "mimeType": "video/mp4"
+            }
+          }
+        ],
+        "role": "user"
+      }
+    ]
+  },
+  "mode": "lenient",
+  "note": "lenient: video is dropped with a warning where the target has no video input (gpt-4.1, Anthropic, Responses)"
+}

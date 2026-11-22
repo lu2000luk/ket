@@ -96,6 +96,8 @@ defmodule KetWeb.AI.Proxy do
   usage of every round summed); streams end with `ket.citations` / `ket.healing` SSE events. Telemetry adds
   `plugins`, `web_engine`, `search_requests`, `search_cost_micros`, `files_parsed`, `plugin_usage` and `healed`.
   shortcut: the plugin run is prepared once, on the first usable target, and reused on fallback targets.
+  A lenient request to a target without file input (`Ket.AI.Translate.accepts?/3`, 04 §25.5) gets the
+  file-parser on `pdf-text` when it did not ask for it.
 
   Videos (04 §24.4, #142): `POST /ai/v1/videos` (`:oa_video`) is submitted like any request to `openrouter` or
   an `openai` provider with `settings.supports_video` (`callback_url` removed from the upstream body; a `vk` key
@@ -687,13 +689,27 @@ defmodule KetWeb.AI.Proxy do
   end
 
   # plugins (04 §25.2): engines picked, external search and file parsing done once (on the first usable target)
-  defp plugins(%{plugins: %{} = pl, run: nil} = ctx) do
-    with {:ok, run} <- Plugins.prepare(pl, ctx.req, plugin_info(ctx)),
-         do: plugin_ir(%{ctx | run: run})
+  defp plugins(%{run: nil} = ctx) do
+    case file_fallback(ctx) do
+      %{} = pl ->
+        with {:ok, run} <- Plugins.prepare(pl, ctx.req, plugin_info(ctx)),
+             do: plugin_ir(%{ctx | plugins: pl, run: run})
+
+      nil ->
+        {:ok, ctx}
+    end
   end
 
-  defp plugins(%{run: %{}} = ctx), do: plugin_ir(ctx)
-  defp plugins(ctx), do: {:ok, ctx}
+  defp plugins(ctx), do: plugin_ir(ctx)
+
+  # lenient requests to a target without file input get their base64 documents parsed to text (04 §25.5)
+  defp file_fallback(%{mode: :lenient, req: %{kind: :chat}, egress: egress} = ctx) when egress != nil do
+    if Translate.accepts?(:file, egress, translate_target(ctx)),
+      do: ctx.plugins,
+      else: Plugins.with_file_parser(ctx.plugins)
+  end
+
+  defp file_fallback(ctx), do: ctx.plugins
 
   # a plugin edited the request: a translated target encodes the IR in `start/3`, passthrough re-encodes it here
   defp plugin_ir(%{run: %{ir: %IR.Request{} = ir}} = ctx) do
@@ -1553,8 +1569,16 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp translate_target(ctx) do
-    p = ctx.target.provider
-    %{api_type: p.api_type, upstream_model: ctx.target.upstream_model, slug: p.slug}
+    t = ctx.target
+    p = t.provider
+    entry = Catalog.entry(p, t.upstream_model, Map.get(ctx.snap, :overrides, %{}))
+
+    %{
+      api_type: p.api_type,
+      upstream_model: t.upstream_model,
+      slug: p.slug,
+      capabilities: entry && entry.data["capabilities"]
+    }
   end
 
   defp translated(ctx, egress, body, notes),

@@ -1,0 +1,81 @@
+{
+  "expect": {
+    "an_msg": {
+      "error": "unsupported_feature",
+      "message": "video input is not supported by prv/claude-sonnet-5-5 (prv serves an_msg); send ket-translation: lenient to drop it"
+    },
+    "oa_chat": {
+      "body": {
+        "messages": [
+          {
+            "content": [
+              {
+                "text": "Compare the clips",
+                "type": "text"
+              },
+              {
+                "type": "video_url",
+                "video_url": {
+                  "url": "data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28y"
+                }
+              },
+              {
+                "type": "video_url",
+                "video_url": {
+                  "url": "https://www.youtube.com/watch?v=ket"
+                }
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "google/gemini-2.5-flash"
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "error": "unsupported_feature",
+      "message": "video input is not supported by prv/gpt-5.5 (prv serves oa_resp); send ket-translation: lenient to drop it"
+    }
+  },
+  "input": {
+    "contents": [
+      {
+        "parts": [
+          {
+            "text": "Compare the clips"
+          },
+          {
+            "inlineData": {
+              "data": "AAAAIGZ0eXBpc29tAAACAGlzb21pc28y",
+              "mimeType": "video/mp4"
+            },
+            "videoMetadata": {
+              "endOffset": "5s",
+              "fps": 2,
+              "startOffset": "1s"
+            }
+          },
+          {
+            "fileData": {
+              "fileUri": "https://www.youtube.com/watch?v=ket",
+              "mimeType": "video/mp4"
+            }
+          }
+        ],
+        "role": "user"
+      }
+    ]
+  },
+  "note": "inline video with videoMetadata and a YouTube fileData part (#170): OpenRouter gets video_url parts (data URL, URL), Anthropic and Responses refuse them",
+  "targets": {
+    "oa_chat": {
+      "api_type": "openrouter",
+      "model": "google/gemini-2.5-flash"
+    }
+  }
+}
