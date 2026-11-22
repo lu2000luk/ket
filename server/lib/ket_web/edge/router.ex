@@ -11,7 +11,7 @@ defmodule KetWeb.Edge.Router do
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
-  alias KetWeb.Edge.{Computed, Envelope, Flags, FlagStream, Hooks, OFREP}
+  alias KetWeb.Edge.{Computed, Envelope, Feedback, Flags, FlagStream, Hooks, OFREP}
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
@@ -42,6 +42,7 @@ defmodule KetWeb.Edge.Router do
       event: "/i/v1/e",
       import: "/i/v1/import",
       envelope: "/i/v1/envelope",
+      feedback_config: "/i/v1/feedback/config",
       flags: "/f/v1",
       computed: "/c/v1"
     },
@@ -83,6 +84,7 @@ defmodule KetWeb.Edge.Router do
   post("/i/v1/sentry/api/:_project/envelope", do: Envelope.call(conn, :sentry))
   post("/i/v1/sentry/api/:_project/store", do: Envelope.call(conn, :store))
   post("/i/v1/hooks/:id", do: Hooks.call(conn, id))
+  get("/i/v1/feedback/config", do: Feedback.config(conn))
 
   post("/ofrep/v1/evaluate/flags", do: OFREP.call(conn, nil))
   post("/ofrep/v1/evaluate/flags/:key", do: OFREP.call(conn, key))

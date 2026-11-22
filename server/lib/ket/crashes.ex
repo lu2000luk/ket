@@ -15,6 +15,7 @@ defmodule Ket.Crashes do
       Ket.Cluster,
       Ket.Compliance,
       Ket.Error,
+      Ket.Feedback,
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,

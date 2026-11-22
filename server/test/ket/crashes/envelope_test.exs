@@ -75,7 +75,7 @@ defmodule Ket.Crashes.EnvelopeTest do
       assert size == byte_size(data)
     end
 
-    test "unknown, deferred and extra items are skipped unread and counted" do
+    test "unknown, deferred and extra items are skipped unread and counted; feedback is kept" do
       tx = ~s({"type":"transaction"}\n{"spans":[]})
       profile = ~s({"type":"profile","length":5}\nab\ncd)
       sessions = ~s({"type":"sessions"}\n{"aggregates":[]})
@@ -99,8 +99,8 @@ defmodule Ket.Crashes.EnvelopeTest do
           ])
         )
 
-      assert types({:ok, r}) == ["event", "client_report"]
-      assert r.warnings == %{unsupported_item: 2, deferred_item: 3, extra_event: 1}
+      assert types({:ok, r}) == ["event", "feedback", "client_report"]
+      assert r.warnings == %{unsupported_item: 2, deferred_item: 2, extra_event: 1}
     end
 
     test "an item over its limit is skipped unread, the next one is parsed" do
