@@ -94,7 +94,9 @@ defmodule Ket.Ingest.Rows do
       rule_id: "SimpleAggregateFunction(any, String)",
       flag_version: "SimpleAggregateFunction(max, UInt32)",
       client_id: "SimpleAggregateFunction(any, UUID)",
-      retention_days: "SimpleAggregateFunction(max, UInt16)"
+      retention_days: "SimpleAggregateFunction(max, UInt16)",
+      reason: "SimpleAggregateFunction(any, #{@lc})",
+      reason_detail: "SimpleAggregateFunction(any, #{@lc})"
     ],
     group_properties: [
       env_id: "UUID",
@@ -289,7 +291,9 @@ defmodule Ket.Ingest.Rows do
           distinct_id: app || anon,
           rule_id: text(p["$rule_id"]),
           flag_version: uint32(p["$flag_version"]),
-          retention_days: @retention_days
+          retention_days: @retention_days,
+          reason: text(p["$reason"]),
+          reason_detail: text(p["$reason_detail"])
         }
 
         [values(:flag_exposures, base, extra)]
