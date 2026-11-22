@@ -5,11 +5,12 @@ defmodule Ket.Shard.State do
 
   The state is a map. Persisted fields: `:c` counters (`name => integer`), `:v` versioned values
   (`field => {value, version}`), `:i` idem replies (the last 64), `:k` pinned idem replies (kept by the partition) and `:u` the recent
-  hooked-event uuids (`Ket.Shard.Events`; hooked-event counters are `:c` entries named `"e:" <> event`). Volatile fields, never flushed and empty
-  after a handoff: `:a` activity since the profile was fetched, `:p` the profile cache.
+  hooked-event uuids of the last minutes (`Ket.Shard.Events`; hooked-event counters are `:c` entries named `"e:" <> event`), `:s` absorbed
+  event counters waiting for their seed. Volatile fields, never flushed and empty after a handoff: `:a` activity since the profile was
+  fetched, `:p` the profile cache, `:w` the full recent hooked-event uuid set.
   """
 
-  @volatile [:a, :p]
+  @volatile [:a, :p, :w]
   @profile_ttl_ms 300_000
   @fill_ms 5_000
 
@@ -21,7 +22,8 @@ defmodule Ket.Shard.State do
     {{:ok, n}, put(state, :c, name, n)}
   end
 
-  def count(state, name), do: {{:ok, Map.get(field(state, :c), name, 0)}, state}
+  def count(state, name),
+    do: {{:ok, Map.get(field(state, :c), name, Map.get(field(state, :s), name, 0))}, state}
 
   def fetch(state, name), do: {{:ok, Map.get(field(state, :v), name)}, state}
 
@@ -84,14 +86,30 @@ defmodule Ket.Shard.State do
 
   @doc "Empties counters and values and returns them (the source half of `Ket.Shard.merge_user/4`)."
   def take(state),
-    do: {{:ok, Map.take(state, [:c, :v])}, Map.drop(state, [:c, :v, :a, :p])}
+    do: {{:ok, Map.take(state, [:c, :v, :s])}, Map.drop(state, [:c, :v, :s, :a, :p])}
 
-  @doc "Adds taken counters; copies taken values the state lacks (the target wins, 02 §9.5)."
+  @doc """
+  Adds taken counters; copies taken values the state lacks (the target wins, 02 §9.5). A hooked-event counter
+  (`"e:"` prefix) the target has not created yet goes to `:s` instead, so the target is still seeded from its own
+  stored history (by derived user id) and the taken count is added then (`Ket.Shard.Events`).
+  """
   def absorb(state, taken) do
-    c = Map.merge(field(state, :c), Map.get(taken, :c, %{}), fn _, x, y -> x + y end)
+    own = field(state, :c)
+
+    {pending, add} =
+      taken
+      |> Map.get(:c, %{})
+      |> Map.merge(Map.get(taken, :s, %{}), &sum/3)
+      |> Map.split_with(fn {k, _} -> String.starts_with?(k, "e:") and not is_map_key(own, k) end)
+
+    c = Map.merge(own, add, &sum/3)
+    s = Map.merge(field(state, :s), pending, &sum/3)
     v = Map.merge(Map.get(taken, :v, %{}), field(state, :v))
-    {{:ok, :merged}, state |> Map.put(:c, c) |> Map.put(:v, v)}
+    state = state |> Map.put(:c, c) |> Map.put(:v, v)
+    {{:ok, :merged}, if(s == %{}, do: state, else: Map.put(state, :s, s))}
   end
+
+  defp sum(_, x, y), do: x + y
 
   @doc "Drops a pinned idem reply (see `Ket.Shard.merge_user/4`)."
   def forget(state, idem), do: {:ok, Map.update(state, :k, [], &List.keydelete(&1, idem, 0))}

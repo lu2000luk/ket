@@ -181,14 +181,14 @@ defmodule Ket.Shard do
   @doc """
   Hooked-event dispatch at the user's owner (03 §6.3, 02 §6.9), one call per user per batch. `entries` are
   `[{uuid, name, lane_job, spawn_job}]` (uuid: 16 bytes; jobs `{m, f, a}` or nil): an entry whose uuid the user's
-  recent set holds (4,096 uuids or 24 h, persisted with the state) is a duplicate and changes nothing; every other
+  recent set holds (4,096 uuids or 24 h in memory, the last 10 min persisted with the state) is a duplicate and changes nothing; every other
   one increments the counter of its name and its jobs are called with the post-increment count prepended, `:run`
   first: `apply(m, f, [:run, count | a])` once the state is committed (lane jobs one at a time per user, in order;
   spawn jobs at once), or `apply(m, f, [{:dropped, reason}, count | a])` when it will not run (`Ket.Shard.Partition`).
 
   Returns `{:ok, %{accepted: [{uuid, count}], duplicate: [uuid]}}`. Retrying is safe: a repeat is a duplicate.
   Options: `:counts` (`([name] -> %{name => n})`, asked once for names whose counter does not exist yet: the
-  bootstrap from stored history, 03 §19), `:timeout` (ms, default #{@timeout}).
+  bootstrap from stored history, 03 §19), `:timeout` (ms, default #{@timeout}, one deadline for the whole call).
   """
   @spec dispatch_events(String.t(), String.t(), [Events.entry()], keyword()) ::
           {:ok, %{accepted: [{binary(), pos_integer()}], duplicate: [binary()]}}
@@ -196,25 +196,42 @@ defmodule Ket.Shard do
   def dispatch_events(env_id, user_id, entries, opts \\ []) do
     key = {env_id, user_id}
     counts = opts[:counts]
-    run_opts = [safe: true, timeout: Keyword.get(opts, :timeout, @timeout)]
+    # one deadline for both runs of a seeded call (and the count source between them)
+    deadline = now() + Keyword.get(opts, :timeout, @timeout)
     op = fn seed -> {Events, :dispatch, [entries, wall(), seed]} end
+    run_opts = fn -> [safe: true, timeout: max(0, deadline - now())] end
 
-    case run(key, op.(if(counts, do: :ask, else: :skip)), run_opts) do
-      {:seed, names} -> run(key, op.(seed(counts, names)), run_opts)
+    case run(key, op.(if(counts, do: :ask, else: :skip)), run_opts.()) do
+      {:seed, names} -> seeded(key, op, seed(counts, names, deadline - now()), run_opts.())
       other -> other
     end
   end
 
+  # a source that does not answer by the deadline changes nothing (the next call asks again)
+  defp seeded(_key, _op, :timeout, _opts), do: unavailable(false)
+  defp seeded(key, op, seed, opts), do: run(key, op.(seed), opts)
+
   # a failing count source starts the counters at 0
-  defp seed(counts, names) do
-    case counts.(names) do
-      %{} = m -> m
-      _ -> %{}
+  defp seed(counts, names, left) do
+    {pid, ref} = spawn_monitor(fn -> exit({:ket_counts, ask(counts, names)}) end)
+
+    receive do
+      {:DOWN, ^ref, :process, _, {:ket_counts, %{} = m}} -> m
+      {:DOWN, ^ref, :process, _, _} -> %{}
+    after
+      max(0, left) ->
+        Process.exit(pid, :kill)
+        Process.demonitor(ref, [:flush])
+        :timeout
     end
+  end
+
+  defp ask(counts, names) do
+    counts.(names)
   rescue
     _ -> %{}
   catch
-    :exit, _ -> %{}
+    _, _ -> %{}
   end
 
   @doc "How many events `name` of the user `dispatch_events/4` has counted (0 if none): `ctx.userTriggerCount`."

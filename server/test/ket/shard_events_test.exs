@@ -236,13 +236,79 @@ defmodule Ket.ShardEventsTest do
         do: {:ok, _} = op.(for(_ <- 1..100, do: {uuid(), "e", nil, nil}), 2_000 + i)
 
     {state, _} = peek(k)
-    assert map_size(state.u) <= 4_096 + 512
-    refute Map.has_key?(state.u, first)
+    assert map_size(state.w) <= 4_096 + 512
+    refute Map.has_key?(state.w, first)
     {env, user} = k
     assert Shard.trigger_count(env, user, "e") == {:ok, 4_701}
 
+    # the persisted part is the small recent window only: the row is rewritten on every hooked event
+    assert map_size(state.u) <= 256 + 64
+    :ok = Shard.flush()
+    {:ok, {stored, _}} = DB.load([], k)
+    refute Map.has_key?(stored, :w)
+    assert map_size(stored.u) <= 256 + 64
+
     # a uuid pruned from the set is new again (KV writes stay deduped by their idem keys, 03 §6.3)
     assert {:ok, %{accepted: [_]}} = op.([{first, "e", nil, nil}], 3_000)
+  end
+
+  test "the persisted window keeps 10 minutes; older uuids stay deduped from memory" do
+    k = key()
+    [a, b] = for _ <- 1..2, do: uuid()
+    op = fn entries, now -> Shard.run(k, {Ket.Shard.Events, :dispatch, [entries, now, :skip]}) end
+    {:ok, _} = op.([{a, "e", nil, nil}], 0)
+    {:ok, _} = op.([{b, "e", nil, nil}], 600_001)
+
+    {state, _} = peek(k)
+    assert Map.keys(state.u) == [b]
+    assert Map.has_key?(state.w, a)
+    assert {:ok, %{accepted: [], duplicate: [^a]}} = op.([{a, "e", nil, nil}], 600_002)
+  end
+
+  test "merge_user: absorbed event counters wait for the target's own seed, then add to it" do
+    {env, from} = kf = key()
+    to = Ket.ID.generate("usr")
+    {:ok, _} = dispatch(kf, [entry(uuid(), "buy", :f1), entry(uuid(), "buy", :f2)])
+    assert :ok = Shard.merge_user(env, from, to)
+
+    # before its seed the target reports the absorbed count
+    assert Shard.trigger_count(env, to, "buy") == {:ok, 2}
+
+    # the target's 3 stored events still count: 3 stored + 2 absorbed + this one
+    counts = fn ["buy"] -> %{"buy" => 3} end
+
+    assert {:ok, %{accepted: [{_, 6}]}} =
+             dispatch({env, to}, [entry(uuid(), "buy", :t)], counts: counts)
+
+    assert Shard.trigger_count(env, to, "buy") == {:ok, 6}
+
+    # a target that already counts the event adds the absorbed counter at once
+    {:ok, _} = dispatch(kf, [entry(uuid(), "buy", :f3)], counts: fn _ -> %{} end)
+    assert :ok = Shard.merge_user(env, from, to)
+    assert Shard.trigger_count(env, to, "buy") == {:ok, 7}
+  end
+
+  test "a count source slower than the call's deadline changes nothing; the next call asks again" do
+    {env, user} = k = key()
+    test = self()
+
+    slow = fn _ ->
+      send(test, :asked)
+
+      receive do
+        :never -> %{}
+      end
+    end
+
+    assert {:error, %Ket.Error{code: :unavailable}} =
+             dispatch(k, [entry(uuid(), "buy", :a)], counts: slow, timeout: 300)
+
+    assert_received :asked
+    refute_receive {:job, _, _, :a}, 100
+    assert Shard.trigger_count(env, user, "buy") == {:ok, 0}
+
+    assert {:ok, %{accepted: [{_, 5}]}} =
+             dispatch(k, [entry(uuid(), "buy", :b)], counts: fn _ -> %{"buy" => 4} end)
   end
 
   defp peek(k) do

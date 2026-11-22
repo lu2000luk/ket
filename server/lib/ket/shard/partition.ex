@@ -26,6 +26,8 @@ defmodule Ket.Shard.Partition do
   @default_ttl 5_000
   @lane_max 64
   @commit_wait_ms 250
+  @hold_flush_ms 10
+  @slow_log_ms 5_000
 
   def start_link({i, store, limits}),
     do: GenServer.start_link(__MODULE__, {i, store, limits}, name: Shard.name(i))
@@ -50,7 +52,8 @@ defmodule Ket.Shard.Partition do
        # jobs: key => {running monitor ref | nil, queue of {token, mfa}}; token => {key, spawn mfas} until committed
        lanes: %{},
        lane_refs: %{},
-       held: %{}
+       held: %{},
+       slow_logged: nil
      }}
   end
 
@@ -134,7 +137,7 @@ defmodule Ket.Shard.Partition do
         {:noreply, s}
 
       {{key, spawns}, held} ->
-        Logger.warning("ket shard partition #{s.i}: commit slow, starting jobs uncommitted")
+        s = log_slow(s)
         {:noreply, settle(%{s | held: held}, key, token, spawns, :committed)}
     end
   end
@@ -160,6 +163,16 @@ defmodule Ket.Shard.Partition do
   end
 
   def handle_info(_, s), do: {:noreply, s}
+
+  # once per @slow_log_ms per partition: a store stall would otherwise log once per job-carrying op
+  defp log_slow(%{slow_logged: at} = s) do
+    if at == nil or now() - at >= @slow_log_ms do
+      Logger.warning("ket shard partition #{s.i}: commit slow, starting jobs uncommitted")
+      %{s | slow_logged: now()}
+    else
+      s
+    end
+  end
 
   @impl true
   def terminate(_, s) do
@@ -290,6 +303,20 @@ defmodule Ket.Shard.Partition do
   defp schedule(%{timer: nil} = s, ms), do: %{s | timer: Process.send_after(self(), :flush, ms)}
   defp schedule(s, _), do: s
 
+  # like `schedule/2`, but brings a later pending flush forward to `ms` (a stale :flush message is harmless)
+  defp schedule_within(%{timer: t} = s, ms) when is_reference(t) do
+    case Process.read_timer(t) do
+      left when is_integer(left) and left <= ms ->
+        s
+
+      _ ->
+        Process.cancel_timer(t)
+        %{s | timer: Process.send_after(self(), :flush, ms)}
+    end
+  end
+
+  defp schedule_within(s, ms), do: schedule(s, ms)
+
   # hands every dirty key and waiter to the flusher, which replies to the waiters after the commit
   defp flush(s, extra) do
     {entries, waiting, s} = take_dirty(%{s | waiting: extra ++ s.waiting})
@@ -402,7 +429,12 @@ defmodule Ket.Shard.Partition do
 
     spawns = for {:spawn, mfa} <- jobs, do: mfa
     held = Map.put(s.held, token, {key, spawns})
-    schedule(%{s | lanes: lanes, held: held, waiting: [waiter | s.waiting]}, 0)
+
+    # a short deadline instead of an immediate flush, so the commits of busy partitions still coalesce
+    schedule_within(
+      %{s | lanes: lanes, held: held, waiting: [waiter | s.waiting]},
+      @hold_flush_ms
+    )
   end
 
   defp settle(s, key, token, spawns, {:moved, _}) do
