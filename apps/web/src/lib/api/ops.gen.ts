@@ -145,6 +145,12 @@ export const OPS = {
   "approval_requests.get": ["GET", "/environments/{env_id}/approval-requests/{id}", "Get an approval request"],
   "approval_requests.list": ["GET", "/environments/{env_id}/approval-requests", "List approval requests"],
   "approval_requests.reject": ["POST", "/environments/{env_id}/approval-requests/{id}/reject", "Reject a pending change"],
+  "artifacts.create_upload": ["POST", "/projects/{project_id}/artifacts/uploads", "Start a debug artifact upload"],
+  "artifacts.delete": ["DELETE", "/projects/{project_id}/artifacts/{artifact_id}", "Delete a debug artifact"],
+  "artifacts.finalize": ["POST", "/projects/{project_id}/artifacts/uploads/{upload_id}/finalize", "Queue an uploaded debug artifact for processing"],
+  "artifacts.get": ["GET", "/projects/{project_id}/artifacts/{artifact_id}", "Get a debug artifact"],
+  "artifacts.get_upload": ["GET", "/projects/{project_id}/artifacts/uploads/{upload_id}", "Get a debug artifact upload"],
+  "artifacts.list": ["GET", "/projects/{project_id}/artifacts", "List debug artifacts"],
   "behavior_spaces.clusters": ["GET", "/environments/{env_id}/behavior_spaces/{id}/clusters", "Describe a behavior space's clusters"],
   "behavior_spaces.create": ["POST", "/projects/{project_id}/behavior_spaces", "Create a behavior space"],
   "behavior_spaces.delete": ["DELETE", "/projects/{project_id}/behavior_spaces/{id}", "Delete a behavior space"],
@@ -200,11 +206,14 @@ export const OPS = {
   "crashes.get": ["GET", "/environments/{env_id}/crashes/{id}", "Read one crash occurrence"],
   "crashes.list": ["GET", "/environments/{env_id}/crashes", "List crash occurrences"],
   "crashes.spool_status": ["GET", "/orgs/{org_id}/crash-spool", "Crash attachment spool usage per edge node"],
+  "crashes.symbolicate": ["POST", "/projects/{project_id}/crashes/symbolicate", "Symbolicate a crash event"],
+  "crashes.symbolizer_status": ["GET", "/orgs/{org_id}/symbolizer", "Symbolizer sidecar status per jobs node"],
   "deploy_requests.approve": ["POST", "/environments/{env_id}/deploy-requests/{id}/approve", "Approve a deploy request"],
   "deploy_requests.get": ["GET", "/projects/{project_id}/deploy-requests/{id}", "Get a deploy request"],
   "deploy_requests.list": ["GET", "/projects/{project_id}/deploy-requests", "List deploy requests"],
   "deploy_requests.reject": ["POST", "/environments/{env_id}/deploy-requests/{id}/reject", "Reject a deploy request"],
   "edge.api_v1_objects_token_.get": ["GET", "/objects/{token}", "Download a stored object (presigned link)"],
+  "edge.api_v1_uploads_token_.put": ["PUT", "/uploads/{token}", "Upload an object (presigned link)"],
   "elixir_hooks.create": ["POST", "/projects/{project_id}/elixir_hooks", "Build an Elixir hook version"],
   "elixir_hooks.delete": ["DELETE", "/projects/{project_id}/elixir_hooks/{id}", "Delete an Elixir hook version"],
   "elixir_hooks.get": ["GET", "/projects/{project_id}/elixir_hooks/{id}", "Get an Elixir hook version"],
@@ -500,4 +509,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","artifacts:read","artifacts:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
