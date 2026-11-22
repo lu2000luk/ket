@@ -6,9 +6,11 @@ import {
   createServerClient,
   type KetServer,
   type RequestScope,
+  type RulesCache,
   type ScopeStore,
   type ServerOptions,
 } from "./server.ts";
+import { hash, isObj } from "./util.ts";
 
 export type * from "./server.ts";
 export { crashRequest, LIB_VERSION, requestMeta } from "./server.ts";
@@ -63,4 +65,102 @@ export function wrapFetch<Env, Ctx extends WaitUntilContext | undefined>(
       { ...(waitUntil ? { waitUntil } : {}), ...scope?.(req, env) },
     );
   };
+}
+
+/** The cache entry name the edge client reads its rules from (`flags.cache`) for secret key `key`. */
+export const rulesCacheKey = (key: string): string => `ket:flags:rules:${hash(key)}`;
+
+/** Options of `handleRulesWebhook`. */
+export interface RulesWebhookOptions {
+  /** The webhook endpoint's `whsec_…` signing secret. */
+  secret: string;
+  /** The `ket_sk_…` key the edge client is initialized with: it names the cache entry. */
+  key: `ket_sk_${string}`;
+  /** The cache the edge client gets as `flags.cache` (a Workers KV namespace fits). */
+  cache: RulesCache;
+  /** Accepted clock skew of `webhook-timestamp`, in seconds; default 300. */
+  toleranceSec?: number;
+}
+
+/**
+ * Receives Ket's rules webhook (05 §6.5, event `flags.rules_changed`) and stores the rules where
+ * `init(key, { flags: { cache } })` reads them, so isolates start from the pushed rules. Verifies
+ * the Standard Webhooks signature (`webhook-id`, `webhook-timestamp`, `webhook-signature`); answers
+ * 401 when it does not match or is stale, 400 for a body that is not JSON, 202 when the payload
+ * was left out (over 256 KiB: clients fetch `/f/v1/rules` themselves) or is older than the
+ * stored one, 204 when stored, and 204 for any other event type (ignored).
+ */
+export async function handleRulesWebhook(req: Request, o: RulesWebhookOptions): Promise<Response> {
+  if (req.method !== "POST") return new Response(null, { status: 405 });
+  const id = req.headers.get("webhook-id");
+  const ts = req.headers.get("webhook-timestamp");
+  const sig = req.headers.get("webhook-signature");
+  const body = await req.text();
+  if (!id || !ts || !sig || !(await verify(o.secret, id, ts, body, sig, o.toleranceSec ?? 300)))
+    return new Response(null, { status: 401 });
+  let j: unknown;
+  try {
+    j = JSON.parse(body);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  if (!isObj(j)) return new Response(null, { status: 400 });
+  if (j.type !== "flags.rules_changed") return new Response(null, { status: 204 });
+  const obj = isObj(j.data) ? j.data.object : null;
+  if (!isObj(obj) || !isObj(obj.payload)) return new Response(null, { status: 202 });
+  const k = rulesCacheKey(o.key);
+  // a retried older delivery never replaces newer rules
+  const cur = await Promise.resolve(o.cache.get(k)).catch(() => null);
+  const curVersion = cur ? versionOf(cur) : null;
+  const version = obj.payload.version;
+  if (typeof version === "number" && curVersion !== null && curVersion >= version)
+    return new Response(null, { status: 202 });
+  const etag = typeof obj.etag === "string" ? obj.etag : null;
+  await o.cache.put(k, JSON.stringify({ at: Date.now(), etag, payload: obj.payload }), {
+    expirationTtl: 86_400,
+  });
+  return new Response(null, { status: 204 });
+}
+
+const versionOf = (stored: string): number | null => {
+  try {
+    const v = (JSON.parse(stored) as { payload?: { version?: unknown } }).payload?.version;
+    return typeof v === "number" ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+const b64 = (s: string): Uint8Array<ArrayBuffer> | null => {
+  try {
+    return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+};
+
+async function verify(
+  secret: string,
+  id: string,
+  ts: string,
+  body: string,
+  header: string,
+  toleranceSec: number,
+): Promise<boolean> {
+  const t = Number(ts);
+  if (!Number.isFinite(t) || Math.abs(Date.now() / 1000 - t) > toleranceSec) return false;
+  const raw = b64(secret.replace(/^whsec_/, ""));
+  if (!raw) return false;
+  const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, [
+    "verify",
+  ]);
+  const data = new TextEncoder().encode(`${id}.${ts}.${body}`);
+  // the header may carry several space-separated signatures (secret rotation)
+  for (const part of header.split(" ")) {
+    const [v, s] = part.split(",", 2);
+    const mac = v === "v1" && s ? b64(s) : null;
+    // subtle.verify compares in constant time
+    if (mac && (await crypto.subtle.verify("HMAC", key, mac, data))) return true;
+  }
+  return false;
 }
