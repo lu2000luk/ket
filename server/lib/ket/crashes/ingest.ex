@@ -247,14 +247,17 @@ defmodule Ket.Crashes.Ingest do
   defp attachment(%{headers: h, ref: ref}) do
     %{
       "id" => ref.id,
-      "name" => Normalize.cut(to_string(h["filename"] || ""), 200),
-      "content_type" => Normalize.cut(to_string(h["content_type"] || ""), 200),
-      "attachment_type" =>
-        Normalize.cut(to_string(h["attachment_type"] || "event.attachment"), 64),
+      "name" => header_str(h["filename"], "", 200),
+      "content_type" => header_str(h["content_type"], "", 200),
+      "attachment_type" => header_str(h["attachment_type"], "event.attachment", 64),
       "size" => ref.size,
       path: ref.path
     }
   end
+
+  # item headers are untrusted JSON: anything but a string is the default
+  defp header_str(v, _default, n) when is_binary(v), do: Normalize.cut(v, n)
+  defp header_str(_, default, _n), do: default
 
   # -- normalize in a heap-capped process: a hostile item kills only that process
 
