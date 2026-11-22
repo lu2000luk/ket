@@ -36,7 +36,8 @@ defmodule Ket.AI.Relay do
       key = {String.to_existing_atom(uri.scheme), uri.host, uri.port}
       path = (uri.path || "/") <> if(uri.query, do: "?" <> uri.query, else: "")
 
-      case Conns.checkout(key) do
+      # a pooled connection skipped the address check, so a request barred from private networks dials fresh
+      case if(Map.get(req, :allow_private, true), do: Conns.checkout(key), else: :none) do
         {:ok, conn} ->
           case start(conn, key, req, path, deadline) do
             {:error, {:closed, _}} -> fresh(uri, key, req, path, deadline)
@@ -52,7 +53,9 @@ defmodule Ket.AI.Relay do
   defp fresh(uri, key, req, path, deadline) do
     allow = Keyword.get(Application.get_env(:ket, Ket.AI, []), :allow_hosts, [])
 
-    with {:ok, ip} <- Ket.Egress.resolve(uri, allow_private: true, allow_hosts: allow) do
+    private = Map.get(req, :allow_private, true)
+
+    with {:ok, ip} <- Ket.Egress.resolve(uri, allow_private: private, allow_hosts: allow) do
       opts = [
         hostname: uri.host,
         mode: :passive,

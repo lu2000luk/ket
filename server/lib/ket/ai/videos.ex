@@ -29,7 +29,8 @@ defmodule Ket.AI.Videos do
       `ket-idempotency-key: <air_id>:<status>`, 5 retries (10 s, 1 min, 5 min, 30 min, 2 h). The secret is the
       project secret `ai_callback_secret` of the environment, created on first use (read it with `secrets.reveal`).
     * **Content.** `content/4` answers from the stored copy, else a provider request (the output's URL, or
-      `<base>/videos/<id>/content?index=<i>`; the provider key is only sent to the provider's own host), so neither
+      `<base>/videos/<id>/content?index=<i>`; the provider key is only sent to the base URL's own scheme, host and
+      port, and a URL elsewhere may not reach private networks), so neither
       the key nor an expiring URL reaches the client. Nothing stored and no provider: `410 output_expired`.
   """
   import Ecto.Query
@@ -100,16 +101,22 @@ defmodule Ket.AI.Videos do
   end
 
   @doc "The cost estimate of `secs` seconds of video at the prices of catalog `data`, in micro-USD (0 unpriced)."
-  @spec estimate(map() | nil, map(), number()) :: non_neg_integer()
-  def estimate(data, body, secs) do
+  @spec estimate(map() | nil, map(), number(), atom() | String.t() | nil) :: non_neg_integer()
+  def estimate(data, body, secs, api_type \\ nil) do
     {c, _missing} =
-      Catalog.cost(data, %{Usage.normalize(:oa_video, %{}) | video_seconds: secs}, variant(body))
+      Catalog.cost(
+        data,
+        %{Usage.normalize(:oa_video, %{}) | video_seconds: secs},
+        variant(body, api_type)
+      )
 
     c
   end
 
-  defp variant(%{"resolution" => r}) when is_binary(r), do: r
-  defp variant(_), do: nil
+  # the price variant: on OpenAI the frame `size` sent upstream (what it renders), else `resolution`
+  defp variant(%{"size" => s}, t) when t in [:openai, "openai"] and is_binary(s), do: s
+  defp variant(%{"resolution" => r}, _t) when is_binary(r), do: r
+  defp variant(_, _t), do: nil
 
   @doc """
   Records the provider's acceptance of a submitted job (`body`, its 2xx answer, which must carry the provider's job
@@ -123,7 +130,13 @@ defmodule Ket.AI.Videos do
       %{"id" => uid} = doc when is_binary(uid) and uid != "" and byte_size(uid) <= 512 ->
         now = DateTime.utc_now()
         p = i.target.provider
-        est = estimate(i.entry_data, i.body, i.est_seconds)
+        # OpenAI's fields as sent upstream, so the stored params price what the provider renders
+        body =
+          if p.api_type == :openai and is_map(i.body),
+            do: Adapter.OpenAI.video_body(i.body),
+            else: i.body
+
+        est = estimate(i.entry_data, body, i.est_seconds, p.api_type)
 
         job = %Job{
           id: i.rid,
@@ -140,7 +153,7 @@ defmodule Ket.AI.Videos do
           upstream_job_id: uid,
           status: if(status(doc["status"]) == :in_progress, do: :in_progress, else: :queued),
           progress: int(doc["progress"]),
-          params: params(i.body),
+          params: params(body),
           callback_url: if(is_binary(i.callback_url), do: i.callback_url),
           est_cost_micros: est,
           outputs: [],
@@ -171,23 +184,42 @@ defmodule Ket.AI.Videos do
     end
   end
 
-  # the stored request params: no media (a data-URL reference image becomes a placeholder), no model, no callback
-  defp params(body) when is_map(body) do
-    body
-    |> Map.drop(["model", "callback_url"])
-    |> Map.new(fn
-      {"image", "data:" <> _ = d} ->
-        {"image", %{"$media" => %{"bytes" => byte_size(d)}}}
+  # the fields cost and usage read back from the stored params; always kept
+  @priced ~w(duration resolution size seconds)
+  @str_max 2000
+  @params_max 16_384
 
-      {"image", %{} = m} ->
-        {"image", %{"$media" => %{"bytes" => byte_size(Jason.encode!(clean(m)))}}}
+  @doc false
+  # the stored request params (04 §17.1, no media): no model or callback, the reference image and any data URL a
+  # placeholder, strings cut to 2000 bytes; over 16 KiB in all only the priced fields stay
+  def params(body) when is_map(body) do
+    p =
+      body
+      |> Map.drop(["model", "callback_url"])
+      |> Map.new(fn
+        {"image", %{} = m} ->
+          {"image", %{"$media" => %{"bytes" => byte_size(Jason.encode!(clean(m)))}}}
 
-      {k, v} ->
-        {k, clean(v)}
-    end)
+        {k, v} ->
+          {k, redact(v)}
+      end)
+
+    if byte_size(Jason.encode!(p)) > @params_max,
+      do: p |> Map.take(@priced) |> Map.put("$truncated", true),
+      else: p
   end
 
-  defp params(_), do: %{}
+  def params(_), do: %{}
+
+  defp redact("data:" <> _ = d), do: %{"$media" => %{"bytes" => byte_size(d)}}
+
+  # cut on a byte boundary, then drop a split UTF-8 tail
+  defp redact(s) when is_binary(s) and byte_size(s) > @str_max,
+    do: s |> binary_part(0, @str_max) |> String.chunk(:valid) |> hd()
+
+  defp redact(%{} = m), do: Map.new(m, fn {k, v} -> {k, redact(v)} end)
+  defp redact(l) when is_list(l), do: Enum.map(l, &redact/1)
+  defp redact(v), do: clean(v)
 
   # :json-decoded values (null is :null) to Jason-encodable ones
   defp clean(:null), do: nil
@@ -340,8 +372,11 @@ defmodule Ket.AI.Videos do
   def status("expired"), do: :expired
   def status(_), do: nil
 
+  # a job yields a few videos: more is a broken or hostile provider, and each one is a download
+  @max_outputs 10
+
   defp outputs(%{"outputs" => [_ | _] = outs}) do
-    for {o, i} <- Enum.with_index(outs), is_map(o) do
+    for {o, i} <- outs |> Enum.take(@max_outputs) |> Enum.with_index(), is_map(o) do
       %{
         "index" => int(o["index"]) || i,
         "mime" => str(o["mime"]) || str(o["content_type"]),
@@ -352,7 +387,7 @@ defmodule Ket.AI.Videos do
   end
 
   defp outputs(%{"unsigned_urls" => [_ | _] = urls}) do
-    for {u, i} <- Enum.with_index(urls),
+    for {u, i} <- urls |> Enum.take(@max_outputs) |> Enum.with_index(),
         is_binary(u),
         do: %{"index" => i, "mime" => nil, "bytes" => nil, "url" => u}
   end
@@ -379,8 +414,9 @@ defmodule Ket.AI.Videos do
 
   # --- terminal -----------------------------------------------------------------------------------------------------
 
+  @doc false
   # moves an open job to `status` once (a concurrent poller's update finds it terminal and changes nothing)
-  defp finish(j, status, f, p \\ nil) do
+  def finish(j, status, f, p \\ nil) do
     now = DateTime.utc_now()
     snap = Snapshot.get(j.env_id)
 
@@ -411,8 +447,18 @@ defmodule Ket.AI.Videos do
         {:ok, j}
 
       _ ->
-        {:ok, Repo.get(Job, j.id)}
+        current = Repo.get(Job, j.id)
+        if current, do: drop_orphans(j, outputs, current)
+        {:ok, current}
     end
+  end
+
+  # lost the race (a cancel or DELETE settled the job first): what this call stored is referenced by nothing, so it
+  # goes; a concurrent poller that completed it wrote the same keys and its row references them, so they stay
+  defp drop_orphans(j, outputs, current) do
+    if Enum.any?(outputs, &is_binary(&1["ref"])) and
+         not Enum.any?(current.outputs, &is_binary(&1["ref"])),
+       do: Media.delete_outputs(scope(j), j.id)
   end
 
   defp completed_outputs(j, outs, p, snap) do
@@ -425,8 +471,13 @@ defmodule Ket.AI.Videos do
     if media.store and p != nil, do: store_outputs(j, outs, p, media), else: outs
   end
 
+  # the downloads may outlast the sweep's staleness: push the next poll past the poll job's 15 min timeout first
   defp store_outputs(j, outs, p, media) do
     scope = scope(j)
+
+    Repo.update_all(from(x in Job, where: x.id == ^j.id and x.status in ^@open),
+      set: [next_poll_at: DateTime.add(DateTime.utc_now(), 900, :second)]
+    )
 
     outs =
       Enum.map(outs, fn o ->
@@ -542,7 +593,7 @@ defmodule Ket.AI.Videos do
 
   defp final_cost(j, :completed, u, p, snap) do
     entry = p && Catalog.entry(p, j.upstream_model, Map.get(snap, :overrides, %{}))
-    Catalog.cost(entry && entry.data, u, variant(j.params))
+    Catalog.cost(entry && entry.data, u, variant(j.params, j.api_type))
   end
 
   defp final_cost(_j, _status, _u, _p, _snap), do: {0, false}
@@ -594,7 +645,7 @@ defmodule Ket.AI.Videos do
         latency_ms: div(us, 1000),
         cost_micros: j.cost_micros,
         missing_price: missing,
-        cost_variant: variant(j.params),
+        cost_variant: variant(j.params, j.api_type),
         outputs:
           for(
             o <- j.outputs,
@@ -822,8 +873,18 @@ defmodule Ket.AI.Videos do
         _ -> job_url(p, j) <> "/content?index=#{o["index"]}"
       end
 
-    auth = if URI.parse(url).host == URI.parse(p.base_url).host, do: Provider.headers(p), else: []
-    %{method: "GET", url: url, headers: auth, body: nil}
+    own = same_origin?(url, p.base_url)
+    auth = if own, do: Provider.headers(p), else: []
+
+    # the base URL is the admin's choice (private networks allowed); a provider-supplied URL elsewhere is not
+    %{method: "GET", url: url, headers: auth, body: nil, allow_private: own}
+  end
+
+  defp same_origin?(a, b) do
+    {a, b} = {URI.parse(a), URI.parse(b)}
+
+    a.scheme == b.scheme and is_binary(a.host) and is_binary(b.host) and
+      String.downcase(a.host) == String.downcase(b.host) and a.port == b.port
   end
 
   defp get_json(p, url) do
