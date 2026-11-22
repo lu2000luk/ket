@@ -304,9 +304,7 @@ async function execute(inv: Invocation, op: string, args: Obj): Promise<unknown>
       return { keys: [...w.computed.keys()] };
     case "flags.evaluate": {
       const key = String(args.key);
-      const o = args.user
-        ? (w.kvOf(args.user).get(`$flags.${key}`)?.v as Obj | undefined)
-        : undefined;
+      const o = args.user ? liveOverride(w, args.user, key) : undefined;
       if (o)
         return {
           key,
@@ -332,7 +330,7 @@ async function execute(inv: Invocation, op: string, args: Obj): Promise<unknown>
       return {};
     }
     case "flags.get_override":
-      return { override: w.kvOf(args.user).get(`$flags.${args.key}`)?.v ?? null };
+      return { override: liveOverride(w, args.user, String(args.key)) ?? null };
     case "flags.set_state": {
       // like the server: a comment is required and something must change; the state is kept for flags.evaluate
       if (typeof args.comment !== "string" || args.comment === "")
@@ -340,6 +338,8 @@ async function execute(inv: Invocation, op: string, args: Obj): Promise<unknown>
       if (args.enabled === undefined && args.rollout === undefined)
         throw new BridgeError("invalid_input", "pass enabled and/or rollout");
       const key = String(args.key);
+      if (!(key in w.flags)) throw new BridgeError("not_found", `flag ${key} not found`);
+      // shortcut: allow_script_control and require_approval are not modelled; the server can still refuse with 403
       const s = { ...w.flagStates[key] };
       if (typeof args.enabled === "boolean") s.enabled = args.enabled;
       if (args.rollout) s.rollout = args.rollout as Obj;
@@ -398,6 +398,12 @@ async function execute(inv: Invocation, op: string, args: Obj): Promise<unknown>
         `${op} is not emulated locally; mock it (ops: { "${op}": ... }) or use --remote`,
       );
   }
+}
+
+// a per-user override whose ttl_ms has passed is gone, like the server's
+function liveOverride(w: World, user: unknown, key: string): Obj | undefined {
+  const o = w.kvOf(user).get(`$flags.${key}`)?.v as Obj | undefined;
+  return o && typeof o.expiresAt === "number" && o.expiresAt <= Date.now() ? undefined : o;
 }
 
 const ckey = (a: Obj) => `${a.key}\u0000${a.user ? userKey(a.user) : ""}`;

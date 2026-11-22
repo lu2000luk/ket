@@ -1089,6 +1089,12 @@ defmodule Ket.Scripts.BridgeTest do
       assert first.changes["comment"] == "auto-kill: new server crash"
       assert first.changes["enabled"] == [true, false]
 
+      # the audit keeps the resolved rule's old and new rollout, also when rule_id was omitted
+      half = Enum.find(entries, &(&1.changes["comment"] == "half back"))
+
+      assert [[%{"rollout" => 25_000}], [%{"id" => "r1", "rollout" => 12_500}]] =
+               half.changes["rules"]
+
       {:ok, revs} = Store.revisions(env, "beta")
       assert [%{comment: "default", actor_kind: "script"} | _] = revs
 
@@ -1107,6 +1113,13 @@ defmodule Ket.Scripts.BridgeTest do
 
       assert {403, _, %{"details" => %{"reason" => "approval_required"}}} =
                op(sock, w, "flags.set_state", kill)
+
+      assert {403, _, %{"details" => %{"reason" => "approval_required"}}} =
+               op(sock, w, "flags.set_rollout_plan", %{
+                 key: "beta",
+                 rule_id: "r1",
+                 plan: %{mode: "steps", steps: [%{rollout: 100_000}]}
+               })
 
       # a member (or an sk) uses the same Op without allow_script_control or approval checks
       {:ok, _} = Store.update(env, "beta", %{allow_script_control: false}, sys)
@@ -1167,13 +1180,23 @@ defmodule Ket.Scripts.BridgeTest do
          } do
       w = inv.(["flags:write"], [])
       plan = %{mode: "steps", steps: [%{rollout: 2000}, %{after_ms: 3_600_000, rollout: 50_000}]}
-      set = %{key: "beta", rule_id: "$default", plan: plan}
+      ref = %{key: "beta", rule_id: "$default"}
 
+      # a plan moves what the flag serves: the same allow_script_control gate as flags.set_state
       assert {403, _, %{"details" => %{"reason" => "script_control_disabled"}}} =
-               op(sock, w, "flags.set_rollout_plan", set)
+               op(sock, w, "flags.set_rollout_plan", Map.put(ref, :plan, plan))
 
-      {:ok, _} =
-        Store.update(env, "beta", %{allow_script_control: true}, %Ket.Actor{kind: :system})
+      for o <-
+            ~w(flags.advance_rollout flags.pause_rollout flags.resume_rollout flags.cancel_rollout),
+          do:
+            assert(
+              {403, _, %{"details" => %{"reason" => "script_control_disabled"}}} =
+                op(sock, w, o, ref),
+              o
+            )
+
+      sys = %Ket.Actor{kind: :system, id: "system"}
+      {:ok, _} = Store.update(env, "beta", %{allow_script_control: true}, sys)
 
       assert {200, _,
               %{"data" => %{"status" => "active", "current_step" => 1, "rule_id" => "$default"}}} =

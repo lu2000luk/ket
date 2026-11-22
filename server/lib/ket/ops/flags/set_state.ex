@@ -123,13 +123,15 @@ defmodule Ket.Ops.Flags.SetState do
 
     patch = %{enabled: input.enabled, rollout: rollout}
 
+    # the lock (held to the Op's commit) makes the gate checks and the change see the same state
     with :ok <- some_change(patch),
+         :ok <- Store.serialize(target.env_id, input.key),
          {:ok, old} <- Store.get(target.env_id, input.key),
          :ok <- script_gate(actor, old, target),
          {:ok, new} <- Store.set_state(target.env_id, input.key, patch, input.comment, actor) do
       changes =
         old
-        |> Definition.diff(new, [:enabled, :default_serve, :version])
+        |> Definition.diff(new, [:enabled, :default_serve, :rules, :version])
         |> Map.put(:comment, input.comment)
         |> then(&if(rollout, do: Map.put(&1, :rollout, rollout), else: &1))
 

@@ -322,6 +322,15 @@ test("the emulator keeps flag overrides and setState like the server's flags ops
   assert.equal((await op("flags.evaluate", { key: "f", user: "usr_1" })).reasonDetail, "OVERRIDE");
   await op("flags.override", { key: "f", user: "usr_1", variant: null });
   assert.equal((await op("flags.get_override", { key: "f", user: "usr_1" })).override, null);
+  await op("flags.override", { key: "f", user: "usr_2", variant: "off", ttl_ms: -1 });
+  assert.equal((await op("flags.get_override", { key: "f", user: "usr_2" })).override, null);
+  assert.equal((await op("flags.evaluate", { key: "f", user: "usr_2" })).value, true);
+  const missing = await runOp(inv, "flags.set_state", {
+    key: "nope",
+    enabled: false,
+    comment: "x",
+  });
+  assert.equal(!missing.ok && missing.error.code, "not_found");
   await op("flags.set_state", { key: "f", enabled: false, comment: "kill" });
   assert.equal((await op("flags.evaluate", { key: "f" })).reason, "DISABLED");
   assert.deepEqual(world.flagStates.f, { enabled: false, comment: "kill" });
