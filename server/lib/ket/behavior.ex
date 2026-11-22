@@ -164,10 +164,11 @@ defmodule Ket.Behavior do
   @doc """
   Runs one space (`%Space{}` or id, deleted ones included: their vectors are purged) in one env. `opts`: `mode`
   (`:full` default | `:incremental`), `new_model`, `today` (a `Date`, UTC), `since` (unix ms, incremental), the
-  ClickHouse options. Returns the state.
+  ClickHouse options. Returns the state, or `:busy` without waiting when another run of the space in the env holds
+  its lock.
   """
   @spec compute(String.t(), Space.t() | String.t(), keyword) ::
-          {:ok, State.t() | :deleted | :skipped} | {:error, Error.t()}
+          {:ok, State.t() | :deleted | :skipped | :busy} | {:error, Error.t()}
   def compute(env_id, space, opts \\ [])
 
   def compute(env_id, id, opts) when is_binary(id) do
@@ -178,10 +179,16 @@ defmodule Ket.Behavior do
   end
 
   def compute(env_id, %Space{} = s, opts) do
-    :global.trans({{__MODULE__, env_id, s.id}, self()}, fn ->
+    # no retries: a run already holding the lock returns :busy instead of pinning a queue slot while it waits
+    fun = fn ->
       s = if s.deleted_at, do: s, else: Repo.get(Space, s.id) || s
       run(env_id, s, opts)
-    end)
+    end
+
+    case :global.trans({{__MODULE__, env_id, s.id}, self()}, fun, [node() | Node.list()], 0) do
+      :aborted -> {:ok, :busy}
+      res -> res
+    end
   end
 
   defp run(env_id, %Space{deleted_at: nil} = s, opts) do
@@ -226,13 +233,7 @@ defmodule Ket.Behavior do
 
     case model do
       {:ok, nil} ->
-        record(ctx.env, s.id,
-          model_version: 0,
-          users: 0,
-          last_full_at: started,
-          last_mode: "full",
-          last_error: nil
-        )
+        empty_window(ctx, s, current, started)
 
       {:ok, m} ->
         with {:ok, n} <- write(ctx, s, m, w) do
@@ -247,6 +248,19 @@ defmodule Ket.Behavior do
 
       error ->
         error
+    end
+  end
+
+  # no user in the window: the previous model (if any) stays current and its vectors are all stale
+  defp empty_window(ctx, s, current, started) do
+    with :ok <- if(current, do: Compute.purge(ctx, uuid(s.id, "bsp")), else: :ok) do
+      record(ctx.env, s.id,
+        model_version: (current && current.model_version) || 0,
+        users: 0,
+        last_full_at: started,
+        last_mode: "full",
+        last_error: nil
+      )
     end
   end
 

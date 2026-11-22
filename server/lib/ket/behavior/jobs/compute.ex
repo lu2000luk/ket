@@ -7,7 +7,8 @@ defmodule Ket.Behavior.Jobs.Compute do
       create, definition change, delete (purges the vectors) and `behavior_spaces.recompute`.
 
   Failures are kept on the space's state (`last_error`); the next cron run is the retry. A job waiting with the same
-  args absorbs a new one. Two `jobs` nodes never run the same space in the same env at once (`:global` lock).
+  args absorbs a new one. Two `jobs` nodes never run the same space in the same env at once (`:global` lock, taken
+  without waiting: a busy incremental is dropped, any other run snoozes 60 s).
   """
   use Oban.Worker,
     queue: :rollups,
@@ -26,6 +27,8 @@ defmodule Ket.Behavior.Jobs.Compute do
     opts = [mode: mode(args["mode"]), new_model: args["new_model"] == true]
 
     case Ket.Behavior.compute(env_id, id, opts) do
+      # an incremental is covered by the next hourly run; a full, delete or recompute waits for the running one
+      {:ok, :busy} -> if opts[:mode] == :incremental, do: :ok, else: {:snooze, 60}
       {:ok, _} -> :ok
       {:error, e} -> {:error, e.code}
     end

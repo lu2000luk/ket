@@ -174,6 +174,9 @@ defmodule Ket.Behavior.Compute do
             SELECT session_id, any(user_id) AS uid, min(start_ts) AS s, max(end_ts) AS e,
               sum(pageview_count) + sum(screen_count) AS views, max(is_bot) AS bot
             FROM #{db}.sessions WHERE env_id = {env:UUID}
+              -- key-aligned pre-filter (the UUIDv7 time is the session start); HAVING decides exactly
+              AND toDate(UUIDv7ToDateTime(session_id)) >= {start:Date} - 1
+              AND toDate(UUIDv7ToDateTime(session_id)) < {end:Date} + 1
             GROUP BY session_id
             HAVING bot = 0 AND toDate(s) >= {start:Date} AND toDate(s) < {end:Date}
           ) WHERE 1#{uf.("#{canon}(uid)")}
@@ -376,7 +379,10 @@ defmodule Ket.Behavior.Compute do
     end
   end
 
-  @doc "Writes the vectors of every user of the window (or, with `since`, of users active since then); the count."
+  @doc """
+  Writes the vectors of every user of the window (or, with `since`, of users active since then); the count. A full
+  write then deletes the space's older rows in the env (users who left the window, merged ids).
+  """
   @spec insert(map(), ctx(), window(), %{space: String.t(), model_version: pos_integer()}) ::
           {:ok, non_neg_integer()} | {:error, Error.t()}
   def insert(stats, ctx, w, %{space: space, model_version: mv}) do
@@ -392,7 +398,22 @@ defmodule Ket.Behavior.Compute do
     params =
       Map.merge(params, %{"space" => space, "mv" => mv, "ver" => System.os_time(:microsecond)})
 
-    with {:ok, r} <- query(ctx, sql, params), do: {:ok, r.num_rows || 0}
+    with {:ok, r} <- query(ctx, sql, params),
+         :ok <- drop_older(ctx, w, params) do
+      {:ok, r.num_rows || 0}
+    end
+  end
+
+  # a full run rewrote every user of the window: older rows are users who left it or merged ids
+  defp drop_older(_ctx, %{since: since}, _params) when is_integer(since), do: :ok
+
+  defp drop_older(ctx, _w, params) do
+    sql = """
+    DELETE FROM #{ctx.database}.user_behavior_vectors
+    WHERE env_id = {env:UUID} AND space_id = {space:UUID} AND version < {ver:UInt64}
+    """
+
+    with {:ok, _} <- query(ctx, sql, Map.take(params, ["env", "space", "ver"])), do: :ok
   end
 
   @doc "Removes every vector of a space in the env (a deleted space)."
