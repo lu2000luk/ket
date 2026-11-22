@@ -108,6 +108,7 @@ defmodule KetWeb.AI.Proxy do
     AbortPolicy,
     Adapter,
     Attempt,
+    Audio,
     Budgets,
     CacheReport,
     Capture,
@@ -149,7 +150,7 @@ defmodule KetWeb.AI.Proxy do
     ts_ms = System.os_time(:millisecond)
     cfg = config(conn)
 
-    case read_all(conn, cfg.max_body_bytes, [], 0) do
+    case read_request(conn, format, cfg.max_body_bytes) do
       {:ok, raw, conn} ->
         case prepare(conn, auth, format, raw, opts, cfg, rid) do
           {:ok, ctx} ->
@@ -268,6 +269,66 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  # a multipart transcription form (04 §24.6): Plug spools the file part to a temp file, read back and removed here
+  defp read_request(conn, :oa_transcribe, max) do
+    case get_req_header(conn, "content-type") do
+      ["multipart/form-data" <> _ | _] -> read_form(conn, max)
+      _ -> read_all(conn, max, [], 0)
+    end
+  end
+
+  defp read_request(conn, _format, max), do: read_all(conn, max, [], 0)
+
+  defp read_form(conn, max) do
+    opts =
+      Plug.Parsers.init(
+        parsers: [:multipart],
+        pass: [],
+        length: max,
+        read_length: 65_536,
+        read_timeout: 15_000
+      )
+
+    try do
+      conn = Plug.Parsers.call(conn, opts)
+
+      case form_file(conn.body_params) do
+        {:ok, params} -> {:ok, {:form, params}, conn}
+        {:error, e} -> {:error, e, conn}
+      end
+    rescue
+      Plug.Parsers.RequestTooLargeError ->
+        {:error, Error.new(:payload_too_large, "the request body is over #{max} bytes"), conn}
+
+      _ in [Plug.Parsers.ParseError, Plug.Parsers.BadEncodingError, Plug.BadRequestError] ->
+        {:error, Error.new(:invalid_input, "the multipart body could not be parsed"), conn}
+    end
+  end
+
+  defp form_file(params) do
+    case params["file"] do
+      %Plug.Upload{path: path} = u ->
+        read = File.read(path)
+        File.rm(path)
+
+        case read do
+          {:ok, data} ->
+            {:ok,
+             Map.put(params, "file", %{
+               "data" => data,
+               "filename" => u.filename,
+               "content_type" => u.content_type
+             })}
+
+          {:error, _} ->
+            {:error, Error.new(:internal, "the uploaded file could not be read back")}
+        end
+
+      _ ->
+        {:ok, params}
+    end
+  end
+
   defp read_all(conn, max, acc, size) do
     case read_body(conn, length: 1_048_576, read_length: 65_536, read_timeout: 15_000) do
       {:ok, data, conn} when size + byte_size(data) <= max ->
@@ -370,7 +431,8 @@ defmodule KetWeb.AI.Proxy do
           if base.kind != :chat,
             do: kind_egress(t, base, Snapshot.get(ctx.auth.env_id).overrides) || base.format
 
-        with :ok <- images_ok(base, kind_egress, ctx.snap) do
+        with :ok <- images_ok(base, kind_egress, ctx.snap),
+             {:ok, req, warnings} <- fit(kind_egress, req, ctx.mode == :lenient) do
           {:ok,
            Map.merge(ctx, %{
              # a translated `n > 1` image request is one upstream call per image (04 §24.3)
@@ -387,6 +449,12 @@ defmodule KetWeb.AI.Proxy do
                if(kind_egress, do: base.format, else: Translate.pick_format(base.format, formats)),
              translated: kind_egress != nil and kind_egress != base.format,
              notes: nil,
+             # audio (#143): the catalog row (its `billing`) and what a translated target dropped (`ket-warning`)
+             entry:
+               if(base.kind in [:tts, :stt],
+                 do: Catalog.entry(t.provider, t.upstream_model, ctx.snap.overrides)
+               ),
+             warnings: warnings,
              prices: Cost.prices(t.provider, t.upstream_model),
              attempt: %Attempt{
                format: kind_egress || base.format,
@@ -394,7 +462,12 @@ defmodule KetWeb.AI.Proxy do
                body: attempt_body(req),
                op: req.op,
                forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
-               stream: req.stream,
+               # Google speech streams only for headerless PCM; WAV comes unary (04 §24.5)
+               stream:
+                 if(kind_egress == :gm_tts,
+                   do: req.body["response_format"] == "pcm",
+                   else: req.stream
+                 ),
                client_headers: ctx.client_headers,
                conversation_id: ctx.conversation_id,
                prompt_cache_key:
@@ -518,7 +591,7 @@ defmodule KetWeb.AI.Proxy do
       nil ->
         {nil, req}
 
-      _o when req.op != :chat ->
+      _o when req.op != :chat or req.kind in [:tts, :stt] ->
         {nil, req}
 
       o ->
@@ -597,18 +670,75 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  # the egress format of a non-chat kind: the ingress one, or Google embeddings translated
+  # the upstream formats a kind's ingress can be translated to (04 §24.1)
+  @translations %{
+    embedding: [:gm_embed],
+    image: [:gm_image, :or_image],
+    tts: [:gm_tts],
+    stt: [:or_stt, :gm_stt]
+  }
+
+  # the egress format of a non-chat kind: the ingress one, or a translation of `@translations`
   defp kind_egress(t, req, overrides) do
     entry = Catalog.entry(t.provider, t.upstream_model, overrides)
     fs = Adapter.formats(t.provider, req.kind, t.upstream_model, entry && entry.data)
 
-    cond do
-      req.format in fs -> req.format
-      req.kind == :embedding and :gm_embed in fs -> :gm_embed
-      req.kind == :image and :gm_image in fs -> :gm_image
-      req.kind == :image and :or_image in fs -> :or_image
-      true -> nil
+    if req.format in fs,
+      do: req.format,
+      else: Enum.find(Map.get(@translations, req.kind, []), &(&1 in fs))
+  end
+
+  # what a translated audio target cannot serve (04 §24.5, §24.6): Ket does not transcode, so Google speech is
+  # wav (the default there) or pcm only; Google transcripts are text only, so verbose_json/srt/vtt and timestamps
+  # (and speech `speed`) are refused, or dropped with `ket-warning` under `ket-translation: lenient`
+  defp fit(:gm_tts, req, lenient) do
+    b = req.body
+
+    if b["response_format"] in [nil, :null, "wav", "pcm"] do
+      b = Map.put(b, "response_format", if(b["response_format"] == "pcm", do: "pcm", else: "wav"))
+      drop(%{req | body: b}, [{"speed", &(&1 not in [nil, :null])}], lenient)
+    else
+      {:error,
+       Error.new(
+         :unsupported_feature,
+         "Google speech answers wav or pcm only (Ket does not transcode); got #{inspect(b["response_format"])}"
+       )}
     end
+  end
+
+  defp fit(:gm_stt, req, lenient),
+    do:
+      drop(
+        req,
+        [
+          {"response_format", &(&1 in ["verbose_json", "srt", "vtt"])},
+          {"timestamp_granularities", &(&1 not in [nil, :null, []])}
+        ],
+        lenient
+      )
+
+  defp fit(_egress, req, _lenient), do: {:ok, req, []}
+
+  defp drop(req, checks, lenient) do
+    Enum.reduce_while(checks, {:ok, req, []}, fn {field, bad?}, {:ok, r, w} ->
+      v = r.body[field]
+
+      cond do
+        not bad?.(v) ->
+          {:cont, {:ok, r, w}}
+
+        lenient ->
+          {:cont, {:ok, %{r | body: Map.delete(r.body, field)}, w ++ ["#{field}_dropped"]}}
+
+        true ->
+          {:halt,
+           {:error,
+            Error.new(
+              :unsupported_feature,
+              "the target does not serve #{field} #{inspect(v)} (send ket-translation: lenient to drop it)"
+            )}}
+      end
+    end)
   end
 
   # 04 §24.3: a translated target makes one call per image (capped) and answers base64 only, so `url` needs stored
@@ -1024,9 +1154,11 @@ defmodule KetWeb.AI.Proxy do
             Health.record(hkey, :ok, ttft_ms: div(now_us() - t_sent, 1000))
             ctx = log_attempt(ctx, %{status: s})
 
-            if ctx.req.stream,
-              do: stream(conn, ctx, r, n, t_sent),
-              else: whole(conn, ctx, r, n, t_sent)
+            cond do
+              ctx.req.kind == :tts -> speech(conn, ctx, r, n, t_sent)
+              ctx.req.stream -> stream(conn, ctx, r, n, t_sent)
+              true -> whole(conn, ctx, r, n, t_sent)
+            end
 
           {:ok, r} ->
             upstream_error(conn, ctx, r, n)
@@ -1200,7 +1332,7 @@ defmodule KetWeb.AI.Proxy do
       {:ok, body} ->
         bodies = if ctx.calls > 1, do: [body | more_calls(ctx, n, ctx.calls - 1)], else: body
         t_done = now_us()
-        {body, exact} = translate(ctx, bodies)
+        {body, exact, extra} = translate(ctx, bodies)
         {body, image} = images(ctx, body)
 
         if image && ctx.translated && image.count == 0 do
@@ -1208,10 +1340,17 @@ defmodule KetWeb.AI.Proxy do
           e = Error.new(:upstream_error, "the provider returned no image")
           fail(conn, ctx, e, n, Map.delete(billed(ctx, image.usage, exact, image), :raw_usage))
         else
-          {u, finish} = if image, do: {image.usage, nil}, else: Usage.extract(ctx.egress, body)
+          {u, finish} =
+            cond do
+              image -> {image.usage, nil}
+              # a plain-text transcript carries its usage beside the body
+              Map.has_key?(extra, :usage) -> {extra.usage, nil}
+              true -> Usage.extract(ctx.egress, body)
+            end
 
           case client_body(ctx, r, body) do
             {:ok, ctype, out} ->
+              ctype = extra[:content_type] || ctype
               billed = billed(ctx, u, exact, image)
               Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
               out = CacheReport.body(ctx.req.format, out, ctx.prices)
@@ -1294,8 +1433,11 @@ defmodule KetWeb.AI.Proxy do
     usage = Usage.normalize(ctx.egress, u)
     {settled, est} = settle(ctx, usage, image)
 
+    # a transcript's header seconds are a measurement, so they are priced
+    priced = if ctx.req.kind == :stt, do: settled, else: usage
+
     %{usage: settled, usage_estimated: est or not exact, raw_usage: usage}
-    |> Map.merge(Cost.compute(usage, ctx.prices, ctx.egress))
+    |> Map.merge(Cost.compute(priced, ctx.prices, ctx.egress))
   end
 
   # a non-chat answer is already in the client's shape (`translate/2`)
@@ -1421,10 +1563,11 @@ defmodule KetWeb.AI.Proxy do
     do:
       Adapter.translate_response(ctx.attempt.format, body, %{
         model: ctx.target.upstream_model,
-        est_input_tokens: ctx.req.est_input_tokens
+        est_input_tokens: ctx.req.est_input_tokens,
+        body: ctx.attempt.body
       })
 
-  defp translate(_ctx, body), do: {body, true}
+  defp translate(_ctx, body), do: {body, true, %{}}
 
   # 04 §24.3: the remaining calls of a translated `n > 1` image request, one after another; a failed call ends the
   # series (the images so far are returned)
@@ -1504,6 +1647,24 @@ defmodule KetWeb.AI.Proxy do
 
   defp settle(%{req: %{kind: :rerank}} = ctx, %{search_units: 0, input: 0} = u),
     do: {Map.merge(u, ctx.req.est_units), true}
+
+  # transcription: audio seconds from the provider, else the container header; flagged only when the provider
+  # reported nothing billable (no seconds, tokens or cost)
+  defp settle(%{req: %{kind: :stt}} = ctx, u) do
+    u = u || Usage.normalize(ctx.req.format, %{})
+    header = Map.get(ctx.req.est_units, :audio_seconds_in, 0)
+
+    cond do
+      u.audio_seconds_in > 0 ->
+        {u, false}
+
+      u.input + u.output > 0 or u.upstream_cost_micros != nil ->
+        {%{u | audio_seconds_in: header}, false}
+
+      true ->
+        {%{u | audio_seconds_in: header}, true}
+    end
+  end
 
   defp settle(ctx, nil), do: {estimated(nil, ctx, 0), true}
 
@@ -2188,6 +2349,203 @@ defmodule KetWeb.AI.Proxy do
 
   defp script_fail(acc, _ctx, e), do: %{acc | error: e}
 
+  # --- speech (04 §24.5) ------------------------------------------------------------------------------------------
+
+  # Google WAV comes unary: decoded and sent whole; the output seconds are measured from its header
+  defp speech(conn, %{attempt: %{format: :gm_tts, stream: false}} = ctx, r, n, t_sent) do
+    case Relay.read_body(r, ctx.cfg.max_response_bytes, ctx.cfg.ttfb_timeout_ms) do
+      {:ok, body} ->
+        case Adapter.speech_response(:gm_tts, body) do
+          {:ok, audio, mime, raw_usage} ->
+            conn =
+              conn
+              |> ket_headers(ctx, r.headers, n)
+              |> server_timing(t_sent - ctx.t0)
+              |> put_resp_header("content-type", mime)
+              |> send_resp(200, audio)
+
+            measured = Audio.duration(audio)
+            secs = measured || Audio.estimate_seconds("wav", byte_size(audio))
+            {usage, est} = speech_usage(ctx, raw_usage, secs)
+
+            emit(
+              ctx,
+              n,
+              Map.merge(
+                %{
+                  status: :ok,
+                  http_status: 200,
+                  usage: usage,
+                  usage_estimated: est or measured == nil
+                },
+                Cost.compute(usage, ctx.prices, ctx.egress)
+              ),
+              now_us(),
+              t_sent - ctx.t0
+            )
+
+            conn
+
+          :error ->
+            fail(conn, ctx, Error.new(:upstream_error, "the provider answered no audio"), n)
+        end
+
+      {:error, :too_large} ->
+        fail(
+          conn,
+          ctx,
+          Error.new(:upstream_error, "the provider's response is over the size cap"),
+          n
+        )
+
+      {:error, :timeout} ->
+        fail(conn, ctx, Error.new(:upstream_timeout, "the provider did not finish in time"), n)
+
+      {:error, _} ->
+        fail(conn, ctx, Error.new(:upstream_error, "the provider closed the connection"), n)
+    end
+  end
+
+  # the relay of §3.3 without an SSE scanner: bytes go out as they come (Google PCM decoded from its SSE events),
+  # no keepalive bytes (they would corrupt the audio), and a client abort always cancels (no drain for TTS)
+  defp speech(conn, ctx, r, n, t_sent) do
+    t_head = now_us()
+    gm = ctx.attempt.format == :gm_tts
+    fmt = ctx.req.body["response_format"] || "mp3"
+    sse = ctx.req.body["stream_format"] == "sse"
+
+    ctype =
+      cond do
+        gm -> "audio/l16; rate=24000; channels=1"
+        sse -> content_type(r.headers, "text/event-stream")
+        true -> content_type(r.headers, speech_mime(fmt))
+      end
+
+    conn =
+      conn
+      |> ket_headers(ctx, r.headers, n)
+      |> put_resp_header("content-type", ctype)
+      |> put_resp_header("cache-control", "no-cache")
+      |> put_resp_header("x-accel-buffering", "no")
+      |> server_timing(t_sent - ctx.t0 + (now_us() - t_head))
+      |> send_chunked(r.status)
+
+    overhead = t_sent - ctx.t0 + (now_us() - t_head)
+
+    acc = %{
+      conn: conn,
+      bytes: 0,
+      first_at: nil,
+      gm: if(gm, do: ""),
+      tail: "",
+      usage: nil,
+      action: nil
+    }
+
+    result =
+      Relay.stream(r, acc, &speech_relay(&1, &2, sse),
+        keepalive_ms: ctx.cfg.keepalive_ms,
+        idle_ms: ctx.cfg.idle_timeout_ms
+      )
+
+    # shortcut: raw audio has no error frame, so a mid-stream failure ends the response early and only the
+    # request row says upstream_error; a trailer-based signal would need HTTP/2 trailers end to end
+    {status, acc} =
+      case result do
+        {:ok, acc} -> {:ok, acc}
+        {:halted, acc} -> {:client_aborted, acc}
+        {:error, _reason, acc} -> {:upstream_error, acc}
+      end
+
+    raw_usage =
+      cond do
+        acc.usage -> acc.usage
+        sse -> elem(Usage.extract(:oa_speech, acc.tail), 0)
+        true -> nil
+      end
+
+    # SSE carries base64 audio inside JSON events: about 3/4 of the bytes are audio
+    audio_bytes = if sse, do: div(acc.bytes * 3, 4), else: acc.bytes
+    secs = Audio.estimate_seconds(if(gm, do: "pcm", else: fmt), audio_bytes)
+    {usage, _} = speech_usage(ctx, raw_usage, secs)
+
+    emit(
+      ctx,
+      n,
+      Map.merge(
+        %{
+          status: status,
+          http_status: r.status,
+          abort_action: acc.action,
+          usage: usage,
+          usage_estimated: true,
+          first_token_at: acc.first_at
+        },
+        Cost.compute(usage, ctx.prices, ctx.egress)
+      ),
+      now_us(),
+      overhead
+    )
+
+    acc.conn
+  end
+
+  defp speech_relay(:ping, acc, _sse), do: {:cont, acc}
+
+  defp speech_relay({:data, bin}, %{gm: nil} = acc, sse) do
+    acc = if sse, do: %{acc | tail: keep_tail(acc.tail, bin)}, else: acc
+    speech_write(acc, [bin], byte_size(bin))
+  end
+
+  defp speech_relay({:data, bin}, acc, _sse) do
+    {buf, chunks, usage} = Adapter.speech_stream_feed(:gm_tts, acc.gm, bin)
+    acc = %{acc | gm: buf, usage: usage || acc.usage}
+    speech_write(acc, chunks, Enum.reduce(chunks, 0, &(byte_size(&1) + &2)))
+  end
+
+  defp speech_write(acc, _chunks, 0), do: {:cont, acc}
+
+  defp speech_write(acc, chunks, size) do
+    acc = %{acc | bytes: acc.bytes + size, first_at: acc.first_at || now_us()}
+
+    Enum.reduce_while(chunks, {:cont, acc}, fn data, {:cont, acc} ->
+      case chunk(acc.conn, data) do
+        {:ok, conn} -> {:cont, {:cont, %{acc | conn: conn}}}
+        {:error, _} -> {:halt, {:halt, %{acc | action: :cancel}}}
+      end
+    end)
+  end
+
+  # the last 8 KiB of an SSE speech stream, where `speech.audio.done` carries the usage
+  defp keep_tail(tail, bin) do
+    t = tail <> bin
+    if byte_size(t) > 8192, do: binary_part(t, byte_size(t) - 8192, 8192), else: t
+  end
+
+  # input characters from the request, output seconds as measured or estimated, tokens from the provider or (when
+  # the catalog row bills tokens) the input estimate; `{usage, tokens_estimated?}`
+  defp speech_usage(ctx, raw_usage, secs) do
+    u = Usage.normalize(:oa_speech, raw_usage || %{})
+    billing = ctx.entry && ctx.entry.data["billing"]
+    est = billing == "tokens" and u.input == 0
+
+    u = %{
+      u
+      | input_chars: Map.get(ctx.req.est_units, :input_chars, 0),
+        audio_seconds_out: secs,
+        input: if(est, do: ctx.req.est_input_tokens, else: u.input)
+    }
+
+    {u, est}
+  end
+
+  defp speech_mime("opus"), do: "audio/ogg"
+  defp speech_mime("aac"), do: "audio/aac"
+  defp speech_mime("flac"), do: "audio/flac"
+  defp speech_mime("wav"), do: "audio/wav"
+  defp speech_mime("pcm"), do: "audio/pcm"
+  defp speech_mime(_mp3), do: "audio/mpeg"
+
   # --- headers and telemetry --------------------------------------------------------------------------------------
 
   defp ket_headers(conn, ctx, up_headers, n) do
@@ -2199,6 +2557,7 @@ defmodule KetWeb.AI.Proxy do
       |> put_resp_header("ket-attempts", Integer.to_string(n))
       |> put_resp_header("ket-route-reason", route_reason(ctx))
       |> notes(ctx.notes)
+      |> prepend_resp_headers(Enum.map(Map.get(ctx, :warnings, []), &{"ket-warning", &1}))
       |> cache_headers(ctx.cache)
       |> conversation_headers(ctx)
 

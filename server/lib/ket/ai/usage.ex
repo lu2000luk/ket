@@ -210,6 +210,17 @@ defmodule Ket.AI.Usage do
     )
   end
 
+  # audio (04 §24.5, §24.6): OpenAI transcription usage is `{type: "tokens", input_tokens, output_tokens}` or
+  # `{type: "duration", seconds}`; speech SSE and the Gemini Interactions API report tokens
+  def normalize(f, u) when f in [:oa_speech, :oa_transcribe, :gm_tts] do
+    usage(
+      max(int(u, "input_tokens"), int(u, "total_input_tokens")),
+      max(int(u, "output_tokens"), int(u, "total_output_tokens")),
+      audio_seconds_in: seconds(u["seconds"]),
+      upstream_cost_micros: cost(u["cost"])
+    )
+  end
+
   def normalize(_oa_chat, u) do
     d = u["prompt_tokens_details"]
     cached = int(d, "cached_tokens")
@@ -267,6 +278,9 @@ defmodule Ket.AI.Usage do
   end
 
   defp int(_, _), do: 0
+
+  defp seconds(s) when is_number(s) and s >= 0, do: s
+  defp seconds(_), do: 0
 
   # OpenRouter BYOK: `cost` is only OpenRouter's fee (a few % of the inference), the provider's spend is
   # `cost_details.upstream_inference_cost`; Ket's own rewritten usage sets both to the same total, so equal is not summed

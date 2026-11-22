@@ -65,6 +65,7 @@ defmodule Ket.AI do
       AliasMapping,
       Aliases,
       Attempt,
+      Audio,
       Budget,
       Budgets,
       Budgets.Concurrency,

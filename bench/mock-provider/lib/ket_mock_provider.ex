@@ -58,10 +58,15 @@ defmodule KetMock.Provider do
       boolean schema) or else the schema's first enum value; `confidence` the `confidence` knob (default 0.9).
       Decisions `choice` questions answer probabilities over their `criteria` keys (the `choice` knob gets
       `confidence`)
-    * `fixture` (header only): answer any route with the `upstream_response` (`status`, `body`) of
-      `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2)
     * realtime: `session` the fixture name, `status` refuses the upgrade with that HTTP status, `close_after` N
       closes the socket with 1011 after N server frames
+    * `fixture` (header only): answer any route with the `upstream_response` of
+      `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2): `status` with
+      a JSON `body`, raw bytes (`body_base64`, `content_type`), or `sse` (a list of JSON events sent as `data:`
+      frames)
+    * audio (04 §24.5, §24.6): speech honours `response_format` and `stream_format: sse`, `status`, `chunks`,
+      `chunk_ms`, `fail_after`; transcriptions answer plain text for `response_format` text/srt/vtt; Gemini
+      `POST …/interactions` answers WAV (unary) or `content.delta` PCM events (`stream: true`)
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -126,7 +131,9 @@ defmodule KetMock.Provider do
     end
 
     case golden(conn) do
-      {status, reply} -> json(conn, status, reply)
+      {status, %{"body" => reply}} -> json(conn, status, reply)
+      {status, %{"body_base64" => b64} = r} -> raw(conn, status, r["content_type"], Base.decode64!(b64))
+      {status, %{"sse" => events}} -> sse(conn, status, events)
       nil -> route(conn, conn.method, Enum.reverse(conn.path_info), body, opts)
     end
   end
@@ -136,7 +143,7 @@ defmodule KetMock.Provider do
     with [name] <- get_req_header(conn, "x-mock-fixture"),
          true <- Regex.match?(~r/\A[a-z0-9_]{1,64}\z/, name),
          {:ok, raw} <- File.read(Path.join([@fixtures, "kinds", name <> ".json"])),
-         {:ok, %{"upstream_response" => %{"status" => status, "body" => reply}}} <- JSON.decode(raw) do
+         {:ok, %{"upstream_response" => %{"status" => status} = reply}} <- JSON.decode(raw) do
       {status, reply}
     else
       _ -> nil
@@ -163,6 +170,7 @@ defmodule KetMock.Provider do
   defp route(conn, "POST", ["speech", "audio" | _], body, _o), do: speech(conn, decode(body))
   defp route(conn, "POST", ["transcriptions", "audio" | _], body, _o), do: transcribe(conn, body)
   defp route(conn, "POST", ["decisions" | _], body, _o), do: decisions(conn, decode(body))
+  defp route(conn, "POST", ["interactions" | _], body, _o), do: interactions(conn, decode(body))
   defp route(conn, "POST", ["videos" | _], body, o), do: video_submit(conn, decode(body), o)
   defp route(conn, "GET", ["content", id, "videos" | _], _b, o), do: video_content(conn, id, o)
   defp route(conn, "GET", [id, "videos" | _], _b, o), do: video_poll(conn, id, o)
@@ -943,18 +951,102 @@ defmodule KetMock.Provider do
     end
   end
 
+  @speech_types %{"mp3" => "audio/mpeg", "opus" => "audio/ogg", "aac" => "audio/aac", "flac" => "audio/flac",
+    "wav" => "audio/wav", "pcm" => "audio/pcm"}
+
+  # `chunks` chunks of 64 bytes (`chunk_ms` apart), or `speech.audio.delta` events with stream_format sse;
+  # `fail_after` N drops the connection after N chunks
   defp speech(conn, req) do
     k = knobs(conn, req["model"])
-    conn = conn |> put_resp_header("content-type", "audio/mpeg") |> send_chunked(200)
+    sse = req["stream_format"] == "sse"
+    fail_after = int(k, "fail_after", -1)
 
-    Enum.reduce(1..int(k, "chunks", 3)//1, conn, fn _, conn ->
-      wait(k, "chunk_ms")
-      {:ok, conn} = chunk(conn, :binary.copy(<<0xFF>>, 64))
+    if (status = int(k, "status", 0)) >= 400 do
+      error(conn, :oa, status, k)
+    else
+      ctype = if sse, do: "text/event-stream", else: Map.get(@speech_types, req["response_format"] || "mp3", "audio/mpeg")
+      conn = conn |> put_resp_header("content-type", ctype) |> send_chunked(200)
+
+      conn =
+        Enum.reduce(1..int(k, "chunks", 3)//1, conn, fn i, conn ->
+          wait(k, "chunk_ms")
+          if fail_after >= 0 and i > fail_after, do: die()
+          audio = :binary.copy(<<0xFF>>, 64)
+
+          data =
+            if sse,
+              do: ["data: ", JSON.encode!(%{type: "speech.audio.delta", audio: Base.encode64(audio)}), "\n\n"],
+              else: audio
+
+          {:ok, conn} = chunk(conn, data)
+          conn
+        end)
+
+      if sse do
+        done = %{type: "speech.audio.done", usage: %{input_tokens: 4, output_tokens: 20, total_tokens: 24}}
+        {:ok, conn} = chunk(conn, ["data: ", JSON.encode!(done), "\n\n"])
+        conn
+      else
+        conn
+      end
+    end
+  end
+
+  # multipart (OpenAI) or JSON `input_audio` (OpenRouter); `response_format` text/srt/vtt answer plain text
+  defp transcribe(conn, body) do
+    k = knobs(conn, nil)
+
+    format =
+      case Regex.run(~r/name="response_format"\r\n\r\n([a-z_]+)/, body) do
+        [_, f] -> f
+        nil -> decode(body)["response_format"] || "json"
+      end
+
+    cond do
+      (status = int(k, "status", 0)) >= 400 -> error(conn, :oa, status, k)
+      format in ["text", "srt", "vtt"] -> raw(conn, 200, "text/plain; charset=utf-8", "mock transcript")
+      true -> json(conn, 200, %{text: "mock transcript", usage: %{type: "duration", seconds: 1}})
+    end
+  end
+
+  # Gemini Interactions API speech: unary WAV (24 kHz 16-bit mono, 0.1 s) or SSE `content.delta` PCM chunks
+  defp interactions(conn, req) do
+    k = knobs(conn, req["model"])
+    pcm = :binary.copy(<<0, 0>>, 2400)
+    usage = %{total_input_tokens: 3, total_output_tokens: 60}
+
+    cond do
+      (status = int(k, "status", 0)) >= 400 ->
+        error(conn, :gm, status, k)
+
+      req["stream"] == true ->
+        events =
+          List.duplicate(%{event_type: "content.delta", delta: %{type: "audio", data: Base.encode64(pcm)}}, int(k, "chunks", 2)) ++
+            [%{event_type: "interaction.complete", interaction: %{status: "completed", usage: usage}}]
+
+        sse(conn, 200, events)
+
+      true ->
+        wav = wav_header(byte_size(pcm)) <> pcm
+        json(conn, 200, %{id: "int_mock", status: "completed", outputs: [%{type: "audio", mime_type: "audio/wav", data: Base.encode64(wav)}], usage: usage})
+    end
+  end
+
+  defp wav_header(size),
+    do: <<"RIFF", size + 36::32-little, "WAVEfmt ", 16::32-little, 1::16-little, 1::16-little, 24_000::32-little,
+          48_000::32-little, 2::16-little, 16::16-little, "data", size::32-little>>
+
+  defp sse(conn, status, events) do
+    conn = conn |> put_resp_header("content-type", "text/event-stream") |> send_chunked(status)
+
+    Enum.reduce(events, conn, fn e, conn ->
+      {:ok, conn} = chunk(conn, ["data: ", JSON.encode!(e), "\n\n"])
       conn
     end)
   end
 
-  defp transcribe(conn, _body), do: json(conn, 200, %{text: "mock transcript", usage: %{seconds: 1}})
+  defp raw(conn, status, ctype, bytes),
+    do: conn |> put_resp_header("content-type", ctype || "application/octet-stream") |> send_resp(status, bytes)
 
   defp decisions(conn, req) do
     k = knobs(conn, req["model"])

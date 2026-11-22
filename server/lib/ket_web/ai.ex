@@ -11,6 +11,8 @@ defmodule KetWeb.AI do
     * `POST /ai/v1/images/generations` (OpenAI images, kind `image`, 04 §24.3) and
       `GET /ai/v1/outputs/{air_id}/{index}`: a stored output (`Ket.AI.Media`, §24.8) for an `sk` key of the
       environment or the `vk` key that made the request
+    * `POST /ai/v1/audio/speech` (OpenAI speech, kind `tts`) and `POST /ai/v1/audio/transcriptions` (OpenAI
+      multipart or OpenRouter JSON, kind `stt`) (04 §24.5, §24.6)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
     * `GET /ai/v1/prompts/<slug>?label=<label>` (default `production`): the labelled managed prompt version
@@ -79,6 +81,10 @@ defmodule KetWeb.AI do
   defp route("POST", ["ai", "v1", "rerank"], _q), do: {:proxy, :rerank, []}
   defp route("POST", ["ai", "v1", "images", "generations"], _q), do: {:proxy, :oa_image, []}
   defp route("GET", ["ai", "v1", "outputs", id, index], _q), do: {:output, id, index}
+  defp route("POST", ["ai", "v1", "audio", "speech"], _q), do: {:proxy, :oa_speech, []}
+
+  defp route("POST", ["ai", "v1", "audio", "transcriptions"], _q),
+    do: {:proxy, :oa_transcribe, []}
 
   defp route("POST", ["ai", "v1", "messages", "count_tokens"], _q),
     do: {:proxy, :an_msg, [op: :count_tokens]}

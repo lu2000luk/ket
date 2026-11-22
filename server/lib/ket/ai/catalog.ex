@@ -51,6 +51,7 @@ defmodule Ket.AI.Catalog do
             "kind" => {:enum, @kinds},
             "name" => :string,
             "cache_mode" => {:enum, @cache_modes},
+            "billing" => {:enum, ~w(tokens chars seconds)},
             "capabilities" => {:list, @capabilities},
             "effort_levels" => {:list, @efforts},
             "formats" => {:list, nil},
