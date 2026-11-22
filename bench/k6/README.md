@@ -1,6 +1,6 @@
 # k6 load scenarios
 
-Filled by roadmap #8, #20 and #73; flags and query scenarios follow their issues.
+Filled by roadmap #8, #20, #73 and #83; flags and query scenarios follow their issues.
 
 ## Ingest: I1 (packed, 50 ev/req) and I2 (JSON, 1 ev/req)
 
@@ -58,3 +58,11 @@ TARGET=direct MOCK_URL=http://mock.bench:19400/v1 STREAMS=10000 k6 run ai_stream
 
 Knobs: `RATE`, `DURATION`, `VUS` / `MAX_VUS`, `BODY_BYTES` (AI2 uses `BODY_BYTES=1048576 RATE=250`), `MODEL`,
 `STREAMS`, `CHUNKS`, `CHUNK_MS`. Raise the node's `ulimit -n` above the stream count.
+
+AI12 (response cache hit from L1, 04 §19: 10k req/s, p50 0.4 ms, p99 3 ms; with `KET_VALKEY_URL` and a cold L1 the
+same run measures the L2 row, 1 / 5 ms) is `ai_cache_hit.js` (filled by #83): every request sends `ket-cache: on`
+and one fixed body, so only the first reaches the mock.
+
+```sh
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... k6 run ai_cache_hit.js
+```

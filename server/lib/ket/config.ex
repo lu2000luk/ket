@@ -64,7 +64,9 @@ defmodule Ket.Config do
     webhooks_allow_private_network: [type: :boolean, default: false],
     exports_allow_private_network: [type: :boolean, default: false],
     connectors_allow_local_files: [type: :boolean, default: false],
-    storage_url: [type: :string, default: "file:///var/lib/ket/objects"]
+    storage_url: [type: :string, default: "file:///var/lib/ket/objects"],
+    ai_resp_cache_mb: [type: :pos_integer, default: 256],
+    valkey_url: [type: {:or, [:string, nil]}]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -141,7 +143,10 @@ defmodule Ket.Config do
     # sqlite connectors may open local files (03 §12.2; off: in Docker paths rarely exist, a typo could open Ket's)
     {:connectors_allow_local_files, "KET_CONNECTORS_ALLOW_LOCAL_FILES", :bool, false},
     # object storage (01 §7.6): file:///<absolute dir> (Ket.Storage.FS); an S3 backend is not built yet
-    {:storage_url, "KET_STORAGE_URL", :storage_url, false}
+    {:storage_url, "KET_STORAGE_URL", :storage_url, false},
+    # AI response cache (04 §8.7): L1 size per node, optional Valkey L2 (also global rate limits later, 01 §6.5)
+    {:ai_resp_cache_mb, "KET_AI_RESP_CACHE_MB", :pos_int, false},
+    {:valkey_url, "KET_VALKEY_URL", :url, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]

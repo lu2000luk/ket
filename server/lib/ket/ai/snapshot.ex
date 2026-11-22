@@ -2,13 +2,16 @@ defmodule Ket.AI.Snapshot do
   @moduledoc """
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
-  models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
-  catalog overrides and the default `ket.decider` target (§7.5) when that alias has no mapping. A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 Â§6.2), its
+  catalog overrides, the default `ket.decider` target (Â§7.5) when that alias has no mapping, its compiled guardrails
+  (`Ket.AI.Guardrails.load/1`, Â§14) and its labelled prompt versions (`Ket.AI.Prompts.load/1`, Â§15.1). A request reads
+  it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
-  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}` (that env, also alias mappings), `:ai_catalog_changed` (every entry, after
-  reloading `Ket.AI.Catalog`'s base on this node), flushed
+  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}`
+  (that env: direct models, alias mappings, guardrails or prompt labels changed), `:ai_catalog_changed` (every entry,
+  after reloading `Ket.AI.Catalog`'s base on this node), flushed
   locally by the writer and on other nodes by this process's PubSub subscription.
 
   Without the `ai` role running (no table) `get/1` loads uncached.
@@ -17,7 +20,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers}
+  alias Ket.AI.{Aliases, Catalog, DirectModel, Guardrails, Prompts, Provider, Providers}
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -29,6 +32,8 @@ defmodule Ket.AI.Snapshot do
           aliases: %{String.t() => map()},
           overrides: map(),
           decider: {Provider.t(), String.t()} | nil,
+          guardrails: [Guardrails.compiled()],
+          prompts: %{{String.t(), String.t()} => Ket.AI.PromptVersion.t()},
           at: integer()
         }
 
@@ -135,6 +140,8 @@ defmodule Ket.AI.Snapshot do
       aliases: aliases,
       overrides: overrides,
       decider: decider,
+      guardrails: Guardrails.load(env_id),
+      prompts: Prompts.load(env_id),
       at: now
     }
   end

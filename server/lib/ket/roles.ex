@@ -85,8 +85,8 @@ defmodule Ket.Roles do
     if Runtime.enabled?(), do: [{Runtime, boot}, {Dispatch, boot}], else: []
   end
 
-  # the env AI snapshot and the idle upstream connections of the proxy (04 §3.1, §4.3)
-  defp children(:ai), do: [Ket.AI.Snapshot, Ket.AI.Conns]
+  # the env AI snapshot, the idle upstream connections of the proxy and the response cache (04 §3.1, §4.3, §8.7)
+  defp children(:ai), do: [Ket.AI.Snapshot, Ket.AI.Conns | Ket.AI.Cache.children()]
 
   defp children(_role), do: []
 end
