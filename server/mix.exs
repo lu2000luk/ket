@@ -34,6 +34,8 @@ defmodule Ket.MixProject do
       {:finch, "~> 0.25.0"},
       # the AI relay and Ket.Egress speak HTTP/1.1 on Mint directly (04 §3.3); already locked through finch
       {:mint, "~> 1.11.0"},
+      # realtime WebSocket passthrough to the provider (04 §25.7): the upstream client on the same Mint connection
+      {:mint_web_socket, "~> 1.0.6"},
       # app db (§5)
       {:ecto_sql, "~> 3.14.0"},
       {:postgrex, "~> 0.22.4"},

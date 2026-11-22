@@ -3,7 +3,8 @@ defmodule Ket.AI.Attempt do
   One upstream attempt (04 §3.2 step 7, §7.7): what an adapter's `build/3` needs besides the provider. `format` is
   the egress format (the ingress one on passthrough), `body` the decoded client body (nil for Gemini, whose bytes
   are forwarded unchanged), `client_headers` the lowercased request headers (adapters forward the few they own,
-  e.g. `anthropic-version`), `n` the attempt number (1-based).
+  e.g. `anthropic-version`), `n` the attempt number (1-based), `api_version` the client's API version where the path
+  carries one (Gemini Live `v1alpha`).
   """
   @enforce_keys [:format, :upstream_model]
   defstruct [
@@ -11,6 +12,7 @@ defmodule Ket.AI.Attempt do
     :upstream_model,
     :body,
     :conversation_id,
+    :api_version,
     op: :chat,
     stream: false,
     client_headers: [],
@@ -23,6 +25,7 @@ defmodule Ket.AI.Attempt do
           upstream_model: String.t(),
           body: map() | nil,
           conversation_id: String.t() | nil,
+          api_version: String.t() | nil,
           op: :chat | :count_tokens,
           stream: boolean(),
           client_headers: [{String.t(), String.t()}],

@@ -2,7 +2,8 @@ defmodule Ket.AI.Cost do
   @moduledoc """
   Request cost in micro-USD (04 §6.1, §10.1). `compute/2` prices a normalized usage (`Ket.AI.Usage`) with catalog
   prices in micro-USD per million tokens (`price_input`, `price_output`, `price_cache_read`,
-  `price_cache_write_5m`, `price_cache_write_1h`, `price_request`); missing prices count as 0. `of/2` is what the
+  `price_cache_write_5m`, `price_cache_write_1h`, `price_request`) and audio seconds (`audio_seconds_in/out`,
+  realtime) with `price_audio_second_in/out` in micro-USD per second; missing prices count as 0. `of/2` is what the
   proxy records: the provider-reported cost when there is one (OpenRouter `usage.cost`), else the computed one.
 
   shortcut: `prices/2` has no source until the catalog (#75) lands, so only provider-reported costs are non-zero;
@@ -26,8 +27,15 @@ defmodule Ket.AI.Cost do
         n(usage[:cache_write_5m]) * p(prices, :price_cache_write_5m) +
         n(usage[:cache_write_1h]) * p(prices, :price_cache_write_1h)
 
-    div(per_m + 500_000, 1_000_000) + p(prices, :price_request)
+    audio =
+      secs(usage[:audio_seconds_in]) * p(prices, :price_audio_second_in) +
+        secs(usage[:audio_seconds_out]) * p(prices, :price_audio_second_out)
+
+    div(per_m + 500_000, 1_000_000) + round(audio) + p(prices, :price_request)
   end
+
+  defp secs(s) when is_number(s) and s > 0, do: s
+  defp secs(_), do: 0
 
   @doc "Catalog prices of `upstream_model` on `provider_id` (none before #75)."
   @spec prices(String.t(), String.t()) :: map() | nil

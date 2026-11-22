@@ -49,7 +49,8 @@ defmodule Ket.AI.AdapterTest do
            video: [],
            tts: [:oa_speech],
            stt: [:oa_transcribe],
-           decision: []
+           decision: [],
+           realtime: [:oa_realtime]
          }},
       OpenRouter =>
         {provider(:openrouter, "http://x/api/v1"),
@@ -61,7 +62,8 @@ defmodule Ket.AI.AdapterTest do
            video: [:oa_video],
            tts: [:oa_speech],
            stt: [:or_stt],
-           decision: [:or_decision]
+           decision: [:or_decision],
+           realtime: []
          }},
       Anthropic =>
         {provider(:anthropic, "http://x"),
@@ -73,7 +75,8 @@ defmodule Ket.AI.AdapterTest do
            video: [],
            tts: [],
            stt: [],
-           decision: []
+           decision: [],
+           realtime: []
          }},
       Google =>
         {provider(:google, "http://x"),
@@ -85,7 +88,8 @@ defmodule Ket.AI.AdapterTest do
            video: [],
            tts: [:gm_tts],
            stt: [:gm_stt],
-           decision: []
+           decision: [],
+           realtime: [:gm_live]
          }}
     }
 
@@ -94,7 +98,55 @@ defmodule Ket.AI.AdapterTest do
     end
 
     assert OpenAI.formats(full, :chat, "m") == [:oa_chat, :oa_resp]
+
+    assert OpenAI.formats(
+             provider(:openai, "http://x/v1", %{settings: %{"supports_realtime" => false}}),
+             :realtime,
+             "m"
+           ) == []
+
     assert OpenAI.formats(full, :rerank, "m") == [:rerank]
+  end
+
+  test "realtime/2: the upstream WebSocket of OpenAI Realtime and Gemini Live" do
+    client = [{"openai-beta", "realtime=v1"}, {"authorization", "Bearer ket_sk_x"}]
+
+    assert {:ok, req} =
+             OpenAI.realtime(
+               provider(:openai, "https://api.example.com/v1/"),
+               attempt(:oa_realtime, nil, client_headers: client)
+             )
+
+    assert %{method: "GET", url: "https://api.example.com/v1/realtime?model=up-model"} = req
+
+    assert {"authorization", "Bearer sk-up"} in req.headers and
+             {"openai-beta", "realtime=v1"} in req.headers
+
+    refute {"authorization", "Bearer ket_sk_x"} in req.headers
+
+    for base <- [
+          "https://g.example.com",
+          "https://g.example.com/v1beta",
+          "https://g.example.com/"
+        ] do
+      assert {:ok, %{url: url, headers: hs}} =
+               Google.realtime(provider(:google, base), attempt(:gm_live, nil))
+
+      assert url ==
+               "https://g.example.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+
+      assert {"x-goog-api-key", "sk-up"} in hs
+    end
+
+    assert {:ok, %{url: url}} =
+             Google.realtime(
+               provider(:google, "https://g.example.com"),
+               attempt(:gm_live, nil, api_version: "v1alpha")
+             )
+
+    assert url =~ ".v1alpha.GenerativeService"
+    Code.ensure_loaded!(Anthropic)
+    refute function_exported?(Anthropic, :realtime, 2)
   end
 
   test "openai: Bearer auth, model patched, stream usage forced on" do

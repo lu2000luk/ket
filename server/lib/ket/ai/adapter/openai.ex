@@ -4,7 +4,8 @@ defmodule Ket.AI.Adapter.OpenAI do
   vLLM, Ollama, LM Studio, Azure OpenAI v1, Bedrock Mantle). `base_url` includes the version (`…/v1`). Chat is
   `oa_chat`, plus `oa_resp` when `settings.supports_responses`; kinds per §24.1 (`rerank` needs
   `settings.supports_rerank`, `video` `settings.supports_video`). Bearer auth, or the provider's `headers` with
-  `auth: none`. The body is the client's with `model` patched and, for streams, usage forced on.
+  `auth: none`. The body is the client's with `model` patched and, for streams, usage forced on. Kind `realtime`
+  (`oa_realtime`, unless `settings.supports_realtime` is false) is the WebSocket `<base>/realtime?model=…` (§25.7).
   """
   @behaviour Ket.AI.Adapter
 
@@ -36,6 +37,7 @@ defmodule Ket.AI.Adapter.OpenAI do
       :video -> if s["supports_video"] == true, do: [:oa_video], else: []
       :tts -> [:oa_speech]
       :stt -> [:oa_transcribe]
+      :realtime -> if s["supports_realtime"] == false, do: [], else: [:oa_realtime]
       _ -> []
     end
   end
@@ -58,6 +60,15 @@ defmodule Ket.AI.Adapter.OpenAI do
       :error ->
         {:error, Ket.Error.new(:unsupported_feature, "#{p.slug} does not serve #{a.format}")}
     end
+  end
+
+  # the beta protocol needs `openai-beta: realtime=v1`; the GA one ignores it
+  @impl true
+  def realtime(p, a) do
+    url =
+      Adapter.join(p.base_url, "/realtime?") <> URI.encode_query(%{"model" => a.upstream_model})
+
+    Adapter.ws(p, url, Adapter.forward(a.client_headers, ["openai-beta"]))
   end
 
   @impl true

@@ -21,7 +21,8 @@ defmodule Ket.AI.Observe do
   Records one finished request. `r` holds the request facts (`request_id`, `ts_ms`, `env_id`, `org_id`, `key_id`,
   `key_kind`, `app_user_id`, `conversation_id`, `message_id`, `client`, `trace_id`, `properties`, `model`,
   `provider_id`, `provider_slug`, `api_type`, `upstream_model`, `ingress_format`, `egress_format`, `translated`,
-  `stream`, `attempts`, `status`, `abort_action`, `error`, `http_status`, `usage`, `usage_estimated`,
+  `stream`, `attempts`, `status`, `abort_action`, `error`, `http_status`, `usage` (with `audio_seconds_in` /
+  `audio_seconds_out` for realtime sessions), `usage_estimated`, `model_kind` (default `chat`),
   `finish_reason`, `duration_us`, `ttft_us`, `overhead_us`, `upstream_us`), the log inputs (`log_header`,
   `consent_denied`, `script_log_mode`) and the bodies (`request_body`, `response`: a binary or a
   `Ket.AI.Capture`, `response_kind`: `:json | :sse`). Returns the effective `{level, source}`.
@@ -152,7 +153,10 @@ defmodule Ket.AI.Observe do
       properties: r[:properties] || %{},
       log_level: Atom.to_string(level),
       log_level_source: Atom.to_string(source),
-      body_key: ""
+      body_key: "",
+      model_kind: to_string(r[:model_kind] || :chat),
+      audio_s_in: (u[:audio_seconds_in] || 0) * 1.0,
+      audio_s_out: (u[:audio_seconds_out] || 0) * 1.0
     }
   end
 

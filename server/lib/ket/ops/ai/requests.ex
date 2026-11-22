@@ -33,9 +33,18 @@ defmodule Ket.Ops.AI.Request do
           cache_read: %Schema{type: :integer},
           cache_write_5m: %Schema{type: :integer},
           cache_write_1h: %Schema{type: :integer},
-          reasoning: %Schema{type: :integer}
+          reasoning: %Schema{type: :integer},
+          audio_seconds_in: %Schema{
+            type: :number,
+            description: "audio sent to the model (realtime)"
+          },
+          audio_seconds_out: %Schema{
+            type: :number,
+            description: "audio the model sent back (realtime)"
+          }
         }
       },
+      model_kind: %Schema{type: :string, description: "chat | realtime | … (04 §24.1, §25.7)"},
       usage_estimated: %Schema{type: :boolean},
       cost_micros: %Schema{type: :integer},
       upstream_cost_micros: %Schema{type: :integer, nullable: true},
@@ -85,8 +94,11 @@ defmodule Ket.Ops.AI.Request do
             cache_read: 0,
             cache_write_5m: 0,
             cache_write_1h: 0,
-            reasoning: 0
+            reasoning: 0,
+            audio_seconds_in: 0.0,
+            audio_seconds_out: 0.0
           },
+          model_kind: "chat",
           usage_estimated: false,
           cost_micros: 5_460,
           upstream_cost_micros: nil,

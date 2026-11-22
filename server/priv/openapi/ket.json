@@ -5236,6 +5236,18 @@
           },
           "usage": {
             "properties": {
+              "audio_seconds_in": {
+                "description": "audio sent to the model (realtime)",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "audio_seconds_out": {
+                "description": "audio the model sent back (realtime)",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
               "cache_read": {
                 "type": "integer",
                 "x-struct": null,
@@ -5300,6 +5312,12 @@
           },
           "id": {
             "description": "air_ id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_kind": {
+            "description": "chat | realtime | … (04 §24.1, §25.7)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -15521,7 +15539,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Live AI proxy spend of the environment (or of one user_id, key_id or alias_id; at most one) in the current\r\nminute, hour, day, week, month and year windows: requests, tokens (input + output + cache reads and writes)\r\nand cost_micros (micro-USD). Windows are calendar-aligned in the project timezone (minute and hour on the\r\nclock, day/week/month/year from local midnight, weeks start Monday). These are the numbers scripts read as\r\nctx.spending and ctx.user.spending and that budgets check.\r\n",
+        "description": "Live AI proxy spend of the environment (or of one user_id, key_id or alias_id; at most one) in the current\nminute, hour, day, week, month and year windows: requests, tokens (input + output + cache reads and writes)\nand cost_micros (micro-USD). Windows are calendar-aligned in the project timezone (minute and hour on the\nclock, day/week/month/year from local midnight, weeks start Monday). These are the numbers scripts read as\nctx.spending and ctx.user.spending and that budgets check.\n",
         "operationId": "ai_spend.current",
         "parameters": [
           {
@@ -22599,7 +22617,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "AI proxy spend of the environment per period window (minute, hour, day (default), week, month or year,\r\ncalendar-aligned in the project timezone) in [from, to): requests, tokens and cost_micros (micro-USD). group_by\r\nsplits each window by key, user, alias, model (upstream model) or provider; group is null for requests without\r\none. from defaults to 30 periods before to (now). Minute periods cover at most one day. At most 10,000 rows,\r\noldest window first. Use it to find what drives cost.\r\n",
+        "description": "AI proxy spend of the environment per period window (minute, hour, day (default), week, month or year,\ncalendar-aligned in the project timezone) in [from, to): requests, tokens and cost_micros (micro-USD). group_by\nsplits each window by key, user, alias, model (upstream model) or provider; group is null for requests without\none. from defaults to 30 periods before to (now). Minute periods cover at most one day. At most 10,000 rows,\noldest window first. Use it to find what drives cost.\n",
         "operationId": "ai_spend.query",
         "parameters": [
           {
