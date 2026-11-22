@@ -1,0 +1,33 @@
+{
+  "description": "OpenRouter embeddings passthrough: the client's provider{} preferences are removed (Ket routes), usage.cost is the upstream cost",
+  "source": "handwritten from the OpenRouter embeddings API reference (POST /api/v1/embeddings), 2026-11-22",
+  "provider": {"api_type": "openrouter", "base_path": "/api/v1", "settings": {}},
+  "model": "openai/text-embedding-3-small",
+  "endpoint": "/ai/v1/embeddings",
+  "client_request": {"input": "hello world", "provider": {"order": ["openai"]}},
+  "upstream_request": {
+    "path": "/api/v1/embeddings",
+    "body": {"model": "openai/text-embedding-3-small", "input": "hello world"}
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "id": "gen-emb-1764000000-abc",
+      "object": "list",
+      "data": [{"object": "embedding", "index": 0, "embedding": [0.1, -0.2, 0.3]}],
+      "model": "openai/text-embedding-3-small",
+      "provider": "OpenAI",
+      "usage": {"prompt_tokens": 2, "total_tokens": 2, "cost": 0.0001}
+    }
+  },
+  "client_response": {
+    "id": "gen-emb-1764000000-abc",
+    "object": "list",
+    "data": [{"object": "embedding", "index": 0, "embedding": [0.1, -0.2, 0.3]}],
+    "model": "openai/text-embedding-3-small",
+    "provider": "OpenAI",
+    "usage": {"prompt_tokens": 2, "total_tokens": 2, "cost": 0.0001}
+  },
+  "usage": {"input": 2, "output": 0, "search_units": 0, "upstream_cost_micros": 100},
+  "usage_estimated": false
+}

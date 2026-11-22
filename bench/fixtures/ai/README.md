@@ -10,3 +10,9 @@ a provider changes its format.
 - `openrouter_models.json` / `openrouter_models_v2.json`: OpenRouter `GET /api/v1/models` bodies (04 §6.1) that
   `bench/mock-provider` serves at `…/models` (`?catalog=v2` for the second: one price change, one model removed, one
   added). `server/test/ket/ai/catalog_test.exs` syncs from them and asserts the normalized rows and price history.
+- `kinds/<apiType>_<kind>.json`: golden cases for the non-chat endpoints (04 §24.2, #140): `client_request` (the
+  test adds `model`), the `upstream_request` Ket must send (`path`, decoded `body`), the `upstream_response`
+  (`status`, `body`) that `bench/mock-provider` answers with when the provider has the static header
+  `x-mock-fixture: <name>`, the `client_response`, and the normalized `usage` plus `usage_estimated` the request event
+  must carry. `provider` (`api_type`, `base_path`, `settings`) and `catalog` (an override for the model) set the case
+  up. Asserted in `server/test/ket_web/ai_kinds_test.exs`.

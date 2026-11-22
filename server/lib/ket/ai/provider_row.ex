@@ -14,6 +14,8 @@ defmodule Ket.AI.ProviderRow do
     "region" => :string,
     "api_version" => :string,
     "supports_responses" => :boolean,
+    "supports_rerank" => :boolean,
+    "supports_video" => :boolean,
     "h2_ok" => :boolean,
     "zdr" => :boolean,
     "no_train" => :boolean,

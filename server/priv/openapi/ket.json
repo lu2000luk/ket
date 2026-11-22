@@ -330,6 +330,12 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "supports_rerank": {
+                "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
               "supports_responses": {
                 "type": "boolean",
                 "x-struct": null,
@@ -337,6 +343,12 @@
               },
               "supports_stream": {
                 "description": "custom: the script has convertStream",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "supports_video": {
+                "description": "openai: the server exposes the OpenAI Videos job API",
                 "type": "boolean",
                 "x-struct": null,
                 "x-validate": null
@@ -2581,6 +2593,12 @@
                       "x-struct": null,
                       "x-validate": null
                     },
+                    "supports_rerank": {
+                      "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
                     "supports_responses": {
                       "type": "boolean",
                       "x-struct": null,
@@ -2588,6 +2606,12 @@
                     },
                     "supports_stream": {
                       "description": "custom: the script has convertStream",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "supports_video": {
+                      "description": "openai: the server exposes the OpenAI Videos job API",
                       "type": "boolean",
                       "x-struct": null,
                       "x-validate": null
@@ -47273,6 +47297,12 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "supports_rerank": {
+                        "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "supports_responses": {
                         "type": "boolean",
                         "x-struct": null,
@@ -47280,6 +47310,12 @@
                       },
                       "supports_stream": {
                         "description": "custom: the script has convertStream",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "supports_video": {
+                        "description": "openai: the server exposes the OpenAI Videos job API",
                         "type": "boolean",
                         "x-struct": null,
                         "x-validate": null
@@ -54289,6 +54325,12 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "supports_rerank": {
+                        "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "supports_responses": {
                         "type": "boolean",
                         "x-struct": null,
@@ -54296,6 +54338,12 @@
                       },
                       "supports_stream": {
                         "description": "custom: the script has convertStream",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "supports_video": {
+                        "description": "openai: the server exposes the OpenAI Videos job API",
                         "type": "boolean",
                         "x-struct": null,
                         "x-validate": null

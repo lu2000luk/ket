@@ -409,9 +409,13 @@ export interface Schemas {
       /** compliance region tag (06 §5.13) */
       region?: string;
       stream_batch_ms?: number;
+      /** openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape) */
+      supports_rerank?: boolean;
       supports_responses?: boolean;
       /** custom: the script has convertStream */
       supports_stream?: boolean;
+      /** openai: the server exposes the OpenAI Videos job API */
+      supports_video?: boolean;
       /** zero data retention (OpenRouter provider.zdr routing filter) */
       zdr?: boolean;
     };
@@ -448,9 +452,13 @@ export interface Schemas {
         /** compliance region tag (06 §5.13) */
         region?: string;
         stream_batch_ms?: number;
+        /** openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape) */
+        supports_rerank?: boolean;
         supports_responses?: boolean;
         /** custom: the script has convertStream */
         supports_stream?: boolean;
+        /** openai: the server exposes the OpenAI Videos job API */
+        supports_video?: boolean;
         /** zero data retention (OpenRouter provider.zdr routing filter) */
         zdr?: boolean;
       };
@@ -4166,9 +4174,13 @@ export interface Ops {
         /** compliance region tag (06 §5.13) */
         region?: string;
         stream_batch_ms?: number;
+        /** openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape) */
+        supports_rerank?: boolean;
         supports_responses?: boolean;
         /** custom: the script has convertStream */
         supports_stream?: boolean;
+        /** openai: the server exposes the OpenAI Videos job API */
+        supports_video?: boolean;
         /** zero data retention (OpenRouter provider.zdr routing filter) */
         zdr?: boolean;
       };
@@ -4342,9 +4354,13 @@ export interface Ops {
         /** compliance region tag (06 §5.13) */
         region?: string;
         stream_batch_ms?: number;
+        /** openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape) */
+        supports_rerank?: boolean;
         supports_responses?: boolean;
         /** custom: the script has convertStream */
         supports_stream?: boolean;
+        /** openai: the server exposes the OpenAI Videos job API */
+        supports_video?: boolean;
         /** zero data retention (OpenRouter provider.zdr routing filter) */
         zdr?: boolean;
       };

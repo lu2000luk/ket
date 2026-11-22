@@ -1,0 +1,28 @@
+{
+  "description": "Rerank on a server that reports no usage (e.g. a self-hosted vLLM /rerank): Ket estimates ceil(documents / 100) search units and flags the row",
+  "source": "handwritten (vLLM-style /v1/rerank answer without usage), 2026-11-22",
+  "provider": {"api_type": "openai", "base_path": "/v1", "settings": {"supports_rerank": true}},
+  "model": "bge-reranker-v2-m3",
+  "catalog": {"kind": "rerank"},
+  "endpoint": "/ai/v1/rerank",
+  "client_request": {"query": "ket", "documents": ["a", "b", "c"]},
+  "upstream_request": {
+    "path": "/v1/rerank",
+    "body": {"model": "bge-reranker-v2-m3", "query": "ket", "documents": ["a", "b", "c"]}
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "id": "rerank-1",
+      "model": "bge-reranker-v2-m3",
+      "results": [{"index": 2, "relevance_score": 0.7}, {"index": 0, "relevance_score": 0.2}, {"index": 1, "relevance_score": 0.1}]
+    }
+  },
+  "client_response": {
+    "id": "rerank-1",
+    "model": "bge-reranker-v2-m3",
+    "results": [{"index": 2, "relevance_score": 0.7}, {"index": 0, "relevance_score": 0.2}, {"index": 1, "relevance_score": 0.1}]
+  },
+  "usage": {"search_units": 1, "input": 0, "upstream_cost_micros": null},
+  "usage_estimated": true
+}

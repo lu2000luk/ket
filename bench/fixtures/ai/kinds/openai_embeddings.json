@@ -1,0 +1,36 @@
+{
+  "description": "OpenAI embeddings passthrough (04 §24.2): body forwarded with model patched, answer and usage unchanged",
+  "source": "handwritten from the OpenAI API reference (POST /v1/embeddings), 2026-11-22",
+  "provider": {"api_type": "openai", "base_path": "/v1", "settings": {}},
+  "model": "text-embedding-3-small",
+  "catalog": {"kind": "embedding", "price_input": 20000},
+  "endpoint": "/ai/v1/embeddings",
+  "client_request": {"input": ["The food was delicious and the waiter...", "ket"], "dimensions": 3, "encoding_format": "float"},
+  "upstream_request": {
+    "path": "/v1/embeddings",
+    "body": {"model": "text-embedding-3-small", "input": ["The food was delicious and the waiter...", "ket"], "dimensions": 3, "encoding_format": "float"}
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "object": "list",
+      "data": [
+        {"object": "embedding", "index": 0, "embedding": [0.0023064255, -0.009327292, -0.0028842222]},
+        {"object": "embedding", "index": 1, "embedding": [-0.0184163, 0.0410512, 0.0271345]}
+      ],
+      "model": "text-embedding-3-small",
+      "usage": {"prompt_tokens": 9, "total_tokens": 9}
+    }
+  },
+  "client_response": {
+    "object": "list",
+    "data": [
+      {"object": "embedding", "index": 0, "embedding": [0.0023064255, -0.009327292, -0.0028842222]},
+      {"object": "embedding", "index": 1, "embedding": [-0.0184163, 0.0410512, 0.0271345]}
+    ],
+    "model": "text-embedding-3-small",
+    "usage": {"prompt_tokens": 9, "total_tokens": 9}
+  },
+  "usage": {"input": 9, "output": 0, "search_units": 0, "upstream_cost_micros": null},
+  "usage_estimated": false
+}

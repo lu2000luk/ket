@@ -563,7 +563,7 @@ defmodule Ket.AI.Aliases do
          entry = Catalog.entry(p, model, overrides),
          {:ok, serve_kind} <- kind_ok(a.kind, entry),
          true <-
-           serves?(p, serve_kind, model) ||
+           serves?(p, serve_kind, model, entry) ||
              "#{p.slug} (#{p.api_type}) does not serve #{serve_kind} models",
          :ok <- requires_ok(a.requires || [], entry),
          {:ok, fields} <- target_fields(t) do
@@ -615,11 +615,13 @@ defmodule Ket.AI.Aliases do
   end
 
   # custom providers serve what their conversion script serves (#139)
-  defp serves?(p, kind, model) do
+  defp serves?(p, kind, model, entry) do
+    data = entry && entry.data
+
     case Adapter.module(p) do
-      {:ok, m} ->
-        m.formats(p, kind, model) != [] or
-          (kind == :decision and m.formats(p, :chat, model) != [])
+      {:ok, _} ->
+        Adapter.formats(p, kind, model, data) != [] or
+          (kind == :decision and Adapter.formats(p, :chat, model, data) != [])
 
       :error ->
         true

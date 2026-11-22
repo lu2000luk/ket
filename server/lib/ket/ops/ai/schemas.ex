@@ -53,6 +53,14 @@ defmodule Ket.Ops.AI.Schemas do
         region: %Schema{type: :string, description: "compliance region tag (06 §5.13)"},
         api_version: %Schema{type: :string, description: "anthropic-version (default 2023-06-01)"},
         supports_responses: %Schema{type: :boolean},
+        supports_rerank: %Schema{
+          type: :boolean,
+          description: "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)"
+        },
+        supports_video: %Schema{
+          type: :boolean,
+          description: "openai: the server exposes the OpenAI Videos job API"
+        },
         h2_ok: %Schema{type: :boolean},
         zdr: %Schema{
           type: :boolean,

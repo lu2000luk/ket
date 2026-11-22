@@ -6,6 +6,8 @@ defmodule KetWeb.AI do
     * `POST /ai/v1/messages` and `/ai/v1/messages/count_tokens` (Anthropic Messages)
     * `POST /ai/v1beta/models/{model}:generateContent`, `:streamGenerateContent?alt=sse` and `:countTokens`
       (Gemini; `/ai/v1/models/...` is the same route, §2 Risks)
+    * `POST /ai/v1/embeddings` (OpenAI embeddings) and `POST /ai/v1/rerank` (Cohere/OpenRouter rerank), kinds
+      `embedding` and `rerank` (04 §24.2)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
     * `GET /ai/v1/prompts/<slug>?label=<label>` (default `production`): the labelled managed prompt version
@@ -58,6 +60,8 @@ defmodule KetWeb.AI do
   defp route("POST", ["ai", "v1", "chat", "completions"], _q), do: {:proxy, :oa_chat, []}
   defp route("POST", ["ai", "v1", "responses"], _q), do: {:proxy, :oa_resp, []}
   defp route("POST", ["ai", "v1", "messages"], _q), do: {:proxy, :an_msg, []}
+  defp route("POST", ["ai", "v1", "embeddings"], _q), do: {:proxy, :oa_embed, []}
+  defp route("POST", ["ai", "v1", "rerank"], _q), do: {:proxy, :rerank, []}
 
   defp route("POST", ["ai", "v1", "messages", "count_tokens"], _q),
     do: {:proxy, :an_msg, [op: :count_tokens]}

@@ -1,0 +1,56 @@
+{
+  "description": "OpenRouter rerank passthrough (04 §24.2): only model patched; search units and cost from usage",
+  "source": "handwritten from the OpenRouter rerank API reference (POST /api/v1/rerank, Cohere convention), 2026-11-22",
+  "provider": {"api_type": "openrouter", "base_path": "/api/v1", "settings": {}},
+  "model": "cohere/rerank-v3.5",
+  "endpoint": "/ai/v1/rerank",
+  "client_request": {
+    "query": "What is the capital of the United States?",
+    "documents": [
+      "Carson City is the capital city of the American state of Nevada.",
+      "Washington, D.C. is the capital of the United States.",
+      "Capital punishment has existed in the United States since before it was a country."
+    ],
+    "top_n": 2,
+    "return_documents": true
+  },
+  "upstream_request": {
+    "path": "/api/v1/rerank",
+    "body": {
+      "model": "cohere/rerank-v3.5",
+      "query": "What is the capital of the United States?",
+      "documents": [
+        "Carson City is the capital city of the American state of Nevada.",
+        "Washington, D.C. is the capital of the United States.",
+        "Capital punishment has existed in the United States since before it was a country."
+      ],
+      "top_n": 2,
+      "return_documents": true
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "id": "gen-rr-1764000000-def",
+      "model": "cohere/rerank-v3.5",
+      "provider": "Cohere",
+      "results": [
+        {"index": 1, "relevance_score": 0.9987, "document": {"text": "Washington, D.C. is the capital of the United States."}},
+        {"index": 2, "relevance_score": 0.0123, "document": {"text": "Capital punishment has existed in the United States since before it was a country."}}
+      ],
+      "usage": {"search_units": 1, "cost": 0.002}
+    }
+  },
+  "client_response": {
+    "id": "gen-rr-1764000000-def",
+    "model": "cohere/rerank-v3.5",
+    "provider": "Cohere",
+    "results": [
+      {"index": 1, "relevance_score": 0.9987, "document": {"text": "Washington, D.C. is the capital of the United States."}},
+      {"index": 2, "relevance_score": 0.0123, "document": {"text": "Capital punishment has existed in the United States since before it was a country."}}
+    ],
+    "usage": {"search_units": 1, "cost": 0.002}
+  },
+  "usage": {"search_units": 1, "input": 0, "upstream_cost_micros": 2000},
+  "usage_estimated": false
+}

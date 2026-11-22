@@ -7,9 +7,13 @@ defmodule Ket.AI.Usage do
     * `input` (uncached prompt tokens), `output`, `cache_read`, `cache_write_5m`, `cache_write_1h`,
       `cache_write_30m`, `cache_write_12h` (OpenAI explicit cache TTLs), `reasoning`,
       `upstream_cost_micros` (OpenRouter `usage.cost` in USD), all non-negative integers (`upstream_cost_micros`
-      nil when not reported).
+      nil when not reported);
+    * the non-token units of 04 §24.1: `images_out`, `audio_seconds_in`, `audio_seconds_out`, `video_seconds`,
+      `input_chars`, `search_units` (0 when not applicable; seconds may be floats).
 
-  Formats: `:oa_chat` (also OpenRouter), `:oa_resp`, `:an_msg`, `:gm_gen`.
+  Formats: `:oa_chat` (also OpenRouter), `:oa_resp`, `:an_msg`, `:gm_gen`, and the kinds `:oa_embed` (OpenAI
+  embeddings: `prompt_tokens`, OpenRouter `cost`) and `:rerank` (`usage.search_units`, Cohere's
+  `meta.billed_units.search_units`, or Jina-style `usage.total_tokens` as input tokens).
   """
 
   @type t :: %{
@@ -21,21 +25,35 @@ defmodule Ket.AI.Usage do
           cache_write_30m: non_neg_integer(),
           cache_write_12h: non_neg_integer(),
           reasoning: non_neg_integer(),
-          upstream_cost_micros: non_neg_integer() | nil
+          upstream_cost_micros: non_neg_integer() | nil,
+          images_out: non_neg_integer(),
+          audio_seconds_in: number(),
+          audio_seconds_out: number(),
+          video_seconds: number(),
+          input_chars: non_neg_integer(),
+          search_units: non_neg_integer()
         }
 
   @doc "`{usage_map_or_nil, finish_reason_or_nil}` of a complete non-streamed response body."
   @spec extract(atom(), binary()) :: {map() | nil, String.t() | nil}
+  # Cohere-shaped rerank answers bill in `meta.billed_units`
+  def extract(:rerank, body) when is_binary(body) do
+    case find(body, "\"usage\":{") do
+      nil -> {find(body, "\"billed_units\":{"), nil}
+      u -> {u, nil}
+    end
+  end
+
   def extract(format, body) when is_binary(body) do
     {key, finish_key} = keys(format)
+    {find(body, key), string_after(body, finish_key)}
+  end
 
-    usage =
-      case :binary.matches(body, key) do
-        [] -> nil
-        matches -> subtree(body, matches |> List.last() |> elem(0), byte_size(key) - 1, key)
-      end
-
-    {usage, string_after(body, finish_key)}
+  defp find(body, key) do
+    case :binary.matches(body, key) do
+      [] -> nil
+      matches -> subtree(body, matches |> List.last() |> elem(0), byte_size(key) - 1, key)
+    end
   end
 
   @doc """
@@ -73,6 +91,7 @@ defmodule Ket.AI.Usage do
   end
 
   defp full(body, "\"usageMetadata\":{"), do: field(decode(body), "usageMetadata")
+  defp full(body, "\"billed_units\":{"), do: field(field(decode(body), "meta"), "billed_units")
   defp full(body, _), do: field(decode(body), "usage")
 
   defp field(%{} = m, k), do: if(is_map(m[k]), do: m[k])
@@ -173,6 +192,13 @@ defmodule Ket.AI.Usage do
     )
   end
 
+  def normalize(:rerank, u) do
+    usage(max(int(u, "total_tokens"), int(u, "prompt_tokens")), 0,
+      search_units: int(u, "search_units"),
+      upstream_cost_micros: cost(u["cost"])
+    )
+  end
+
   def normalize(_oa_chat, u) do
     d = u["prompt_tokens_details"]
     cached = int(d, "cached_tokens")
@@ -210,7 +236,13 @@ defmodule Ket.AI.Usage do
         cache_write_30m: 0,
         cache_write_12h: 0,
         reasoning: 0,
-        upstream_cost_micros: nil
+        upstream_cost_micros: nil,
+        images_out: 0,
+        audio_seconds_in: 0,
+        audio_seconds_out: 0,
+        video_seconds: 0,
+        input_chars: 0,
+        search_units: 0
       },
       Map.new(extra)
     )
