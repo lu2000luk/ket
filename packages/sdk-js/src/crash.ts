@@ -112,7 +112,12 @@ const pathOf = (url: string): string => {
   }
 };
 
-export function createCrash(api: KetPluginApi, opts: CrashOptions): Crash {
+/** `onSent`: each crash queued for sending (the core keeps the last id for the report dialog). */
+export function createCrash(
+  api: KetPluginApi,
+  opts: CrashOptions,
+  onSent?: (c: KetCrash) => void,
+): Crash {
   const o = api.options;
   const host = o.host.replace(/\/+$/, "");
   const ls = storage("localStorage");
@@ -218,6 +223,7 @@ export function createCrash(api: KetPluginApi, opts: CrashOptions): Crash {
     if (queue.length > MAX_QUEUE) queue.splice(sending ? 1 : 0, queue.length - MAX_QUEUE);
     save();
     void pump();
+    onSent?.(out);
   };
 
   const safe = <T>(f: () => T, fallback: T): T => {

@@ -21,7 +21,14 @@ const BUDGETS = [
     name: "@ket/js core (events, identity, queue, KPK encoder)",
     entry: "index.ts",
     // The lazy chunks (dynamic imports) are lines of their own.
-    without: ["flags.ts", "autocapture/index.ts", "crash.ts", "computed.ts"],
+    without: [
+      "flags.ts",
+      "autocapture/index.ts",
+      "crash.ts",
+      "computed.ts",
+      "feedback.ts",
+      "feedback-widget.ts",
+    ],
     budget: 14 * KB,
   },
   { name: "+ flags", entry: "flags.ts", without: ["flags-stream.ts"], budget: 4 * KB },
@@ -50,6 +57,21 @@ const BUDGETS = [
   },
   // 04 §13.2: the @ket/js/ai subpath, outside the core budget.
   { name: "+ ai ($ai_interaction capture)", entry: "ai.ts", without: [], budget: 2 * KB },
+  // 06 §3.1: `ket.feedback.send`/`config` (lazy), and the widget chunk (@ket/ui, lazy) without the screenshot
+  // library, which loads only when the user ticks "include screenshot". @ket/ui must be built first.
+  {
+    name: "+ feedback send (lazy)",
+    entry: "feedback.ts",
+    without: ["autocapture/url.ts"],
+    budget: 1.5 * KB,
+  },
+  {
+    name: "+ feedback widget (lazy, excluding the screenshot library)",
+    entry: "feedback-widget.ts",
+    without: [],
+    external: ["modern-screenshot"],
+    budget: 14 * KB,
+  },
 ];
 
 const norm = (p) => p.replace(/\\/g, "/");
@@ -66,7 +88,7 @@ const leaveOut = (files) => ({
   },
 });
 
-async function gzSize(entry, without) {
+async function gzSize(entry, without, external = []) {
   const r = await esbuild.build({
     entryPoints: [join(SRC, entry)],
     bundle: true,
@@ -76,6 +98,7 @@ async function gzSize(entry, without) {
     target: "es2022",
     write: false,
     logLevel: "silent",
+    external,
     plugins: [leaveOut(without)],
   });
   if (r.outputFiles.length !== 1) throw new Error(`${entry}: expected one output`);
@@ -83,8 +106,8 @@ async function gzSize(entry, without) {
 }
 
 let failed = false;
-for (const { name, entry, without, budget } of BUDGETS) {
-  const gz = await gzSize(entry, without);
+for (const { name, entry, without, external, budget } of BUDGETS) {
+  const gz = await gzSize(entry, without, external);
   const ok = gz <= budget;
   failed ||= !ok;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${gz} B gz, budget ${budget} B (02 §14.4)`);

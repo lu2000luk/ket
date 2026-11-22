@@ -832,7 +832,16 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         if (stopped) return undefined;
         let c: Crash | undefined;
         ket.use((api) => {
-          c = m.createCrash(api, crashOpts ?? { globalHandlers: false, breadcrumbs: false });
+          c = m.createCrash(
+            api,
+            crashOpts ?? { globalHandlers: false, breadcrumbs: false },
+            (crash) => {
+              lastCrash = crash.event_id;
+              // 06 §3.1: the crash report dialog after an unhandled crash, when the app opted in.
+              if (fbo.crashDialog && !crash.handled && typeof window !== "undefined")
+                void ket.showReportDialog({ crashId: crash.event_id });
+            },
+          );
           return c.off;
         });
         return c;
@@ -846,6 +855,25 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   let computedP: Promise<typeof import("./computed.ts")> | undefined;
   const loadComputed = () => (computedP ??= import("./computed.ts"));
   let internalApi: KetPluginApi | undefined;
+  // ---- feedback (06 §3.1): sending and the widget (with @ket/ui) are lazy chunks ------------
+  const fbo = o.feedback ?? {};
+  let lastCrash: string | undefined;
+  let fbP: Promise<typeof import("./feedback.ts")> | undefined;
+  const loadFb = () => (fbP ??= import("./feedback.ts"));
+  type Widget = import("@ket/ui/feedback").FeedbackWidget;
+  let widgetP: Promise<Widget> | undefined;
+  const widget = () =>
+    (widgetP ??= import("./feedback-widget.ts").then(
+      (m) => {
+        const w = m.feedbackWidget(ket, fbo.widget);
+        teardowns.add(w.destroy);
+        return w;
+      },
+      (e) => {
+        widgetP = undefined; // a later open retries the chunk
+        throw e;
+      },
+    ));
 
   const identityChanged = (clear = false) => {
     if (!flagsInst) return;
@@ -1020,6 +1048,20 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       const ts = b.ts ?? Date.now();
       withCrash((c) => c.crumb({ ...b, ts }));
     },
+    feedback: {
+      send: async (f) => (await loadFb()).send(api(), f),
+      config: async () => (await loadFb()).config(api()),
+      open: async (op) => (await widget()).open(op),
+      close: () => void widgetP?.then((w) => w.close()),
+    },
+    showReportDialog(op = {}) {
+      const crashId = op.crashId ?? lastCrash;
+      return ket.feedback.open({
+        ...op,
+        mode: "crash",
+        links: { ...op.links, ...(crashId ? { crashId } : {}) },
+      });
+    },
     ai: {
       headers(c) {
         const t = uid ? tokens.get(uid) : undefined;
@@ -1118,5 +1160,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   if (Object.values(ac).some(Boolean))
     void loadAutocapture().then((p) => p && !stopped && ket.use(p));
   if (crashOpts && typeof window !== "undefined") void loadCrash();
+  if (fbo.widget?.trigger && typeof document !== "undefined")
+    void widget().catch((e) => log("feedback widget failed to load", e));
   return ket;
 }

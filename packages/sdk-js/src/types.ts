@@ -1,4 +1,14 @@
+import type { FeedbackClient, OpenOptions, WidgetOptions } from "@ket/ui/feedback";
 import type { KpkEvent, Props } from "@ket/wire";
+
+export type {
+  FeedbackConfig,
+  FeedbackInput,
+  FeedbackLinks,
+  FeedbackResult,
+  OpenOptions as FeedbackOpenOptions,
+  WidgetOptions as FeedbackWidgetOptions,
+} from "@ket/ui/feedback";
 
 export type { Props };
 /** A logical event in the JSON batch shape (02 §2.1); what `beforeSend` sees and may redact. */
@@ -221,6 +231,26 @@ export interface KetOptions {
   /** Called to mint a fresh user token when none is set or the current one is about to expire. */
   getUserToken?: () => string | Promise<string>;
   plugins?: KetPlugin[];
+  /** Feedback (06 §3.1). */
+  feedback?: {
+    /** Options of the widget `ket.feedback.open()` shows; with `trigger` the floating button is added at init. */
+    widget?: WidgetOptions;
+    /** Open the crash report dialog after each unhandled crash (opt-in). */
+    crashDialog?: boolean;
+  };
+}
+
+/** `ket.feedback`: `send` and `config` (06 §3.1, §3.6) and the widget (a lazy chunk, `@ket/ui`). */
+export interface KetFeedback extends FeedbackClient {
+  /** Shows the widget (a no-op while it is open). */
+  open(o?: OpenOptions): Promise<void>;
+  close(): void;
+}
+
+/** The crash report dialog: the widget pre-linked to a crash. */
+export interface ReportDialogOptions extends Omit<OpenOptions, "mode"> {
+  /** The crash's event id or `crs_…` id; default the last crash this page sent. */
+  crashId?: string;
 }
 
 export interface CaptureOptions {
@@ -288,6 +318,10 @@ export interface Ket {
   captureMessage(message: string, level?: KetCrash["level"]): void;
   /** Adds a breadcrumb for the next crash. */
   addBreadcrumb(b: Omit<Breadcrumb, "ts"> & { ts?: number }): void;
+  /** Feedback: `send` a `ket.feedback` item through `POST /i/v1/envelope`, read the widget `config`, `open` the widget. */
+  readonly feedback: KetFeedback;
+  /** The crash report dialog (06 §3.1): the widget in crash mode, linked to `crashId` (default the last crash). */
+  showReportDialog(o?: ReportDialogOptions): Promise<void>;
 }
 
 export interface ComputedOptions {
