@@ -2367,6 +2367,63 @@
         "x-struct": "Elixir.Ket.Ops.Events.ListProperties.Output",
         "x-validate": null
       },
+      "VaultRewrapOutput": {
+        "properties": {
+          "job_id": {
+            "description": "the Oban job (an already queued one is reused)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rewrap_pending": {
+            "description": "values still wrapped by a non-active keyring key",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "VaultRewrapOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Vault.Rewrap.Output",
+        "x-validate": null
+      },
+      "ConfigVarsResolveOutput": {
+        "properties": {
+          "clients": {
+            "description": "the project's client slugs (`ctx.clients`)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "v": {
+            "description": "the environment's config_version",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vars": {
+            "additionalProperties": {
+              "description": "value",
+              "nullable": true,
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "`ctx.config`: each key's environment value, else its default, else null",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConfigVarsResolveOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ConfigVars.Resolve.Output",
+        "x-validate": null
+      },
       "WebhooksPreviewOutput": {
         "description": "{url, method, headers, body, subscribed}",
         "properties": {},
@@ -2547,6 +2604,114 @@
         "title": "ComputedListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Computed.List.Output",
+        "x-validate": null
+      },
+      "VaultStatusOutput": {
+        "properties": {
+          "active_kid": {
+            "description": "`kms` for the KMS backend",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "backend": {
+            "description": "what wraps new data keys (null: neither is configured, secrets cannot be stored)",
+            "enum": [
+              "keyring",
+              "kms"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "keyring": {
+            "description": "KET_ENCRYPTION_KEYS kids, active first (never key bytes)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kids": {
+            "description": "stored secret values per kid",
+            "items": {
+              "properties": {
+                "current": {
+                  "description": "wrapped by the active backend",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "known": {
+                  "description": "false: no configured key can read these values",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "values": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kms": {
+            "nullable": true,
+            "properties": {
+              "key": {
+                "description": "the key ARN, name or URI of KET_KMS_URI",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "provider": {
+                "enum": [
+                  "aws",
+                  "gcp",
+                  "vault"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rewrap_pending": {
+            "description": "values still wrapped by a non-active keyring key",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unreadable": {
+            "description": "values whose kid no configured key unwraps",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "VaultStatusOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Vault.Status.Output",
         "x-validate": null
       },
       "EventsUpdatePropertyOutput": {
@@ -6129,6 +6294,101 @@
         "x-struct": "Elixir.Ket.Ops.Secrets.Secret",
         "x-validate": null
       },
+      "ConfigVar": {
+        "description": "a project config var with its value in each environment that sets one",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "default": {
+            "description": "the default (null: none), used where an environment sets no value",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`cfg_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "description": "the type every value and the default must have",
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "json"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "values": {
+            "items": {
+              "properties": {
+                "env_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_by": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "description": "the value in this environment",
+                  "nullable": true,
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConfigVar",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ConfigVars.ConfigVar",
+        "x-validate": null
+      },
       "FlagsListRevisionsOutput": {
         "properties": {
           "revisions": {
@@ -7124,6 +7384,29 @@
         "title": "ScriptInvocationsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptInvocations.List.Output",
+        "x-validate": null
+      },
+      "ConfigVarsListOutput": {
+        "properties": {
+          "config_vars": {
+            "items": {
+              "$ref": "#/components/schemas/ConfigVar"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConfigVarsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ConfigVars.List.Output",
         "x-validate": null
       },
       "ConnectorEnvConfig": {
@@ -9771,6 +10054,54 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/config": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The config scripts of this environment see right now (`ctx.config`): every var's value in the environment,\nelse its default, else null, with `v` (the environment's config_version) and the project's client slugs.\nThe app-API form of the bridge op config.get.\n",
+        "operationId": "config_vars.resolve",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVarsResolveOutput"
+                }
+              }
+            },
+            "description": "Resolve an environment's config"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resolve an environment's config",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/i/v1/capabilities": {
       "get": {
         "callbacks": {},
@@ -11672,6 +12003,54 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/vault/rewrap": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Queues the vault.rewrap job at once (it also runs daily): it erases revoked secret versions, then re-wraps the\ndata key of every value still on a non-active keyring key under the active backend (the new first key of\nKET_ENCRYPTION_KEYS, or KET_KMS_URI); payloads are untouched. Keyring rotation: prepend a new key, restart,\ncall this, wait until vault.status shows rewrap_pending 0, then drop the old key. Only one job runs at a time.\n",
+        "operationId": "vault.rewrap",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultRewrapOutput"
+                }
+              }
+            },
+            "description": "Re-wrap secrets under the active key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Re-wrap secrets under the active key",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/insights": {
       "get": {
         "callbacks": {},
@@ -13337,6 +13716,188 @@
         "summary": "Create an environment in a project",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/config_vars": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the project's config vars by key, `limit` per page (default 50; pass `next` as `after`), each with its\ntype, default and the value of every environment that sets one. config_vars.resolve shows one environment's\nconfig exactly as scripts see it.\n",
+        "operationId": "config_vars.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVarsListOutput"
+                }
+              }
+            },
+            "description": "List config vars"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List config vars",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates a typed config var of the project (type string, number, boolean or json), with an optional default and\noptional per-environment values (`values: {env_id: value}`). Scripts read it as `ctx.config.<key>`: the\nenvironment's value, else the default, else null. Each value is at most 16 KiB of JSON and one environment's\nwhole config at most 64 KiB. Config vars are plain settings: put credentials in secrets instead.\n",
+        "operationId": "config_vars.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "default": {
+                    "description": "a value of `type`, used where an environment sets none",
+                    "nullable": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "`[A-Za-z_][A-Za-z0-9_]{0,63}`",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": {
+                    "description": "the type every value and the default must have",
+                    "enum": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "json"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "values": {
+                    "additionalProperties": {
+                      "description": "a value of `type`",
+                      "nullable": true,
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "initial values: `{env_id: value}`",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "type"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ConfigVars.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVar"
+                }
+              }
+            },
+            "description": "Create a config var"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a config var",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -15339,6 +15900,148 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/config_vars/{key}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Removes the config var's value in one environment, so scripts there see the default again (or null without\none). The var and other environments' values stay.\n",
+        "operationId": "config_vars.unset_value",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVar"
+                }
+              }
+            },
+            "description": "Remove a config var's value in an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove a config var's value in an environment",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "put": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Sets the config var's value in one environment (replacing any earlier value there). The value must be of the\nvar's type. Scripts of that environment see it on their next invocation: the cached config is dropped on every\nnode after commit. Other environments keep theirs (or the default).\n",
+        "operationId": "config_vars.set_value",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "value": {
+                    "description": "a value of the var's type (≤ 16 KiB of JSON)",
+                    "nullable": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ConfigVars.SetValue.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVar"
+                }
+              }
+            },
+            "description": "Set a config var in an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set a config var in an environment",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/c/v1/stream": {
       "get": {
         "callbacks": {},
@@ -15866,6 +16569,54 @@
           }
         },
         "summary": "List installed hook handlers",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/vault": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The key inventory of secrets at rest: the backend that wraps new data keys (keyring KET_ENCRYPTION_KEYS or\nKMS KET_KMS_URI), the active kid, the keyring's kids, and how many stored values each kid wraps. rewrap_pending\ncounts values still on an old keyring key (vault.rewrap moves them); an old key may be dropped from the keyring\nonce it wraps nothing. unreadable counts values no configured key can open (a key was dropped too early).\nNever returns key material.\n",
+        "operationId": "vault.status",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatusOutput"
+                }
+              }
+            },
+            "description": "Show the encryption key inventory"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Show the encryption key inventory",
         "tags": [
           "scripts"
         ]
@@ -22207,6 +22958,234 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/config_vars/{key}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes the config var and its value in every environment; scripts reading it get undefined from then on.\nThe key can be created again. Cannot be undone.\n",
+        "operationId": "config_vars.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVar"
+                }
+              }
+            },
+            "description": "Delete a config var"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a config var",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One config var of the project by key or `cfg_` id: type, default and every environment's value.",
+        "operationId": "config_vars.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVar"
+                }
+              }
+            },
+            "description": "Get a config var"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a config var",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes a config var's description, key (`new_key`), type or default (`default`, or `clear_default: true`).\nA type change needs every stored value and the default to be of the new type already (else invalid_input\nnaming the environments). Every environment of the project picks the change up at once.\n",
+        "operationId": "config_vars.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "the var's key, `[A-Za-z_][A-Za-z0-9_]{0,63}` (or its `cfg_` id); scripts read `ctx.config.<key>`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "clear_default": {
+                    "description": "remove the default",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "default": {
+                    "description": "a new default of the (new) type",
+                    "nullable": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "new_key": {
+                    "description": "rename (scripts reading the old key then see nothing)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": {
+                    "description": "the type every value and the default must have",
+                    "enum": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "json"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ConfigVars.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVar"
+                }
+              }
+            },
+            "description": "Update a config var"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a config var",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/flags/validate_expression": {
       "post": {
         "callbacks": {},
@@ -27100,7 +28079,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Stores a new value of the secret for one environment as the next version (the first value is version 1). Every\nreader gets the new value at once: script caches on every node are cleared after commit. The replaced version\nstays revealable for 24 h for in-flight work, then it is revoked. The value is write-only; the result shows the\nnew version and fingerprint. A model cannot pass the value (sensitive input).\n",
+        "description": "Stores a new value of the secret for one environment as the next version (the first value is version 1). Every\nreader gets the new value at once: script caches on every node are cleared after commit. The replaced version\nstays revealable for 24 h for in-flight work, then it is revoked and erased (`revoke_previous: true` revokes\nit at once, for a leaked value). The value is write-only; the result shows the new version and fingerprint. A\nmodel cannot pass the value (sensitive input).\n",
         "operationId": "secrets.rotate",
         "parameters": [
           {
@@ -27137,6 +28116,12 @@
                   "env_id": {
                     "description": "Environment id (`env_...`) of the value",
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "revoke_previous": {
+                    "description": "revoke the replaced version at once instead of after 24 h (a leaked value)",
+                    "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
                   },
