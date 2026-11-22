@@ -203,16 +203,22 @@ defmodule Ket.AI.Hooks do
     Enum.reduce(effects, acc, fn e, acc -> effect(e["t"], e, format, acc) end)
   end
 
+  # a hook may tag with any JSON value; maps and lists have no String.Chars
+  defp tag_value(v) when is_binary(v) or is_number(v) or is_boolean(v) or is_atom(v),
+    do: to_string(v)
+
+  defp tag_value(v), do: Jason.encode!(v)
+
   defp effect("ai.set_params", e, format, acc) do
     p = e["params"] || e["v"] || %{}
     %{acc | params: Map.merge(acc.params, params(format, p))}
   end
 
   defp effect("ai.tag", %{"key" => k, "value" => v}, _f, acc) when is_binary(k),
-    do: %{acc | tags: Map.put(acc.tags, k, to_string(v))}
+    do: %{acc | tags: Map.put(acc.tags, k, tag_value(v))}
 
   defp effect("ai.tag", %{"v" => %{} = m}, _f, acc),
-    do: %{acc | tags: Map.merge(acc.tags, Map.new(m, fn {k, v} -> {k, to_string(v)} end))}
+    do: %{acc | tags: Map.merge(acc.tags, Map.new(m, fn {k, v} -> {k, tag_value(v)} end))}
 
   defp effect("ai.set_log_mode", e, _f, acc) do
     case e["mode"] || e["v"] do

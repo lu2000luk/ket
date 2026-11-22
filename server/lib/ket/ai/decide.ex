@@ -77,6 +77,10 @@ defmodule Ket.AI.Decide do
       key = cache_key(env_id, q)
 
       case cached(key) do
+        # the key leaves out min_confidence, so each caller's threshold applies to the cached answer
+        {:ok, %{confidence: c}} when is_number(c) and c < q.min_confidence ->
+          {:ok, none("low_confidence")}
+
         {:ok, hit} ->
           {:ok, Map.put(hit, :status, "cached")}
 

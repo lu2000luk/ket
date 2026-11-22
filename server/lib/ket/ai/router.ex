@@ -154,10 +154,14 @@ defmodule Ket.AI.Router do
       hook_status: "none",
       ignored_effects: [],
       chain: chain_field(body),
+      chain_kind: input.auth.kind,
+      unresolved: nil,
       prefs: prefs
     }
 
-    with {:ok, st} <- timed("resolve", fn -> resolve_requested(snap, input, st) end),
+    rescue? = rules != [] or hook?
+
+    with {:ok, st} <- timed("resolve", fn -> resolve_requested(snap, input, st, rescue?) end),
          {:ok, st} <- timed("rules", fn -> apply_rules(snap, input, rules, st) end),
          {:ok, st} <- timed("hook", fn -> run_hook(snap, input, hook?, st) end),
          {:ok, targets, st} <- order_all(snap, input, st) do
@@ -194,31 +198,39 @@ defmodule Ket.AI.Router do
     do: %{st | trace: [%{stage: stage, decision: decision, us: us} | st.trace]}
 
   # stage 1
-  defp resolve_requested(snap, input, st) do
+  defp resolve_requested(snap, input, st, rescue?) do
     case resolve(snap, input, st.model) do
       {:ok, name, targets, why} ->
         reason = if hd(targets)[:alias], do: "alias", else: "direct"
         {:ok, Map.merge(st, %{model: name, targets: targets, reason: reason}), why}
+
+      # a rule or the hook may still route a name that does not resolve (`default -> ket.auto`, legacy names); the
+      # original error stands when none does
+      {:error, %Error{code: code} = e}
+      when rescue? and code in [:unknown_model, :no_healthy_target, :model_not_allowed] ->
+        {:ok, Map.merge(st, %{targets: [], unresolved: e}), "unresolved: #{code}"}
 
       {:error, _} = e ->
         e
     end
   end
 
-  # {:ok, model name, targets, trace decision}
-  defp resolve(snap, input, "ket.auto") do
+  # {:ok, model name, targets, trace decision}; `kind` is the caller's key kind, `:sk` for admin-authored routes
+  defp resolve(snap, input, name, kind \\ nil)
+
+  defp resolve(snap, input, "ket.auto", kind) do
     {name, why} = auto(snap, input)
 
-    case Snapshot.resolve(snap, name, input.auth.kind) do
+    case Snapshot.resolve(snap, name, kind || input.auth.kind) do
       {:ok, ts} -> {:ok, name, ts, why}
       e -> e
     end
   end
 
-  defp resolve(snap, input, name) do
+  defp resolve(snap, input, name, kind) do
     name = alias_slug(snap, name)
 
-    case Snapshot.resolve(snap, name, input.auth.kind) do
+    case Snapshot.resolve(snap, name, kind || input.auth.kind) do
       {:ok, ts} -> {:ok, name || "default", ts, name || "default"}
       e -> e
     end
@@ -276,7 +288,7 @@ defmodule Ket.AI.Router do
             {:ok, %{st | reason: "rule:" <> id}, "#{id}: params"}
 
           route ->
-            with {:ok, name, ts, _} <- resolve(snap, input, route) do
+            with {:ok, name, ts, _} <- resolve(snap, input, route, :sk) do
               {:ok, Map.merge(st, %{model: name, targets: ts, reason: "rule:" <> id}),
                "#{id}: route #{name}"}
             end
@@ -341,7 +353,7 @@ defmodule Ket.AI.Router do
   defp run_hook(_snap, _input, false, st), do: {:ok, st, "none"}
 
   defp run_hook(snap, input, true, st) do
-    requested = if hd(st.targets)[:alias], do: st.model
+    requested = if List.first(st.targets)[:alias], do: st.model
     out = Hooks.initial_pick(snap, input, requested)
 
     acc =
@@ -368,10 +380,16 @@ defmodule Ket.AI.Router do
         {:ok, st, "keep (#{out.status})"}
 
       [first | rest] ->
-        case resolve(snap, input, first) do
+        case resolve(snap, input, first, :sk) do
           {:ok, name, ts, _} ->
-            {:ok, Map.merge(st, %{model: name, targets: ts, reason: "hook", chain: rest}),
-             "pick #{name}"}
+            {:ok,
+             Map.merge(st, %{
+               model: name,
+               targets: ts,
+               reason: "hook",
+               chain: rest,
+               chain_kind: :sk
+             }), "pick #{name}"}
 
           {:error, e} ->
             {:ok, st, "pick #{first} ignored: #{e.code}"}
@@ -407,23 +425,37 @@ defmodule Ket.AI.Router do
       )
 
     case targets do
+      [] when st.targets == [] and st.unresolved != nil ->
+        {:error, st.unresolved}
+
       [] ->
-        {:error,
-         Error.new(
-           :no_healthy_target,
-           "no target of #{st.model} is healthy and matches this request (capabilities, context, provider preferences)"
-         )}
+        if select(snap, input.env_id, st.targets, st.prefs, %{needs | est_tokens: 0}) != [],
+          do:
+            {:error,
+             Error.new(
+               :context_length_exceeded,
+               "the request is larger than the context window of every target of #{st.model}"
+             )},
+          else: no_target(st)
 
       ts ->
         {:ok, ts, st}
     end
   end
 
+  defp no_target(st) do
+    {:error,
+     Error.new(
+       :no_healthy_target,
+       "no target of #{st.model} is healthy and matches this request (capabilities, context, provider preferences)"
+     )}
+  end
+
   defp chain_targets(snap, input, st, needs) do
     st.chain
     |> Enum.take(@max_chain)
     |> Enum.flat_map(fn name ->
-      case resolve(snap, input, name) do
+      case resolve(snap, input, name, st.chain_kind) do
         {:ok, _name, ts, _} -> select(snap, input.env_id, ts, st.prefs, needs)
         {:error, _} -> []
       end
@@ -624,7 +656,9 @@ defmodule Ket.AI.Router do
       vision: images?(b),
       json_schema: is_map(rf) and rf["type"] == "json_schema",
       sampling: Enum.any?(@sampling, &Map.has_key?(b, &1)),
-      est_tokens: req.est_input_tokens
+      # shortcut: the estimate is raw body bytes / 4, so inline base64 images would fail every window; image requests
+      # skip the context filter until the estimate counts text only
+      est_tokens: if(images?(b), do: 0, else: req.est_input_tokens)
     }
   end
 
@@ -668,7 +702,7 @@ defmodule Ket.AI.Router do
             "temperature" => b["temperature"],
             "maxTokens" =>
               b["max_tokens"] || b["max_completion_tokens"] || b["max_output_tokens"],
-            "reasoningEffort" => b["reasoning_effort"] || get_in(b, ["reasoning", "effort"]),
+            "reasoningEffort" => b["reasoning_effort"] || dig(b, ["reasoning", "effort"]),
             "tools" => if(is_list(b["tools"]), do: length(b["tools"]), else: 0),
             "stream" => req.stream
           },
@@ -678,6 +712,11 @@ defmodule Ket.AI.Router do
       client: header(input.headers, "ket-client")
     }
   end
+
+  # get_in that tolerates untrusted shapes (a string or list where a map is expected)
+  defp dig(v, []), do: v
+  defp dig(%{} = m, [k | rest]), do: dig(Map.get(m, k), rest)
+  defp dig(_, _), do: nil
 
   defp gemini_body(%{format: :gm_gen, raw: raw}) do
     case Ket.AI.Usage.decode(raw) do
@@ -736,7 +775,7 @@ defmodule Ket.AI.Router do
     app =
       valid_id(header(h, "ket-user-id")) || valid_id(b["user"]) ||
         valid_id(b["safety_identifier"]) ||
-        valid_id(get_in(b, ["metadata", "user_id"]))
+        valid_id(dig(b, ["metadata", "user_id"]))
 
     anon = valid_id(header(h, "ket-anonymous-id"))
 
