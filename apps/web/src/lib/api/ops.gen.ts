@@ -262,6 +262,18 @@ export const OPS = {
   "exports.list": ["GET", "/environments/{env_id}/exports", "List export runs"],
   "exports.list_adhoc": ["GET", "/environments/{env_id}/adhoc_exports", "List ad-hoc exports"],
   "exports.retry": ["POST", "/environments/{env_id}/exports/{id}/retry", "Retry an export run"],
+  "feedback_clusters.get": ["GET", "/environments/{env_id}/feedback-clusters/{id}", "Read one feedback cluster"],
+  "feedback_clusters.link_issue": ["POST", "/environments/{env_id}/feedback-clusters/{id}/issue", "Link a feedback cluster to an issue"],
+  "feedback_clusters.list": ["GET", "/environments/{env_id}/feedback-clusters", "List feedback clusters"],
+  "feedback_clusters.update": ["PATCH", "/environments/{env_id}/feedback-clusters/{id}", "Edit a feedback cluster"],
+  "feedback_settings.get": ["GET", "/projects/{project_id}/feedback-settings", "Read feedback settings"],
+  "feedback_settings.update": ["PATCH", "/projects/{project_id}/feedback-settings", "Change feedback settings"],
+  "feedback.bulk_update": ["POST", "/environments/{env_id}/feedback/bulk-update", "Triage many feedback rows"],
+  "feedback.create": ["POST", "/environments/{env_id}/feedback", "Submit feedback for a user"],
+  "feedback.get": ["GET", "/environments/{env_id}/feedback/{id}", "Read one piece of feedback"],
+  "feedback.list": ["GET", "/environments/{env_id}/feedback", "List feedback"],
+  "feedback.triage": ["POST", "/environments/{env_id}/feedback/triage", "Run AI feedback triage now"],
+  "feedback.update": ["PATCH", "/environments/{env_id}/feedback/{id}", "Triage one piece of feedback"],
   "flags.advance_rollout": ["POST", "/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/advance", "Apply a rollout plan's next step now"],
   "flags.archive": ["POST", "/projects/{project_id}/flags/{key}/archive", "Archive a flag"],
   "flags.cancel_rollout": ["POST", "/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/cancel", "Cancel a rollout plan"],
@@ -470,6 +482,14 @@ export const OPS = {
   "sql.query_result": ["GET", "/environments/{env_id}/sql/queries/{query_id}", "Get a long SQL query's result"],
   "sql.schema": ["GET", "/environments/{env_id}/schema", "List the SQL editor's views"],
   "sql.translate": ["POST", "/environments/{env_id}/sql/translate", "Translate KetQL to ClickHouse SQL"],
+  "surveys.create": ["POST", "/projects/{project_id}/surveys", "Create a survey"],
+  "surveys.delete": ["DELETE", "/projects/{project_id}/surveys/{id}", "Delete a survey"],
+  "surveys.evaluate": ["POST", "/environments/{env_id}/surveys/evaluate", "Preview which survey a user gets"],
+  "surveys.get": ["GET", "/projects/{project_id}/surveys/{id}", "Read one survey"],
+  "surveys.list": ["GET", "/projects/{project_id}/surveys", "List surveys"],
+  "surveys.results": ["GET", "/environments/{env_id}/surveys/{survey_id}/results", "Survey results and NPS"],
+  "surveys.set_state": ["PUT", "/environments/{env_id}/surveys/{survey_id}/state", "Run or target a survey in an environment"],
+  "surveys.update": ["PATCH", "/projects/{project_id}/surveys/{id}", "Change a survey"],
   "users.devices": ["GET", "/environments/{env_id}/users/{user_id}/devices", "List a user's devices"],
   "users.event_counts": ["GET", "/environments/{env_id}/users/{user_id}/event_counts", "Count a user's events"],
   "users.get": ["GET", "/environments/{env_id}/users/{user_id}", "Get a user's profile"],
@@ -500,4 +520,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
