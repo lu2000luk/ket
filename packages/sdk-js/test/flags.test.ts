@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { hash } from "../src/util.ts";
 import { adv, fake, mk, mockEdge, newKey, tick } from "./helpers.ts";
 
 const EVAL = "/f/v1/evaluate";
@@ -374,16 +375,62 @@ describe("bootstrap", () => {
     expect(edge.flagReqs()).toHaveLength(0);
 
     // Rendered for another identity: never served (nor exposed); the remote values replace it.
-    const b = mk({
-      consent: "granted",
-      bootstrap: { appUserId: "u_other", flags: { checkout: true } },
-    });
+    const key = newKey();
+    const pre = mk({ consent: "granted" }, key);
+    pre.identify("u_self");
+    await pre.shutdown();
+    const b = mk(
+      { consent: "granted", bootstrap: { appUserId: "u_other", flags: { checkout: true } } },
+      key,
+    );
     expect(b.flags.getDetails("checkout", false)).toMatchObject({ value: false, reason: "ERROR" });
     await b.flags.ready();
     expect(edge.flagReqs()).toHaveLength(1);
     expect(b.flags.isEnabled("checkout")).toBe(false);
     const ex = await exposures(edge, b);
     expect(ex.map((e) => e.properties?.$eval_source)).toEqual(["remote"]);
+  });
+});
+
+describe("bootstrap for the server's identity", () => {
+  test("a signed-in blob serves a browser that has not identified yet; the hash covers the user", async () => {
+    const edge = mockEdge();
+    const a = mk({
+      consent: "granted",
+      bootstrap: {
+        anonymousId: "anon_c",
+        appUserId: "u_1",
+        contextHash: hash("anon_c|u_1"),
+        flags: { checkout: true },
+      },
+    });
+    expect(a.flags.isEnabled("checkout")).toBe(true);
+    await a.flags.ready();
+    expect(edge.flagReqs()).toHaveLength(0);
+
+    const b = mk({
+      consent: "granted",
+      bootstrap: {
+        anonymousId: "anon_d",
+        appUserId: "u_1",
+        contextHash: hash("anon_d|"),
+        flags: { checkout: true },
+      },
+    });
+    expect(b.flags.getDetails("checkout", false).reason).toBe("ERROR");
+  });
+
+  test("anonymousIdCookie mirrors the anonymous id on init and reset, and is removed on opt-out", async () => {
+    mockEdge();
+    const read = () => document.cookie.match(/(?:^|; )ket_aid_t=([^;]*)/)?.[1];
+    const ket = mk({ consent: "granted", anonymousIdCookie: "ket_aid_t" });
+    expect(read()).toBe(ket.anonymousId);
+    const before = ket.anonymousId;
+    ket.reset();
+    expect(ket.anonymousId).not.toBe(before);
+    expect(read()).toBe(ket.anonymousId);
+    ket.optOut();
+    expect(read()).toBeUndefined();
   });
 });
 

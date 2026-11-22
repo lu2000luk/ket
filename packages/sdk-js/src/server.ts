@@ -335,12 +335,14 @@ export function createServerClient(
   ) => {
     if (closed) return log("event after shutdown dropped");
     const s = scoped ? scopes.getStore() : undefined;
+    // An event for another user than the scope's takes none of the scope's browser ids (no false merge).
+    const own = (c0.userId ?? c0.distinctId ?? s?.userId) === s?.userId;
     const c: Common = s
       ? {
           ...c0,
           userId: c0.userId ?? c0.distinctId ?? s.userId,
-          anonymousId: c0.anonymousId ?? s.anonymousId,
-          sessionId: c0.sessionId ?? s.sessionId,
+          anonymousId: c0.anonymousId ?? (own ? s.anonymousId : undefined),
+          sessionId: c0.sessionId ?? (own ? s.sessionId : undefined),
           ip: c0.ip ?? s.ip,
           userAgent: c0.userAgent ?? s.userAgent,
           groups: s.groups || c0.groups ? { ...s.groups, ...c0.groups } : undefined,

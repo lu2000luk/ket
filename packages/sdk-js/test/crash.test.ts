@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { parseStack } from "../src/crash.ts";
-import { adv, fake, mk, mockEdge, type Req } from "./helpers.ts";
+import { adv, fake, mk, mockEdge, type Req, tick } from "./helpers.ts";
 
 const ENV = "/i/v1/envelope";
 
@@ -180,6 +180,43 @@ describe("captureException", () => {
     await vi.waitFor(() => expect(envelopes(edge)).toHaveLength(2));
     expect(envelopes(edge)[1].header.user_token).toBe("tok.en.x");
     expect(localStorage.getItem(stored)).toBeNull();
+  });
+});
+
+describe("queue overflow", () => {
+  test("a crash captured while one is in flight drops the oldest unsent one, not the in-flight one", async () => {
+    fake();
+    const edge = mockEdge();
+    const inner = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let held = 0;
+    vi.stubGlobal("fetch", async (u: string | URL, i?: RequestInit) => {
+      if (String(u).endsWith(ENV) && held++ === 0) {
+        await gate;
+        return new Response("", { status: 503 }); // the in-flight send fails: it must be retried
+      }
+      return inner(u, i);
+    });
+    const ket = mk({ consent: "granted", crashes: { globalHandlers: false } });
+    ket.captureMessage("m0");
+    await vi.waitFor(() => expect(held).toBe(1));
+    for (let i = 1; i <= 30; i++) {
+      if (i === 15) vi.setSystemTime(Date.now() + 61_000); // past the 30-per-minute cap
+      ket.captureMessage(`m${i}`);
+    }
+    await tick();
+    release();
+    await adv(0);
+    await adv(30_000);
+    await until(edge, 30);
+    await tick();
+    expect(envelopes(edge).map((e) => e.crash.message)).toEqual([
+      "m0",
+      ...Array.from({ length: 29 }, (_, i) => `m${i + 2}`),
+    ]);
   });
 });
 

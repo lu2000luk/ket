@@ -20,7 +20,12 @@ export interface KetNextProviderProps {
 
 /** `<KetProvider>` with `options.bootstrap` set from the server's blob (read once, on mount). */
 export function KetNextProvider({ apiKey, options, bootstrap, children }: KetNextProviderProps) {
-  const [o] = useState(() => (bootstrap ? { ...options, bootstrap } : options));
+  // "ket_aid" is ANON_COOKIE of the server entry, which this browser entry does not import.
+  const [o] = useState(() => ({
+    anonymousIdCookie: "ket_aid",
+    ...options,
+    ...(bootstrap ? { bootstrap } : {}),
+  }));
   return (
     <KetProvider apiKey={apiKey} options={o}>
       {children}

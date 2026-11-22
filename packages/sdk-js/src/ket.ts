@@ -171,6 +171,17 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     }
     if (mayStore()) ls.set(psKey, JSON.stringify({ aid, uid, sp, groups, dec }));
     else ls.set(psKey, dec ? JSON.stringify({ dec }) : null);
+    if (o.anonymousIdCookie && (mayStore() || dec === "denied")) aidCookie(o.anonymousIdCookie);
+  };
+  const aidCookie = (name: string) => {
+    try {
+      const secure = typeof location !== "undefined" && location.protocol === "https:";
+      const v = mayStore() ? `${aid}; max-age=31536000` : "; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is not universal yet
+      document.cookie = `${name}=${v}; path=/; SameSite=Lax${secure ? "; Secure" : ""}`;
+    } catch {
+      // No document: nothing to write.
+    }
   };
   const consentBits = (): number => {
     const s = consentState();

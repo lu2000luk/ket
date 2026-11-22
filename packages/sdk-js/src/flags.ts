@@ -169,12 +169,14 @@ export function createFlags(d: FlagDeps): FlagsInternal {
   const boot = d.bootstrap?.flags;
   const id0 = d.identity();
   const ch = d.bootstrap?.contextHash;
+  const bUid = d.bootstrap?.appUserId ?? null;
   // A server `bootstrap()` blob carries contextHash = hash("<anonymousId>|<appId>") (server.ts).
+  // A signed-in blob also serves a browser with no user yet: `identify` runs after the first render.
   const bootMatches =
     !!boot &&
     (d.bootstrap?.anonymousId ?? id0.anon) === id0.anon &&
-    (d.bootstrap?.appUserId ?? null) === id0.uid &&
-    (ch === undefined || ch === hash(ctxKey()));
+    (bUid === id0.uid || id0.uid === null) &&
+    (ch === undefined || ch === hash(`${id0.anon}|${bUid ?? ""}`));
   if (boot && bootMatches) {
     apply(
       Object.fromEntries(

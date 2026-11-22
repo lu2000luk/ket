@@ -103,6 +103,22 @@ describe("capture shortcuts and forwarding", () => {
       request: { method: "GET", url: "https://app.test/x" },
     });
   });
+
+  test("requestMeta: a client-sent x-forwarded-for never beats the proxy's entry or a CDN header", () => {
+    const at = (headers: Record<string, string>) => requestMeta({ headers }).ip;
+    // The client sent 8.8.8.8; the proxy appended the real address.
+    expect(at({ "x-forwarded-for": "8.8.8.8, 203.0.113.7" })).toBe("203.0.113.7");
+    expect(at({ "x-forwarded-for": "8.8.8.8, 203.0.113.7, 10.1.2.3, 172.20.0.1" })).toBe(
+      "203.0.113.7",
+    );
+    expect(at({ "x-forwarded-for": "10.0.0.5" })).toBe("10.0.0.5");
+    expect(
+      at({ "x-forwarded-for": "8.8.8.8, 203.0.113.7", "cf-connecting-ip": "198.51.100.9" }),
+    ).toBe("198.51.100.9");
+    expect(at({ "x-forwarded-for": "8.8.8.8", "fly-client-ip": "198.51.100.8" })).toBe(
+      "198.51.100.8",
+    );
+  });
 });
 
 describe("request scopes", () => {
@@ -130,6 +146,23 @@ describe("request scopes", () => {
     expect(b.properties.tenant).toBe("t2");
     expect(c.session_id).toBe("019a9f3c-0000-7000-8000-000000000001");
     expect(d.properties.$ip).toBeUndefined();
+  });
+
+  test("an event for another user takes none of the scope's anonymous or session id (no false merge)", async () => {
+    const edge = mockEdge();
+    const k = mk();
+    const sid = "019a9f3c-0000-7000-8000-000000000002";
+    await k.withContext({ userId: "u_admin", anonymousId: "a_admin", sessionId: sid }, async () => {
+      k.identify({ userId: "u_new", set: { plan: "pro" } });
+      k.capture({ event: "mine" });
+      k.capture({ event: "same", userId: "u_admin" });
+    });
+    await k.flush();
+    const [idf, mine, same] = events(edge.reqs);
+    expect(idf).toMatchObject({ event: "$identify", app_user_id: "u_new", anonymous_id: null });
+    expect(idf.session_id ?? null).toBeNull();
+    expect(mine).toMatchObject({ anonymous_id: "a_admin", session_id: sid });
+    expect(same).toMatchObject({ anonymous_id: "a_admin", session_id: sid });
   });
 
   test("Express-style middleware and Hono middleware set the scope; ai.headers read it", async () => {
@@ -285,6 +318,32 @@ describe("transport", () => {
 });
 
 describe("crash capture (06 §2)", () => {
+  test("a queue overflow during a send drops the oldest unsent crash, never the one in flight", async () => {
+    const edge = mockEdge();
+    const inner = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let held = 0;
+    vi.stubGlobal("fetch", async (u: string | URL, i?: RequestInit) => {
+      if (String(u).endsWith("/i/v1/envelope") && held++ === 0) {
+        await gate;
+        return new Response("", { status: 503 }); // the in-flight send fails: it must be retried
+      }
+      return inner(u, i);
+    });
+    const k = mk();
+    k.captureException(new Error("e0"));
+    await vi.waitFor(() => expect(held).toBe(1));
+    for (let i = 1; i <= 30; i++) k.captureException(new Error(`e${i}`));
+    release();
+    await vi.waitFor(() => expect(crashes(edge.reqs)).toHaveLength(30), { timeout: 10_000 });
+    const sent = crashes(edge.reqs).map((c) => c.crash.exception.at(-1).value);
+    // 31 crashes for 30 slots: e1 (the oldest not in flight) is the one dropped.
+    expect(sent).toEqual(["e0", ...Array.from({ length: 29 }, (_, i) => `e${i + 2}`)]);
+  });
+
   test("captureException: an envelope with the cause chain, frames oldest first, scope ids and request", async () => {
     const edge = mockEdge();
     const k = mk({ release: "api@1.2.3", client: "api" });
