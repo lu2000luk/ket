@@ -90,7 +90,7 @@ defmodule Ket.Ingest.Rows do
       user_id: "UUID",
       variant: @lc,
       flag_id: "UUID",
-      experiment_id: "UUID",
+      experiment_id: "SimpleAggregateFunction(max, UUID)",
       first_ts: "SimpleAggregateFunction(min, #{@dt})",
       last_ts: "SimpleAggregateFunction(max, #{@dt})",
       exposures: "SimpleAggregateFunction(sum, UInt64)",
