@@ -12,6 +12,11 @@ defmodule Ket.Flags.Expr do
     :list`); undeclared properties are `dyn`
   - `:cohorts` — `%{key => :property}` cohorts inlined as `seg` (local); any other key is a server lookup
   - `:layers` — `%{key => salt}` for `inLayer`
+  - `:vars` — extra local variables of a custom schema (04 §7.2 routing rules): `%{"request.model" => :string,
+    "request.properties.*" => :dyn, ...}`, a trailing `.*` matching any deeper path; they are read from the context
+    map like any local variable and checked before the built-in ones
+  - `:flag_fn` — `true` allows `flag("<key>")`, read from the context's `flags.<key>`; the compiled map's `flags`
+    lists the keys so the caller evaluates only those
   """
 
   alias Ket.Flags.Expr.{Parser, Regex}
@@ -44,7 +49,8 @@ defmodule Ket.Flags.Expr do
           kir: term(),
           locality: :local | :server,
           regex: %{String.t() => String.t()},
-          cohorts: [String.t()]
+          cohorts: [String.t()],
+          flags: [String.t()]
         }
   @type error :: %{
           line: pos_integer(),
@@ -67,6 +73,9 @@ defmodule Ket.Flags.Expr do
       types: Map.new(opts[:types] || %{}),
       cohort_kinds: Map.new(opts[:cohorts] || %{}),
       layers: Map.new(opts[:layers] || %{}),
+      vars: Map.new(opts[:vars] || %{}),
+      flag_fn: opts[:flag_fn] == true,
+      flags: [],
       regex: [],
       cohorts: [],
       server: false,
@@ -86,7 +95,8 @@ defmodule Ket.Flags.Expr do
        kir: kir,
        locality: if(st.server, do: :server, else: :local),
        regex: regex,
-       cohorts: Enum.uniq(st.cohorts)
+       cohorts: Enum.uniq(st.cohorts),
+       flags: Enum.uniq(st.flags)
      }}
   rescue
     # last resort: untrusted source must never crash the caller; nothing user-supplied is logged or echoed
@@ -222,6 +232,9 @@ defmodule Ket.Flags.Expr do
       _ -> fail(k, "unknown layer #{inspect(key)}")
     end
   end
+
+  defp check({:call, _, "flag", [{:lit, _, key}]}, %{flag_fn: true} = st) when is_binary(key),
+    do: {["v", enc(["flags", key])], :dyn, %{st | flags: st.flags ++ [key]}}
 
   defp check({:call, _, name, _} = node, _) do
     cond do
@@ -449,11 +462,30 @@ defmodule Ket.Flags.Expr do
     do: {["v", enc(segs)], :dyn, st}
 
   defp resolve(segs, pos, st) do
-    case lookup(segs) do
+    case custom(segs, st.vars) || lookup(segs) do
       {:local, t} -> {["v", enc(segs)], declared(t, segs, st), st}
       {:srv, k, t} -> {["srv" | k], declared(t, segs, st), %{st | server: true}}
       :unknown -> Parser.fail(pos, "unknown variable #{Enum.join(segs, ".")}", var_hint(segs))
     end
+  end
+
+  defp custom(_segs, vars) when map_size(vars) == 0, do: nil
+
+  defp custom(segs, vars) do
+    case Map.fetch(vars, Enum.join(segs, ".")) do
+      {:ok, t} -> {:local, t}
+      :error -> prefix(segs, vars)
+    end
+  end
+
+  # `a.b.*` matches `a.b.c` and deeper
+  defp prefix(segs, vars) do
+    Enum.find_value(1..max(length(segs) - 1, 1)//1, fn n ->
+      case Map.fetch(vars, Enum.join(Enum.take(segs, n), ".") <> ".*") do
+        {:ok, t} when length(segs) > n -> {:local, t}
+        _ -> nil
+      end
+    end)
   end
 
   defp declared(:dyn, segs, st), do: Map.get(st.types, Enum.join(segs, "."), :dyn)
