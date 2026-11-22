@@ -1,0 +1,406 @@
+// The framework-free feedback widget (06 §3.1): a Shadow DOM dialog with the fields the dashboard configured
+// (kinds, sentiment options, email field, consent text, screenshots; fetched at open time, the built-in set when
+// the fetch fails), a screenshot with preview and mark-up, and the crash report dialog mode. Keyboard: focus moves
+// into the dialog and is trapped there, Esc closes, focus returns where it was. `@ket/js` (`ket.feedback.open`,
+// `ket.showReportDialog`) and the React bindings use it.
+import { type Annotator, annotate } from "./annotate.ts";
+import { kindLabel, type Strings, strings } from "./i18n.ts";
+import type { ScreenshotOptions } from "./screenshot.ts";
+import { CSS } from "./styles.ts";
+import {
+  DEFAULT_CONFIG,
+  type FeedbackClient,
+  type FeedbackConfig,
+  FeedbackError,
+  type FeedbackInput,
+  type FeedbackLinks,
+  type FeedbackResult,
+  type SentimentOption,
+} from "./types.ts";
+
+export interface WidgetOptions extends ScreenshotOptions {
+  /** A floating button that opens the widget (default none: call `open()`). */
+  trigger?:
+    | boolean
+    | { label?: string; position?: "bottom-right" | "bottom-left" | "top-right" | "top-left" };
+  /** Default `navigator.language`; bundles: en, de, fr, es, it. */
+  locale?: string;
+  strings?: Partial<Strings>;
+  /** Subset or reorder of the configured kinds. */
+  kinds?: string[];
+  /** Subset or reorder of the configured sentiment option values (06 §3.6). */
+  options?: string[];
+  /** CSS variables set on the host, e.g. `{"--ket-fb-accent": "#047857"}`. */
+  theme?: Record<string, string>;
+  /** Default "light"; "auto" follows `prefers-color-scheme`. */
+  colorScheme?: "light" | "dark" | "auto";
+  /** Where the host element goes (default `document.body`). */
+  container?: HTMLElement;
+  /** Takes the screenshot; default the bundled DOM capture (a lazy chunk). */
+  capture?: (o: ScreenshotOptions) => Promise<Blob>;
+  onSubmit?(result: FeedbackResult, input: FeedbackInput): void;
+  onOpen?(): void;
+  onClose?(): void;
+}
+
+export interface OpenOptions {
+  kind?: string;
+  sentiment?: string;
+  message?: string;
+  email?: string;
+  links?: FeedbackLinks;
+  metadata?: Record<string, unknown>;
+  /** Default `widget` (`crash_dialog` in crash mode). */
+  source?: string;
+  title?: string;
+  subtitle?: string;
+  /** "crash": the crash report dialog (06 §3.1): its copy, kind `bug`, source `crash_dialog`. */
+  mode?: "feedback" | "crash";
+}
+
+export interface FeedbackWidget {
+  /** Shows the dialog (no-op while it is open); resolves once it is shown. */
+  open(o?: OpenOptions): Promise<void>;
+  close(): void;
+  /** Closes and removes the host element. */
+  destroy(): void;
+  readonly isOpen: boolean;
+}
+
+const ICONS: Record<string, string> = {
+  "thumbs-up": "👍",
+  "thumbs-down": "👎",
+  smile: "🙂",
+  meh: "😐",
+  frown: "🙁",
+  heart: "❤️",
+  star: "⭐",
+};
+/** A built-in icon name's emoji, an emoji as is, nothing for an unknown name. */
+export const iconOf = (i?: string): string =>
+  !i ? "" : (ICONS[i] ?? (/^[a-z0-9-]+$/.test(i) ? "" : i));
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+type Kid = Node | string | null | undefined | false;
+
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | boolean | undefined | EventListener> = {},
+  ...kids: Kid[]
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (typeof v === "function") el.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== false) el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids) if (k) el.append(k);
+  return el;
+}
+
+/** `pick` (when given and not empty after filtering) as a subset/reorder of `all`, else `all`. */
+export function subset<T>(all: T[], pick: string[] | undefined, key: (t: T) => string): T[] {
+  const out = (pick ?? []).flatMap((p) => all.filter((t) => key(t) === p));
+  return out.length ? out : all;
+}
+
+const defaultCapture = (o: ScreenshotOptions) =>
+  import("./screenshot.ts").then((m) => m.captureScreenshot(o));
+
+export function createFeedbackWidget(
+  client: FeedbackClient,
+  wo: WidgetOptions = {},
+): FeedbackWidget {
+  const s = strings(
+    wo.locale ?? (typeof navigator === "undefined" ? undefined : navigator.language),
+    wo.strings,
+  );
+  const host = h("div", { "data-ket-feedback": true, "data-ket-no-capture": true });
+  host.dataset.scheme = wo.colorScheme ?? "light";
+  for (const [k, v] of Object.entries(wo.theme ?? {})) host.style.setProperty(k, v);
+  const root = host.attachShadow({ mode: "open" });
+  root.append(h("style", {}, CSS));
+  (wo.container ?? document.body).append(host);
+
+  let backdrop: HTMLElement | undefined;
+  let restore: HTMLElement | null = null;
+  let annot: Annotator | undefined;
+  let url: string | undefined;
+  let gen = 0;
+  let destroyed = false;
+
+  if (wo.trigger) {
+    const t = typeof wo.trigger === "object" ? wo.trigger : {};
+    const pos = t.position ?? "bottom-right";
+    const cls = `trigger${pos.endsWith("left") ? " left" : ""}${pos.startsWith("top") ? " top" : ""}`;
+    root.append(
+      h(
+        "button",
+        { type: "button", class: cls, onclick: () => void widget.open() },
+        t.label ?? s.trigger,
+      ),
+    );
+  }
+
+  const active = () => (root.activeElement ?? document.activeElement) as HTMLElement | null;
+
+  const focusables = (panel: HTMLElement) =>
+    Array.from(
+      panel.querySelectorAll<HTMLElement>("button,input,select,textarea,[tabindex]"),
+    ).filter((el) => !el.hasAttribute("disabled") && el.tabIndex >= 0 && !el.closest("[hidden]"));
+
+  const onKey = (panel: HTMLElement) => (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (annot) annot.cancel();
+      else widget.close();
+    } else if (e.key === "Tab") {
+      const f = focusables(panel);
+      if (!f.length) return;
+      const cur = root.activeElement;
+      const inside = !!cur && panel.contains(cur);
+      if (e.shiftKey && (!inside || cur === f[0])) {
+        e.preventDefault();
+        f[f.length - 1].focus();
+      } else if (!e.shiftKey && (!inside || cur === f[f.length - 1])) {
+        e.preventDefault();
+        f[0].focus();
+      }
+    }
+  };
+
+  const form = (panel: HTMLElement, cfg: FeedbackConfig, o: OpenOptions) => {
+    const crash = o.mode === "crash";
+    const kinds = subset(cfg.kinds, wo.kinds, (k) => k);
+    const options = subset<SentimentOption>(cfg.sentimentOptions, wo.options, (x) => x.value);
+    const kind0 =
+      o.kind && kinds.includes(o.kind) ? o.kind : crash && kinds.includes("bug") ? "bug" : kinds[0];
+    let shot: Blob | undefined;
+
+    const kindSel = h(
+      "select",
+      { name: "kind", id: "kfb-kind" },
+      ...kinds.map((k) => h("option", { value: k }, kindLabel(s, k))),
+    );
+    kindSel.value = kind0;
+    const ta = h("textarea", {
+      name: "message",
+      id: "kfb-msg",
+      required: true,
+      maxlength: "10000",
+      rows: "4",
+      placeholder: s.placeholder,
+    });
+    ta.value = o.message ?? "";
+    const email = cfg.emailField
+      ? h("input", { type: "email", name: "email", id: "kfb-email", autocomplete: "email" })
+      : undefined;
+    if (email) email.value = o.email ?? "";
+    const consent = cfg.consentText
+      ? h("input", { type: "checkbox", name: "consent", required: true })
+      : undefined;
+    const err = h("p", { class: "err", role: "alert" });
+    const img = h("img", { alt: s.preview });
+    const annotBtn = h("button", { type: "button" }, s.annotate);
+    const shotBox = h(
+      "div",
+      { class: "shot", hidden: true },
+      img,
+      h(
+        "div",
+        { class: "row" },
+        annotBtn,
+        h("button", { type: "button", onclick: () => setShot(undefined) }, s.remove),
+      ),
+    );
+    const shotChk = cfg.screenshots
+      ? h("input", { type: "checkbox", name: "screenshot" })
+      : undefined;
+    const status = h("p", { role: "status", class: "status" });
+    const submit = h("button", { type: "submit", class: "primary" }, s.send);
+
+    const setShot = (b: Blob | undefined) => {
+      shot = b;
+      if (url) URL.revokeObjectURL(url);
+      url = b ? URL.createObjectURL(b) : undefined;
+      if (url) img.src = url;
+      else img.removeAttribute("src");
+      shotBox.hidden = !b;
+      if (shotChk) shotChk.checked = !!b;
+    };
+    const fail = (msg: string, field?: HTMLElement) => {
+      err.textContent = msg;
+      for (const el of [ta, email, consent]) el?.removeAttribute("aria-invalid");
+      if (field) {
+        field.setAttribute("aria-invalid", "true");
+        field.focus();
+      }
+    };
+
+    shotChk?.addEventListener("change", async () => {
+      if (!shotChk.checked) return setShot(undefined);
+      shotChk.disabled = true;
+      status.textContent = s.taking;
+      try {
+        setShot(await (wo.capture ?? defaultCapture)(wo));
+        err.textContent = "";
+      } catch {
+        setShot(undefined);
+        fail(s.shotFailed);
+      } finally {
+        shotChk.disabled = false;
+        status.textContent = "";
+      }
+    });
+
+    annotBtn.addEventListener("click", async () => {
+      if (!shot) return;
+      el.hidden = true;
+      annot = annotate(panel, shot, s);
+      const b = await annot.result;
+      annot = undefined;
+      el.hidden = false;
+      if (b) setShot(b);
+      annotBtn.focus();
+    });
+
+    const el = h(
+      "form",
+      { novalidate: true },
+      h("h2", { id: "kfb-t" }, o.title ?? (crash ? s.crashTitle : s.title)),
+      h("p", { id: "kfb-d" }, o.subtitle ?? (crash ? s.crashSubtitle : s.subtitle)),
+      kinds.length > 1 &&
+        h("label", { for: "kfb-kind" }, h("span", { class: "lbl" }, s.kind), kindSel),
+      options.length > 0 &&
+        h(
+          "fieldset",
+          {},
+          h("legend", {}, s.sentiment),
+          h(
+            "div",
+            { class: "opts" },
+            ...options.map((x) => {
+              const r = h("input", { type: "radio", name: "sentiment", value: x.value });
+              r.checked = x.value === o.sentiment;
+              const icon = iconOf(x.icon);
+              return h("label", {}, r, icon && h("span", { "aria-hidden": "true" }, icon), x.label);
+            }),
+          ),
+        ),
+      h("label", { for: "kfb-msg" }, h("span", { class: "lbl" }, s.message), ta),
+      email && h("label", { for: "kfb-email" }, h("span", { class: "lbl" }, s.email), email),
+      shotChk && h("label", { class: "check" }, shotChk, h("span", {}, s.screenshot)),
+      shotBox,
+      consent && h("label", { class: "check" }, consent, h("span", {}, cfg.consentText ?? "")),
+      status,
+      err,
+      h(
+        "div",
+        { class: "actions" },
+        h("button", { type: "button", onclick: () => widget.close() }, s.cancel),
+        submit,
+      ),
+    );
+
+    el.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      const message = ta.value.trim();
+      const mail = email?.value.trim();
+      if (!message) return fail(s.needMessage, ta);
+      if (mail && !EMAIL.test(mail)) return fail(s.badEmail, email);
+      if (consent && !consent.checked) return fail(s.needConsent, consent);
+      fail("");
+      const picked = el.querySelector<HTMLInputElement>("input[name=sentiment]:checked")?.value;
+      const input: FeedbackInput = {
+        message,
+        kind: kindSel.value || kind0,
+        source: o.source ?? (crash ? "crash_dialog" : "widget"),
+        ...(picked ? { sentiment: picked } : {}),
+        ...(mail ? { email: mail } : {}),
+        ...(shot ? { screenshot: shot } : {}),
+        ...(o.links ? { links: o.links } : {}),
+        ...(o.metadata ? { metadata: o.metadata } : {}),
+      };
+      submit.disabled = true;
+      submit.textContent = s.sending;
+      el.setAttribute("aria-busy", "true");
+      try {
+        const r = await client.send(input);
+        const close = h(
+          "button",
+          { type: "button", class: "primary", onclick: () => widget.close() },
+          s.close,
+        );
+        panel.replaceChildren(
+          h(
+            "div",
+            { role: "status" },
+            h("h2", { id: "kfb-t" }, s.thanks),
+            h("div", { class: "actions" }, close),
+          ),
+        );
+        close.focus();
+        wo.onSubmit?.(r, input);
+      } catch (x) {
+        fail(x instanceof FeedbackError && x.status === 429 ? s.rateLimited : s.failed);
+        submit.disabled = false;
+        submit.textContent = s.send;
+        el.removeAttribute("aria-busy");
+      }
+    });
+    return { el, first: ta };
+  };
+
+  const widget: FeedbackWidget = {
+    async open(o = {}) {
+      if (backdrop || destroyed) return;
+      const g = ++gen;
+      restore = active();
+      const panel = h(
+        "div",
+        {
+          class: "panel",
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-labelledby": "kfb-t",
+          "aria-describedby": "kfb-d",
+        },
+        h("h2", { id: "kfb-t" }, s.loading),
+      );
+      panel.addEventListener("keydown", onKey(panel));
+      backdrop = h("div", { class: "backdrop" }, panel);
+      root.append(backdrop);
+      panel.tabIndex = -1;
+      panel.focus();
+      const cfg = await client.config().catch(() => DEFAULT_CONFIG);
+      if (g !== gen || !backdrop) return;
+      const f = form(panel, cfg, o);
+      panel.replaceChildren(f.el);
+      f.first.focus();
+      wo.onOpen?.();
+    },
+    close() {
+      gen++;
+      if (!backdrop) return;
+      annot?.cancel();
+      annot = undefined;
+      backdrop.remove();
+      backdrop = undefined;
+      if (url) URL.revokeObjectURL(url);
+      url = undefined;
+      restore?.focus?.();
+      restore = null;
+      wo.onClose?.();
+    },
+    destroy() {
+      widget.close();
+      destroyed = true;
+      host.remove();
+    },
+    get isOpen() {
+      return !!backdrop;
+    },
+  };
+  return widget;
+}
