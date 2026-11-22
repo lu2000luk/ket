@@ -1,8 +1,10 @@
 # Connecting app databases
 
 Connectors let scripts (`utils.app.db("main")`) and the app API (`connectors.query`) read, and if you allow it
-write, your own databases. Kinds today: `postgres` (also Supabase, Neon, AlloyDB, PgBouncer) and `redis` (also
-Valkey). MySQL, MongoDB, SQLite/Turso, ClickHouse and HTTP connectors follow (#56). Design: `docs/plan/03-scripting-runtime.md` §12.
+write, your own databases. Kinds: `postgres` (also Supabase, Neon, AlloyDB, PgBouncer), `mysql` (also MariaDB,
+PlanetScale, TiDB), `redis` (also Valkey), `mongodb`, `sqlite` (Turso / libSQL over HTTP, or a local file),
+`clickhouse` (your own ClickHouse) and `http` (a base URL with secret headers). Design:
+`docs/plan/03-scripting-runtime.md` §12.
 
 ## Set one up
 
@@ -17,6 +19,14 @@ Valkey). MySQL, MongoDB, SQLite/Turso, ClickHouse and HTTP connectors follow (#5
    or `settings` (`host`, `port`, `database`, `tls: {mode, ca_pem}`; Postgres also `search_path`) plus
    `credentials` (`username`, `password`). Credentials are write-only: the API shows the username and a
    fingerprint, never the secret. Leaving `credentials` out keeps the stored ones.
+
+   | Kind | URL | Settings beyond host / port / database / tls | Credentials |
+   |---|---|---|---|
+   | mysql | `mysql://` or `mariadb://` (`?ssl-mode=REQUIRED`) | `flavor`: `mysql` or `mariadb` | `username`, `password` |
+   | mongodb | `mongodb://host:27017/db?authSource=admin&tls=true` | `auth_source` (one server: no `mongodb+srv`, no replica-set discovery) | `username`, `password` (SCRAM) |
+   | sqlite | `libsql://db-org.turso.io?authToken=...`, `https://...`, `file:/path` | `url` or `path` | `auth_token` |
+   | clickhouse | `clickhouse://` (HTTP 8123), `clickhouses://` or `https://` (8443) | | `username` (default `default`), `password` |
+   | http | `https://user:pass@api.internal/v1` | `base_url`, `headers` (non-secret), `health_path` | `headers` (secret), `bearer_token`, or `username` + `password` |
 3. `connectors.test` connects once and records `ok` or `failing` with the error.
 
 ## Keep it safe
@@ -29,6 +39,19 @@ Valkey). MySQL, MongoDB, SQLite/Turso, ClickHouse and HTTP connectors follow (#5
   `read_only` and a staging write grant cannot touch production data.
 - Redis never receives `EVAL*`, `FUNCTION`, `CONFIG`, `FLUSH*`, `KEYS`, `MONITOR`, `SUBSCRIBE`, `CLIENT`, `DEBUG`
   or `MODULE`; `SCAN` takes `COUNT` up to 1000.
+- MySQL: `read_only` sessions start with `SET SESSION TRANSACTION READ ONLY`, every read runs in `START TRANSACTION
+  READ ONLY` and is rolled back; the statement timeout is `max_execution_time` (MariaDB: `max_statement_time`).
+- MongoDB: reads are `find`, `findOne`, `countDocuments`, `estimatedDocumentCount`, `distinct` and `aggregate`
+  without `$out` / `$merge`, with `maxTimeMS`; everything that writes needs write access. Filters take extended
+  JSON (`{"$oid": "..."}`, `{"$date": "..."}`); ObjectIds come back as hex strings.
+- SQLite: a local file reads with `PRAGMA query_only = ON`. Over HTTP (Turso) Ket can only check that a read is
+  one `SELECT` / `WITH` / `EXPLAIN` / `VALUES` statement: give `read_only` connectors a **read-only Turso token**.
+  Local files need `KET_CONNECTORS_ALLOW_LOCAL_FILES=true` and a file mounted into the container; a missing file
+  is an error (it is never created).
+- ClickHouse: reads carry `readonly=1`, every query `max_execution_time`. Use `{name:Type}` placeholders with an
+  object of params, or `{$0:Type}` with a list.
+- HTTP: read access sends `GET` and `HEAD` only. Paths stay under the base URL (no `..`, `//`, absolute URLs);
+  redirects are not followed; secret headers override the caller's.
 - Network: the host is resolved and the pinned address is used. Private networks are allowed (OD-29), because
   your databases usually live next to Ket; turn `private_network` off for a connector that must only reach public
   hosts. Loopback, link-local and cloud metadata addresses are always refused. A database on Ket's own host needs

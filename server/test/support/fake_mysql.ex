@@ -143,7 +143,16 @@ defmodule Ket.Test.FakeMySQL do
       {auth, _} = take_lenenc_str(after_user)
 
       if got_user == user and auth == native(pass, scramble) do
-        st = %{in_trans: false, tx_ro: false, session_ro: false, max_exec: 0, stmts: %{}, next: 1, cursors: %{}}
+        st = %{
+          in_trans: false,
+          tx_ro: false,
+          session_ro: false,
+          max_exec: 0,
+          stmts: %{},
+          next: 1,
+          cursors: %{}
+        }
+
         send_packets(sock, [ok(st)], 2)
         loop(sock, store, st, rest)
       else
@@ -208,7 +217,11 @@ defmodule Ket.Test.FakeMySQL do
     case result do
       {:rows, cols, rows} when cursor? ->
         st = %{st | cursors: Map.put(st.cursors, id, {cols, rows})}
-        packets = [lenenc_int(length(cols))] ++ col_defs(cols, rows) ++ [eof(status(st) ||| @cursor_exists)]
+
+        packets =
+          [lenenc_int(length(cols))] ++
+            col_defs(cols, rows) ++ [eof(status(st) ||| @cursor_exists)]
+
         {:reply, packets, st}
 
       _ ->
@@ -231,12 +244,16 @@ defmodule Ket.Test.FakeMySQL do
   defp command(<<0x1A, id::32-little>>, _store, st),
     do: {:reply, [ok(st)], %{st | cursors: Map.delete(st.cursors, id)}}
 
-  defp command(<<cmd, _::binary>>, _store, st), do: {:reply, [err(1047, "Unknown command #{cmd}")], st}
+  defp command(<<cmd, _::binary>>, _store, st),
+    do: {:reply, [err(1047, "Unknown command #{cmd}")], st}
 
   defp log(store, entry), do: Agent.update(store, &%{&1 | log: [entry | &1.log]})
 
   defp count_params(sql) do
-    sql |> String.replace(~r/'(?:[^']|'')*'/, "") |> String.graphemes() |> Enum.count(&(&1 == "?"))
+    sql
+    |> String.replace(~r/'(?:[^']|'')*'/, "")
+    |> String.graphemes()
+    |> Enum.count(&(&1 == "?"))
   end
 
   # --- statements ---------------------------------------------------------------------------------------------------
@@ -247,30 +264,14 @@ defmodule Ket.Test.FakeMySQL do
     word = norm |> String.split(~r/[^a-z]/, parts: 2) |> hd()
 
     cond do
-      norm == "set session transaction read only" ->
-        {{:ok, 0, 0}, %{st | session_ro: true}}
-
-      match = Regex.run(~r/^set session max_(execution|statement)_time = ([\d.]+)$/, norm) ->
-        [_, kind, v] = match
-        {f, _} = Float.parse(v)
-        ms = if kind == "statement", do: round(f * 1000), else: round(f)
-        {{:ok, 0, 0}, %{st | max_exec: ms}}
-
-      norm in ["start transaction read only"] ->
-        {{:ok, 0, 0}, %{st | in_trans: true, tx_ro: true}}
-
-      norm in ["start transaction", "begin", "start transaction read write"] ->
-        {{:ok, 0, 0}, %{st | in_trans: true, tx_ro: st.session_ro}}
-
-      norm in ["commit", "rollback"] ->
-        {{:ok, 0, 0}, %{st | in_trans: false, tx_ro: false}}
+      st2 = control(norm, st) ->
+        {{:ok, 0, 0}, st2}
 
       word in @write and (st.tx_ro or (st.session_ro and not st.in_trans)) ->
         {{:error, 1792, "Cannot execute statement in a READ ONLY transaction."}, st}
 
       match = Regex.run(~r/^select sleep\((\d+(?:\.\d+)?)\)/, norm) ->
-        [_, secs] = match
-        {s, _} = Float.parse(secs)
+        {s, _} = match |> List.last() |> Float.parse()
         sleep(round(s * 1000), st)
 
       true ->
@@ -279,9 +280,33 @@ defmodule Ket.Test.FakeMySQL do
     end
   end
 
+  # session and transaction statements: the new state, or nil
+  defp control("set session transaction read only", st), do: %{st | session_ro: true}
+  defp control("start transaction read only", st), do: %{st | in_trans: true, tx_ro: true}
+
+  defp control(begin, st)
+       when begin in ["start transaction", "begin", "start transaction read write"],
+       do: %{st | in_trans: true, tx_ro: st.session_ro}
+
+  defp control(done, st) when done in ["commit", "rollback"],
+    do: %{st | in_trans: false, tx_ro: false}
+
+  defp control(norm, st) do
+    case Regex.run(~r/^set session max_(execution|statement)_time = ([\d.]+)$/, norm) do
+      [_, kind, v] ->
+        {f, _} = Float.parse(v)
+        %{st | max_exec: if(kind == "statement", do: round(f * 1000), else: round(f))}
+
+      nil ->
+        nil
+    end
+  end
+
   defp sleep(ms, %{max_exec: max} = st) when max > 0 and ms > max do
     Process.sleep(max)
-    {{:error, 3024, "Query execution was interrupted, maximum statement execution time exceeded"}, st}
+
+    {{:error, 3024, "Query execution was interrupted, maximum statement execution time exceeded"},
+     st}
   end
 
   defp sleep(ms, st) do
@@ -291,7 +316,9 @@ defmodule Ket.Test.FakeMySQL do
 
   # --- results ------------------------------------------------------------------------------------------------------
 
-  defp result_packets({:ok, affected, last_id}, st, _proto, _cursor), do: [ok(st, affected, last_id)]
+  defp result_packets({:ok, affected, last_id}, st, _proto, _cursor),
+    do: [ok(st, affected, last_id)]
+
   defp result_packets({:error, code, msg}, _st, _proto, _cursor), do: [err(code, msg)]
 
   defp result_packets({:rows, cols, rows}, st, proto, _cursor) do
@@ -353,9 +380,17 @@ defmodule Ket.Test.FakeMySQL do
 
   defp binary_row(row, types) do
     n = length(row)
-    bitmap = row |> Enum.with_index() |> Enum.reduce(0, fn {v, i}, acc -> if is_nil(v), do: acc ||| 1 <<< (i + 2), else: acc end)
+
+    bitmap =
+      row
+      |> Enum.with_index()
+      |> Enum.reduce(0, fn {v, i}, acc -> if is_nil(v), do: acc ||| 1 <<< (i + 2), else: acc end)
+
     size = div(n + 7 + 2, 8)
-    values = row |> Enum.zip(types) |> Enum.reject(&is_nil(elem(&1, 0))) |> Enum.map(&binary_value/1)
+
+    values =
+      row |> Enum.zip(types) |> Enum.reject(&is_nil(elem(&1, 0))) |> Enum.map(&binary_value/1)
+
     [<<0, bitmap::size(size)-unit(8)-little>> | values]
   end
 

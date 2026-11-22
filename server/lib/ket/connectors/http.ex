@@ -45,8 +45,12 @@ defmodule Ket.Connectors.HTTP do
   @impl true
   def validate(settings, creds) do
     cond do
-      not match?({:ok, %URI{query: nil, fragment: nil, userinfo: nil}}, parse(settings["base_url"])) ->
-        {:error, "settings.base_url must be an http(s) URL without query, fragment or credentials"}
+      not match?(
+        {:ok, %URI{query: nil, fragment: nil, userinfo: nil}},
+        parse(settings["base_url"])
+      ) ->
+        {:error,
+         "settings.base_url must be an http(s) URL without query, fragment or credentials"}
 
       not headers?(Map.get(settings, "headers", %{})) ->
         {:error, "settings.headers must be an object of header names to string values"}
@@ -54,7 +58,10 @@ defmodule Ket.Connectors.HTTP do
       not headers?(Map.get(creds, "headers", %{})) ->
         {:error, "credentials.headers must be an object of header names to string values"}
 
-      not Enum.all?(~w(bearer_token username password), &(is_nil(creds[&1]) or is_binary(creds[&1]))) ->
+      not Enum.all?(
+        ~w(bearer_token username password),
+        &(is_nil(creds[&1]) or is_binary(creds[&1]))
+      ) ->
         {:error, "credentials.bearer_token, username and password must be strings"}
 
       not (is_nil(settings["health_path"]) or path?(settings["health_path"])) ->
@@ -92,7 +99,14 @@ defmodule Ket.Connectors.HTTP do
 
   @impl true
   def ping(cfg, timeout) do
-    req = %{method: "GET", path: cfg.settings["health_path"] || "", query: nil, headers: %{}, body: nil, timeout: nil}
+    req = %{
+      method: "GET",
+      path: cfg.settings["health_path"] || "",
+      query: nil,
+      headers: %{},
+      body: nil,
+      timeout: nil
+    }
 
     case send_request(cfg, req, %{timeout: timeout}) do
       {:ok, %{status: s}} when s < 500 -> :ok
@@ -113,13 +127,16 @@ defmodule Ket.Connectors.HTTP do
   end
 
   defp allowed(m, :read) when m not in @read,
-    do: {:error, Error.new(:forbidden, "http #{m} needs write access (read access sends GET and HEAD)")}
+    do:
+      {:error,
+       Error.new(:forbidden, "http #{m} needs write access (read access sends GET and HEAD)")}
 
   defp allowed(_m, _access), do: :ok
 
   # --- request ----------------------------------------------------------------------------------------------------
 
   defp build("request", %{"args" => [method, path | rest]}), do: req(method, path, opt(rest, 0))
+
   defp build(m, %{"args" => [path | rest]}) when m in ["get", "head", "delete", "options"],
     do: req(m, path, opt(rest, 0))
 
@@ -147,12 +164,19 @@ defmodule Ket.Connectors.HTTP do
   end
 
   defp req(method, path, o) do
-    method = if is_binary(method), do: String.upcase(method), else: throw({:invalid, "method must be a string"})
-    unless method in @methods, do: throw({:invalid, "method must be one of #{Enum.join(@methods, ", ")}"})
+    method =
+      if is_binary(method),
+        do: String.upcase(method),
+        else: throw({:invalid, "method must be a string"})
+
+    unless method in @methods,
+      do: throw({:invalid, "method must be one of #{Enum.join(@methods, ", ")}"})
 
     {:ok, path} = path(path)
     headers = Map.get(o, "headers") || %{}
-    unless headers?(headers), do: throw({:invalid, "headers must be an object of header names to strings"})
+
+    unless headers?(headers),
+      do: throw({:invalid, "headers must be an object of header names to strings"})
 
     {:ok,
      %{
@@ -237,15 +261,32 @@ defmodule Ket.Connectors.HTTP do
 
     secret =
       Map.get(c, "headers", %{})
-      |> then(&if(c["bearer_token"], do: Map.put(&1, "authorization", "Bearer " <> c["bearer_token"]), else: &1))
+      |> then(
+        &if(c["bearer_token"],
+          do: Map.put(&1, "authorization", "Bearer " <> c["bearer_token"]),
+          else: &1
+        )
+      )
       |> then(fn h ->
         if c["username"],
-          do: Map.put(h, "authorization", "Basic " <> Base.encode64("#{c["username"]}:#{c["password"]}")),
+          do:
+            Map.put(
+              h,
+              "authorization",
+              "Basic " <> Base.encode64("#{c["username"]}:#{c["password"]}")
+            ),
           else: h
       end)
 
-    [Map.get(cfg.settings, "headers", %{}), if(content_type, do: %{"content-type" => content_type}, else: %{}), given, secret]
-    |> Enum.reduce(%{}, fn h, acc -> Map.merge(acc, Map.new(h, fn {k, v} -> {String.downcase(k), v} end)) end)
+    [
+      Map.get(cfg.settings, "headers", %{}),
+      if(content_type, do: %{"content-type" => content_type}, else: %{}),
+      given,
+      secret
+    ]
+    |> Enum.reduce(%{}, fn h, acc ->
+      Map.merge(acc, Map.new(h, fn {k, v} -> {String.downcase(k), v} end))
+    end)
     |> Map.put_new("user-agent", "ket-connector")
     |> Enum.to_list()
   end

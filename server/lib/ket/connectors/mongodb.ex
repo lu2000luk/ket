@@ -61,17 +61,51 @@ defmodule Ket.Connectors.MongoDB do
 
   @impl true
   def start(cfg) do
-    cfg
-    |> opts()
-    |> Keyword.merge(pool_size: cfg.pool_size, backoff_min: 1_000, backoff_max: 30_000)
-    |> Mongo.start_link()
+    opts =
+      Keyword.merge(opts(cfg), pool_size: cfg.pool_size, backoff_min: 1_000, backoff_max: 30_000)
+
+    with {:ok, top} <- Mongo.start_link(opts),
+         do: {:ok, %{top: top, ready: :atomics.new(1, [])}}
   end
 
   @impl true
-  def stop(pid) do
+  def stop(%{top: pid}) do
     GenServer.stop(pid, :normal)
   catch
     :exit, _ -> :ok
+  end
+
+  # shortcut: the driver serves calls before its topology is consistent (a server selected without its connection
+  # or session pool fails, or crashes the topology), so a pool's first call waits for both through the internal
+  # Mongo.Topology.get_state/1; drop when the driver orders its startup
+  defp await_ready(%{top: top, ready: ready}, timeout) do
+    if :atomics.get(ready, 1) == 1,
+      do: :ok,
+      else: await_ready(top, ready, System.monotonic_time(:millisecond) + timeout)
+  end
+
+  defp await_ready(top, ready, deadline) do
+    cond do
+      ready?(top) ->
+        :atomics.put(ready, 1, 1)
+        :ok
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        {:error, {:connect, "no reachable MongoDB server"}}
+
+      true ->
+        Process.sleep(10)
+        await_ready(top, ready, deadline)
+    end
+  end
+
+  defp ready?(top) do
+    st = Mongo.Topology.get_state(top)
+
+    map_size(st.connection_pools) > 0 and st.session_pool != nil and
+      Enum.any?(st.topology.servers, fn {_, s} -> s.type != :unknown end)
+  catch
+    :exit, _ -> false
   end
 
   # shortcut: an IPv6 address is written into the driver's "host:port" seed unbracketed; bracket it if v6 targets
@@ -151,15 +185,17 @@ defmodule Ket.Connectors.MongoDB do
   end
 
   @impl true
-  def query(top, "collection." <> method, %{"collection" => coll} = payload, opts)
+  def query(handle, "collection." <> method, %{"collection" => coll} = payload, opts)
       when is_binary(coll) do
     args = Map.get(payload, "args", [])
 
     with :ok <- collection_name(coll),
          true <- is_list(args) or invalid("args must be a list"),
          {:ok, need} <- access(method, args),
-         :ok <- allowed(method, need, opts.access) do
-      run(top, coll, method, Enum.map(args, &ejson_in/1), opts)
+         :ok <- allowed(method, need, opts.access),
+         args = Enum.map(args, &ejson_in/1),
+         :ok <- await_ready(handle, opts.timeout) do
+      run(handle.top, coll, method, args, opts)
     end
   catch
     {:invalid, msg} -> invalid(msg)
@@ -186,16 +222,20 @@ defmodule Ket.Connectors.MongoDB do
   defp access(m, _args) when m in @write, do: {:ok, :write}
   defp access(m, _args), do: invalid("mongodb #{m} is not a known collection method")
 
-  defp output_stage?(%{} = stage), do: Map.has_key?(stage, "$out") or Map.has_key?(stage, "$merge")
+  defp output_stage?(%{} = stage),
+    do: Map.has_key?(stage, "$out") or Map.has_key?(stage, "$merge")
+
   defp output_stage?(_stage), do: false
 
   defp allowed(_m, :read, _access), do: :ok
   defp allowed(_m, :write, :write), do: :ok
 
   defp allowed("aggregate", :write, _),
-    do: {:error, Error.new(:forbidden, "mongodb aggregate with $out or $merge needs write access")}
+    do:
+      {:error, Error.new(:forbidden, "mongodb aggregate with $out or $merge needs write access")}
 
-  defp allowed(m, :write, _), do: {:error, Error.new(:forbidden, "mongodb #{m} needs write access")}
+  defp allowed(m, :write, _),
+    do: {:error, Error.new(:forbidden, "mongodb #{m} needs write access")}
 
   # --- methods ----------------------------------------------------------------------------------------------------
 
@@ -250,7 +290,12 @@ defmodule Ket.Connectors.MongoDB do
   defp run(top, coll, "distinct", args, opts) do
     case args(args, 2) do
       [field, filter] when is_binary(field) ->
-        cmd = [distinct: coll, key: field, query: doc(filter), maxTimeMS: opts.statement_timeout_ms]
+        cmd = [
+          distinct: coll,
+          key: field,
+          query: doc(filter),
+          maxTimeMS: opts.statement_timeout_ms
+        ]
 
         with {:ok, reply} <- command(top, cmd, :read, opts),
              do: {:ok, reply |> Map.get("values", []) |> Enum.take(opts.max_rows) |> out()}
@@ -263,21 +308,7 @@ defmodule Ket.Connectors.MongoDB do
   defp run(top, coll, "aggregate", args, opts) do
     case args(args, 2) do
       [pipeline, o] when is_list(pipeline) and length(pipeline) <= 100 ->
-        n = limit(o["maxRows"], opts.max_rows)
-        write? = opts.access == :write and match?({:ok, :write}, access("aggregate", [pipeline]))
-        stages = if write?, do: pipeline, else: pipeline ++ [%{"$limit" => n}]
-
-        cmd = [
-          aggregate: coll,
-          pipeline: Enum.map(stages, &doc/1),
-          cursor: %{batchSize: n},
-          maxTimeMS: opts.statement_timeout_ms
-        ]
-
-        with {:ok, reply} <- command(top, cmd, if(write?, do: :write, else: :read), opts) do
-          kill_cursor(top, coll, reply, opts)
-          {:ok, batch(reply, n)}
-        end
+        aggregate(top, coll, pipeline, limit(o["maxRows"], opts.max_rows), opts)
 
       _ ->
         invalid("aggregate takes (pipeline) with at most 100 stages")
@@ -313,28 +344,16 @@ defmodule Ket.Connectors.MongoDB do
 
   defp run(top, coll, m, args, opts) when m in ["updateOne", "updateMany", "replaceOne"] do
     case args(args, 3) do
-      [filter, update, o] when (is_map(update) or is_list(update)) and is_map(o) ->
-        if m == "replaceOne" and is_map(update) and
-             Enum.any?(Map.keys(update), &String.starts_with?(to_string(&1), "$")),
-           do: throw({:invalid, "replaceOne takes a document without $ operators"})
-
+      [filter, update, o] when is_map(update) or is_list(update) ->
         u = %{
           q: doc(filter),
-          u: if(is_list(update), do: Enum.map(update, &doc/1), else: doc(update)),
+          u: update_doc(m, update),
           upsert: o["upsert"] == true,
           multi: m == "updateMany"
         }
 
-        with {:ok, reply} <- write(top, [update: coll, updates: [u]], opts) do
-          upserted = reply["upserted"] || []
-
-          {:ok,
-           %{
-             matched: (reply["n"] || 0) - length(upserted),
-             modified: reply["nModified"] || 0,
-             upsertedId: upserted |> List.first() |> then(&(&1 && out(&1["_id"])))
-           }}
-        end
+        with {:ok, reply} <- write(top, [update: coll, updates: [u]], opts),
+             do: {:ok, updated(reply)}
 
       _ ->
         invalid("#{m} takes (filter, update, {upsert})")
@@ -345,8 +364,46 @@ defmodule Ket.Connectors.MongoDB do
     [filter] = args(args, 1)
     limit = if m == "deleteOne", do: 1, else: 0
 
-    with {:ok, reply} <- write(top, [delete: coll, deletes: [%{q: doc(filter), limit: limit}]], opts),
+    with {:ok, reply} <-
+           write(top, [delete: coll, deletes: [%{q: doc(filter), limit: limit}]], opts),
          do: {:ok, %{deleted: reply["n"] || 0}}
+  end
+
+  # reads get a closing $limit; $out / $merge pipelines (write access) run as they are
+  defp aggregate(top, coll, pipeline, n, opts) do
+    write? = opts.access == :write and match?({:ok, :write}, access("aggregate", [pipeline]))
+    stages = if write?, do: pipeline, else: pipeline ++ [%{"$limit" => n}]
+
+    cmd = [
+      aggregate: coll,
+      pipeline: Enum.map(stages, &doc/1),
+      cursor: %{batchSize: n},
+      maxTimeMS: opts.statement_timeout_ms
+    ]
+
+    with {:ok, reply} <- command(top, cmd, if(write?, do: :write, else: :read), opts),
+         _ <- kill_cursor(top, coll, reply, opts),
+         do: {:ok, batch(reply, n)}
+  end
+
+  defp update_doc(_m, pipeline) when is_list(pipeline), do: Enum.map(pipeline, &doc/1)
+
+  defp update_doc("replaceOne", d) do
+    if Enum.any?(Map.keys(d), &String.starts_with?(to_string(&1), "$")),
+      do: throw({:invalid, "replaceOne takes a document without $ operators"}),
+      else: d
+  end
+
+  defp update_doc(_m, d), do: doc(d)
+
+  defp updated(reply) do
+    upserted = reply["upserted"] || []
+
+    %{
+      matched: (reply["n"] || 0) - length(upserted),
+      modified: reply["nModified"] || 0,
+      upsertedId: upserted |> List.first() |> then(&(&1 && out(&1["_id"])))
+    }
   end
 
   defp write(top, cmd, opts) do
@@ -436,10 +493,20 @@ defmodule Ket.Connectors.MongoDB do
   defp kill_cursor(_top, _coll, _reply, _opts), do: :ok
 
   defp command(top, cmd, type, opts) do
-    case Mongo.issue_command(top, cmd, type, timeout: opts.timeout, checkout_timeout: opts.timeout) do
+    case Mongo.issue_command(top, cmd, type,
+           timeout: opts.timeout,
+           checkout_timeout: opts.timeout
+         ) do
       {:ok, reply} -> {:ok, reply}
       {:error, e} -> {:error, error(e)}
     end
+  rescue
+    # the driver's session start does not match its own "server no longer available" error
+    e in CaseClauseError ->
+      case e.term do
+        {:error, %Mongo.Error{message: m}} -> {:error, {:connect, m}}
+        _ -> reraise e, __STACKTRACE__
+      end
   catch
     :exit, {:timeout, _} -> {:error, {:connect, "no reachable MongoDB server"}}
     :exit, reason -> {:error, {:connect, Driver.reason(reason)}}
@@ -447,6 +514,7 @@ defmodule Ket.Connectors.MongoDB do
 
   # network errors carry the host, server errors a code
   defp error(%Mongo.Error{host: h} = e) when is_binary(h), do: {:connect, Exception.message(e)}
+  defp error(%Mongo.Error{code: nil, message: "The server " <> _ = m}), do: {:connect, m}
   defp error(%Mongo.Error{code: code, message: m}), do: mongo_error(code, m)
   defp error(%Mongo.WriteError{write_errors: [e | _]}), do: mongo_error(e["code"], e["errmsg"])
   defp error(%DBConnection.ConnectionError{} = e), do: {:connect, e.message}
@@ -499,6 +567,9 @@ defmodule Ket.Connectors.MongoDB do
       :error -> throw({:invalid, "invalid $base64"})
     end
   end
+
+  def ejson_in(%{} = m) when map_size(m) == 1 and is_map_key(m, "$oid"),
+    do: throw({:invalid, "invalid $oid: 24 hex characters"})
 
   def ejson_in(%{} = m), do: Map.new(m, fn {k, v} -> {k, ejson_in(v)} end)
   def ejson_in(l) when is_list(l), do: Enum.map(l, &ejson_in/1)

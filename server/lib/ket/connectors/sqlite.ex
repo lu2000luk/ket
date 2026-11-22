@@ -48,14 +48,18 @@ defmodule Ket.Connectors.SQLite do
         validate_path(settings["path"])
 
       true ->
-        {:error, "settings.url (Turso / libSQL over HTTP) or settings.path (a local file) is required"}
+        {:error,
+         "settings.url (Turso / libSQL over HTTP) or settings.path (a local file) is required"}
     end
   end
 
   defp validate_url(settings) do
     case Ket.Egress.parse(settings["url"]) do
-      {:ok, %URI{query: nil, fragment: nil, userinfo: nil}} -> Driver.validate_tls(settings["tls"])
-      _ -> {:error, "settings.url must be an http(s) URL without query or credentials"}
+      {:ok, %URI{query: nil, fragment: nil, userinfo: nil}} ->
+        Driver.validate_tls(settings["tls"])
+
+      _ ->
+        {:error, "settings.url must be an http(s) URL without query or credentials"}
     end
   end
 
@@ -141,31 +145,30 @@ defmodule Ket.Connectors.SQLite do
   defp run({:local, pool}, sql, params, opts) do
     params = Enum.map(params, &local_param/1)
 
-    DBConnection.run(
-      pool,
-      fn conn ->
-        with :ok <- pragma(conn, if(opts.access == :read, do: 1, else: 0)) do
-          case DBConnection.execute(conn, %EctoLibSql.Query{statement: sql}, params) do
-            {:ok, _q, r} -> {:ok, local_reply(r, sql, opts.max_rows)}
-            {:error, e} -> {:error, local_error(e)}
-          end
-        end
-      end,
-      timeout: opts.timeout
-    )
+    DBConnection.run(pool, &local(&1, sql, params, opts), timeout: opts.timeout)
   rescue
     e in DBConnection.ConnectionError -> {:error, {:connect, e.message}}
   end
 
   defp run({:remote, cfg}, sql, params, opts) do
-    if opts.access == :read and not Driver.read_statement?(sql, ~w(select with explain values table)),
-      do:
-        {:error,
-         Error.new(
-           :forbidden,
-           "read access on sqlite over HTTP runs one SELECT, WITH, EXPLAIN, VALUES or TABLE statement"
-         )},
-      else: remote(cfg, sql, params, opts)
+    if opts.access == :read and
+         not Driver.read_statement?(sql, ~w(select with explain values table)),
+       do:
+         {:error,
+          Error.new(
+            :forbidden,
+            "read access on sqlite over HTTP runs one SELECT, WITH, EXPLAIN, VALUES or TABLE statement"
+          )},
+       else: remote(cfg, sql, params, opts)
+  end
+
+  defp local(conn, sql, params, opts) do
+    with :ok <- pragma(conn, if(opts.access == :read, do: 1, else: 0)) do
+      case DBConnection.execute(conn, %EctoLibSql.Query{statement: sql}, params) do
+        {:ok, _q, r} -> {:ok, local_reply(r, sql, opts.max_rows)}
+        {:error, e} -> {:error, local_error(e)}
+      end
+    end
   end
 
   defp pragma(conn, on) do
@@ -175,9 +178,11 @@ defmodule Ket.Connectors.SQLite do
     end
   end
 
+  # shortcut: the libSQL NIF binds a binary as BLOB only when it is not valid UTF-8 (its {:blob, data} form needs
+  # a list); bind through a cast if UTF-8 blobs matter
   defp local_param(%{"$base64" => b}) when is_binary(b) do
     case Base.decode64(b) do
-      {:ok, bin} -> {:blob, bin}
+      {:ok, bin} -> bin
       :error -> b
     end
   end
@@ -255,7 +260,10 @@ defmodule Ket.Connectors.SQLite do
   defp hrana(n) when is_integer(n), do: %{type: "integer", value: Integer.to_string(n)}
   defp hrana(f) when is_float(f), do: %{type: "float", value: f}
   defp hrana(s) when is_binary(s), do: %{type: "text", value: s}
-  defp hrana(%{"$base64" => b}) when is_binary(b), do: %{type: "blob", base64: String.trim_trailing(b, "=")}
+
+  defp hrana(%{"$base64" => b}) when is_binary(b),
+    do: %{type: "blob", base64: String.trim_trailing(b, "=")}
+
   defp hrana(v) when is_map(v) or is_list(v), do: %{type: "text", value: Jason.encode!(v)}
 
   defp hrana_reply(body, sql, max_rows) do
@@ -294,7 +302,10 @@ defmodule Ket.Connectors.SQLite do
   defp value(%{"type" => "integer", "value" => v}), do: String.to_integer(v)
   defp value(%{"type" => "float", "value" => v}), do: v
   defp value(%{"type" => "text", "value" => v}), do: v
-  defp value(%{"type" => "blob", "base64" => b}), do: %{"$base64" => b}
+
+  defp value(%{"type" => "blob", "base64" => b}),
+    do: %{"$base64" => b |> Base.decode64!(padding: false) |> Base.encode64()}
+
   defp value(other), do: Driver.json(other)
 
   defp last_id(nil), do: nil
@@ -302,6 +313,10 @@ defmodule Ket.Connectors.SQLite do
   defp last_id(n), do: n
 
   defp command(sql) do
-    sql |> String.trim_leading() |> String.split(~r/[^A-Za-z]/, parts: 2) |> hd() |> String.downcase()
+    sql
+    |> String.trim_leading()
+    |> String.split(~r/[^A-Za-z]/, parts: 2)
+    |> hd()
+    |> String.downcase()
   end
 end

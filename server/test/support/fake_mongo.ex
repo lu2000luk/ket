@@ -143,7 +143,8 @@ defmodule Ket.Test.FakeMongo do
   end
 
   defp run("aggregate", cmd, store) do
-    {docs, out} = Enum.reduce(cmd["pipeline"], {docs(store, cmd["aggregate"]), nil}, &stage(&1, &2))
+    {docs, out} =
+      Enum.reduce(cmd["pipeline"], {docs(store, cmd["aggregate"]), nil}, &stage(&1, &2))
 
     if out do
       Agent.update(store, &put_in(&1, [:colls, out], docs))
@@ -182,28 +183,8 @@ defmodule Ket.Test.FakeMongo do
     {n, modified, upserted} =
       cmd["updates"]
       |> Enum.with_index()
-      |> Enum.reduce({0, 0, []}, fn {u, i}, {n, m, ups} ->
-        Agent.get_and_update(store, fn st ->
-          docs = Map.get(st.colls, coll, [])
-          matched = Enum.filter(docs, &match(&1, u["q"]))
-          matched = if u["multi"], do: matched, else: Enum.take(matched, 1)
-          unmatched = docs -- matched
-
-          cond do
-            matched != [] ->
-              changed = Enum.map(matched, &apply_update(&1, u["u"]))
-              mods = Enum.zip(matched, changed) |> Enum.count(fn {a, b} -> a != b end)
-              {{n + length(matched), m + mods, ups}, put_in(st, [:colls, coll], unmatched ++ changed)}
-
-            u["upsert"] ->
-              base = u["q"] |> Enum.reject(fn {k, _} -> String.starts_with?(k, "$") end) |> Map.new()
-              doc = base |> Map.put_new("_id", Mongo.object_id()) |> apply_update(u["u"])
-              {{n + 1, m, ups ++ [%{"index" => i, "_id" => doc["_id"]}]}, put_in(st, [:colls, coll], docs ++ [doc])}
-
-            true ->
-              {{n, m, ups}, st}
-          end
-        end)
+      |> Enum.reduce({0, 0, []}, fn {u, i}, acc ->
+        Agent.get_and_update(store, &update_one(&1, coll, u, i, acc))
       end)
 
     reply = %{"ok" => 1.0, "n" => n, "nModified" => modified}
@@ -215,12 +196,7 @@ defmodule Ket.Test.FakeMongo do
 
     n =
       Enum.reduce(cmd["deletes"], 0, fn d, n ->
-        Agent.get_and_update(store, fn st ->
-          docs = Map.get(st.colls, coll, [])
-          hits = Enum.filter(docs, &match(&1, d["q"]))
-          hits = if d["limit"] == 1, do: Enum.take(hits, 1), else: hits
-          {n + length(hits), put_in(st, [:colls, coll], docs -- hits)}
-        end)
+        Agent.get_and_update(store, &delete_one(&1, coll, d, n))
       end)
 
     %{"ok" => 1.0, "n" => n}
@@ -229,9 +205,47 @@ defmodule Ket.Test.FakeMongo do
   defp run(name, _cmd, _store),
     do: %{"ok" => 0.0, "errmsg" => "no such command: '#{name}'", "code" => 59}
 
+  defp update_one(st, coll, u, i, {n, m, ups}) do
+    docs = Map.get(st.colls, coll, [])
+    matched = Enum.filter(docs, &match(&1, u["q"]))
+    matched = if u["multi"], do: matched, else: Enum.take(matched, 1)
+
+    cond do
+      matched != [] ->
+        changed = Enum.map(matched, &apply_update(&1, u["u"]))
+        mods = matched |> Enum.zip(changed) |> Enum.count(fn {a, b} -> a != b end)
+
+        {{n + length(matched), m + mods, ups},
+         put_in(st, [:colls, coll], (docs -- matched) ++ changed)}
+
+      u["upsert"] ->
+        base = u["q"] |> Enum.reject(fn {k, _} -> String.starts_with?(k, "$") end) |> Map.new()
+        doc = base |> Map.put_new("_id", Mongo.object_id()) |> apply_update(u["u"])
+
+        {{n + 1, m, ups ++ [%{"index" => i, "_id" => doc["_id"]}]},
+         put_in(st, [:colls, coll], docs ++ [doc])}
+
+      true ->
+        {{n, m, ups}, st}
+    end
+  end
+
+  defp delete_one(st, coll, d, n) do
+    docs = Map.get(st.colls, coll, [])
+    hits = Enum.filter(docs, &match(&1, d["q"]))
+    hits = if d["limit"] == 1, do: Enum.take(hits, 1), else: hits
+    {n + length(hits), put_in(st, [:colls, coll], docs -- hits)}
+  end
+
   defp slow(cmd) do
     Process.sleep(cmd["maxTimeMS"] || 0)
-    %{"ok" => 0.0, "errmsg" => "operation exceeded time limit", "code" => 50, "codeName" => "MaxTimeMSExpired"}
+
+    %{
+      "ok" => 0.0,
+      "errmsg" => "operation exceeded time limit",
+      "code" => 50,
+      "codeName" => "MaxTimeMSExpired"
+    }
   end
 
   defp cursor(coll, docs),
@@ -269,7 +283,9 @@ defmodule Ket.Test.FakeMongo do
   defp stage(%{"$out" => coll}, {docs, _out}), do: {docs, coll}
 
   defp stage(%{"$group" => g}, {docs, out}) do
-    key = fn d -> if is_binary(g["_id"]), do: get(d, String.trim_leading(g["_id"], "$")), else: g["_id"] end
+    key = fn d ->
+      if is_binary(g["_id"]), do: get(d, String.trim_leading(g["_id"], "$")), else: g["_id"]
+    end
 
     groups =
       docs
@@ -278,7 +294,13 @@ defmodule Ket.Test.FakeMongo do
         g
         |> Map.delete("_id")
         |> Map.new(fn {field, %{"$sum" => what}} ->
-          {field, Enum.reduce(members, 0, &(&2 + if(is_binary(what), do: get(&1, String.trim_leading(what, "$")) || 0, else: what)))}
+          {field,
+           Enum.reduce(
+             members,
+             0,
+             &(&2 +
+                 if(is_binary(what), do: get(&1, String.trim_leading(what, "$")) || 0, else: what))
+           )}
         end)
         |> Map.put("_id", id)
       end)
@@ -316,7 +338,9 @@ defmodule Ket.Test.FakeMongo do
   end
 
   defp get(doc, path) do
-    path |> String.split(".") |> Enum.reduce(doc, fn k, acc -> if is_map(acc), do: Map.get(acc, k) end)
+    path
+    |> String.split(".")
+    |> Enum.reduce(doc, fn k, acc -> if is_map(acc), do: Map.get(acc, k) end)
   end
 
   defp apply_update(doc, %{} = u) do
@@ -324,10 +348,12 @@ defmodule Ket.Test.FakeMongo do
       Enum.reduce(u, doc, fn
         {"$set", s}, d -> Map.merge(d, s)
         {"$unset", s}, d -> Map.drop(d, Map.keys(s))
-        {"$inc", s}, d -> Enum.reduce(s, d, fn {k, by}, d -> Map.update(d, k, by, &(&1 + by)) end)
+        {"$inc", s}, d -> inc(d, s)
       end)
     else
       Map.put(u, "_id", doc["_id"])
     end
   end
+
+  defp inc(doc, s), do: Enum.reduce(s, doc, fn {k, by}, d -> Map.update(d, k, by, &(&1 + by)) end)
 end

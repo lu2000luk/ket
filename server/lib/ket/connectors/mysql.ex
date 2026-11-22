@@ -37,7 +37,8 @@ defmodule Ket.Connectors.MySQL do
       {is_nil(settings["database"]) or
          (is_binary(settings["database"]) and byte_size(settings["database"]) in 1..64),
        "settings.database must be a name of at most 64 bytes"},
-      {settings["flavor"] in [nil, "mysql", "mariadb"], "settings.flavor must be mysql or mariadb"},
+      {settings["flavor"] in [nil, "mysql", "mariadb"],
+       "settings.flavor must be mysql or mariadb"},
       {is_binary(creds["username"]) and creds["username"] != "",
        "credentials.username is required"},
       {is_nil(creds["password"]) or is_binary(creds["password"]),
@@ -225,7 +226,7 @@ defmodule Ket.Connectors.MySQL do
       conn
       |> MyXQL.stream(sql, params, max_rows: min(max_rows + 1, @chunk))
       |> Enum.reduce_while(%{columns: [], rows: [], n: 0, bytes: 0, truncated: false}, fn r,
-                                                                                           acc ->
+                                                                                          acc ->
         acc = %{acc | columns: r.columns || acc.columns}
         take(r.rows || [], max_rows, acc)
       end)
@@ -258,7 +259,11 @@ defmodule Ket.Connectors.MySQL do
   end
 
   defp command(sql) do
-    sql |> String.trim_leading() |> String.split(~r/[^A-Za-z]/, parts: 2) |> hd() |> String.downcase()
+    sql
+    |> String.trim_leading()
+    |> String.split(~r/[^A-Za-z]/, parts: 2)
+    |> hd()
+    |> String.downcase()
   end
 
   defp error(%MyXQL.Error{mysql: %{code: code}}) when code in @timeouts,

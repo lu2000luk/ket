@@ -13,7 +13,8 @@ defmodule Ket.Connectors.ClickHouse do
   read access adds `readonly=1` (sent last, so the other settings still apply). SELECT, WITH, SHOW, DESCRIBE,
   EXPLAIN and EXISTS results are streamed as `JSONCompactEachRowWithNamesAndTypes` and cut at `max_rows` or
   4 MiB (`truncated: true`; the connection is closed to stop the server). Values are ClickHouse's JSON: 64-bit
-  integers and decimals as ClickHouse writes them (64-bit integers quoted), dates as strings. Other statements
+  integers and decimals as ClickHouse writes them (`output_format_json_quote_64bit_integers` of the server or
+  user profile decides whether 64-bit integers are quoted), dates as strings. Other statements
   (INSERT, DDL; write access) report `rowCount` from the written rows.
   """
   @behaviour Ket.Connectors.Driver
@@ -247,7 +248,11 @@ defmodule Ket.Connectors.ClickHouse do
   end
 
   defp command(sql) do
-    sql |> String.trim_leading() |> String.split(~r/[^A-Za-z]/, parts: 2) |> hd() |> String.downcase()
+    sql
+    |> String.trim_leading()
+    |> String.split(~r/[^A-Za-z]/, parts: 2)
+    |> hd()
+    |> String.downcase()
   end
 
   defp error(%Ch.Error{code: code}) when code in @timeouts,
@@ -263,9 +268,13 @@ defmodule Ket.Connectors.ClickHouse do
     do: Error.new(:connector_error, first_line(m), %{ch_code: code})
 
   defp error(%DBConnection.ConnectionError{} = e), do: {:connect, e.message}
-  defp error(%{__exception__: true, reason: :timeout}), do: Error.new(:deadline_exceeded, "clickhouse did not answer in time")
+
+  defp error(%{__exception__: true, reason: :timeout}),
+    do: Error.new(:deadline_exceeded, "clickhouse did not answer in time")
+
   defp error(e) when is_exception(e), do: {:connect, Exception.message(e)}
   defp error(e), do: Error.new(:connector_error, Driver.reason(e))
 
-  defp first_line(m), do: m |> to_string() |> String.split("\n", parts: 2) |> hd() |> String.slice(0, 1000)
+  defp first_line(m),
+    do: m |> to_string() |> String.split("\n", parts: 2) |> hd() |> String.slice(0, 1000)
 end

@@ -633,7 +633,13 @@ declare global {
 
     // ───────── Connectors (utils.app.db) ─────────
     interface QueryOptions { timeoutMs?: number; maxRows?: number; cacheTtlMs?: number }
-    interface SqlResult<R> { readonly rows: R[]; readonly rowCount: number; readonly columns: string[]; readonly truncated: boolean }
+    interface SqlResult<R> {
+      readonly rows: R[]; readonly rowCount: number; readonly columns: string[]; readonly truncated: boolean;
+      /** First keyword of the statement, lowercased ("select", "insert", ...). */
+      readonly command: string;
+      /** mysql / sqlite: the last AUTO_INCREMENT / rowid of a write, else null. */
+      readonly lastInsertId?: number | null;
+    }
     interface SqlClient { query<R extends JsonObject = JsonObject>(sql: string, params?: ReadonlyArray<JsonValue>, opts?: QueryOptions): Promise<SqlResult<R>> }
     interface RedisClient {
       get(key: string): Promise<string | null>; mget(keys: ReadonlyArray<string>): Promise<(string | null)[]>;
@@ -648,21 +654,48 @@ declare global {
       /** Raw command, checked against the connector's read/write command allowlist. */
       command(args: ReadonlyArray<string | number>): Promise<JsonValue>;
     }
+    /** Sort keys in order: an object keeps key order only for one key; use pairs for several. */
+    type MongoSort = JsonObject | ReadonlyArray<readonly [string, 1 | -1]>;
+    /** Filters and documents are extended JSON: {"$oid": hex}, {"$date": iso | ms}, {"$numberDecimal": s}, {"$numberLong": s},
+     *  {"$base64": b}. Results come back as plain JSON: ObjectIds as hex strings, dates ISO 8601. */
     interface MongoCollection<T extends JsonObject> {
-      findOne(filter: JsonObject, opts?: { projection?: JsonObject }): Promise<T | null>;
-      find(filter: JsonObject, opts?: { limit?: number; skip?: number; sort?: JsonObject; projection?: JsonObject }): Promise<T[]>;
-      countDocuments(filter: JsonObject): Promise<number>;
-      aggregate(pipeline: ReadonlyArray<JsonObject>, opts?: { maxRows?: number }): Promise<JsonObject[]>;   // $out/$merge rejected
-      insertOne(doc: T): Promise<{ insertedId: string }>;                                                    // write mode only
-      updateOne(filter: JsonObject, update: JsonObject, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number }>;
+      findOne(filter: JsonObject, opts?: { projection?: JsonObject; sort?: MongoSort; skip?: number }): Promise<T | null>;
+      /** At most maxRows documents (default 1000). */
+      find(filter: JsonObject, opts?: { limit?: number; skip?: number; sort?: MongoSort; projection?: JsonObject; hint?: string | JsonObject }): Promise<T[]>;
+      countDocuments(filter: JsonObject, opts?: { limit?: number; skip?: number }): Promise<number>;
+      estimatedDocumentCount(): Promise<number>;
+      distinct(field: string, filter?: JsonObject): Promise<JsonValue[]>;
+      /** $out / $merge need write mode; other pipelines get a closing $limit of maxRows. */
+      aggregate(pipeline: ReadonlyArray<JsonObject>, opts?: { maxRows?: number }): Promise<JsonObject[]>;
+      /** write mode only from here on */
+      insertOne(doc: T): Promise<{ insertedId: string }>;
+      insertMany(docs: ReadonlyArray<T>): Promise<{ insertedIds: string[]; insertedCount: number }>;   // ≤ 1000
+      updateOne(filter: JsonObject, update: JsonObject | ReadonlyArray<JsonObject>, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number; upsertedId: string | null }>;
+      updateMany(filter: JsonObject, update: JsonObject | ReadonlyArray<JsonObject>, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number; upsertedId: string | null }>;
+      replaceOne(filter: JsonObject, doc: T, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number; upsertedId: string | null }>;
       deleteOne(filter: JsonObject): Promise<{ deleted: number }>;
+      deleteMany(filter: JsonObject): Promise<{ deleted: number }>;
     }
     interface MongoClient { collection<T extends JsonObject = JsonObject>(name: string): MongoCollection<T> }
-    interface HttpResult { readonly status: number; readonly headers: Readonly<Record<string, string>>; json<T = JsonValue>(): T; text(): string }
+    interface HttpResult {
+      readonly status: number; readonly headers: Readonly<Record<string, string>>;
+      /** The text, or {$base64} when not UTF-8; cut at 4 MiB (truncated). */
+      readonly body: string | { readonly $base64: string }; readonly truncated: boolean;
+      json<T = JsonValue>(): T; text(): string;
+    }
+    /** Paths are relative to the connector's base URL (no "..", "//", "?" or "#"); read mode sends GET and HEAD only. */
+    interface HttpRequestOptions {
+      query?: Record<string, string | number | boolean | ReadonlyArray<string | number | boolean>>;
+      headers?: Record<string, string>; timeoutMs?: number;
+    }
     interface HttpConnectorClient {
-      request(method: HttpMethod, path: string, opts?: { query?: Record<string, string>; headers?: Record<string, string>; json?: JsonValue; timeoutMs?: number }): Promise<HttpResult>;
-      get(path: string, opts?: { query?: Record<string, string>; headers?: Record<string, string> }): Promise<HttpResult>;
-      post(path: string, json?: JsonValue, opts?: { headers?: Record<string, string> }): Promise<HttpResult>;
+      request(method: HttpMethod, path: string, opts?: HttpRequestOptions & { json?: JsonValue; body?: string; body_base64?: string }): Promise<HttpResult>;
+      get(path: string, opts?: HttpRequestOptions): Promise<HttpResult>;
+      head(path: string, opts?: HttpRequestOptions): Promise<HttpResult>;
+      delete(path: string, opts?: HttpRequestOptions): Promise<HttpResult>;
+      post(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
+      put(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
+      patch(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
     }
     type ConnectorClient<K> =
       K extends "postgres" | "mysql" | "sqlite" | "clickhouse" ? SqlClient :
