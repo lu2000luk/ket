@@ -66,7 +66,7 @@ defmodule Ket.Flags.VectorsTest do
       for c <- v["cases"], do: run_flag_case(v, c, v["contexts"])
     end
 
-    test "serverCases (server payload: overrides, srv rules, usr unit)", %{v: v} do
+    test "serverCases (server payload: overrides, srv rules, usr unit, policy rules)", %{v: v} do
       for c <- v["serverCases"], do: run_flag_case(v, c, v["serverContexts"])
     end
 
@@ -80,7 +80,7 @@ defmodule Ket.Flags.VectorsTest do
     end
   end
 
-  @always ~w(value variant reason reasonDetail ruleId errorCode experimentId)
+  @always ~w(value variant reason reasonDetail ruleId errorCode experimentId policyModel)
   @field %{
     "value" => :value,
     "variant" => :variant,
@@ -89,6 +89,7 @@ defmodule Ket.Flags.VectorsTest do
     "ruleId" => :rule_id,
     "errorCode" => :error_code,
     "experimentId" => :experiment_id,
+    "policyModel" => :policy_model,
     "flagVersion" => :flag_version,
     "flagId" => :flag_id,
     "unit" => :unit,

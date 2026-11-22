@@ -353,7 +353,10 @@ defmodule KetWeb.Edge.Flags do
            flag_id: f.id,
            variant: i["variant"],
            reason: str(i["reason"]),
+           reason_detail: str(i["reasonDetail"]),
            rule_id: str(i["ruleId"]),
+           policy_model:
+             if(is_integer(i["policyModel"]) and i["policyModel"] >= 0, do: i["policyModel"]),
            flag_version: if(is_integer(i["fv"]), do: i["fv"], else: f.fv),
            experiment_id: if(verified, do: experiment(f.exp, i["ruleId"])),
            unit: str(i["unit"]),
@@ -425,6 +428,7 @@ defmodule KetWeb.Edge.Flags do
         "$rule_id" => r.rule_id,
         "$flag_version" => r.flag_version,
         "$experiment_id" => r.experiment_id,
+        "$policy_model" => r.policy_model,
         "$unit" => r.unit,
         "$eval_source" => source
       }

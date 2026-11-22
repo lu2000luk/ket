@@ -171,7 +171,8 @@ defmodule Ket.Ops.Flags.EnvFlag do
         type: :array,
         maxItems: 100,
         description:
-          "In order: `{id?, expr: KEX, serve: k}` or `{id?, expr, rollout?, split, salt?}`; name/description optional",
+          "In order: `{id?, expr: KEX, serve: k}`, `{id?, expr, rollout?, split, salt?}` or a behavior policy " <>
+            "`{id?, expr, policy: {id: pol_ id or key, fallback: k}}` (05 §8.6.4); name/description optional",
         items: %Schema{type: :object}
       },
       targets: %Schema{

@@ -27,7 +27,8 @@ defmodule Ket.Ops.Flags.Update do
     summary: "Change a flag's targeting in an environment",
     description: """
     Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX
-    `expr` and either `serve` or a percentage `rollout` 0..100000 with a `split`), targets (unit ids per variant),
+    `expr` and either `serve`, a percentage `rollout` 0..100000 with a `split`, or a behavior `policy`: {id,
+    fallback}, the policy must list this flag; see policies.create), targets (unit ids per variant),
     prerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule
     expressions are compiled at save; an invalid one fails with its line and column. Turn the flag on or off
     with flags.toggle.

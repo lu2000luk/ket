@@ -19,6 +19,8 @@
     {"salt":"Lx01Ab9Z","purpose":"l","unit":"user-42","input":"ket1.Lx01Ab9Z.l.user-42","h":1934860177,"bucket":45049},
     {"salt":"k7Qz2mPa","purpose":"r","unit":"café","input":"ket1.k7Qz2mPa.r.café","h":4294847267,"bucket":99997},
     {"salt":"promo","purpose":"b","unit":"user-42","input":"ket1.promo.b.user-42","h":2565399146,"bucket":59730},
-    {"salt":"promo","purpose":"b","unit":"anon_9f8e7d","input":"ket1.promo.b.anon_9f8e7d","h":2351717851,"bucket":54755}
+    {"salt":"promo","purpose":"b","unit":"anon_9f8e7d","input":"ket1.promo.b.anon_9f8e7d","h":2351717851,"bucket":54755},
+    {"salt":"PoLsalt1","purpose":"x","unit":"user-24","input":"ket1.PoLsalt1.x.user-24","h":1014253962,"bucket":23614},
+    {"salt":"PoLsalt1","purpose":"v:pol","unit":"user-24","input":"ket1.PoLsalt1.v:pol.user-24","h":4059925876,"bucket":94527}
   ]
 }

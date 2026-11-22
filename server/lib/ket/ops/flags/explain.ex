@@ -50,6 +50,11 @@ defmodule Ket.Ops.Flags.Explain do
         error_code: %Schema{type: :string, nullable: true},
         flag_id: %Schema{type: :string, nullable: true},
         experiment_id: %Schema{type: :string, nullable: true},
+        policy_model: %Schema{
+          type: :integer,
+          nullable: true,
+          description: "a policy rule (05 §8.6.4): the model version that decided"
+        },
         unit: %Schema{type: :string, nullable: true, description: "the bucketing unit used"},
         track: %Schema{type: :boolean, description: "an SDK read would log an exposure"},
         members: %Schema{type: :array, items: %Schema{type: :string}, nullable: true},
