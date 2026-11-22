@@ -27,6 +27,7 @@ defmodule Ket.Config do
     ch_url: [type: {:or, [:string, nil]}],
     ch_read_url: [type: {:or, [:string, nil]}],
     ch_cluster: [type: {:or, [:string, nil]}],
+    ch_canon_fn: [type: :string, default: "ket_canon"],
     ch_user: [type: {:or, [:string, nil]}],
     ch_password: [type: {:or, [:string, nil]}],
     auto_migrate: [type: :boolean, default: true],
@@ -86,6 +87,8 @@ defmodule Ket.Config do
     {:ch_url, "KET_CH_URL", :url, true},
     {:ch_read_url, "KET_CH_READ_URL", :url, false},
     {:ch_cluster, "KET_CH_CLUSTER", :string, false},
+    # the server-global canonical-id function (Ket.CH.Migrator `:canon_fn`): distinct per install sharing a ClickHouse
+    {:ch_canon_fn, "KET_CH_CANON_FN", :ch_ident, false},
     # override the userinfo of KET_CH_URL(S), so a password needs no URL escaping
     {:ch_user, "KET_CH_USER", :string, false},
     {:ch_password, "KET_CH_PASSWORD", :secret_any, false},
@@ -370,6 +373,12 @@ defmodule Ket.Config do
   defp parse(:wal_fsync, "interval_10ms"), do: {:ok, :interval_10ms}
   defp parse(:wal_fsync, "none"), do: {:ok, :none}
   defp parse(:wal_fsync, _raw), do: {:error, "group, interval_10ms or none"}
+
+  defp parse(:ch_ident, raw) do
+    if Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]{0,63}\z/, raw),
+      do: {:ok, raw},
+      else: {:error, "a ClickHouse identifier (letter or _, then letters, digits, _; at most 64)"}
+  end
 
   defp parse(:url, raw) do
     case URI.new(raw) do

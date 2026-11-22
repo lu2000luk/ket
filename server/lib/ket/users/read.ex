@@ -482,7 +482,7 @@ defmodule Ket.Users.Read do
     Ctx.new(
       env_id: env_id,
       database: Keyword.get(opts, :database, "ket"),
-      canon_fn: Keyword.get(opts, :canon_fn, "ket_canon"),
+      canon_fn: opts[:canon_fn],
       group_types: opts[:group_types] || %{},
       op: Keyword.get(opts, :op, "users.read")
     )
@@ -537,7 +537,7 @@ defmodule Ket.Users.Read do
 
     case Ch.query(opts[:conn] || Ket.CH.Read, sql, params, settings: settings) do
       {:ok, %{rows: rows}} -> {:ok, rows}
-      {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   end
 

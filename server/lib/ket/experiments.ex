@@ -1380,7 +1380,7 @@ defmodule Ket.Experiments do
            Ctx.new(
              env_id: env_id,
              database: opts[:database] || cfg[:database] || database(),
-             canon_fn: opts[:canon_fn] || cfg[:canon_fn] || "ket_canon",
+             canon_fn: opts[:canon_fn] || cfg[:canon_fn],
              group_types: Ket.Groups.type_indexes(env.project_id)
            ) do
       {:ok, %{q: q, conn: opts[:conn] || cfg[:ch] || Ket.CH.Batch}}

@@ -50,7 +50,9 @@ defmodule Ket.Boot do
 
   defp run_migrations(boot) do
     if boot[:app_db_url], do: Ecto.Migrator.run(Ket.Repo.impl(), :up, all: true)
-    if boot[:ch_url], do: Ket.CH.migrate(boot[:ch_url], boot[:ch_cluster])
+
+    if boot[:ch_url],
+      do: Ket.CH.migrate(boot[:ch_url], boot[:ch_cluster], canon_fn: boot[:ch_canon_fn])
   end
 
   @lock_key 7_243_001_001

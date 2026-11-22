@@ -1193,6 +1193,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_APP_DB_URL` / `KET_APP_DB_READ_URL` / `KET_APP_DB_POOL_SIZE` | — / — / 20 | §5 |
 | `KET_JOBS_DB_URL` | = app DB | only for spike S1 fallback |
 | `KET_CH_URL` / `KET_CH_READ_URL` / `KET_CH_CLUSTER` | — | `http(s)://user:pass@host:8123/ket`; cluster name enables `{on_cluster}` |
+| `KET_CH_CANON_FN` | `ket_canon` | name of the canonical-id function the CH migrator creates and every query calls; functions are server-global, so each install sharing one ClickHouse server needs its own (a ClickHouse identifier). As built: set on a migrated install, the boot migrator creates the missing function; an existing one is never re-pointed |
 | `KET_CH_USER` | — | replaces the user in `KET_CH_URL(S)`, so credentials need no URL escaping (with `KET_CH_PASSWORD`) |
 | `KET_HTTP_ACCEPTORS` / `KET_HTTP_MAX_CONNECTIONS` | 256 / 16384 | public listener acceptor pool and connection cap (02 §6.2) |
 | `KET_STORAGE_URL` | `file:///var/lib/ket/objects` | or `s3://bucket?region=&endpoint=` |

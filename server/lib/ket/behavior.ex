@@ -734,7 +734,7 @@ defmodule Ket.Behavior do
            Ctx.new(
              env_id: env_id,
              database: opts[:database] || cfg[:database] || database(),
-             canon_fn: opts[:canon_fn] || cfg[:canon_fn] || "ket_canon"
+             canon_fn: opts[:canon_fn] || cfg[:canon_fn]
            ) do
       {:ok,
        %{

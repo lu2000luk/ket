@@ -137,7 +137,7 @@ defmodule Ket.Ops.Groups.List do
       limit: input.limit,
       after: input.after,
       conn: opts[:conn],
-      canon_fn: opts[:canon_fn] || "ket_canon",
+      canon_fn: opts[:canon_fn],
       database: Query.database()
     )
   end

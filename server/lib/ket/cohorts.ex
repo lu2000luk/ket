@@ -606,10 +606,10 @@ defmodule Ket.Cohorts do
     case Ch.query(ch.conn, sql, params, [timeout: 610_000] ++ opts) do
       {:ok, _} = ok -> ok
       {:error, %Ch.Error{code: code}} -> {:error, Executor.map_error(code)}
-      {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   catch
-    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 
   defp record(env_id, cohort_id, fields) do
@@ -942,7 +942,7 @@ defmodule Ket.Cohorts do
            Ctx.new(
              env_id: env_id,
              database: opts[:database] || cfg[:database] || database(),
-             canon_fn: opts[:canon_fn] || cfg[:canon_fn] || "ket_canon",
+             canon_fn: opts[:canon_fn] || cfg[:canon_fn],
              now: opts[:now]
            ) do
       {:ok, %{conn: opts[:conn] || cfg[:ch] || pool, ctx: ctx}}

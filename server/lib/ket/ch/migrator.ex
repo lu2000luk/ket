@@ -58,20 +58,41 @@ defmodule Ket.CH.Migrator do
     exec(conn, "CREATE DATABASE IF NOT EXISTS {database} {on_cluster}", vars, secrets)
     exec(conn, bookkeeping_ddl(), vars, secrets)
 
-    for {version, name, file} <- pending_migrations(conn, db, path) do
-      file
-      |> File.read!()
-      |> statements()
-      |> Enum.reject(&(cluster == nil and Regex.match?(@cluster_only, &1)))
-      |> Enum.each(&exec(conn, &1, vars, secrets))
+    applied =
+      for {version, name, file} <- pending_migrations(conn, db, path) do
+        file
+        |> File.read!()
+        |> statements()
+        |> Enum.reject(&(cluster == nil and Regex.match?(@cluster_only, &1)))
+        |> Enum.each(&exec(conn, &1, vars, secrets))
 
-      Ch.query!(
-        conn,
-        "INSERT INTO #{db}.schema_migrations (version, name) SELECT {v:UInt32}, {n:String}",
-        %{"v" => version, "n" => name}
-      )
+        Ch.query!(
+          conn,
+          "INSERT INTO #{db}.schema_migrations (version, name) SELECT {v:UInt32}, {n:String}",
+          %{"v" => version, "n" => name}
+        )
 
-      version
+        version
+      end
+
+    ensure_canon_fn(conn, path, canon_fn, vars, secrets)
+    applied
+  end
+
+  # A `:canon_fn` renamed after migration 1 ran (KET_CH_CANON_FN set on an existing install): create the function
+  # from its migration statement. An existing function is left alone, so a boot never re-points another install's.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp ensure_canon_fn(conn, path, canon_fn, vars, secrets) do
+    %{rows: [[n]]} =
+      Ch.query!(conn, "SELECT count() FROM system.functions WHERE name = {n:String}", %{
+        "n" => canon_fn
+      })
+
+    if n == 0 do
+      for {_, _, file} <- migrations(path),
+          sql <- statements(File.read!(file)),
+          sql =~ "FUNCTION {canon_fn}",
+          do: exec(conn, sql, vars, secrets)
     end
   end
 
