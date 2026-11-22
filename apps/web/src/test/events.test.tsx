@@ -1,0 +1,190 @@
+import { act, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderRoute } from "@/test/render";
+import { checkout, dataApi, inputs, WRITE } from "./data-fixtures";
+
+const base = "/acme/app/production";
+
+describe("/events/explore (events.list)", () => {
+  it("lists events of the window and expands one", async () => {
+    const api = dataApi({
+      "events.list": () => ({ events: [checkout], next: null }),
+      "cohorts.list": () => ({ cohorts: [], next: null }),
+    });
+    const { findByRole, user } = renderRoute(`${base}/events/explore`, { api });
+    const table = await findByRole("table", { name: "Event explorer" });
+    expect(within(table).getByRole("link", { name: "u-ada" }).getAttribute("href")).toBe(
+      `${base}/users/usr_ada`,
+    );
+    const first = inputs(api, "events.list")[0];
+    expect(first).toMatchObject({ env_id: "env_production", limit: 100 });
+    // the default window is the last 24 hours
+    expect(Date.now() - Date.parse(String(first.since))).toBeLessThan(86_400_000 + 60_000);
+
+    await user.click(within(table).getByRole("button", { name: /Details of checkout/ }));
+    expect((await findByRole("region", { name: "Details of checkout" })).textContent).toContain(
+      '"amount": 42',
+    );
+  });
+
+  it("shows a chosen context column and remembers it", async () => {
+    const api = dataApi({
+      "events.list": () => ({ events: [checkout], next: null }),
+      "cohorts.list": () => ({ cohorts: [], next: null }),
+    });
+    const { findByRole, user } = renderRoute(`${base}/events/explore`, { api });
+    await user.click(await findByRole("checkbox", { name: "OS" }));
+    const table = await findByRole("table", { name: "Event explorer" });
+    expect(within(table).getByRole("columnheader", { name: "OS" })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("ket:grid:events-explore") ?? "{}").columns).toEqual([
+      "os",
+    ]);
+  });
+});
+
+describe("/events/live (events.tail)", () => {
+  class FakeSource {
+    static last: FakeSource | undefined;
+    listeners: Record<string, ((e: { data: string }) => void)[]> = {};
+    onopen?: () => void;
+    onerror?: () => void;
+    closed = false;
+    constructor(readonly url: string) {
+      FakeSource.last = this;
+    }
+    addEventListener(type: string, fn: (e: { data: string }) => void) {
+      this.listeners[type] = [...(this.listeners[type] ?? []), fn];
+    }
+    emit(type: string, data: unknown) {
+      for (const fn of this.listeners[type] ?? []) fn({ data: JSON.stringify(data) });
+    }
+    close() {
+      this.closed = true;
+    }
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("streams rows, counts drops, pauses and filters on the server", async () => {
+    vi.stubGlobal("EventSource", FakeSource);
+    const { findByRole, findByText, user } = renderRoute(`${base}/events/live`, {
+      api: dataApi({}),
+    });
+    await findByRole("heading", { name: "Live events" });
+    expect(FakeSource.last?.url).toBe("/api/v1/environments/env_production/events/tail");
+
+    act(() =>
+      FakeSource.last?.emit("rows", { rows: [checkout], dropped: 2, sampled_out: 0, seq: 0 }),
+    );
+    const table = await findByRole("table", { name: "Live events" });
+    expect(within(table).getByText("checkout")).toBeTruthy();
+    expect(await findByText(/2 dropped/)).toBeTruthy();
+
+    await user.click(await findByRole("button", { name: "Pause" }));
+    act(() =>
+      FakeSource.last?.emit("rows", {
+        rows: [{ ...checkout, uuid: "u2", event: "signup" }],
+        dropped: 0,
+        sampled_out: 0,
+        seq: 1,
+      }),
+    );
+    expect(await findByText(/1 rows shown.*/)).toBeTruthy();
+    await user.click(await findByRole("button", { name: "Resume" }));
+    expect(await findByText("signup")).toBeTruthy();
+
+    const old = FakeSource.last;
+    await user.type(await findByRole("textbox", { name: "Event names" }), "signup");
+    await waitFor(() => expect(FakeSource.last?.url).toContain("event%5B%5D=signup"));
+    expect(old?.closed).toBe(true);
+  });
+});
+
+describe("definitions and properties", () => {
+  const def = {
+    name: "checkout",
+    description: "Paid",
+    tags: ["revenue"],
+    verified: true,
+    hidden: false,
+    volume_30d: 1200,
+    last_seen: "2026-03-04T10:00:00.000Z",
+  };
+
+  it("lists event definitions with links", async () => {
+    const api = dataApi({ "events.list_definitions": () => ({ definitions: [def] }) });
+    const { findByRole } = renderRoute(`${base}/events/definitions`, { api });
+    const table = await findByRole("table", { name: "Event definitions" });
+    expect(within(table).getByRole("link", { name: "checkout" }).getAttribute("href")).toBe(
+      `${base}/events/definitions/checkout`,
+    );
+    expect(within(table).getByText("1,200")).toBeTruthy();
+  });
+
+  it("saves a definition's description, tags and flags", async () => {
+    let saved: unknown;
+    const api = dataApi(
+      {
+        "events.get_definition": () => ({ definition: def, expected_properties: ["plan"] }),
+        "events.list": () => ({ events: [checkout], next: null }),
+        "events.update_definition": (i) => {
+          saved = i;
+          return { definition: def };
+        },
+      },
+      WRITE,
+    );
+    const { findByRole, user } = renderRoute(`${base}/events/definitions/checkout`, { api });
+    const tags = await findByRole("textbox", { name: "Tags" });
+    await user.clear(tags);
+    await user.type(tags, "revenue, core");
+    await user.click(await findByRole("switch", { name: "hidden" }));
+    await user.click(await findByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(saved).toEqual({
+        project_id: "prj_app",
+        name: "checkout",
+        description: "Paid",
+        tags: ["revenue", "core"],
+        verified: true,
+        hidden: true,
+      }),
+    );
+    expect(inputs(api, "events.list")[0]).toMatchObject({ events: ["checkout"] });
+  });
+
+  it("lists properties with their PII policy", async () => {
+    const api = dataApi({
+      "events.list_properties": () => ({
+        properties: [{ key: "email", type: "string", pii: "hash", description: null, tags: [] }],
+      }),
+    });
+    const { findByRole } = renderRoute(`${base}/properties`, { api });
+    const table = await findByRole("table", { name: "Properties" });
+    expect(within(table).getByText("email")).toBeTruthy();
+    expect(within(table).getByText("Hash at ingest")).toBeTruthy();
+  });
+
+  it("lists ingestion warnings with their sample", async () => {
+    const api = dataApi({
+      "ingest.list_warnings": () => ({
+        warnings: [
+          {
+            code: "old_timestamp",
+            event: "checkout",
+            count: 3,
+            libs: ["ket-js"],
+            first_seen: "2026-03-04T09:00:00.000Z",
+            last_seen: "2026-03-04T10:00:00.000Z",
+            sample: '{"event":"checkout"}',
+          },
+        ],
+      }),
+    });
+    const { findByRole, findByText, user } = renderRoute(`${base}/events/warnings`, { api });
+    const table = await findByRole("table", { name: "Ingestion warnings" });
+    expect(within(table).getByText("old_timestamp")).toBeTruthy();
+    await user.click(within(table).getByRole("button", { name: "Latest sample of old_timestamp" }));
+    expect(await findByText('{"event":"checkout"}')).toBeTruthy();
+  });
+});

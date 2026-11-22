@@ -28,7 +28,8 @@ export function TimeChart({
 
   useEffect(() => {
     const node = el.current;
-    if (!node || points.length === 0) return;
+    // no 2D canvas (tests, locked-down browsers): the table below carries the data
+    if (!node || points.length === 0 || !document.createElement("canvas").getContext("2d")) return;
     let chart: { destroy(): void } | undefined;
     let cancelled = false;
     void Promise.all([import("uplot"), import("uplot/dist/uPlot.min.css")])
@@ -46,7 +47,7 @@ export function TimeChart({
           node,
         );
       })
-      // no canvas (tests, old browsers): the table below still carries the data
+      // the chart chunk failed to load: the table still carries the data
       .catch(() => undefined);
     return () => {
       cancelled = true;
