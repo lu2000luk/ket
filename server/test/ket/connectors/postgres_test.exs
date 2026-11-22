@@ -216,13 +216,20 @@ defmodule Ket.Connectors.PostgresTest do
 
     me = self()
 
-    holder =
-      Task.async(fn ->
+    # The holder's own checkout can be dropped by the 1 ms queue target while the pool is
+    # still connecting; retry it so only the query under test sees the queue drop.
+    hold = fn hold ->
+      try do
         Postgrex.transaction(conn, fn t ->
           send(me, :holding)
           Postgrex.query!(t, "SELECT pg_sleep(2)", [])
         end)
-      end)
+      rescue
+        DBConnection.ConnectionError -> hold.(hold)
+      end
+    end
+
+    holder = Task.async(fn -> hold.(hold) end)
 
     assert_receive :holding, 5_000
     opts = %{access: :read, timeout: 10_000, max_rows: 10, statement_timeout_ms: 10_000}
