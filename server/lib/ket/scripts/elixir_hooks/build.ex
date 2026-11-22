@@ -187,6 +187,8 @@ defmodule Ket.Scripts.ElixirHooks.Build do
     end
   end
 
+  # ns is the version namespace from namespace/1
+  # sobelow_skip ["DOS.ModuleConcat"]
   defp entry(modules, ns) do
     entry = Module.concat(ns, Hooks)
     prefix = Atom.to_string(ns) <> "."

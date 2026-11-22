@@ -35,7 +35,12 @@ const BUDGETS = [
   },
   { name: "+ web vitals", entry: "autocapture/vitals.ts", without: [], budget: 2 * KB },
   // 02 §14.4: computed get + subscribe (fetch-streamed SSE, sharing the flag stream's reader).
-  { name: "+ computed (lazy)", entry: "computed.ts", without: ["flags-stream.ts"], budget: 1.25 * KB },
+  {
+    name: "+ computed (lazy)",
+    entry: "computed.ts",
+    without: ["flags-stream.ts"],
+    budget: 1.25 * KB,
+  },
   // 06 §2.1: the crash module, lazy-split from the core (budget added to 02 §14.4).
   {
     name: "+ crash capture (lazy)",
