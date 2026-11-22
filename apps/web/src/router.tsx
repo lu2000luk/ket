@@ -21,7 +21,13 @@ function Providers({ children }: { children: ReactNode }) {
 
 /** The app router; tests pass a mocked `api` and a memory `history` (src/test/render.tsx). */
 export function createAppRouter(
-  opts: { api?: Api; queryClient?: QueryClient; history?: RouterHistory; pendingMs?: number } = {},
+  opts: {
+    api?: Api;
+    queryClient?: QueryClient;
+    history?: RouterHistory;
+    pendingMs?: number;
+    pendingMinMs?: number;
+  } = {},
 ) {
   const queryClient = opts.queryClient ?? makeQueryClient();
   const api =
@@ -44,6 +50,8 @@ export function createAppRouter(
     // data lives in the query cache; the router only orchestrates (08 §2.6)
     defaultPreloadStaleTime: 0,
     defaultPendingMs: opts.pendingMs ?? 150,
+    // the router's own default; tests pass 0 so every navigation does not hold its skeleton for 500 ms
+    defaultPendingMinMs: opts.pendingMinMs ?? 500,
     defaultPendingComponent: PageSkeleton,
     defaultErrorComponent: RouteError,
     defaultNotFoundComponent: NotFound,

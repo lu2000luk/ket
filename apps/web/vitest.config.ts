@@ -10,5 +10,7 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test/setup.ts"],
     restoreMocks: true,
+    // a multi-step route test is ~2 s of real rendering here and several times that on a loaded CI runner
+    testTimeout: 20_000,
   },
 });

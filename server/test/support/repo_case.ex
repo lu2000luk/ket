@@ -18,7 +18,32 @@ defmodule Ket.RepoCase do
     quote do
       unquote(ExUnit.CaseTemplate.__proxy__(__MODULE__, opts))
       import Ecto.Query
+      import Ket.RepoCase, only: [stop_oban!: 0]
       alias Ket.Repo
+    end
+  end
+
+  @doc """
+  Stops the test's supervised `Oban` and waits until its registry entry is gone. `Registry.lookup/2` still returns
+  a dead process's entry until the registry handles its exit, and `Oban.insert_all/1` only needs that entry's
+  config (then writes through the live repo), so without the wait an insert right after the stop can succeed.
+  """
+  def stop_oban! do
+    ExUnit.Callbacks.stop_supervised!(Oban)
+    await_unregistered(System.monotonic_time(:millisecond) + 5_000)
+  end
+
+  defp await_unregistered(deadline) do
+    cond do
+      Oban.Registry.lookup(Oban) == nil ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        raise "Oban is still registered 5 s after it stopped"
+
+      true ->
+        Process.sleep(5)
+        await_unregistered(deadline)
     end
   end
 

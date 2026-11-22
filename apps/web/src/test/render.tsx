@@ -24,6 +24,7 @@ export function renderRoute(path: string, opts: { api?: MockApi; queryClient?: Q
     queryClient,
     history: createMemoryHistory({ initialEntries: [path] }),
     pendingMs: 0,
+    pendingMinMs: 0,
   });
   const user = userEvent.setup();
   const view = render(<RouterProvider router={router} />);

@@ -249,7 +249,7 @@ defmodule Ket.Scripts.WalConsumerTest do
     append!(c.env, [event("signup", "u1")])
     assert_receive {:ran, _, _, 1}
     # the app DB is down
-    stop_supervised!(Oban)
+    stop_oban!()
 
     head = head()
     assert %{spilled: 0, dropped: 2, checkpoint: ^head} = WalConsumer.check(wc)
@@ -350,7 +350,7 @@ defmodule Ket.Scripts.WalConsumerTest do
     assert_receive {:ran, pb, %{"script" => "b"}, 1}
     answer(pb, :ok)
     # the app DB is down
-    stop_supervised!(Oban)
+    stop_oban!()
     answer(pa, {:error, :db_down})
 
     head = head()

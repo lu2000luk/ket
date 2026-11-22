@@ -211,7 +211,7 @@ defmodule Ket.Scripts.SchedulesTest do
       assert tick(c, ~U[2026-11-23 10:05:01Z]) == 1
 
       # restart: the registry and Oban go away; schedules and jobs are in the app DB
-      stop_supervised!(Oban)
+      stop_oban!()
       # a cold node: its registry row is gone until a reload
       :ets.delete(:ket_scripts_cfg, {:scripts, c.env})
       # before the registry is reloaded nothing fires and nothing is lost
