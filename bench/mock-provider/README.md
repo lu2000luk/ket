@@ -7,6 +7,11 @@ configurable TTFT, chunk count, chunk rate, chunk size, error injection and mid-
 no dependency beyond Plug and Bandit and never calls a real provider (OD-72).
 
 - Server tests load it with `Code.require_file/2` (`server/test/ket_web/ai_proxy_test.exs`); `think=1` and `tools=1` make it answer reasoning and a tool call in every format (the translation tests of #74).
+- The AI plugins (#163, 04 §25.2) test against it too (`server/test/ket_web/ai_plugins_test.exs`): it serves the
+  search-provider APIs of the `web` plugin (Exa, Tavily, Serper `POST /search`, SearXNG `GET /search`, Brave
+  `GET /res/v1/web/search`), answers a chosen text with the `content` header knob (malformed JSON for healing,
+  markdown links for citations), and serves a fixture's `upstream_responses` one per request (the healing re-ask).
+  The native-search and healing golden fixtures are `bench/fixtures/ai/kinds/plugin_*.json`.
 - Load scenarios run it standalone on the load machine: `elixir bench/mock-provider/run.exs --port 19400`, then
   `bench/k6/ai_proxy_mock.js` and `bench/k6/ai_stream_mock.js` (see `bench/k6/README.md`).
 

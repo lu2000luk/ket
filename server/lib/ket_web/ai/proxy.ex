@@ -39,6 +39,15 @@ defmodule KetWeb.AI.Proxy do
     (`usage_estimated`): embedding tokens as input bytes / 4, rerank `ceil(documents / 100)` search units. No
     conversation id is forwarded for these kinds.
 
+  Plugins (04 §25.2, #163, `Ket.AI.Plugins`): a chat body's `plugins` field is removed before anything else.
+  `web` uses the target's own search (a tool added to the final upstream body, or the plugin forwarded to
+  OpenRouter) or runs an external search whose results join the system prompt; `file-parser` turns documents into
+  text for targets without file input; both edit the request through the IR, which is then encoded for the egress
+  format even on passthrough. Whole answers get `url_citation` annotations in the client's shape and healing
+  (`ket-healed: 1` when repaired; an unrepairable answer is re-asked on the same target up to `retry` times, the
+  usage of every round summed); streams end with `ket.citations` / `ket.healing` SSE events. Telemetry adds
+  `plugins`, `web_engine`, `search_requests`, `search_cost_micros`, `files_parsed`, `plugin_usage` and `healed`.
+
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, `model_kind`, formats, `translated`, `status`, `abort_action`,
   `usage` (with the §24.1 unit fields), `usage_estimated`, `finish_reason`), which the `ai_requests` writer (#79) consumes.
@@ -50,7 +59,19 @@ defmodule KetWeb.AI.Proxy do
   """
   import Plug.Conn
 
-  alias Ket.AI.{Adapter, Attempt, Catalog, Formats, Relay, Snapshot, Translate, Usage}
+  alias Ket.AI.{
+    Adapter,
+    Attempt,
+    Catalog,
+    Formats,
+    IR,
+    Plugins,
+    Relay,
+    Snapshot,
+    Translate,
+    Usage
+  }
+
   alias Ket.AI.SSE.Scan
   alias Ket.AI.Translate.Stream, as: TStream
   alias Ket.Error
@@ -122,6 +143,10 @@ defmodule KetWeb.AI.Proxy do
 
   defp prepare(conn, auth, format, raw, opts) do
     with {:ok, req} <- Formats.parse(format, raw, opts),
+         # `plugins` (04 §25.2) is Ket's: read from chat bodies and never sent upstream as such
+         {:ok, plugins, body} <-
+           if(req.kind == :chat, do: Plugins.parse(req.body), else: {:ok, nil, req.body}),
+         req = %{req | body: body},
          snap = Snapshot.get(auth.env_id),
          {:ok, [first | _] = ts} <- Snapshot.resolve(snap, req.model, auth.kind),
          :ok <- kind_ok(first, req.kind),
@@ -143,6 +168,10 @@ defmodule KetWeb.AI.Proxy do
          translated: not chat and egress != nil and egress != format,
          notes: nil,
          mode: Translate.mode(AI.header(conn, "ket-translation"), req.model),
+         snap: snap,
+         plugins: plugins,
+         run: nil,
+         prior: nil,
          abort: abort_action(conn, auth, t),
          attempt: %Attempt{
            format: if(chat, do: format, else: egress || format),
@@ -179,7 +208,9 @@ defmodule KetWeb.AI.Proxy do
   # (the ingress one, or Google embeddings translated). Chat keeps the first target with the ingress format when it
   # serves it, else its preferred chat format to translate to (#74); a custom provider is answered by `adapter/1`.
   defp pick([t | _], %{kind: :chat, format: f}, _snap),
-    do: {:ok, t, Translate.pick_format(f, Adapter.formats(t.provider, :chat, t.upstream_model, nil)), nil}
+    do:
+      {:ok, t,
+       Translate.pick_format(f, Adapter.formats(t.provider, :chat, t.upstream_model, nil)), nil}
 
   defp pick(ts, req, snap) do
     overrides = Map.get(snap, :overrides, %{})
@@ -301,8 +332,6 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp dispatch(conn, %{native: true} = ctx), do: attempt(conn, ctx, 1)
-
   # 04 §5: ingress -> IR -> the target's preferred format
   defp dispatch(conn, %{egress: nil} = ctx) do
     e =
@@ -314,14 +343,70 @@ defmodule KetWeb.AI.Proxy do
     fail(conn, ctx, e, 1)
   end
 
+  # plugins (04 §25.2): engines picked, external search and file parsing done once, before the first attempt
+  defp dispatch(conn, %{plugins: %{} = pl, run: nil} = ctx) do
+    case Plugins.prepare(pl, ctx.req, plugin_info(ctx)) do
+      {:ok, run} -> dispatch(conn, %{ctx | run: run})
+      {:error, e} -> fail(conn, ctx, e, 1)
+    end
+  end
+
+  # a plugin edited the request: encode the edited IR for the egress format (the ingress one on passthrough)
+  defp dispatch(conn, %{run: %{ir: %IR.Request{} = ir}} = ctx) do
+    target = translate_target(ctx)
+    ir = %{ir | model: ctx.target.upstream_model, stream: ctx.req.stream}
+
+    with {:ok, ir, notes} <- Translate.adjust(ir, ctx.req.format, ctx.egress, target, ctx.mode),
+         {:ok, %{body: body}} <- Translate.encode(ir, ctx.egress, target, notes) do
+      ctx =
+        if ctx.egress == ctx.req.format,
+          do: %{ctx | notes: notes, attempt: %{ctx.attempt | body: body}},
+          else: translated(ctx, ctx.egress, body, notes)
+
+      attempt(conn, plugged(ctx), 1)
+    else
+      {:error, e} -> fail(conn, ctx, e, 1)
+    end
+  end
+
+  defp dispatch(conn, %{native: true} = ctx), do: attempt(conn, plugged(ctx), 1)
+
   defp dispatch(conn, ctx) do
     case Translate.request(ctx.req, ctx.egress, translate_target(ctx), ctx.mode) do
       {:ok, %{body: body, notes: notes}} ->
-        attempt(conn, translated(ctx, ctx.egress, body, notes), 1)
+        attempt(conn, plugged(translated(ctx, ctx.egress, body, notes)), 1)
 
       {:error, e} ->
         fail(conn, ctx, e, 1)
     end
+  end
+
+  defp plugin_info(ctx) do
+    t = ctx.target
+    entry = Catalog.entry(t.provider, t.upstream_model, Map.get(ctx.snap, :overrides, %{}))
+
+    %{
+      api_type: t.provider.api_type,
+      egress: ctx.egress,
+      ingress: ctx.req.format,
+      upstream_model: t.upstream_model,
+      capabilities: (entry && entry.data["capabilities"]) || [],
+      search: Map.get(ctx.snap, :search, []),
+      snap: ctx.snap,
+      key_kind: ctx.auth.kind
+    }
+  end
+
+  # what native plugins add to the final upstream body (search tools, plugins forwarded to OpenRouter)
+  defp plugged(%{run: nil} = ctx), do: ctx
+
+  defp plugged(ctx) do
+    info = %{api_type: ctx.target.provider.api_type, egress: ctx.attempt.format}
+
+    %{
+      ctx
+      | attempt: %{ctx.attempt | body: Plugins.upstream_body(ctx.attempt.body, ctx.run, info)}
+    }
   end
 
   defp translate_target(ctx) do
@@ -456,32 +541,41 @@ defmodule KetWeb.AI.Proxy do
       {:ok, body} ->
         t_done = now_us()
 
-        case client_body(ctx, r, body) do
-          {:ok, ctype, out, {usage, finish}, exact} ->
-            conn =
-              conn
-              |> ket_headers(ctx, r, n)
-              |> server_timing(t_sent - ctx.t0 + (now_us() - t_done))
-              |> put_resp_header("content-type", ctype)
-              |> send_resp(r.status, out)
-
-            {usage, est} = settle(ctx, usage)
-
-            emit(
-              ctx,
-              n,
-              %{
-                status: :ok,
-                http_status: r.status,
-                usage: usage,
-                usage_estimated: est or not exact,
-                finish_reason: finish
-              },
-              now_us(),
-              t_sent - ctx.t0 + (now_us() - t_done)
-            )
-
+        with {:ok, ctype, out, {usage, finish}, exact} <- client_body(ctx, r, body),
+             {:ok, ctype, out, healed} <- respond(ctx, body, ctype, out) do
+          conn =
             conn
+            |> ket_headers(ctx, r, n)
+            |> server_timing(t_sent - ctx.t0 + (now_us() - t_done))
+            |> put_resp_header("content-type", ctype)
+            |> then(&if(healed, do: put_resp_header(&1, "ket-healed", "1"), else: &1))
+            |> send_resp(r.status, out)
+
+          {usage, est} = settle(ctx, usage)
+
+          emit(
+            ctx,
+            n,
+            %{
+              status: :ok,
+              http_status: r.status,
+              usage: add_usage(ctx.prior, usage),
+              usage_estimated: est or not exact,
+              finish_reason: finish,
+              healed: healed
+            },
+            now_us(),
+            t_sent - ctx.t0 + (now_us() - t_done)
+          )
+
+          conn
+        else
+          {:reask, ir, usage} ->
+            # response-healing (04 §25.2): the same target again, with the failed answer and the validator's error
+            {usage, _} = settle(ctx, usage)
+            h = ctx.run.healing
+            run = %{ctx.run | ir: ir, healing: %{h | retry: h.retry - 1}}
+            dispatch(conn, %{ctx | run: run, prior: add_usage(ctx.prior, usage)})
 
           {:error, e} ->
             fail(conn, ctx, e, n)
@@ -529,6 +623,28 @@ defmodule KetWeb.AI.Proxy do
     {:ok, "application/json", out, {Usage.normalize(ctx.req.format, u), finish}, exact}
   end
 
+  # plugins on a whole chat answer: citations, then healing (which may re-ask)
+  defp respond(%{run: nil}, _raw, ctype, out), do: {:ok, ctype, out, false}
+
+  defp respond(ctx, raw, ctype, out) do
+    case Plugins.respond(ctx.run, ctx.req.format, ctx.attempt.format, raw, out) do
+      {:ok, ^out, %{healed: false}} -> {:ok, ctype, out, false}
+      {:ok, out, %{healed: healed}} -> {:ok, "application/json", out, healed}
+      {:reask, ir} -> {:reask, ir, elem(usage_of(ctx, raw), 0)}
+    end
+  end
+
+  defp add_usage(nil, u), do: u
+  defp add_usage(u, nil), do: u
+
+  defp add_usage(a, b),
+    do:
+      Map.merge(a, b, fn
+        _k, x, y when is_number(x) and is_number(y) -> x + y
+        _k, nil, y -> y
+        _k, x, _y -> x
+      end)
+
   defp usage_of(ctx, body) do
     {u, finish} = Usage.extract(ctx.egress, body)
     {Usage.normalize(ctx.egress, u), finish}
@@ -562,7 +678,17 @@ defmodule KetWeb.AI.Proxy do
 
     overhead = t_sent - ctx.t0 + (now_us() - t_head)
     tr = if ctx.translated, do: TStream.new(ctx.egress, ctx.req.format, ctx.rid)
-    acc = %{conn: conn, scan: Scan.new(ctx.egress), tr: tr, gone_at: nil, action: nil}
+    tap = if Plugins.tap?(ctx.run), do: Plugins.tap_new(ctx.egress)
+
+    acc = %{
+      conn: conn,
+      scan: Scan.new(ctx.egress),
+      tr: tr,
+      tap: tap,
+      healed: false,
+      gone_at: nil,
+      action: nil
+    }
 
     result =
       Relay.stream(r, acc, &relay(&1, &2, ctx),
@@ -586,7 +712,8 @@ defmodule KetWeb.AI.Proxy do
         usage: if(exact and usage, do: usage, else: estimated(usage, ctx, scan.out_bytes)),
         usage_estimated: not (exact and usage != nil),
         finish_reason: scan.finish,
-        first_token_at: scan.first_token_at
+        first_token_at: scan.first_token_at,
+        healed: acc.healed
       },
       now_us(),
       overhead
@@ -595,8 +722,8 @@ defmodule KetWeb.AI.Proxy do
     acc.conn
   end
 
-  defp stream_result({:ok, acc}, _ctx),
-    do: {if(acc.action, do: :client_aborted, else: :ok), flush(acc)}
+  defp stream_result({:ok, acc}, ctx),
+    do: {if(acc.action, do: :client_aborted, else: :ok), acc |> flush() |> plugin_events(ctx)}
 
   defp stream_result({:halted, acc}, _ctx), do: {:client_aborted, acc}
 
@@ -604,14 +731,42 @@ defmodule KetWeb.AI.Proxy do
     do: {:upstream_error, mid_stream_error(acc, ctx, reason)}
 
   defp relay({:data, bin}, %{tr: nil} = acc, ctx),
-    do: write(%{acc | scan: Scan.feed(acc.scan, bin, now_us())}, bin, ctx)
+    do:
+      write(
+        %{acc | scan: Scan.feed(acc.scan, bin, now_us()), tap: feed_tap(acc.tap, bin)},
+        bin,
+        ctx
+      )
 
   defp relay({:data, bin}, acc, ctx) do
     {out, tr} = TStream.feed(acc.tr, bin)
-    write(%{acc | scan: Scan.feed(acc.scan, bin, now_us()), tr: tr}, out, ctx)
+
+    write(
+      %{acc | scan: Scan.feed(acc.scan, bin, now_us()), tr: tr, tap: feed_tap(acc.tap, bin)},
+      out,
+      ctx
+    )
   end
 
   defp relay(:ping, acc, ctx), do: write(acc, ": ping\n\n", ctx)
+
+  defp feed_tap(nil, _bin), do: nil
+  defp feed_tap(t, bin), do: Plugins.tap_feed(t, bin)
+
+  # `ket.citations` / `ket.healing` after the stream's own end (04 §25.2)
+  defp plugin_events(%{tap: nil} = acc, _ctx), do: acc
+
+  defp plugin_events(acc, ctx) do
+    {out, healed} = Plugins.stream_events(ctx.run, acc.tap)
+
+    with nil <- acc.gone_at,
+         true <- IO.iodata_length(out) > 0,
+         {:ok, conn} <- chunk(acc.conn, out) do
+      %{acc | conn: conn, healed: healed}
+    else
+      _ -> %{acc | healed: healed}
+    end
+  end
 
   # the translator's closing events at upstream EOF
   defp flush(%{tr: nil} = acc), do: acc
@@ -761,6 +916,13 @@ defmodule KetWeb.AI.Proxy do
           clamped_params: if(ctx.notes, do: ctx.notes.clamped, else: []),
           warnings: if(ctx.notes, do: ctx.notes.warnings, else: []),
           stream: ctx.req.stream,
+          plugins: plugin_meta(ctx, :plugins, []),
+          web_engine: plugin_meta(ctx, :web_engine, nil),
+          search_requests: plugin_meta(ctx, :search_requests, 0),
+          search_cost_micros: plugin_meta(ctx, :search_cost_micros, 0),
+          files_parsed: plugin_meta(ctx, :files_parsed, 0),
+          plugin_usage: if(ctx[:run], do: ctx.run.usage),
+          healed: false,
           attempts: n,
           abort_action: nil,
           usage: nil,
@@ -772,6 +934,11 @@ defmodule KetWeb.AI.Proxy do
       )
     )
   end
+
+  # before the plugins ran (a parse error), only their ids are known
+  defp plugin_meta(%{run: %{meta: m}}, k, _default), do: Map.fetch!(m, k)
+  defp plugin_meta(%{plugins: %{ids: ids}}, :plugins, _default), do: ids
+  defp plugin_meta(_ctx, _k, default), do: default
 
   defp now_us, do: System.monotonic_time(:microsecond)
   defp now_ms, do: System.monotonic_time(:millisecond)

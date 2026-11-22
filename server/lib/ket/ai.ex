@@ -11,13 +11,17 @@ defmodule Ket.AI do
   are `KetWeb.AI`. Ops: `ai_providers.*` and `ai_direct_models.*` (`Ket.Ops.AI.*`). Model registry (#75):
   `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project
   overrides) and `Ket.AI.Aliases` (alias definitions and per-env mappings, resolved by `Ket.AI.Snapshot`); Ops
-  `ai_aliases.*` and `ai_catalog.*`.
+  `ai_aliases.*` and `ai_catalog.*`. Plugins (#163, §25.2): `Ket.AI.Plugins` (`web`, `file-parser`,
+  `response-healing`), `Ket.AI.Search` (search providers, Ops `ai_search_providers.*`) and the `file-parser` cache
+  (`Ket.AI.FileParse`, pruned by `Ket.AI.Jobs.FileParsePrune`).
   """
   use Boundary,
     deps: [
       Ket.Egress,
       Ket.Error,
+      Ket.Flags,
       Ket.ID,
+      Ket.Native,
       Ket.Repo,
       Ket.Scripts,
       Ket.Secrets,
@@ -35,11 +39,17 @@ defmodule Ket.AI do
       CatalogOverride,
       Conns,
       DirectModel,
+      FileParse,
       Formats,
       IR,
+      IR.Request,
       Jobs.CatalogSync,
+      Jobs.FileParsePrune,
       ModelAlias,
       ParamMatrix,
+      Plugins,
+      Plugins.Healing,
+      Plugins.Web,
       Presets,
       Probe,
       Provider,
@@ -48,6 +58,8 @@ defmodule Ket.AI do
       Providers,
       Redacted,
       Relay,
+      Search,
+      SearchProvider,
       Snapshot,
       SSE.Scan,
       Translate,
@@ -56,6 +68,6 @@ defmodule Ket.AI do
     ]
 
   @doc false
-  # Oban: the daily catalog sync (04 §6.1); the job itself checks KET_AI_CATALOG_SYNC
-  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron()]]
+  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC) and the file-parser cache prune
+  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.FileParsePrune.cron()]]
 end

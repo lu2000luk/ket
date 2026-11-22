@@ -20,6 +20,10 @@ defmodule KetMock.Provider do
     * probes: `GET …/models` (OpenRouter's models list from `bench/fixtures/ai/openrouter_models.json`, or
       `openrouter_models_v2.json` with `?catalog=v2`: the catalog sync's source), `GET …/key`
     * media: `GET …/media/<name>` answers a tiny PNG (`.png`) or PDF (`.pdf`), for URL inlining tests
+    * search providers of the AI `web` plugin (04 §25.2): `POST …/search` (Exa `results[].text`, Tavily
+      `results[].content` and Serper `organic[]` in one body), `GET …/search?q=&format=json` (SearXNG) and
+      `GET …/res/v1/web/search?q=&count=` (Brave `web.results[]`); three results, the first titled with the query,
+      at most the requested count (`numResults`, `max_results`, `num`, `count`)
 
   Knobs, from `x-mock-<name>` request headers (set them as the provider's static `headers`) or from `;name=value`
   suffixes on the model id (`gpt;chunks=3;ttft=50`, which also works in a Gemini path segment):
@@ -30,7 +34,9 @@ defmodule KetMock.Provider do
     * `fail_after` N: close the connection after N content chunks (mid-stream failure)
     * `cost` OpenRouter `usage.cost` in USD, `no_usage=1` leaves usage out, `video_fail=1`
     * `fixture` (header only): answer any route with the `upstream_response` (`status`, `body`) of
-      `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2)
+      `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2), or with the
+      next of its `upstream_responses` list (one per request, the last repeats: re-ask tests)
+    * `content` (header only): the answer text instead of `tok ` tokens (split over `chunks` when streamed)
     * `think=1` reasoning before the text, in the format's shape (signature `sig-mock`, Responses
       `encrypted_content` `enc-mock`); `tools=1` a `get_weather({"city":"Paris"})` tool call after the text, with the
       format's tool-call stop reason (streamed arguments come in two chunks)
@@ -95,23 +101,33 @@ defmodule KetMock.Provider do
       )
     end
 
-    case golden(conn) do
+    case golden(conn, opts) do
       {status, reply} -> json(conn, status, reply)
       nil -> route(conn, conn.method, Enum.reverse(conn.path_info), body, opts)
     end
   end
 
   # `x-mock-fixture: <name>` answers with `upstream_response` of bench/fixtures/ai/kinds/<name>.json (golden tests)
-  defp golden(conn) do
+  defp golden(conn, opts) do
     with [name] <- get_req_header(conn, "x-mock-fixture"),
          true <- Regex.match?(~r/\A[a-z0-9_]{1,64}\z/, name),
          {:ok, raw} <- File.read(Path.join([@fixtures, "kinds", name <> ".json"])),
-         {:ok, %{"upstream_response" => %{"status" => status, "body" => reply}}} <- JSON.decode(raw) do
+         {:ok, fixture} <- JSON.decode(raw),
+         %{"status" => status, "body" => reply} <- pick(fixture, name, opts) do
       {status, reply}
     else
       _ -> nil
     end
   end
+
+  defp pick(%{"upstream_response" => r}, _name, _opts), do: r
+
+  defp pick(%{"upstream_responses" => [_ | _] = rs}, name, opts) do
+    i = Agent.get_and_update(opts.jobs, fn s -> {Map.get(s, {:fixture, name}, 0), Map.update(s, {:fixture, name}, 1, &(&1 + 1))} end)
+    Enum.at(rs, min(i, length(rs) - 1))
+  end
+
+  defp pick(_fixture, _name, _opts), do: nil
 
   defp read_all(conn, acc) do
     case read_body(conn, length: 1_000_000) do
@@ -137,6 +153,27 @@ defmodule KetMock.Provider do
   defp route(conn, "DELETE", [id, "videos" | _], _b, o), do: video_cancel(conn, id, o)
   defp route(conn, "GET", ["models" | _], _b, _o), do: models(conn)
   defp route(conn, "GET", ["key" | _], _b, _o), do: json(conn, 200, %{data: %{label: "mock"}})
+
+  defp route(conn, "POST", ["search" | _], body, _o) do
+    req = decode(body)
+    q = req["query"] || req["q"] || ""
+    rs = search_results(q, req["numResults"] || req["max_results"] || req["num"])
+
+    json(conn, 200, %{
+      results: Enum.map(rs, &%{title: &1.title, url: &1.url, text: &1.snippet, content: &1.snippet}),
+      organic: Enum.map(rs, &%{title: &1.title, link: &1.url, snippet: &1.snippet})
+    })
+  end
+
+  defp route(conn, "GET", ["search", "web" | _], _b, _o) do
+    rs = search_results(conn.query_params["q"] || "", count(conn.query_params["count"]))
+    json(conn, 200, %{web: %{results: Enum.map(rs, &%{title: &1.title, url: &1.url, description: &1.snippet})}})
+  end
+
+  defp route(conn, "GET", ["search" | _], _b, _o) do
+    rs = search_results(conn.query_params["q"] || "", nil)
+    json(conn, 200, %{results: Enum.map(rs, &%{title: &1.title, url: &1.url, content: &1.snippet})})
+  end
 
   defp route(conn, "GET", [name, "media" | _], _b, _o) do
     {type, bytes} =
@@ -184,6 +221,23 @@ defmodule KetMock.Provider do
     case JSON.decode(body) do
       {:ok, %{} = m} -> m
       _ -> %{}
+    end
+  end
+
+  defp search_results(q, n) do
+    [
+      %{title: "Result for " <> q, url: "https://ket.example/docs", snippet: "Ket is a self-hosted platform."},
+      %{title: "Mock two", url: "https://mock.example/two", snippet: "The second mock result."},
+      %{title: "Mock three", url: "https://mock.example/three", snippet: "The third mock result."}
+    ]
+    |> Enum.take(if(is_integer(n) and n > 0, do: n, else: 3))
+  end
+
+  defp count(nil), do: nil
+  defp count(s) do
+    case Integer.parse(s) do
+      {n, _} -> n
+      :error -> nil
     end
   end
 
@@ -340,8 +394,22 @@ defmodule KetMock.Provider do
     end)
   end
 
+  # the `content` knob, split into `chunks` pieces for a stream
+  defp pieces(k) do
+    n = int(k, "chunks", 5)
+
+    case k["content"] do
+      nil ->
+        List.duplicate(text(k), n)
+
+      c ->
+        size = max(div(String.length(c) + n - 1, n), 1)
+        c |> String.graphemes() |> Enum.chunk_every(size) |> Enum.map(&Enum.join/1)
+    end
+  end
+
   defp whole_base(fmt, model, k, req) do
-    content = String.duplicate(text(k), int(k, "chunks", 5))
+    content = k["content"] || String.duplicate(text(k), int(k, "chunks", 5))
     u = if k["no_usage"] == "1", do: nil, else: usage(fmt, k, req)
 
     case fmt do
@@ -397,7 +465,6 @@ defmodule KetMock.Provider do
       |> send_chunked(200)
 
     if k["ping"] == "1", do: chunk(conn, ": ping\n\n")
-    n = int(k, "chunks", 5)
     fail_after = int(k, "fail_after", -1)
     u = if k["no_usage"] == "1", do: nil, else: usage(fmt, k, req)
     include_usage = fmt != :oa or get_in(req, ["stream_options", "include_usage"]) == true
@@ -409,10 +476,13 @@ defmodule KetMock.Provider do
     {:ok, conn} = send_events(conn, think_events(fmt, model, think))
     {:ok, conn} = send_events(conn, text_open(fmt, think))
 
-    Enum.each(1..n//1, fn i ->
+    k
+    |> pieces()
+    |> Enum.with_index(1)
+    |> Enum.each(fn {piece, i} ->
       if i > 1, do: wait(k, "chunk_ms")
       if fail_after >= 0 and i > fail_after, do: die()
-      send_events(conn, delta_events(fmt, model, text(k), think))
+      send_events(conn, delta_events(fmt, model, piece, think))
     end)
 
     if fail_after >= 0, do: die()

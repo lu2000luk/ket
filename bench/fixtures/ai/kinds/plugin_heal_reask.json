@@ -1,0 +1,29 @@
+{
+  "description": "Two OpenAI Chat answers to a json_schema request (04 §25.2): the first has no JSON at all (beyond local repair), so response-healing re-asks the same target with the validator error; the second is valid.",
+  "source": "handwritten, 2026-11-22",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-bad",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": "Sorry, I am not sure."}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 6, "total_tokens": 18}
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-good",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": "{\"name\": \"Ket\", \"stars\": 5}"}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 40, "completion_tokens": 8, "total_tokens": 48}
+      }
+    }
+  ],
+  "healed": {"name": "Ket", "stars": 5}
+}

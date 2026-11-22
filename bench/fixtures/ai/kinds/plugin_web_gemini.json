@@ -1,0 +1,26 @@
+{
+  "description": "Gemini generateContent with google_search grounding (04 §25.2): groundingMetadata chunks and supports (UTF-8 byte offsets). A client of another format gets them as url_citation annotations.",
+  "source": "handwritten from the Gemini grounding with Google Search reference, 2026-11-22",
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "candidates": [
+        {
+          "content": {"role": "model", "parts": [{"text": "Ket is self-hosted. It ships analytics."}]},
+          "finishReason": "STOP",
+          "index": 0,
+          "groundingMetadata": {
+            "webSearchQueries": ["ket analytics"],
+            "groundingChunks": [{"web": {"uri": "https://ket.example/docs", "title": "ket.example"}}],
+            "groundingSupports": [
+              {"segment": {"startIndex": 20, "endIndex": 39, "text": "It ships analytics."}, "groundingChunkIndices": [0]}
+            ]
+          }
+        }
+      ],
+      "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 9, "totalTokenCount": 29},
+      "modelVersion": "gemini-mock"
+    }
+  },
+  "client_annotations": [{"url": "https://ket.example/docs", "title": "ket.example", "start_index": 20, "end_index": 39}]
+}
