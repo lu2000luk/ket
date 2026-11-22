@@ -13,11 +13,14 @@ defmodule Ket.AI.Adapter.Custom do
       open to the default classification of `Ket.AI.Adapter.classify/3`). No deployed handler in the environment:
       `503 no_healthy_target`.
     * `{{apiKey}}` in the returned (and the provider's static) header values is substituted after the hook, so the
-      key never enters the isolate. The caller's Ket credentials are never in `ctx.request.headers`.
-    * Usage: the script's `AiUsageReport` (`inputTokens` = uncached input, as the IR's `input`); without one the
-      proxy reads the usage of the converted client-format body, else estimates (`usage_estimated`).
-    * Streams: `convertStream` gets coalesced batches of upstream events (SSE parsed by `sse/2`; other bodies as raw
-      chunks), the previous call's `state` (≤ 4 KB) and `final`; its `emit` events are framed for the client. A
+      key never enters the isolate. The caller's Ket credentials are never in `ctx.request.headers`. The replace is
+      blind: a script that copies a client-controlled string into a header lets the client name `{{apiKey}}` there.
+    * Usage: the script's `AiUsageReport` (`inputTokens` = uncached input, as the IR's `input`; an all-zero report
+      counts as none; tokens clamped to the UInt32 columns); without one the proxy reads the usage of the converted
+      client-format body, else estimates (`usage_estimated`).
+    * Streams: `convertStream` gets coalesced batches of upstream events (SSE parsed by `sse/2`; other bodies as
+      complete lines by `lines/2`, newline kept), the previous call's `state` (≤ 4 KB) and `final`; its `emit` events
+      are framed for the client. `request.body` is the client body on the first call and `null` after it. A
       provider without `supports_stream` (or without a deployed `convertStream`) answers streaming clients with one
       stream synthesized from the converted non-stream response (`synthesize/2`).
 
@@ -37,6 +40,9 @@ defmodule Ket.AI.Adapter.Custom do
   @max_batch_events 64
   @max_batch_bytes 262_144
   @default_batch_ms 25
+  # the UInt32 token columns of ai_requests; costs stay JSON-safe integers
+  @max_tokens 4_294_967_295
+  @max_cost 9_007_199_254_740_991
 
   @client_formats %{
     oa_chat: "openai.chat",
@@ -489,7 +495,7 @@ defmodule Ket.AI.Adapter.Custom do
   def sse_frame(ev, data), do: ["event: ", ev, "\n", data_lines(data), "\n"]
 
   defp data_lines(data),
-    do: data |> String.split(["\r\n", "\n"]) |> Enum.map(&["data: ", &1, "\n"])
+    do: data |> String.split(~r/\r\n|\r|\n/) |> Enum.map(&["data: ", &1, "\n"])
 
   defp state_size(nil), do: :ok
 
@@ -516,7 +522,7 @@ defmodule Ket.AI.Adapter.Custom do
       reasoning: tokens(u["reasoningTokens"]),
       upstream_cost_micros:
         case u["costMicros"] do
-          n when is_number(n) and n >= 0 -> round(n)
+          n when is_number(n) and n >= 0 -> n |> min(@max_cost) |> round()
           _ -> nil
         end
     }
@@ -532,29 +538,74 @@ defmodule Ket.AI.Adapter.Custom do
           ],
           is_number(u[k]) and u[k] >= 0,
           into: %{},
-          do: {field, u[k]}
+          do: {field, min(u[k], @max_tokens)}
 
-    {:ok, Map.merge(base, units)}
+    # wrong field names map to zeros: that is no report, the proxy estimates (04 §4.4)
+    if base.input + base.output + base.cache_read + base.cache_write_5m + base.reasoning == 0 and
+         units == %{} and base.upstream_cost_micros == nil,
+       do: {:ok, nil},
+       else: {:ok, Map.merge(base, units)}
   end
 
   def usage(_), do: {:error, "usage must be an object"}
 
-  defp tokens(n) when is_integer(n) and n >= 0, do: n
-  defp tokens(n) when is_float(n) and n >= 0, do: round(n)
+  defp tokens(n) when is_integer(n) and n >= 0, do: min(n, @max_tokens)
+  defp tokens(n) when is_float(n) and n >= 0, do: n |> min(@max_tokens) |> round()
   defp tokens(_), do: 0
 
   # --- upstream stream events --------------------------------------------------------------------------------------
 
   @doc """
   Parses SSE: `buffer` (the incomplete tail of the previous chunks) plus `chunk` → `{events, tail}`, events as
-  `%{"event"?, "data"}` (multi-line data joined with newlines; comments, `id` and `retry` dropped).
+  `%{"event"?, "data"}` (multi-line data joined with newlines; comments, `id` and `retry` dropped). Lines end in
+  CRLF, LF or CR. The tail is kept LF-normalized (plus a held-back trailing CR, maybe half a CRLF), so each chunk
+  is normalized and scanned once, not the whole tail again.
   """
   @spec sse(binary(), binary()) :: {[map()], binary()}
-  def sse(buffer, chunk) do
-    parts = String.split(String.replace(buffer <> chunk, "\r\n", "\n"), "\n\n")
-    {complete, [tail]} = Enum.split(parts, -1)
-    {Enum.flat_map(complete, &sse_event/1), tail}
+  def sse(tail, chunk) do
+    {norm, cr} = held_cr(tail)
+    {new, carry} = held_cr(cr <> chunk)
+    data = norm <> String.replace(new, ~r/\r\n?/, "\n")
+    from = max(byte_size(norm) - 1, 0)
+
+    case :binary.match(data, "\n\n", scope: {from, byte_size(data) - from}) do
+      :nomatch ->
+        {[], data <> carry}
+
+      _ ->
+        {complete, [rest]} = data |> String.split("\n\n") |> Enum.split(-1)
+        {Enum.flat_map(complete, &sse_event/1), rest <> carry}
+    end
   end
+
+  defp held_cr(bin) do
+    if String.ends_with?(bin, "\r"),
+      do: {binary_part(bin, 0, byte_size(bin) - 1), "\r"},
+      else: {bin, ""}
+  end
+
+  @doc """
+  Splits a non-SSE upstream stream (NDJSON, JSON lines, text) into complete lines: `tail` plus `chunk` →
+  `{events, tail}`, each line with its `\n` as one `raw_event/1`, so concatenating them is the stream and no event
+  splits a UTF-8 codepoint of a text stream.
+  """
+  @spec lines(binary(), binary()) :: {[map()], binary()}
+  def lines(tail, chunk) do
+    case :binary.match(chunk, "\n") do
+      :nomatch ->
+        {[], tail <> chunk}
+
+      _ ->
+        {complete, [rest]} = (tail <> chunk) |> String.split("\n") |> Enum.split(-1)
+        {Enum.map(complete, &raw_event(&1 <> "\n")), rest}
+    end
+  end
+
+  @doc "The events of the tail left when the upstream stream ended (`sse?`: an SSE stream)."
+  @spec rest(boolean(), binary()) :: [map()]
+  def rest(true, tail), do: tail |> sse("\n\n") |> elem(0)
+  def rest(false, ""), do: []
+  def rest(false, tail), do: [raw_event(tail)]
 
   defp sse_event(block) do
     {ev, data} =
@@ -576,7 +627,7 @@ defmodule Ket.AI.Adapter.Custom do
   defp strip_one(" " <> rest), do: rest
   defp strip_one(line), do: line
 
-  @doc "A non-SSE upstream chunk as one event: UTF-8 text in `data`, else `base64`."
+  @doc "A non-SSE upstream line as one event: UTF-8 text in `data`, else `base64`."
   def raw_event(bin) do
     if String.valid?(bin), do: %{"data" => bin}, else: %{"base64" => Base.encode64(bin)}
   end
