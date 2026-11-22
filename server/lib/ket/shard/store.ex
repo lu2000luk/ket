@@ -104,6 +104,21 @@ defmodule Ket.Shard.Store.DB do
     n == 1
   end
 
+  @doc """
+  Deletes the rows of `keys` (retention). An owner still holding one of them meets a version conflict on its next
+  flush and reloads from empty state.
+  """
+  @spec delete([Ket.Shard.key()]) :: :ok
+  def delete(keys) do
+    for {env_id, subject} <- keys,
+        do:
+          Repo.delete_all(
+            from r in Row, where: r.env_id == ^env_id and r.subject == ^encode(subject)
+          )
+
+    :ok
+  end
+
   defp encode(subject) when is_binary(subject), do: <<0, subject::binary>>
   defp encode(subject), do: <<1, :erlang.term_to_binary(subject, [:deterministic])::binary>>
 end

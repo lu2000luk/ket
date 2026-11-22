@@ -9,6 +9,8 @@ defmodule Ket.AI.Conversations.Writer do
 
   require Logger
 
+  import Ecto.Query, only: [from: 2]
+
   alias Ket.AI.Conversation
   alias Ket.Repo
 
@@ -19,7 +21,7 @@ defmodule Ket.AI.Conversations.Writer do
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
-  @doc "Queues `row` (an `ai_conversations` row map); a later row of the same id replaces it."
+  @doc "Queues `row` (an `ai_conversations` row map); a later row of the same env and id replaces it."
   @spec put(map()) :: :ok
   def put(row), do: GenServer.cast(__MODULE__, {:put, row})
 
@@ -37,9 +39,12 @@ defmodule Ket.AI.Conversations.Writer do
 
   @impl true
   def handle_cast({:put, row}, s) do
-    if map_size(s.rows) >= @max_rows and not Map.has_key?(s.rows, row.id),
+    # keyed by env too: another env's row naming the same id must not displace this one before own/1 sees it
+    k = {row.env_id, row.id}
+
+    if map_size(s.rows) >= @max_rows and not Map.has_key?(s.rows, k),
       do: {:noreply, s},
-      else: {:noreply, %{s | rows: Map.put(s.rows, row.id, row)}}
+      else: {:noreply, %{s | rows: Map.put(s.rows, k, row)}}
   end
 
   @impl true
@@ -78,9 +83,34 @@ defmodule Ket.AI.Conversations.Writer do
   end
 
   defp insert(rows) do
-    Repo.insert_all(Conversation, rows, on_conflict: {:replace, @fields}, conflict_target: [:id])
-    :ok
+    case own(rows) do
+      [] ->
+        :ok
+
+      rows ->
+        Repo.insert_all(Conversation, rows,
+          on_conflict: {:replace, @fields},
+          conflict_target: [:id]
+        )
+
+        :ok
+    end
   rescue
     _ -> :error
+  end
+
+  # a client may send any cnv_ id (ket-conversation-id): the upsert keys on id alone, so a row another env already
+  # holds is never overwritten. shortcut: two nodes first-inserting one id for two envs in the same instant can still
+  # race, upgrade to a conflict target of [:env_id, :id] if ids ever stop being global.
+  defp own(rows) do
+    held =
+      Repo.all(
+        from c in Conversation,
+          where: c.id in ^Enum.map(rows, & &1.id),
+          select: {c.id, c.env_id}
+      )
+      |> Map.new()
+
+    Enum.filter(rows, &(Map.get(held, &1.id, &1.env_id) == &1.env_id))
   end
 end
