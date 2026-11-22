@@ -34,7 +34,7 @@ defmodule Ket.Ops.SQL.Download do
     Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole
     result as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past
     that) within the 64 MiB result cap of the environment's ClickHouse profile (larger results fail with
-    query_limit; use exports for bulk data). Not cached; recorded in sql.history.
+    query_limit; use exports for bulk data). Not cached; recorded in sql.history and audited (read:sql.download).
     """,
     permission: "sql:read",
     scope: :environment,
@@ -44,6 +44,7 @@ defmodule Ket.Ops.SQL.Download do
     risk: :read,
     toolset: :insights,
     pii_output: true,
+    audit_read: true,
     examples: [
       %{
         input: %{

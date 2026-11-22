@@ -277,6 +277,17 @@ defmodule Ket.Keys do
   defp expired?(nil), do: false
   defp expired?(us), do: us <= System.os_time(:microsecond)
 
+  @doc "The ids among `key_ids` (well-formed `key_` ids) that are no key of environment `env_id`; revoked keys count."
+  @spec foreign_ids(String.t(), [String.t()]) :: [String.t()]
+  def foreign_ids(env_id, key_ids) do
+    known =
+      from(k in Key, where: k.env_id == ^env_id and k.id in ^key_ids, select: k.id)
+      |> Repo.all()
+      |> MapSet.new(&Ket.ID.decode/1)
+
+    Enum.reject(key_ids, &MapSet.member?(known, Ket.ID.decode(&1)))
+  end
+
   @doc "Revokes a key on every node."
   @spec revoke(String.t()) :: :ok | {:error, :not_found}
   def revoke(key_id) do

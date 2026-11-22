@@ -37,6 +37,8 @@ defmodule KetWeb.EdgeGovernanceTest do
     viewer = Repo.insert!(%Member{email: "v#{System.unique_integer([:positive])}@b.c"})
     Repo.insert!(%ProjectGrant{project_id: prj.id, member_id: admin.id, role: "developer"})
     Repo.insert!(%ProjectGrant{project_id: prj.id, member_id: viewer.id, role: "viewer"})
+    owner = Repo.insert!(%Member{email: "o#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%ProjectGrant{project_id: prj.id, member_id: owner.id, role: "project_admin"})
     actor = &%Actor{kind: :member, id: &1.id, org_id: org.id}
 
     IngestWALMemory.reset()
@@ -51,7 +53,8 @@ defmodule KetWeb.EdgeGovernanceTest do
       pk_id: pk_key.id,
       sk: sk,
       admin: actor.(admin),
-      viewer: actor.(viewer)
+      viewer: actor.(viewer),
+      owner: actor.(owner)
     }
   end
 
@@ -132,7 +135,24 @@ defmodule KetWeb.EdgeGovernanceTest do
                settings(c, %{"strict_schema" => true}, c.viewer)
 
       assert {:error, %Ket.Error{code: :invalid_input}} =
-               settings(c, %{"key_settings" => %{"nope" => %{"rate" => 1}}})
+               settings(c, %{"key_settings" => %{"nope" => %{"rate" => 1}}}, c.owner)
+
+      # a well-formed id of no key of this environment
+      assert {:error, %Ket.Error{code: :invalid_input}} =
+               settings(
+                 c,
+                 %{"key_settings" => %{Ket.ID.generate("key") => %{"rate" => 1}}},
+                 c.owner
+               )
+
+      # per-key settings are key management: keys:write (project admin), not events:write (developer)
+      ks = %{"key_settings" => %{c.pk_id => %{"rate" => 1}}}
+      assert {:error, %Ket.Error{code: :forbidden}} = settings(c, ks)
+      assert {:ok, %{"key_settings" => %{}}} = settings(c, Map.put(ks, "key_settings", %{}))
+      assert {:ok, _} = settings(c, ks, c.owner)
+
+      # echoing the stored key settings back is no change: a developer may save the rest of the form
+      assert {:ok, %{"strict_schema" => true}} = settings(c, Map.put(ks, "strict_schema", true))
 
       assert {:error, %Ket.Error{code: :invalid_input}} = settings(c, %{"store_ip" => "some"})
     end
@@ -297,11 +317,15 @@ defmodule KetWeb.EdgeGovernanceTest do
   describe "keys" do
     test "allowed_origins: other browser origins get 403; no Origin passes", c do
       {:ok, _} =
-        settings(c, %{
-          "key_settings" => %{
-            c.pk_id => %{"allowed_origins" => ["https://app.example.com", "https://*.shop.dev"]}
-          }
-        })
+        settings(
+          c,
+          %{
+            "key_settings" => %{
+              c.pk_id => %{"allowed_origins" => ["https://app.example.com", "https://*.shop.dev"]}
+            }
+          },
+          c.owner
+        )
 
       from = fn origin ->
         json(%{"events" => [ev("x", %{})]}, c.pk,
@@ -324,7 +348,9 @@ defmodule KetWeb.EdgeGovernanceTest do
     end
 
     test "a key's own rate replaces its kind's", c do
-      {:ok, _} = settings(c, %{"key_settings" => %{c.pk_id => %{"rate" => 1, "burst" => 2}}})
+      {:ok, _} =
+        settings(c, %{"key_settings" => %{c.pk_id => %{"rate" => 1, "burst" => 2}}}, c.owner)
+
       assert json(%{"events" => [ev("x", %{}), ev("y", %{})]}, c.pk).status == 200
       r = json(%{"events" => [ev("z", %{})]}, c.pk)
       assert r.status == 429

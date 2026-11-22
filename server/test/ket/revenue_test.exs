@@ -570,6 +570,12 @@ defmodule Ket.RevenueTest do
 
     assert %{app_user_id: "first"} = Enum.find(cs, &(&1.customer_id == "cus_Q"))
 
+    # OD-26: a viewer (users:read, no pii:read) gets the app user ids masked
+    {:ok, %{customers: masked}} =
+      Ops.run("revenue_customers.list", c.viewer, %{"env_id" => c.env.id, "source_id" => src.id})
+
+    assert %{app_user_id: "[pii]"} = Enum.find(masked, &(&1.customer_id == "cus_Q"))
+
     {:ok, m} = query(c, c.env, %{"metric" => "mrr"})
     p = hd(m.series).data
     assert col(p, :mrr) == List.duplicate(10_000_000, 5)

@@ -708,12 +708,14 @@ defmodule Ket.Cohorts do
   @doc """
   One page of members with the latest value of up to #{@max_export_props} user properties each (02 §10.6
   consumers: exports). `opts`: `:properties` (keys), `:format` (`"json"` default, or `"csv"`: the page also as
-  CSV text, header `user_id,<keys>`), `:limit` (1..#{@max_export_page}, default 1000), `:after`, plus the ClickHouse
-  options. Unset or deleted properties are nil (an empty CSV cell).
+  CSV text, header `user_id,<keys>`), `:limit` (1..#{@max_export_page}, default 1000), `:after`, `:mask` (a `MapSet`
+  of keys whose set values become `"[pii]"`, OD-26), plus the ClickHouse options. Unset or deleted properties are nil
+  (an empty CSV cell).
   """
   @spec export(String.t(), Cohort.t(), keyword) :: {:ok, map} | {:error, Error.t()}
   def export(env_id, %Cohort{} = c, opts \\ []) do
     keys = Enum.uniq(opts[:properties] || [])
+    mask = opts[:mask] || MapSet.new()
     limit = opts |> Keyword.get(:limit, 1000) |> min(@max_export_page) |> max(1)
 
     with :ok <- export_keys(keys),
@@ -724,7 +726,7 @@ defmodule Ket.Cohorts do
         for [u | vals] <- rows do
           %{
             user_id: Ket.ID.encode("usr", Ecto.UUID.dump!(u)),
-            properties: keys |> Enum.zip(Enum.map(vals, &prop_value/1)) |> Map.new()
+            properties: keys |> Enum.zip(vals) |> Map.new(&masked(&1, mask))
           }
         end
 
@@ -794,6 +796,10 @@ defmodule Ket.Cohorts do
   end
 
   # user property values are stored JSON-encoded (02 §9.2)
+  defp masked({k, v}, mask) do
+    if v != nil and MapSet.member?(mask, k), do: {k, "[pii]"}, else: {k, prop_value(v)}
+  end
+
   defp prop_value(nil), do: nil
 
   defp prop_value(v) do

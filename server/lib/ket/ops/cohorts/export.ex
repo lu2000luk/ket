@@ -53,7 +53,8 @@ defmodule Ket.Ops.Cohorts.Export do
     description: """
     Returns one page of the cohort's members in this environment (canonical usr_ ids in id order, up to 10000) with
     the latest value of up to 20 user properties each; `format: "csv"` adds the page as CSV text with a header row.
-    Pass `next` as `after` for the following page (null at the end). Unset properties are null.
+    Pass `next` as `after` for the following page (null at the end). Unset properties are null. Without pii:read,
+    values of PII-tagged properties are "[pii]". Each call is audited (read:cohorts.export).
     """,
     permission: "cohorts:read",
     scope: :environment,
@@ -63,6 +64,7 @@ defmodule Ket.Ops.Cohorts.Export do
     risk: :read,
     toolset: :cohorts,
     pii_output: true,
+    audit_read: true,
     examples: [
       %{
         input: %{
@@ -97,6 +99,7 @@ usr_01h455vb4pex5vsknk084sn02q,ada@example.com,pro
         format: input.format || "json",
         limit: input.limit || 1000,
         after: input.after,
+        mask: opts[:mask_pii],
         conn: opts[:conn]
       )
     end

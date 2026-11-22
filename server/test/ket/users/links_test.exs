@@ -161,6 +161,32 @@ defmodule Ket.Users.LinksTest do
     assert {:ok, %{confirm: :always}} = Ops.fetch("environments.set_identity_link")
   end
 
+  test "PII-tagged properties are masked for readers without pii:read (OD-26)", c do
+    {:ok, _} = link(c.admin, c.staging, c.prod)
+    {:ok, prod} = Conn.uuid(c.prod.id, "env")
+    {:ok, u} = Conn.uuid(Ket.ID.derive_user(c.prod.id, :app_user, "42"), "usr")
+
+    Ch.query!(c.fx.w, """
+    INSERT INTO #{c.fx.db}.user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
+    VALUES ('#{prod}', '#{u}', 'email', 'a@x.io', 'string', 1, 0, now64(3), generateUUIDv4()),
+           ('#{prod}', '#{u}', 'plan', 'pro', 'string', 1, 0, now64(3), generateUUIDv4())
+    """)
+
+    {:ok, _, _} = Ket.Events.update_property(c.prod.project_id, "email", %{pii: "hash"})
+    params = %{"env_id" => c.staging.id, "kind" => "app_user", "distinct_id" => "42"}
+
+    # developer: users:read, no pii:read
+    assert {:ok, %{properties: props}} = Ops.run("users.linked_get", c.dev, params, c.ch)
+
+    assert props == %{
+             "email" => %{value: "[pii]", type: "string"},
+             "plan" => %{value: "pro", type: "string"}
+           }
+
+    assert {:ok, %{properties: %{"email" => %{value: "a@x.io"}}}} =
+             Ops.run("users.linked_get", c.admin, params, c.ch)
+  end
+
   test "an env without a link reads nothing", c do
     assert {:error, %Error{code: :not_found}} = linked_get(c, c.prod, "app_user", "42")
     assert {:error, %Error{code: :invalid_input}} = linked_get(c, c.staging, "robot", "42")

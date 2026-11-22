@@ -64,7 +64,17 @@ defmodule Ket.Op do
               default: [],
               doc: "redacted in audit, never shown to a model"
             ],
-            pii_output: [type: :boolean, default: false],
+            pii_output: [
+              type: :boolean,
+              default: false,
+              doc: "raw end-user PII in the output: masked via `opts[:mask_pii]` without pii:read"
+            ],
+            audit_read: [
+              type: :boolean,
+              default: false,
+              doc:
+                "a `:read` Op still writes an audit row, op `read:<name>` (06 §5.9 sensitive reads)"
+            ],
             long_running: [type: :boolean, default: false]
           )
 
