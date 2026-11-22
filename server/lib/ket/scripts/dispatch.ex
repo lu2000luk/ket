@@ -858,13 +858,16 @@ defmodule Ket.Scripts.Dispatch do
       })
 
     if elixir?(t) do
-      ElixirHooks.Runner.invoke(t.version_key, s.hook, ctx,
-        deadline_ms: remaining,
-        inv: inv,
-        request_id: s.opts[:request_id],
-        bridge_ctx: Map.put(bridge, :version_key, t.version_key),
-        idempotency_key: idem
-      )
+      with {:ok, ctx} <- elixir_ctx(ctx, s.env_id),
+           do:
+             ElixirHooks.Runner.invoke(t.version_key, s.hook, ctx,
+               deadline_ms: remaining,
+               inv: inv,
+               load: t[:archive],
+               request_id: s.opts[:request_id],
+               bridge_ctx: Map.put(bridge, :version_key, t.version_key),
+               idempotency_key: idem
+             )
     else
       Runtime.invoke(t.version_key, s.hook, %{v: 1, env: s.env_id, ctx: ctx},
         deadline_ms: remaining,
@@ -884,6 +887,14 @@ defmodule Ket.Scripts.Dispatch do
     ConfigVars.snapshot(env_id)
   rescue
     _ -> nil
+  end
+
+  # 03 §13: the JSON-shaped ctx JS gets (string keys, ctx.config), not the call site's atom-keyed map
+  defp elixir_ctx(ctx, env_id) do
+    case Jason.encode(Map.put(ctx, :config, config(env_id))) do
+      {:ok, json} -> {:ok, Jason.decode!(json)}
+      {:error, _} -> {:error, Error.new(:invalid_input, "the hook ctx is not JSON")}
+    end
   end
 
   # 03 §13: an Elixir hook target runs in this BEAM, not on the workerd pool

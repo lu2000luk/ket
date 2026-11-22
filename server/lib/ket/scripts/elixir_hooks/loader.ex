@@ -49,6 +49,29 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
   def load(key, archive, meta \\ %{}),
     do: GenServer.call(__MODULE__, {:load, key, archive, meta}, 30_000)
 
+  @doc """
+  The entry of `key`, loading the archive `fetch.()` returns when this node does not have it yet (a deployed
+  version's first dispatch on a node). Never reloads a loaded key, so concurrent callers do not kill each other's
+  in-flight code.
+  """
+  def ensure(key, fetch, meta \\ %{}) do
+    case fetch(key) do
+      nil -> GenServer.call(__MODULE__, {:ensure, key, fetch, meta}, 30_000)
+      entry -> {:ok, entry}
+    end
+  end
+
+  @doc """
+  A temporary load for one dry run: `{:ok, false}` when `key` is loaded for good already, `{:ok, true}` when this
+  call holds a temporary reference (pair it with `release_temp/1`). The code goes once the last temporary holder
+  releases it, unless a regular `load/3` came in between.
+  """
+  def load_temp(key, fetch, meta \\ %{}),
+    do: GenServer.call(__MODULE__, {:load_temp, key, fetch, meta}, 30_000)
+
+  @doc "Drops a temporary reference of `load_temp/3`."
+  def release_temp(key), do: GenServer.call(__MODULE__, {:release_temp, key})
+
   @doc "Unloads `key` now, or after `delay_ms`. `:ok` also when nothing was loaded."
   def unload(key, delay_ms \\ 0), do: GenServer.call(__MODULE__, {:unload, key, delay_ms})
 
@@ -68,7 +91,7 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
     :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true])
     if Process.whereis(Ket.PubSub), do: Phoenix.PubSub.subscribe(Ket.PubSub, @topic)
 
-    st = %{timers: %{}, purging: %{}, plugins: [], fetch: opts[:fetch]}
+    st = %{timers: %{}, purging: %{}, plugins: [], fetch: opts[:fetch], temps: %{}}
 
     # plugins first: they need no app DB
     st =
@@ -81,7 +104,7 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
 
   @impl true
   def handle_call({:load, key, archive, meta}, _from, st) do
-    st = cancel_timer(st, key)
+    st = st |> cancel_timer(key) |> forget_temp(key)
 
     case decode(archive) do
       {:ok, %{namespace: ns, modules: modules}} ->
@@ -93,11 +116,45 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
     end
   end
 
+  def handle_call({:ensure, key, fetch, meta}, _from, st) do
+    case fetch(key) do
+      nil -> fetch_install(key, fetch, meta, st)
+      entry -> {:reply, {:ok, entry}, st}
+    end
+  end
+
+  def handle_call({:load_temp, key, fetch, meta}, _from, st) do
+    cond do
+      Map.has_key?(st.temps, key) ->
+        {:reply, {:ok, true}, %{st | temps: Map.update!(st.temps, key, &(&1 + 1))}}
+
+      fetch(key) != nil ->
+        {:reply, {:ok, false}, st}
+
+      true ->
+        case fetch_install(key, fetch, meta, st) do
+          {:reply, {:ok, _}, st} ->
+            {:reply, {:ok, true}, %{st | temps: Map.put(st.temps, key, 1)}}
+
+          other ->
+            other
+        end
+    end
+  end
+
+  def handle_call({:release_temp, key}, _from, st) do
+    case st.temps do
+      %{^key => 1} -> {:reply, :ok, drop(forget_temp(st, key), key)}
+      %{^key => n} -> {:reply, :ok, %{st | temps: Map.put(st.temps, key, n - 1)}}
+      _ -> {:reply, :ok, st}
+    end
+  end
+
   def handle_call({:unload, key, 0}, _from, st),
-    do: {:reply, :ok, drop(cancel_timer(st, key), key)}
+    do: {:reply, :ok, drop(st |> cancel_timer(key) |> forget_temp(key), key)}
 
   def handle_call({:unload, key, delay}, _from, st) when is_integer(delay) and delay > 0 do
-    st = cancel_timer(st, key)
+    st = st |> cancel_timer(key) |> forget_temp(key)
     ref = make_ref()
     Process.send_after(self(), {:delayed_unload, key, ref}, delay)
     {:reply, :ok, %{st | timers: Map.put(st.timers, key, ref)}}
@@ -146,7 +203,7 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
 
   # cluster: another node changed what is loaded (Ket.Scripts.ElixirHooks broadcasts)
   def handle_info({:elixir_hooks, :load, key, ref, meta}, st) do
-    st = cancel_timer(st, key)
+    st = st |> cancel_timer(key) |> forget_temp(key)
 
     with fetch when is_function(fetch, 1) <- st.fetch,
          {:ok, archive} <- fetch.(ref),
@@ -287,6 +344,20 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
 
   defp cancel_timer(st, key), do: %{st | timers: Map.delete(st.timers, key)}
 
+  # a regular load or unload of `key` takes it over from the temporary holders: their release leaves it alone
+  defp forget_temp(st, key), do: %{st | temps: Map.delete(st.temps, key)}
+
+  defp fetch_install(key, fetch, meta, st) do
+    with {:ok, archive} <- fetch.(),
+         {:ok, %{namespace: ns, modules: modules}} <- decode(archive) do
+      {reply, st} = install(key, ns, modules, meta, st)
+      {:reply, reply, st}
+    else
+      {:error, %Error{}} = e -> {:reply, e, st}
+      _ -> {:reply, {:error, Error.new(:invalid_input, "not an Elixir hook archive")}, st}
+    end
+  end
+
   # --- plugins -----------------------------------------------------------------------------------------------
 
   defp do_reload_plugins(dir, st) do
@@ -310,6 +381,13 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
 
   defp drop_plugin(st, %{status: "loaded", key: key} = p) do
     st = drop(st, key)
+    Plugins.unload(p)
+    st
+  end
+
+  # a library's modules go too, so a reload picks up its new code
+  defp drop_plugin(st, %{status: "library"} = p) do
+    st = purge(st, Map.get(p, :modules, []))
     Plugins.unload(p)
     st
   end

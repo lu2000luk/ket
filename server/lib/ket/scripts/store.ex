@@ -21,6 +21,8 @@ defmodule Ket.Scripts.Store do
     Version
   }
 
+  alias Ket.Scripts.ElixirHooks
+  alias Ket.Scripts.ElixirHooks.Build, as: ElixirBuild
   alias Ket.Scripts.Runtime.Proc
 
   # a build whose node died never finishes: after this it is reported failed
@@ -112,6 +114,25 @@ defmodule Ket.Scripts.Store do
   `message`, `api_version`) as `building` and starts its build once the caller's transaction commits.
   """
   @spec create_version(Script.t(), map(), String.t()) :: {:ok, Version.t()} | {:error, Error.t()}
+  # 03 §13: an Elixir script's version builds synchronously (`Ket.Scripts.ElixirHooks.build_script_version/2`)
+  def create_version(%Script{runtime: :elixir} = s, input, created_by) do
+    input = plugin_files(input)
+
+    with :ok <- elixir_source(input),
+         {:ok, src_sha} <- store_source(input),
+         {:ok, tree} <- tree(s, input),
+         {:ok, v} <-
+           insert_version(
+             s,
+             hd(Build.api_versions()),
+             src_sha,
+             Map.put(input, :tree_sha, tree),
+             created_by
+           ) do
+      ElixirHooks.build_script_version(v, input)
+    end
+  end
+
   def create_version(%Script{} = s, input, created_by) do
     with {:ok, v, build} <- new_version(s, input, created_by) do
       Repo.after_commit(fn -> Build.start(v, build) end)
@@ -158,6 +179,21 @@ defmodule Ket.Scripts.Store do
     with {:ok, v} <- insert_version(s, hd(Build.api_versions()), nil, input, created_by) do
       diag = %{"source" => "git", "severity" => "error", "message" => message}
       Repo.update(Ecto.Changeset.change(v, status: :failed, diagnostics: [diag]))
+    end
+  end
+
+  # a plugin version's source is the name of the plugin it deploys
+  defp plugin_files(%{plugin: app} = input) when is_binary(app),
+    do: Map.put(input, :files, %{"plugin.json" => Jason.encode!(%{"plugin" => app}) <> "\n"})
+
+  defp plugin_files(input), do: input
+
+  defp elixir_source(%{plugin: app}) when is_binary(app), do: :ok
+
+  defp elixir_source(input) do
+    case ElixirBuild.check_files(input[:files]) do
+      :ok -> :ok
+      {:failed, [d | _]} -> {:error, Error.new(:invalid_input, d["message"])}
     end
   end
 
@@ -220,7 +256,7 @@ defmodule Ket.Scripts.Store do
       {:error,
        Error.new(
          :invalid_input,
-         "Elixir hook modules are built by the plugin loader (roadmap #60)"
+         "an Elixir script's versions are created with script_versions.create, not built from a push"
        )}
 
   defp package_json(nil), do: :ok

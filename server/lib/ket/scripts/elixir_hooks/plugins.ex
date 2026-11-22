@@ -4,8 +4,8 @@ defmodule Ket.Scripts.ElixirHooks.Plugins do
   # against the release's OTP/Elixir. The `.app` file's env carries `ket_plugin_api: 1` (the version of the
   # `Ket.Hooks` contract it was built for) and optionally `ket_hooks: Module` (the module implementing `Ket.Hooks`;
   # otherwise the first module of the app declaring the behaviour). Loading is `:code.add_patha/1` +
-  # `Application.load/1` + `Code.ensure_loaded/1`; NIFs and Hex deps ship inside the app (or as sibling apps,
-  # which load as plain code paths).
+  # `Application.load/1` + `Code.ensure_loaded/1`; NIFs and Hex deps ship inside the app or as sibling apps: an app
+  # without `ket_plugin_api` is a library (`status: "library"`), loaded onto the code path with no hook checks.
   alias Ket.Scripts.ElixirHooks.{Build, Loader}
 
   @api 1
@@ -13,7 +13,7 @@ defmodule Ket.Scripts.ElixirHooks.Plugins do
   @doc "The plugin contract version this release accepts in `.app` env `ket_plugin_api`."
   def api, do: @api
 
-  @doc "Loads every plugin under `dir`: one report per app directory (`status` loaded | error)."
+  @doc "Loads every plugin under `dir`: one report per app directory (`status` loaded | library | error)."
   def scan(dir) do
     case File.ls(dir) do
       {:ok, names} ->
@@ -63,6 +63,29 @@ defmodule Ket.Scripts.ElixirHooks.Plugins do
   end
 
   defp load(ebin, app, props, base) do
+    if get_in(props, [:env, :ket_plugin_api]) == nil,
+      do: library(ebin, app, props, base),
+      else: plugin(ebin, app, props, base)
+  end
+
+  # a dependency of a plugin (a Hex package compiled next to it): code path only
+  defp library(ebin, app, props, base) do
+    with true <- :code.add_patha(String.to_charlist(ebin)),
+         :ok <- app_load(app),
+         :ok <- ensure_loaded(props[:modules] || []) do
+      Map.merge(base, %{status: "library", key: nil, error: nil, modules: props[:modules] || []})
+    else
+      other ->
+        cleanup(ebin, app)
+        Map.put(base, :error, message(other))
+    end
+  rescue
+    e ->
+      cleanup(ebin, app)
+      Map.put(base, :error, Exception.message(e))
+  end
+
+  defp plugin(ebin, app, props, base) do
     modules = props[:modules] || []
 
     with :ok <- check_api(props),

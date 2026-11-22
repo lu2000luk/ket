@@ -17,7 +17,12 @@ defmodule Ket.Ops.ScriptVersions.Create do
             type: :object,
             additionalProperties: %Schema{type: :string},
             description:
-              "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files)"
+              "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks"
+          },
+          plugin: %Schema{
+            type: :string,
+            description:
+              "elixir scripts: deploy this loaded KET_PLUGINS_DIR app instead of files (stable track only)"
           },
           entry: %Schema{type: :string, description: "entry file in `files` (default index.ts)"},
           package_json: %Schema{
@@ -39,7 +44,7 @@ defmodule Ket.Ops.ScriptVersions.Create do
             description: "script API version (default: the newest)"
           }
         },
-        [:script_id, :files]
+        [:script_id]
       )
     )
   end
@@ -52,7 +57,8 @@ defmodule Ket.Ops.ScriptVersions.Create do
     pinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project
     requires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status
     building; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses
-    the previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them.
+    the previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir
+    script's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.
     """,
     permission: "scripts:write",
     scope: :project,
@@ -93,7 +99,11 @@ defmodule Ket.Ops.ScriptVersions.Create do
     with {:ok, s} <- Store.get_script(opts[:target].project_id, input.script_id),
          {:ok, v} <- Store.create_version(s, params, actor.id) do
       {:ok, Schemas.render_version(v),
-       %{script_id: [nil, s.id], number: [nil, v.number], files: [nil, Map.keys(input.files)]}}
+       %{
+         script_id: [nil, s.id],
+         number: [nil, v.number],
+         files: [nil, Map.keys(params[:files] || %{})]
+       }}
     end
   end
 end

@@ -82,6 +82,7 @@ defmodule Ket.Scripts.Deployments do
   defp request(actor, t, input, track) do
     with {:ok, s} <- Store.get_script(t.project_id, input[:script_id]),
          {:ok, v} <- ready_version(s, input[:version_id] || input[:to_version_id]),
+         :ok <- plugin_track(v, track),
          stable = live(t.env_id, s.id, :stable),
          :ok <- canary_base(track, stable),
          {:ok, auto} <- auto_rollback(input[:auto_rollback]) do
@@ -132,6 +133,7 @@ defmodule Ket.Scripts.Deployments do
 
     with {:ok, s} <- Store.get_script(t.project_id, input.script_id),
          {:ok, v} <- ready_version(s, input.version_id),
+         :ok <- plugin_track(v, track),
          stable = live(t.env_id, s.id, :stable),
          :ok <- canary_base(track, stable),
          {:ok, approved_by} <-
@@ -175,6 +177,12 @@ defmodule Ket.Scripts.Deployments do
         {:error, Error.new(:not_found, "script version not found")}
     end
   end
+
+  # 03 §13: a plugin runs one version at a time, so it deploys on the stable track only
+  defp plugin_track(%Version{elixir_module: "plugin:" <> _}, :canary),
+    do: {:error, Error.new(:invalid_input, "a plugin version deploys on the stable track only")}
+
+  defp plugin_track(_v, _track), do: :ok
 
   defp canary_base(:canary, nil),
     do: {:error, Error.new(:conflict, "deploy a stable version before a canary")}
@@ -627,19 +635,26 @@ defmodule Ket.Scripts.Deployments do
          canary: canary_target,
          canary_bp: if(canary_target, do: elem(can, 0).rollout_bp, else: 0),
          prefilter: nil,
-         sample: o["sample"],
-         timeout_ms: o["timeoutMs"],
          decide: "decide" in List.wrap(d.granted_caps["ai"]),
-         fail_mode: if(o["onError"] == "closed", do: :closed),
          durable: h.durable,
-         ttl_ms: o["ttlMs"],
-         auth: auth(o["auth"]),
-         cors: cors(o["cors"]),
-         rate_limit: rate(o["rateLimit"]),
          schedule: schedule
-       }}
+       }
+       |> Map.merge(handler_options(o))}
     end
   end
+
+  @doc false
+  # the registry shapes of a hook's (JS-named) options; Elixir handlers reuse them (Ket.Scripts.ElixirHooks)
+  def handler_options(o),
+    do: %{
+      sample: o["sample"],
+      timeout_ms: o["timeoutMs"],
+      fail_mode: if(o["onError"] == "closed", do: :closed),
+      ttl_ms: o["ttlMs"],
+      auth: auth(o["auth"]),
+      cors: cors(o["cors"]),
+      rate_limit: rate(o["rateLimit"])
+    }
 
   # the `schedule` `Ket.Scripts.Schedules` reads off a `schedules.cron:<name>` handler, from the version's manifest
   defp schedule(v, %{hook_id: id, options: o}) do
@@ -664,16 +679,26 @@ defmodule Ket.Scripts.Deployments do
         &(is_binary(&1) and String.starts_with?(&1, "mem_"))
       )
 
-    %{
-      deployment_id: d.id,
-      version_key: Version.version_key(v, env_id),
-      scv_id: v.id,
-      capabilities: Capabilities.grants(d.granted_caps),
-      # the approved manifest: the bridge's fine-grained checks (03 §9.4) narrow `capabilities` with it
-      grants: d.granted_caps,
-      on_behalf_of: member
-    }
+    Map.merge(
+      %{
+        deployment_id: d.id,
+        version_key: Version.version_key(v, env_id),
+        scv_id: v.id,
+        capabilities: Capabilities.grants(d.granted_caps),
+        # the approved manifest: the bridge's fine-grained checks (03 §9.4) narrow `capabilities` with it
+        grants: d.granted_caps,
+        on_behalf_of: member
+      },
+      runtime(v)
+    )
   end
+
+  # 03 §13: an Elixir version runs in the dispatching BEAM, loading its stored archive there on first use
+  defp runtime(%Version{elixir_module: nil}), do: %{}
+  defp runtime(%Version{elixir_module: "plugin:" <> _}), do: %{runtime: :elixir}
+
+  defp runtime(%Version{bundle_sha256: sha}),
+    do: %{runtime: :elixir, archive: %{sha256: Base.encode16(sha, case: :lower)}}
 
   defp auth("sk"), do: :sk
   defp auth("pk"), do: :pk
@@ -751,7 +776,9 @@ defmodule Ket.Scripts.Deployments do
           )
     end
 
-    if keys != [], do: each_scripts_node(:prewarm_local, [keys])
+    # an Elixir key (`scv_<id>` or `plugin:<app>`) has no workerd bundle to prewarm
+    js = Enum.filter(keys, &match?([_, _, _], String.split(&1, ":")))
+    if js != [], do: each_scripts_node(:prewarm_local, [js])
     :ok
   end
 
