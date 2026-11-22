@@ -3648,7 +3648,7 @@
             "x-validate": null
           },
           "result": {
-            "description": "05 §8.4: engine, sequential, alpha, control, srm {p, ok, units}, multi_exposed, trustworthy, guardrails\n{breached: [{metric, key, variant}]}, banners [{level error|warning|info, code srm_mismatch |\nguardrail_breached | stopped_on_guardrail | multi_exposed | low_sample | metric_error, message, metric?,\nkey?, variant?}], metrics: [{metric, key, role, type, direction, exploratory, cuped,\nvariants: [control {variant, n, mean, stddev, mean_cuped?}, treatments {variant, n, mean, stddev, effect,\nlift?, uplift {mean, stddev}, ci, p, cs?, p_sequential?, p_adjusted, significant, outcome\nwin|loss|inconclusive, chance_to_win?, risk?, risk_control?, harm? {breached, p, bound, effect}, error}]}]\n",
+            "description": "05 §8.4: engine, sequential, alpha, control, srm {p, ok, units}, multi_exposed, trustworthy, guardrails\n{breached: [{metric, key, variant}], untested: [{metric, key, variant, error}]}, banners [{level\nerror|warning|info, code srm_mismatch | guardrail_breached | stopped_on_guardrail | guardrail_untested |\nmulti_exposed | low_sample | metric_error, message, metric?, key?, variant?}], metrics: [{metric, key, role, type, direction, exploratory, cuped,\nvariants: [control {variant, n, mean, stddev, mean_cuped?}, treatments {variant, n, mean, stddev, effect,\nlift?, uplift {mean, stddev}, ci, p, cs?, p_sequential?, p_adjusted, significant, outcome\nwin|loss|inconclusive, chance_to_win?, risk?, risk_control?, harm? {breached, p, bound, effect}, error}]}]\n",
             "type": "object",
             "x-struct": null,
             "x-validate": null
