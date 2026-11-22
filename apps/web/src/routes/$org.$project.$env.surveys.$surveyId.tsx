@@ -127,7 +127,8 @@ function SurveyDetail() {
           <Results s={s} />
         </TabsPanel>
         <TabsPanel value="questions" className="pt-4">
-          <Builder key={s.updated_at} s={s} />
+          {/* keyed on the questions, not updated_at: archive/restore must not discard unsaved edits */}
+          <Builder key={JSON.stringify(s.questions)} s={s} />
         </TabsPanel>
         <TabsPanel value="targeting" className="pt-4">
           <Targeting s={s} />

@@ -14,7 +14,7 @@ defmodule Ket.Feedback.Inbox do
   require Logger
 
   alias Ket.Error
-  alias Ket.Feedback.{Entry, Sentiment, Settings}
+  alias Ket.Feedback.{Clusters, Entry, Sentiment, Settings}
   alias Ket.Feedback.Jobs.Submitted
   alias Ket.Repo
 
@@ -429,15 +429,16 @@ defmodule Ket.Feedback.Inbox do
   """
   @spec erase_subject(String.t(), String.t()) :: {:ok, non_neg_integer()}
   def erase_subject(env_id, "usr_" <> _ = user_id) do
-    {n, keys} =
+    {n, rows} =
       Repo.delete_all(
         from(e in Entry,
           where: e.env_id == ^env_id and e.user_id == ^user_id,
-          select: e.screenshot_key
+          select: {e.screenshot_key, e.cluster_id}
         )
       )
 
-    for k <- keys, k != nil, do: Ket.Storage.delete(k)
+    for {k, _} <- rows, k != nil, do: Ket.Storage.delete(k)
+    Clusters.recount(Enum.map(rows, &elem(&1, 1)))
     {:ok, n}
   end
 

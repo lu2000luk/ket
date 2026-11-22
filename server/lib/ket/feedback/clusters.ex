@@ -25,6 +25,7 @@ defmodule Ket.Feedback.Clusters do
   @retitle 0.2
   @max_title 200
   @max_summary 2_000
+  @max_candidates 1_000
 
   @doc "A page of `env_id`'s clusters, newest first; `status` (open, closed, merged; default open and closed)."
   @spec list(String.t(), map()) :: {:ok, {[Cluster.t()], String.t() | nil}} | {:error, Error.t()}
@@ -185,12 +186,29 @@ defmodule Ket.Feedback.Clusters do
         ) ::
           {:ok, [Cluster.t()]} | {:error, term()}
   def assign(env_id, model, items, threshold, now \\ DateTime.utc_now()) do
+    # shortcut: only the most recently updated open clusters are candidates, bounding memory and the cosine scan
+    # when untrusted feedback spawns many singletons; a vector index would lift this.
     open =
       Repo.all(
         from(c in Cluster,
-          where: c.env_id == ^env_id and c.status == "open" and c.embedding_model == ^model
+          where: c.env_id == ^env_id and c.status == "open" and c.embedding_model == ^model,
+          order_by: [desc: c.updated_at],
+          limit: @max_candidates,
+          select:
+            struct(c, [
+              :id,
+              :env_id,
+              :size,
+              :titled_size,
+              :title_edited,
+              :centroid,
+              :embedding_model,
+              :status
+            ])
         )
       )
+
+    sizes = Map.new(open, &{&1.id, &1.size})
 
     {clusters, members, touched} =
       Enum.reduce(items, {open, [], MapSet.new()}, fn {e, v, seed}, {cs, ms, t} ->
@@ -201,7 +219,7 @@ defmodule Ket.Feedback.Clusters do
     changed = Enum.filter(clusters, &(&1.id in touched))
 
     Repo.transact(fn ->
-      Enum.each(changed, &save(&1, now))
+      Enum.each(changed, &save(&1, now, sizes))
 
       for {fid, cid} <- members,
           do: Repo.update_all(from(e in Entry, where: e.id == ^fid), set: [cluster_id: cid])
@@ -248,6 +266,50 @@ defmodule Ket.Feedback.Clusters do
       Repo.update_all(from(x in Cluster, where: x.id == ^c.id),
         set: [centroid: c.centroid, size: c.size, updated_at: now]
       )
+
+  # online assignment adds its own joins to the stored size, so an overlapping run does not lose increments
+  defp save(%Cluster{__meta__: %{state: :built}} = c, now, _sizes), do: save(c, now)
+
+  defp save(c, now, sizes),
+    do:
+      Repo.update_all(from(x in Cluster, where: x.id == ^c.id),
+        set: [centroid: c.centroid, updated_at: now],
+        inc: [size: c.size - Map.get(sizes, c.id, c.size)]
+      )
+
+  @doc """
+  Recounts clusters `ids` after members were deleted (erasure): sizes become the live member count and a generated
+  title is redone at the next recluster; a cluster left without members is closed and its text cleared.
+  """
+  @spec recount([String.t()]) :: :ok
+  def recount(ids) do
+    now = DateTime.utc_now()
+
+    for id <- Enum.uniq(ids), id != nil do
+      n =
+        Repo.aggregate(
+          from(e in Entry, where: e.cluster_id == ^id and is_nil(e.deleted_at)),
+          :count
+        )
+
+      Repo.update_all(from(c in Cluster, where: c.id == ^id), set: recount_set(n, now))
+    end
+
+    :ok
+  end
+
+  defp recount_set(0, now),
+    do: [
+      size: 0,
+      titled_size: 0,
+      title: "Untitled cluster",
+      summary: nil,
+      title_edited: false,
+      status: "closed",
+      updated_at: now
+    ]
+
+  defp recount_set(n, now), do: [size: n, titled_size: 0, updated_at: now]
 
   @doc "Stores a generated title and summary (skipped when a member edited the title meanwhile)."
   @spec set_title(String.t(), String.t(), String.t() | nil) :: :ok

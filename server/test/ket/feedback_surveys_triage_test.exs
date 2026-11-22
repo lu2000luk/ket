@@ -156,6 +156,7 @@ defmodule Ket.FeedbackSurveysTriageTest do
   defp find_props(%{} = m), do: m |> Map.values() |> find_props()
   defp find_props(t) when is_tuple(t), do: t |> Tuple.to_list() |> find_props()
   defp find_props(l) when is_list(l), do: Enum.find_value(l, &find_props/1)
+
   defp find_props(b) when is_binary(b) do
     case Jason.decode(b) do
       {:ok, v} when is_map(v) or is_list(v) -> find_props(v)
@@ -526,7 +527,15 @@ defmodule Ket.FeedbackSurveysTriageTest do
       assert {:ok, %{queued: true}} = op(c, "feedback.triage", %{"env_id" => c.env.id})
       assert [_] = jobs("Ket.AI.Jobs.FeedbackTriage")
 
-      assert {:ok, 3} = FeedbackTriage.run(c.env.id)
+      # the model's answer omits this one: its cluster title comes from the redacted text, not the raw message
+      {:ok, %{id: pii}} =
+        op(c, "feedback.create", %{
+          "env_id" => c.env.id,
+          "message" => "write to jane.doe@example.com about invoices",
+          "app_user_id" => "u_1"
+        })
+
+      assert {:ok, 4} = FeedbackTriage.run(c.env.id)
       assert_received {:ai, "feedback_triage", "feedback_triage"}
       assert_received {:ai, "feedback_triage", "embeddings"}
 
@@ -540,16 +549,18 @@ defmodule Ket.FeedbackSurveysTriageTest do
       assert {rd.ai_category, rd.status, rd.ai_sentiment_score} == {nil, "spam", 0.0}
       assert Enum.all?([ra, rb, rd], &(&1.ai_triaged_at != nil))
       assert Triage.waiting(c.env.id, 2_000, 10) == []
-      assert Triage.triaged_today(c.env.id, DateTime.utc_now()) == 3
+      assert Triage.triaged_today(c.env.id, DateTime.utc_now()) == 4
 
-      # the near duplicates share a cluster
-      assert ra.cluster_id != nil and ra.cluster_id == rb.cluster_id and
-               rd.cluster_id != ra.cluster_id
+      # the near duplicates share a cluster; spam is not clustered
+      assert ra.cluster_id != nil and ra.cluster_id == rb.cluster_id and rd.cluster_id == nil
 
       {:ok, %{clusters: cs}} = op(c, "feedback_clusters.list", %{"env_id" => c.env.id})
       assert Enum.sort(Enum.map(cs, & &1.size)) == [1, 2]
       big = Enum.find(cs, &(&1.size == 2))
       assert big.title == "Coupon broken"
+      lone = Enum.find(cs, &(&1.size == 1))
+      assert lone.id == Repo.get!(Entry, pii).cluster_id
+      refute lone.title =~ "jane.doe@example.com"
 
       {:ok, %{feedback: in_cluster}} =
         op(c, "feedback.list", %{"env_id" => c.env.id, "cluster_id" => big.id})
@@ -602,7 +613,7 @@ defmodule Ket.FeedbackSurveysTriageTest do
       # the embeddings are in feedback_texts, kept by a later re-mirror, and feed the recluster
       model = "oai/emb;embed=bow"
       {:ok, vectors} = Store.embeddings(c.env.id, model, 100)
-      assert map_size(vectors) == 3 and length(vectors[a]) == 256
+      assert map_size(vectors) == 4 and length(vectors[a]) == 256
       ra = Repo.get!(Entry, a)
       ts = DateTime.to_unix(ra.inserted_at, :millisecond)
       assert :ok = Store.mirror(%{ra | updated_at: DateTime.add(ra.updated_at, 5)}, ts, 30)
@@ -618,6 +629,13 @@ defmodule Ket.FeedbackSurveysTriageTest do
 
       assert :ok = FeedbackTriage.recluster(c.env.id)
       assert Repo.aggregate(from(x in Cluster, where: x.status == "open"), :count) == 2
+
+      # erasing the person empties their clusters: closed, text cleared, size 0
+      assert {:ok, 4} = Ket.Feedback.erase_subject(c.env.id, ra.user_id)
+      gone = Repo.get!(Cluster, big.id)
+
+      assert {gone.status, gone.size, gone.title, gone.summary, gone.title_edited} ==
+               {"closed", 0, "Untitled cluster", nil, false}
     end
 
     test "recluster merges near-identical clusters and the cap bounds a day", c do

@@ -210,7 +210,8 @@ function Links({ f }: { f: FeedbackItem }) {
   const params = Route.useParams();
   const { project } = Route.useRouteContext();
   const hidden = <span className="text-muted-foreground">{t("fb.hidden")}</span>;
-  const pii = (v: string | null) => (v === null ? hidden : v);
+  // the Op returns null both when masked and when absent: "hidden" only for members without pii:read
+  const pii = (v: string | null) => (v === null && !can(project, "pii:read") ? hidden : v);
   return (
     <Card>
       <CardHeader>
