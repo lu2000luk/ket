@@ -2509,6 +2509,71 @@
         "x-struct": "Elixir.Ket.Ops.CrashSettings.Settings",
         "x-validate": null
       },
+      "GitTreesLastCommitsOutput": {
+        "properties": {
+          "commit": {
+            "description": "the resolved `ref`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "commits": {
+            "description": "the commits named",
+            "items": {
+              "$ref": "#/components/schemas/GitCommit"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "entries": {
+            "items": {
+              "properties": {
+                "commit": {
+                  "description": "null when not found within the scan limit",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latest": {
+            "description": "the last commit that changed the directory itself",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "the 2,000-commit scan ended first",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitTreesLastCommitsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.LastCommits.Output",
+        "x-validate": null
+      },
       "ApiKey": {
         "description": "an API key's metadata (01 §4.3); the token is never part of it",
         "properties": {
@@ -6516,6 +6581,117 @@
         "title": "InsightFunnelExclusion",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.Exclusion",
+        "x-validate": null
+      },
+      "GitDiffFile": {
+        "properties": {
+          "additions": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "binary": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deletions": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hunks": {
+            "items": {
+              "properties": {
+                "lines": {
+                  "description": "each prefixed with a space, `-` or `+`",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "new_lines": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "new_start": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "old_lines": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "old_start": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "new_mode": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "new_sha": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "old_mode": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "old_sha": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "added",
+              "removed",
+              "modified"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "too_large": {
+            "description": "over 1 MiB or 10,000 lines: no hunks",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitDiffFile",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.CommitsGet.DiffFile",
         "x-validate": null
       },
       "SqlColumnValuesOutput": {
@@ -11496,6 +11672,73 @@
         "x-struct": "Elixir.Ket.Ops.Secrets.Reveal.Output",
         "x-validate": null
       },
+      "GitBlameOutput": {
+        "properties": {
+          "commit": {
+            "description": "the resolved `ref`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/GitCommit"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "lines": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ranges": {
+            "description": "consecutive lines last changed by one commit, in file order",
+            "items": {
+              "properties": {
+                "commit": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "start": {
+                  "description": "first line, 1-based",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "the 1,000-commit scan ended first; the rest is blamed on the oldest commit scanned",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitBlameOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.Blame.Output",
+        "x-validate": null
+      },
       "FlagsStaleReportOutput": {
         "properties": {
           "flags": {
@@ -13573,6 +13816,48 @@
         "title": "FlagsListScheduledChangesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.ListScheduledChanges.Output",
+        "x-validate": null
+      },
+      "GitCommitsGetOutput": {
+        "properties": {
+          "additions": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "base": {
+            "description": "what it is compared with (null: a root commit)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "commit": {
+            "$ref": "#/components/schemas/GitCommit"
+          },
+          "deletions": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/GitDiffFile"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "over 300 changed files",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitCommitsGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.CommitsGet.Output",
         "x-validate": null
       },
       "FlagsListUserOverridesOutput": {
@@ -20938,6 +21223,83 @@
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/git/blame": {
+      "get": {
+        "callbacks": {},
+        "description": "`git blame` of the text file `path` at `ref` (default `HEAD`) along first parents: `ranges` of consecutive lines\r\nwith the commit that last changed them, and those commits in `commits`. Files over 10,000 lines or binary are\r\nrefused; at most 1,000 commits are scanned (`truncated`).\r\n",
+        "operationId": "git.blame",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "file path at `ref`",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "file path at `ref`",
+              "maxLength": 4096,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitBlameOutput"
+                }
+              }
+            },
+            "description": "Blame a file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Blame a file",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/i/v1/compat/posthog/batch": {
@@ -35017,6 +35379,83 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/git/trees/last-commits": {
+      "get": {
+        "callbacks": {},
+        "description": "For each entry of directory `path` (default the root) at `ref` (default `HEAD`), the newest commit along first\r\nparents that changed it, like the commit column of a GitHub file list; `latest` is the newest commit that changed\r\nthe directory at all. At most 2,000 commits are scanned (`truncated`; unattributed entries get `commit: null`).\r\nThe commits named are in `commits`.\r\n",
+        "operationId": "git_trees.last_commits",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "directory, default the root",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "description": "directory, default the root",
+              "maxLength": 4096,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitTreesLastCommitsOutput"
+                }
+              }
+            },
+            "description": "Last commit per directory entry"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Last commit per directory entry",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/i/v1/import": {
       "post": {
         "callbacks": {},
@@ -40680,6 +41119,96 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/git/commits/{sha}": {
+      "get": {
+        "callbacks": {},
+        "description": "Commit `sha` (any revision) and what it changed compared with its first parent, or with `base` (a compare view):\r\nper file the status, modes, blob ids and unified hunks (3 lines of context, like `git show`), and the added and\r\ndeleted line counts. Binary files and files over 1 MiB or 10,000 lines have no hunks. `path` keeps only that file\r\nor directory. At most 300 files are listed (`truncated`).\r\n",
+        "operationId": "git_commits.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a commit id (or any revision `ref` takes elsewhere)",
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "description": "a commit id (or any revision `ref` takes elsewhere)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "compare against this revision instead of the first parent",
+            "in": "query",
+            "name": "base",
+            "required": false,
+            "schema": {
+              "description": "compare against this revision instead of the first parent",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only files at or below this path",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "description": "only files at or below this path",
+              "maxLength": 4096,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitCommitsGetOutput"
+                }
+              }
+            },
+            "description": "Get a commit with its diff"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a commit with its diff",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/projects/{project_id}/git/branches/{name}": {
