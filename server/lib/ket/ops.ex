@@ -67,6 +67,17 @@ defmodule Ket.Ops do
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
 
   @ops [
+    Ket.Ops.AI.Aliases.Create,
+    Ket.Ops.AI.Aliases.Delete,
+    Ket.Ops.AI.Aliases.Get,
+    Ket.Ops.AI.Aliases.List,
+    Ket.Ops.AI.Aliases.Resolve,
+    Ket.Ops.AI.Aliases.SetTargets,
+    Ket.Ops.AI.Aliases.Update,
+    Ket.Ops.AI.Catalog.Get,
+    Ket.Ops.AI.Catalog.List,
+    Ket.Ops.AI.Catalog.Override,
+    Ket.Ops.AI.Catalog.Sync,
     Ket.Ops.AI.DirectModels.List,
     Ket.Ops.AI.DirectModels.Set,
     Ket.Ops.AI.Providers.Create,
