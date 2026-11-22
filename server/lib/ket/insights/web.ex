@@ -87,6 +87,8 @@ defmodule Ket.Insights.Web do
         do: %{bucket: iso(bucket), ts: ts, visitors: vis, pageviews: pvs, sessions: ses}
   end
 
+  # d is from the closed compile-time Web.dims() list
+  # sobelow_skip ["DOS.StringToAtom"]
   defp tables(q, r) do
     by_dim = Enum.group_by(r.(:web_tables).rows, &hd/1)
 
@@ -125,6 +127,8 @@ defmodule Ket.Insights.Web do
       else: row
   end
 
+  # m is from the closed compile-time Web.vitals() list
+  # sobelow_skip ["DOS.StringToAtom"]
   defp vitals(%Result{rows: rows}) do
     {[[_, _, n | all]], pages} = Enum.split_with(rows, &(hd(&1) == 1))
     metrics = Enum.zip(Web.vitals(), Enum.chunk_every(all, 4))
@@ -206,6 +210,8 @@ defmodule Ket.Insights.Web do
   Realtime: `%{minutes: 5, visitors: 3, sessions: 2, pageviews: 4, pages: [%{value, visitors, pageviews}],
   referrers: [...], countries: [...], meta: %{...}}`.
   """
+  # d is from a literal list
+  # sobelow_skip ["DOS.StringToAtom"]
   def shape_live(minutes, pairs) do
     by = Map.new(pairs, fn {c, r} -> {c.kind, r} end)
     %Result{rows: [[vis, ses, pvs]]} = by.web_live

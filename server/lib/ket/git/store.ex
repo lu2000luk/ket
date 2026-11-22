@@ -186,6 +186,8 @@ defmodule Ket.Git.Store do
 
   @doc "Type and inflated body of each stored object of `shas`."
   @spec bodies(String.t(), [Object.sha()]) :: %{Object.sha() => {Object.type(), binary()}}
+  # stored objects passed the Pack size limits on push or were deflated by Ket
+  # sobelow_skip ["DOS.Decompression"]
   def bodies(project_id, shas) do
     for {sha, row} <- rows(project_id, shas), into: %{} do
       {:ok, type} = Object.type(row.type)
@@ -244,6 +246,8 @@ defmodule Ket.Git.Store do
     end
   end
 
+  # the file is a Pack spill under the push's private temp dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp row(project_id, o, now) do
     base = %{
       project_id: project_id,

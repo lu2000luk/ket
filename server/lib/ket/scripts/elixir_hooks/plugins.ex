@@ -104,6 +104,8 @@ defmodule Ket.Scripts.ElixirHooks.Plugins do
   defp message({:error, msg}) when is_binary(msg), do: msg
   defp message(other), do: inspect(other, limit: 5)
 
+  # the .app file of an operator-installed plugin (trusted, R-1)
+  # sobelow_skip ["DOS.Consult"]
   defp app_file(ebin) do
     case Path.wildcard(Path.join(ebin, "*.app")) do
       [file] ->

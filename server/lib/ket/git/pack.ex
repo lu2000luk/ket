@@ -61,6 +61,8 @@ defmodule Ket.Git.Pack do
   defp header(<<"PACK", _::binary>>, _), do: {:error, "unsupported pack version"}
   defp header(_, _), do: {:error, "not a pack"}
 
+  # the pack trailer is SHA-1 by the pack format
+  # sobelow_skip ["Crypto.WeakHash"]
   defp trailer(pack) when byte_size(pack) >= 32 do
     body = binary_part(pack, 0, byte_size(pack) - 20)
 
@@ -221,6 +223,8 @@ defmodule Ket.Git.Pack do
     end
   end
 
+  # prefix is a prefix of a stream bounded_inflate/2 already inflated within the declared size (max_object_bytes)
+  # sobelow_skip ["DOS.Decompression"]
   defp complete?(prefix, data) do
     :zlib.uncompress(prefix) == data
   rescue
@@ -320,6 +324,8 @@ defmodule Ket.Git.Pack do
     }
   end
 
+  # path is a random name under the caller's private temp dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp spill(z, %{tmp_dir: dir, spill_bytes: max}) when is_binary(dir) and byte_size(z) > max do
     path = Path.join(dir, Base.encode16(:crypto.strong_rand_bytes(8), case: :lower))
     File.write!(path, z)
@@ -328,9 +334,13 @@ defmodule Ket.Git.Pack do
 
   defp spill(z, _opts), do: z
 
+  # the streams were inflated within max_object_bytes while indexing, or deflated by Ket; spill files are ours
   defp body_of(_pack, %{body: body}) when is_binary(body), do: body
+  # sobelow_skip ["DOS.Decompression", "Traversal.FileModule"]
   defp body_of(_pack, %{z: {:file, path}}), do: :zlib.uncompress(File.read!(path))
+  # sobelow_skip ["DOS.Decompression"]
   defp body_of(_pack, %{z: z}) when is_binary(z), do: :zlib.uncompress(z)
+  # sobelow_skip ["DOS.Decompression"]
   defp body_of(pack, %{zstart: s, zlen: n}), do: :zlib.uncompress(binary_part(pack, s, n))
 
   defp finish(pack, o) do
@@ -440,6 +450,8 @@ defmodule Ket.Git.Pack do
   deflated bytes, written as they are); the trailer SHA-1 is computed on the way.
   """
   @spec stream(Enumerable.t(), non_neg_integer()) :: Enumerable.t()
+  # the pack trailer is SHA-1 by the pack format
+  # sobelow_skip ["Crypto.WeakHash"]
   def stream(entries, count) do
     [[<<"PACK", 2::32, count::32>>]]
     |> Stream.concat(Stream.map(entries, fn {type, size, z} -> [entry_header(type, size), z] end))

@@ -196,6 +196,8 @@ defmodule KetWeb.Git do
   end
 
   # indexing and the ref update run in a task bounded by the push deadline; the temp dir holds spilled objects
+  # tmp is a random private temp dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp run_push(conn, ctx, req, deadline) do
     tmp =
       Path.join(

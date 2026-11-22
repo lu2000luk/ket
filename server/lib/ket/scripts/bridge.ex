@@ -76,6 +76,8 @@ defmodule Ket.Scripts.Bridge do
 
   @doc false
   # on every (re)start: a closed unix socket leaves its file behind, which would make the bind fail
+  # the socket path is the runtime dir chosen at boot (operator config or a private temp dir)
+  # sobelow_skip ["Traversal.FileModule"]
   def listen(bandit) do
     {:local, sock} = bandit[:ip]
     File.rm(sock)

@@ -563,6 +563,19 @@ defmodule Ket.PipelinesExtraTest do
       for bad <- ["../x", "/abs", "a/../b", "a//b", "a b", "", "a/.."],
           do: assert({:error, :invalid_key} = Storage.put(bad, "x"), bad)
 
+      # the FS backend contains keys itself too, even when called past the facade
+      root = Path.join(System.tmp_dir!(), "ket-fs-#{System.unique_integer([:positive])}")
+
+      for bad <- ["../x", "/abs", "a/../b", ""] do
+        assert {:error, :invalid_key} = Storage.FS.put(root, bad, "x")
+        assert {:error, :invalid_key} = Storage.FS.get(root, bad)
+        assert {:error, :invalid_key} = Storage.FS.delete(root, bad)
+        assert {:error, :invalid_key} = Storage.FS.list(root, bad, [])
+        assert {:error, :invalid_key} = Storage.FS.local_path(root, bad)
+      end
+
+      refute File.exists?(root)
+
       at = ~U[2026-03-05 00:00:00Z]
 
       assert Storage.key(

@@ -66,6 +66,8 @@ defmodule KetWeb.ApiSpec do
 
   @doc false
   # `{method, "/api/v1/.../{param}", %Operation{}}` for every registered Op
+  # path params of the compile-time Op registry
+  # sobelow_skip ["DOS.StringToAtom"]
   def op_operations do
     for op <- Ket.Ops.all() do
       {method, path} = op.http
@@ -229,6 +231,8 @@ defmodule KetWeb.ApiSpec do
   @doc "The edge routes in the document, as `{method, path}`."
   def edge_routes, do: for({m, p, _, _, _, _} <- @edge, do: {m, p})
 
+  # path params of the static @edge route table
+  # sobelow_skip ["DOS.StringToAtom"]
   defp edge_operations do
     for {method, path, summary, req, resp, desc} <- @edge do
       params =

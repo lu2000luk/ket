@@ -203,6 +203,8 @@ defmodule Ket.Vault.KMS do
   defp present(v) when v in [nil, ""], do: nil
   defp present(v), do: v
 
+  # the credentials file is GOOGLE_APPLICATION_CREDENTIALS (operator env)
+  # sobelow_skip ["Traversal.FileModule"]
   defp service_account(file) do
     with {:ok, raw} <- File.read(file),
          {:ok, %{"client_email" => iss, "private_key" => pem} = sa} <- Jason.decode(raw),

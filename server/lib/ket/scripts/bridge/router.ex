@@ -100,6 +100,8 @@ defmodule Ket.Scripts.Bridge.Router do
     end
   end
 
+  # the reply goes to the workerd sandbox over the private 0600 bridge socket, never to a browser
+  # sobelow_skip ["XSS.SendResp"]
   defp raw_reply(conn, call, {:ok, %{status: status, headers: hs, body_b64: b64}}) do
     out = Base.decode64!(b64 || "")
 

@@ -46,6 +46,8 @@ defmodule Ket.Flags.Expr.Regex do
   end
 
   # the validator must accept exactly what KIR.load accepts, so compile it the way load does
+  # canon is a trusted flag author's pattern already reduced to the bounded subset by canonical/1
+  # sobelow_skip ["DOS.Regex"]
   defp compiled(canon) do
     case :re.compile(canon, [:unicode, :dollar_endonly]) do
       {:ok, _} -> {:ok, canon}

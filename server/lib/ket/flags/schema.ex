@@ -58,6 +58,8 @@ defmodule Ket.Flags.Schema do
   defp keyword_ok("required", v, _p, _d),
     do: ok(is_list(v) and Enum.all?(v, &is_binary/1), "must be a list of strings")
 
+  # value_schema patterns are written by flag authors (trusted, R-1), compiled here only to validate
+  # sobelow_skip ["DOS.Regex"]
   defp keyword_ok("pattern", v, _p, _d),
     do: ok(is_binary(v) and match?({:ok, _}, Regex.compile(v)), "must be a valid regex")
 
@@ -185,6 +187,8 @@ defmodule Ket.Flags.Schema do
   defp rule({"maxLength", n}, _s, x, p) when is_binary(x),
     do: fail(String.length(x) <= n, p, "must be at most #{n} characters")
 
+  # pattern of a saved value_schema (trusted flag author); the subject is an author-written variant value
+  # sobelow_skip ["DOS.Regex"]
   defp rule({"pattern", re}, _s, x, p) when is_binary(x),
     do: fail(Regex.match?(Regex.compile!(re), x), p, "must match #{re}")
 

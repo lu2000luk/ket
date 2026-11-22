@@ -67,6 +67,8 @@ defmodule Ket.Ops.Revenue.SourcesUpdate do
   @secrets [:secret, :api_key, :credentials]
 
   @impl true
+  # k is from the closed @secrets list
+  # sobelow_skip ["DOS.BinToAtom"]
   def run(_actor, input, opts) do
     attrs = Map.drop(Ket.Op.params(input), [:id, :env_id])
 

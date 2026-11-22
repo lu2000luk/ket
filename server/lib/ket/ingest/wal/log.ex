@@ -126,6 +126,8 @@ defmodule Ket.Ingest.WAL.Log do
     end
   end
 
+  # a checkpoint file of a pipeline consumer atom under KET_WAL_DIR
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_checkpoint(ckpt_dir, consumer, pos) do
     path = Path.join(ckpt_dir, "#{consumer}.ckpt")
 
@@ -260,6 +262,8 @@ defmodule Ket.Ingest.WAL.Log do
     end
   end
 
+  # CRC-checked records of this node's own WAL segment; they may hold atoms of an earlier boot, so :safe does not fit
+  # sobelow_skip ["Misc.BinToTerm"]
   defp read_segment(fd, {seg, off} = at, limit, stop, left, acc) do
     cond do
       at >= stop ->
@@ -297,6 +301,8 @@ defmodule Ket.Ingest.WAL.Log do
   ## server
 
   @impl true
+  # dir is KET_WAL_DIR (operator config)
+  # sobelow_skip ["Traversal.FileModule"]
   def init(opts) do
     Process.flag(:trap_exit, true)
     opts = Keyword.merge(@defaults, Enum.reject(opts, fn {_, v} -> is_nil(v) end))
@@ -544,6 +550,8 @@ defmodule Ket.Ingest.WAL.Log do
   # only budgeted consumers past their cap: as with no checkpoint, nothing goes
   defp truncate(st, []), do: st
 
+  # segment paths are built from integer segment numbers under the WAL dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp truncate(st, held) do
     oldest = Enum.min(held)
 
@@ -769,19 +777,22 @@ defmodule Ket.Ingest.WAL.Log do
     end)
   end
 
+  # the names are the .ckpt files this module wrote in its own WAL dir, one per consumer atom
+  # sobelow_skip ["DOS.StringToAtom"]
   defp load_checkpoints(dir) do
     for name <- File.ls!(dir), Path.extname(name) == ".ckpt", into: %{} do
-      # the names are the consumer atoms this module wrote
       {String.to_atom(Path.rootname(name)), read_checkpoint(Path.join(dir, name))}
     end
   end
 
   # an unreadable checkpoint (disk fault) replays from the start rather than letting truncation run ahead of it
+  # (path is listed from the WAL checkpoints dir; a checkpoint is two integers, so it decodes without atoms or funs)
+  # sobelow_skip ["Traversal.FileModule"]
   defp read_checkpoint(path) do
     with {:ok, <<len::32, crc::32, payload::binary-size(len)>>} <- File.read(path),
          ^crc <- Ket.Wire.crc32c(payload),
          {seg, off} = pos when is_integer(seg) and is_integer(off) <-
-           :erlang.binary_to_term(payload) do
+           Plug.Crypto.non_executable_binary_to_term(payload, [:safe]) do
       pos
     else
       _ ->

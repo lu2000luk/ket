@@ -211,6 +211,8 @@ defmodule Ket.Config do
     end
   end
 
+  # dir is operator config (the KET_STORAGE_URL root), write-probed at boot
+  # sobelow_skip ["Traversal.FileModule"]
   defp writable(dir, var) do
     probe = Path.join(dir, ".ket-write-probe")
 
@@ -222,6 +224,8 @@ defmodule Ket.Config do
     end
   end
 
+  # dir is operator config (KET_WAL_DIR), write-probed at boot
+  # sobelow_skip ["Traversal.FileModule"]
   defp wal_dir(config) do
     dir = config[:wal_dir]
     probe = Path.join(dir || "", ".ket-write-probe")
@@ -352,12 +356,13 @@ defmodule Ket.Config do
   end
 
   # sidecar (k8s, 01 §10.2) arrives with the Helm chart
-  defp parse(:workerd_mode, raw) when raw in ~w(process nocgroup), do: {:ok, String.to_atom(raw)}
+  defp parse(:workerd_mode, "process"), do: {:ok, :process}
+  defp parse(:workerd_mode, "nocgroup"), do: {:ok, :nocgroup}
   defp parse(:workerd_mode, _raw), do: {:error, "process or nocgroup"}
 
-  defp parse(:wal_fsync, raw) when raw in ~w(group interval_10ms none),
-    do: {:ok, String.to_atom(raw)}
-
+  defp parse(:wal_fsync, "group"), do: {:ok, :group}
+  defp parse(:wal_fsync, "interval_10ms"), do: {:ok, :interval_10ms}
+  defp parse(:wal_fsync, "none"), do: {:ok, :none}
   defp parse(:wal_fsync, _raw), do: {:error, "group, interval_10ms or none"}
 
   defp parse(:url, raw) do

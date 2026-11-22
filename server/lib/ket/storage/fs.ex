@@ -6,12 +6,13 @@ defmodule Ket.Storage.FS do
   """
   @behaviour Ket.Storage
 
+  # the sobelow skips below: every path is `root` joined with a key contained/2 accepted
   @impl true
+  # sobelow_skip ["Traversal.FileModule"]
   def put(root, key, data) do
-    path = Path.join(root, key)
-    tmp = path <> ".tmp-" <> Base.url_encode64(:crypto.strong_rand_bytes(6), padding: false)
-
-    with :ok <- File.mkdir_p(Path.dirname(path)),
+    with {:ok, path} <- contained(root, key),
+         tmp = path <> ".tmp-" <> Base.url_encode64(:crypto.strong_rand_bytes(6), padding: false),
+         :ok <- File.mkdir_p(Path.dirname(path)),
          {:ok, fd} <- :file.open(tmp, [:write, :raw, :binary, :exclusive]) do
       fd |> write(data) |> commit(tmp, path)
     end
@@ -19,6 +20,7 @@ defmodule Ket.Storage.FS do
 
   defp commit({:ok, bytes}, tmp, path), do: with(:ok <- File.rename(tmp, path), do: {:ok, bytes})
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp commit(error, tmp, _path) do
     File.rm(tmp)
     error
@@ -48,37 +50,48 @@ defmodule Ket.Storage.FS do
   end
 
   @impl true
-  def get(root, key), do: File.read(Path.join(root, key))
+  # sobelow_skip ["Traversal.FileModule"]
+  def get(root, key), do: with({:ok, path} <- contained(root, key), do: File.read(path))
 
   @impl true
+  # sobelow_skip ["Traversal.FileModule"]
   def delete(root, key) do
-    case File.rm(Path.join(root, key)) do
-      :ok -> :ok
-      {:error, :enoent} -> :ok
-      error -> error
+    with {:ok, path} <- contained(root, key) do
+      case File.rm(path) do
+        :ok -> :ok
+        {:error, :enoent} -> :ok
+        error -> error
+      end
     end
   end
 
   @impl true
   def list(root, prefix, opts) do
-    base = Path.join(root, prefix)
+    with {:ok, base} <- contained(root, prefix),
+         do: {:ok, keys(root, base, Keyword.get(opts, :limit, 1000))}
+  end
 
-    keys =
-      [base, Path.join(base, "**")]
-      |> Enum.flat_map(&Path.wildcard/1)
-      |> Enum.filter(&File.regular?/1)
-      |> Enum.reject(&String.contains?(&1, ".tmp-"))
-      |> Enum.map(&Path.relative_to(&1, root))
-      |> Enum.uniq()
-      |> Enum.sort()
-      |> Enum.take(Keyword.get(opts, :limit, 1000))
-
-    {:ok, keys}
+  defp keys(root, base, limit) do
+    [base, Path.join(base, "**")]
+    |> Enum.flat_map(&Path.wildcard/1)
+    |> Enum.filter(&File.regular?/1)
+    |> Enum.reject(&String.contains?(&1, ".tmp-"))
+    |> Enum.map(&Path.relative_to(&1, root))
+    |> Enum.uniq()
+    |> Enum.sort()
+    |> Enum.take(limit)
   end
 
   @impl true
   def local_path(root, key) do
-    path = Path.join(root, key)
-    if File.regular?(path), do: {:ok, path}, else: {:error, :enoent}
+    with {:ok, path} <- contained(root, key) do
+      if File.regular?(path), do: {:ok, path}, else: {:error, :enoent}
+    end
+  end
+
+  # defence in depth: `Ket.Storage` validates keys before calling a backend, and this backend never touches a path
+  # outside `root` even when called directly
+  defp contained(root, key) do
+    if Ket.Storage.valid_key?(key), do: {:ok, Path.join(root, key)}, else: {:error, :invalid_key}
   end
 end

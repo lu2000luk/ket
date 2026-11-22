@@ -140,6 +140,8 @@ defmodule Ket.Flags.KIR do
     end
   end
 
+  # patterns come from the snapshot of saved flags, validated by Expr.Regex (authors are trusted, R-1)
+  # sobelow_skip ["DOS.Regex"]
   defp regex(p, id) do
     with %{^id => src} when is_binary(src) <- p["regex"] || %{},
          {:ok, re} <- :re.compile(src, [:unicode, :dollar_endonly]) do
