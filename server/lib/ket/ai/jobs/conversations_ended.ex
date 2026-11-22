@@ -6,13 +6,15 @@ defmodule Ket.AI.Jobs.ConversationsEnded do
   """
   use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 240]
 
+  alias Ket.AI.Conversations
+
   @doc "The `Oban.Cron` crontab entry."
   def cron, do: {"*/5 * * * *", __MODULE__}
 
   @impl Oban.Worker
   def perform(_job) do
-    {:ok, _n} = Ket.AI.Conversations.end_idle()
-    {:ok, _n} = Ket.AI.Conversations.purge()
+    {:ok, _n} = Conversations.end_idle()
+    {:ok, _n} = Conversations.purge()
     :ok
   end
 end

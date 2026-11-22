@@ -10,8 +10,9 @@ defmodule KetWeb.AIAudioTest do
 
   import ExUnit.CaptureLog
 
-  alias Ket.{Keys, Tenancy}
   alias Ket.AI.{Catalog, Providers}
+  alias Ket.{Keys, Tenancy}
+  alias KetWeb.AI.Proxy
 
   @fixtures Path.expand("../../../bench/fixtures/ai/kinds", __DIR__)
   @golden ~w(openai_speech google_speech_wav google_speech_pcm openai_transcription openrouter_transcription
@@ -210,25 +211,19 @@ defmodule KetWeb.AIAudioTest do
     |> String.split(boundary)
     |> Enum.flat_map(fn part ->
       case String.split(part, "\r\n\r\n", parts: 2) do
-        [head, value] ->
-          value = String.replace_suffix(value, "\r\n", "")
-
-          case Regex.run(~r/name="([^"]+)"(; filename="([^"]+)")?/, head) do
-            [_, "file", _, filename] ->
-              [{"file", %{filename: filename, head: head, data: value}}]
-
-            [_, name] ->
-              [{name, value}]
-
-            _ ->
-              []
-          end
-
-        _ ->
-          []
+        [head, value] -> multipart_field(head, String.replace_suffix(value, "\r\n", ""))
+        _ -> []
       end
     end)
     |> Map.new()
+  end
+
+  defp multipart_field(head, value) do
+    case Regex.run(~r/name="([^"]+)"(; filename="([^"]+)")?/, head) do
+      [_, "file", _, filename] -> [{"file", %{filename: filename, head: head, data: value}}]
+      [_, name] -> [{name, value}]
+      _ -> []
+    end
   end
 
   defp wav(rate, data) do
@@ -531,7 +526,7 @@ defmodule KetWeb.AIAudioTest do
 
     for f <- ~w(text srt vtt) do
       ctx = %{req: %{kind: :stt, format: :oa_transcribe, body: %{"response_format" => f}}}
-      assert KetWeb.AI.Proxy.whole_usage(ctx, spoken) == {nil, nil}
+      assert Proxy.whole_usage(ctx, spoken) == {nil, nil}
     end
   end
 

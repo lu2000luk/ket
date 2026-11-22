@@ -79,6 +79,8 @@ defmodule Ket.AI.Redact.PII do
   Compiles custom patterns (≤ 50, each ≤ 512 bytes) to `:re` patterns. `{:error, message}` names the first bad one.
   """
   @spec compile_custom([String.t()]) :: {:ok, [term()]} | {:error, String.t()}
+  # the patterns are admin-configured (trusted per owner ruling) and bounded to 50 x 512 bytes
+  # sobelow_skip ["DOS.Regex"]
   def compile_custom(patterns) when is_list(patterns) and length(patterns) <= 50 do
     Enum.reduce_while(patterns, {:ok, []}, fn
       p, {:ok, acc} when is_binary(p) and byte_size(p) in 1..512 ->

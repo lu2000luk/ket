@@ -22,11 +22,12 @@ defmodule Ket.AI.Conversations do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AI.Conversation
+  alias Ket.AI.{Conversation, Hooks, Snapshot}
   alias Ket.AI.Conversations.Writer
   alias Ket.{Error, Repo}
   alias Ket.Scripts.Dispatch
   alias Ket.Scripts.Dispatch.Registry
+  alias Ket.Shard.Store.DB, as: ShardDB
 
   @efforts ~w(none minimal low medium high xhigh max)
   @max_explicit 256
@@ -70,33 +71,25 @@ defmodule Ket.AI.Conversations do
         explicit(env_id, explicit, user_id)
 
       format != :gm_gen and is_map(body) ->
-        case first_messages(format, body) do
-          {nil, nil} ->
-            nil
-
-          {sys, first} ->
-            hash =
-              :crypto.hash(:sha256, [
-                "d:",
-                user_id || key_id || "",
-                0,
-                canonical(sys),
-                0,
-                canonical(first)
-              ])
-
-            %{
-              id: Ket.ID.derive_conversation(env_id, hash),
-              env_id: env_id,
-              key_hash: hash,
-              external_id: nil,
-              user_id: user_id
-            }
-        end
+        derived(env_id, first_messages(format, body), user_id, user_id || key_id || "")
 
       true ->
         nil
     end
+  end
+
+  defp derived(_env_id, {nil, nil}, _user_id, _scope), do: nil
+
+  defp derived(env_id, {sys, first}, user_id, scope) do
+    hash = :crypto.hash(:sha256, ["d:", scope, 0, canonical(sys), 0, canonical(first)])
+
+    %{
+      id: Ket.ID.derive_conversation(env_id, hash),
+      env_id: env_id,
+      key_hash: hash,
+      external_id: nil,
+      user_id: user_id
+    }
   end
 
   # headers may carry obs-text: a key that is not UTF-8 or holds NUL would fail the row insert and JSON encoding
@@ -489,34 +482,33 @@ defmodule Ket.AI.Conversations do
     cutoff_ms = DateTime.to_unix(cutoff, :millisecond)
     now_ms = DateTime.to_unix(now, :millisecond)
 
-    ended =
-      Enum.count(rows, fn r ->
-        ident = %{
-          id: r.id,
-          env_id: r.env_id,
-          key_hash: r.key_hash,
-          external_id: r.external_id,
-          user_id: r.user_id
-        }
+    {:ok, Enum.count(rows, &end_row(&1, cutoff_ms, now_ms))}
+  end
 
-        # the owner decides: a request since the row was written keeps the conversation open
-        case Ket.Shard.run(
-               key(ident),
-               {__MODULE__, :end_op, [entry_of(r), cutoff_ms, now_ms]},
-               timeout: 5_000
-             ) do
-          {:ok, %{} = e} ->
-            if handled?(r.env_id, ["ai.conversation.ended"]),
-              do: ended(Map.merge(ident, %{entry: e, state: "ok"}))
+  defp end_row(r, cutoff_ms, now_ms) do
+    ident = %{
+      id: r.id,
+      env_id: r.env_id,
+      key_hash: r.key_hash,
+      external_id: r.external_id,
+      user_id: r.user_id
+    }
 
-            true
+    # the owner decides: a request since the row was written keeps the conversation open
+    case Ket.Shard.run(
+           key(ident),
+           {__MODULE__, :end_op, [entry_of(r), cutoff_ms, now_ms]},
+           timeout: 5_000
+         ) do
+      {:ok, %{} = e} ->
+        if handled?(r.env_id, ["ai.conversation.ended"]),
+          do: ended(Map.merge(ident, %{entry: e, state: "ok"}))
 
-          _ ->
-            false
-        end
-      end)
+        true
 
-    {:ok, ended}
+      _ ->
+        false
+    end
   end
 
   @doc """
@@ -541,7 +533,7 @@ defmodule Ket.AI.Conversations do
           limit: ^Keyword.get(opts, :limit, 1_000)
       )
 
-    :ok = Ket.Shard.Store.DB.delete(for {env, id} <- rows, do: {env, {:cnv, id}})
+    :ok = ShardDB.delete(for {env, id} <- rows, do: {env, {:cnv, id}})
     ids = Enum.map(rows, &elem(&1, 1))
     {n, _} = Repo.delete_all(from c in Conversation, where: c.id in ^ids)
     {:ok, n}
@@ -551,24 +543,22 @@ defmodule Ket.AI.Conversations do
   def end_op(state, fallback, cutoff_ms, now) do
     e = Map.get(state, :cnv) || fallback
 
-    cond do
-      e.last_seen_ms < cutoff_ms and Map.get(e, :ended_ms) == nil ->
-        e = Map.put(e, :ended_ms, now)
-        Writer.put(row(e))
-        {{:ok, e}, Map.put(state, :cnv, e)}
-
-      true ->
-        # already ended (the row missed it) or active again: the row catches up
-        Writer.put(row(e))
-        {{:ok, nil}, state}
+    if e.last_seen_ms < cutoff_ms and Map.get(e, :ended_ms) == nil do
+      e = Map.put(e, :ended_ms, now)
+      Writer.put(row(e))
+      {{:ok, e}, Map.put(state, :cnv, e)}
+    else
+      # already ended (the row missed it) or active again: the row catches up
+      Writer.put(row(e))
+      {{:ok, nil}, state}
     end
   end
 
   defp ended(conv) do
     r = conv.entry
 
-    snap = Ket.AI.Snapshot.get(r.env_id)
-    models = Ket.AI.Hooks.model_refs(snap)
+    snap = Snapshot.get(r.env_id)
+    models = Hooks.model_refs(snap)
 
     ctx = %{
       "request" => nil,
@@ -577,7 +567,7 @@ defmodule Ket.AI.Conversations do
       "user" => r.user_id && %{"id" => r.user_id},
       "client" => nil,
       "conversation" => Map.put(view(conv, models), "turns", r.turns),
-      "spending" => Ket.AI.Hooks.spending(),
+      "spending" => Hooks.spending(),
       "virtualKey" => nil
     }
 
@@ -663,11 +653,15 @@ defmodule Ket.AI.Conversations do
           {:ok, entry_view(e, Repo.get_by(Conversation, id: ident.id, env_id: env_id))}
 
         _ ->
-          case Repo.get_by(Conversation, id: ident.id, env_id: env_id) do
-            nil -> {:error, Error.new(:not_found, "no conversation #{ref} in this environment")}
-            r -> {:ok, row_view(r)}
-          end
+          stored(env_id, ident, ref)
       end
+    end
+  end
+
+  defp stored(env_id, ident, ref) do
+    case Repo.get_by(Conversation, id: ident.id, env_id: env_id) do
+      nil -> {:error, Error.new(:not_found, "no conversation #{ref} in this environment")}
+      r -> {:ok, row_view(r)}
     end
   end
 
@@ -678,7 +672,7 @@ defmodule Ket.AI.Conversations do
   """
   @spec set_override(String.t(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def set_override(env_id, ref, attrs) do
-    snap = Ket.AI.Snapshot.get(env_id)
+    snap = Snapshot.get(env_id)
 
     with {:ok, ident} <- ref(env_id, ref),
          {:ok, changes} <- override_changes(snap, attrs) do
@@ -716,7 +710,7 @@ defmodule Ket.AI.Conversations do
         {:cont, {:ok, Map.put(acc, :model_override, nil)}}
 
       {:model, m}, {:ok, acc} ->
-        case Ket.AI.Snapshot.resolve(snap, m, :sk) do
+        case Snapshot.resolve(snap, m, :sk) do
           {:ok, _} ->
             fx = [%{"t" => "ai.conversation.set_model", "model" => m}]
             {:cont, {:ok, Map.merge(acc, changes(fx, Map.get(snap, :aliases, %{})))}}

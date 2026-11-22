@@ -93,34 +93,36 @@ defmodule Ket.AI.Redact do
     {lines, acc} =
       body
       |> String.split("\n")
-      |> Enum.map_reduce(acc, fn line, acc ->
-        {line, cr} =
-          if String.ends_with?(line, "\r"),
-            do: {binary_part(line, 0, byte_size(line) - 1), "\r"},
-            else: {line, ""}
-
-        case line do
-          "data:" <> rest ->
-            payload = String.trim_leading(rest, " ")
-
-            {out, acc} =
-              case decode(payload) do
-                {:ok, term} ->
-                  {t, acc} = fun.(term, acc)
-                  {IO.iodata_to_binary(:json.encode(t)), acc}
-
-                :error ->
-                  fun.(payload, acc)
-              end
-
-            {"data: " <> out <> cr, acc}
-
-          _ ->
-            {line <> cr, acc}
-        end
-      end)
+      |> Enum.map_reduce(acc, &sse_line(&1, &2, fun))
 
     {Enum.join(lines, "\n"), acc}
+  end
+
+  defp sse_line(line, acc, fun) do
+    {line, cr} =
+      if String.ends_with?(line, "\r"),
+        do: {binary_part(line, 0, byte_size(line) - 1), "\r"},
+        else: {line, ""}
+
+    case line do
+      "data:" <> rest ->
+        {out, acc} = sse_data(String.trim_leading(rest, " "), acc, fun)
+        {"data: " <> out <> cr, acc}
+
+      _ ->
+        {line <> cr, acc}
+    end
+  end
+
+  defp sse_data(payload, acc, fun) do
+    case decode(payload) do
+      {:ok, term} ->
+        {t, acc} = fun.(term, acc)
+        {IO.iodata_to_binary(:json.encode(t)), acc}
+
+      :error ->
+        fun.(payload, acc)
+    end
   end
 
   @doc "Replaces binary media and embedding vectors with placeholders (§12.2)."
@@ -262,14 +264,17 @@ defmodule Ket.AI.Redact do
       ds
       |> Enum.reverse()
       |> Enum.reduce({0, false}, fn d, {sum, double} ->
-        d = if double, do: if(d * 2 > 9, do: d * 2 - 9, else: d * 2), else: d
-        {sum + d, not double}
+        {sum + luhn_digit(d, double), not double}
       end)
 
     rem(sum, 10) == 0
   end
 
   defp luhn?(_), do: false
+
+  defp luhn_digit(d, false), do: d
+  defp luhn_digit(d, true) when d * 2 > 9, do: d * 2 - 9
+  defp luhn_digit(d, true), do: d * 2
 
   defp iban?(<<head::binary-size(4), rest::binary>>) when byte_size(rest) in 11..30 do
     (rest <> head)
@@ -301,6 +306,8 @@ defmodule Ket.AI.Redact do
   end
 
   # compiled once per node: a compiled regex must not live in a module attribute (OTP 28+)
+  # the patterns are the built-in @detectors constants, never input
+  # sobelow_skip ["DOS.Regex"]
   defp detectors do
     case :persistent_term.get({__MODULE__, :detectors}, nil) do
       nil ->

@@ -1,5 +1,6 @@
 defmodule Ket.Ops.AI.Cache.Stats do
   @moduledoc "Op `ai_cache.stats` (04 §8.7, §18.1)."
+  alias Ket.AI.Cache
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -113,7 +114,7 @@ defmodule Ket.Ops.AI.Cache.Stats do
 
   @impl true
   def run(_actor, _input, opts) do
-    nodes = Ket.AI.Cache.cluster_stats(opts[:target].env_id)
+    nodes = Cache.cluster_stats(opts[:target].env_id)
     sum = fn k -> nodes |> Enum.map(&Map.fetch!(&1, k)) |> Enum.sum() end
     {h, m} = {sum.(:hits), sum.(:misses)}
     {sh, sm} = {sum.(:semantic_hits), sum.(:semantic_misses)}
@@ -135,6 +136,7 @@ end
 
 defmodule Ket.Ops.AI.Cache.Purge do
   @moduledoc "Op `ai_cache.purge` (04 §8.7, §18.1)."
+  alias Ket.AI.{Cache, SemanticCache}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -222,11 +224,11 @@ defmodule Ket.Ops.AI.Cache.Purge do
   @impl true
   def run(_actor, input, opts) do
     env_id = opts[:target].env_id
-    purged = Ket.AI.Cache.purge(env_id, input.model, input.key_prefix)
+    purged = Cache.purge(env_id, input.model, input.key_prefix)
 
     semantic =
       Map.get(input, :semantic) != false and input.key_prefix == nil and
-        Ket.AI.SemanticCache.purge(env_id, input.model) == :ok
+        SemanticCache.purge(env_id, input.model) == :ok
 
     {:ok, %{purged: purged, semantic_purged: semantic}}
   end

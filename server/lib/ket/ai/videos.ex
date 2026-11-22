@@ -128,59 +128,63 @@ defmodule Ket.AI.Videos do
   def accept(i, body) do
     case Usage.decode(body) do
       %{"id" => uid} = doc when is_binary(uid) and uid != "" and byte_size(uid) <= 512 ->
-        now = DateTime.utc_now()
-        p = i.target.provider
-        # OpenAI's fields as sent upstream, so the stored params price what the provider renders
-        body =
-          if p.api_type == :openai and is_map(i.body),
-            do: Adapter.OpenAI.video_body(i.body),
-            else: i.body
-
-        est = estimate(i.entry_data, body, i.est_seconds, p.api_type)
-
-        job = %Job{
-          id: i.rid,
-          org_id: i.auth.org_id,
-          project_id: i.project_id,
-          env_id: i.auth.env_id,
-          key_id: i.auth.key_id,
-          key_kind: i.auth.kind,
-          provider_id: p.id,
-          api_type: to_string(p.api_type),
-          model: i.model,
-          alias_id: i.target[:alias_id],
-          upstream_model: i.target.upstream_model,
-          upstream_job_id: uid,
-          status: if(status(doc["status"]) == :in_progress, do: :in_progress, else: :queued),
-          progress: int(doc["progress"]),
-          params: params(body),
-          callback_url: if(is_binary(i.callback_url), do: i.callback_url),
-          est_cost_micros: est,
-          outputs: [],
-          attempts: i.attempts,
-          polls: 0,
-          next_poll_at: DateTime.add(now, hd(@delays), :second),
-          expires_at: DateTime.add(now, i.ttl_min * 60, :second)
-        }
-
-        case Repo.insert(job) do
-          {:ok, job} ->
-            enqueue(job.id, hd(@delays))
-
-            :telemetry.execute(
-              [:ket, :ai, :budget, :reserve],
-              %{micros: est},
-              telemetry_meta(job)
-            )
-
-            {:ok, job}
-
-          {:error, cs} ->
-            {:error, Error.from_changeset(cs)}
-        end
+        insert_job(i, doc, uid)
 
       _ ->
         {:error, Error.new(:upstream_error, "the provider accepted the video job without an id")}
+    end
+  end
+
+  defp insert_job(i, doc, uid) do
+    now = DateTime.utc_now()
+    p = i.target.provider
+    # OpenAI's fields as sent upstream, so the stored params price what the provider renders
+    body =
+      if p.api_type == :openai and is_map(i.body),
+        do: Adapter.OpenAI.video_body(i.body),
+        else: i.body
+
+    est = estimate(i.entry_data, body, i.est_seconds, p.api_type)
+
+    job = %Job{
+      id: i.rid,
+      org_id: i.auth.org_id,
+      project_id: i.project_id,
+      env_id: i.auth.env_id,
+      key_id: i.auth.key_id,
+      key_kind: i.auth.kind,
+      provider_id: p.id,
+      api_type: to_string(p.api_type),
+      model: i.model,
+      alias_id: i.target[:alias_id],
+      upstream_model: i.target.upstream_model,
+      upstream_job_id: uid,
+      status: if(status(doc["status"]) == :in_progress, do: :in_progress, else: :queued),
+      progress: int(doc["progress"]),
+      params: params(body),
+      callback_url: if(is_binary(i.callback_url), do: i.callback_url),
+      est_cost_micros: est,
+      outputs: [],
+      attempts: i.attempts,
+      polls: 0,
+      next_poll_at: DateTime.add(now, hd(@delays), :second),
+      expires_at: DateTime.add(now, i.ttl_min * 60, :second)
+    }
+
+    case Repo.insert(job) do
+      {:ok, job} ->
+        enqueue(job.id, hd(@delays))
+
+        :telemetry.execute(
+          [:ket, :ai, :budget, :reserve],
+          %{micros: est},
+          telemetry_meta(job)
+        )
+
+        {:ok, job}
+
+      {:error, cs} ->
+        {:error, Error.from_changeset(cs)}
     end
   end
 
@@ -300,27 +304,31 @@ defmodule Ket.AI.Videos do
         :ok
 
       true ->
-        case get_json(p, job_url(p, j)) do
-          {:ok, doc} ->
-            f = parse(doc)
+        poll_upstream(j, p, now)
+    end
+  end
 
-            if f.status in @terminal do
-              finish(j, f.status, f, p)
-              :ok
-            else
-              wait(j, f.status || j.status, f.progress || j.progress, now)
-            end
+  defp poll_upstream(j, p, now) do
+    case get_json(p, job_url(p, j)) do
+      {:ok, doc} ->
+        f = parse(doc)
 
-          {:error, :not_found} ->
-            finish(j, :failed, %{
-              error: %{"code" => "not_found", "message" => "the provider no longer knows the job"}
-            })
-
-            :ok
-
-          {:error, _transient} ->
-            wait(j, j.status, j.progress, now)
+        if f.status in @terminal do
+          finish(j, f.status, f, p)
+          :ok
+        else
+          wait(j, f.status || j.status, f.progress || j.progress, now)
         end
+
+      {:error, :not_found} ->
+        finish(j, :failed, %{
+          error: %{"code" => "not_found", "message" => "the provider no longer knows the job"}
+        })
+
+        :ok
+
+      {:error, _transient} ->
+        wait(j, j.status, j.progress, now)
     end
   end
 
@@ -479,30 +487,29 @@ defmodule Ket.AI.Videos do
       set: [next_poll_at: DateTime.add(DateTime.utc_now(), 900, :second)]
     )
 
-    outs =
-      Enum.map(outs, fn o ->
-        case download(p, j, o, media.max_bytes) do
-          {:ok, path, mime} ->
-            try do
-              case Media.store_file(scope, j.id, o["index"], path, mime || o["mime"]) do
-                {:ok, m} -> Map.merge(o, %{"mime" => m.mime, "bytes" => m.bytes, "ref" => m.ref})
-                {:error, _} -> Map.put(o, "not_stored", "error")
-              end
-            after
-              File.rm(path)
-            end
-
-          {:error, :too_large} ->
-            Map.put(o, "not_stored", "too_large")
-
-          {:error, _} ->
-            Map.put(o, "not_stored", "error")
-        end
-      end)
-
+    outs = Enum.map(outs, &store_output(&1, j, p, scope, media.max_bytes))
     stored = Enum.filter(outs, &is_binary(&1["ref"]))
     if stored != [], do: Media.put_manifest(scope, j.id, j.key_id, j.key_kind, stored)
     outs
+  end
+
+  defp store_output(o, j, p, scope, max) do
+    case download(p, j, o, max) do
+      {:ok, path, mime} -> store_download(o, j, scope, path, mime)
+      {:error, :too_large} -> Map.put(o, "not_stored", "too_large")
+      {:error, _} -> Map.put(o, "not_stored", "error")
+    end
+  end
+
+  # `path` is the temp file download/4 built from the job id, never from input
+  # sobelow_skip ["Traversal.FileModule"]
+  defp store_download(o, j, scope, path, mime) do
+    case Media.store_file(scope, j.id, o["index"], path, mime || o["mime"]) do
+      {:ok, m} -> Map.merge(o, %{"mime" => m.mime, "bytes" => m.bytes, "ref" => m.ref})
+      {:error, _} -> Map.put(o, "not_stored", "error")
+    end
+  after
+    File.rm(path)
   end
 
   # the provider's output streamed to a temp file, at most `max` bytes
@@ -752,18 +759,18 @@ defmodule Ket.AI.Videos do
   @spec cancel(String.t(), String.t(), keyword()) :: {:ok, Job.t()} | {:error, Error.t()}
   def cancel(env_id, id, opts \\ []) do
     with {:ok, j} <- get(env_id, id, opts[:auth]) do
-      {:ok, j} =
-        if j.status in @open do
-          p = provider(j)
-          if p, do: cancel_upstream(p, j)
-          finish(j, :cancelled, %{})
-        else
-          {:ok, j}
-        end
-
+      {:ok, j} = cancel_open(j)
       {:ok, if(opts[:delete_outputs], do: delete_outputs(j), else: j)}
     end
   end
+
+  defp cancel_open(%{status: s} = j) when s in @open do
+    p = provider(j)
+    if p, do: cancel_upstream(p, j)
+    finish(j, :cancelled, %{})
+  end
+
+  defp cancel_open(j), do: {:ok, j}
 
   defp delete_outputs(j) do
     if Enum.any?(j.outputs, &is_binary(&1["ref"])) do
@@ -897,12 +904,7 @@ defmodule Ket.AI.Videos do
 
     case Relay.open(req, ttfb_ms: 30_000) do
       {:ok, %{status: s} = r} when s in 200..299 ->
-        with {:ok, b} <- Relay.read_body(r, @body_max, 30_000) do
-          case Usage.decode(b) do
-            %{} = d -> {:ok, d}
-            _ -> {:error, :bad_body}
-          end
-        end
+        json_body(r)
 
       {:ok, %{status: s} = r} when s in [404, 410] ->
         Relay.close(r)
@@ -914,6 +916,15 @@ defmodule Ket.AI.Videos do
 
       {:error, _} = e ->
         e
+    end
+  end
+
+  defp json_body(r) do
+    with {:ok, b} <- Relay.read_body(r, @body_max, 30_000) do
+      case Usage.decode(b) do
+        %{} = d -> {:ok, d}
+        _ -> {:error, :bad_body}
+      end
     end
   end
 
