@@ -159,7 +159,7 @@ defmodule KetWeb.AI.Proxy do
          sticky_key: sticky_key,
          sticky: sticky,
          prices: Cost.prices(t.provider, t.upstream_model),
-         obs: observe_fields(conn, req),
+         obs: observe_fields(conn, auth, req),
          attempt: %Attempt{
            format: format,
            upstream_model: t.upstream_model,
@@ -231,18 +231,14 @@ defmodule KetWeb.AI.Proxy do
          is_map(req.body) and not is_binary(req.body["prompt_cache_key"]),
        do: Sticky.prompt_cache_key(auth.env_id, key, conversation_id)
   end
+
   # 04 §2.2 request extensions for the row; headers win over body fields
-  defp observe_fields(conn, req) do
+  defp observe_fields(conn, auth, req) do
     body = if is_map(req.body), do: req.body, else: %{}
     meta = if is_map(body["metadata"]), do: body["metadata"], else: %{}
 
     %{
-      app_user_id:
-        limit(
-          AI.header(conn, "ket-user-id") || str(body["user"]) || str(body["safety_identifier"]) ||
-            str(meta["user_id"]),
-          200
-        ),
+      app_user_id: app_user_id(conn, auth, body),
       conversation_id:
         limit(
           AI.header(conn, "ket-conversation-id") || str(body["session_id"]) ||
@@ -261,6 +257,33 @@ defmodule KetWeb.AI.Proxy do
     }
   end
 
+  @doc false
+  # 04 §2.2: a vk caller (client side) names its user only with a verified ket-user-token, so ids cannot be
+  # spoofed (and cannot grow the per-user counters without bound); sk callers are trusted
+  @spec app_user_id(Plug.Conn.t(), %{kind: atom(), env_id: String.t()}, map()) :: String.t() | nil
+  def app_user_id(conn, %{kind: :sk}, body) do
+    meta = if is_map(body["metadata"]), do: body["metadata"], else: %{}
+
+    limit(
+      AI.header(conn, "ket-user-id") || str(body["user"]) || str(body["safety_identifier"]) ||
+        str(meta["user_id"]),
+      200
+    )
+  end
+
+  def app_user_id(conn, %{env_id: env_id}, _body) do
+    case AI.header(conn, "ket-user-token") do
+      nil ->
+        nil
+
+      token ->
+        case Ket.Keys.verify_user_token(env_id, token) do
+          {:ok, sub} -> limit(sub, 200)
+          _ -> nil
+        end
+    end
+  end
+
   defp str(v) when is_binary(v) and v != "", do: v
   defp str(_), do: nil
 
@@ -275,23 +298,35 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp properties(h, meta) when is_binary(h) and byte_size(h) <= 4096 do
+  @doc false
+  @spec properties(String.t() | nil, map()) :: map()
+  def properties(h, meta) when is_binary(h) and byte_size(h) <= 4096 do
     case Usage.decode(h) do
       %{} = m -> string_map(m)
       _ -> string_map(meta)
     end
   end
 
-  defp properties(_h, meta), do: string_map(meta)
+  def properties(_h, meta), do: string_map(meta)
 
-  defp string_map(m),
-    do:
-      m
-      |> Enum.filter(fn {k, v} ->
-        is_binary(k) and (is_binary(v) or is_number(v) or is_boolean(v))
-      end)
-      |> Enum.take(64)
-      |> Map.new()
+  # the body `metadata` fallback gets the header's bounds: keys <= 64 B, strings <= 256 B, 4 KB of JSON in all
+  defp string_map(m) do
+    m
+    |> Enum.filter(fn {k, v} -> is_binary(k) and byte_size(k) <= 64 and scalar?(v) end)
+    |> Enum.take(64)
+    |> Enum.reduce_while({%{}, 2}, fn {k, v}, {acc, size} ->
+      size = size + byte_size(JSON.encode!(k)) + byte_size(JSON.encode!(v)) + 2
+      if size > 4096, do: {:halt, {acc, size}}, else: {:cont, {Map.put(acc, k, v), size}}
+    end)
+    |> elem(0)
+  end
+
+  defp scalar?(v) when is_binary(v), do: byte_size(v) <= 256
+
+  defp scalar?(v) when is_integer(v),
+    do: v in -9_223_372_036_854_775_808..9_223_372_036_854_775_807
+
+  defp scalar?(v), do: is_float(v) or is_boolean(v)
 
   defp adapter(p) do
     case Adapter.module(p) do

@@ -15,7 +15,8 @@ defmodule Ket.AI.Redact do
   | custom | the env's `redact_patterns` (`Ket.AI.Settings`), values ≤ 1 MB |
 
   A match becomes `[LABEL_n]`, the same value the same placeholder within one state (one request/response pair).
-  Every regex runs with a PCRE match limit, so a pathological value costs bounded time (no match). Regex PII
+  Every regex runs with a PCRE match limit, so a pathological value costs bounded time; a value that hits the
+  limit becomes `[REDACTION_FAILED]` (fail closed). Regex PII
   detection has false negatives (names, addresses, PII split across stream deltas); it is not complete.
 
   `media/1` replaces binary media before redaction (§12.2, §24.8): data URLs and long base64 values under
@@ -211,9 +212,10 @@ defmodule Ket.AI.Redact do
   defp walk(v, st, _fun), do: {v, st}
 
   defp detect(s, st, label, mp, check) do
-    case :re.run(s, mp, [:global, {:capture, :first, :index} | @limits]) do
+    case :re.run(s, mp, [:global, :report_errors, {:capture, :first, :index} | @limits]) do
       {:match, ms} -> splice(s, Enum.map(ms, &hd/1), st, label, check, 0, [])
-      _ -> {s, st}
+      :nomatch -> {s, st}
+      {:error, _limit} -> {"[REDACTION_FAILED]", st}
     end
   rescue
     # an invalid UTF-8 value against a unicode custom pattern: that detector does not apply

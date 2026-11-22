@@ -195,4 +195,20 @@ defmodule Ket.AI.RedactTest do
     assert {bin, true} = Capture.take(capped)
     assert byte_size(bin) == 200_000
   end
+
+  test "review #79: fail closed on the match limit, no empty-match patterns, clamped upstream cost" do
+    {:ok, pats} = Settings.validate_patterns([%{"name" => "SLOW", "pattern" => "(a+)+b"}])
+    st = Redact.new(Settings.compile(pats))
+    assert {"[REDACTION_FAILED]", _} = Redact.string(String.duplicate("a", 40) <> "cb", st)
+    assert {"[SLOW_1] [SLOW_1]", _} = Redact.string("ab ab", st)
+
+    assert {:error, %{code: :invalid_input}} = Settings.validate_patterns([~S"\d*"])
+    assert {:error, %{code: :invalid_input}} = Settings.validate_patterns(["x?"])
+    assert {:ok, _} = Settings.validate_patterns([~S"\d+"])
+
+    assert %{upstream_cost_micros: 4_000_000_000_000_000_000} =
+             Ket.AI.Usage.normalize(:oa_chat, %{"cost" => 1.0e300})
+
+    assert %{upstream_cost_micros: 1_500_000} = Ket.AI.Usage.normalize(:oa_chat, %{"cost" => 1.5})
+  end
 end

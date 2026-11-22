@@ -347,6 +347,17 @@ defmodule KetWeb.AIObserveTest do
     assert hd(b.request["messages"])["content"] == big
 
     user = Ket.ID.derive_user(c.env, :app_user, "erase-me")
+
+    # an object that cannot be deleted keeps every row (the only record of its key), and the DSR fails
+    path = Path.join(c.tmp_dir, ref)
+    saved = File.read!(path)
+    File.rm!(path)
+    File.mkdir_p!(Path.join(path, "x"))
+    assert {:error, %{code: :unavailable}} = Observe.forget_user(c.env, user, conn: c.ch)
+    assert {:ok, _} = get(c, rid)
+    File.rm_rf!(path)
+    File.write!(path, saved)
+
     assert {:ok, 1} = Observe.forget_user(c.env, user, conn: c.ch)
     assert {:error, _} = Ket.Storage.get(ref)
     assert {:error, %{code: :not_found}} = get(c, rid)
@@ -376,6 +387,14 @@ defmodule KetWeb.AIObserveTest do
     assert {:ok, 1} = Observe.prune_bodies(conn: c.ch)
     assert {:error, %{code: :not_found}} = body(c, old.request_id)
     assert {:ok, _} = body(c, fresh.request_id)
+  end
+
+  test "a body side over 8 MB is stored as a truncation marker", c do
+    huge = String.duplicate("a", 9 * 1_048_576)
+    {rid, :full, :header, _} = chat(c, headers: [{"ket-log", "full"}], content: huge)
+    assert {:ok, b} = body(c, rid)
+    assert %{"$truncated" => %{"bytes" => n}} = b.request
+    assert n > 9 * 1_048_576
   end
 
   # a template request row (the shape Ket.AI.Observe hands the writer)

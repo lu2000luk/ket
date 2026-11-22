@@ -91,6 +91,10 @@ defmodule Ket.AI.Settings do
       not match?({:ok, _}, :re.compile(re, [:unicode])) ->
         {:error, "redact pattern #{name} does not compile"}
 
+      # an empty match would splice a placeholder in at every position
+      :re.run("", re, [:unicode, {:capture, :none}]) == :match ->
+        {:error, "redact pattern #{name} matches the empty string"}
+
       true ->
         {:ok, %{"name" => name, "pattern" => re}}
     end
