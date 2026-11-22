@@ -234,10 +234,18 @@ defmodule KetWeb.AIFeaturesTest do
     no_upstream()
     event()
 
-    assert Cache.options("on;ttl=600") == %{read: true, write: true, ttl_ms: 600_000}
+    assert Cache.options("on;ttl=600") == %{
+             read: true,
+             write: true,
+             ttl_ms: 600_000,
+             semantic: true
+           }
+
+    assert Cache.options("on;semantic=off").semantic == false
     assert Cache.options("on;ttl=bogus").ttl_ms == 3_600_000
     assert Cache.options("on;ttl=99999999").ttl_ms == 7 * 86_400_000
-    assert Cache.options("off") == nil
+    assert Cache.options("off") == :off
+    assert Cache.options("bogus") == nil
     assert Cache.options(nil) == nil
   end
 

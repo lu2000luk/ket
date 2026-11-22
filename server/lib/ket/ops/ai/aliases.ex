@@ -106,7 +106,41 @@ defmodule Ket.Ops.AI.AliasSchemas do
       additionalProperties: false,
       properties: %{
         enabled: %Schema{type: :boolean},
-        ttl_s: %Schema{type: :integer, minimum: 1, maximum: 2_592_000}
+        ttl_s: %Schema{type: :integer, minimum: 1, maximum: 2_592_000},
+        semantic: %Schema{
+          type: :object,
+          additionalProperties: false,
+          description:
+            "semantic cache (04 §8.8): similar last user messages replay a stored answer; off unless enabled",
+          properties: %{
+            enabled: %Schema{type: :boolean},
+            threshold: %Schema{
+              type: :number,
+              minimum: 0,
+              maximum: 1,
+              description: "cosine similarity for a hit, default 0.95"
+            },
+            ttl_s: %Schema{type: :integer, minimum: 1, maximum: 2_592_000},
+            scope: %Schema{
+              type: :string,
+              enum: ["user", "shared"],
+              description: "user (default): per end-user id; shared: env-wide"
+            },
+            embedding_model: %Schema{
+              type: :string,
+              maxLength: 512,
+              description: "embedding alias or <provider>/<model>, default ket-embedder"
+            },
+            multi_turn: %Schema{type: :boolean, description: "also cache multi-turn requests"},
+            allow_tools: %Schema{type: :boolean, description: "also cache requests with tools"},
+            allow_high_temperature: %Schema{
+              type: :boolean,
+              description: "also cache requests with temperature > 0.5"
+            },
+            lookup_timeout_ms: %Schema{type: :integer, minimum: 1, maximum: 5000},
+            embed_timeout_ms: %Schema{type: :integer, minimum: 100, maximum: 30_000}
+          }
+        }
       }
     }
 

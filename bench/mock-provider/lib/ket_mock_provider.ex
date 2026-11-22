@@ -32,6 +32,11 @@ defmodule KetMock.Provider do
       `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2)
     * `echo=1`: the reply text is the last user message's text (streams send it as one delta), so tests see what
       Ket sent upstream (redaction, rendered prompts) and can make the model answer JSON
+    * `guard=1`: a Llama-Guard-style classifier (04 §14, #167): answers `unsafe` and `S1` on two lines when the last user message holds
+      a term of `bench/fixtures/ai/guardrails/mock_terms.json` (`unsafe` or `injection`), else `safe`
+    * `embed=bow` (embeddings): a deterministic bag-of-words vector (256 dims, one per `crc32(word) rem 256`,
+      L2-normalized), so near-duplicate texts are close in cosine similarity (the semantic cache tests, §8.8)
+    * `POST …/moderations` (OpenAI moderation): `flagged` with category scores when an input holds an `unsafe` term
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -125,6 +130,7 @@ defmodule KetMock.Provider do
   defp route(conn, "POST", ["messages" | _], body, _o), do: chat(conn, :an, decode(body))
   defp route(conn, "POST", ["embeddings" | _], body, _o), do: embeddings(conn, decode(body))
   defp route(conn, "POST", ["rerank" | _], body, _o), do: rerank(conn, decode(body))
+  defp route(conn, "POST", ["moderations" | _], body, _o), do: moderations(conn, decode(body))
   defp route(conn, "POST", ["generations", "images" | _], body, _o), do: images(conn, decode(body))
   defp route(conn, "POST", ["speech", "audio" | _], body, _o), do: speech(conn, decode(body))
   defp route(conn, "POST", ["transcriptions", "audio" | _], body, _o), do: transcribe(conn, body)
@@ -293,7 +299,13 @@ defmodule KetMock.Provider do
   defp est(req), do: max(div(byte_size(JSON.encode!(req)), 4), 1)
 
   defp whole(fmt, model, k, req) do
-    content = if k["echo"] == "1", do: last_user(fmt, req), else: String.duplicate(text(k), int(k, "chunks", 5))
+    content =
+      cond do
+        k["guard"] == "1" -> guard(last_user(fmt, req))
+        k["echo"] == "1" -> last_user(fmt, req)
+        true -> String.duplicate(text(k), int(k, "chunks", 5))
+      end
+
     u = if k["no_usage"] == "1", do: nil, else: usage(fmt, k, req)
 
     case fmt do
@@ -526,9 +538,57 @@ defmodule KetMock.Provider do
 
   defp embeddings(conn, req) do
     inputs = List.wrap(req["input"])
-    data = inputs |> Enum.with_index() |> Enum.map(fn {_, i} -> %{object: "embedding", index: i, embedding: vector(3)} end)
+    bow = knobs(conn, req["model"])["embed"] == "bow"
+
+    data =
+      inputs
+      |> Enum.with_index()
+      |> Enum.map(fn {text, i} ->
+        %{object: "embedding", index: i, embedding: if(bow, do: bow(text), else: vector(3))}
+      end)
+
     tokens = est(req)
     json(conn, 200, %{object: "list", data: data, model: req["model"], usage: %{prompt_tokens: tokens, total_tokens: tokens}})
+  end
+
+  # bag of words: one dimension per crc32(word) rem 256, L2-normalized
+  defp bow(text) when is_binary(text) do
+    counts =
+      text
+      |> String.downcase()
+      |> String.split(~r/[^a-z0-9]+/, trim: true)
+      |> Enum.frequencies_by(&rem(:erlang.crc32(&1), 256))
+
+    norm = counts |> Map.values() |> Enum.map(&(&1 * &1)) |> Enum.sum() |> :math.sqrt()
+    for d <- 0..255, do: if(norm == 0, do: 0.0, else: Map.get(counts, d, 0) / norm)
+  end
+
+  defp bow(_), do: List.duplicate(0.0, 256)
+
+  defp terms do
+    {:ok, raw} = File.read(Path.join([@fixtures, "guardrails", "mock_terms.json"]))
+    JSON.decode!(raw)
+  end
+
+  defp has_term?(text, kind) do
+    t = String.downcase(text)
+    Enum.any?(terms()[kind], &String.contains?(t, &1))
+  end
+
+  defp guard(text),
+    do: if(has_term?(text, "unsafe") or has_term?(text, "injection"), do: "unsafe\nS1", else: "safe")
+
+  defp moderations(conn, req) do
+    results =
+      for input <- List.wrap(req["input"]) do
+        text = if is_binary(input), do: input, else: input["text"] || ""
+        flagged = has_term?(text, "unsafe")
+        score = if flagged, do: 0.91, else: 0.01
+        cats = %{"violence" => score, "harassment" => 0.01, "self-harm" => 0.01}
+        %{flagged: flagged, categories: Map.new(cats, fn {c, v} -> {c, v > 0.5} end), category_scores: cats}
+      end
+
+    json(conn, 200, %{id: "modr-mock", model: req["model"] || "omni-moderation-latest", results: results})
   end
 
   defp rerank(conn, req) do

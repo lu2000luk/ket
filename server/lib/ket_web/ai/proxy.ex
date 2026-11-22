@@ -18,9 +18,14 @@ defmodule KetWeb.AI.Proxy do
     * Guardrails (§14, `Ket.AI.Guardrails`): pre checks run on the routed request (block, redact, flag, route); post
       checks on the response (non-streamed: block, redact, flag, and the pre-redaction placeholders are put back;
       streamed: after the stream, or before it is sent in `buffered` mode).
-    * Response cache (§8.7, `Ket.AI.Cache`): with `ket-cache: on`, the key is computed after routing and a hit
-      replays the stored bytes (streams: the SSE chunks at full speed) with `ket-cache: hit`, no upstream call and
-      zero usage (`saved_usage` = the original's). `n > 1` (or Gemini `candidateCount > 1`) bypasses it.
+    * Response cache (§8.7, `Ket.AI.Cache`): with `ket-cache: on` (or the alias mapping's `response_cache.enabled`
+      for requests without tools), the key is computed after routing and a hit replays the stored bytes (streams:
+      the SSE chunks at full speed) with `ket-cache: hit`, no upstream call and zero usage (`saved_usage` = the
+      original's). `n > 1` (or Gemini `candidateCount > 1`) bypasses it. `ket-cache: off` turns caching off.
+    * Semantic cache (§8.8, `Ket.AI.SemanticCache`, aliases with `response_cache.semantic`): after an exact miss the
+      last user message is embedded and a stored answer of a similar one is replayed like an exact hit
+      (`ket-cache: hit`, `ket-cache-semantic: hit`, `ket-cache-similarity`); else `ket-cache-semantic` is `miss`,
+      `timeout` (the search deadline) or `bypass` (with `ket-warning`), and the answer is stored.
     * Non-streamed: the body is buffered (`max_body_bytes`, 32 MB) and sent unchanged unless a post guardrail or
       rehydration changed it; usage comes from `Ket.AI.Usage.extract/2`.
     * Streamed: client headers go out on the upstream's first 2xx, then every upstream chunk is written as is and fed
@@ -64,6 +69,7 @@ defmodule KetWeb.AI.Proxy do
     Guardrails,
     Prompts,
     Relay,
+    SemanticCache,
     Snapshot,
     Text,
     Usage
@@ -150,7 +156,7 @@ defmodule KetWeb.AI.Proxy do
          :ok <- documents_ok(req, t, entry),
          {:ok, adapter} <- adapter(t.provider) do
       body = with_params(attempt_body(req), t)
-      {cache, req} = cache_opts(conn, req, t, auth.env_id)
+      {cache, semantic, req} = cache_opts(conn, req, t, auth.env_id)
       # an empty model is alias `default` (04 §2.2)
       requested = if requested in [nil, ""], do: first[:alias], else: requested
 
@@ -165,6 +171,8 @@ defmodule KetWeb.AI.Proxy do
          abort: abort_action(conn, auth, t),
          guard: guard,
          cache: cache,
+         semantic: semantic,
+         snap: snap,
          prompt_version_id: prompt && prompt.id,
          route_reason:
            guard.reason ||
@@ -367,7 +375,9 @@ defmodule KetWeb.AI.Proxy do
              Guardrails.pre(pre, %{
                format: req.format,
                body: req.body,
-               est_input_tokens: req.est_input_tokens
+               est_input_tokens: req.est_input_tokens,
+               snap: snap,
+               who: %{org_id: auth.org_id, env_id: auth.env_id}
              }) do
         req = if r.changed, do: rebody(req, r.body), else: req
         guard = %{guard | back: r.back, flags: r.flags}
@@ -384,45 +394,70 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  # {exact cache opts | nil, semantic plan | nil, req}: the `ket-cache` header, else the alias's `response_cache`
+  # (exact: not for requests with tools, 04 §8.7); the semantic plan only for aliases that opted in (§8.8)
   defp cache_opts(conn, req, t, env_id) do
-    case Cache.options(AI.header(conn, "ket-cache")) do
-      nil ->
-        {nil, req}
+    header = Cache.options(AI.header(conn, "ket-cache"))
 
-      _o when req.op != :chat ->
-        {nil, req}
+    semantic? =
+      header != :off and SemanticCache.settings(t) != nil and (header == nil or header.semantic)
 
-      o ->
-        req = decoded(req)
+    alias_exact? =
+      header == nil and match?(%{mapping: %{response_cache: %{"enabled" => true}}}, t)
 
-        cond do
-          not is_map(req.body) ->
-            {nil, req}
+    req = if semantic? or alias_exact? or header not in [nil, :off], do: decoded(req), else: req
 
-          multi?(req.body) ->
-            {Map.merge(o, %{
-               read: false,
-               write: false,
-               status: :bypass,
-               warning: "n > 1 is not cached"
-             }), req}
+    exact =
+      exact_opts(if(alias_exact?, do: alias_cache(t, req.body), else: header), req, t, env_id)
 
-          true ->
-            key =
-              Cache.key(
-                env_id,
-                t.provider.id,
-                t.upstream_model,
-                req.format,
-                req.op,
-                req.stream,
-                req.body
-              )
+    {exact, if(semantic?, do: semantic_plan(conn, req, t, env_id)), req}
+  end
 
-            {Map.merge(o, %{key: key, status: if(o.read, do: :miss, else: :bypass), warning: nil}),
-             req}
-        end
+  defp alias_cache(%{mapping: %{response_cache: rc}}, body) do
+    if is_map(body) and not tools?(body),
+      do: %{read: true, write: true, ttl_ms: (rc["ttl_s"] || 3600) * 1000, semantic: true}
+  end
+
+  defp tools?(body), do: Enum.any?(["tools", "functions"], &(body[&1] not in [nil, []]))
+
+  defp exact_opts(o, _req, _t, _env_id) when o in [nil, :off], do: nil
+  defp exact_opts(_o, %{op: op}, _t, _env_id) when op != :chat, do: nil
+  defp exact_opts(_o, %{body: body}, _t, _env_id) when not is_map(body), do: nil
+
+  defp exact_opts(o, req, t, env_id) do
+    if multi?(req.body) do
+      Map.merge(o, %{read: false, write: false, status: :bypass, warning: "n > 1 is not cached"})
+    else
+      key =
+        Cache.key(
+          env_id,
+          t.provider.id,
+          t.upstream_model,
+          req.format,
+          req.op,
+          req.stream,
+          req.body
+        )
+
+      Map.merge(o, %{key: key, status: if(o.read, do: :miss, else: :bypass), warning: nil})
     end
+  end
+
+  defp semantic_plan(conn, req, t, env_id) do
+    case SemanticCache.plan(req, t, env_id, end_user(conn, req.body)) do
+      nil -> nil
+      {:bypass, why} -> %{status: :bypass, warning: why}
+      plan -> Map.merge(plan, %{status: :miss, warning: nil})
+    end
+  end
+
+  # the end user a semantic cache entry is scoped to (§8.8): `ket-user-id`, else the body's own user fields
+  defp end_user(conn, body) do
+    b = if is_map(body), do: body, else: %{}
+    meta = if is_map(b["metadata"]), do: b["metadata"], else: %{}
+
+    [AI.header(conn, "ket-user-id"), b["user"], b["safety_identifier"], meta["user_id"]]
+    |> Enum.find(&(is_binary(&1) and &1 != ""))
   end
 
   defp multi?(body) do
@@ -476,7 +511,7 @@ defmodule KetWeb.AI.Proxy do
     case Cache.get(key, ctx.auth.env_id, ctx.requested) do
       nil ->
         Cache.count(ctx.auth.env_id, :miss)
-        attempt(conn, ctx, 1)
+        semantic(conn, ctx)
 
       value ->
         Cache.count(ctx.auth.env_id, :hit)
@@ -486,10 +521,30 @@ defmodule KetWeb.AI.Proxy do
 
   defp cached(conn, %{cache: %{status: :bypass}} = ctx) do
     Cache.count(ctx.auth.env_id, :bypass)
-    attempt(conn, ctx, 1)
+    semantic(conn, ctx)
   end
 
-  defp cached(conn, ctx), do: attempt(conn, ctx, 1)
+  defp cached(conn, ctx), do: semantic(conn, ctx)
+
+  # after an exact miss: the semantic cache (04 §8.8); the vector is kept so the answer can be stored
+  defp semantic(conn, %{semantic: %{partition: _} = plan} = ctx) do
+    env_id = ctx.auth.env_id
+
+    case SemanticCache.lookup(plan, ctx.snap, %{org_id: ctx.auth.org_id, env_id: env_id}) do
+      {:hit, value, sim, _vector} ->
+        Cache.count(env_id, :semantic_hit)
+        hit(conn, %{ctx | semantic: Map.merge(plan, %{status: :hit, similarity: sim})}, value)
+
+      {:error, _} ->
+        attempt(conn, %{ctx | semantic: %{plan | status: :error}}, 1)
+
+      {status, vector} ->
+        Cache.count(env_id, :semantic_miss)
+        attempt(conn, %{ctx | semantic: Map.merge(plan, %{status: status, vector: vector})}, 1)
+    end
+  end
+
+  defp semantic(conn, ctx), do: attempt(conn, ctx, 1)
 
   defp estimate(conn, ctx) do
     n = ctx.req.est_input_tokens
@@ -593,7 +648,7 @@ defmodule KetWeb.AI.Proxy do
 
   defp error_body(_ctx, r, body), do: {content_type(r.headers, "application/json"), body}
 
-  defp fail(conn, ctx, %Error{} = e, n, extra \ %{}) do
+  defp fail(conn, ctx, %Error{} = e, n, extra \\ %{}) do
     conn = AI.error(conn, ctx.req.format, e, ctx.rid)
 
     fields =
@@ -668,7 +723,7 @@ defmodule KetWeb.AI.Proxy do
   defp settle(_ctx, u), do: {u, false}
   # post guardrails and rehydration, then the response (shared by upstream bodies and cache hits)
   defp respond(conn, ctx, up_headers, n, status, ctype, body, fields, overhead) do
-    case Guardrails.post(ctx.guard.post, ctx.req.format, body, ctx.guard.back) do
+    case Guardrails.post(ctx.guard.post, ctx.req.format, body, ctx.guard.back, guard_ctx(ctx)) do
       {:ok, out, flags} ->
         ov = overhead.()
 
@@ -705,11 +760,33 @@ defmodule KetWeb.AI.Proxy do
 
   # --- cache ------------------------------------------------------------------------------------------------------
 
-  defp store(%{cache: %{write: true, key: key, ttl_ms: ttl}} = ctx, value) do
-    Cache.put(key, ctx.auth.env_id, ctx.requested, value.(), ttl)
+  # model checks in guardrails call through the request's snapshot (#167)
+  defp guard_ctx(ctx),
+    do: %{snap: ctx.snap, who: %{org_id: ctx.auth.org_id, env_id: ctx.auth.env_id}}
+
+  defp store(ctx, value) do
+    v =
+      case ctx.cache do
+        %{write: true, key: key, ttl_ms: ttl} ->
+          v = value.()
+          Cache.put(key, ctx.auth.env_id, ctx.requested, v, ttl)
+          v
+
+        _ ->
+          nil
+      end
+
+    case ctx.semantic do
+      %{vector: [_ | _] = vector} = plan ->
+        SemanticCache.store(plan, vector, ctx.auth.env_id, ctx.requested, v || value.())
+
+      _ ->
+        :ok
+    end
   end
 
-  defp store(_ctx, _value), do: :ok
+  defp writes_cache?(ctx),
+    do: match?(%{write: true}, ctx.cache) or match?(%{vector: [_ | _]}, ctx.semantic)
 
   defp hit(conn, ctx, %{body: body} = v) do
     {_, finish} = Usage.extract(ctx.req.format, body)
@@ -757,7 +834,7 @@ defmodule KetWeb.AI.Proxy do
     t_head = now_us()
     post = ctx.guard.post
     hold = Enum.any?(post, &(&1.stream_mode == :buffered))
-    write_cache = n > 0 and match?(%{write: true}, ctx.cache)
+    write_cache = n > 0 and writes_cache?(ctx)
     collect = hold or post != [] or write_cache
 
     conn = if hold, do: conn, else: open_stream(conn, ctx, r, n, t_sent, t_head)
@@ -833,7 +910,11 @@ defmodule KetWeb.AI.Proxy do
       case {ctx.guard.post, acc.buf} do
         {[_ | _] = post, buf} when is_list(buf) ->
           {:ok, flags} =
-            Guardrails.post_text(post, Text.sse_output(ctx.req.format, Enum.reverse(buf)))
+            Guardrails.post_text(
+              post,
+              Text.sse_output(ctx.req.format, Enum.reverse(buf)),
+              guard_ctx(ctx)
+            )
 
           flags
 
@@ -851,7 +932,11 @@ defmodule KetWeb.AI.Proxy do
     else
       bytes = acc.buf |> Enum.reverse() |> IO.iodata_to_binary()
 
-      case Guardrails.post_text(ctx.guard.post, Text.sse_output(ctx.req.format, bytes)) do
+      case Guardrails.post_text(
+             ctx.guard.post,
+             Text.sse_output(ctx.req.format, bytes),
+             guard_ctx(ctx)
+           ) do
         {:ok, flags} ->
           conn = open_stream(acc.conn, ctx, r, n, t_sent, t_head)
 
@@ -938,6 +1023,7 @@ defmodule KetWeb.AI.Proxy do
       |> put_resp_header("ket-attempts", Integer.to_string(n))
       |> put_resp_header("ket-route-reason", ctx.route_reason)
       |> cache_headers(ctx.cache)
+      |> semantic_headers(Map.get(ctx, :semantic))
 
     Enum.reduce(up_headers, conn, fn {k, v}, conn ->
       case upstream_header(k) do
@@ -945,6 +1031,26 @@ defmodule KetWeb.AI.Proxy do
         name -> put_resp_header(conn, name, v)
       end
     end)
+  end
+
+  defp semantic_headers(conn, nil), do: conn
+
+  defp semantic_headers(conn, %{status: :hit} = s) do
+    conn
+    |> put_resp_header("ket-cache", "hit")
+    |> put_resp_header("ket-cache-semantic", "hit")
+    |> put_resp_header(
+      "ket-cache-similarity",
+      :erlang.float_to_binary(s.similarity * 1.0, decimals: 4)
+    )
+  end
+
+  defp semantic_headers(conn, s) do
+    conn = put_resp_header(conn, "ket-cache-semantic", Atom.to_string(s.status))
+
+    if s[:warning],
+      do: put_resp_header(conn, "ket-warning", "semantic cache: " <> s.warning),
+      else: conn
   end
 
   defp cache_headers(conn, nil), do: conn
@@ -1014,7 +1120,9 @@ defmodule KetWeb.AI.Proxy do
           usage_estimated: false,
           finish_reason: nil,
           error: nil,
-          cache_status: if(ctx.cache, do: ctx.cache.status, else: :none),
+          cache_status: cache_status(ctx),
+          semantic_cache: (ctx[:semantic] || %{})[:status],
+          cache_similarity: (ctx[:semantic] || %{})[:similarity],
           saved_usage: nil,
           guardrail_flags: ctx.guard.flags,
           prompt_version_id: ctx.prompt_version_id,
@@ -1025,6 +1133,13 @@ defmodule KetWeb.AI.Proxy do
       )
     )
   end
+
+  # a semantic hit is a hit; a semantic lookup without an exact cache reports its own result
+  defp cache_status(%{semantic: %{status: :hit}}), do: :hit
+  defp cache_status(%{cache: %{status: s}}), do: s
+  defp cache_status(%{semantic: %{status: s}}) when s in [:miss, :timeout, :error], do: :miss
+  defp cache_status(%{semantic: %{status: :bypass}}), do: :bypass
+  defp cache_status(_ctx), do: :none
 
   defp now_us, do: System.monotonic_time(:microsecond)
   defp now_ms, do: System.monotonic_time(:millisecond)

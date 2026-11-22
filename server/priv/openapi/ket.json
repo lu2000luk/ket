@@ -80,6 +80,21 @@
             "x-struct": null,
             "x-validate": null
           },
+          "semantic_hits": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "semantic_misses": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "semantic_writes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "writes": {
             "type": "integer",
             "x-struct": null,
@@ -3185,7 +3200,9 @@
               "regex_deny",
               "max_input_tokens",
               "max_cost_micros",
-              "json_schema"
+              "json_schema",
+              "moderation",
+              "prompt_injection_heuristic"
             ],
             "type": "string",
             "x-struct": null,
@@ -3610,6 +3627,84 @@
                 "properties": {
                   "enabled": {
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "semantic": {
+                    "additionalProperties": false,
+                    "description": "semantic cache (04 §8.8): similar last user messages replay a stored answer; off unless enabled",
+                    "properties": {
+                      "allow_high_temperature": {
+                        "description": "also cache requests with temperature > 0.5",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "allow_tools": {
+                        "description": "also cache requests with tools",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "embed_timeout_ms": {
+                        "maximum": 30000,
+                        "minimum": 100,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "embedding_model": {
+                        "description": "embedding alias or <provider>/<model>, default ket-embedder",
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "enabled": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "lookup_timeout_ms": {
+                        "maximum": 5000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "multi_turn": {
+                        "description": "also cache multi-turn requests",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "scope": {
+                        "description": "user (default): per end-user id; shared: env-wide",
+                        "enum": [
+                          "user",
+                          "shared"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "threshold": {
+                        "description": "cosine similarity for a hit, default 0.95",
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ttl_s": {
+                        "maximum": 2592000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -7350,6 +7445,27 @@
         "x-struct": "Elixir.Ket.Ops.AI.Catalog.Sync.Output",
         "x-validate": null
       },
+      "AiPlaygroundRunOutput": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/AiPlaygroundResult"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPlaygroundRunOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Playground.Run.Output",
+        "x-validate": null
+      },
       "GroupsListOutput": {
         "properties": {
           "groups": {
@@ -8568,6 +8684,84 @@
                   "properties": {
                     "enabled": {
                       "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "semantic": {
+                      "additionalProperties": false,
+                      "description": "semantic cache (04 §8.8): similar last user messages replay a stored answer; off unless enabled",
+                      "properties": {
+                        "allow_high_temperature": {
+                          "description": "also cache requests with temperature > 0.5",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "allow_tools": {
+                          "description": "also cache requests with tools",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "embed_timeout_ms": {
+                          "maximum": 30000,
+                          "minimum": 100,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "embedding_model": {
+                          "description": "embedding alias or <provider>/<model>, default ket-embedder",
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "enabled": {
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "lookup_timeout_ms": {
+                          "maximum": 5000,
+                          "minimum": 1,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "multi_turn": {
+                          "description": "also cache multi-turn requests",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scope": {
+                          "description": "user (default): per end-user id; shared: env-wide",
+                          "enum": [
+                            "user",
+                            "shared"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "threshold": {
+                          "description": "cosine similarity for a hit, default 0.95",
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "ttl_s": {
+                          "maximum": 2592000,
+                          "minimum": 1,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "type": "object",
                       "x-struct": null,
                       "x-validate": null
                     },
@@ -11314,6 +11508,27 @@
         "x-struct": "Elixir.Ket.Ops.AI.CatalogModel",
         "x-validate": null
       },
+      "AiPromptsGetOutput": {
+        "properties": {
+          "prompt": {
+            "$ref": "#/components/schemas/AiPrompt"
+          },
+          "version": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiPromptVersion"
+              }
+            ],
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPromptsGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Prompts.Get.Output",
+        "x-validate": null
+      },
       "FlagsListUserOverridesOutput": {
         "properties": {
           "overrides": {
@@ -11538,6 +11753,23 @@
               "$ref": "#/components/schemas/AiCacheNodeStats"
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "semantic_hit_rate": {
+            "description": "semantic_hits / (semantic_hits + semantic_misses)",
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "semantic_hits": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "semantic_misses": {
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           }
@@ -11866,6 +12098,12 @@
           "purged": {
             "description": "entries dropped on this node and in the shared L2; other nodes drop theirs too",
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "semantic_purged": {
+            "description": "whether the semantic cache's rows were deleted (false when ClickHouse failed)",
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           }
@@ -25215,7 +25453,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The exact-match AI response cache of this environment (opt in per request with the ket-cache header: on,\non;ttl=<seconds>, refresh): entries and bytes held per node, and lookup counters since each node started (hits,\nmisses, writes, bypasses for n > 1 or refresh). hit_rate is hits / (hits + misses) over all nodes. Cache entries\nare keyed by provider and upstream model after routing, so an alias remap starts a fresh cache.\n",
+        "description": "The exact-match AI response cache of this environment (opt in per request with the ket-cache header: on,\non;ttl=<seconds>, refresh): entries and bytes held per node, and lookup counters since each node started (hits,\nmisses, writes, bypasses for n > 1 or refresh), plus the semantic cache's counters (aliases with\nresponse_cache.semantic: hits at or above the similarity threshold, misses, stored responses). hit_rate is hits /\n(hits + misses) over all nodes. Entries are keyed by provider and upstream model after routing, so an alias\nremap starts a fresh cache.\n",
         "operationId": "ai_cache.stats",
         "parameters": [
           {
@@ -29911,7 +30149,9 @@
                       "regex_deny",
                       "max_input_tokens",
                       "max_cost_micros",
-                      "json_schema"
+                      "json_schema",
+                      "moderation",
+                      "prompt_injection_heuristic"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -29919,7 +30159,7 @@
                   },
                   "config": {
                     "additionalProperties": true,
-                    "description": "pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}",
+                    "description": "pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}; moderation {model? (default ket-guard), mode? classifier|endpoint, categories?, threshold?, system_prompt?, timeout_ms?, on_error? block|allow}; prompt_injection_heuristic {threshold? (0.8), patterns? [regex | {pattern, weight}], roles? (user, tool), classifier_model?, system_prompt?, timeout_ms?, on_error?}",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -33638,7 +33878,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the AI proxy guardrails of this environment in the order they run (position 0 first): pre checks on the\nrequest (pii, regex_deny, max_input_tokens, max_cost_micros) and post checks on the response (pii, regex_deny,\njson_schema), each with its action (block, redact, flag, route:<model>) and applies_to filter. Paged by\nposition, limit (default 50) and after.\n",
+        "description": "Lists the AI proxy guardrails of this environment in the order they run (position 0 first): pre checks on the\nrequest (pii, regex_deny, max_input_tokens, max_cost_micros, moderation, prompt_injection_heuristic) and post\nchecks on the response (pii, regex_deny, json_schema, moderation), each with its action (block, redact, flag, route:<model>) and applies_to filter. Paged by\nposition, limit (default 50) and after.\n",
         "operationId": "ai_guardrails.list",
         "parameters": [
           {
@@ -33710,7 +33950,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Adds an AI proxy guardrail to this environment (04 §14). check_kind: pii (pre or post; config detectors among\nemail phone card iban ssn ip secret, plus custom patterns), regex_deny (patterns), max_input_tokens (pre, max),\nmax_cost_micros (pre, max and the target's input/output price in USD micros per 1M tokens), json_schema (post,\nschema: the assistant text must be JSON matching it). action: block (400 guardrail_blocked), redact (pii and\nregex_deny: placeholders like [EMAIL_1], put back in non-streamed responses), flag (tags the request row),\nroute:<model> (pre: serve with that alias or <provider>/<model>). Takes effect within seconds.\n",
+        "description": "Adds an AI proxy guardrail to this environment (04 §14). check_kind: pii (pre or post; config detectors among\nemail phone card iban ssn ip secret, plus custom patterns), regex_deny (patterns), max_input_tokens (pre, max),\nmax_cost_micros (pre, max and the target's input/output price in USD micros per 1M tokens), json_schema (post,\nschema: the assistant text must be JSON matching it), moderation (pre or post: a classifier chat model, default\nalias ket-guard, or mode endpoint: an OpenAI-compatible /moderations), prompt_injection_heuristic (pre: weighted\nrules on user and tool turns, threshold 0.8, optional classifier_model). action: block (400 guardrail_blocked), redact (pii and\nregex_deny: placeholders like [EMAIL_1], put back in non-streamed responses), flag (tags the request row),\nroute:<model> (pre: serve with that alias or <provider>/<model>). Takes effect within seconds.\n",
         "operationId": "ai_guardrails.create",
         "parameters": [
           {
@@ -33752,7 +33992,9 @@
                       "regex_deny",
                       "max_input_tokens",
                       "max_cost_micros",
-                      "json_schema"
+                      "json_schema",
+                      "moderation",
+                      "prompt_injection_heuristic"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -33760,7 +34002,7 @@
                   },
                   "config": {
                     "additionalProperties": true,
-                    "description": "pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}",
+                    "description": "pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}; moderation {model? (default ket-guard), mode? classifier|endpoint, categories?, threshold?, system_prompt?, timeout_ms?, on_error? block|allow}; prompt_injection_heuristic {threshold? (0.8), patterns? [regex | {pattern, weight}], roles? (user, tool), classifier_model?, system_prompt?, timeout_ms?, on_error?}",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -35694,7 +35936,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sends one conversation to 1 to 4 models side by side (aliases or <provider>/<model> with direct access on)\r\nand returns each answer with usage, cache tokens, cost (when the provider reports it) and latency (04 §15.2).\r\nGive messages ([{role, content}]) or prompt {slug, label | version, variables} to render a managed prompt.\r\nCalls are real provider requests: they count toward the environment's spend and budgets\r\n(origin ket_feature, purpose playground). Results are also streamed on topic ai_playground:<run_id>.\r\n",
+        "description": "Sends one conversation to 1 to 4 models side by side (aliases or <provider>/<model> with direct access on)\nand returns each answer with usage, cache tokens, cost (when the provider reports it) and latency (04 §15.2).\nGive messages ([{role, content}]) or prompt {slug, label | version, variables} to render a managed prompt.\nCalls are real provider requests: they count toward the environment's spend and budgets\n(origin ket_feature, purpose playground). Results are also streamed on topic ai_playground:<run_id>.\n",
         "operationId": "ai_playground.run",
         "parameters": [
           {
@@ -36650,6 +36892,84 @@
                     "properties": {
                       "enabled": {
                         "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "semantic": {
+                        "additionalProperties": false,
+                        "description": "semantic cache (04 §8.8): similar last user messages replay a stored answer; off unless enabled",
+                        "properties": {
+                          "allow_high_temperature": {
+                            "description": "also cache requests with temperature > 0.5",
+                            "type": "boolean",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "allow_tools": {
+                            "description": "also cache requests with tools",
+                            "type": "boolean",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "embed_timeout_ms": {
+                            "maximum": 30000,
+                            "minimum": 100,
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "embedding_model": {
+                            "description": "embedding alias or <provider>/<model>, default ket-embedder",
+                            "maxLength": 512,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "lookup_timeout_ms": {
+                            "maximum": 5000,
+                            "minimum": 1,
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "multi_turn": {
+                            "description": "also cache multi-turn requests",
+                            "type": "boolean",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "scope": {
+                            "description": "user (default): per end-user id; shared: env-wide",
+                            "enum": [
+                              "user",
+                              "shared"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "threshold": {
+                            "description": "cosine similarity for a hit, default 0.95",
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "ttl_s": {
+                            "maximum": 2592000,
+                            "minimum": 1,
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -38828,7 +39148,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Drops cached AI responses of this environment: all of them, those of requests that named one model (an alias,\na ket/prompt reference or <provider>/<model>), or those whose cache key starts with key_prefix. Every node drops\nits entries and the optional Valkey L2 is cleared too. The next matching request goes to the provider again.\n",
+        "description": "Drops cached AI responses of this environment: all of them, those of requests that named one model (an alias,\na ket/prompt reference or <provider>/<model>), or those whose cache key starts with key_prefix. Every node drops\nits entries and the optional Valkey L2 is cleared too; unless semantic is false or key_prefix is given, the\nsemantic cache's stored responses (ClickHouse) of the same scope are deleted as well. The next matching request\ngoes to the provider again.\n",
         "operationId": "ai_cache.purge",
         "parameters": [
           {
@@ -38863,6 +39183,12 @@
                     "description": "only entries of requests that named this model (alias, prompt or <provider>/<model>)",
                     "maxLength": 512,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "semantic": {
+                    "description": "also delete the semantic cache's stored responses (default true; not with key_prefix)",
+                    "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
                   }

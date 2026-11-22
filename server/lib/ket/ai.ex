@@ -10,7 +10,8 @@ defmodule Ket.AI do
   `priv/ai/catalog.json`, the daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and
   `Ket.AI.Aliases` (alias definitions and per-env mappings, resolved by `Ket.AI.Snapshot`). #83: `Ket.AI.Cache`
   (exact-match response cache, §8.7), `Ket.AI.Guardrails` and `Ket.AI.Redact` (§14, §12.3), `Ket.AI.Prompts` (managed
-  prompts, §15.1), `Ket.AI.Playground` (§15.2) and `Ket.AI.Text` (content strings per format). The `/ai/` routes are
+  prompts, §15.1), `Ket.AI.Playground` (§15.2) and `Ket.AI.Text` (content strings per format); #167: `Ket.AI.SemanticCache` (§8.8) and
+  `Ket.AI.Internal` (Ket's own embedding and classifier calls). The `/ai/` routes are
   `KetWeb.AI`. Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_aliases.*`, `ai_catalog.*`, `ai_cache.*`,
   `ai_guardrails.*`, `ai_prompts.*`, `ai_playground.run` (`Ket.Ops.AI.*`).
   """
@@ -41,6 +42,7 @@ defmodule Ket.AI do
       Formats,
       Guardrail,
       Guardrails,
+      Internal,
       Jobs.CatalogSync,
       ModelAlias,
       Playground,
@@ -57,6 +59,7 @@ defmodule Ket.AI do
       Redact,
       Redacted,
       Relay,
+      SemanticCache,
       Snapshot,
       SSE.Scan,
       Text,

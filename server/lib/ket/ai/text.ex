@@ -56,6 +56,60 @@ defmodule Ket.AI.Text do
     Enum.reverse(acc)
   end
 
+  @doc """
+  The request's turns in order, `[{role, text}]`: role `:system` (system / developer prompts), `:user`, `:assistant`
+  or `:tool` (tool and function results), text its content strings joined with newlines (04 §8.8, §14).
+  """
+  @spec turns(atom(), map()) :: [{:system | :user | :assistant | :tool, String.t()}]
+  def turns(:oa_chat, %{"messages" => ms}) when is_list(ms), do: messages(ms)
+
+  def turns(:an_msg, %{} = b), do: system(b["system"]) ++ messages(List.wrap(b["messages"]))
+
+  def turns(:oa_resp, %{} = b) do
+    input =
+      case b["input"] do
+        s when is_binary(s) ->
+          [{:user, s}]
+
+        l when is_list(l) ->
+          Enum.map(l, fn
+            %{"type" => t} = i when t in ["function_call_output", "custom_tool_call_output"] ->
+              {:tool, strings(i)}
+
+            %{} = i ->
+              {role(i["role"]), strings(i)}
+
+            s ->
+              {:user, strings(s)}
+          end)
+
+        _ ->
+          []
+      end
+
+    system(b["instructions"]) ++ input
+  end
+
+  def turns(:gm_gen, %{} = b),
+    do: system(b["systemInstruction"]) ++ messages(List.wrap(b["contents"]))
+
+  def turns(_format, _body), do: []
+
+  defp system(nil), do: []
+  defp system(s), do: [{:system, strings(s)}]
+
+  defp messages(ms), do: for(%{} = m <- ms, do: {role(m["role"]), strings(m)})
+
+  defp role(r) when r in ["system", "developer"], do: :system
+  defp role(r) when r in ["assistant", "model"], do: :assistant
+  defp role(r) when r in ["tool", "function"], do: :tool
+  defp role(_), do: :user
+
+  defp strings(v) do
+    {_, acc} = walk(v, [], fn s, acc -> {s, [s | acc]} end)
+    acc |> Enum.reverse() |> Enum.join("\n")
+  end
+
   defp map_roots(body, roots, acc, fun) when is_map(body) do
     Enum.reduce(roots, {body, acc}, fn root, {b, acc} ->
       case b do

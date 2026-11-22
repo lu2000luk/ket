@@ -1,0 +1,318 @@
+defmodule Ket.AI.Internal do
+  @moduledoc """
+  Ket's own upstream calls for proxy features (#167): embeddings for the semantic cache (04 §8.8, §25.8) and the
+  moderation endpoint or a classifier chat model for guardrails (§14). The model is resolved in the env AI snapshot
+  like a client request with `sk` rights (an alias, or a `<provider>/<model>` name with direct access on) and the
+  call is non-streamed, in a format the target serves natively. Each call ends with the `[:ket, :ai, :request]`
+  event (`origin: :ket_feature`, `purpose`), so it counts toward the environment's spend.
+
+  `who` is `%{org_id, env_id, purpose}`.
+  """
+  alias Ket.AI.{Adapter, Attempt, Catalog, Relay, Snapshot, Text, Usage}
+  alias Ket.Error
+
+  @max_body 8 * 1024 * 1024
+
+  @doc "Embeds `inputs` (strings) with the embedding model `model`: one vector per input, in order."
+  @spec embed(map(), map(), String.t(), [String.t()], pos_integer()) ::
+          {:ok, [[float()]]} | {:error, Error.t()}
+  def embed(snap, who, model, inputs, timeout) do
+    t0 = now_us()
+
+    result =
+      with {:ok, ts} <- Snapshot.resolve(snap, model, :sk),
+           {:ok, t, format} <- pick(ts, :embedding, [:oa_embed, :gm_embed], snap),
+           body = %{"model" => t.upstream_model, "input" => inputs},
+           {:ok, resp} <- upstream(t, format, body, timeout) do
+        {resp, t, format, vectors(format, t, resp, length(inputs))}
+      end
+
+    finish(result, who, model, t0)
+  end
+
+  @doc """
+  The OpenAI moderation endpoint (`POST <base_url>/moderations`) of `model`'s target (an `openai` or `openrouter`
+  provider): one `%{flagged, scores}` per input.
+  """
+  @spec moderate(map(), map(), String.t(), [String.t()], pos_integer()) ::
+          {:ok, [%{flagged: boolean(), scores: %{String.t() => number()}}]} | {:error, Error.t()}
+  def moderate(snap, who, model, inputs, timeout) do
+    t0 = now_us()
+
+    result =
+      with {:ok, [t | _]} <- Snapshot.resolve(snap, model, :sk),
+           :ok <- moderation_api(t),
+           body = %{"model" => t.upstream_model, "input" => inputs},
+           {:ok, up} <-
+             Adapter.post(
+               t.provider,
+               Adapter.join(t.provider.base_url, "/moderations"),
+               [],
+               body,
+               false
+             ),
+           {:ok, resp} <- call(up, timeout) do
+        {resp, t, :oa_moderation, moderations(resp)}
+      end
+
+    finish(result, who, model, t0)
+  end
+
+  @doc "The assistant text of a chat model `model` asked `user` under `system` (a classifier call)."
+  @spec classify(map(), map(), String.t(), String.t(), String.t(), pos_integer()) ::
+          {:ok, String.t()} | {:error, Error.t()}
+  def classify(snap, who, model, system, user, timeout) do
+    t0 = now_us()
+
+    result =
+      with {:ok, ts} <- Snapshot.resolve(snap, model, :sk),
+           {:ok, t, format} <- pick(ts, :chat, [:oa_chat, :an_msg, :gm_gen, :oa_resp], snap),
+           body = chat_body(format, t.upstream_model, system, user),
+           {:ok, resp} <- upstream(t, format, body, timeout) do
+        {resp, t, format, text(format, resp)}
+      end
+
+    finish(result, who, model, t0)
+  end
+
+  # --- helpers ----------------------------------------------------------------------------------------------------
+
+  # the first target whose adapter serves one of `formats` for `kind` natively
+  defp pick(ts, kind, formats, snap) do
+    overrides = Map.get(snap, :overrides, %{})
+
+    found =
+      Enum.find_value(ts, fn t ->
+        entry = Catalog.entry(t.provider, t.upstream_model, overrides)
+        served = Adapter.formats(t.provider, kind, t.upstream_model, entry && entry.data)
+        f = Enum.find(formats, &(&1 in served))
+        if f, do: {:ok, t, f}
+      end)
+
+    found ||
+      {:error,
+       Error.new(
+         :unsupported_feature,
+         "#{hd(ts).provider.slug} serves no #{kind} format Ket can call"
+       )}
+  end
+
+  defp moderation_api(%{provider: %{api_type: t}}) when t in [:openai, :openrouter], do: :ok
+
+  defp moderation_api(t),
+    do:
+      {:error,
+       Error.new(
+         :unsupported_feature,
+         "#{t.provider.slug} (#{t.provider.api_type}) has no moderation endpoint; use a classifier chat model"
+       )}
+
+  defp chat_body(:gm_gen, _model, system, user),
+    do: %{
+      "systemInstruction" => %{"parts" => [%{"text" => system}]},
+      "contents" => [%{"role" => "user", "parts" => [%{"text" => user}]}],
+      "generationConfig" => %{"temperature" => 0, "maxOutputTokens" => 64}
+    }
+
+  defp chat_body(:an_msg, model, system, user),
+    do: %{
+      "model" => model,
+      "system" => system,
+      "messages" => [%{"role" => "user", "content" => user}],
+      "max_tokens" => 64,
+      "temperature" => 0
+    }
+
+  defp chat_body(:oa_resp, model, system, user),
+    do: %{
+      "model" => model,
+      "instructions" => system,
+      "input" => user,
+      "max_output_tokens" => 64,
+      "store" => false
+    }
+
+  defp chat_body(_oa_chat, model, system, user),
+    do: %{
+      "model" => model,
+      "messages" => [
+        %{"role" => "system", "content" => system},
+        %{"role" => "user", "content" => user}
+      ],
+      "max_tokens" => 64,
+      "temperature" => 0,
+      "stream" => false
+    }
+
+  defp upstream(t, format, body, timeout) do
+    with {:ok, adapter} <- adapter(t.provider),
+         attempt = %Attempt{format: format, upstream_model: t.upstream_model, body: body},
+         {:ok, up} <- adapter.build(t.provider, attempt, Text.encode(body)),
+         do: call(up, timeout)
+  end
+
+  defp adapter(p) do
+    case Adapter.module(p) do
+      {:ok, m} ->
+        {:ok, m}
+
+      :error ->
+        {:error, Error.new(:unsupported_feature, "custom provider #{p.slug} needs its script")}
+    end
+  end
+
+  @doc false
+  # one non-streamed upstream call (shared with the playground)
+  @spec call(Adapter.request(), pos_integer()) ::
+          {:ok, %{status: pos_integer(), body: binary()}} | {:error, Error.t()}
+  def call(up, timeout) do
+    case Relay.open(up, ttfb_ms: timeout) do
+      {:ok, r} ->
+        case Relay.read_body(r, @max_body, timeout) do
+          {:ok, body} ->
+            {:ok, %{status: r.status, body: body}}
+
+          {:error, :timeout} ->
+            {:error, Error.new(:upstream_timeout, "the provider did not finish in time")}
+
+          {:error, _} ->
+            {:error, Error.new(:upstream_error, "the provider closed the connection")}
+        end
+
+      {:error, :timeout} ->
+        {:error, Error.new(:upstream_timeout, "the provider did not answer in time")}
+
+      {:error, _} ->
+        {:error, Error.new(:upstream_error, "could not reach the provider")}
+    end
+  end
+
+  defp vectors(_format, _t, %{status: s}, _n) when s not in 200..299,
+    do: {:error, Error.new(:upstream_error, "the embedding model answered #{s}")}
+
+  defp vectors(format, t, %{body: body}, n) do
+    body =
+      if format == :gm_embed,
+        do:
+          elem(
+            Adapter.translate_response(:gm_embed, body, %{
+              model: t.upstream_model,
+              est_input_tokens: 0
+            }),
+            0
+          ),
+        else: body
+
+    case Usage.decode(body) do
+      %{"data" => data} when is_list(data) and length(data) == n ->
+        vs =
+          data
+          |> Enum.sort_by(&(&1["index"] || 0))
+          |> Enum.map(& &1["embedding"])
+
+        if Enum.all?(vs, &vector?/1),
+          do: {:ok, vs},
+          else:
+            {:error, Error.new(:upstream_error, "the embedding model answered no float vectors")}
+
+      _ ->
+        {:error, Error.new(:upstream_error, "the embedding model answered no embeddings")}
+    end
+  end
+
+  defp vector?([_ | _] = v), do: Enum.all?(v, &is_number/1)
+  defp vector?(_), do: false
+
+  defp moderations(%{status: s}) when s not in 200..299,
+    do: {:error, Error.new(:upstream_error, "the moderation endpoint answered #{s}")}
+
+  defp moderations(%{body: body}) do
+    case Usage.decode(body) do
+      %{"results" => rs} when is_list(rs) ->
+        {:ok,
+         Enum.map(rs, fn r ->
+           scores =
+             for {k, v} <- r["category_scores"] || %{}, is_number(v), into: %{}, do: {k, v}
+
+           %{flagged: r["flagged"] == true, scores: scores}
+         end)}
+
+      _ ->
+        {:error, Error.new(:upstream_error, "the moderation endpoint answered no results")}
+    end
+  end
+
+  defp text(_format, %{status: s}) when s not in 200..299,
+    do: {:error, Error.new(:upstream_error, "the classifier model answered #{s}")}
+
+  defp text(format, %{body: body}) do
+    case Usage.decode(body) do
+      %{} = d -> {:ok, Text.output(format, d)}
+      _ -> {:error, Error.new(:upstream_error, "the classifier model answered no JSON")}
+    end
+  end
+
+  defp finish({resp, t, format, value}, who, model, t0) do
+    emit(who, model, t, format, resp, value, t0)
+    value
+  end
+
+  defp finish({:error, _} = e, who, model, t0) do
+    emit(who, model, nil, nil, nil, e, t0)
+    e
+  end
+
+  defp emit(who, model, t, format, resp, value, t0) do
+    {usage, finish} =
+      if resp && format != :oa_moderation do
+        {u, f} = Usage.extract(format, resp.body)
+        {Usage.normalize(format, u), f}
+      else
+        {nil, nil}
+      end
+
+    err =
+      case value do
+        {:error, %Error{code: c}} -> c
+        _ -> nil
+      end
+
+    :telemetry.execute(
+      [:ket, :ai, :request],
+      %{duration_us: now_us() - t0, overhead_us: 0, ttft_us: nil},
+      %{
+        request_id: Ket.ID.generate("air"),
+        org_id: who[:org_id],
+        env_id: who[:env_id],
+        key_id: nil,
+        key_kind: nil,
+        model: model,
+        alias_id: t && t[:alias_id],
+        provider_id: t && t.provider.id,
+        api_type: t && t.provider.api_type,
+        upstream_model: t && t.upstream_model,
+        model_kind: if(format in [:oa_embed, :gm_embed], do: :embedding, else: :chat),
+        ingress_format: format,
+        egress_format: format,
+        translated: false,
+        stream: false,
+        attempts: if(t, do: 1, else: 0),
+        abort_action: nil,
+        usage: usage,
+        usage_estimated: false,
+        finish_reason: finish,
+        error: err,
+        status: if(err, do: :error, else: :ok),
+        http_status: resp && resp.status,
+        cache_status: :none,
+        saved_usage: nil,
+        guardrail_flags: [],
+        prompt_version_id: nil,
+        origin: :ket_feature,
+        purpose: who[:purpose]
+      }
+    )
+  end
+
+  defp now_us, do: System.monotonic_time(:microsecond)
+end

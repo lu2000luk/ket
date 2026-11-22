@@ -16,3 +16,10 @@ a provider changes its format.
   `x-mock-fixture: <name>`, the `client_response`, and the normalized `usage` plus `usage_estimated` the request event
   must carry. `provider` (`api_type`, `base_path`, `settings`) and `catalog` (an override for the model) set the case
   up. Asserted in `server/test/ket_web/ai_kinds_test.exs`.
+- `semantic/near_duplicates.json` (#167): a seed prompt and near-duplicate / unrelated prompts with their cosine
+  similarity under `bench/mock-provider`'s bag-of-words embeddings (`embed=bow`) and the expected semantic-cache
+  outcome at a threshold (04 §8.8). Asserted in `server/test/ket_web/ai_semantic_test.exs`.
+- `guardrails/attacks.json` (#167): prompt-injection attacks and benign look-alikes for the built-in
+  `prompt_injection_heuristic` rules, one attack only the classifier catches, and unsafe / safe texts for the
+  `moderation` check (04 §14). `guardrails/mock_terms.json` lists what the mock's classifier (`guard=1`) and
+  `/moderations` flag. Asserted in `server/test/ket/ai/guardrails_models_test.exs` and the semantic test above.

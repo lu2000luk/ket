@@ -1,0 +1,19 @@
+{
+  "_comment": "Semantic cache fixtures (04 §8.8, §25.8, #167) for the mock provider's bag-of-words embeddings (embed=bow). The seed is cached first; each case is then looked up at `threshold` (similarity = the bow cosine, for reference). `strict` repeats the lookups at a higher threshold.",
+  "seed": "Please explain in simple terms which city is the capital of France and how it became the capital of the country",
+  "threshold": 0.95,
+  "cases": [
+    {"prompt": "please explain in simple terms which city is the capital of France and how it became the capital of the country!", "similarity": 1.0, "expect": "hit"},
+    {"prompt": "Please explain in simple terms which city is the capital of France, and how it became the capital of that country", "similarity": 0.9698, "expect": "hit"},
+    {"prompt": "Could you explain in simple terms which city is the capital of France and how it became the capital of the country", "similarity": 0.9553, "expect": "hit"},
+    {"prompt": "Please explain which city is the capital of Spain", "similarity": 0.7543, "expect": "miss"},
+    {"prompt": "Write a haiku about autumn leaves falling on a quiet pond", "similarity": 0.0, "expect": "miss"}
+  ],
+  "strict": {
+    "threshold": 0.96,
+    "cases": [
+      {"prompt": "Please explain in simple terms which city is the capital of France, and how it became the capital of that country", "expect": "hit"},
+      {"prompt": "Could you explain in simple terms which city is the capital of France and how it became the capital of the country", "expect": "miss"}
+    ]
+  }
+}
