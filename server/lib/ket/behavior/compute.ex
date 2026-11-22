@@ -253,7 +253,9 @@ defmodule Ket.Behavior.Compute do
         do: "arrayMap(v -> sign(v) * log1p(abs(v)), r_)",
         else: "r_"
 
-    "arrayMap((i, s) -> m.2[indexOf(m.1, toUInt16(i))] * s, range(1, #{dims + 1}), #{lit(scale)}) AS r_, " <>
+    # clamped and finite: end-user sums can overflow to ±inf, which f32 vectors and the kernels refuse
+    "arrayMap((i, s) -> ifNotFinite(least(greatest(m.2[indexOf(m.1, toUInt16(i))] * s, -3.0e38), 3.0e38), 0), " <>
+      "range(1, #{dims + 1}), #{lit(scale)}) AS r_, " <>
       "#{f} AS f_"
   end
 
@@ -395,13 +397,25 @@ defmodule Ket.Behavior.Compute do
     FROM (SELECT u, #{model_layers(stats)} FROM (#{inner}))
     """
 
-    params =
-      Map.merge(params, %{"space" => space, "mv" => mv, "ver" => System.os_time(:microsecond)})
+    params = Map.merge(params, %{"space" => space, "mv" => mv})
 
-    with {:ok, r} <- query(ctx, sql, params),
+    with {:ok, ver} <- next_version(ctx, params),
+         params = Map.put(params, "ver", ver),
+         {:ok, r} <- query(ctx, sql, params),
          :ok <- drop_older(ctx, w, params) do
       {:ok, r.num_rows || 0}
     end
+  end
+
+  # above every stored row of the space, so a job node whose clock lags still wins FINAL and drop_older
+  defp next_version(ctx, params) do
+    sql = """
+    SELECT max(version) FROM #{ctx.database}.user_behavior_vectors
+    WHERE env_id = {env:UUID} AND space_id = {space:UUID}
+    """
+
+    with {:ok, %{rows: [[top]]}} <- query(ctx, sql, Map.take(params, ["env", "space"])),
+         do: {:ok, max(top + 1, System.os_time(:microsecond))}
   end
 
   # a full run rewrote every user of the window: older rows are users who left it or merged ids

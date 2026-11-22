@@ -612,6 +612,69 @@ defmodule Ket.BehaviorTest do
       assert vectors!(c, s) == %{}
     end
 
+    test "overflowing end-user values stay finite: the fit and the vectors succeed", c do
+      F.events(c.fx, [
+        {"e30", 6, "purchase", ts(c, 1), env: c.envu, props: %{"revenue" => 1.7e308}},
+        {"e31", 6, "purchase", ts(c, 2), env: c.envu, props: %{"revenue" => 1.7e308}}
+      ])
+
+      for {key, extra} <- [
+            {"big", %{reduce: %{kind: "pca", dims: 2}, clusters: 2}},
+            {"bigt", %{transform: "tfidf_l2"}}
+          ] do
+        s =
+          create!(c, %{
+            key: key,
+            definition: Map.merge(%{window_days: 7, features: Enum.take(@features, 4)}, extra)
+          })
+
+        assert {:ok, %{users: 5, last_error: nil}} = Behavior.compute(c.env, s, today: c.today)
+        vs = vectors!(c, s)
+        assert map_size(vs) == 5
+        for {_, v} <- vs, x <- v.vec, do: assert(is_float(x) and abs(x) < 1.0e30)
+      end
+    end
+
+    test "an incremental scores with the state's model, not a newer one whose write failed", c do
+      s =
+        create!(c, %{key: "inc", definition: %{window_days: 7, features: Enum.take(@features, 2)}})
+
+      {:ok, %{model_version: 1}} = Behavior.compute(c.env, s, today: c.today)
+      m = Behavior.current_model(s.id, c.env)
+
+      Repo.insert!(%Model{
+        space_id: s.id,
+        env_id: c.env,
+        model_version: 2,
+        stats: m.stats,
+        users: m.users,
+        computed_at: m.computed_at
+      })
+
+      F.events(c.fx, [{"e20", 2, "view", "#{c.today} 00:00:01", env: c.envu}])
+      since = DateTime.new!(c.today, ~T[00:00:00]) |> DateTime.to_unix(:millisecond)
+      {:ok, st} = Behavior.compute(c.env, s, mode: :incremental, today: c.today, since: since)
+      assert %{incremental_users: 1, model_version: 1} = st
+      assert %{model_version: 1} = vectors!(c, s)[usr(2)]
+    end
+
+    test "a full run replaces rows written with a later clock", c do
+      s =
+        create!(c, %{key: "clk", definition: %{window_days: 7, features: Enum.take(@features, 2)}})
+
+      ahead = System.os_time(:microsecond) + 3_600_000_000
+
+      Ch.query!(c.fx.w, """
+      INSERT INTO #{c.fx.db}.user_behavior_vectors
+        (env_id, space_id, model_version, window_end, user_id, vec, cluster, version)
+      VALUES (toUUID('#{c.envu}'), toUUID('#{uuid(s.id, "bsp")}'), 1, '#{c.today}',
+        toUUID('#{F.uuid(1)}'), [9.0, 9.0], 0, #{ahead})
+      """)
+
+      {:ok, %{model_version: 1}} = Behavior.compute(c.env, s, today: c.today)
+      refute vectors!(c, s)[usr(1)].vec == [9.0, 9.0]
+    end
+
     test "a busy space returns without waiting; the job drops an incremental and snoozes a full",
          c do
       s =
