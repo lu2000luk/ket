@@ -119,6 +119,32 @@ defmodule Ket.Ingest.RateLimit do
   end
 
   @doc """
+  The app API's per-actor bucket (08 §3.4: 600 requests/min, burst 100 by default): takes `cost` from `key`'s
+  bucket at `{rate, burst}` per second, split across the `api` nodes. `{:ok, remaining, reset_s}` (whole requests
+  left, seconds until the bucket is full again: the `ratelimit-*` headers) or `{:error, retry_after_s}`.
+  """
+  @spec check_api(term(), pos_integer(), {pos_integer(), pos_integer()}) ::
+          {:ok, non_neg_integer(), non_neg_integer()} | {:error, pos_integer()}
+  def check_api(key, cost, rate_burst) do
+    {rate, burst} = share(rate_burst, max(length(Ket.Cluster.members(:api)), 1))
+
+    with :ok <- take({:api, key}, cost, rate, burst) do
+      tokens =
+        case :ets.lookup(@table, {:api, key}) do
+          [{_, tokens, _}] -> tokens
+          [] -> burst * 1000
+        end
+
+      {:ok, div(max(tokens, 0), 1000), ceil((burst * 1000 - tokens) / rate / 1000)}
+    end
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined,
+        do: {:ok, rate_burst |> elem(1), 0},
+        else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
   Takes one request from the per-IP bucket of webhook requests that name no live endpoint (03 §10.1: probing for
   endpoint ids), 5/s with a burst of 20 per IP (IPv6 per /64); `rates: %{webhook_unknown: ...}` overrides.
   """
