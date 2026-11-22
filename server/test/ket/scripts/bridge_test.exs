@@ -948,6 +948,13 @@ defmodule Ket.Scripts.BridgeTest do
 
       assert {:ok, nil} = Ket.UserKV.get(env, alice, "$flags.beta")
 
+      # a no-op clear writes no audit row; clearing an unknown flag is a typo
+      assert {200, _, _} =
+               op(sock, w, "flags.override", %{key: "beta", user: alice, variant: nil})
+
+      assert {404, _, _} =
+               op(sock, w, "flags.override", %{key: "nope", user: alice, variant: nil})
+
       # the bridge op runs the override Ops: audited as the script actor (OD-53)
       audits =
         Ket.Repo.all(

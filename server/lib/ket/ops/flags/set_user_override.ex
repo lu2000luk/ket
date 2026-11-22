@@ -35,7 +35,8 @@ defmodule Ket.Ops.Flags.SetUserOverride do
     environment, optionally for ttl_ms. Overrides are honoured only while the flag has allow_user_overrides in
     the environment (which makes Ket evaluate it, not SDKs locally); they can be set either way. Returns the
     stored override; the audit row (flags.list_override_history) records the old and new variant and expiry.
-    Calling it again changes the variant or TTL. Scripts' ctx.user.flags.set runs this Op.
+    Calling it again changes the variant or TTL; re-setting the same variant without a TTL writes no audit row.
+    Scripts' ctx.user.flags.set runs this Op.
     """,
     permission: "flags:write",
     scope: :environment,
@@ -73,16 +74,30 @@ defmodule Ket.Ops.Flags.SetUserOverride do
 
     with {:ok, usr} <- Overrides.user_id(env_id, user),
          {:ok, old, new} <-
-           Overrides.set(env_id, input.key, user, input.variant, [ttl_ms: input.ttl_ms], actor) do
-      Ket.Repo.after_commit(fn -> Overrides.sync(env_id, user) end)
+           Overrides.set(
+             env_id,
+             input.key,
+             user,
+             input.variant,
+             [ttl_ms: input.ttl_ms, timeout: opts[:timeout]],
+             actor
+           ) do
+      OverrideView.sync_after_commit(actor, env_id, user)
+
+      changes = %{
+        flag_key: input.key,
+        user_id: [nil, usr],
+        variant: [old && old["variant"], new["variant"]],
+        expires_at: [old && old["expiresAt"], new["expiresAt"]]
+      }
+
+      # a refresh of the same untimed override (a hook re-setting it per request) is no change
+      unchanged =
+        old != nil and old["variant"] == new["variant"] and old["expiresAt"] == nil and
+          new["expiresAt"] == nil
 
       {:ok, OverrideView.render(env_id, input.key, usr, new),
-       %{
-         flag_key: input.key,
-         user_id: [nil, usr],
-         variant: [old && old["variant"], new["variant"]],
-         expires_at: [old && old["expiresAt"], new["expiresAt"]]
-       }}
+       if(unchanged, do: :unchanged, else: changes)}
     end
   end
 end

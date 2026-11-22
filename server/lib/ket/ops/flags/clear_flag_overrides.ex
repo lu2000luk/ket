@@ -52,7 +52,8 @@ defmodule Ket.Ops.Flags.ClearFlagOverrides do
     description: """
     Removes the per-user overrides of the flag in this environment for up to `limit` users (default 200) and
     returns their usr_ ids; while `more` is true, call again. Those users are evaluated by the flag's rules
-    again. One audit row lists the cleared users (flags.list_override_history).
+    again. One audit row lists the cleared users (flags.list_override_history). Reads the flushed User Store, so
+    an override set within the last flush interval (about a second) can survive: list again after a moment.
     """,
     permission: "flags:write",
     scope: :environment,

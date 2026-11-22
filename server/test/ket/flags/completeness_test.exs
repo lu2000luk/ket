@@ -265,6 +265,50 @@ defmodule Ket.Flags.CompletenessTest do
                op(c, "flags.list_override_history", %{"env_id" => c.prod, "key" => "missing"})
     end
 
+    test "no-op writes are not audited, a typo key is not_found, a held variant cannot be removed",
+         c do
+      create!(c)
+      warm(c.prod, "u1")
+      base = %{"env_id" => c.prod, "key" => "f", "app_user_id" => "u1"}
+      set = Map.put(base, "variant", "on")
+
+      assert {:ok, %{variant: nil}} = op(c, "flags.clear_user_override", base)
+
+      assert {:error, %Error{code: :not_found}} =
+               op(c, "flags.clear_user_override", Map.put(base, "key", "nope"))
+
+      {:ok, _} = op(c, "flags.set_user_override", set)
+      {:ok, _} = op(c, "flags.set_user_override", set)
+
+      assert [%{changes: %{"variant" => [nil, "on"]}}] =
+               Repo.all(
+                 from e in Entry,
+                   where: e.op in ["flags.set_user_override", "flags.clear_user_override"]
+               )
+
+      usr = Ket.ID.derive_user(c.prod, :app_user, "u1")
+      UserKV.sync(c.prod, usr)
+
+      assert {:error, %Error{code: :conflict, details: %{users: [^usr]}}} =
+               Store.update_definition(
+                 c.p.id,
+                 "f",
+                 %{variants: [%{"key" => "off", "value" => false}]},
+                 @sys
+               )
+
+      {:ok, _} = op(c, "flags.clear_user_override", base)
+      UserKV.sync(c.prod, usr)
+
+      assert {:ok, _} =
+               Store.update_definition(
+                 c.p.id,
+                 "f",
+                 %{variants: [%{"key" => "off", "value" => false}]},
+                 @sys
+               )
+    end
+
     test "a flag's overriding users: list and clear all, audited", c do
       create!(c)
       {:ok, _} = Store.update(c.prod, "f", %{allow_user_overrides: true}, @sys)

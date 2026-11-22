@@ -27,8 +27,9 @@ defmodule Ket.Ops.Flags.ClearUserOverride do
     summary: "Remove one user's override of a flag",
     description: """
     Removes the per-user override of the flag for the user (app_user_id, or user_id usr_...) in this
-    environment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds. Audited
-    (old variant -> nil); scripts' ctx.user.flags.clear runs this Op.
+    environment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds without an
+    audit row (not_found when the flag does not exist either). Audited (old variant -> nil); scripts'
+    ctx.user.flags.clear runs this Op.
     """,
     permission: "flags:write",
     scope: :environment,
@@ -58,21 +59,27 @@ defmodule Ket.Ops.Flags.ClearUserOverride do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     env_id = opts[:target].env_id
     user = OverrideView.user(input)
 
     with {:ok, usr} <- Overrides.user_id(env_id, user),
-         {:ok, old} <- Overrides.clear(env_id, input.key, user) do
-      Ket.Repo.after_commit(fn -> Overrides.sync(env_id, user) end)
+         {:ok, old} <- Overrides.clear(env_id, input.key, user, timeout: opts[:timeout]) do
+      view = OverrideView.render(env_id, input.key, usr, nil)
 
-      {:ok, OverrideView.render(env_id, input.key, usr, nil),
-       %{
-         flag_key: input.key,
-         user_id: [nil, usr],
-         variant: [old && old["variant"], nil],
-         expires_at: [old && old["expiresAt"], nil]
-       }}
+      if old do
+        OverrideView.sync_after_commit(actor, env_id, user)
+
+        {:ok, view,
+         %{
+           flag_key: input.key,
+           user_id: [nil, usr],
+           variant: [old["variant"], nil],
+           expires_at: [old["expiresAt"], nil]
+         }}
+      else
+        {:ok, view, :unchanged}
+      end
     end
   end
 end

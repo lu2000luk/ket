@@ -83,7 +83,7 @@ defmodule Ket.Op do
   @type t :: %__MODULE__{}
 
   @callback run(Ket.Actor.t(), struct(), keyword()) ::
-              {:ok, term()} | {:ok, term(), map()} | {:error, term()}
+              {:ok, term()} | {:ok, term(), map() | :unchanged} | {:error, term()}
 
   @doc """
   Optional: work a write Op does before its transaction (after the target, authz and confirm checks), e.g. builds
