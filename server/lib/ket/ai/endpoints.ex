@@ -51,27 +51,27 @@ defmodule Ket.AI.Endpoints do
           else: cached_stats(env_id, targets, now, opts)
 
       entries = Enum.map(targets, &{&1, data(snap, &1)})
-      {_, first} = hd(entries)
       a = Map.get(Map.get(snap, :aliases, %{}), model)
-
-      {:ok,
-       %{
-         "data" => %{
-           "id" => model,
-           "name" => (a && model) || first["name"] || model,
-           "created" => 0,
-           "description" => (a && a.usage_description) || "",
-           "architecture" => architecture(first, (a && a.kind) || Catalog.kind(first)),
-           "endpoints" =>
-             Enum.map(entries, fn {t, d} ->
-               e = endpoint(env_id, t, d, Map.get(stats, {t.provider.id, t.upstream_model}, %{}))
-
-               # Ket's internals (provider ids, weights, breaker state, volumes) are for sk keys and the Op only
-               if key_kind == :sk, do: e, else: Map.delete(e, "ket")
-             end)
-         }
-       }}
+      {:ok, %{"data" => model_data(env_id, model, a, entries, stats, key_kind)}}
     end
+  end
+
+  defp model_data(env_id, model, a, [{_, first} | _] = entries, stats, key_kind) do
+    %{
+      "id" => model,
+      "name" => (a && model) || first["name"] || model,
+      "created" => 0,
+      "description" => (a && a.usage_description) || "",
+      "architecture" => architecture(first, (a && a.kind) || Catalog.kind(first)),
+      "endpoints" => Enum.map(entries, &client_endpoint(env_id, &1, stats, key_kind))
+    }
+  end
+
+  defp client_endpoint(env_id, {t, d}, stats, key_kind) do
+    e = endpoint(env_id, t, d, Map.get(stats, {t.provider.id, t.upstream_model}, %{}))
+
+    # Ket's internals (provider ids, weights, breaker state, volumes) are for sk keys and the Op only
+    if key_kind == :sk, do: e, else: Map.delete(e, "ket")
   end
 
   # vk keys are held by end users: their stats come from a 30 s per-node cache (the Decide cache, LRU-bounded) so a
@@ -96,7 +96,10 @@ defmodule Ket.AI.Endpoints do
 
   defp stats(env_id, targets, now, opts) do
     keys = targets |> Enum.map(&{&1.provider.id, &1.upstream_model}) |> Enum.uniq()
+    read_stats(env_id, keys, now, opts)
+  end
 
+  defp read_stats(env_id, keys, now, opts) do
     case Read.endpoint_stats(env_id, keys, now, ch_opts(opts)) do
       {:ok, s} -> s
       {:error, _} -> %{}
@@ -110,23 +113,13 @@ defmodule Ket.AI.Endpoints do
     end
   end
 
+  @input_modalities [{"vision", "image"}, {"pdf", "file"}, {"audio", "audio"}]
+
   defp architecture(d, kind) do
     caps = d["capabilities"] || []
 
-    input =
-      ["text"] ++
-        if("vision" in caps, do: ["image"], else: []) ++
-        if("pdf" in caps, do: ["file"], else: []) ++ if("audio" in caps, do: ["audio"], else: [])
-
-    output =
-      case kind do
-        :image -> ["image"]
-        :video -> ["video"]
-        :tts -> ["audio"]
-        :embedding -> ["embeddings"]
-        :rerank -> ["scores"]
-        _ -> ["text"]
-      end
+    input = ["text" | for({cap, m} <- @input_modalities, cap in caps, do: m)]
+    output = output_modalities(kind)
 
     %{
       "tokenizer" => d["tokenizer"],
@@ -136,6 +129,13 @@ defmodule Ket.AI.Endpoints do
       "output_modalities" => output
     }
   end
+
+  defp output_modalities(:image), do: ["image"]
+  defp output_modalities(:video), do: ["video"]
+  defp output_modalities(:tts), do: ["audio"]
+  defp output_modalities(:embedding), do: ["embeddings"]
+  defp output_modalities(:rerank), do: ["scores"]
+  defp output_modalities(_), do: ["text"]
 
   defp endpoint(env_id, t, d, s) do
     p = t.provider
@@ -343,41 +343,14 @@ defmodule Ket.AI.Endpoints do
     snap = Snapshot.get(env_id)
     now = opts[:now_ms] || System.os_time(:millisecond)
 
-    pairs =
-      (for(r <- Health.list(env_id), do: {r.provider_id, r.upstream_model}) ++
-         for(
-           {_, %{mapping: %{targets: ts}}} <- Map.get(snap, :aliases, %{}),
-           t <- ts,
-           do: {t["provider_id"], t["upstream_model"]}
-         ) ++ for({pair, _} <- snap.direct, do: pair))
-      |> Enum.uniq()
-
-    by_id = Map.new(snap.providers, fn {_, p} -> {p.id, p} end)
-    pairs = Enum.filter(pairs, fn {pid, m} -> is_binary(m) and Map.has_key?(by_id, pid) end)
-
-    stats =
-      case Read.endpoint_stats(env_id, pairs, now, ch_opts(opts)) do
-        {:ok, s} -> s
-        {:error, _} -> %{}
-      end
+    pairs = status_pairs(env_id, snap)
+    stats = read_stats(env_id, pairs, now, opts)
 
     providers =
       for {_, p} <- Enum.sort_by(snap.providers, &elem(&1, 0)) do
         targets =
           for {pid, m} <- Enum.sort(pairs), pid == p.id do
-            key = {env_id, pid, m}
-            s = Map.get(stats, {pid, m}, %{})
-
-            %{
-              upstream_model: m,
-              state: Atom.to_string(Health.state(key)),
-              status: status_code(key),
-              factor: Health.factor(key),
-              uptime_last_30m: get_in(s, ["30m", :uptime]),
-              uptime_last_30d: get_in(s, ["30d", :uptime]),
-              requests_last_30d: get_in(s, ["30d", :requests]) || 0,
-              incidents: incidents(key)
-            }
+            target_status({env_id, pid, m}, Map.get(stats, {pid, m}, %{}))
           end
 
         %{
@@ -392,6 +365,33 @@ defmodule Ket.AI.Endpoints do
       end
 
     %{status: overall(providers), providers: providers}
+  end
+
+  # the pairs with health history on this node, alias targets and direct models, of existing providers
+  defp status_pairs(env_id, snap) do
+    by_id = Map.new(snap.providers, fn {_, p} -> {p.id, p} end)
+
+    (for(r <- Health.list(env_id), do: {r.provider_id, r.upstream_model}) ++
+       for(
+         {_, %{mapping: %{targets: ts}}} <- Map.get(snap, :aliases, %{}),
+         t <- ts,
+         do: {t["provider_id"], t["upstream_model"]}
+       ) ++ for({pair, _} <- snap.direct, do: pair))
+    |> Enum.uniq()
+    |> Enum.filter(fn {pid, m} -> is_binary(m) and Map.has_key?(by_id, pid) end)
+  end
+
+  defp target_status({_env_id, _pid, m} = key, s) do
+    %{
+      upstream_model: m,
+      state: Atom.to_string(Health.state(key)),
+      status: status_code(key),
+      factor: Health.factor(key),
+      uptime_last_30m: get_in(s, ["30m", :uptime]),
+      uptime_last_30d: get_in(s, ["30d", :uptime]),
+      requests_last_30d: get_in(s, ["30d", :requests]) || 0,
+      incidents: incidents(key)
+    }
   end
 
   defp provider_status(%{usable: false}, _), do: "down"

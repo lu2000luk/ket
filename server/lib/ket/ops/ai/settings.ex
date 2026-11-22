@@ -1,6 +1,7 @@
 defmodule Ket.Ops.AI.Settings do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.AI.Settings
   alias OpenApiSpex.Schema
 
   @pattern %Schema{
@@ -44,7 +45,7 @@ defmodule Ket.Ops.AI.Settings do
 
   @doc false
   def view(env) do
-    s = Ket.AI.Settings.effective(env.settings)
+    s = Settings.effective(env.settings)
 
     %{
       env_id: env.id,
@@ -212,13 +213,15 @@ defmodule Ket.Ops.AI.Settings.Update do
     case Map.fetch(params, :redact_patterns) do
       {:ok, list} ->
         list
-        |> Enum.map(fn p -> p |> Map.new(fn {k, v} -> {to_string(k), v} end) end)
+        |> Enum.map(&string_keys/1)
         |> Ket.AI.Settings.validate_patterns()
 
       :error ->
         {:ok, old["redact_patterns"]}
     end
   end
+
+  defp string_keys(p), do: Map.new(p, fn {k, v} -> {to_string(k), v} end)
 
   defp drain_max_ms(acc, params) do
     case Map.fetch(params, :drain_max_ms) do

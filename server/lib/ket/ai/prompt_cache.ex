@@ -88,36 +88,45 @@ defmodule Ket.AI.PromptCache do
     default = get_in_map(body, ["prompt_cache_options", "ttl"])
     body = Map.drop(body, ["prompt_cache_options", "prompt_cache_key"])
 
-    {body, n} =
-      walk(body, 0, fn part, n ->
-        {bp, part} = Map.pop(part, "prompt_cache_breakpoint")
-
-        cond do
-          is_map(part["cache_control"]) ->
-            {Map.put(part, "cache_control", an_cc(ttl(part["cache_control"]) || default)), n + 1}
-
-          bp != nil ->
-            {Map.put(part, "cache_control", an_cc(ttl(bp) || default)), n + 1}
-
-          true ->
-            {part, n}
-        end
-      end)
+    {body, n} = walk(body, 0, &an_marker(&1, &2, default))
 
     if n > @max_breakpoints do
-      drop = n - @max_breakpoints
-
-      {body, _} =
-        walk(body, 0, fn part, seen ->
-          if Map.has_key?(part, "cache_control") and seen < drop,
-            do: {Map.delete(part, "cache_control"), seen + 1},
-            else: {part, if(Map.has_key?(part, "cache_control"), do: seen + 1, else: seen)}
-        end)
-
-      {body, ["#{n} cache breakpoints, Anthropic takes 4: kept the last 4"]}
+      {drop_first_markers(body, n - @max_breakpoints),
+       ["#{n} cache breakpoints, Anthropic takes 4: kept the last 4"]}
     else
       {body, []}
     end
+  end
+
+  defp an_marker(part, n, default) do
+    {bp, part} = Map.pop(part, "prompt_cache_breakpoint")
+
+    cond do
+      is_map(part["cache_control"]) ->
+        {Map.put(part, "cache_control", an_cc(ttl(part["cache_control"]) || default)), n + 1}
+
+      bp != nil ->
+        {Map.put(part, "cache_control", an_cc(ttl(bp) || default)), n + 1}
+
+      true ->
+        {part, n}
+    end
+  end
+
+  # removes the first `drop` markers in prefix order
+  defp drop_first_markers(body, drop) do
+    {body, _} =
+      walk(body, 0, fn part, seen ->
+        cc? = Map.has_key?(part, "cache_control")
+
+        cond do
+          cc? and seen < drop -> {Map.delete(part, "cache_control"), seen + 1}
+          cc? -> {part, seen + 1}
+          true -> {part, seen}
+        end
+      end)
+
+    body
   end
 
   @doc "Every marker removed (targets that cache implicitly, §8.3)."
@@ -196,15 +205,16 @@ defmodule Ket.AI.PromptCache do
   defp list(map, k, acc, fun) do
     case map[k] do
       l when is_list(l) ->
-        {l, acc} =
-          Enum.map_reduce(l, acc, fn x, a -> if is_map(x), do: fun.(x, a), else: {x, a} end)
-
+        {l, acc} = Enum.map_reduce(l, acc, &map_part(&1, &2, fun))
         {Map.put(map, k, l), acc}
 
       _ ->
         {map, acc}
     end
   end
+
+  defp map_part(x, a, fun) when is_map(x), do: fun.(x, a)
+  defp map_part(x, a, _fun), do: {x, a}
 
   defp messages(body, k, acc, fun) do
     case body[k] do

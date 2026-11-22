@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Scripts.ScratchSchemas do
   @moduledoc false
   # shared parts of the scripts.scratch_* Ops (03 §22)
+  alias Ket.Scripts.Scratch
   alias OpenApiSpex.Schema
 
   @env "env_01h455vb4pex5vsknk084sn02q"
@@ -13,7 +14,7 @@ defmodule Ket.Ops.Scripts.ScratchSchemas do
     do: %Schema{
       type: :string,
       minLength: 1,
-      maxLength: Ket.Scripts.Scratch.max_source(),
+      maxLength: Scratch.max_source(),
       description:
         "the script body: top-level await and return (the result) work, static imports (npm via esm.sh) are hoisted"
     }
@@ -63,7 +64,7 @@ defmodule Ket.Ops.Scripts.ScratchRun do
           context: %Schema{
             type: :object,
             properties: %{
-              kind: %Schema{type: :string, enum: Ket.Scripts.Scratch.kinds()},
+              kind: %Schema{type: :string, enum: Scratch.kinds()},
               id: %Schema{type: :string, minLength: 1, maxLength: 200}
             },
             required: [:kind, :id],
@@ -327,7 +328,7 @@ end
 
 defmodule Ket.Ops.Scripts.ScratchPromote do
   @moduledoc "Op `scripts.scratch_promote` (03 §22): save a scratch as a script draft."
-  alias Ket.Ops.Scripts.{Schemas, Script, ScratchSchemas, Version}
+  alias Ket.Ops.Scripts.{Schemas, ScratchSchemas, Script, Version}
   alias Ket.Scripts.{Build, Store}
   alias OpenApiSpex.Schema
 
@@ -408,7 +409,7 @@ defmodule Ket.Ops.Scripts.ScratchPromote do
 
     text =
       "// Saved from the scratchpad (03 §22). Register `main` as a hook before deploying, e.g.\n" <>
-        "// schedules.cron(\"nightly\", \"0 3 * * *\").run = main;\n" <>
+        ~s|// schedules.cron("nightly", "0 3 * * *").run = main;\n| <>
         Build.wrap_scratch(input.source, lang, :main)
 
     with {:ok, s} <- script(actor, project, input),

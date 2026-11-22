@@ -8,8 +8,8 @@ defmodule KetWeb.AIPresetsTest do
   # Shares the key cache and the AI snapshot: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Keys, Tenancy}
   alias Ket.AI.{Presets, Providers, Templates}
+  alias Ket.{Keys, Tenancy}
 
   setup do
     previous = Application.get_env(:ket, Ket.AI)

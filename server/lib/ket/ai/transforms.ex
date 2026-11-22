@@ -157,17 +157,19 @@ defmodule Ket.AI.Transforms do
 
     opts = Map.new(transforms)
 
-    Enum.reduce(@names |> Enum.reverse(), {ir, []}, fn name, {ir, applied} ->
-      case Map.fetch(opts, name) do
-        {:ok, o} ->
-          new = apply_one(name, ir, o, lim)
-          if new == ir, do: {ir, applied}, else: {new, [name | applied]}
-
-        :error ->
-          {ir, applied}
-      end
-    end)
+    Enum.reduce(@names |> Enum.reverse(), {ir, []}, &apply_named(&1, &2, opts, lim))
     |> then(fn {ir, applied} -> {ir, Enum.reverse(applied)} end)
+  end
+
+  defp apply_named(name, {ir, applied}, opts, lim) do
+    case Map.fetch(opts, name) do
+      {:ok, o} ->
+        new = apply_one(name, ir, o, lim)
+        if new == ir, do: {ir, applied}, else: {new, [name | applied]}
+
+      :error ->
+        {ir, applied}
+    end
   end
 
   defp apply_one("strip-images-if-unsupported", ir, _o, %{vision: false}),

@@ -1,5 +1,6 @@
 defmodule Ket.Ops.AI.PresetSchemas do
   @moduledoc false
+  alias Ket.AI.RequestPresets
   alias OpenApiSpex.Schema
 
   @ts "2026-03-01T10:00:00.000Z"
@@ -59,7 +60,7 @@ defmodule Ket.Ops.AI.PresetSchemas do
         items: %Schema{type: :string, maxLength: 128},
         description: "guardrail ids or names; a request cannot remove them"
       },
-      log_level: %Schema{type: :string, enum: Ket.AI.RequestPresets.log_levels()}
+      log_level: %Schema{type: :string, enum: RequestPresets.log_levels()}
     }
 
   def template,
@@ -176,6 +177,7 @@ end
 
 defmodule Ket.Ops.AI.RequestPresets.List do
   @moduledoc "Op `ai_presets.list` (04 §25.1)."
+  alias Ket.AI.RequestPresets
   alias Ket.Ops.AI.PresetSchemas, as: S
   alias Ket.Ops.AI.RequestPreset
   alias Ket.Ops.Page
@@ -232,13 +234,14 @@ defmodule Ket.Ops.AI.RequestPresets.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.RequestPresets.list(opts[:target].project_id, Page.opts(input)),
+           RequestPresets.list(opts[:target].project_id, Page.opts(input)),
          do: {:ok, %{presets: Enum.map(rows, &S.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.RequestPresets.Get do
   @moduledoc "Op `ai_presets.get` (04 §25.1)."
+  alias Ket.AI.RequestPresets
   alias Ket.Ops.AI.PresetSchemas, as: S
   alias Ket.Ops.AI.RequestPreset
   alias OpenApiSpex.Schema
@@ -283,13 +286,14 @@ defmodule Ket.Ops.AI.RequestPresets.Get do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, v} <-
-           Ket.AI.RequestPresets.get(opts[:target].project_id, input.preset, input.version),
+           RequestPresets.get(opts[:target].project_id, input.preset, input.version),
          do: {:ok, S.view(v)}
   end
 end
 
 defmodule Ket.Ops.AI.RequestPresets.Create do
   @moduledoc "Op `ai_presets.create` (04 §25.1)."
+  alias Ket.AI.RequestPresets
   alias Ket.Ops.AI.PresetSchemas, as: S
   alias Ket.Ops.AI.RequestPreset
   alias OpenApiSpex.Schema
@@ -351,7 +355,7 @@ defmodule Ket.Ops.AI.RequestPresets.Create do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, v} <- Ket.AI.RequestPresets.create(opts[:target].project_id, S.attrs(input)) do
+    with {:ok, v} <- RequestPresets.create(opts[:target].project_id, S.attrs(input)) do
       {:ok, S.view(v), %{name: [nil, v.preset.name], template: [nil, v.version.template]}}
     end
   end
@@ -359,6 +363,7 @@ end
 
 defmodule Ket.Ops.AI.RequestPresets.Update do
   @moduledoc "Op `ai_presets.update` (04 §25.1)."
+  alias Ket.AI.RequestPresets
   alias Ket.Ops.AI.PresetSchemas, as: S
   alias Ket.Ops.AI.RequestPreset
   alias OpenApiSpex.Schema
@@ -379,7 +384,7 @@ defmodule Ket.Ops.AI.RequestPresets.Update do
           note: %Schema{type: :string, maxLength: 2000, description: "the new version's note"},
           unset: %Schema{
             type: :array,
-            items: %Schema{type: :string, enum: Ket.AI.RequestPresets.fields()},
+            items: %Schema{type: :string, enum: RequestPresets.fields()},
             description: "template fields to remove"
           }
         }),
@@ -421,13 +426,14 @@ defmodule Ket.Ops.AI.RequestPresets.Update do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, v, changes} <-
-           Ket.AI.RequestPresets.update(opts[:target].project_id, input.preset, S.attrs(input)),
+           RequestPresets.update(opts[:target].project_id, input.preset, S.attrs(input)),
          do: {:ok, S.view(v), changes}
   end
 end
 
 defmodule Ket.Ops.AI.RequestPresets.Delete do
   @moduledoc "Op `ai_presets.delete` (04 §25.1)."
+  alias Ket.AI.RequestPresets
   alias Ket.Ops.AI.PresetSchemas, as: S
   alias Ket.Ops.AI.RequestPreset
 
@@ -468,13 +474,14 @@ defmodule Ket.Ops.AI.RequestPresets.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, v} <- Ket.AI.RequestPresets.delete(opts[:target].project_id, input.preset),
+    with {:ok, v} <- RequestPresets.delete(opts[:target].project_id, input.preset),
          do: {:ok, S.view(v), %{name: [v.preset.name, nil]}}
   end
 end
 
 defmodule Ket.Ops.AI.RequestPresets.Versions do
   @moduledoc "Op `ai_presets.versions` (04 §25.1)."
+  alias Ket.AI.RequestPresets
   alias Ket.Ops.AI.PresetSchemas, as: S
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -536,7 +543,7 @@ defmodule Ket.Ops.AI.RequestPresets.Versions do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.RequestPresets.versions(
+           RequestPresets.versions(
              opts[:target].project_id,
              input.preset,
              Page.opts(input)
@@ -547,6 +554,7 @@ end
 
 defmodule Ket.Ops.AI.RequestPresets.SetLabel do
   @moduledoc "Op `ai_presets.set_label` (04 §25.1)."
+  alias Ket.AI.RequestPresets
   alias Ket.Ops.AI.PresetSchemas, as: S
   alias OpenApiSpex.Schema
 
@@ -621,7 +629,7 @@ defmodule Ket.Ops.AI.RequestPresets.SetLabel do
     env_id = opts[:target].env_id
 
     with {:ok, {row, prev}} <-
-           Ket.AI.RequestPresets.set_label(env_id, input.preset, input.label, input.version) do
+           RequestPresets.set_label(env_id, input.preset, input.label, input.version) do
       {:ok,
        %{
          preset: input.preset,
@@ -636,6 +644,7 @@ end
 
 defmodule Ket.Ops.AI.RequestPresets.DeleteLabel do
   @moduledoc "Op `ai_presets.delete_label` (04 §25.1)."
+  alias Ket.AI.RequestPresets
   alias Ket.Ops.AI.PresetSchemas, as: S
   alias OpenApiSpex.Schema
 
@@ -694,7 +703,7 @@ defmodule Ket.Ops.AI.RequestPresets.DeleteLabel do
   def run(_actor, input, opts) do
     env_id = opts[:target].env_id
 
-    with {:ok, row} <- Ket.AI.RequestPresets.delete_label(env_id, input.preset, input.label) do
+    with {:ok, row} <- RequestPresets.delete_label(env_id, input.preset, input.label) do
       {:ok, %{preset: input.preset, env_id: env_id, label: row.label, version: row.version},
        %{label: [row.label, nil], version: [row.version, nil]}}
     end
@@ -703,6 +712,9 @@ end
 
 defmodule Ket.Ops.AI.RequestPresets.Render do
   @moduledoc "Op `ai_presets.render` (04 §25.1): what a request becomes after its preset and variants."
+  alias Ket.AI.Router
+  alias Ket.AI.Snapshot
+  alias Ket.AI.Variants
   alias Ket.Ops.AI.PresetSchemas, as: S
   alias OpenApiSpex.Schema
 
@@ -817,14 +829,14 @@ defmodule Ket.Ops.AI.RequestPresets.Render do
       est_input_tokens: 0
     }
 
-    snap = Ket.AI.Snapshot.get(env_id)
+    snap = Snapshot.get(env_id)
 
     with {:ok, %{req: req}, pre} <-
-           Ket.AI.Router.prelude(snap, %{env_id: env_id, req: req, auth: %{kind: :sk}}) do
+           Router.prelude(snap, %{env_id: env_id, req: req, auth: %{kind: :sk}}) do
       {:ok,
        %{
          model: req.model,
-         variant: Ket.AI.Variants.label(pre.variants),
+         variant: Variants.label(pre.variants),
          preset: pre.preset,
          guardrails: pre.guardrails,
          log_level: pre.log_mode,

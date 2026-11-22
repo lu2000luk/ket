@@ -68,6 +68,7 @@ end
 
 defmodule Ket.Ops.AI.Providers.Get do
   @moduledoc "Op `ai_providers.get` (04 §4.1, §11)."
+  alias Ket.AI.Providers
   alias Ket.Ops.AI.{Provider, Schemas}
 
   defmodule Input do
@@ -108,12 +109,13 @@ defmodule Ket.Ops.AI.Providers.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, e} <- Ket.AI.Providers.get(opts[:target], input.id), do: {:ok, Schemas.view(e)}
+    with {:ok, e} <- Providers.get(opts[:target], input.id), do: {:ok, Schemas.view(e)}
   end
 end
 
 defmodule Ket.Ops.AI.Providers.Create do
   @moduledoc "Op `ai_providers.create` (04 §4.1, §11, §18.1)."
+  alias Ket.AI.Providers
   alias Ket.Ops.AI.{Provider, Schemas}
   alias OpenApiSpex.Schema
 
@@ -208,7 +210,7 @@ defmodule Ket.Ops.AI.Providers.Create do
     attrs = Schemas.attrs(input)
 
     with :ok <- Schemas.secret_ref_allowed(actor, attrs, opts[:target]),
-         {:ok, e} <- Ket.AI.Providers.create(opts[:target], attrs, Schemas.created_by(actor)) do
+         {:ok, e} <- Providers.create(opts[:target], attrs, Schemas.created_by(actor)) do
       view = Schemas.view(e)
 
       {:ok, view,
@@ -222,6 +224,7 @@ end
 
 defmodule Ket.Ops.AI.Providers.Update do
   @moduledoc "Op `ai_providers.update` (04 §4.1, §11, §18.1)."
+  alias Ket.AI.Providers
   alias Ket.Ops.AI.{Provider, Schemas}
   alias OpenApiSpex.Schema
 
@@ -295,13 +298,14 @@ defmodule Ket.Ops.AI.Providers.Update do
 
     with :ok <- Schemas.secret_ref_allowed(actor, attrs, opts[:target]),
          {:ok, e, changes} <-
-           Ket.AI.Providers.update(opts[:target], input.id, attrs, Schemas.created_by(actor)),
+           Providers.update(opts[:target], input.id, attrs, Schemas.created_by(actor)),
          do: {:ok, Schemas.view(e), changes}
   end
 end
 
 defmodule Ket.Ops.AI.Providers.Delete do
   @moduledoc "Op `ai_providers.delete` (04 §4.1, §18.1)."
+  alias Ket.AI.Providers
   alias Ket.Ops.AI.{Provider, Schemas}
 
   defmodule Input do
@@ -345,7 +349,7 @@ defmodule Ket.Ops.AI.Providers.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, e} <- Ket.AI.Providers.delete(opts[:target], input.id) do
+    with {:ok, e} <- Providers.delete(opts[:target], input.id) do
       view = Schemas.view(e, %{})
       {:ok, view, %{slug: [view.slug, nil]}}
     end
@@ -354,6 +358,7 @@ end
 
 defmodule Ket.Ops.AI.Providers.Test do
   @moduledoc "Op `ai_providers.test` (04 §11): the test button."
+  alias Ket.AI.Providers
   alias Ket.Ops.AI.Schemas
   alias OpenApiSpex.Schema
 
@@ -424,11 +429,12 @@ defmodule Ket.Ops.AI.Providers.Test do
 
   @impl true
   def run(_actor, input, opts),
-    do: Ket.AI.Providers.test(opts[:target], input.id, input.timeout_ms || 5_000)
+    do: Providers.test(opts[:target], input.id, input.timeout_ms || 5_000)
 end
 
 defmodule Ket.Ops.AI.Providers.Presets do
   @moduledoc "Op `ai_providers.presets` (04 §4.1): the shipped presets."
+  alias Ket.AI.Providers
   alias Ket.Ops.AI.Schemas
   alias OpenApiSpex.Schema
 
@@ -515,11 +521,12 @@ defmodule Ket.Ops.AI.Providers.Presets do
     ]
 
   @impl true
-  def run(_actor, _input, _opts), do: {:ok, %{presets: Ket.AI.Providers.presets()}}
+  def run(_actor, _input, _opts), do: {:ok, %{presets: Providers.presets()}}
 end
 
 defmodule Ket.Ops.AI.Providers.Templates do
   @moduledoc "Op `ai_providers.templates` (04 §4.4, #84): the shipped custom-provider script templates."
+  alias Ket.AI.Templates
   alias Ket.Ops.AI.Schemas
   alias OpenApiSpex.Schema
 
@@ -625,11 +632,14 @@ defmodule Ket.Ops.AI.Providers.Templates do
     ]
 
   @impl true
-  def run(_actor, _input, _opts), do: {:ok, %{templates: Ket.AI.Templates.all()}}
+  def run(_actor, _input, _opts), do: {:ok, %{templates: Templates.all()}}
 end
 
 defmodule Ket.Ops.AI.Providers.Resolve do
   @moduledoc "Op `ai_providers.resolve` (04 §2.2): how a direct model name resolves in an environment."
+  alias Ket.AI.AbortPolicy
+  alias Ket.AI.Providers
+  alias Ket.Ops.AI.AbortBehavior
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -669,7 +679,7 @@ defmodule Ket.Ops.AI.Providers.Resolve do
         },
         base_url: %Schema{type: :string},
         upstream_model: %Schema{type: :string},
-        on_client_abort: Ket.Ops.AI.AbortBehavior.schema(),
+        on_client_abort: AbortBehavior.schema(),
         key_fingerprint: %Schema{type: :string, nullable: true}
       }
     })
@@ -714,7 +724,7 @@ defmodule Ket.Ops.AI.Providers.Resolve do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, %{provider: p} = r} <-
-           Ket.AI.Providers.resolve_model(opts[:target].env_id, input.model) do
+           Providers.resolve_model(opts[:target].env_id, input.model) do
       {:ok,
        %{
          provider_id: p.id,
@@ -723,7 +733,7 @@ defmodule Ket.Ops.AI.Providers.Resolve do
          api_type: p.api_type,
          base_url: p.base_url,
          upstream_model: r.upstream_model,
-         on_client_abort: Ket.AI.AbortPolicy.view(r.on_client_abort),
+         on_client_abort: AbortPolicy.view(r.on_client_abort),
          key_fingerprint: p.key_fingerprint
        }}
     end

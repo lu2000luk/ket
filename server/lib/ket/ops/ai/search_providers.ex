@@ -1,6 +1,7 @@
 defmodule Ket.Ops.AI.SearchProvider do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.AI.Search
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
@@ -22,7 +23,7 @@ defmodule Ket.Ops.AI.SearchProvider do
 
   @doc false
   def view(r, names \\ nil) do
-    names = names || Ket.AI.Search.key_names([r])
+    names = names || Search.key_names([r])
 
     %{
       project_id: r.project_id,
@@ -120,6 +121,7 @@ end
 
 defmodule Ket.Ops.AI.SearchProviders.List do
   @moduledoc "Op `ai_search_providers.list` (04 §25.2)."
+  alias Ket.AI.Search
   alias Ket.Ops.AI.SearchProvider
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -180,8 +182,8 @@ defmodule Ket.Ops.AI.SearchProviders.List do
 
   @impl true
   def run(_actor, input, opts) do
-    rows = Ket.AI.Search.list(opts[:target].project_id)
-    names = Ket.AI.Search.key_names(rows)
+    rows = Search.list(opts[:target].project_id)
+    names = Search.key_names(rows)
 
     with {:ok, {page, next}} <- Ket.Repo.Page.list(rows, & &1.slug, input.limit, input.after),
          do:
@@ -191,6 +193,7 @@ end
 
 defmodule Ket.Ops.AI.SearchProviders.Get do
   @moduledoc "Op `ai_search_providers.get` (04 §25.2)."
+  alias Ket.AI.Search
   alias Ket.Ops.AI.SearchProvider
   alias OpenApiSpex.Schema
 
@@ -232,13 +235,14 @@ defmodule Ket.Ops.AI.SearchProviders.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, r} <- Ket.AI.Search.get(opts[:target].project_id, input.slug),
+    with {:ok, r} <- Search.get(opts[:target].project_id, input.slug),
          do: {:ok, SearchProvider.view(r)}
   end
 end
 
 defmodule Ket.Ops.AI.SearchProviders.Create do
   @moduledoc "Op `ai_search_providers.create` (04 §25.2)."
+  alias Ket.AI.Search
   alias Ket.Ops.AI.SearchProvider
   alias OpenApiSpex.Schema
 
@@ -300,7 +304,7 @@ defmodule Ket.Ops.AI.SearchProviders.Create do
   @impl true
   def run(actor, input, opts) do
     with {:ok, r} <-
-           Ket.AI.Search.create(opts[:target].project_id, SearchProvider.attrs(input), by(actor)) do
+           Search.create(opts[:target].project_id, SearchProvider.attrs(input), by(actor)) do
       view = SearchProvider.view(r)
       {:ok, view, Map.new([:slug, :kind, :base_url, :has_key], &{&1, [nil, Map.get(view, &1)]})}
     end
@@ -312,6 +316,7 @@ end
 
 defmodule Ket.Ops.AI.SearchProviders.Update do
   @moduledoc "Op `ai_search_providers.update` (04 §25.2)."
+  alias Ket.AI.Search
   alias Ket.Ops.AI.SearchProvider
   alias Ket.Ops.AI.SearchProviders.Create
   alias OpenApiSpex.Schema
@@ -367,13 +372,14 @@ defmodule Ket.Ops.AI.SearchProviders.Update do
     attrs = input |> SearchProvider.attrs() |> Map.delete(:slug)
 
     with {:ok, r, changes} <-
-           Ket.AI.Search.update(opts[:target].project_id, input.slug, attrs, Create.by(actor)),
+           Search.update(opts[:target].project_id, input.slug, attrs, Create.by(actor)),
          do: {:ok, SearchProvider.view(r), changes}
   end
 end
 
 defmodule Ket.Ops.AI.SearchProviders.Delete do
   @moduledoc "Op `ai_search_providers.delete` (04 §25.2)."
+  alias Ket.AI.Search
   alias Ket.Ops.AI.SearchProvider
 
   defmodule Input do
@@ -418,13 +424,14 @@ defmodule Ket.Ops.AI.SearchProviders.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, r} <- Ket.AI.Search.delete(opts[:target].project_id, input.slug),
+    with {:ok, r} <- Search.delete(opts[:target].project_id, input.slug),
          do: {:ok, SearchProvider.view(r, %{}), %{slug: [r.slug, nil]}}
   end
 end
 
 defmodule Ket.Ops.AI.SearchProviders.Test do
   @moduledoc "Op `ai_search_providers.test` (04 §25.2): the test button."
+  alias Ket.AI.Search
   alias Ket.Ops.AI.SearchProvider
   alias OpenApiSpex.Schema
 
@@ -493,5 +500,5 @@ defmodule Ket.Ops.AI.SearchProviders.Test do
 
   @impl true
   def run(_actor, input, opts),
-    do: Ket.AI.Search.test(opts[:target].project_id, opts[:target].env_id, input.slug)
+    do: Search.test(opts[:target].project_id, opts[:target].env_id, input.slug)
 end

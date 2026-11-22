@@ -22,6 +22,7 @@ defmodule Ket.Scripts.Scratch do
   spreading starts over several API nodes gets that much more.
   """
   alias Ket.{Actor, Authz, Cluster, Error}
+  alias Ket.Ingest.RateLimit
   alias Ket.Scripts.Bridge.{Catalog, Dispatch}
   alias Ket.Scripts.Scratch.Run
 
@@ -102,7 +103,7 @@ defmodule Ket.Scripts.Scratch do
   defp confirmed(_target, _writes, _confirm), do: :ok
 
   defp rate(actor) do
-    case Ket.Ingest.RateLimit.check_bucket({:scratch, owner(actor)}, 2, @rate) do
+    case RateLimit.check_bucket({:scratch, owner(actor)}, 2, @rate) do
       :ok ->
         :ok
 
