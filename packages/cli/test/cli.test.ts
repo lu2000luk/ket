@@ -194,6 +194,9 @@ describe("against a fake server", () => {
     assert.equal(readFileSync(join(dir, ".ket", "env.d.ts"), "utf8"), "// env env_dev\n");
     assert.match(r.out, /events 2/);
     assert.equal(srv.reqs[0].headers.authorization, "Bearer ket_sat_test");
+    // the same types leave the file alone (ket dev re-runs this on a timer and prints only changes)
+    const again = await ket(["types"], dir);
+    assert.match(again.out, /env\.d\.ts unchanged/);
   });
 
   test("ket scripts push creates the script, uploads sources (not tests) and waits for the build", async () => {
