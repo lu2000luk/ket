@@ -975,6 +975,49 @@ defmodule Ket.Scripts.BridgeTest do
       assert {200, _, %{"data" => _}} = op(sock, r, "groups.list_types", %{})
       assert {403, _, _} = op(sock, inv.(["flags:read"], []), "computed.list", %{})
     end
+
+    test "rollout plan ops (05 §5.1): set, get, list, pause as the script actor; grants narrow writes",
+         %{
+           sock: sock,
+           inv: inv
+         } do
+      w = inv.(["flags:write"], [])
+      plan = %{mode: "steps", steps: [%{rollout: 2000}, %{after_ms: 3_600_000, rollout: 50_000}]}
+
+      assert {200, _,
+              %{"data" => %{"status" => "active", "current_step" => 1, "rule_id" => "$default"}}} =
+               op(sock, w, "flags.set_rollout_plan", %{
+                 key: "beta",
+                 rule_id: "$default",
+                 plan: plan
+               })
+
+      assert {200, _, %{"data" => %{"applied_rollout" => 2000}}} =
+               op(sock, w, "flags.get_rollout_plan", %{key: "beta", rule_id: "$default"})
+
+      assert {200, _, %{"data" => %{"plans" => [_]}}} =
+               op(sock, w, "flags.list_rollout_plans", %{})
+
+      assert {200, _, %{"data" => %{"status" => "paused"}}} =
+               op(sock, w, "flags.pause_rollout", %{key: "beta", rule_id: "$default"})
+
+      assert {403, _, _} =
+               op(sock, inv.(["flags:read"], []), "flags.resume_rollout", %{
+                 key: "beta",
+                 rule_id: "$default"
+               })
+
+      assert {403, _, %{"details" => %{"capability" => "flags: write"}}} =
+               op(
+                 sock,
+                 inv.(["flags:write"], grants: %{"flags" => "override"}),
+                 "flags.resume_rollout",
+                 %{
+                   key: "beta",
+                   rule_id: "$default"
+                 }
+               )
+    end
   end
 
   # --- users.in_cohort (ClickHouse) --------------------------------------------------------------------------
