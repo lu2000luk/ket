@@ -208,6 +208,7 @@ export const aiResponse = (over: Over = {}) =>
           latencyMs: 300,
           ttftMs: 120,
           cacheHit: false,
+          transformsApplied: [],
         },
       },
       over,

@@ -50,6 +50,7 @@ defmodule Ket.AI.Catalog do
   @fields Map.merge(Map.new(@ints, &{&1, :integer}), %{
             "kind" => {:enum, @kinds},
             "name" => :string,
+            "tokenizer" => :string,
             "cache_mode" => {:enum, @cache_modes},
             "billing" => {:enum, ~w(tokens chars seconds)},
             "capabilities" => {:list, @capabilities},

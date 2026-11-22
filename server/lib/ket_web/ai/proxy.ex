@@ -79,6 +79,9 @@ defmodule KetWeb.AI.Proxy do
     `images_out` is the images returned, tokens as reported (else the prompt estimate, flagged); the event carries
     `cost_variant` (`<size>:<quality>`, the `unit_prices.image` key), `outputs` and `media_bytes_out`.
 
+  Message transforms (#164, 04 §25.3, `Ket.AI.Transforms`) run on the IR before dispatch; the applied ones are in
+  `ket-transforms` and the event's `transforms_applied`.
+
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
   `finish_reason`, `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`, `sticky`, `cache_reset_reason`,
@@ -128,7 +131,19 @@ defmodule KetWeb.AI.Proxy do
     Relay
   }
 
-  alias Ket.AI.{Cache, Catalog, Guardrails, Prompts, Router, Snapshot, Text, Translate, Usage}
+  alias Ket.AI.{
+    Cache,
+    Catalog,
+    Guardrails,
+    Prompts,
+    Router,
+    Snapshot,
+    Text,
+    Transforms,
+    Translate,
+    Usage
+  }
+
   alias Ket.AI.Adapter.Custom
   alias Ket.AI.Router.{Health, Sticky}
   alias Ket.AI.SSE.Scan
@@ -476,6 +491,15 @@ defmodule KetWeb.AI.Proxy do
                  do: Catalog.entry(t.provider, t.upstream_model, ctx.snap.overrides)
                ),
              warnings: warnings,
+             # message transforms (#164): run per target, the limits are the target's catalog row
+             limits:
+               Transforms.limits(
+                 (e = Catalog.entry(t.provider, t.upstream_model, ctx.snap.overrides)) && e.data,
+                 t.provider.api_type
+               ),
+             requested_transforms: requested_transforms(base, t),
+             transforms_applied: [],
+             pre_ir: nil,
              prices: Cost.prices(t.provider, t.upstream_model),
              attempt: %Attempt{
                format: kind_egress || base.format,
@@ -503,6 +527,58 @@ defmodule KetWeb.AI.Proxy do
            :no_healthy_target,
            "provider #{t.provider.slug} has no adapter for #{t.provider.api_type}"
          )}
+    end
+  end
+
+  # the `transforms` field (04 §25.3): the target's override, the client's (for Gemini, from the raw body), else the
+  # alias default
+  defp requested_transforms(base, t) do
+    body =
+      cond do
+        is_map(base.body) ->
+          base.body
+
+        is_binary(base[:raw]) and :binary.match(base.raw, "\"transforms\"") != :nomatch ->
+          Usage.decode(base.raw)
+
+        true ->
+          nil
+      end
+
+    Map.get(t[:params_override] || %{}, "transforms") || (is_map(body) && body["transforms"]) ||
+      Map.get(t[:default_params] || %{}, "transforms")
+  end
+
+  # 04 §25.3: transforms run on the IR; passthrough re-encodes in the ingress format only when one changed the
+  # prompt (or a Gemini body carried the field, which Gemini would reject)
+  defp transform(%{req: %{op: :chat, kind: :chat}} = ctx) do
+    gm_field = ctx.req.format == :gm_gen and ctx.requested_transforms != nil
+
+    with {:ok, list} <- Transforms.plan(ctx.requested_transforms, ctx.limits) do
+      if list == [] and not gm_field, do: {:ok, ctx}, else: run_transforms(ctx, list, gm_field)
+    end
+  end
+
+  defp transform(ctx), do: {:ok, ctx}
+
+  defp run_transforms(ctx, list, gm_field) do
+    with {:ok, ir, warns} <- Translate.decode(ctx.req) do
+      {ir, applied} = Transforms.run(ir, list, ctx.limits)
+      ctx = %{ctx | transforms_applied: applied}
+
+      cond do
+        not ctx.native ->
+          {:ok, %{ctx | pre_ir: {ir, warns}}}
+
+        applied == [] and not gm_field ->
+          {:ok, ctx}
+
+        true ->
+          ir = %{ir | model: ctx.target.upstream_model, stream: ctx.req.stream}
+
+          with {:ok, %{body: body}} <- Translate.encode(ir, ctx.req.format, translate_target(ctx)),
+               do: {:ok, %{ctx | attempt: %{ctx.attempt | body: body}}}
+      end
     end
   end
 
@@ -867,13 +943,13 @@ defmodule KetWeb.AI.Proxy do
         do: body,
         else: defaults |> Map.merge(body) |> Map.merge(params) |> Map.merge(override)
 
-    # Ket routes `models[]` and applies `preset` and `guardrails` itself; `provider{}`, `plugins` and `transforms` are
-    # OpenRouter's (its adapter decides whether to forward provider{})
-    body = Map.drop(body, ["models", "preset", "guardrails"])
+    # Ket routes `models[]` and applies `preset`, `guardrails` and `transforms` (#164) itself; `provider{}` and
+    # `plugins` are OpenRouter's (its adapter decides whether to forward provider{})
+    body = Map.drop(body, ["models", "preset", "guardrails", "transforms"])
 
     if t.provider.api_type == :openrouter,
       do: body,
-      else: Map.drop(body, ["provider", "plugins", "transforms"])
+      else: Map.drop(body, ["provider", "plugins"])
   end
 
   defp body_for(body, _t, _params), do: body
@@ -1062,9 +1138,12 @@ defmodule KetWeb.AI.Proxy do
       [t | rest] = ctx.queue
       ctx = %{ctx | queue: rest}
 
-      case usable(ctx, t, n) do
-        {:ok, ctx} -> start(conn, ctx, n)
+      with {:ok, ctx} <- usable(ctx, t, n),
+           {:ok, ctx} <- transform(ctx) do
+        start(conn, ctx, n)
+      else
         {:skip, why} -> next(conn, %{ctx | skipped: ctx.skipped ++ [why]}, n, last)
+        {:error, e} -> next(conn, %{ctx | skipped: ctx.skipped ++ [{:error, e}]}, n, last)
       end
     end
   end
@@ -1147,7 +1226,16 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp start(conn, ctx, n) do
-    case Translate.request(ctx.req, ctx.egress, translate_target(ctx), ctx.mode) do
+    result =
+      case ctx.pre_ir do
+        {ir, warns} ->
+          Translate.request_ir(ir, warns, ctx.req, ctx.egress, translate_target(ctx), ctx.mode)
+
+        nil ->
+          Translate.request(ctx.req, ctx.egress, translate_target(ctx), ctx.mode)
+      end
+
+    case result do
       {:ok, %{body: body, notes: notes}} ->
         attempt(conn, translated(ctx, ctx.egress, body, notes), n + 1)
 
@@ -2696,6 +2784,7 @@ defmodule KetWeb.AI.Proxy do
       |> prepend_resp_headers(Enum.map(Map.get(ctx, :warnings, []), &{"ket-warning", &1}))
       |> cache_headers(ctx.cache)
       |> conversation_headers(ctx)
+      |> list_header("ket-transforms", Map.get(ctx, :transforms_applied, []))
 
     Enum.reduce(up_headers, conn, fn {k, v}, conn ->
       case upstream_header(k) do
@@ -2815,6 +2904,7 @@ defmodule KetWeb.AI.Proxy do
           dropped_params: if(ctx.notes, do: ctx.notes.dropped, else: []),
           clamped_params: if(ctx.notes, do: ctx.notes.clamped, else: []),
           warnings: if(ctx.notes, do: ctx.notes.warnings, else: []),
+          transforms_applied: Map.get(ctx, :transforms_applied, []),
           stream: ctx.req.stream,
           attempts: n,
           abort_action: nil,

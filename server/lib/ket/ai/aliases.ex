@@ -319,8 +319,9 @@ defmodule Ket.AI.Aliases do
       byte_size(IO.iodata_to_binary(:json.encode(m))) > @max_params_bytes ->
         {:error, Error.new(:invalid_input, "#{f} is over #{@max_params_bytes} bytes")}
 
+      # `transforms` is the per-alias default of 04 §25.3
       true ->
-        :ok
+        Ket.AI.Transforms.validate(m["transforms"] || m[:transforms])
     end
   end
 

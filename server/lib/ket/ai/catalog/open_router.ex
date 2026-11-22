@@ -12,6 +12,7 @@ defmodule Ket.AI.Catalog.OpenRouter do
     * capabilities from `supported_parameters` (`tools`, `tool_choice` → forced_tool_choice,
       `structured_outputs` / `response_format` → json_schema, `reasoning` / `include_reasoning`, `temperature` →
       sampling_params) and `architecture.input_modalities` (image → vision, file → pdf, audio).
+    * `tokenizer` from `architecture.tokenizer` (`GPT`, `Claude`, …: the family `Ket.AI.Transforms` estimates with).
     * `cache_mode`: explicit_markers with a cache-write price, implicit with only a cache-read price, else none.
   """
 
@@ -40,6 +41,7 @@ defmodule Ket.AI.Catalog.OpenRouter do
     %{
       "kind" => kind(outs),
       "name" => name(m["name"]),
+      "tokenizer" => name(arch["tokenizer"]),
       "context_window" => int(top["context_length"]) || int(m["context_length"]),
       "max_output" => int(top["max_completion_tokens"]),
       "price_input" => usd(pr["prompt"], 12),

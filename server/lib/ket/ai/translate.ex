@@ -110,9 +110,16 @@ defmodule Ket.AI.Translate do
   @spec request(map(), atom(), target(), mode()) ::
           {:ok, %{body: map(), ir: Request.t(), notes: notes()}} | {:error, Error.t()}
   def request(req, egress, target, mode) do
-    with {:ok, ir, warns} <- decode(req),
-         ir = %{ir | model: target.upstream_model, stream: req.stream},
-         {:ok, ir, notes} <- adjust(ir, req.format, egress, target, mode) do
+    with {:ok, ir, warns} <- decode(req), do: request_ir(ir, warns, req, egress, target, mode)
+  end
+
+  @doc "`request/4` from an already decoded (and transformed, `Ket.AI.Transforms`) IR with its decode warnings."
+  @spec request_ir(Request.t(), [String.t()], map(), atom(), target(), mode()) ::
+          {:ok, %{body: map(), ir: Request.t(), notes: notes()}} | {:error, Error.t()}
+  def request_ir(ir, warns, req, egress, target, mode) do
+    ir = %{ir | model: target.upstream_model, stream: req.stream}
+
+    with {:ok, ir, notes} <- adjust(ir, req.format, egress, target, mode) do
       notes = %{notes | warnings: Enum.uniq(warns ++ notes.warnings)}
       encode(ir, egress, target, notes)
     end

@@ -36,6 +36,8 @@ defmodule Ket.AI do
   retention job `Ket.AI.Jobs.PruneMedia`.
   OpenRouter parity (§25.1, #162): `Ket.AI.Variants` (model variant suffixes) and `Ket.AI.RequestPresets` (versioned
   request presets with env labels); Ops `ai_presets.*`.
+  Message transforms (#164): `Ket.AI.Transforms` (middle-out, truncate-tool-results,
+  strip-images-if-unsupported, 04 §25.3).
   """
   use Boundary,
     deps: [
@@ -137,6 +139,7 @@ defmodule Ket.AI do
       SSE.Scan,
       Templates,
       Text,
+      Transforms,
       Translate,
       Translate.Stream,
       Usage,
