@@ -14,6 +14,7 @@ defmodule KetWeb do
       Ket.Flags,
       Ket.Git,
       Ket.Health,
+      Ket.Idempotency,
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
