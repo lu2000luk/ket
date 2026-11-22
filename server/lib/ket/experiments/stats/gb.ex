@@ -290,7 +290,11 @@ defmodule Ket.Experiments.Stats.GB do
     la = -2 * :math.log(alpha)
     rho2 = (la + :math.log(la + 1)) / n_star
     nr = n * rho2 + 1
-    w = :math.sqrt(var * n) * :math.sqrt(2 * nr * :math.log(:math.sqrt(nr) / alpha) / (n * n * rho2))
+
+    w =
+      :math.sqrt(var * n) *
+        :math.sqrt(2 * nr * :math.log(:math.sqrt(nr) / alpha) / (n * n * rho2))
+
     st2 = pe * pe * n / var
     # p = min(1, 1 / e-value), in logs: the e-value overflows for large effects
     log_e = rho2 * st2 / (2 * nr) - 0.5 * :math.log(nr)

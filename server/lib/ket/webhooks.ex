@@ -63,7 +63,8 @@ defmodule Ket.Webhooks do
   # the subscribable event catalog; later steps add their types here
   @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered
                   git_remote.failing git_remote.recovered script.canary_rolled_back script.canary_stepped
-                  script.canary_promoted script.quarantined)
+                  script.canary_promoted script.quarantined experiment.guardrail_breached
+                  experiment.srm_mismatch)
 
   @catalog %{
     "computed.updated" => %{
@@ -205,6 +206,29 @@ defmodule Ket.Webhooks do
         track: "stable",
         outcome: "quarantined",
         reason: "quarantined after repeated watchdog kills"
+      }
+    },
+    "experiment.guardrail_breached" => %{
+      description:
+        "An experiment analysis found a guardrail metric harmed (05 §8.4: one-sided test at guardrail_alpha, " <>
+          "sequential when the experiment is); a running experiment with stop_on_guardrail is stopped too.",
+      example: %{
+        experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
+        key: "checkout-v2",
+        flag_key: "new-checkout",
+        srm: %{p: 0.41, ok: true},
+        breached: [%{metric: "met_01h455vb4pex5vsknk084sn02q", variant: "on"}]
+      }
+    },
+    "experiment.srm_mismatch" => %{
+      description:
+        "An experiment analysis found a sample ratio mismatch (05 §8.4: chi-squared of exposed units against " <>
+          "the split weights below srm_alpha): its results are untrustworthy until the cause is fixed.",
+      example: %{
+        experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
+        key: "checkout-v2",
+        flag_key: "new-checkout",
+        srm: %{p: 0.0002, ok: false}
       }
     },
     "webhook.test" => %{

@@ -102,7 +102,8 @@ defmodule Ket.Experiments.Stats do
     }
   end
 
-  defp order(variants, control), do: [control | Enum.reject(Enum.uniq(variants), &(&1 == control))]
+  defp order(variants, control),
+    do: [control | Enum.reject(Enum.uniq(variants), &(&1 == control))]
 
   defp weights(nil, order), do: List.duplicate(1.0 / length(order), length(order))
   defp weights(w, _order) when is_list(w), do: Enum.map(w, &(&1 * 1.0))
@@ -410,14 +411,21 @@ defmodule Ket.Experiments.Stats do
     mean = params[:mean]
     sd = params[:sd]
 
-    cond do
-      not (is_number(mean) and mean != 0) -> {:error, "power needs a non-zero baseline mean"}
-      not (is_number(sd) and sd > 0) -> {:error, "power needs a positive standard deviation"}
-      not (alpha > 0 and alpha < 1 and power > 0 and power < 1) -> {:error, "alpha and power in (0, 1)"}
-      not (is_integer(arms) and arms >= 2) -> {:error, "arms must be at least 2"}
-      true -> {:ok, power_out(mean, sd, alpha, power, arms, params)}
+    case Enum.find(power_checks(mean, sd, alpha, power, arms), &(not elem(&1, 0))) do
+      nil -> {:ok, power_out(mean, sd, alpha, power, arms, params)}
+      {_, msg} -> {:error, msg}
     end
   end
+
+  defp power_checks(mean, sd, alpha, power, arms),
+    do: [
+      {is_number(mean) and mean != 0, "power needs a non-zero baseline mean"},
+      {is_number(sd) and sd > 0, "power needs a positive standard deviation"},
+      {prob?(alpha) and prob?(power), "alpha and power in (0, 1)"},
+      {is_integer(arms) and arms >= 2, "arms must be at least 2"}
+    ]
+
+  defp prob?(x), do: is_number(x) and x > 0 and x < 1
 
   defp power_out(mean, sd, alpha, power, arms, params) do
     za = Dist.norm_ppf(1 - alpha / (arms - 1) / 2)

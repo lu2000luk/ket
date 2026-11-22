@@ -16,15 +16,26 @@ defmodule Ket.Experiments.StatsGoldenTest do
   @labels (for fx <- Jason.decode!(File.read!(@path))["analyses"] do
              a = fx["analysis"]
              m = fx["metric"]
-             tags = [m["type"], a["engine"]] ++ if(a["sequential"], do: ["sequential"], else: []) ++ if(m["cuped"], do: ["cuped"], else: [])
+
+             tags =
+               [m["type"], a["engine"]] ++
+                 if(a["sequential"], do: ["sequential"], else: []) ++
+                 if(m["cuped"], do: ["cuped"], else: [])
+
              {fx["id"], Enum.join(tags, ", ")}
            end)
 
   # read once per run, not baked into every test module attribute
   defp golden do
     case :persistent_term.get({__MODULE__, :golden}, nil) do
-      nil -> tap(@path |> File.read!() |> Jason.decode!(), &:persistent_term.put({__MODULE__, :golden}, &1))
-      g -> g
+      nil ->
+        tap(
+          @path |> File.read!() |> Jason.decode!(),
+          &:persistent_term.put({__MODULE__, :golden}, &1)
+        )
+
+      g ->
+        g
     end
   end
 
@@ -33,7 +44,9 @@ defmodule Ket.Experiments.StatsGoldenTest do
   defp variant(v), do: Map.new(Map.take(v, @stat_keys), fn {k, x} -> {String.to_atom(k), x} end)
 
   defp metric(m) do
-    prior = m["prior"] && %{proper: m["prior"]["proper"], mean: m["prior"]["mean"], stddev: m["prior"]["stddev"]}
+    prior =
+      m["prior"] &&
+        %{proper: m["prior"]["proper"], mean: m["prior"]["mean"], stddev: m["prior"]["stddev"]}
 
     %{
       type: m["type"],
@@ -84,7 +97,14 @@ defmodule Ket.Experiments.StatsGoldenTest do
     @i i
     test "gbstats analysis #{id} (#{label})" do
       fx = Enum.at(golden()["analyses"], @i)
-      res = GB.analyze(Enum.map(fx["variants"], &variant/1), metric(fx["metric"]), analysis(fx["analysis"]))
+
+      res =
+        GB.analyze(
+          Enum.map(fx["variants"], &variant/1),
+          metric(fx["metric"]),
+          analysis(fx["analysis"])
+        )
+
       want = fx["expected"]
       check(fx["id"], "srm", res.srm, want["srm"])
 
@@ -96,7 +116,9 @@ defmodule Ket.Experiments.StatsGoldenTest do
         assert got.users == round(w["users"])
 
         if Map.has_key?(w, "expected") do
-          assert got.error == w["error"], "#{id}: error #{inspect(got.error)} vs #{inspect(w["error"])}"
+          assert got.error == w["error"],
+                 "#{id}: error #{inspect(got.error)} vs #{inspect(w["error"])}"
+
           check(id, "expected", got.expected, w["expected"])
           check(id, "ci.lo", Enum.at(got.ci, 0), Enum.at(w["ci"], 0))
           check(id, "ci.hi", Enum.at(got.ci, 1), Enum.at(w["ci"], 1))
@@ -118,7 +140,10 @@ defmodule Ket.Experiments.StatsGoldenTest do
   test "one-sided t-tests match gbstats (lesser: the corrected upper bound)" do
     for fx <- golden()["one_sided"] do
       m = %{type: fx["type"]}
-      [a, b] = for v <- [fx["control"], fx["treatment"]], do: GB.statistic(m, variant(Map.put(v, "variant", "x")))
+
+      [a, b] =
+        for v <- [fx["control"], fx["treatment"]],
+            do: GB.statistic(m, variant(Map.put(v, "variant", "x")))
 
       cfg = %{
         engine: "frequentist",
@@ -147,7 +172,8 @@ defmodule Ket.Experiments.StatsGoldenTest do
   end
 
   test "SRM p-values match gbstats check_srm" do
-    for fx <- golden()["srm"], do: check("srm #{inspect(fx["users"])}", "p", GB.srm(fx["users"], fx["weights"]), fx["p"])
+    for fx <- golden()["srm"],
+        do: check("srm #{inspect(fx["users"])}", "p", GB.srm(fx["users"], fx["weights"]), fx["p"])
   end
 
   test "distributions match scipy" do
@@ -168,8 +194,11 @@ defmodule Ket.Experiments.StatsGoldenTest do
 
   test "Holm and Benjamini–Hochberg match the reference" do
     for fx <- golden()["adjust"] do
-      for {g, w} <- Enum.zip(Stats.holm(fx["p"]), fx["holm"]), do: check("holm #{inspect(fx["p"])}", "p", g, w)
-      for {g, w} <- Enum.zip(Stats.bh(fx["p"]), fx["bh"]), do: check("bh #{inspect(fx["p"])}", "p", g, w)
+      for {g, w} <- Enum.zip(Stats.holm(fx["p"]), fx["holm"]),
+          do: check("holm #{inspect(fx["p"])}", "p", g, w)
+
+      for {g, w} <- Enum.zip(Stats.bh(fx["p"]), fx["bh"]),
+          do: check("bh #{inspect(fx["p"])}", "p", g, w)
     end
   end
 

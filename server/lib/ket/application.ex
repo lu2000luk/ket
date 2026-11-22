@@ -14,6 +14,7 @@ defmodule Ket.Application do
       Ket.Computed,
       Ket.ConfigVars,
       Ket.Connectors,
+      Ket.Experiments,
       Ket.Flags,
       Ket.Git,
       Ket.Ingest,
@@ -122,6 +123,7 @@ defmodule Ket.Application do
       Ket.Ingest.jobs(),
       Ket.Revenue.jobs(),
       Ket.Behavior.jobs(),
+      Ket.Experiments.jobs(),
       Ket.Secrets.jobs(),
       Ket.Connectors.jobs(),
       Ket.Git.jobs()

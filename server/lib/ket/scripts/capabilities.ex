@@ -5,9 +5,9 @@ defmodule Ket.Scripts.Capabilities do
   and `grants/1` turns the approved set (`script_deployments.granted_caps`) into the bridge permissions an
   invocation runs with (`Ket.Scripts.Bridge.Catalog`, checked with `Ket.Authz.covers?/2`).
 
-  Shape: `kv`, `users`, `computed`, `policies`: `"read" | "write"`; `flags`: `"read" | "override" | "write"`;
-  `events`: a list of event names or `"*"`; `connectors`: `%{name => "read" | "write"}`; `ai`: a subset of
-  `["decide", "complete"]`; `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
+  Shape: `kv`, `users`, `computed`, `policies`, `experiments`: `"read" | "write"`; `flags`: `"read" |
+  "override" | "write"`; `events`: a list of event names or `"*"`; `connectors`: `%{name => "read" | "write"}`;
+  `ai`: a subset of `["decide", "complete"]`; `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
   `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
   """
   @rw ~w(read write)
@@ -16,6 +16,7 @@ defmodule Ket.Scripts.Capabilities do
     "users" => @rw,
     "computed" => @rw,
     "policies" => @rw,
+    "experiments" => @rw,
     "flags" => ~w(read override write),
     "cohorts" => ~w(read),
     "insights" => ~w(read),
