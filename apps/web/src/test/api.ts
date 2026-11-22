@@ -1,18 +1,38 @@
 // A mocked API client for page tests (owner ruling: Vitest + Testing Library against a mocked @ket/api client).
 // Handlers answer Ops by name and session routes by "METHOD /path"; anything unhandled is a 404 ApiError, so a
 // page calling something unexpected fails loudly. Every call is recorded in `calls`.
-import { type Api, ApiError, type OpInput, type OpName } from "@/lib/api";
+import {
+  type Api,
+  ApiError,
+  type OpInput,
+  type OpName,
+  type SseOpts,
+  type StreamEvent,
+} from "@/lib/api";
 import type { Me, MeEnv, MeOrg, MeProject } from "@/lib/session";
 
 type Handler = (input: OpInput) => unknown;
+/** An SSE route's events (by path below `/api/v1`); an async generator can wait on the test between events. */
+type StreamHandler = (opts: SseOpts) => Iterable<StreamEvent> | AsyncIterable<StreamEvent>;
+
+/** One SSE event for a stream handler. */
+export const ev = (event: string, data: unknown, id: string | null = null): StreamEvent => ({
+  event,
+  data,
+  id,
+});
 
 export interface MockApi extends Api {
-  calls: { kind: "op" | "request"; name: string; input: unknown }[];
+  calls: { kind: "op" | "request" | "sse"; name: string; input: unknown }[];
   csrf: string | null;
 }
 
 export function mockApi(
-  handlers: { ops?: Partial<Record<OpName, Handler>>; requests?: Record<string, Handler> } = {},
+  handlers: {
+    ops?: Partial<Record<OpName, Handler>>;
+    requests?: Record<string, Handler>;
+    streams?: Record<string, StreamHandler>;
+  } = {},
 ): MockApi {
   const api: MockApi = {
     calls: [],
@@ -29,6 +49,29 @@ export function mockApi(
       const h = handlers.requests?.[name];
       if (!h) throw new ApiError(404, "not_found", `unmocked request ${name}`);
       return (await h((body ?? {}) as OpInput)) as T;
+    },
+    async *sse<T>(path: string, opts: SseOpts = {}) {
+      api.calls.push({ kind: "sse", name: path, input: opts.lastEventId ?? null });
+      const h = handlers.streams?.[path];
+      if (!h) throw new ApiError(404, "not_found", `unmocked stream ${path}`);
+      for await (const e of h(opts)) {
+        if (opts.signal?.aborted) return;
+        // like @ket/api: an `error` event ends the stream with its problem
+        if (e.event === "error") {
+          const d = (e.data ?? {}) as {
+            code?: string;
+            message?: string;
+            details?: Record<string, unknown>;
+          };
+          throw new ApiError(
+            500,
+            d.code ?? "internal",
+            d.message ?? "the stream failed",
+            d.details,
+          );
+        }
+        yield e as StreamEvent<T>;
+      }
     },
     setCsrf(token) {
       api.csrf = token;

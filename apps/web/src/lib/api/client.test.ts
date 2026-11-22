@@ -92,3 +92,27 @@ describe("createApi", () => {
     await expect(api.request("DELETE", "/session")).resolves.toBeUndefined();
   });
 });
+
+describe("createApi sse", () => {
+  it("streams events below /api/v1 and throws an error event as ApiError", async () => {
+    const body = [
+      'event: log\nid: 1\ndata: {"message":"hi"}\n\n',
+      'event: error\nid: 2\ndata: {"code":"script_error","message":"boom"}\n\n',
+    ].join("");
+    const f = vi.fn(
+      async () =>
+        new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } }),
+    );
+    const api = createApi({ fetch: f });
+    const seen: unknown[] = [];
+    await expect(
+      (async () => {
+        for await (const e of api.sse("/environments/env_1/scratch_runs/r1/stream")) seen.push(e);
+      })(),
+    ).rejects.toMatchObject({ code: "script_error", message: "boom" });
+    expect(seen).toEqual([{ event: "log", data: { message: "hi" }, id: "1" }]);
+    expect(String((f.mock.calls[0] as unknown[])[0])).toBe(
+      "/api/v1/environments/env_1/scratch_runs/r1/stream",
+    );
+  });
+});
