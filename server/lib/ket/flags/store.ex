@@ -1004,6 +1004,13 @@ defmodule Ket.Flags.Store do
 
   # R-15: branch priorities break routing ties, so no two branch flags of a project share one
   defp priority_ok(%{value_type: :branch, branch_priority: p}, project_id, flag_id) do
+    # check-then-insert: concurrent creates must not both pass
+    if Repo.dialect() == :postgres,
+      do:
+        Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          "ket.branch_priority:" <> project_id
+        ])
+
     q =
       from f in Flag,
         where:

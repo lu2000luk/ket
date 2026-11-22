@@ -57,7 +57,8 @@ defmodule KetWeb.Edge.ScriptRoute do
     sub = Compute.verified(a)
     method = if conn.method == "HEAD", do: "GET", else: conn.method
 
-    with {:ok, hook, params, h} <- match(a, sub, script, method, path),
+    with {:ok, hook, params, _} <- match(a, sub, script, method, path),
+         {:ok, h} <- routed(a, hook, sub, script),
          :ok <- authorize(h, a, sub),
          :ok <- rate(h, hook, a, sub, conn),
          {:ok, body, conn} <- read(conn) do
@@ -103,6 +104,15 @@ defmodule KetWeb.Edge.ScriptRoute do
 
       [] ->
         other_methods(candidates, a, sub)
+    end
+  end
+
+  # auth, rate limit and cors are the declaration of the handler branch routing picks for this caller, not the env
+  # set's: a branch may declare the route stricter
+  defp routed(a, hook, sub, script) do
+    case Dispatch.resolve(a.env_id, hook, user: sub, script: script) do
+      [h | _] -> {:ok, h}
+      [] -> {:error, not_found()}
     end
   end
 

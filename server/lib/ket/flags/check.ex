@@ -20,8 +20,9 @@ defmodule Ket.Flags.Check do
   @max_targets 1000
   @max_prereqs 10
   @max_depth 5
-  # R-15 branch flags: scope selectors `<script-glob>` or `<script-glob>#<hook-glob>` (glob `*` only)
-  @selector ~r/\A[a-z0-9_*-]{1,63}(#[^\s#]{1,200})?\z/
+  # R-15 branch flags: scope selectors `<script-glob>` or `<script-glob>#<hook-glob>` (glob `*` only; the hook part
+  # may hold spaces: `http.route:GET /pay`)
+  @selector ~r/\A[a-z0-9_*-]{1,63}(#[^\x00-\x1f\x7f#]{1,200})?\z/
   @slug ~r/\A[a-z0-9][a-z0-9_-]{0,62}\z/
   @branch ~r/\A[A-Za-z0-9][A-Za-z0-9._\/-]{0,199}\z/
   @max_scope 50
@@ -512,9 +513,19 @@ defmodule Ket.Flags.Check do
 
   # R-15: a `flags.evaluate` script choosing which scripts run is circular
   defp no_branch_hook(flag, s) do
-    if to_string(Map.get(flag, :value_type)) == "branch" and s.hook_enabled,
-      do: err("hook_enabled", "branch flags cannot use a flags.evaluate hook"),
-      else: :ok
+    branch? = to_string(Map.get(flag, :value_type)) == "branch"
+
+    cond do
+      branch? and s.hook_enabled ->
+        err("hook_enabled", "branch flags cannot use a flags.evaluate hook")
+
+      # dispatch knows only the verified app user id, so any other unit is always missing and routes nobody
+      branch? and s.bucket_by != "user" ->
+        err("bucket_by", "branch flags bucket by user (dispatch knows only the app user id)")
+
+      true ->
+        :ok
+    end
   end
 
   defp compile_rule(r, path, taken) when is_map(r) do

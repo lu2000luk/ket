@@ -77,6 +77,16 @@ defmodule Ket.Scripts.BranchRoutingTest do
       assert BranchRouting.pick(e, "checkout", values) == want, inspect({a, b})
     end
 
+    # only the flags up to the deciding one log exposures; none decided: all were consulted
+    assert BranchRouting.consulted(e, "checkout", %{"first" => "feature", "second" => "exp"}) ==
+             ["first"]
+
+    assert BranchRouting.consulted(e, "checkout", %{"first" => "missing", "second" => "exp"}) ==
+             ["first", "second"]
+
+    assert BranchRouting.consulted(e, "checkout", %{"first" => "nohook"}) == ["first"]
+    assert BranchRouting.consulted(e, "checkout", %{}) == ["first", "second"]
+
     assert BranchRouting.glob?("*", "") and BranchRouting.glob?("a*b*c", "aXbYc")
     refute BranchRouting.glob?("ab*b", "ab") or BranchRouting.glob?("a*c", "ab")
   end
@@ -119,6 +129,12 @@ defmodule Ket.Scripts.BranchRoutingTest do
       admin: member.("admin@b.c", "admin", nil),
       dev: member.("dev@b.c", "member", "developer")
     }
+  end
+
+  defp member_without_grant(c) do
+    m = Repo.insert!(%Member{email: "outsider@b.c", name: "outsider"})
+    Repo.insert!(%Membership{org_id: c.prj.org_id, member_id: m.id, role: "member"})
+    m
   end
 
   defp commit(c, branch, files),
@@ -198,6 +214,20 @@ defmodule Ket.Scripts.BranchRoutingTest do
 
     assert {:error, %{code: :forbidden, details: %{permission: "scripts:deploy"}}} =
              serve(c, narrowed, "new-checkout", "on")
+
+    assert branch_rows(c.env) == []
+
+    # a scheduled change or rollout step (the system, on behalf of its creator) needs the creator's scripts:deploy
+    outsider = member_without_grant(c)
+    sys = %Actor{kind: :system, id: "system", org_id: c.prj.org_id, on_behalf_of: outsider.id}
+
+    assert {:error, %{code: :forbidden, details: %{permission: "scripts:deploy"}}} =
+             Ket.Flags.Store.patch(
+               c.env.id,
+               "new-checkout",
+               %{enabled: true, default_serve: %{"variant" => "on"}},
+               sys
+             )
 
     assert branch_rows(c.env) == []
 
