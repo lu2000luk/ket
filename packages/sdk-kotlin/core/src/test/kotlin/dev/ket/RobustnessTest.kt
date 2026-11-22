@@ -103,7 +103,7 @@ class RobustnessTest {
         k1.optIn()
         k1.flush()
         p.s.run()
-        assertEquals(listOf("\$app_installed", "\$opt_in"), p.http.batches.flatMap { it.names() })
+        assertEquals(listOf("\$app_installed", "\$consent", "\$opt_in"), p.http.batches.flatMap { it.names() })
         k1.shutdown()
         p.s.run()
         val p2 = Env(p.store, p.prefs) // the next start

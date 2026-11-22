@@ -46,8 +46,19 @@ private const val CRASH_SEND_WAIT = 2_000L
 private val RETRYABLE = setOf(404, 405, 408, 421, 429)
 private val ASCII_TOKEN = Regex("^[\\x21-\\x7e]{1,4096}$")
 
-/** Default `AUTO` is granted with no recorded decision (consent bits 0) until optIn / optOut. */
+/** Default `AUTO` is granted with no recorded decision (consent bits 0) until a decision (setConsent, optIn / optOut). */
 public enum class ConsentMode { AUTO, GRANTED, PENDING, DENIED }
+
+/** 06 §5.3.1: the consent purposes, in bit order; [key] is the wire name. */
+public enum class Purpose(internal val bit: Int, public val key: String) {
+    ANALYTICS(CONSENT_ANALYTICS, "analytics"),
+    MARKETING(CONSENT_MARKETING, "marketing"),
+    PERSONALIZATION(CONSENT_PERSONALIZATION, "personalization"),
+    REPLAY(CONSENT_REPLAY, "replay"),
+    AI_LOGGING(CONSENT_AI_LOGGING, "ai_logging"),
+}
+
+public enum class PurposeState { GRANTED, DENIED, PENDING }
 
 public enum class Wire { KPK, JSON }
 
@@ -176,8 +187,10 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
     private var sp: Map<String, Any?> = emptyMap()
     private var groups: Map<String, String> = emptyMap()
 
-    /** The consent decision of optIn (true) / optOut (false). */
-    private var dec: Boolean? = null
+    /** The per-purpose consent decision (06 §5.3.2), null before one; optIn / optOut grant or deny every purpose. */
+    private var pur: Map<Purpose, Boolean>? = null
+    private var decAt = 0L
+    private val consentListeners = java.util.concurrent.CopyOnWriteArrayList<(Map<Purpose, PurposeState>) -> Unit>()
     private val tokens = HashMap<String, String>()
     private var ses: Session? = null
     private var sesSaved = 0L
@@ -230,10 +243,17 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         sp = (ps?.get("sp") as? Map<String, Any?>).orEmpty()
         @Suppress("UNCHECKED_CAST")
         groups = (ps?.get("groups") as? Map<String, String>).orEmpty()
-        dec = when (ps?.get("dec")) {
-            "granted" -> true
-            "denied" -> false
-            else -> null
+        val cd = ps?.get("cd") as? Map<*, *>
+        val cp = cd?.get("p") as? Map<*, *>
+        pur = if (cp != null) {
+            decAt = (cd["at"] as? Number)?.toLong() ?: 0L
+            Purpose.entries.associateWith { cp[it.key] == true }
+        } else {
+            when (ps?.get("dec")) {
+                "granted" -> Purpose.entries.associateWith { true }
+                "denied" -> Purpose.entries.associateWith { false }
+                else -> null
+            }
         }
         uid?.let { u -> config.userToken?.let { tokens[u] = it } }
         if (mayStore()) {
@@ -274,11 +294,24 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
 
     // ---- identity, consent, session ---------------------------------------------------------
 
-    private fun consentState(): ConsentMode = when (dec) {
+    /** The analytics state: what capture, storage and sending follow. */
+    private fun consentState(): ConsentMode = when (pur?.get(Purpose.ANALYTICS)) {
         true -> ConsentMode.GRANTED
         false -> ConsentMode.DENIED
         null -> if (c.consent == ConsentMode.AUTO) ConsentMode.GRANTED else c.consent
     }
+
+    private fun purposeState(p: Purpose): PurposeState {
+        if (c.cookieless && p != Purpose.ANALYTICS) return PurposeState.DENIED
+        pur?.let { return if (it[p] == true) PurposeState.GRANTED else PurposeState.DENIED }
+        return when (consentState()) {
+            ConsentMode.GRANTED -> PurposeState.GRANTED
+            ConsentMode.DENIED -> PurposeState.DENIED
+            else -> PurposeState.PENDING
+        }
+    }
+
+    private fun consentStates(): Map<Purpose, PurposeState> = Purpose.entries.associateWith { purposeState(it) }
 
     /** Nothing is stored before the user has decided, and nothing after a denial. */
     private fun mayStore() = persist && consentState() == ConsentMode.GRANTED
@@ -294,23 +327,35 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
                         "uid" to uid,
                         "sp" to sp,
                         "groups" to groups,
-                        "dec" to dec?.let { if (it) "granted" else "denied" },
-                    ),
+                    ) + decision(),
                 ),
             )
             appSeen?.let { prefs.set(appKey, it) }
             appSeen = null
         } else {
-            prefs.set(psKey, dec?.let { toJson(mapOf("dec" to if (it) "granted" else "denied")) })
+            prefs.set(psKey, pur?.let { toJson(decision()) })
         }
     }
+
+    /** The stored decision: `dec` (the analytics state, read by older versions) and `cd` (every purpose). */
+    private fun decision(): Map<String, Any?> = pur?.let { p ->
+        mapOf(
+            "dec" to if (p[Purpose.ANALYTICS] == true) "granted" else "denied",
+            "cd" to mapOf("p" to p.mapKeys { it.key.key }, "at" to decAt),
+        )
+    }.orEmpty()
 
     private fun consentBits(): Int = consentBase() or (if (c.cookieless) CONSENT_COOKIELESS else 0)
 
     private fun consentBase(): Int {
+        if (pur != null) {
+            return Purpose.entries.fold(CONSENT_PRESENT) { b, p ->
+                if (purposeState(p) == PurposeState.GRANTED) b or p.bit else b
+            }
+        }
         val s = consentState()
         if (s == ConsentMode.DENIED) return CONSENT_PRESENT
-        if (s == ConsentMode.GRANTED && (dec != null || c.consent == ConsentMode.GRANTED)) {
+        if (s == ConsentMode.GRANTED && c.consent == ConsentMode.GRANTED) {
             return CONSENT_PRESENT or CONSENT_ANALYTICS or CONSENT_MARKETING or CONSENT_PERSONALIZATION or
                 CONSENT_REPLAY or CONSENT_AI_LOGGING
         }
@@ -351,9 +396,11 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
     ) {
         val state: ConsentMode
         val ev: KpkEvent
+        // `$consent` is strictly necessary (06 §5.3.2): recorded even while analytics is denied
+        val proof = name == "\$consent"
         synchronized(lock) {
             state = consentState()
-            if (state == ConsentMode.DENIED || stopped) return
+            if ((state == ConsentMode.DENIED && !proof) || stopped) return
             val now = clock.now()
             ev = KpkEvent(
                 event = name,
@@ -375,7 +422,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         val cs = Counters()
         var out = sanitize(ev, cs, ::log)
         val before = c.beforeSend
-        if (out != null && before != null) {
+        if (out != null && before != null && !proof) {
             out = try {
                 before(out)
             } catch (e: Exception) {
@@ -394,6 +441,10 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
                 counters.dropped++
                 return
             }
+            if (proof && state != ConsentMode.GRANTED) {
+                sendProof(out!!)
+                return
+            }
             if (state == ConsentMode.PENDING) {
                 val now = clock.now()
                 held = ArrayList(held.filter { now - it.second < HOLD_MS }.takeLast(HOLD_MAX - 1))
@@ -402,6 +453,23 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
             }
         }
         enqueue(out!!)
+    }
+
+    // shortcut: one attempt, memory only; a lost record is re-sent with the next decision, not retried
+    private fun sendProof(ev: KpkEvent) {
+        val body = toJson(eventToMap(ev)).toByteArray(Charsets.UTF_8)
+        net.execute {
+            try {
+                http.request(
+                    "POST",
+                    "$host/i/v1/e",
+                    mapOf("authorization" to "Bearer $key", "content-type" to "application/json"),
+                    body,
+                )
+            } catch (e: Exception) {
+                log("consent record not sent: $e")
+            }
+        }
     }
 
     private fun enqueue(ev: KpkEvent) {
@@ -870,30 +938,78 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         identityChanged(true)
     }
 
+    /** Grants every purpose (a `$consent` record), then sends `$opt_in`. */
     public fun optIn() {
-        synchronized(lock) {
-            dec = true
-            save()
-            release()
-        }
+        grantAll()
         emit("\$opt_in")
-        drain(false)
     }
 
-    /** Stops capture, clears the queue, stored crashes, session and flag cache; only the decision is kept. */
-    public fun optOut() {
+    /** Denies every purpose: stops capture, clears the queue, stored crashes, session and flag cache. */
+    public fun optOut(): Unit = denyAll()
+
+    /**
+     * Records a consent decision (06 §5.3.2): purposes not named keep their granted / denied state. A `$consent` proof
+     * record is sent even when analytics is denied. Revoking analytics wipes what it allowed: held and queued events,
+     * stored crashes, the session, the flag cache and the identity (a new anonymous id, no app user).
+     */
+    public fun setConsent(update: Map<Purpose, Boolean>, source: String = "api", policyVersion: String? = null) {
+        val before: ConsentMode
+        val after: ConsentMode
+        val states: Map<Purpose, PurposeState>
         synchronized(lock) {
-            dec = false
-            held = ArrayList()
-            forgetSession()
+            before = consentState()
+            pur = Purpose.entries.associateWith { update[it] ?: (purposeState(it) == PurposeState.GRANTED) }
+            decAt = clock.now()
+            after = consentState()
+            if (after == ConsentMode.DENIED && before != ConsentMode.DENIED) {
+                held = ArrayList()
+                forgetSession()
+                aid = newAnonymousId()
+                uid = null
+                sp = emptyMap()
+                groups = emptyMap()
+            }
             save()
+            if (after == ConsentMode.GRANTED && before != ConsentMode.GRANTED) release()
+            states = consentStates()
         }
-        if (persist) prefs.set("ket:$h:flags", null)
-        io.execute {
-            guard { store.clear() }
-            // stored crashes carry the user's identity and token, recorded while consent was granted
-            guard { synchronized(crashSend) { crashes.ids().forEach(crashes::delete) } }
+        if (after == ConsentMode.DENIED && before != ConsentMode.DENIED) {
+            if (persist) prefs.set("ket:$h:flags", null)
+            io.execute {
+                guard { store.clear() }
+                // stored crashes carry the user's identity and token, recorded while consent was granted
+                guard { synchronized(crashSend) { crashes.ids().forEach(crashes::delete) } }
+            }
         }
+        emit(
+            "\$consent",
+            buildMap {
+                put("purposes", states.entries.associate { (p, s) -> p.key to s.name.lowercase() })
+                policyVersion?.let { put("policy_version", it) }
+                put("source", source)
+            },
+        )
+        for (l in consentListeners) {
+            try {
+                l(states)
+            } catch (e: Exception) {
+                log("consent listener threw: $e")
+            }
+        }
+        if (after == ConsentMode.GRANTED) drain(false)
+    }
+
+    public fun grantAll(source: String = "api"): Unit = setConsent(Purpose.entries.associateWith { true }, source)
+
+    public fun denyAll(source: String = "api"): Unit = setConsent(Purpose.entries.associateWith { false }, source)
+
+    /** Every purpose's state now. */
+    public fun consent(): Map<Purpose, PurposeState> = synchronized(lock) { consentStates() }
+
+    /** Called after every decision; returns a function that removes the listener. */
+    public fun onConsentChange(listener: (Map<Purpose, PurposeState>) -> Unit): () -> Unit {
+        consentListeners.add(listener)
+        return { consentListeners.remove(listener) }
     }
 
     public fun hasOptedOut(): Boolean = synchronized(lock) { consentState() == ConsentMode.DENIED }
