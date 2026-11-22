@@ -3,7 +3,9 @@ defmodule Ket.Revenue.Subscription do
   The last known state of one App Store / Play purchase (`revenue_subscriptions`). `key` is the App Store
   `originalTransactionId` or the Play purchase token; `root` is the subscription id the events carry (a Play
   upgrade's new token keeps the root of the token it replaced, so MRR moves within one subscription). `last_ts`
-  orders updates: an older notification delivered late never overwrites a newer state.
+  orders updates: an older notification delivered late never overwrites a newer state. `charges` (Play: ms string
+  => micros, the latest 24) is merged from every notification whatever its order, so a void is priced as of its
+  own time.
   """
   use Ket.ID.Schema, prefix: "rev"
 
@@ -20,6 +22,7 @@ defmodule Ket.Revenue.Subscription do
     field :currency, :string
     field :mrr_micros, :integer, default: 0
     field :last_amount_micros, :integer, default: 0
+    field :charges, :map, default: %{}
     field :is_trial, :boolean, default: false
     field :status, :string
     field :last_ts, :integer, default: 0

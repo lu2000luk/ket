@@ -129,9 +129,17 @@ defmodule Ket.Scripts.Dispatch.Registry do
     ArgumentError -> true
   end
 
+  # from this node's registry process: the caller already wrote the local table, and the registry re-applying the
+  # message later would briefly undo a clear or install that followed it
   defp broadcast(msg) do
     if Process.whereis(Ket.PubSub),
-      do: Phoenix.PubSub.broadcast_from(Ket.PubSub, self(), @topic, msg)
+      do:
+        Phoenix.PubSub.broadcast_from(
+          Ket.PubSub,
+          Process.whereis(__MODULE__) || self(),
+          @topic,
+          msg
+        )
   end
 
   @doc false

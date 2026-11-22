@@ -490,6 +490,46 @@ defmodule Ket.RevenueTest do
              Ops.run("revenue_sources.get", c.admin, %{"env_id" => c.other.id, "id" => stripe.id})
   end
 
+  # Pub/Sub does not keep order and a retried job runs after later ones: erin's Play history gives the same numbers
+  # in any processing order (CI once ran the upgrade before the purchase it replaced and counted it as a new 9.99).
+  # The API fake answers each token's final state, as the real API answers its current one.
+  for {name, order} <- [
+        {"in order", ~w(p1_purchased p2_renewed p3_upgraded p4_voided p5_renewed)},
+        {"reversed", ~w(p5_renewed p4_voided p3_upgraded p2_renewed p1_purchased)},
+        {"upgrade first", ~w(p3_upgraded p1_purchased p2_renewed p4_voided p5_renewed)},
+        {"void first", ~w(p4_voided p1_purchased p5_renewed p2_renewed p3_upgraded)}
+      ] do
+    test "Play notifications in any processing order give the same revenue: #{name}", c do
+      android = source!(c, c.env, "play")
+      for f <- unquote(order), do: assert(play!(c, android, f).status == 202)
+      settle(c)
+
+      assert {:ok, d} = query(c, c.env, %{"metric" => "dashboard"})
+      [mrr] = d.mrr.series
+      assert col(mrr.data, :mrr) == [0, 4_990_000, 9_990_000, 9_990_000, 9_990_000]
+      assert col(mrr.data, :new) == [0, 4_990_000, 0, 0, 0]
+      assert col(mrr.data, :expansion) == [0, 0, 5_000_000, 0, 0]
+      [rev] = d.revenue.series
+
+      # Feb purchase 4.99, Mar renewal 4.99, the upgrade charges nothing, Apr renewal 9.99; the void (Apr 1)
+      # refunds the 4.99 the replacement started at, not the later 9.99 renewal
+      assert col(rev.data, :gross) == [0, 4_990_000, 4_990_000, 9_990_000, 0]
+      assert col(rev.data, :refunds) == [0, 0, 0, 4_990_000, 0]
+      assert col(rev.data, :payers) == [0, 1, 1, 1, 0]
+
+      assert q("""
+             SELECT kind, toString(subscription_id), customer_id FROM revenue_events FINAL
+             WHERE env_id = '#{env_uuid(c.env)}' ORDER BY ts
+             """) == [
+               ["purchase", "tok1", "erin"],
+               ["renewal", "tok1", "erin"],
+               ["upgrade", "tok1", "erin"],
+               ["refund", "tok1", "erin"],
+               ["renewal", "tok1", "erin"]
+             ]
+    end
+  end
+
   test "merged identities count once: a web and an app subscription of one person", c do
     stripe = source!(c, c.other, "stripe")
     android = source!(c, c.other, "play")
