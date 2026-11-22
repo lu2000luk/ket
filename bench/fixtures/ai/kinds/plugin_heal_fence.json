@@ -1,0 +1,22 @@
+{
+  "description": "OpenAI Chat answer to a json_schema request that is malformed: a code fence, a trailing comma and a numeric string. response-healing repairs it locally to the expected object (04 §25.2).",
+  "source": "handwritten, 2026-11-22",
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "id": "chatcmpl-heal",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "gpt-mock",
+      "choices": [
+        {
+          "index": 0,
+          "message": {"role": "assistant", "content": "Here it is:\n```json\n{\"name\": \"Ket\", \"stars\": \"5\",}\n```"},
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {"prompt_tokens": 12, "completion_tokens": 10, "total_tokens": 22}
+    }
+  },
+  "healed": {"name": "Ket", "stars": 5}
+}

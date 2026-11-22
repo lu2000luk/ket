@@ -1,0 +1,32 @@
+{
+  "description": "Anthropic Messages with the native web_search server tool (04 §25.2): server_tool_use, web_search_tool_result and a text block with web_search_result_location citations. A client of another format gets them as url_citation annotations.",
+  "source": "handwritten from the Anthropic web search tool reference, 2026-11-22",
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "id": "msg_web_mock",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-mock",
+      "content": [
+        {"type": "server_tool_use", "id": "srvtoolu_mock", "name": "web_search", "input": {"query": "ket analytics"}},
+        {
+          "type": "web_search_tool_result",
+          "tool_use_id": "srvtoolu_mock",
+          "content": [{"type": "web_search_result", "url": "https://ket.example/docs", "title": "Ket docs", "encrypted_content": "enc-mock", "page_age": null}]
+        },
+        {"type": "text", "text": "Ket is self-hosted. "},
+        {
+          "type": "text",
+          "text": "It ships analytics.",
+          "citations": [
+            {"type": "web_search_result_location", "url": "https://ket.example/docs", "title": "Ket docs", "encrypted_index": "idx-mock", "cited_text": "Ket ships product analytics"}
+          ]
+        }
+      ],
+      "stop_reason": "end_turn",
+      "usage": {"input_tokens": 20, "output_tokens": 9, "server_tool_use": {"web_search_requests": 1}}
+    }
+  },
+  "client_annotations": [{"url": "https://ket.example/docs", "title": "Ket docs", "start_index": 20, "end_index": 39}]
+}

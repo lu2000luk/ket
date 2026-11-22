@@ -41,6 +41,9 @@ defmodule Ket.AI do
   Endpoint stats and accounting (#165): `Ket.AI.Endpoints` (`/ai/v1/models/{model}/endpoints`, `/ai/v1/generation`,
   Ops `ai_endpoints.list` and `ai_status.get`), zero-completion insurance in `Ket.AI.Cost.charge/4`, the `app`
   dimension on rows and spend counters.
+  Plugins (#163, §25.2): `Ket.AI.Plugins` (`web`, `file-parser`, `response-healing`), `Ket.AI.Search` (search
+  providers, Ops `ai_search_providers.*`) and the `file-parser` cache (`Ket.AI.FileParse`, pruned by
+  `Ket.AI.Jobs.FileParsePrune`).
   """
   use Boundary,
     deps: [
@@ -54,6 +57,7 @@ defmodule Ket.AI do
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
+      Ket.Native,
       Ket.Repo,
       Ket.Scripts,
       Ket.Shard,
@@ -93,13 +97,16 @@ defmodule Ket.AI do
       Decisions,
       DirectModel,
       Endpoints,
+      FileParse,
       Formats,
       Guardrail,
       Guardrails,
       Hooks,
       IR,
+      IR.Request,
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
+      Jobs.FileParsePrune,
       Jobs.PruneMedia,
       Media,
       ModelAlias,
@@ -110,6 +117,9 @@ defmodule Ket.AI do
       Observe.Read,
       Observe.Writer,
       Playground,
+      Plugins,
+      Plugins.Healing,
+      Plugins.Web,
       Presets,
       Prompt,
       PromptLabel,
@@ -137,6 +147,8 @@ defmodule Ket.AI do
       Router.Sticky,
       RoutingRule,
       RoutingRules,
+      Search,
+      SearchProvider,
       Settings,
       Snapshot,
       Spend,
@@ -154,14 +166,16 @@ defmodule Ket.AI do
 
   @doc false
   # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored
-  # AI body objects (§12.2) and the idle-conversation sweep that fires ai.conversation.ended (04 §9) and media retention (§24.8)
+  # AI body objects (§12.2), the idle-conversation sweep that fires ai.conversation.ended (04 §9), media retention
+  # (§24.8) and the file-parser cache prune (§25.2)
   def jobs,
     do: [
       crontab: [
         Ket.AI.Jobs.CatalogSync.cron(),
         Ket.AI.Jobs.PruneBodies.cron(),
         Ket.AI.Jobs.ConversationsEnded.cron(),
-        Ket.AI.Jobs.PruneMedia.cron()
+        Ket.AI.Jobs.PruneMedia.cron(),
+        Ket.AI.Jobs.FileParsePrune.cron()
       ]
     ]
 end

@@ -15,6 +15,8 @@ nif = ["dep:rustler"]
 
 [dependencies]
 rustler = { version = "=0.37.3", optional = true }
+# PDF text for the AI file-parser plugin (04 §25.2); MIT
+lopdf = { version = "=0.46.0", default-features = false }
 
 [profile.release]
 # rustler turns a panic into an Erlang exception; abort would take the node down (01 §11.4).

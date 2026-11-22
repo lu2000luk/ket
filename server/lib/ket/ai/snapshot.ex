@@ -9,8 +9,9 @@ defmodule Ket.AI.Snapshot do
   (`Ket.AI.RoutingRules.compiled/1`, §7.2), its budgets, rate limits and virtual key settings
   (`Ket.AI.Budgets.compile/1`, §10) and the env facts the request row and the spend windows need
   (`org_id`, `project_id`, `retention_days`, the project timezone `tz`), its project id and media settings
-  (`Ket.AI.Media.settings/1`, #141) and the project's request presets with this environment's labels
-  (`Ket.AI.RequestPresets.compiled/2`, §25.1). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  (`Ket.AI.Media.settings/1`, #141), the project's request presets with this environment's labels
+  (`Ket.AI.RequestPresets.compiled/2`, §25.1) and the project's compiled search providers of the `web` plugin
+  (`Ket.AI.Search.compiled/2`, §25.2, #163). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
@@ -36,6 +37,7 @@ defmodule Ket.AI.Snapshot do
     Providers,
     RequestPresets,
     RoutingRules,
+    Search,
     Settings,
     Window
   }
@@ -70,6 +72,7 @@ defmodule Ket.AI.Snapshot do
           project_id: String.t() | nil,
           media: map(),
           presets: %{String.t() => map()},
+          search: [Search.compiled()],
           at: integer()
         }
 
@@ -198,6 +201,7 @@ defmodule Ket.AI.Snapshot do
       project_id: project_id,
       media: Ket.AI.Media.settings(env && env.settings),
       presets: if(project_id, do: RequestPresets.compiled(project_id, env_id), else: %{}),
+      search: if(project_id, do: Search.compiled(project_id, env_id), else: []),
       at: now
     }
   end

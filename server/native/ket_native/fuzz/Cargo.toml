@@ -18,6 +18,13 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "pdf_text"
+path = "fuzz_targets/pdf_text.rs"
+test = false
+doc = false
+bench = false
+
 # Not a member of any parent workspace.
 [workspace]
 members = ["."]
