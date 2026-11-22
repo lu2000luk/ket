@@ -62,6 +62,27 @@ defmodule KetWeb.SessionTest do
     }
   end
 
+  test "the session cookie runs Ops on /api/v1; writes need the CSRF header", c do
+    s = login()
+    path = "/api/v1/projects/#{c.app.id}/scripts"
+
+    conn = req(:get, path, nil, [s.cookie])
+    assert conn.status == 200, conn.resp_body
+    assert %{"scripts" => []} = body(conn)
+
+    script = %{slug: "hello", name: "Hello"}
+    assert %{status: 403} = conn = req(:post, path, script, [s.cookie])
+    assert body(conn)["code"] == "forbidden"
+
+    conn = req(:post, path, script, [s.cookie, {"x-ket-csrf", s.csrf}])
+    assert conn.status == 200, conn.resp_body
+    assert %{"slug" => "hello", "origin" => "dashboard"} = body(conn)
+
+    assert %{status: 401} = req(:get, path, nil, [{"cookie", "ket_session=garbage"}])
+    # no grant on `web`: refused (forbidden or hidden)
+    assert req(:get, "/api/v1/projects/#{c.web.id}/scripts", nil, [s.cookie]).status in [403, 404]
+  end
+
   test "instance is public and reports setup state" do
     b = body(req(:get, "/api/v1/instance"))
     assert b["auth_methods"] == ["password"]

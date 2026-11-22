@@ -25,8 +25,9 @@ defmodule KetWeb.OpsRouter do
   (≤ 50 `{name, input}` calls, each authorized and audited on its own, non-atomic, results in order, one
   rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`.
 
-  shortcut: no `ket_session` cookie / `x-ket-csrf` yet; member browser sessions arrive with `Ket.Accounts` (#98)
-  and plug into `authenticate/2`.
+  Without a bearer key, the dashboard's `ket_session` cookie (`Ket.Accounts`, 08 §2.8) authenticates as the
+  member; a non-GET call then needs `x-ket-csrf` = the session's `csrf_token` (`403 forbidden` otherwise).
+  shortcut: no sudo gate on `sensitive` Ops yet (08 §2.8 `reauth_required`); it plugs into `authenticate/2`.
   """
   @behaviour Plug
 
@@ -34,7 +35,7 @@ defmodule KetWeb.OpsRouter do
 
   require Logger
 
-  alias Ket.{Error, Idempotency, Ingest, Keys, Ops}
+  alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops}
   alias KetWeb.{EventsTail, Problem, RequestId}
 
   @max_body 8 * 1024 * 1024
@@ -159,17 +160,37 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
-  # shortcut: bearer keys only; the `ket_session` cookie (with `x-ket-csrf` on writes) joins here with #98
   defp authenticate(conn, rid) do
     with ["Bearer " <> token | _] <- get_req_header(conn, "authorization"),
          {:ok, actor} <- Keys.authenticate(String.trim(token), "rest") do
       {:ok, %{actor | request_id: rid}}
     else
       [] ->
-        {:error, Error.new(:unauthenticated, "missing credentials: authorization: Bearer <key>")}
+        session(conn, rid)
 
       _ ->
         {:error, Error.new(:unauthenticated, "invalid, expired or revoked credentials")}
+    end
+  end
+
+  # the dashboard session cookie (08 §2.8): writes need the session's CSRF token
+  defp session(conn, rid) do
+    token = fetch_cookies(conn).req_cookies["ket_session"]
+
+    case token && Accounts.authenticate(token) do
+      {:ok, session, _member} ->
+        csrf = conn |> get_req_header("x-ket-csrf") |> List.first()
+
+        if conn.method in ["GET", "HEAD"] or Accounts.valid_csrf?(token, csrf),
+          do: {:ok, Accounts.actor(session, nil, rid)},
+          else: {:error, Error.new(:forbidden, "missing or wrong x-ket-csrf header")}
+
+      _ ->
+        {:error,
+         Error.new(
+           :unauthenticated,
+           "missing credentials: authorization: Bearer <key> or a dashboard session"
+         )}
     end
   end
 
