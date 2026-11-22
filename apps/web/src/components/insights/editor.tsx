@@ -204,7 +204,7 @@ export function InsightEditor({
         </TabsList>
       </Tabs>
 
-      <div className="grid grid-cols-[minmax(22rem,28rem)_1fr] gap-6">
+      <div className="grid gap-6 lg:grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)]">
         <aside className="flex flex-col gap-5" aria-label={t("insights.builder")}>
           {showSeries && (
             <Section
@@ -312,7 +312,7 @@ export function InsightEditor({
               <ResultView
                 result={result.data}
                 viz={viz}
-                timeZone={q.date_range.timezone ?? project.timezone}
+                timeZone={(result.data as { timezone?: string }).timezone ?? project.timezone}
                 onCohort={can(project, "cohorts:write") ? setCohort : undefined}
                 onExclude={q.kind === "funnel_correlation" ? onExclude : undefined}
               />

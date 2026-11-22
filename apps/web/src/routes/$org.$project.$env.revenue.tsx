@@ -21,6 +21,7 @@ import { useOpQuery } from "@/lib/api";
 import { type MessageKey, t } from "@/lib/i18n";
 import type { DateRange, InsightFilter, QueryMeta } from "@/lib/insights/types";
 import { can } from "@/lib/session";
+import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/revenue")({ component: Revenue });
 
@@ -300,23 +301,23 @@ function Revenue() {
   const tz = range.timezone ?? project.timezone;
 
   const needsCohorts = metric === "cohort_revenue" && cohortIds.length === 0;
-  const q = useOpQuery<RevenueResult>(
-    "revenue.query",
-    {
-      env_id: env.id,
-      metric,
-      date_range: range,
-      interval,
-      ...(breakdown !== "none" &&
-      ["mrr", "revenue", "trial_conversion", "dashboard"].includes(metric)
-        ? { breakdown }
-        : {}),
-      ...(filters.length ? { filters } : {}),
-      ...(metric === "ltv" ? { cohort_by: cohortBy, ...(periods ? { periods } : {}) } : {}),
-      ...(metric === "cohort_revenue" ? { cohort_ids: cohortIds } : {}),
-    },
-    { staleTime: 0, enabled: readable && !needsCohorts },
-  );
+  // typed fields (custom range, timezone, filter values) send once they settle, not per keystroke
+  const input = useDebounced({
+    env_id: env.id,
+    metric,
+    date_range: range,
+    interval,
+    ...(breakdown !== "none" && ["mrr", "revenue", "trial_conversion", "dashboard"].includes(metric)
+      ? { breakdown }
+      : {}),
+    ...(filters.length ? { filters } : {}),
+    ...(metric === "ltv" ? { cohort_by: cohortBy, ...(periods ? { periods } : {}) } : {}),
+    ...(metric === "cohort_revenue" ? { cohort_ids: cohortIds } : {}),
+  });
+  const q = useOpQuery<RevenueResult>("revenue.query", input, {
+    staleTime: 0,
+    enabled: readable && !needsCohorts,
+  });
 
   if (!readable) return <NoAccess />;
   const d = q.data;
@@ -346,7 +347,8 @@ function Revenue() {
     );
   };
   const mrr = part("mrr");
-  const last = mrr?.[0]?.data[mrr[0].data.length - 1];
+  // headline numbers are totals: with a breakdown the first series is one segment, so no KPI row
+  const last = mrr?.[0]?.breakdown == null ? mrr?.[0]?.data[mrr[0].data.length - 1] : undefined;
 
   return (
     <div className="flex flex-col gap-5 p-6">
@@ -446,12 +448,12 @@ function Revenue() {
         <>
           <CacheInfo meta={d.meta} />
           {last && (
-            <div className="grid grid-cols-5 gap-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
               {(["mrr", "arr", "customers", "arpa", "customer_churn_rate"] as const).map((k) => (
                 <Card key={k}>
                   <CardHeader>
                     <CardDescription>{t(`revenue.measure.${k}` as MessageKey)}</CardDescription>
-                    <CardTitle className="text-2xl tabular-nums">
+                    <CardTitle className="truncate text-2xl tabular-nums">
                       {typeof last[k] === "number" ? fmt(k)(last[k] as number) : "–"}
                     </CardTitle>
                   </CardHeader>
@@ -460,14 +462,14 @@ function Revenue() {
             </div>
           )}
           {chart("mrr")}
-          {mrr && !mrr[0]?.breakdown && (
+          {mrr && mrr[0]?.breakdown == null && (
             <Movements series={mrr} currency={currency} interval={d.interval} tz={tz} />
           )}
           {chart("revenue")}
           {chart("trial_conversion")}
           {d.metric === "ltv" && d.cohorts && (
             <section className="flex flex-col gap-2" aria-label={t("revenue.metric.ltv")}>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
                 <Card>
                   <CardHeader>
                     <CardDescription>{t("revenue.ltv_estimate")}</CardDescription>

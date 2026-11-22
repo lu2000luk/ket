@@ -1,6 +1,6 @@
 // Small labelled controls the insight builders share, on coss ui (Select, Autocomplete, Input): every control has an
 // accessible name, and suggestions never restrict what can be typed (event and property names are free text).
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import {
   Autocomplete,
   AutocompleteEmpty,
@@ -137,15 +137,22 @@ export function TextField({
   className?: string;
   type?: "text" | "date" | "datetime-local";
 }) {
+  // while focused the input shows what was typed, not `value`: callers parse the text (lists, numbers), so
+  // re-deriving it from the parsed value would erase a trailing "," or "."
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <Labelled label={label} hideLabel={hideLabel} className={className}>
       <Input
         size="sm"
         type={type}
         aria-label={label}
-        value={value}
+        value={draft ?? value}
         placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onChange(e.target.value);
+        }}
+        onBlur={() => setDraft(null)}
       />
     </Labelled>
   );

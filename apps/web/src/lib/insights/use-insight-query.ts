@@ -60,14 +60,21 @@ export function useInsightQuery(envId: string, q: InsightQuery, opts: { enabled?
       const first = await api.op<InsightResult | Handle>(
         "insights.query",
         { ...key[1], async: true, wait_ms: WAIT_MS, ...(refresh ? { refresh: true } : {}) },
-        { signal },
+        // no signal: aborting this wait would drop the handle the server still runs, so it could not be killed
       );
-      if (!("query_id" in first && "status" in first)) return first;
+      if (!("query_id" in first && "status" in first)) {
+        if (signal.aborted) throw signal.reason;
+        return first;
+      }
 
       const query_id = first.query_id;
       const kill = () => {
         void api.op("insights.query_cancel", { env_id: envId, query_id }).catch(() => {});
       };
+      if (signal.aborted) {
+        kill();
+        throw signal.reason;
+      }
       signal.addEventListener("abort", kill, { once: true });
       setProgress({});
       try {

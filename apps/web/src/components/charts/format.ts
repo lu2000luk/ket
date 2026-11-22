@@ -18,10 +18,12 @@ export const fmtPct = (n: number | null | undefined) => (n == null ? "–" : pct
 export function fmtDuration(s: number | null | undefined): string {
   if (s == null) return "–";
   if (s < 1) return `${Math.round(s * 1000)}ms`;
+  // round once, so 119.6 s is "2m 0s", not "1m 60s"
+  s = Math.round(s);
   const d = Math.floor(s / 86_400);
   const h = Math.floor((s % 86_400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  const sec = Math.round(s % 60);
+  const sec = s % 60;
   if (d) return `${d}d ${h}h`;
   if (h) return `${h}h ${m}m`;
   if (m) return `${m}m ${sec}s`;
@@ -53,5 +55,16 @@ export function fmtBucket(ts: number, interval?: string | null, timeZone?: strin
     return new Intl.DateTimeFormat(locale, { ...opts, timeZone }).format(new Date(ts * 1000));
   } catch {
     return new Intl.DateTimeFormat(locale, opts).format(new Date(ts * 1000));
+  }
+}
+
+/** `tz` when Intl knows it, else undefined (a half-typed name must not reach uPlot, which throws on it). */
+export function safeTimeZone(tz: string | null | undefined): string | undefined {
+  if (!tz) return undefined;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return tz;
+  } catch {
+    return undefined;
   }
 }

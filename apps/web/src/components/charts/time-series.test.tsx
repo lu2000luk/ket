@@ -25,7 +25,7 @@ vi.mock("uplot", () => {
 });
 vi.mock("uplot/dist/uPlot.min.css", () => ({}));
 
-import { TimeSeries } from "./time-series";
+import { Legend, TimeSeries } from "./time-series";
 
 beforeEach(() => {
   made.length = 0;
@@ -78,5 +78,34 @@ describe("<TimeSeries>", () => {
     render(<TimeSeries cols={{ xs: [1], ys: [[5]], labels: ["a"] }} label="T" time={false} />);
     expect(screen.getByRole("table", { name: "T" })).toBeTruthy();
     expect(made).toHaveLength(0);
+  });
+
+  it("ignores a half-typed timezone instead of handing it to uPlot", () => {
+    const short = { xs: [100, 200], ys: [[1, 2]], labels: ["a"] };
+    render(<TimeSeries cols={short} label="Z" timeZone="Europe/R" />);
+    expect(made[made.length - 1].opts.tzDate).toBeUndefined();
+    render(<TimeSeries cols={short} label="Z2" timeZone="Europe/Rome" />);
+    expect(made[made.length - 1].opts.tzDate).toBeTypeOf("function");
+  });
+
+  it("a drag-zoom does not select a bucket, a plain click does; the crosshair is announced", () => {
+    const onSelect = vi.fn();
+    const short = { xs: [100, 200, 300], ys: [[1, 2, 3]], labels: ["a"] };
+    render(<TimeSeries cols={short} label="D" time={false} onSelect={onSelect} />);
+    const chart = screen.getByRole("application", { name: "D" });
+    fireEvent.keyDown(chart, { key: "Home" });
+    expect(document.querySelector("[aria-live]")?.textContent).toBe("100, a: 1");
+    fireEvent.pointerDown(chart, { clientX: 10 });
+    fireEvent.click(chart, { clientX: 60 });
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.pointerDown(chart, { clientX: 10 });
+    fireEvent.click(chart, { clientX: 11 });
+    expect(onSelect).toHaveBeenCalledWith(100);
+  });
+
+  it("a legend without toggles is a plain list and names empty labels", () => {
+    render(<Legend labels={["", "pro"]} colors={["red", "blue"]} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText("(none)")).toBeTruthy();
   });
 });

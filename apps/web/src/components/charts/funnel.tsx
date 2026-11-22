@@ -25,7 +25,9 @@ export function Funnel({
   return (
     <div className="flex flex-col gap-3">
       <ol
-        className="flex gap-3 overflow-x-auto pb-2"
+        className="flex gap-3 overflow-x-auto rounded-md pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a horizontal scroller must be keyboard-scrollable
+        tabIndex={0}
         aria-label={label}
         aria-describedby={describedBy}
       >
@@ -76,6 +78,30 @@ export function Funnel({
                 );
               })}
             </div>
+            {many && (
+              <ul className="flex flex-col gap-0.5 text-xs">
+                {results.map((r, k) => (
+                  <li
+                    key={r.breakdown ?? "$all"}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        aria-hidden
+                        className="inline-block size-2 shrink-0 rounded-full"
+                        style={{ background: colorAt(colors, k) }}
+                      />
+                      <span className="truncate" title={r.breakdown || t("insights.none_value")}>
+                        {r.breakdown || t("insights.none_value")}
+                      </span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {fmtNumber(r.steps[i]?.count ?? 0)} · {fmtRatio(r.steps[i]?.conversion_rate)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {!many && (
               <dl className="grid grid-cols-2 gap-x-2 text-xs">
                 <dt className="text-muted-foreground">{t("funnel.users")}</dt>

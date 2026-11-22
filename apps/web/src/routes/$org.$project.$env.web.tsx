@@ -35,6 +35,7 @@ import { INTERVALS } from "@/lib/insights/ast";
 import type { DateRange, InsightFilter, Interval, QueryMeta } from "@/lib/insights/types";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 import { en } from "@/messages/en";
 
 export const Route = createFileRoute("/$org/$project/$env/web")({ component: WebAnalytics });
@@ -131,7 +132,9 @@ function Stat({
     <Card>
       <CardHeader>
         <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
+        <CardTitle className="truncate text-2xl tabular-nums" title={value}>
+          {value}
+        </CardTitle>
         {previous && (
           <p className="text-muted-foreground text-xs tabular-nums">
             {t("web.previous", { value: previous.text })}
@@ -260,7 +263,8 @@ function WebAnalytics() {
   const api = useApi();
   const qc = useQueryClient();
 
-  const input = {
+  // typed fields (prefix, custom range, timezone) send once they settle, not per keystroke
+  const input = useDebounced({
     env_id: env.id,
     date_range: range,
     ...(interval ? { interval } : {}),
@@ -272,7 +276,7 @@ function WebAnalytics() {
       ? { goals: goals.filter((g) => g.name && (g.event || g.path)) }
       : {}),
     ...(limit ? { limit } : {}),
-  };
+  });
   const q = useOpQuery<WebResult>("insights.web", input, {
     staleTime: 0,
     enabled: can(project, "insights:read"),
@@ -291,7 +295,7 @@ function WebAnalytics() {
       setRefreshing(false);
     }
   };
-  const tz = range.timezone ?? project.timezone;
+  const tz = q.data?.timezone ?? project.timezone;
 
   if (!can(project, "insights:read")) return <NoAccess />;
   const d = q.data;
@@ -451,7 +455,7 @@ function WebAnalytics() {
 
       {q.isError && <QueryError error={q.error} retry={() => q.refetch()} />}
 
-      <div className="grid grid-cols-6 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
         <Live envId={env.id} />
         {ov ? (
           <>
@@ -582,7 +586,7 @@ function WebAnalytics() {
       {d?.vitals && (
         <section className="flex flex-col gap-3" aria-label={t("web.vitals")}>
           <h2 className="font-semibold text-lg">{t("web.vitals")}</h2>
-          <div className="grid grid-cols-5 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
             {VITALS.map((v) => {
               const m = d.vitals?.[v];
               const ms = v !== "cls";
@@ -637,7 +641,7 @@ function WebAnalytics() {
       {d?.engagement && (
         <section className="flex flex-col gap-3" aria-label={t("web.engagement")}>
           <h2 className="font-semibold text-lg">{t("web.engagement")}</h2>
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
             <Stat label={t("web.pageleaves")} value={fmtNumber(d.engagement.pageleaves)} />
             <Stat label={t("web.scroll")} value={fmtPct(d.engagement.avg_scroll_pct)} />
             <Stat label={t("web.deep_scroll")} value={fmtRatio(d.engagement.deep_scroll_rate)} />

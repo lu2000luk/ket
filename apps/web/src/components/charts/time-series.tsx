@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { canvasSupported, DataTable } from "./chart-frame";
 import { type Columns, downsample, pointsBudget, stack } from "./data";
-import { fmtBucket, fmtCompact } from "./format";
+import { fmtBucket, fmtCompact, safeTimeZone } from "./format";
 import { colorAt, useChartColors } from "./palette";
 
 export type TimeSeriesMode = "line" | "area" | "bar" | "stacked";
@@ -54,15 +54,21 @@ export function TimeSeries({
   format = fmtCompact,
   time = true,
   interval,
-  timeZone,
+  timeZone: tzIn,
   onSelect,
 }: TimeSeriesProps) {
+  const timeZone = safeTimeZone(tzIn);
   const box = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const [width, setWidth] = useState(800);
   const [hidden, setHidden] = useState<Set<number>>(() => new Set());
   const [idx, setIdx] = useState<number | null>(null);
   const [canvas] = useState(canvasSupported);
+  // a drag-zoom ends in a click on the plot: only a press that did not move selects a bucket
+  const downX = useRef<number | null>(null);
+  // read through a ref: callers pass new closures each render, which must not rebuild the chart
+  const fmtRef = useRef(format);
+  fmtRef.current = format;
   const colors = useChartColors();
   const nCurrent = cols.ys.length;
 
@@ -107,7 +113,7 @@ export function TimeSeries({
         {
           stroke: "currentColor",
           grid: { stroke: withAlpha("currentColor", 0.08) },
-          values: (_u, vals) => vals.map((v) => format(v)),
+          values: (_u, vals) => vals.map((v) => fmtRef.current(v)),
           size: 56,
         },
       ],
@@ -145,7 +151,7 @@ export function TimeSeries({
       u.destroy();
       plot.current = null;
     };
-  }, [shown, hidden, mode, width, height, colors, nCurrent, canvas, time, timeZone, format]);
+  }, [shown, hidden, mode, width, height, colors, nCurrent, canvas, time, timeZone]);
 
   if (!canvas)
     return (
@@ -199,13 +205,20 @@ export function TimeSeries({
         tabIndex={0}
         onKeyDown={onKey}
         onMouseLeave={() => setIdx(null)}
-        onClick={() => idx !== null && onSelect?.(shown.xs[idx])}
+        onPointerDown={(e) => {
+          downX.current = e.clientX;
+        }}
+        onClick={(e) => {
+          const moved = downX.current !== null && Math.abs(e.clientX - downX.current) > 3;
+          downX.current = null;
+          if (!moved && idx !== null) onSelect?.(shown.xs[idx]);
+        }}
       >
         <div ref={box} />
         {idx !== null && shown.xs[idx] !== undefined && (
           <div
-            className="pointer-events-none absolute top-2 z-10 min-w-40 rounded-md border bg-popover p-2 text-popover-foreground text-xs shadow-md"
-            style={{ left: Math.min(tipLeft + 64, width - 180) }}
+            className="pointer-events-none absolute top-2 z-10 min-w-40 max-w-72 rounded-md border bg-popover p-2 text-popover-foreground text-xs shadow-md"
+            style={{ left: Math.max(0, Math.min(tipLeft + 64, width - 288)) }}
           >
             <div className="mb-1 font-medium">{fmtX(shown.xs[idx])}</div>
             {shown.labels.map((l, k) =>
@@ -244,6 +257,20 @@ export function TimeSeries({
           })
         }
       />
+      <span className="sr-only" aria-live="polite">
+        {idx !== null && shown.xs[idx] !== undefined
+          ? [
+              fmtX(shown.xs[idx]),
+              ...shown.labels.flatMap((l, k) =>
+                hidden.has(k)
+                  ? []
+                  : [
+                      `${l}: ${shown.ys[k][idx] == null ? "–" : format(shown.ys[k][idx] as number)}`,
+                    ],
+              ),
+            ].join(", ")
+          : ""}
+      </span>
       {sampled && <span className="sr-only">{t("chart.downsampled")}</span>}
     </div>
   );
@@ -263,35 +290,49 @@ export function Legend({
   hidden?: Set<number>;
   onToggle?: (k: number) => void;
 }) {
+  const swatch = (k: number) => (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block h-2 w-3 shrink-0 rounded-sm",
+        k >= nCurrent && "border border-dashed bg-transparent!",
+      )}
+      style={{
+        background: colorAt(colors, k >= nCurrent ? k - nCurrent : k),
+        borderColor: colorAt(colors, k >= nCurrent ? k - nCurrent : k),
+      }}
+    />
+  );
   return (
-    <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-      {labels.map((l, k) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: series are positional (labels can repeat)
-        <li key={`${k}-${l}`}>
-          <button
-            type="button"
-            className={cn(
-              "flex items-center gap-1.5 rounded px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              hidden?.has(k) && "opacity-40 line-through",
+    <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-sm">
+      {labels.map((raw, k) => {
+        const l = raw || t("insights.none_value");
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: series are positional (labels can repeat)
+          <li key={`${k}-${l}`} className="min-w-0 max-w-full">
+            {onToggle ? (
+              <button
+                type="button"
+                title={l}
+                className={cn(
+                  "flex max-w-full items-center gap-1.5 rounded px-1 outline-none transition-opacity duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]",
+                  hidden?.has(k) && "opacity-40 line-through",
+                )}
+                aria-pressed={!hidden?.has(k)}
+                onClick={() => onToggle(k)}
+              >
+                {swatch(k)}
+                <span className="truncate">{l}</span>
+              </button>
+            ) : (
+              <span className="flex max-w-full items-center gap-1.5 px-1" title={l}>
+                {swatch(k)}
+                <span className="truncate">{l}</span>
+              </span>
             )}
-            aria-pressed={!hidden?.has(k)}
-            onClick={() => onToggle?.(k)}
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "inline-block h-2 w-3 rounded-sm",
-                k >= nCurrent && "border border-dashed bg-transparent!",
-              )}
-              style={{
-                background: colorAt(colors, k >= nCurrent ? k - nCurrent : k),
-                borderColor: colorAt(colors, k >= nCurrent ? k - nCurrent : k),
-              }}
-            />
-            {l}
-          </button>
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ul>
   );
 }

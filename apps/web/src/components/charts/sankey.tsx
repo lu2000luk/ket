@@ -28,6 +28,7 @@ export function Sankey({
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [canvas] = useState(canvasSupported);
+  const [failed, setFailed] = useState(false);
   const colors = useChartColors();
 
   useEffect(() => {
@@ -41,46 +42,48 @@ export function Sankey({
       import("echarts/charts"),
       import("echarts/components"),
       import("echarts/renderers"),
-    ]).then(([core, charts, components, renderers]) => {
-      if (disposed) return;
-      core.use([charts.SankeyChart, components.TooltipComponent, renderers.CanvasRenderer]);
-      const c = core.init(host, undefined, { renderer: "canvas" });
-      const names = new Map<string, { level: number; node: PathNode }>();
-      for (const n of result.nodes)
-        names.set(key(n.level, n.node), { level: n.level, node: n.node });
-      for (const e of result.edges) {
-        names.set(key(e.level, e.source), { level: e.level, node: e.source });
-        names.set(key(e.level + 1, e.target), { level: e.level + 1, node: e.target });
-      }
-      c.setOption({
-        animation: false,
-        color: colors,
-        tooltip: { trigger: "item" },
-        series: [
-          {
-            type: "sankey",
-            emphasis: { focus: "adjacency" },
-            nodeAlign: "left",
-            data: [...names.entries()].map(([name, v]) => ({
-              name,
-              depth: v.level - 1,
-              label: { formatter: nodeName(v.node) },
-            })),
-            links: result.edges.map((e) => ({
-              source: key(e.level, e.source),
-              target: key(e.level + 1, e.target),
-              value: e.count,
-            })),
-            lineStyle: { color: "gradient", opacity: 0.35 },
-          },
-        ],
-      });
-      chart = c;
-      if (typeof ResizeObserver !== "undefined") {
-        ro = new ResizeObserver(() => c.resize());
-        ro.observe(host);
-      }
-    });
+    ])
+      .then(([core, charts, components, renderers]) => {
+        if (disposed) return;
+        core.use([charts.SankeyChart, components.TooltipComponent, renderers.CanvasRenderer]);
+        const c = core.init(host, undefined, { renderer: "canvas" });
+        const names = new Map<string, { level: number; node: PathNode }>();
+        for (const n of result.nodes)
+          names.set(key(n.level, n.node), { level: n.level, node: n.node });
+        for (const e of result.edges) {
+          names.set(key(e.level, e.source), { level: e.level, node: e.source });
+          names.set(key(e.level + 1, e.target), { level: e.level + 1, node: e.target });
+        }
+        c.setOption({
+          animation: false,
+          color: colors,
+          tooltip: { trigger: "item" },
+          series: [
+            {
+              type: "sankey",
+              emphasis: { focus: "adjacency" },
+              nodeAlign: "left",
+              data: [...names.entries()].map(([name, v]) => ({
+                name,
+                depth: v.level - 1,
+                label: { formatter: nodeName(v.node) },
+              })),
+              links: result.edges.map((e) => ({
+                source: key(e.level, e.source),
+                target: key(e.level + 1, e.target),
+                value: e.count,
+              })),
+              lineStyle: { color: "gradient", opacity: 0.35 },
+            },
+          ],
+        });
+        chart = c;
+        if (typeof ResizeObserver !== "undefined") {
+          ro = new ResizeObserver(() => c.resize());
+          ro.observe(host);
+        }
+      })
+      .catch(() => !disposed && setFailed(true)); // chunk load failed: show the edge table instead
     return () => {
       disposed = true;
       ro?.disconnect();
@@ -88,7 +91,8 @@ export function Sankey({
     };
   }, [result, colors, canvas]);
 
-  if (!canvas) return <DataTable caption={label} columns={columns} rows={edgeRows(result)} />;
+  if (!canvas || failed)
+    return <DataTable caption={label} columns={columns} rows={edgeRows(result)} />;
   return (
     <div
       ref={el}

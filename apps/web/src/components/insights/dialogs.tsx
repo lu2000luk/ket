@@ -1,6 +1,6 @@
 // Dialogs of the insight pages: save (name, description), save users as a cohort (`cohorts.create_from_insight`)
 // and a confirm for destructive actions (delete, clear the cache).
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -113,6 +113,10 @@ export function CohortDialog({
   const [busy, setBusy] = useState(false);
   const list = choices ?? [];
   const chosen = list[Number(pick)] ?? list[0];
+  // the parent closes the dialog after a success: start the next one at the first choice
+  useEffect(() => {
+    if (!choices) setPick("0");
+  }, [choices]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -160,7 +164,14 @@ export function CohortDialog({
             )}
             <Field>
               <FieldLabel>{t("cohort.name")}</FieldLabel>
-              <Input name="name" defaultValue={chosen?.label} required maxLength={200} autoFocus />
+              <Input
+                key={pick}
+                name="name"
+                defaultValue={chosen?.label}
+                required
+                maxLength={200}
+                autoFocus
+              />
             </Field>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { clip } from "./bars";
 import {
   downsample,
   lttbIndices,
@@ -8,6 +9,7 @@ import {
   summarize,
   toColumns,
 } from "./data";
+import { fmtDuration, safeTimeZone } from "./format";
 
 const wave = (n: number) => {
   const xs = Array.from({ length: n }, (_, i) => i);
@@ -100,5 +102,23 @@ describe("chart data contract (08 §2.2)", () => {
       String,
     );
     expect(s).toBe("a: total 5, min 1, max 4, last 4; b: no data");
+  });
+});
+
+describe("formats", () => {
+  it("rounds durations before splitting them", () => {
+    expect(fmtDuration(119.6)).toBe("2m 0s");
+    expect(fmtDuration(3599.6)).toBe("1h 0m");
+    expect(fmtDuration(45.2)).toBe("45s");
+  });
+  it("accepts only timezones Intl knows", () => {
+    expect(safeTimeZone("Europe/Rome")).toBe("Europe/Rome");
+    expect(safeTimeZone("Europe/R")).toBeUndefined();
+    expect(safeTimeZone(null)).toBeUndefined();
+  });
+  it("clips axis labels by character, keeping short ones", () => {
+    expect(clip("pricing", 10)).toBe("pricing");
+    expect(clip("東京都渋谷区の店舗", 5)).toBe("東京都渋…");
+    expect(clip("abcdef", 1)).toBe("ab…");
   });
 });

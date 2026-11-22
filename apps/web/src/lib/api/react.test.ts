@@ -16,4 +16,15 @@ describe("invalidateOp (08 §2.6)", () => {
     const stale = keys.filter((k) => qc.getQueryState(k)?.isInvalidated);
     expect(stale).toEqual([keys[0], keys[1]]);
   });
+
+  it("does not re-run analytics results when a definition changes", async () => {
+    const qc = new QueryClient();
+    const keys = [
+      ["insights.list", { env_id: "e1" }],
+      ["insights.query", { env_id: "e1", kind: "trends" }],
+    ];
+    for (const k of keys) qc.setQueryData(k, {});
+    await invalidateOp(qc, "insights.create", { env_id: "e1" });
+    expect(keys.filter((k) => qc.getQueryState(k)?.isInvalidated)).toEqual([keys[0]]);
+  });
 });

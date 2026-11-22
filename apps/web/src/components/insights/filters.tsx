@@ -8,9 +8,10 @@ import type { InsightFilter } from "@/lib/insights/types";
 import { ChoiceField, SuggestField, TextField } from "./fields";
 import type { Vocab } from "./vocab";
 
-const scalar = (s: string): string | number => {
+/** A number only when it round-trips ("007", "1." and ids above 2^53 stay strings). */
+export const scalar = (s: string): string | number => {
   const v = s.trim();
-  return v !== "" && !Number.isNaN(Number(v)) ? Number(v) : v;
+  return v !== "" && String(Number(v)) === v ? Number(v) : v;
 };
 
 /** The text a filter value is edited as. */

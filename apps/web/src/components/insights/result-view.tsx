@@ -509,6 +509,11 @@ function LifecycleView({ result: r, timeZone }: { result: LifecycleResult; timeZ
           </ChartFrame>
         );
       })}
+      {r.series.length > 10 && (
+        <p className="text-muted-foreground text-sm">
+          {t("chart.summary_more", { n: r.series.length - 10 })}
+        </p>
+      )}
     </div>
   );
 }

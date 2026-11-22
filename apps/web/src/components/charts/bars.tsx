@@ -7,6 +7,13 @@ import { fmtCompact } from "./format";
 import { colorAt, useChartColors } from "./palette";
 import { Legend } from "./time-series";
 
+/** `s` cut to `max` characters (at least 3) with an ellipsis, so neighbouring axis labels do not overlap. */
+export const clip = (s: string, max: number) => {
+  const chars = [...s];
+  const m = Math.max(3, max);
+  return chars.length > m ? `${chars.slice(0, m - 1).join("")}…` : s;
+};
+
 export interface BarSeries {
   label: string;
   values: (number | null)[];
@@ -152,7 +159,8 @@ export function Bars({
                     fontSize={n > 20 ? 18 : 22}
                     fill="currentColor"
                   >
-                    {cat}
+                    <title>{cat}</title>
+                    {clip(cat, Math.floor(slot / ((n > 20 ? 18 : 22) * 0.6)))}
                   </text>
                 )}
               </g>
