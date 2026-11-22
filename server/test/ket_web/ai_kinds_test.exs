@@ -310,6 +310,11 @@ defmodule KetWeb.AIKindsTest do
     assert r.status == 400
     assert r.json["error"]["message"] =~ "base64"
 
+    r = embed(c, "gem/gemini-embedding-001", %{"input" => List.duplicate("a", 101)})
+    assert r.status == 400
+    assert error_code(r) == "invalid_input"
+    assert r.json["error"]["message"] =~ "at most 100"
+
     refute_received {:mock_request, _}
   end
 
@@ -342,6 +347,34 @@ defmodule KetWeb.AIKindsTest do
     end
 
     refute_received {:mock_request, _}
+  end
+
+  test "a flat token array is one input, not capped at the input count", c do
+    allow(c, "oai", "e")
+    assert embed(c, "oai/e", %{"input" => Enum.to_list(1..3000)}).status == 200
+    assert %{path: "/v1/embeddings"} = upstream()
+
+    r = embed(c, "oai/e", %{"input" => List.duplicate("a", 2049)})
+    assert r.status == 400
+    assert r.json["error"]["message"] =~ "at most 2048"
+  end
+
+  test "an answer lost after a 2xx (over the response cap) records estimated usage", c do
+    Application.put_env(
+      :ket,
+      Ket.AI,
+      Keyword.put(Application.get_env(:ket, Ket.AI), :max_response_bytes, 10)
+    )
+
+    allow(c, "oai", "e")
+    r = embed(c, "oai/e", %{"input" => ["a", "b"]})
+    assert r.status == 502
+    assert error_code(r) == "upstream_error"
+
+    assert %{status: :error, http_status: 502, usage_estimated: true, usage: %{input: input}} =
+             event()
+
+    assert input > 0
   end
 
   test "rerank honours the catalog's max_documents", c do
