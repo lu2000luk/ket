@@ -42,6 +42,10 @@ defmodule Ket.Feedback do
           {:ok, Entry.t()} | {:error, Ket.Error.t()}
   defdelegate record_estimate(env_id, est), to: Inbox
 
+  @doc "Erases a person's feedback rows and screenshots in `env_id` (06 C8): `user_id` is their `usr_` id."
+  @spec erase_subject(String.t(), String.t()) :: {:ok, non_neg_integer()}
+  defdelegate erase_subject(env_id, user_id), to: Inbox
+
   @doc "The effective sentiment options of `env_id` (06 §3.6); the built-in set when the env is unknown."
   @spec sentiment_options(String.t()) :: [map()]
   def sentiment_options(env_id) do
