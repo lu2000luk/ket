@@ -14,6 +14,8 @@ defmodule Ket.Crashes.Releases do
   alias Ket.Repo.Page
 
   @max_version 200
+  # implicit (crash/session) release creation stops at this many releases per project; `releases.create` does not
+  @max_implicit 10_000
 
   @doc "The semver of a release version string, or nil."
   @spec semver(String.t() | nil) :: Version.t() | nil
@@ -88,11 +90,13 @@ defmodule Ket.Crashes.Releases do
 
   @doc """
   Creates the missing releases of `project_id` from `%{version => first_seen_at}` (existing ones are kept; a
-  version over 200 bytes or empty is skipped). Runs in the caller's transaction.
+  version over 200 bytes, empty or with a NUL is skipped). Runs in the caller's transaction. `implicit: true` (the
+  issue writer: untrusted names) creates new ones only while the project has fewer than 10 000 releases.
   """
-  @spec ensure(String.t(), map()) :: :ok
-  def ensure(project_id, seen) do
+  @spec ensure(String.t(), map(), keyword()) :: :ok
+  def ensure(project_id, seen, opts \\ []) do
     now = DateTime.utc_now()
+    seen = if opts[:implicit], do: within_cap(project_id, seen), else: seen
 
     rows =
       for {v, at} <- seen, valid?(v) do
@@ -117,7 +121,21 @@ defmodule Ket.Crashes.Releases do
     :ok
   end
 
-  defp valid?(v), do: is_binary(v) and v != "" and byte_size(v) <= @max_version
+  defp within_cap(project_id, seen) do
+    missing = Map.drop(seen, Map.keys(first_seen(project_id, Map.keys(seen))))
+
+    if missing == %{} do
+      %{}
+    else
+      n = Repo.aggregate(from(r in Release, where: r.project_id == ^project_id), :count)
+      missing |> Enum.take(max(@max_implicit - n, 0)) |> Map.new()
+    end
+  end
+
+  defp valid?(v),
+    do:
+      is_binary(v) and v != "" and byte_size(v) <= @max_version and
+        not String.contains?(v, <<0>>)
 
   # timestamp(6) columns take microsecond precision only
   defp usec(%DateTime{microsecond: {us, _}} = at), do: %{at | microsecond: {us, 6}}
@@ -138,7 +156,8 @@ defmodule Ket.Crashes.Releases do
   @spec deploy(String.t(), String.t(), String.t(), map()) ::
           {:ok, {ReleaseDeploy.t(), Release.t()}} | {:error, Error.t()}
   def deploy(project_id, env_id, version, attrs) do
-    with {:ok, rel} <- create(project_id, version) do
+    with :ok <- deploy_url(attrs[:url]),
+         {:ok, rel} <- create(project_id, version) do
       now = DateTime.utc_now()
 
       deploy = %ReleaseDeploy{
@@ -153,6 +172,22 @@ defmodule Ket.Crashes.Releases do
       {:ok, {Repo.insert!(deploy), rel}}
     end
   end
+
+  # the dashboard renders it as a link: http(s) only, like `issues.link`
+  defp deploy_url(nil), do: :ok
+
+  defp deploy_url(u) when is_binary(u) and byte_size(u) <= 2000 do
+    case URI.new(u) do
+      {:ok, %URI{scheme: s, host: h}} when s in ["http", "https"] and is_binary(h) and h != "" ->
+        :ok
+
+      _ ->
+        deploy_url(:bad)
+    end
+  end
+
+  defp deploy_url(_),
+    do: {:error, Error.new(:invalid_input, "url must be an http(s) URL of at most 2000 bytes")}
 
   @doc "A page of the project's releases, newest first seen first; `query` matches a version substring."
   @spec list(String.t(), map()) :: {:ok, {[Release.t()], String.t() | nil}} | {:error, Error.t()}
