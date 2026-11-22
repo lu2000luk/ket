@@ -690,7 +690,7 @@ declare global {
       readonly engine: "frequentist" | "bayesian"; readonly sequential: boolean; readonly alpha: number; readonly control: string;
       readonly srm: { readonly p: number; readonly ok: boolean; readonly units: Readonly<Record<string, number>> };
       readonly multi_exposed: number; readonly trustworthy: boolean;
-      readonly guardrails: { readonly breached: ReadonlyArray<{ readonly metric: string; readonly key?: string; readonly variant: string }> };
+      readonly guardrails: { readonly breached: ReadonlyArray<{ readonly metric: string; readonly key?: string; readonly variant: string }>; readonly untested?: ReadonlyArray<{ readonly metric: string; readonly key?: string; readonly variant: string; readonly error: string }> };
       readonly banners: ReadonlyArray<ExperimentBanner>;
       readonly metrics: ReadonlyArray<{
         readonly metric: string; readonly key?: string; readonly role: "primary" | "secondary" | "guardrail";
@@ -700,7 +700,7 @@ declare global {
     }
     interface ExperimentBanner {
       readonly level: "error" | "warning" | "info";
-      readonly code: "srm_mismatch" | "guardrail_breached" | "stopped_on_guardrail" | "multi_exposed" | "low_sample" | "metric_error";
+      readonly code: "srm_mismatch" | "guardrail_breached" | "stopped_on_guardrail" | "guardrail_untested" | "multi_exposed" | "low_sample" | "metric_error";
       readonly message: string; readonly metric?: string; readonly key?: string; readonly variant?: string;
     }
     interface ExperimentReadout {

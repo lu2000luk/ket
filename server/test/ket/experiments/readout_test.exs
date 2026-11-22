@@ -29,7 +29,10 @@ defmodule Ket.Experiments.ReadoutTest do
         alpha: 0.05,
         trustworthy: Keyword.get(opts, :trustworthy, true),
         srm: %{p: 0.5, ok: true, units: %{"off" => 1000, "on" => 1000}},
-        guardrails: %{breached: Keyword.get(opts, :breached, [])},
+        guardrails: %{
+          breached: Keyword.get(opts, :breached, []),
+          untested: Keyword.get(opts, :untested, [])
+        },
         banners: [],
         metrics: [
           %{
@@ -80,6 +83,22 @@ defmodule Ket.Experiments.ReadoutTest do
 
     assert %{shipped_variant: "on", status: "concluded"} =
              Readout.build(%{@e | status: :concluded, decision: %{"ship" => "on"}}, nil)
+  end
+
+  test "an untested guardrail blocks a ship verdict and the narrative does not claim no harm" do
+    r =
+      result([{"on", "win"}],
+        untested: [%{metric: "g", key: "crash", variant: "on", error: "zero"}]
+      )
+
+    r =
+      update_in(r.result.metrics, fn ms ->
+        ms ++ [%{metric: "g", key: "crash", role: "guardrail", variants: [%{variant: "off"}]}]
+      end)
+
+    assert %{verdict: "inconclusive", recommended_variant: nil, summary: s} = Readout.build(@e, r)
+    assert s =~ "Guardrail crash: moves toward harm in on but could not be tested (zero)"
+    refute s =~ "no harm detected"
   end
 
   test "banners: SRM, guardrails, multi-exposed share, low samples, engine errors" do

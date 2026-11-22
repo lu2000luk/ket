@@ -56,7 +56,7 @@ defmodule Ket.Experiments do
       Stats.GB
     ]
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, lock: 2]
 
   require Logger
 
@@ -562,20 +562,27 @@ defmodule Ket.Experiments do
   @spec stop(String.t(), String.t(), Actor.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
   def stop(env_id, ref, actor \\ @system) do
     with {:ok, e} <- get(env_id, ref),
-         :ok <- check_status(e, [:running], "stop"),
-         do: {:ok, halt(e, "manual", actor, %{})}
+         :ok <- check_status(e, [:running], "stop") do
+      case halt(e, "manual", actor, %{}) do
+        nil -> conflict("the experiment is no longer running")
+        e -> {:ok, e}
+      end
+    end
   end
 
+  # guarded on status: a concurrent stop or conclude wins and this halt does nothing (nil)
   defp halt(e, reason, actor, extra) do
-    e =
-      e
-      |> Ecto.Changeset.change(
-        status: :stopped,
-        stopped_at: DateTime.utc_now(),
-        stop_reason: reason
-      )
-      |> Repo.update!()
+    at = DateTime.utc_now()
 
+    {n, _} =
+      Repo.update_all(from(x in Experiment, where: x.id == ^e.id and x.status == :running),
+        set: [status: :stopped, stopped_at: at, stop_reason: reason, updated_at: at]
+      )
+
+    if n == 1, do: halted(Repo.get!(Experiment, e.id), reason, actor, extra)
+  end
+
+  defp halted(e, reason, actor, extra) do
     Flags.refresh(e.env_id)
 
     notify(
@@ -687,8 +694,14 @@ defmodule Ket.Experiments do
   @spec readout(String.t(), String.t()) :: {:ok, map} | {:error, Error.t()}
   def readout(env_id, ref) do
     with {:ok, e} <- get(env_id, ref),
-         do: {:ok, Readout.build(e, latest_result(e.id))}
+         do: {:ok, Readout.build(e, current(e, latest_result(e.id)))}
   end
+
+  # a result from before a restart describes another window: no data yet
+  defp current(%{started_at: %DateTime{} = st}, %{computed_at: %DateTime{} = at} = r),
+    do: if(DateTime.compare(at, st) == :lt, do: nil, else: r)
+
+  defp current(_e, r), do: r
 
   @doc """
   Analyzes an experiment now (05 §8.3): exposure counts and one sufficient-statistics query per metric in
@@ -734,13 +747,34 @@ defmodule Ket.Experiments do
   caller's transaction.
   """
   @spec save(map) :: {:ok, Result.t()} | {:error, Error.t()}
-  def save(%{experiment: e, result: res, window_end: window_end, now: now}) do
+  def save(%{experiment: e0, result: res, window_end: window_end, now: now}) do
+    # compute/3 read the experiment before ClickHouse ran: a stop, conclude or restart since then voids this result
+    with {:ok, e} <- fresh(e0), do: store(e, res, window_end, now)
+  end
+
+  # the row lock (SQLite: the IMMEDIATE write transaction) also serializes concurrent analyses, so alerts dedupe
+  defp fresh(e0) do
+    q = from x in Experiment, where: x.id == ^e0.id
+    q = if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q
+
+    case Repo.one(q) do
+      %{status: s, started_at: st} = e when s == e0.status and st == e0.started_at -> {:ok, e}
+      _ -> conflict("the experiment changed during the analysis; analyze it again")
+    end
+  end
+
+  defp store(e, res, window_end, now) do
     prev = previous(e)
     stop? = res.guardrails.breached != [] and e.stop_on_guardrail and e.status == :running
 
+    # errors lead the banners (most severe first)
     res =
       if stop?,
-        do: Map.update(res, :banners, [stopped_banner()], &(&1 ++ [stopped_banner()])),
+        do:
+          Map.update(res, :banners, [stopped_banner()], fn bs ->
+            {errs, rest} = Enum.split_while(bs, &(field(&1, :level) == "error"))
+            errs ++ [stopped_banner() | rest]
+          end),
         else: res
 
     row = %Result{experiment_id: e.id, computed_at: now, window_end: window_end, result: res}

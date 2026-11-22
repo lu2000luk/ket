@@ -396,6 +396,54 @@ defmodule Ket.ExperimentsTest do
              ) ==
                4
     end
+
+    test "a stale analysis is discarded; the stop banner leads; the readout ignores pre-restart results",
+         c do
+      experiment!(c, %{stop_on_guardrail: true})
+      op!(c, "experiments.start", %{env_id: c.env, id: "exp"})
+      {:ok, e} = Experiments.get(c.env, "exp")
+      breach = %{metric: "m", variant: "on"}
+
+      res = %{
+        srm: %{p: 0.5, ok: true, units: %{}},
+        guardrails: %{breached: [breach]},
+        banners: [
+          %{level: "error", code: "guardrail_breached"},
+          %{level: "info", code: "low_sample"}
+        ]
+      }
+
+      save = fn e, at ->
+        Repo.transact_write(fn ->
+          Experiments.save(%{experiment: e, result: res, window_end: at, now: at})
+        end)
+      end
+
+      # stopped by hand while the analysis ran: the breach must not rewrite the stop or alert
+      op!(c, "experiments.stop", %{env_id: c.env, id: "exp"})
+      now = DateTime.utc_now()
+      assert {:error, %{code: :conflict}} = save.(e, now)
+      assert {:ok, %{status: :stopped, stop_reason: "manual"}} = Experiments.get(c.env, "exp")
+      assert Repo.aggregate(Experiments.Result, :count) == 0
+
+      # restarted: an analysis of the old window is stale too
+      op!(c, "experiments.restart", %{env_id: c.env, id: "exp"})
+      assert {:error, %{code: :conflict}} = save.(e, now)
+
+      # a current one stops it, with the stop banner right after the other errors
+      {:ok, e} = Experiments.get(c.env, "exp")
+      assert {:ok, r} = save.(e, DateTime.utc_now())
+
+      assert Enum.map(r.result.banners, & &1.code) ==
+               ["guardrail_breached", "stopped_on_guardrail", "low_sample"]
+
+      assert {:ok, %{status: :stopped, stop_reason: "guardrail"}} = Experiments.get(c.env, "exp")
+      assert {:ok, %{verdict: "guardrail_breached"}} = Experiments.readout(c.env, "exp")
+
+      # after a restart that result describes another window
+      op!(c, "experiments.restart", %{env_id: c.env, id: "exp"})
+      assert {:ok, %{verdict: "no_data"}} = Experiments.readout(c.env, "exp")
+    end
   end
 
   describe "analysis" do
