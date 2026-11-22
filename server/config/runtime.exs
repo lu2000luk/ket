@@ -2,8 +2,19 @@ import Config
 
 prod? = config_env() == :prod
 
+# tests keep objects under _build: the default /var/lib/ket/objects is root-only on a non-root CI runner
+env =
+  if config_env() == :test,
+    do:
+      Map.put_new(
+        System.get_env(),
+        "KET_STORAGE_URL",
+        "file://" <> Path.join(Mix.Project.build_path(), "objects")
+      ),
+    else: System.get_env()
+
 result =
-  with {:ok, boot} <- Ket.Config.from_env(System.get_env(), prod?: prod?),
+  with {:ok, boot} <- Ket.Config.from_env(env, prod?: prod?),
        :ok <- if(prod?, do: Ket.Config.preflight(boot), else: :ok),
        do: {:ok, boot}
 
