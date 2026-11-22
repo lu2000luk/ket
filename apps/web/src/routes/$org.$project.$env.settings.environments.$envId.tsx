@@ -6,16 +6,26 @@ import { useState } from "react";
 import {
   ConfirmButton,
   envKinds,
+  type FieldSpec,
   Loaded,
-  OpSettings,
   Section,
   SettingsForm,
   SettingsPage,
   ShownOnce,
+  shortensRetention,
   useSave,
   when,
 } from "@/components/settings/kit";
 import { NotFound } from "@/components/states";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -54,11 +64,9 @@ function EnvironmentSettings() {
         {(e) => (
           <>
             <Section title={t("settings.general")}>
-              <OpSettings
-                value={e}
-                update="environments.update"
-                input={{ env_id: envId }}
-                canWrite={admin}
+              <EnvGeneral
+                env={e}
+                admin={admin}
                 fields={[
                   { name: "name", label: t("settings.name"), kind: "text", required: true },
                   { name: "kind", label: t("settings.kind"), kind: "select", options: envKinds() },
@@ -77,8 +85,66 @@ function EnvironmentSettings() {
           </>
         )}
       </Loaded>
-      {can(project, "secrets:read") && <IdentitySecrets envId={envId} project={project} />}
+      {/* keyed so a shown-once secret never carries over to another environment's page */}
+      {can(project, "secrets:read") && (
+        <IdentitySecrets key={envId} envId={envId} project={project} />
+      )}
     </SettingsPage>
+  );
+}
+
+/** environments.update; shortening retention drops data at the next cleanup, so it asks first. */
+function EnvGeneral({
+  env,
+  admin,
+  fields,
+}: {
+  env: Schemas["EnvironmentDetail"];
+  admin: boolean;
+  fields: FieldSpec[];
+}) {
+  const save = useSave("environments.update");
+  const [pending, setPending] = useState<Record<string, unknown> | null>(null);
+  const run = (c: Record<string, unknown>) => save.mutate({ env_id: env.id, ...c });
+  return (
+    <>
+      <SettingsForm
+        key={JSON.stringify(env)}
+        value={env}
+        fields={fields}
+        disabled={!admin}
+        pending={save.isPending}
+        onSave={(c) =>
+          shortensRetention(env.retention_days, c.retention_days) ? setPending(c) : run(c)
+        }
+      />
+      <AlertDialog open={pending !== null} onOpenChange={(o) => !o && setPending(null)}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("settings.retention_confirm_title")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("settings.retention_confirm_body", {
+                days: String(pending?.retention_days ?? ""),
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              {t("common.cancel")}
+            </AlertDialogClose>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (pending) run(pending);
+                setPending(null);
+              }}
+            >
+              {t("common.save")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+    </>
   );
 }
 
@@ -146,13 +212,26 @@ function Protection({ env, admin }: { env: Schemas["EnvironmentDetail"]; admin: 
         ))}
       </fieldset>
       {admin && (
-        <Button
-          className="mt-4"
-          loading={save.isPending}
-          onClick={() => save.mutate({ env_id: env.id, require_approval: gates })}
-        >
-          {t("common.save")}
-        </Button>
+        <div className="mt-4">
+          {(env.require_approval ?? []).some((g) => !gates.includes(g)) ? (
+            <ConfirmButton
+              variant="destructive"
+              label={t("common.save")}
+              title={t("settings.gate_remove_title")}
+              description={t("settings.gate_remove_body")}
+              confirmLabel={t("common.save")}
+              pending={save.isPending}
+              onConfirm={() => save.mutate({ env_id: env.id, require_approval: gates })}
+            />
+          ) : (
+            <Button
+              loading={save.isPending}
+              onClick={() => save.mutate({ env_id: env.id, require_approval: gates })}
+            >
+              {t("common.save")}
+            </Button>
+          )}
+        </div>
       )}
     </Section>
   );

@@ -41,9 +41,13 @@ function Members() {
               <TableBody>
                 {(d.members ?? []).map((m) => (
                   <TableRow key={m.id}>
-                    <TableCell>
-                      <span className="block">{m.name ?? m.email}</span>
-                      <span className="text-muted-foreground text-xs">{m.email}</span>
+                    <TableCell className="max-w-72">
+                      <span className="block truncate" title={m.name ?? m.email}>
+                        {m.name ?? m.email}
+                      </span>
+                      <span className="text-muted-foreground text-xs" title={m.email}>
+                        {m.email}
+                      </span>
                       {m.disabled && (
                         <Badge variant="outline" className="ms-2">
                           {t("settings.disabled")}

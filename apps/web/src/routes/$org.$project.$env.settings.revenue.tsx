@@ -148,7 +148,7 @@ function Sources({ envId, write }: { envId: string; write: boolean }) {
   const [editing, setEditing] = useState<Source | "new" | null>(null);
   const create = useSave("revenue_sources.create", () => setEditing(null));
   const update = useSave("revenue_sources.update", () => setEditing(null));
-  const backfill = useSave("revenue_sources.backfill");
+  const backfill = useSave("revenue_sources.backfill", undefined, t("settings.queued"));
   const remove = useSave("revenue_sources.delete");
   return (
     <Section
@@ -159,77 +159,81 @@ function Sources({ envId, write }: { envId: string; write: boolean }) {
       }
     >
       <Loaded q={q}>
-        {(d) => (
-          <Table aria-label={t("settings.revenue_sources")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("settings.name")}</TableHead>
-                <TableHead>{t("settings.provider")}</TableHead>
-                <TableHead>{t("settings.webhook_url")}</TableHead>
-                <TableHead>{t("settings.backfill")}</TableHead>
-                <TableHead>
-                  <span className="sr-only">{t("security.actions")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(d.sources ?? []).map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell>
-                    {s.name}
-                    {!s.enabled && (
-                      <Badge variant="outline" className="ms-2">
-                        {t("settings.disabled")}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>{s.provider}</TableCell>
-                  <TableCell className="max-w-64 truncate font-mono text-xs" title={s.url}>
-                    {s.url}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={s.backfill_status ?? null} />
-                    {s.backfill_error && (
-                      <span className="ms-2 text-destructive-foreground text-xs">
-                        {s.backfill_error}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="flex justify-end gap-2">
-                    {write && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          aria-label={t("settings.edit_named", { name: s.name ?? "" })}
-                          onClick={() => setEditing(s)}
-                        >
-                          {t("settings.edit")}
-                        </Button>
-                        <ConfirmButton
-                          variant="outline"
-                          label={t("settings.backfill")}
-                          ariaLabel={t("settings.backfill_named", { name: s.name ?? "" })}
-                          title={t("settings.backfill_title")}
-                          description={t("settings.backfill_body")}
-                          pending={backfill.isPending && backfill.variables?.id === s.id}
-                          onConfirm={() => backfill.mutate({ env_id: envId, id: s.id })}
-                        />
-                        <ConfirmButton
-                          label={t("settings.delete")}
-                          ariaLabel={t("settings.delete_named", { name: s.name ?? "" })}
-                          title={t("settings.delete_title", { name: s.name ?? "" })}
-                          description={t("settings.delete_source_body")}
-                          onConfirm={() => remove.mutate({ env_id: envId, id: s.id })}
-                        />
-                      </>
-                    )}
-                  </TableCell>
+        {(d) =>
+          (d.sources ?? []).length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t("settings.no_sources")}</p>
+          ) : (
+            <Table aria-label={t("settings.revenue_sources")}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("settings.name")}</TableHead>
+                  <TableHead>{t("settings.provider")}</TableHead>
+                  <TableHead>{t("settings.webhook_url")}</TableHead>
+                  <TableHead>{t("settings.backfill")}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{t("security.actions")}</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+              </TableHeader>
+              <TableBody>
+                {(d.sources ?? []).map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="max-w-64 break-words">
+                      {s.name}
+                      {!s.enabled && (
+                        <Badge variant="outline" className="ms-2">
+                          {t("settings.disabled")}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>{s.provider}</TableCell>
+                    <TableCell className="max-w-64 truncate font-mono text-xs" title={s.url}>
+                      {s.url}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={s.backfill_status ?? null} />
+                      {s.backfill_error && (
+                        <span className="ms-2 text-destructive-foreground text-xs">
+                          {s.backfill_error}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {write && (
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            aria-label={t("settings.edit_named", { name: s.name ?? "" })}
+                            onClick={() => setEditing(s)}
+                          >
+                            {t("settings.edit")}
+                          </Button>
+                          <ConfirmButton
+                            variant="outline"
+                            label={t("settings.backfill")}
+                            ariaLabel={t("settings.backfill_named", { name: s.name ?? "" })}
+                            title={t("settings.backfill_title")}
+                            description={t("settings.backfill_body")}
+                            pending={backfill.isPending && backfill.variables?.id === s.id}
+                            onConfirm={() => backfill.mutate({ env_id: envId, id: s.id })}
+                          />
+                          <ConfirmButton
+                            label={t("settings.delete")}
+                            ariaLabel={t("settings.delete_named", { name: s.name ?? "" })}
+                            title={t("settings.delete_title", { name: s.name ?? "" })}
+                            description={t("settings.delete_source_body")}
+                            onConfirm={() => remove.mutate({ env_id: envId, id: s.id })}
+                          />
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )
+        }
       </Loaded>
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogPopup className="max-w-2xl">

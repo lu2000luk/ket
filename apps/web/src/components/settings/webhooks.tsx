@@ -77,8 +77,11 @@ function EventPicker({
   disabled?: boolean;
 }) {
   const all = value.includes("*");
+  // `*` replaces the list (it already means every type), so the saved list is never ["a", "*"]
   const toggle = (type: string, on: boolean) =>
-    onChange(on ? [...value.filter((v) => v !== type), type] : value.filter((v) => v !== type));
+    type === "*"
+      ? onChange(on ? ["*"] : [])
+      : onChange(on ? [...value.filter((v) => v !== type), type] : value.filter((v) => v !== type));
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 font-medium text-sm">{t("webhooks.events")}</legend>
@@ -136,7 +139,16 @@ export function OutgoingWebhooks({
       title={t("webhooks.outgoing")}
       description={t(envId ? "webhooks.outgoing_env_body" : "webhooks.outgoing_org_body")}
       actions={
-        canWrite && <Button onClick={() => setOpen(true)}>{t("webhooks.add_endpoint")}</Button>
+        canWrite && (
+          <Button
+            onClick={() => {
+              setEvents([]);
+              setOpen(true);
+            }}
+          >
+            {t("webhooks.add_endpoint")}
+          </Button>
+        )
       }
     >
       {created?.secret && (
@@ -160,7 +172,7 @@ export function OutgoingWebhooks({
               <TableBody>
                 {(d.endpoints ?? []).map((w) => (
                   <TableRow key={w.id}>
-                    <TableCell className="max-w-96 truncate">
+                    <TableCell className="max-w-96 truncate" title={w.url}>
                       <Link className="font-mono text-xs underline" to={`${base}/${w.id}` as "/"}>
                         {w.url}
                       </Link>
@@ -245,7 +257,7 @@ export function OutgoingWebhookDetail({
   const q = useOpQuery<Schemas["WebhookEndpoint"]>("webhooks.get", input);
   const types = useEventTypes(scope);
   const update = useSave("webhooks.update");
-  const test = useSave<Schemas["WebhookDelivery"]>("webhooks.test");
+  const test = useSave<Schemas["WebhookDelivery"]>("webhooks.test", undefined, t("settings.sent"));
   const remove = useSave("webhooks.delete", () => void navigate({ href: back }));
   return (
     <Loaded q={q}>
@@ -346,7 +358,7 @@ function EndpointForm({
 
 function Preview({ input, types }: { input: OpInput; types: EventType[] }) {
   const [type, setType] = useState<string | null>(null);
-  const preview = useSave<unknown>("webhooks.preview");
+  const preview = useSave<unknown>("webhooks.preview", undefined, null);
   const items = types.map((x) => ({ value: x.type, label: x.type }));
   return (
     <Section title={t("webhooks.preview")} description={t("webhooks.preview_body")}>
@@ -387,7 +399,7 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
     { ...input, limit: 50 },
     { staleTime: 0 },
   );
-  const redeliver = useSave("webhooks.redeliver");
+  const redeliver = useSave("webhooks.redeliver", undefined, t("settings.queued"));
   const [open, setOpen] = useState<Schemas["WebhookDelivery"] | null>(null);
   return (
     <Section title={t("webhooks.deliveries")} description={t("webhooks.deliveries_body")}>
@@ -422,21 +434,30 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
                     </TableCell>
                     <TableCell className="tabular-nums">{x.attempts ?? 0}</TableCell>
                     <TableCell>{when(x.created_at)}</TableCell>
-                    <TableCell className="flex justify-end gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => setOpen(x)}>
-                        {t("webhooks.details")}
-                      </Button>
-                      {canWrite && (
+                    <TableCell>
+                      <div className="flex justify-end gap-2">
                         <Button
                           size="sm"
-                          variant="outline"
-                          loading={redeliver.isPending && redeliver.variables?.delivery_id === x.id}
-                          aria-label={t("webhooks.redeliver_label", { id: x.id ?? "" })}
-                          onClick={() => redeliver.mutate({ ...input, delivery_id: x.id })}
+                          variant="ghost"
+                          aria-label={t("webhooks.details_label", { id: x.id ?? "" })}
+                          onClick={() => setOpen(x)}
                         >
-                          {t("webhooks.redeliver")}
+                          {t("webhooks.details")}
                         </Button>
-                      )}
+                        {canWrite && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            loading={
+                              redeliver.isPending && redeliver.variables?.delivery_id === x.id
+                            }
+                            aria-label={t("webhooks.redeliver_label", { id: x.id ?? "" })}
+                            onClick={() => redeliver.mutate({ ...input, delivery_id: x.id })}
+                          >
+                            {t("webhooks.redeliver")}
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -572,7 +593,9 @@ export function IncomingWebhooks({
                       </Link>
                     </TableCell>
                     <TableCell>{w.scheme ? t(`webhooks.scheme.${w.scheme}`) : "—"}</TableCell>
-                    <TableCell className="max-w-80 truncate font-mono text-xs">{w.url}</TableCell>
+                    <TableCell className="max-w-80 truncate font-mono text-xs" title={w.url}>
+                      {w.url}
+                    </TableCell>
                     <TableCell>
                       <EnabledBadge enabled={w.enabled} />
                     </TableCell>
@@ -637,7 +660,7 @@ export function IncomingWebhookDetail({
     { ...input, limit: 100, ...(status ? { status } : {}) },
     { staleTime: 0 },
   );
-  const replay = useSave("incoming_webhooks.replay");
+  const replay = useSave("incoming_webhooks.replay", undefined, t("settings.queued"));
   const filters = ["received", "duplicate", "rejected"];
   return (
     <Loaded q={q}>
@@ -659,7 +682,8 @@ export function IncomingWebhookDetail({
             }
           >
             <p className="mb-4 text-sm">
-              {t("webhooks.receive_at")} <code className="font-mono text-xs">{w.url}</code>
+              {t("webhooks.receive_at")}{" "}
+              <code className="break-all font-mono text-xs">{w.url}</code>
             </p>
             {w.previous_secret_valid_until && (
               <p className="mb-4 text-muted-foreground text-xs">
@@ -684,7 +708,7 @@ export function IncomingWebhookDetail({
             title={t("webhooks.deliveries")}
             description={t("webhooks.incoming_deliveries_body")}
           >
-            <fieldset className="mb-4 flex gap-2">
+            <fieldset className="mb-4 flex flex-wrap gap-2">
               <legend className="sr-only">{t("settings.status")}</legend>
               {[null, ...filters].map((f) => (
                 <Button
@@ -699,51 +723,57 @@ export function IncomingWebhookDetail({
               ))}
             </fieldset>
             <Loaded q={deliveries}>
-              {(d) => (
-                <Table aria-label={t("webhooks.deliveries")}>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t("settings.status")}</TableHead>
-                      <TableHead>{t("webhooks.reason")}</TableHead>
-                      <TableHead>{t("webhooks.ip")}</TableHead>
-                      <TableHead>{t("webhooks.received")}</TableHead>
-                      <TableHead>
-                        <span className="sr-only">{t("security.actions")}</span>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(d.deliveries ?? []).map((x) => (
-                      <TableRow key={x.id}>
-                        <TableCell>
-                          <StatusBadge status={x.status} />
-                          {x.replay_of && (
-                            <Badge variant="outline" className="ms-2">
-                              {t("webhooks.replay_badge")}
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-xs">{x.reason ?? "—"}</TableCell>
-                        <TableCell className="font-mono text-xs">{x.ip ?? "—"}</TableCell>
-                        <TableCell>{when(x.received_at)}</TableCell>
-                        <TableCell className="text-end">
-                          {canWrite && x.status === "received" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              loading={replay.isPending && replay.variables?.delivery_id === x.id}
-                              aria-label={t("webhooks.replay_label", { id: x.id })}
-                              onClick={() => replay.mutate({ ...input, delivery_id: x.id })}
-                            >
-                              {t("webhooks.replay")}
-                            </Button>
-                          )}
-                        </TableCell>
+              {(d) =>
+                (d.deliveries ?? []).length === 0 ? (
+                  <p className="text-muted-foreground text-sm">
+                    {t("webhooks.no_incoming_deliveries")}
+                  </p>
+                ) : (
+                  <Table aria-label={t("webhooks.deliveries")}>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{t("settings.status")}</TableHead>
+                        <TableHead>{t("webhooks.reason")}</TableHead>
+                        <TableHead>{t("webhooks.ip")}</TableHead>
+                        <TableHead>{t("webhooks.received")}</TableHead>
+                        <TableHead>
+                          <span className="sr-only">{t("security.actions")}</span>
+                        </TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
+                    </TableHeader>
+                    <TableBody>
+                      {(d.deliveries ?? []).map((x) => (
+                        <TableRow key={x.id}>
+                          <TableCell>
+                            <StatusBadge status={x.status} />
+                            {x.replay_of && (
+                              <Badge variant="outline" className="ms-2">
+                                {t("webhooks.replay_badge")}
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-xs">{x.reason ?? "—"}</TableCell>
+                          <TableCell className="font-mono text-xs">{x.ip ?? "—"}</TableCell>
+                          <TableCell>{when(x.received_at)}</TableCell>
+                          <TableCell className="text-end">
+                            {canWrite && x.status === "received" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                loading={replay.isPending && replay.variables?.delivery_id === x.id}
+                                aria-label={t("webhooks.replay_label", { id: x.id })}
+                                onClick={() => replay.mutate({ ...input, delivery_id: x.id })}
+                              >
+                                {t("webhooks.replay")}
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )
+              }
             </Loaded>
           </Section>
         </>

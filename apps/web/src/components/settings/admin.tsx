@@ -209,7 +209,11 @@ export function InstanceConfig({ orgId }: { orgId: string }) {
 
 export function Vault({ orgId }: { orgId: string }) {
   const q = useOpQuery<Schemas["VaultStatusOutput"]>("vault.status", { org_id: orgId });
-  const rewrap = useSave<Schemas["VaultRewrapOutput"]>("vault.rewrap");
+  const rewrap = useSave<Schemas["VaultRewrapOutput"]>(
+    "vault.rewrap",
+    undefined,
+    t("settings.done"),
+  );
   return (
     <Section
       title={t("admin.vault")}
@@ -249,7 +253,7 @@ export function Vault({ orgId }: { orgId: string }) {
 
 export function Plugins({ orgId }: { orgId: string }) {
   const q = useOpQuery<Schemas["PluginsListOutput"]>("plugins.list", { org_id: orgId });
-  const reload = useSave("plugins.reload");
+  const reload = useSave("plugins.reload", undefined, t("settings.done"));
   return (
     <Section
       title={t("admin.plugins")}

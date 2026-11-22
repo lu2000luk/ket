@@ -45,9 +45,9 @@ export function SettingsPage({
 }) {
   return (
     <div className="flex max-w-5xl flex-col gap-6 p-6">
-      <header className="flex items-start gap-4">
-        <div className="flex-1">
-          <h1 className="font-semibold text-2xl">{title}</h1>
+      <header className="flex flex-wrap items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words font-semibold text-2xl">{title}</h1>
           {description && <p className="text-muted-foreground text-sm">{description}</p>}
         </div>
         {actions}
@@ -70,10 +70,10 @@ export function Section({
 }) {
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start gap-4">
-        <div className="flex flex-1 flex-col gap-1">
+      <CardHeader className="flex flex-row flex-wrap items-start gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           {/* CardTitle's look on a real heading (its default tag is a div) */}
-          <h2 className="font-heading font-semibold text-lg leading-none">{title}</h2>
+          <h2 className="break-words font-heading font-semibold text-lg leading-tight">{title}</h2>
           {description && <CardDescription>{description}</CardDescription>}
         </div>
         {actions}
@@ -83,7 +83,10 @@ export function Section({
   );
 }
 
-/** Skeleton while pending, the inline error (403 → no access) on failure, else `children(data)`. */
+/**
+ * Skeleton while pending, the inline error (403 → no access) on failure, else `children(data)`. A failed background
+ * refetch keeps the last data on screen under a small notice instead of blanking the page.
+ */
 export function Loaded<T>({
   q,
   children,
@@ -97,8 +100,21 @@ export function Loaded<T>({
         <Skeleton className="h-24 w-full" />
       </div>
     );
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  return <>{children(q.data)}</>;
+  if (q.isError && q.data === undefined)
+    return <QueryError error={q.error} retry={() => q.refetch()} />;
+  return (
+    <>
+      {q.isError && (
+        <p role="status" className="mb-3 flex items-center gap-2 text-muted-foreground text-xs">
+          {t("settings.stale")}
+          <Button size="xs" variant="ghost" onClick={() => q.refetch()}>
+            {t("state.retry")}
+          </Button>
+        </p>
+      )}
+      {children(q.data as T)}
+    </>
+  );
 }
 
 export const envKinds = () =>
@@ -120,15 +136,23 @@ export function StatusBadge({ status }: { status: string | null | undefined }) {
   return <Badge variant={v}>{status ?? "—"}</Badge>;
 }
 
-/** A saving mutation with the standard toasts. */
-export function useSave<T = unknown>(name: OpName, done?: (data: T) => void) {
+/**
+ * A mutation with the standard toasts: `message` replaces "Saved" for actions that are not saves (test, replay,
+ * reload); null shows no success toast (the page shows the result inline).
+ */
+export function useSave<T = unknown>(
+  name: OpName,
+  done?: (data: T) => void,
+  message: string | null = t("settings.saved"),
+) {
   const qc = useQueryClient();
   return useOpMutation<T>(name, {
-    onSuccess: (data) => {
-      toast.success(t("settings.saved"));
-      // names, slugs and environments shown by the shell come from /me
+    onSuccess: async (data) => {
+      if (message) toast.success(message);
+      // names, slugs and environments shown by the shell come from /me; refetched before `done` so a navigation to
+      // a renamed slug finds it (route guards read the cached /me)
       if (/^(orgs|projects|environments)\./.test(name))
-        void qc.invalidateQueries({ queryKey: ["me"] });
+        await qc.refetchQueries({ queryKey: ["me"] });
       done?.(data);
     },
     onError: (e) => toast.error(e),
@@ -153,11 +177,13 @@ export interface FieldSpec {
   kind: FieldKind;
   help?: string;
   options?: { value: string; label: string }[];
-  /** number/text: empty sends null instead of leaving the field out */
+  /** number/text/json: empty sends null instead of leaving the field out (also when it had a value: a clear) */
   nullable?: boolean;
   required?: boolean;
   min?: number;
   max?: number;
+  /** number: input step; default "any" so fractions pass the browser's constraint check */
+  step?: number | "any";
   placeholder?: string;
 }
 
@@ -190,13 +216,19 @@ export function changedFields(
   for (const f of fields) {
     const raw = draft[f.name];
     let parsed: unknown;
+    const had = value[f.name] != null && value[f.name] !== "";
+    // an emptied field that had a value is a clear (null); a required one is an error
+    const empty = () => {
+      if (f.required) errors[f.name] = t("settings.required");
+      return f.nullable || had ? null : undefined;
+    };
     if (f.kind === "bool") parsed = raw === true;
     else if (typeof raw !== "string") continue;
     else if (f.kind === "secret") {
       if (raw) changes[f.name] = raw;
       continue;
     } else if (f.kind === "number") {
-      if (raw.trim() === "") parsed = f.nullable ? null : undefined;
+      if (raw.trim() === "") parsed = empty();
       else if (Number.isFinite(Number(raw))) parsed = Number(raw);
       else errors[f.name] = t("settings.not_a_number");
     } else if (f.kind === "lines")
@@ -205,19 +237,25 @@ export function changedFields(
         .map((s) => s.trim())
         .filter(Boolean);
     else if (f.kind === "json") {
-      if (raw.trim() === "") parsed = f.nullable ? null : undefined;
+      if (raw.trim() === "") parsed = empty();
       else
         try {
           parsed = JSON.parse(raw);
         } catch {
           errors[f.name] = t("settings.bad_json");
         }
-    } else parsed = raw === "" && f.nullable ? null : raw === "" ? undefined : raw;
+    } else parsed = raw === "" ? empty() : raw;
     if (f.name in errors || parsed === undefined) continue;
     const before = value[f.name] ?? (f.kind === "lines" ? [] : null);
     if (JSON.stringify(parsed) !== JSON.stringify(before)) changes[f.name] = parsed;
   }
   return { changes, errors };
+}
+
+/** True when `next` is a smaller retention than `before` (null/absent is unlimited). Exported for tests. */
+export function shortensRetention(before: unknown, next: unknown): boolean {
+  if (typeof next !== "number") return false;
+  return typeof before !== "number" || next < before;
 }
 
 export function SettingsForm({
@@ -361,6 +399,7 @@ function FieldInput({
           autoComplete={f.kind === "secret" ? "new-password" : "off"}
           min={f.min}
           max={f.max}
+          step={f.kind === "number" ? (f.step ?? "any") : undefined}
           required={f.required}
           placeholder={f.kind === "secret" ? t("settings.secret_unchanged") : f.placeholder}
           disabled={disabled}

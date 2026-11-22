@@ -1,7 +1,7 @@
 // Settings, compliance, webhook, export and instance admin pages (#104) against the mocked API client.
 import { waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { changedFields, type FieldSpec } from "@/components/settings/kit";
+import { changedFields, type FieldSpec, shortensRetention } from "@/components/settings/kit";
 import type { OpName } from "@/lib/api";
 import type { Me } from "@/lib/session";
 import { env, forbidden, me, mockApi, org, project, signedIn } from "@/test/api";
@@ -85,6 +85,46 @@ describe("changedFields (the settings form diff)", () => {
     });
     expect(Object.keys(r.errors).sort()).toEqual(["map", "n"]);
     expect(r.changes).toEqual({ secret: "s3cret" });
+  });
+});
+
+describe("form edge cases (#104 review)", () => {
+  it("an emptied field that had a value is cleared with null; an empty required field is an error", () => {
+    const fields: FieldSpec[] = [
+      { name: "description", label: "D", kind: "text" },
+      { name: "region", label: "R", kind: "text" },
+      { name: "map", label: "M", kind: "json" },
+      { name: "url", label: "U", kind: "text", required: true },
+    ];
+    const r = changedFields(
+      fields,
+      { description: "old", region: null, map: { a: 1 }, url: "https://x" },
+      { description: "", region: "", map: "", url: "" },
+    );
+    expect(r.changes).toEqual({ description: null, map: null });
+    expect(Object.keys(r.errors)).toEqual(["url"]);
+  });
+
+  it("shortening retention needs a confirm; lengthening does not", () => {
+    expect(shortensRetention(90, 30)).toBe(true);
+    expect(shortensRetention(null, 30)).toBe(true);
+    expect(shortensRetention(30, 90)).toBe(false);
+    expect(shortensRetention(30, undefined)).toBe(false);
+  });
+
+  it("a fractional sampling rate passes the browser's constraint check", async () => {
+    const a = api(adminMe(), {
+      "script_settings.get": () => ({ capture_ok_rate: 0.01 }),
+      "script_egress.get": () => ({ block_private_network: true, allow_hosts: [], deny_hosts: [] }),
+      "connector_settings.get": () => ({ model_queries: false }),
+    });
+    const { findByLabelText } = renderRoute("/acme/app/production/settings/automation", {
+      api: a,
+    });
+    const input = (await findByLabelText("Successful invocation sampling")) as HTMLInputElement;
+    expect(input.value).toBe("0.01");
+    expect(input.getAttribute("step")).toBe("any");
+    expect(input.checkValidity()).toBe(true);
   });
 });
 
@@ -391,6 +431,31 @@ describe("org settings", () => {
     const table = await m.findByRole("table", { name: "Members" });
     expect(within(table).getByText("Owner")).toBeTruthy();
     expect(within(table).getByText("APP: Developer")).toBeTruthy();
+  });
+
+  it("a slug rename lands on the renamed org's page, not a 404", async () => {
+    let m = adminMe(ADMIN, ["projects:read", "projects:admin"]);
+    let slug = "acme";
+    const a = mockApi({
+      requests: { ...signedIn(m), "GET /me": () => m },
+      ops: {
+        "orgs.get": () => ({ id: "org_acme", slug, name: "Acme Inc" }),
+        "orgs.update": (i) => {
+          slug = String(i.slug);
+          m = { ...m, orgs: m.orgs.map((o) => ({ ...o, slug })) };
+          return { id: "org_acme", slug, name: "Acme Inc" };
+        },
+      },
+    });
+    const { router, findByLabelText, findByRole, user } = renderRoute("/acme/settings/general", {
+      api: a,
+    });
+    const input = await findByLabelText("Slug");
+    await user.clear(input);
+    await user.type(input, "acme2");
+    await user.click(await findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/acme2/settings/general"));
+    expect(await findByRole("heading", { name: "Organization settings" })).toBeTruthy();
   });
 
   it("/acme/settings goes to general", async () => {

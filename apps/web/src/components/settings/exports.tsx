@@ -3,6 +3,15 @@
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -157,7 +166,7 @@ export function Destinations({
               <TableBody>
                 {(d.destinations ?? []).map((x) => (
                   <TableRow key={x.id}>
-                    <TableCell className="max-w-80 truncate">
+                    <TableCell className="max-w-80 truncate" title={x.url}>
                       <Link className="font-mono text-xs underline" to={`${base}/${x.id}` as "/"}>
                         {x.url}
                       </Link>
@@ -226,9 +235,16 @@ export function DestinationDetail({
   const update = useSave("export_destinations.update");
   const pause = useSave("export_destinations.pause");
   const resume = useSave("export_destinations.resume");
-  const test = useSave<Schemas["ExportDestinationsTestOutput"]>("export_destinations.test");
+  // test and backfill show their result inline, so no "Saved" toast
+  const test = useSave<Schemas["ExportDestinationsTestOutput"]>(
+    "export_destinations.test",
+    undefined,
+    null,
+  );
   const remove = useSave("export_destinations.delete", () => void navigate({ href: back }));
-  const backfill = useSave<Schemas["ExportsBackfillOutput"]>("exports.backfill");
+  const backfill = useSave<Schemas["ExportsBackfillOutput"]>("exports.backfill", undefined, null);
+  // the backfill window waiting for its confirm (an egress Op)
+  const [pendingBackfill, setPendingBackfill] = useState<Record<string, unknown> | null>(null);
   return (
     <Loaded q={q}>
       {(d) => (
@@ -239,14 +255,15 @@ export function DestinationDetail({
             actions={
               canWrite && (
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
+                  <ConfirmButton
                     variant="outline"
-                    loading={test.isPending}
-                    onClick={() => test.mutate(input)}
-                  >
-                    {t("exports.test")}
-                  </Button>
+                    label={t("exports.test")}
+                    title={t("exports.test_title")}
+                    description={t("exports.test_body")}
+                    confirmLabel={t("exports.test")}
+                    pending={test.isPending}
+                    onConfirm={() => test.mutate(input)}
+                  />
                   {d.enabled ? (
                     <Button
                       size="sm"
@@ -327,8 +344,37 @@ export function DestinationDetail({
                   },
                   { name: "rerun", label: t("exports.rerun"), kind: "bool" },
                 ]}
-                onSave={(c) => backfill.mutate({ ...input, ...c })}
+                onSave={(c) => setPendingBackfill(c)}
               />
+              <AlertDialog
+                open={pendingBackfill !== null}
+                onOpenChange={(o) => !o && setPendingBackfill(null)}
+              >
+                <AlertDialogPopup>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>{t("exports.backfill_confirm_title")}</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {t("exports.backfill_confirm_body", {
+                        from: String(pendingBackfill?.from ?? ""),
+                        to: String(pendingBackfill?.to ?? ""),
+                      })}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogClose render={<Button variant="outline" />}>
+                      {t("common.cancel")}
+                    </AlertDialogClose>
+                    <Button
+                      onClick={() => {
+                        backfill.mutate({ ...input, ...pendingBackfill });
+                        setPendingBackfill(null);
+                      }}
+                    >
+                      {t("exports.queue_backfill")}
+                    </Button>
+                  </AlertDialogFooter>
+                </AlertDialogPopup>
+              </AlertDialog>
               {backfill.data && (
                 <p role="status" className="mt-4 text-sm">
                   {t("exports.backfill_result", {
@@ -361,66 +407,74 @@ function Runs({
     { env_id: envId, destination_id: destinationId, limit: 100 },
     { staleTime: 0 },
   );
-  const retry = useSave("exports.retry");
-  const cancel = useSave("exports.cancel");
+  const retry = useSave("exports.retry", undefined, t("settings.queued"));
+  const cancel = useSave("exports.cancel", undefined, t("settings.done"));
   return (
     <Section title={t("exports.runs")} description={t("exports.runs_body")}>
       <Loaded q={q}>
-        {(d) => (
-          <Table aria-label={t("exports.runs")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("exports.window")}</TableHead>
-                <TableHead>{t("settings.status")}</TableHead>
-                <TableHead>{t("webhooks.attempts")}</TableHead>
-                <TableHead>{t("exports.finished")}</TableHead>
-                <TableHead>
-                  <span className="sr-only">{t("security.actions")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(d.runs ?? []).map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    {when(r.window_start)} – {when(r.window_end)}
-                    {r.backfill && (
-                      <Badge variant="outline" className="ms-2">
-                        {t("exports.backfill")}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={r.status} />
-                    {r.error && <span className="ms-2 text-xs">{r.error}</span>}
-                  </TableCell>
-                  <TableCell className="tabular-nums">{r.attempts ?? 0}</TableCell>
-                  <TableCell>{when(r.finished_at)}</TableCell>
-                  <TableCell className="text-end">
-                    {canWrite && (r.status === "failed" || r.status === "cancelled") && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => retry.mutate({ env_id: envId, id: r.id })}
-                      >
-                        {t("exports.retry")}
-                      </Button>
-                    )}
-                    {canWrite && (r.status === "pending" || r.status === "running") && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => cancel.mutate({ env_id: envId, id: r.id })}
-                      >
-                        {t("common.cancel")}
-                      </Button>
-                    )}
-                  </TableCell>
+        {(d) =>
+          (d.runs ?? []).length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t("exports.no_runs")}</p>
+          ) : (
+            <Table aria-label={t("exports.runs")}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("exports.window")}</TableHead>
+                  <TableHead>{t("settings.status")}</TableHead>
+                  <TableHead>{t("webhooks.attempts")}</TableHead>
+                  <TableHead>{t("exports.finished")}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{t("security.actions")}</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+              </TableHeader>
+              <TableBody>
+                {(d.runs ?? []).map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>
+                      {when(r.window_start)} – {when(r.window_end)}
+                      {r.backfill && (
+                        <Badge variant="outline" className="ms-2">
+                          {t("exports.backfill")}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={r.status} />
+                      {r.error && <span className="ms-2 text-xs">{r.error}</span>}
+                    </TableCell>
+                    <TableCell className="tabular-nums">{r.attempts ?? 0}</TableCell>
+                    <TableCell>{when(r.finished_at)}</TableCell>
+                    <TableCell className="text-end">
+                      {canWrite && (r.status === "failed" || r.status === "cancelled") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label={t("exports.retry_label", { id: r.id ?? "" })}
+                          loading={retry.isPending && retry.variables?.id === r.id}
+                          onClick={() => retry.mutate({ env_id: envId, id: r.id })}
+                        >
+                          {t("exports.retry")}
+                        </Button>
+                      )}
+                      {canWrite && (r.status === "pending" || r.status === "running") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label={t("exports.cancel_label", { id: r.id ?? "" })}
+                          loading={cancel.isPending && cancel.variables?.id === r.id}
+                          onClick={() => cancel.mutate({ env_id: envId, id: r.id })}
+                        >
+                          {t("common.cancel")}
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )
+        }
       </Loaded>
     </Section>
   );
@@ -433,8 +487,8 @@ export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boo
     { env_id: envId, limit: 100 },
     { staleTime: 0 },
   );
-  const create = useSave("exports.create");
-  const cancel = useSave("exports.cancel_adhoc");
+  const create = useSave("exports.create", undefined, t("settings.queued"));
+  const cancel = useSave("exports.cancel_adhoc", undefined, t("settings.done"));
   async function download(id: string) {
     try {
       const r = await api.op<Schemas["ExportsDownloadOutput"]>("exports.download", {
@@ -482,58 +536,70 @@ export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boo
         </div>
       )}
       <Loaded q={q}>
-        {(d) => (
-          <Table aria-label={t("exports.adhoc")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("exports.filename")}</TableHead>
-                <TableHead>{t("settings.status")}</TableHead>
-                <TableHead>{t("exports.rows")}</TableHead>
-                <TableHead>{t("settings.created")}</TableHead>
-                <TableHead>
-                  <span className="sr-only">{t("security.actions")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(d.exports ?? []).map((x) => (
-                <TableRow key={x.id}>
-                  <TableCell className="font-mono text-xs">
-                    {x.filename}.{x.format}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={x.expired ? "expired" : x.status} />
-                    {x.error && <span className="ms-2 text-xs">{x.error}</span>}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    {x.rows == null ? "—" : formatNumber(x.rows)}
-                  </TableCell>
-                  <TableCell>{when(x.created_at)}</TableCell>
-                  <TableCell className="text-end">
-                    {x.status === "succeeded" && !x.expired && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => x.id && void download(x.id)}
-                      >
-                        {t("exports.download")}
-                      </Button>
-                    )}
-                    {canWrite && (x.status === "pending" || x.status === "running") && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => cancel.mutate({ env_id: envId, id: x.id })}
-                      >
-                        {t("common.cancel")}
-                      </Button>
-                    )}
-                  </TableCell>
+        {(d) =>
+          (d.exports ?? []).length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t("exports.no_adhoc")}</p>
+          ) : (
+            <Table aria-label={t("exports.adhoc")}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("exports.filename")}</TableHead>
+                  <TableHead>{t("settings.status")}</TableHead>
+                  <TableHead>{t("exports.rows")}</TableHead>
+                  <TableHead>{t("settings.created")}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{t("security.actions")}</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+              </TableHeader>
+              <TableBody>
+                {(d.exports ?? []).map((x) => (
+                  <TableRow key={x.id}>
+                    <TableCell
+                      className="max-w-64 truncate font-mono text-xs"
+                      title={`${x.filename}.${x.format}`}
+                    >
+                      {x.filename}.{x.format}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={x.expired ? "expired" : x.status} />
+                      {x.error && <span className="ms-2 text-xs">{x.error}</span>}
+                    </TableCell>
+                    <TableCell className="tabular-nums">
+                      {x.rows == null ? "—" : formatNumber(x.rows)}
+                    </TableCell>
+                    <TableCell>{when(x.created_at)}</TableCell>
+                    <TableCell className="text-end">
+                      {x.status === "succeeded" && !x.expired && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label={t("exports.download_label", {
+                            name: `${x.filename}.${x.format}`,
+                          })}
+                          onClick={() => x.id && void download(x.id)}
+                        >
+                          {t("exports.download")}
+                        </Button>
+                      )}
+                      {canWrite && (x.status === "pending" || x.status === "running") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label={t("exports.cancel_label", { id: x.id ?? "" })}
+                          loading={cancel.isPending && cancel.variables?.id === x.id}
+                          onClick={() => cancel.mutate({ env_id: envId, id: x.id })}
+                        >
+                          {t("common.cancel")}
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )
+        }
       </Loaded>
     </Section>
   );
