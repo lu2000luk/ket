@@ -189,7 +189,10 @@ defmodule Ket.Crashes.Releases do
   defp deploy_url(_),
     do: {:error, Error.new(:invalid_input, "url must be an http(s) URL of at most 2000 bytes")}
 
-  @doc "A page of the project's releases, newest first seen first; `query` matches a version substring."
+  @doc """
+  A page of the project's releases, newest first seen first; `query` matches a version substring, `version` one
+  version exactly.
+  """
   @spec list(String.t(), map()) :: {:ok, {[Release.t()], String.t() | nil}} | {:error, Error.t()}
   def list(project_id, params) do
     q = from(r in Release, where: r.project_id == ^project_id)
@@ -203,6 +206,8 @@ defmodule Ket.Crashes.Releases do
         _ ->
           q
       end
+
+    q = if v = params[:version], do: from(r in q, where: r.version == ^v), else: q
 
     Page.query(q, [desc: :first_seen_at, desc: :id], params[:limit], params[:after])
   end

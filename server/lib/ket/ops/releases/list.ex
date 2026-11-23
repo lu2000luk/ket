@@ -16,7 +16,8 @@ defmodule Ket.Ops.Releases.List do
       properties:
         Map.merge(Page.input(), %{
           project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
-          query: %Schema{type: :string, maxLength: 200, description: "version substring"}
+          query: %Schema{type: :string, maxLength: 200, description: "version substring"},
+          version: %Schema{type: :string, maxLength: 200, description: "exact version"}
         }),
       required: [:project_id],
       additionalProperties: false
@@ -42,7 +43,7 @@ defmodule Ket.Ops.Releases.List do
     summary: "List releases",
     description: """
     Lists the project's releases, most recently first seen first, each with its 20 newest deploy markers (any
-    environment). query filters by a version substring. Paged with limit/after. For crash-free rates and adoption
+    environment). query filters by a version substring, version by an exact version. Paged with limit/after. For crash-free rates and adoption
     per release use release_health.get.
     """,
     permission: "releases:read",

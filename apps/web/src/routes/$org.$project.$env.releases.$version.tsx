@@ -30,6 +30,7 @@ import {
   type ReleaseHealth,
   STATUSES,
 } from "@/lib/crashes";
+import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -185,54 +186,69 @@ function IssueList({ version, tab, status }: { version: string; tab: IssueTab; s
         ? { release: version, substatus: "regressed" }
         : { release: version };
   // a regression is an unresolved state: the status picker does not apply to that tab
-  const q = useOpQuery<IssuePage>("issues.list", {
+  const q = useOpPages<IssuePage>("issues.list", {
     env_id: env.id,
     ...filter,
     ...(tab === "regressed" ? {} : { status }),
     limit: 50,
   });
   if (q.isPending) return <Skeleton className="h-32 w-full" />;
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.data.issues.length === 0)
+  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  const issues = q.data.pages.flatMap((p) => p.issues);
+  if (issues.length === 0)
     return (
       <p className="text-muted-foreground text-sm">{t(`releases.none_${tab}` as MessageKey)}</p>
     );
   return (
-    <Table aria-label={t(`releases.table_${tab}` as MessageKey)}>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("issues.issue")}</TableHead>
-          <TableHead className="text-end">{t("issues.events")}</TableHead>
-          <TableHead>{t("issues.last_seen")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {q.data.issues.map((i) => (
-          <TableRow key={i.id}>
-            <TableCell className="max-w-xl">
-              <Link
-                to="/$org/$project/$env/issues/$issueId"
-                params={{
-                  org: params.org,
-                  project: params.project,
-                  env: params.env,
-                  issueId: i.id,
-                }}
-                className="block truncate font-medium underline-offset-2 hover:underline"
-              >
-                {i.title}
-              </Link>
-              <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
-                <span className="font-mono">{i.short_id}</span>
-                <IssueBadges issue={i} />
-              </span>
-            </TableCell>
-            <TableCell className="text-end tabular-nums">{formatNumber(i.times_seen)}</TableCell>
-            <TableCell className="whitespace-nowrap">{formatAgo(i.last_seen_at)}</TableCell>
+    <div className="flex flex-col gap-3">
+      <Table aria-label={t(`releases.table_${tab}` as MessageKey)}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("issues.issue")}</TableHead>
+            <TableHead className="text-end">{t("issues.events")}</TableHead>
+            <TableHead>{t("issues.last_seen")}</TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {issues.map((i) => (
+            <TableRow key={i.id}>
+              <TableCell className="max-w-xl">
+                <Link
+                  to="/$org/$project/$env/issues/$issueId"
+                  params={{
+                    org: params.org,
+                    project: params.project,
+                    env: params.env,
+                    issueId: i.id,
+                  }}
+                  className="block truncate font-medium underline-offset-2 hover:underline"
+                >
+                  {i.title}
+                </Link>
+                <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
+                  <span className="font-mono">{i.short_id}</span>
+                  <IssueBadges issue={i} />
+                </span>
+              </TableCell>
+              <TableCell className="text-end tabular-nums">{formatNumber(i.times_seen)}</TableCell>
+              <TableCell className="whitespace-nowrap">{formatAgo(i.last_seen_at)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {q.isError && <QueryError error={q.error} retry={() => void q.fetchNextPage()} />}
+      {q.hasNextPage && (
+        <div>
+          <Button
+            variant="outline"
+            loading={q.isFetchingNextPage}
+            onClick={() => void q.fetchNextPage()}
+          >
+            {t("crashes.load_more")}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -240,8 +256,8 @@ function Deploys({ version }: { version: string }) {
   const { env, project } = Route.useRouteContext();
   const q = useOpQuery<{ releases: Release[] }>("releases.list", {
     project_id: project.id,
-    query: version,
-    limit: 50,
+    version,
+    limit: 1,
   });
   const [url, setUrl] = useState("");
   const deploy = useOpMutation<unknown>("releases.deploy", {
