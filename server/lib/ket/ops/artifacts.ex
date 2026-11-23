@@ -415,6 +415,88 @@ defmodule Ket.Ops.Artifacts.List do
   end
 end
 
+defmodule Ket.Ops.Artifacts.ListUploads do
+  @moduledoc "Op `artifacts.list_uploads` (added #103, 06 §2.5.4): the project's uploads and their status."
+  alias Ket.Crashes.Artifacts
+  alias Ket.Ops.Artifacts.Schemas, as: S
+  alias Ket.Ops.Page
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Crashes.Artifacts
+    alias Ket.Ops.Artifacts.Schemas, as: S
+
+    OpenApiSpex.schema(%{
+      title: "ArtifactsListUploadsInput",
+      type: :object,
+      properties:
+        Map.merge(
+          %{
+            project_id: S.project(),
+            status: %Schema{type: :string, enum: ~w(pending queued processing done failed)},
+            type: %Schema{type: :string, enum: Artifacts.types()},
+            release: %Schema{type: :string, maxLength: 200}
+          },
+          Page.input()
+        ),
+      required: [:project_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Artifacts.Schemas, as: S
+
+    OpenApiSpex.schema(%{
+      title: "ArtifactsListUploadsOutput",
+      type: :object,
+      properties: %{uploads: %Schema{type: :array, items: S.upload()}, next: Page.next()}
+    })
+  end
+
+  use Ket.Op,
+    name: "artifacts.list_uploads",
+    summary: "List debug artifact uploads",
+    description: """
+    Lists the project's debug artifact uploads, newest first, with their processing status: pending (bytes not
+    finalized), queued, processing, done (artifact_count caches built) or failed (error says why), plus type,
+    name, release, dist and size. Filters: status, type, release. Paged by `limit` and `after`. The artifacts an
+    upload produced: artifacts.list with upload_id.
+    """,
+    permission: "artifacts:read",
+    scope: :project,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/projects/:project_id/artifacts/uploads"},
+    risk: :read,
+    toolset: :crashes,
+    examples: [
+      %{
+        input: %{project_id: S.ids().project_id, status: "failed"},
+        output: %{
+          uploads: [
+            S.upload_example(%{status: "failed", error: "the bundle has no manifest.json"})
+          ],
+          next: nil
+        },
+        note: "failed uploads"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    filters = Map.take(Ket.Op.params(input), [:status, :type, :release])
+
+    with {:ok, {rows, next}} <-
+           Artifacts.list_uploads(opts[:target].project_id, filters, Page.opts(input)),
+         do: {:ok, %{uploads: Enum.map(rows, &S.upload_view/1), next: next}}
+  end
+end
+
 defmodule Ket.Ops.Artifacts.Get do
   @moduledoc "Op `artifacts.get` (06 §2.5.4)."
   alias Ket.Crashes.Artifacts

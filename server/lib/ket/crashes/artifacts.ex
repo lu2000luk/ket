@@ -490,6 +490,23 @@ defmodule Ket.Crashes.Artifacts do
     |> Repo.Page.query([desc: :inserted_at, desc: :id], page[:limit], page[:after])
   end
 
+  @doc """
+  A page of the project's uploads, newest first (the dashboard's upload status, #103). Filters: `status`, `type`,
+  `release`.
+  """
+  @spec list_uploads(String.t(), map(), keyword()) ::
+          {:ok, {[DebugArtifactUpload.t()], String.t() | nil}} | {:error, Error.t()}
+  def list_uploads(project_id, filters, page) do
+    filters
+    |> Enum.reduce(from(u in DebugArtifactUpload, where: u.project_id == ^project_id), fn
+      {:status, v}, q when is_binary(v) -> where(q, [u], u.status == ^v)
+      {:type, v}, q when is_binary(v) -> where(q, [u], u.type == ^v)
+      {:release, v}, q when is_binary(v) -> where(q, [u], u.release == ^v)
+      _, q -> q
+    end)
+    |> Repo.Page.query([desc: :inserted_at, desc: :id], page[:limit], page[:after])
+  end
+
   @doc "One live artifact of the project."
   @spec get(String.t(), String.t()) :: {:ok, DebugArtifact.t()} | {:error, Error.t()}
   def get(project_id, id) do

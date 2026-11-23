@@ -8,8 +8,7 @@ defmodule Ket.Roles do
 
   alias Ket.AI.Budgets.Global
   alias Ket.AI.Cache
-  alias Ket.Crashes.Symbolizer
-  alias Ket.Crashes.Pipeline
+  alias Ket.Crashes.{Pipeline, Symbolizer}
   alias Ket.Roles.Keeper
 
   alias Ket.Ingest.{Geo, UA, WAL}
