@@ -8,8 +8,8 @@ defmodule Ket.Ingest.Warnings do
     The edge's own per-event checks (`future_timestamp`, `too_old`, `old_timestamp`) and enrichment's
     (`bot_dropped`, `blocked_event`, `pii_hashed`, `unknown_builtin`, ...) carry the event name, its `lib` (the
     `$lib` column, empty for events dropped before enrichment) and one sample per key and window: the stored event
-    (uuid, ts, `usr_` id instead of the distinct ids, properties as stored), truncated to 2 KiB. Samples are of the
-    governed event (`Ket.Ingest.Enrich`: PII hashed or dropped, IP removed). Consent-dropped events never give a
+    (uuid, ts and its property keys; no subject ids or property values, so the table holds no subject data),
+    truncated to 2 KiB. Samples are of the governed event (`Ket.Ingest.Enrich`: PII hashed or dropped, IP removed). Consent-dropped events never give a
     sample. The key is `(env, code, event, lib)` per window.
   - While someone tails the env's `warnings` stream (`Ket.Ingest.Tail`), each recorded count is also published
     there as `%{code, event, lib, count, ts}`.
@@ -169,20 +169,21 @@ defmodule Ket.Ingest.Warnings do
     :ok
   end
 
-  defp sample(env, ev) do
-    {_name, ts, anon, app, _ses, _ctx, _consent, uuid, props, _, _, _, _, _} = ev
-    user = if app, do: Ket.ID.derive_user(env, :app_user, app), else: anon_user(env, anon)
+  # no subject ids or property values: `ingest_warnings` is DSR-exempt (06 §5.6.2), the event itself is erasable
+  defp sample(_env, ev) do
+    {_name, ts, _anon, _app, _ses, _ctx, _consent, uuid, props, _, _, _, _, _} = ev
 
-    Jason.encode!(%{
-      uuid: Ecto.UUID.load!(uuid),
-      ts: ts,
-      user_id: user,
-      properties: props && Jason.Fragment.new(props)
-    })
+    Jason.encode!(%{uuid: Ecto.UUID.load!(uuid), ts: ts, property_keys: property_keys(props)})
   end
 
-  defp anon_user(_env, nil), do: nil
-  defp anon_user(env, anon), do: Ket.ID.derive_user(env, :anonymous, anon)
+  defp property_keys(props) when is_binary(props) do
+    case Jason.decode(props) do
+      {:ok, %{} = m} -> Map.keys(m)
+      _ -> []
+    end
+  end
+
+  defp property_keys(_), do: []
 
   @doc false
   # at a UTF-8 boundary when the text is UTF-8; JSON cut short stays a readable prefix

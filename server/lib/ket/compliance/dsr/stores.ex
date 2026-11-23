@@ -100,9 +100,9 @@ defmodule Ket.Compliance.DSR.Stores do
     end
 
     @impl true
-    def verify(s) do
-      with {:ok, logs} <- CH.count_linked(@logs, s),
-           {:ok, n} <- CH.count(tables(), s),
+    def verify(s, opts) do
+      with {:ok, logs} <- CH.count_linked(@logs, s, opts),
+           {:ok, n} <- CH.count(tables(), s, opts),
            do: {:ok, logs + n}
     end
   end
@@ -159,8 +159,8 @@ defmodule Ket.Compliance.DSR.Stores do
     end
 
     @impl true
-    def verify(s) do
-      with {:ok, n} <- CH.count(tables(), s),
+    def verify(s, opts) do
+      with {:ok, n} <- CH.count(tables(), s, opts),
            do: {:ok, n + length(Ket.Cohorts.static_with(project(s.env_id), ids(s)))}
     end
 
@@ -210,7 +210,7 @@ defmodule Ket.Compliance.DSR.Stores do
     end
 
     @impl true
-    def verify(s) do
+    def verify(s, _opts) do
       {:ok,
        Enum.sum_by(s.user_ids, fn u ->
          case Ket.UserKV.list(s.env_id, u) do
@@ -255,7 +255,7 @@ defmodule Ket.Compliance.DSR.Stores do
       do: {:ok, Enum.sum_by(subjects, &Ket.Computed.erase_users(&1.env_id, &1.user_ids))}
 
     @impl true
-    def verify(s),
+    def verify(s, _opts),
       do: {:ok, Enum.sum_by(s.user_ids, &length(Ket.Computed.user_values(s.env_id, &1)))}
 
     @impl true

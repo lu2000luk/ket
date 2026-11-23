@@ -29,8 +29,31 @@ defmodule Ket.Compliance.Subject do
   @doc "Resolves one identifier (`{kind, value}`) to the subject's full set in `env_id`."
   @spec resolve(String.t(), {atom(), String.t()}, keyword()) :: {:ok, t()} | {:error, Error.t()}
   def resolve(env_id, {kind, value}, opts \\ []) when kind in @kinds do
+    opts =
+      if kind == :email, do: Keyword.put(opts, :hashes, email_hashes(env_id, value)), else: opts
+
     with {:ok, set} <- Ket.Users.resolve_subject(env_id, {kind, value}, opts),
          do: {:ok, struct(__MODULE__, Map.put(set, :env_id, env_id))}
+  end
+
+  @doc """
+  The ingest PII key of `env_id` (`Ket.Ingest.EnvConfig`): `pii`-policy properties are stored as
+  `hex(HMAC-SHA256(key, value))`.
+  """
+  @spec pii_key(String.t()) :: binary()
+  def pii_key(env_id) do
+    {:ok, bin} = Ket.ID.decode(env_id, "env")
+    secret = Application.get_env(:ket, :boot, [])[:secret_key_base] || "ket-dev-pii"
+    :crypto.mac(:hmac, :sha256, secret, ["ket:pii:v1", bin])
+  end
+
+  # an email stored under a `pii: hash` policy, as sent and lower-cased
+  defp email_hashes(env_id, email) do
+    key = pii_key(env_id)
+
+    [email, String.downcase(email)]
+    |> Enum.uniq()
+    |> Enum.map(&(:hmac |> :crypto.mac(:sha256, key, &1) |> Base.encode16(case: :lower)))
   end
 
   @doc "Whether the set names nobody (no id of any kind)."

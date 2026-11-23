@@ -6,7 +6,7 @@ defmodule Ket.Compliance.DSRTest do
 
   alias Ket.{Actor, Ops, Storage, Tenancy}
   alias Ket.AI.Conversation
-  alias Ket.Compliance.{DeleteBatcher, DSR, Subject, Suppression}
+  alias Ket.Compliance.{DeleteBatcher, DSR, ExportSink, Subject, Suppression}
   alias Ket.Compliance.DSR.{CH, Request}
   alias Ket.Feedback.Entry
   alias Ket.QueryFixture, as: F
@@ -137,7 +137,7 @@ defmodule Ket.Compliance.DSRTest do
       # distinct sort keys: replacing tables must not collapse the subject's rows with the bystander's
       type =~ "UUID" -> "generateUUIDv4()"
       type == "String" -> "toString(generateUUIDv4())"
-      type =~ "DateTime" -> "now()"
+      type =~ "DateTime" -> Map.get(ids, :ts, "now()")
       type =~ ~r/\bDate\b/ -> "today()"
       true -> nil
     end
@@ -394,6 +394,79 @@ defmodule Ket.Compliance.DSRTest do
       assert {:ok, _} = Storage.get(String.replace_suffix(r.report_key, ".json", ".html"))
     end
 
+    test "verify ignores the subject's events after the request (the edge accepts them)", c do
+      r = erase(c)
+      assert r.status == "logically_complete"
+
+      # no PhysicalPurge completion before SweepLate ran
+      assert {:ok, _} = DSR.physical_purge()
+      assert Repo.get!(Request, r.id).status == "logically_complete"
+
+      # heatmap_points: timestamped, no materialized view fans it out to untimestamped tables
+      insert_row(c, "heatmap_points", %{
+        user: c.u,
+        app: "u_1",
+        anon: "a_1",
+        distinct: "u_1",
+        device: Ecto.UUID.generate(),
+        key: "",
+        ts: "now() + INTERVAL 1 HOUR"
+      })
+
+      Repo.update_all(from(x in Request, where: x.id == ^r.id), set: [status: "processing"])
+      :ok = DSR.advance(r.id)
+      assert Repo.get!(Request, r.id).status == "logically_complete"
+
+      # a new erasure of the same person is filed, not swallowed by the logically complete one
+      assert {:ok, %{id: new}, :created} =
+               DSR.create(c.env, %{type: "erase", subject: %{app_user_id: "u_1"}}, c.admin)
+
+      assert new != r.id
+    end
+
+    test "an email resolves through its pii-hashed property; an email nobody has fails", c do
+      hash =
+        :hmac
+        |> :crypto.mac(:sha256, Subject.pii_key(c.env.id), "ann@example.com")
+        |> Base.encode16(case: :lower)
+
+      Ch.query!(c.ch, """
+      INSERT INTO user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
+      SELECT toUUID('#{uuid(c.env.id)}'), toUUID('#{uuid(c.u)}'), '$email', '"#{hash}"', 'string', 1, 0,
+        now64(3), generateUUIDv4()
+      """)
+
+      assert {:ok, %Subject{user_ids: users}} =
+               Subject.resolve(c.env.id, {:email, "Ann@Example.com"}, conn: c.ch)
+
+      assert c.u in users
+
+      {:ok, r, :created} =
+        DSR.create(c.env, %{type: "erase", subject: %{email: "nobody@example.com"}}, c.admin)
+
+      :ok = DSR.resolve(r.id)
+
+      assert %{status: "failed", error: "no data found for the subject"} =
+               Repo.get!(Request, r.id)
+    end
+
+    test "an unreadable subject set retries the batched tasks instead of leaving them queued",
+         c do
+      {:ok, r, :created} =
+        DSR.create(c.env, %{type: "erase", subject: %{app_user_id: "u_1"}}, c.admin)
+
+      :ok = DSR.resolve(r.id)
+      drain()
+      r = Repo.get!(Request, r.id)
+      _ = Storage.delete(r.resolved_set_key)
+
+      assert {:error, %{code: :unavailable}} = DeleteBatcher.flush(c.env.id)
+
+      batched = Repo.all(from(t in DSR.Task, where: t.dsr_id == ^r.id and t.state == "queued"))
+      assert batched != []
+      assert Enum.all?(batched, &(&1.attempts == 1 and &1.error == "subject set unreadable"))
+    end
+
     test "a store failing leaves the request processing until it succeeds", c do
       seed(c)
 
@@ -414,6 +487,22 @@ defmodule Ket.Compliance.DSRTest do
   end
 
   describe "access" do
+    test "an unreadable object fails the export; a missing one is skipped", c do
+      sink = ExportSink.new(nil)
+      ok = object(c, "ok")
+      gone = Storage.key(c.scope, "attachments", "gone", nil)
+      broken = Storage.key(c.scope, "attachments", "broken", nil)
+      # a directory where the object should be: the read fails with something other than "missing"
+      File.mkdir_p!(Path.join(c.tmp_dir, broken))
+
+      assert {:ok, 1} = ExportSink.add_objects(sink, [ok, gone])
+
+      assert {:error, %{code: :unavailable}} =
+               ExportSink.add_objects(sink, [ok, broken])
+
+      ExportSink.discard(sink)
+    end
+
     test "exports every store's rows and objects into a zip", c do
       seed(c)
       app = seed_app(c)
@@ -492,8 +581,15 @@ defmodule Ket.Compliance.DSRTest do
 
       assert Suppression.drop?(c.env.id, System.os_time(:millisecond) + 60_000, nil, "u_9")
 
+      # the dsr_records retention purge keeps an active objection and its suppression
+      assert DSR.purge({:env, c.env.id}, DateTime.add(DateTime.utc_now(), 3600)) == 0
+      assert Suppression.drop?(c.env.id, System.os_time(:millisecond) + 60_000, nil, "u_9")
+
       assert {:ok, %{requests: [%{id: ^same}], next: nil}} =
                Ops.run("dsr.list", c.admin, %{env_id: c.env.id, type: "object"})
+
+      # withdrawing an objection resumes processing: agents need a human
+      assert {:ok, %{confirm: :always}} = Ops.fetch("dsr.cancel")
 
       assert {:ok, %{status: "canceled"}} =
                Ops.run("dsr.cancel", c.admin, %{env_id: c.env.id, id: obj.id})

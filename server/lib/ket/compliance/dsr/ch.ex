@@ -278,9 +278,8 @@ defmodule Ket.Compliance.DSR.CH do
   @spec export_objects([{String.t(), String.t()}], Subject.t(), ExportSink.t(), keyword()) ::
           {:ok, non_neg_integer()} | {:error, Error.t()}
   def export_objects(objects, subject, sink, opts \\ []) do
-    with {:ok, keys} <- object_keys(objects, subject, opts) do
-      {:ok, Enum.count(keys, &(ExportSink.add_object(sink, &1) == :ok))}
-    end
+    with {:ok, keys} <- object_keys(objects, subject, opts),
+         do: ExportSink.add_objects(sink, keys)
   end
 
   defp object_keys(objects, subject, opts) do
