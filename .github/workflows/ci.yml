@@ -30,7 +30,7 @@ jobs:
             server/_build
             !server/_build/*/lib/ket
           key: mix2-lint-${{ runner.os }}-${{ hashFiles('mise.toml', 'server/mix.lock') }}
-      - run: mix deps.get
+      - run: rm -rf _build/*/lib/ket && mix deps.get
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
       - run: mix credo --strict
@@ -59,7 +59,8 @@ jobs:
             !server/_build/*/lib/ket
           key: mix2-test-${{ runner.os }}-${{ hashFiles('mise.toml', 'server/mix.lock') }}
       - run: docker compose -f deploy/compose/dev-deps.yml up -d --wait
-      - run: mix deps.get
+      # the cache can still hold _build/*/lib/ket; a stale manifest skips Rustler, so priv/native/*.so never gets built
+      - run: rm -rf _build/*/lib/ket && mix deps.get
         working-directory: server
       - run: mix test
         working-directory: server
@@ -85,7 +86,8 @@ jobs:
           key: mix2-test-${{ runner.os }}-${{ hashFiles('mise.toml', 'server/mix.lock') }}
       - run: docker compose -f deploy/compose/dev-deps.yml up -d --wait postgres
       - run: docker compose -f deploy/compose/ch-cluster.yml up -d --wait
-      - run: mix deps.get
+      # the cache can still hold _build/*/lib/ket; a stale manifest skips Rustler, so priv/native/*.so never gets built
+      - run: rm -rf _build/*/lib/ket && mix deps.get
         working-directory: server
       # Only the cluster tests: the rest of the suite needs the single-node CH this job does not start.
       - run: mix test --only ch_cluster
@@ -204,7 +206,7 @@ jobs:
             server/_build
             !server/_build/*/lib/ket
           key: mix2-test-${{ runner.os }}-${{ hashFiles('mise.toml', 'server/mix.lock') }}
-      - run: mix deps.get && mix openapi.spec.json --spec KetWeb.ApiSpec --pretty priv/openapi/ket.json
+      - run: rm -rf _build/*/lib/ket && mix deps.get && mix openapi.spec.json --spec KetWeb.ApiSpec --pretty priv/openapi/ket.json
         working-directory: server
       - name: Committed spec is current
         run: git diff --exit-code -- server/priv/openapi/ket.json
