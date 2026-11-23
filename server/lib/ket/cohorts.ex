@@ -247,6 +247,42 @@ defmodule Ket.Cohorts do
   def states(cohort_id),
     do: Repo.all(from s in State, where: s.cohort_id == ^cohort_id, order_by: s.env_id)
 
+  @doc """
+  DSR (06 §5.6.2 `ch:cohorts`): the live static id-list cohorts of the project whose `ids` hold any of `ids` (app
+  user, anonymous or `usr_` ids), as `%{id, name, matched}`.
+  """
+  @spec static_with(String.t(), [String.t()]) :: [map()]
+  def static_with(project_id, ids) do
+    wanted = MapSet.new(ids)
+
+    for %Cohort{kind: :static, definition: %{"ids" => list}} = c <- list(project_id),
+        matched = Enum.filter(list, &MapSet.member?(wanted, &1)),
+        matched != [],
+        do: %{id: c.id, name: c.name, matched: matched}
+  end
+
+  @doc """
+  DSR erasure: removes `ids` from every static id-list cohort of the project (the list may become empty) and
+  re-materializes the changed ones. Returns the ids removed.
+  """
+  @spec erase_ids(String.t(), [String.t()]) :: non_neg_integer()
+  def erase_ids(project_id, ids) do
+    serialize(project_id)
+    wanted = MapSet.new(ids)
+
+    for %Cohort{kind: :static, definition: %{"ids" => list} = d} = c <- list(project_id),
+        {gone, kept} = Enum.split_with(list, &MapSet.member?(wanted, &1)),
+        gone != [],
+        reduce: 0 do
+      n ->
+        # no Definition.check: an empty list is allowed here, the cohort just has no members left
+        {:ok, c} = c |> Cohort.changeset(%{definition: %{d | "ids" => kept}}) |> Repo.update()
+        enqueue(c)
+        n + length(gone)
+    end
+    |> tap(&if(&1 > 0, do: bump(project_id)))
+  end
+
   defp live(project_id),
     do: from(c in Cohort, where: c.project_id == ^project_id and is_nil(c.deleted_at))
 

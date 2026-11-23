@@ -59,4 +59,14 @@ defmodule Ket.Feedback.Entry do
 
   @doc "The inbox statuses."
   def statuses, do: @statuses
+
+  @doc false
+  # 06 §5.6.2: the subject ids and contact email of a row (DSR store `app:feedback`)
+  def __data_classes__,
+    do: %{
+      user_id: [:identifier],
+      app_user_id: [:identifier],
+      anonymous_id: [:identifier],
+      contact_email: [:identifier, :encrypted]
+    }
 end

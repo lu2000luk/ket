@@ -59,8 +59,8 @@ defmodule Ket.Ops.RetentionPolicies.Update do
     shorter retention deletes existing data past it at the next daily window (02:30 UTC); a longer one applies to
     new data only, existing data keeps its old expiry. For user_kv and computed, days without a write after which
     a user's User Store keys or computed values are removed. Enforced today: events, crash_occurrences, feedback
-    (ClickHouse mirror), ai_requests, flag_exposures, script_invocations, audit_entries, user_kv, computed; other
-    kinds are stored and answer existing_data not_enforced.
+    (ClickHouse mirror), ai_requests, flag_exposures, script_invocations, audit_entries, user_kv, computed,
+    dsr_records; other kinds are stored and answer existing_data not_enforced.
     """,
     permission: "compliance:admin",
     scope: :environment,

@@ -1,33 +1,68 @@
 defmodule Ket.Compliance do
   @moduledoc """
   Privacy and compliance controls (06 §5). Built so far: per-event consent enforcement at the edge
-  (`Ket.Compliance.Consent`, 06 §5.3.3), cookieless daily ids (`Ket.Compliance.Cookieless`, 06 §5.3.4) and
-  retention policies with their jobs (`Ket.Compliance.Retention`, `Ket.Compliance.ObjectRefs`, 06 §5.5).
+  (`Ket.Compliance.Consent`, 06 §5.3.3), cookieless daily ids (`Ket.Compliance.Cookieless`, 06 §5.3.4), retention
+  policies with their jobs (`Ket.Compliance.Retention`, `Ket.Compliance.ObjectRefs`, 06 §5.5) and the DSAR
+  pipeline (`Ket.Compliance.DSR`, 06 §5.6): subject resolution (`Subject`), the store registry
+  (`DSR.Store`, `DSR.Registry`), the ClickHouse delete batcher (`DeleteBatcher`), edge suppression
+  (`Suppression`) and access exports (`ExportSink`).
   """
   use Boundary,
     deps: [
+      Ket.Actor,
       Ket.Audit,
       Ket.CH,
+      Ket.Cohorts,
       Ket.Computed,
       Ket.Error,
       Ket.ID,
       Ket.Repo,
       Ket.Storage,
       Ket.Tenancy,
-      Ket.UserKV
+      Ket.UserKV,
+      Ket.Users,
+      Ket.Vault,
+      Ket.Webhooks
     ],
-    exports: [Consent, Cookieless, ObjectRefs, Retention, Retention.Stores]
+    exports: [
+      Consent,
+      Cookieless,
+      DeleteBatcher,
+      DSR,
+      DSR.CH,
+      DSR.Registry,
+      DSR.Request,
+      DSR.Store,
+      DSR.Task,
+      ExportSink,
+      ObjectRefs,
+      Retention,
+      Retention.Stores,
+      Subject,
+      Suppression
+    ]
 
-  alias Ket.Compliance.Jobs.{ApplyRetention, PurgeAppData, PurgeObjects, RotateSalts}
+  alias Ket.Compliance.Jobs.{
+    ApplyRetention,
+    PhysicalPurge,
+    PurgeAppData,
+    PurgeObjects,
+    RotateSalts
+  }
 
-  @doc "Oban contribution (`Ket.Jobs`): the cookieless salt prune and the retention jobs."
+  @doc """
+  Oban contribution (`Ket.Jobs`): the `compliance` queue (DSR jobs; its limit bounds concurrent DSR mutations),
+  the cookieless salt prune, the retention jobs and the weekly DSR physical purge.
+  """
   def jobs,
     do: [
+      queues: [compliance: 2],
       crontab: [
         RotateSalts.cron(),
         ApplyRetention.cron(),
         PurgeObjects.cron(),
-        PurgeAppData.cron()
+        PurgeAppData.cron(),
+        PhysicalPurge.cron()
       ]
     ]
 end

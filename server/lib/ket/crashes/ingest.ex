@@ -22,12 +22,13 @@ defmodule Ket.Crashes.Ingest do
   (`Ket.Crashes.Sessions`, release health) in their own append, identifiers subject to the same consent check; a
   failed append drops them with the `session_dropped` warning, never the crash.
 
-  Seams for later issues: PII scrubbing (`Ket.Compliance.PII.scrub/3`, 06 §5.4.2) and the DSR suppression check
-  (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) do not exist yet; `strip/1` is where they go. Client binding
+  The DSR suppression check (`Ket.Compliance.Suppression.drop?/4`, 06 §5.6.5) drops the crash of an erased or
+  objecting subject (warning `dsr_suppressed`). Seam for a later issue: PII scrubbing
+  (`Ket.Compliance.PII.scrub/3`, 06 §5.4.2) does not exist yet; `strip/1` is where it goes. Client binding
   of keys (06 §2.2.2 `client`) does not exist: `client_id` is the zero UUID.
   """
 
-  alias Ket.Compliance.Consent
+  alias Ket.Compliance.{Consent, Suppression}
   alias Ket.Crashes.{Envelope, IssueWriter, Normalize, Sessions, Settings, Spool}
   alias Ket.Error
   alias Ket.Feedback.Ingest, as: FeedbackIngest
@@ -213,9 +214,17 @@ defmodule Ket.Crashes.Ingest do
       event ->
         event = if keep?, do: event, else: strip(event)
 
-        event
-        |> commit(attachments, req, auth, result.header, received_at, warnings)
-        |> with_feedback(fb, false)
+        if suppressed?(auth.env_id, event) do
+          # 06 §5.6.5: an erased or objecting subject's crash is dropped with its attachments
+          Envelope.discard(%{items: attachments})
+
+          {:ok, response(event["event_id"], 0, false, add(warnings, :dsr_suppressed, 1))}
+          |> with_feedback(fb, false)
+        else
+          event
+          |> commit(attachments, req, auth, result.header, received_at, warnings)
+          |> with_feedback(fb, false)
+        end
     end
   end
 
@@ -400,7 +409,10 @@ defmodule Ket.Crashes.Ingest do
     Consent.keep_identifiers?(sent, Consent.config(auth.env_id), meta)
   end
 
-  # seam: Ket.Compliance.PII.scrub/3 and Ket.Compliance.Suppression.drop? (not built) run here
+  defp suppressed?(env_id, %{"user" => u} = e),
+    do: Suppression.drop?(env_id, e["timestamp"], u["anonymous_id"], u["app_user_id"])
+
+  # seam: Ket.Compliance.PII.scrub/3 (not built) runs here
   defp strip(event),
     do: %{event | "user" => %{"app_user_id" => nil, "anonymous_id" => nil}, "session_id" => nil}
 

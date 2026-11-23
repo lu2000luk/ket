@@ -26,7 +26,8 @@ defmodule Ket.Ingest do
   the request: its events are kept as unverified (see `Ket.Ingest.FanOut` for what consumers may do with them).
 
   After identity marking, `Ket.Compliance.Consent.enforce/3` drops or anonymizes events per the env consent mode and the
-  client's region (`Ket.Ingest.Region`); its drops are response warnings. Then enrichment (02 §6.5) in one step:
+  client's region (`Ket.Ingest.Region`), and `Ket.Compliance.Suppression.filter/2` drops the events of erased or
+  objecting data subjects (06 §5.6.5, warning `dsr_suppressed`); its drops are response warnings. Then enrichment (02 §6.5) in one step:
   `Ket.Groups.enrich/2` sets the `group_N` columns (an app DB failure keeps the event without them) and
   `Ket.Ingest.Enrich` adds the rest, giving the WAL form `{event, columns}`; hooks get the enriched events. `Ket.Ingest.Batcher` reads the WAL and encodes rows per ClickHouse table with
   `Ket.Ingest.Rows`.
@@ -69,7 +70,7 @@ defmodule Ket.Ingest do
       Warnings
     ]
 
-  alias Ket.Compliance.Consent
+  alias Ket.Compliance.{Consent, Suppression}
   alias Ket.Error
 
   alias Ket.Ingest.{
@@ -335,15 +336,22 @@ defmodule Ket.Ingest do
 
   defp consent(_auth, _req, []), do: {[], %{}}
 
+  # consent (06 §5.3.3), then the DSR suppression check (06 §5.6.5): erased or objecting subjects' events go
   defp consent(auth, req, events) do
-    Consent.enforce(events, Consent.config(auth.env_id), %{
-      env_id: auth.env_id,
-      key_kind: auth.kind,
-      region: req[:region],
-      gpc: req[:gpc] == true,
-      ip: req.ip,
-      user_agent: req[:user_agent]
-    })
+    {events, warnings} =
+      Consent.enforce(events, Consent.config(auth.env_id), %{
+        env_id: auth.env_id,
+        key_kind: auth.kind,
+        region: req[:region],
+        gpc: req[:gpc] == true,
+        ip: req.ip,
+        user_agent: req[:user_agent]
+      })
+
+    case Suppression.filter(events, auth.env_id) do
+      {events, 0} -> {events, warnings}
+      {events, n} -> {events, Map.update(warnings, :dsr_suppressed, n, &(&1 + n))}
+    end
   end
 
   @doc """

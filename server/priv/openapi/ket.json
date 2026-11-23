@@ -9677,6 +9677,20 @@
         "x-struct": "Elixir.Ket.Ops.Exports.List.Output",
         "x-validate": null
       },
+      "ComplianceReapplyErasuresOutput": {
+        "properties": {
+          "requests": {
+            "description": "erase requests started again",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ComplianceReapplyErasuresOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Compliance.ReapplyErasures.Output",
+        "x-validate": null
+      },
       "BehaviorVector": {
         "properties": {
           "cluster": {
@@ -11613,6 +11627,208 @@
         "x-struct": "Elixir.Ket.Ops.Policies.Models.Output",
         "x-validate": null
       },
+      "DataSubjectRequest": {
+        "properties": {
+          "completed_at": {
+            "description": "erase: when the deletes were physically applied",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_expires_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "export_ready": {
+            "description": "access: the export can be downloaded (dsr.download)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`dsr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "logically_done_at": {
+            "description": "erase: when no store showed the person's data any more",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reference": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "region": {
+            "enum": [
+              "ccpa",
+              "gdpr",
+              "lgpd"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "report_url": {
+            "description": "completion report (JSON) link, valid 15 minutes",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requested_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requested_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "received",
+              "resolving",
+              "processing",
+              "logically_complete",
+              "complete",
+              "failed",
+              "canceled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "subject": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "app_user_id",
+                  "anonymous_id",
+                  "user_id",
+                  "email"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "value": {
+                "description": "null without pii:read",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tasks": {
+            "description": "one per store holding subject data",
+            "items": {
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rows_affected": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "enum": [
+                    "pending",
+                    "queued",
+                    "running",
+                    "done",
+                    "failed",
+                    "skipped"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "store": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "enum": [
+              "access",
+              "erase",
+              "object",
+              "restrict",
+              "rectify"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DataSubjectRequest",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dsr.Item",
+        "x-validate": null
+      },
       "AiEvalDataset": {
         "description": "an eval dataset (04 §15.3)",
         "properties": {
@@ -12663,11 +12879,12 @@
       "RetentionPoliciesUpdateOutput": {
         "properties": {
           "existing_data": {
-            "description": "shorter: existing data past the new retention is deleted at the next daily window (02:30 UTC); longer: existing data keeps its old expiry",
+            "description": "shorter: existing data past the new retention is deleted at the next daily window (02:30 UTC); longer: existing data keeps its old expiry; not_enforced: no job deletes this kind yet",
             "enum": [
               "deleted_at_next_window",
               "keeps_old_expiry",
-              "unchanged"
+              "unchanged",
+              "not_enforced"
             ],
             "type": "string",
             "x-struct": null,
@@ -18504,6 +18721,26 @@
         "x-struct": "Elixir.Ket.Ops.Flags.StaleReport.Output",
         "x-validate": null
       },
+      "DsrDownloadOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the export zip, valid 15 minutes",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DsrDownloadOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dsr.Download.Output",
+        "x-validate": null
+      },
       "AiSatisfactionRetrainOutput": {
         "properties": {
           "current_metrics": {
@@ -20730,6 +20967,29 @@
         "title": "ExperimentsConcludeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Experiments.Conclude.Output",
+        "x-validate": null
+      },
+      "DsrListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/DataSubjectRequest"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DsrListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dsr.List.Output",
         "x-validate": null
       },
       "AiBudget": {
@@ -24393,7 +24653,7 @@
     "/api/v1/environments/{env_id}/retention-policies/{data_kind}": {
       "put": {
         "callbacks": {},
-        "description": "Sets the retention in days of one data kind of the environment (within the kind's min and max; see\nretention_policies.list), or resets it to the default with days null. New data gets the new retention. A\nshorter retention deletes existing data past it at the next daily window (02:30 UTC); a longer one applies to\nnew data only, existing data keeps its old expiry. For user_kv and computed, days without a write after which\na user's User Store keys or computed values are removed.\n",
+        "description": "Sets the retention in days of one data kind of the environment (within the kind's min and max; see\nretention_policies.list), or resets it to the default with days null. New data gets the new retention. A\nshorter retention deletes existing data past it at the next daily window (02:30 UTC); a longer one applies to\nnew data only, existing data keeps its old expiry. For user_kv and computed, days without a write after which\na user's User Store keys or computed values are removed. Enforced today: events, crash_occurrences, feedback\n(ClickHouse mirror), ai_requests, flag_exposures, script_invocations, audit_entries, user_kv, computed,\ndsr_records; other kinds are stored and answer existing_data not_enforced.\n",
         "operationId": "retention_policies.update",
         "parameters": [
           {
@@ -26525,6 +26785,69 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/dsr/{id}/download": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns a link (valid 15 minutes) to the export zip of a completed access request: one zstd-compressed JSON\nlines file per store, the person's attachments and screenshots, a manifest with row counts and a field\ndictionary, and a README.html. Exports are deleted 7 days after they were built (not_found after that).\nAgents need an explicit pii:read on the run.\n",
+        "operationId": "dsr.download",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsr_` id of an access request",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsr_` id of an access request",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DsrDownloadOutput"
+                }
+              }
+            },
+            "description": "Download an access request's export"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Download an access request's export",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "data:export",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/keys/{key_id}": {
       "delete": {
         "callbacks": {},
@@ -28644,6 +28967,82 @@
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/compliance/reapply-erasures": {
+      "post": {
+        "callbacks": {},
+        "description": "After restoring the environment's data from a backup, re-runs every erase request filed after the backup's\ntime (since): each is resolved again and erased from every store, as when it was first processed. Backups\ncannot be edited, so this is a mandatory step of every restore. Returns how many requests were started again;\nfollow them with dsr.list.\n",
+        "operationId": "compliance.reapply_erasures",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "since": {
+                    "description": "the backup's time: erasures requested after it run again",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "since"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Compliance.ReapplyErasures.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceReapplyErasuresOutput"
+                }
+              }
+            },
+            "description": "Re-run erasures after a backup restore"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Re-run erasures after a backup restore",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "dsr:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/experiments/{id}/start": {
@@ -33514,6 +33913,69 @@
         },
         "x-ket-permission": "experiments:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/dsr/{id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "description": "Cancels a data subject request that has not started its work yet (status received or resolving), or withdraws\nan object or restrict request at any time: the person's new data is accepted again. An erasure or export that\nis already running cannot be undone (conflict). Returns the request with status canceled.\n",
+        "operationId": "dsr.cancel",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequest"
+                }
+              }
+            },
+            "description": "Cancel a data subject request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel a data subject request",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "dsr:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -55122,7 +55584,7 @@
     "/api/v1/environments/{env_id}/feedback": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's feedback, newest first (default 50, at most 200 per page; pass `next` as `after`).\nFilters (exact): status, source, kind, sentiment_value (the stored option value), crash_id (feedback from the\ncrash report dialog of that crash), app_user_id, ai_conversation_id, ai_message_id, assignee_member_id.\nSatisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is\nasked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,\ncategory, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and\nanonymous_id are null for callers without pii:read.\n",
+        "description": "Lists the environment's feedback, newest first (default 50, at most 200 per page; pass `next` as `after`).\nFilters (exact): status, source, kind, sentiment_value (the stored option value), crash_id (feedback from the\ncrash report dialog of that crash), app_user_id, ai_conversation_id, ai_message_id, assignee_member_id.\nSatisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is\nasked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,\ncategory, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and\nanonymous_id are null for callers without pii:read, who cannot filter by app_user_id either.\n",
         "operationId": "feedback.list",
         "parameters": [
           {
@@ -55793,6 +56255,69 @@
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/dsr/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one data subject request: type, status (received, resolving, processing, logically_complete, complete,\nfailed, canceled), deadline, the tasks of every store holding subject data (state, rows affected, attempts,\nerror), report_url (the completion report, a link valid 15 minutes) and, for access requests, export_ready\n(download it with dsr.download). subject.value is null for callers without pii:read.\n",
+        "operationId": "dsr.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequest"
+                }
+              }
+            },
+            "description": "Read a data subject request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a data subject request",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "dsr:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/adhoc_exports/{id}/cancel": {
@@ -62042,6 +62567,300 @@
         },
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/dsr": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's data subject requests, newest first, optionally of one status or type, each with its\nper-store tasks (see dsr.get). subject.value is null for callers without pii:read. `limit` per page (default\n50); pass `next` as `after` for the following page.\n",
+        "operationId": "dsr.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "received",
+                "resolving",
+                "processing",
+                "logically_complete",
+                "complete",
+                "failed",
+                "canceled"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "access",
+                "erase",
+                "object",
+                "restrict",
+                "rectify"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DsrListOutput"
+                }
+              }
+            },
+            "description": "List data subject requests"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List data subject requests",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "requests"
+        },
+        "x-ket-permission": "dsr:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Files a data subject request (GDPR/CCPA/LGPD) for one person, named by exactly one of subject.app_user_id,\nanonymous_id, user_id (usr_) or email. type: access (an export zip of everything stored about them, see\ndsr.download), erase (deletes their events, profile, sessions, crashes, feedback, AI requests and bodies,\nscript invocations, User Store, computed values, cohort memberships and objects across every store, and blocks\nlate data from before the request), object or restrict (drops their new data until dsr.cancel withdraws it),\nrectify (sets rectify.set on their profile; app_user_id or anonymous_id only). The work runs in the background:\npoll dsr.get or subscribe to the dsr.* webhooks. An open request of the same type for the same person is\nreturned instead of a new one. Agents need a human confirmation.\n",
+        "operationId": "dsr.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "deadline_at": {
+                    "description": "default: the region's SLA (gdpr 30 days, ccpa 45, lgpd 15)",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "options": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "include_derived": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "retain_consent_proof": {
+                        "description": "default true (OD-22)",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rectify": {
+                    "additionalProperties": false,
+                    "description": "type rectify only: the profile properties to set",
+                    "properties": {
+                      "set": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "set"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reference": {
+                    "description": "your ticket id",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "region": {
+                    "description": "the SLA; default gdpr",
+                    "enum": [
+                      "ccpa",
+                      "gdpr",
+                      "lgpd"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "subject": {
+                    "additionalProperties": false,
+                    "description": "exactly one identifier of the person",
+                    "properties": {
+                      "anonymous_id": {
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "app_user_id": {
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "email": {
+                        "description": "matched against the $email property",
+                        "maxLength": 512,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "user_id": {
+                        "description": "`usr_` id",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": {
+                    "enum": [
+                      "access",
+                      "erase",
+                      "object",
+                      "restrict",
+                      "rectify"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "type",
+                  "subject"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dsr.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequest"
+                }
+              }
+            },
+            "description": "Create a data subject request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a data subject request",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "dsr:write",
+        "x-ket-risk": "destructive",
         "x-ket-scope": "environment"
       }
     },

@@ -28,4 +28,8 @@ defmodule Ket.Revenue.Subscription do
     field :last_ts, :integer, default: 0
     timestamps()
   end
+
+  @doc false
+  # 06 §5.6.2 data classes (DSR coverage: app:revenue)
+  def __data_classes__, do: %{app_user_id: [:identifier]}
 end

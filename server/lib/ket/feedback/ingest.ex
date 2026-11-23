@@ -26,11 +26,15 @@ defmodule Ket.Feedback.Ingest do
   Crash dialog (06 §3.1): an item linked to a crash (`links.crash_id`, a Sentry `associated_event_id` or
   `user_report.event_id`), or sent in the same envelope as a crash, gets `crash_id` and source `crash_dialog`.
 
+  An erased or objecting data subject's item (`Ket.Compliance.Suppression.drop?/4`, 06 §5.6.5) is acknowledged and
+  dropped (warning `dsr_suppressed`).
+
   Seam: PII scrubbing of `message` (`Ket.Compliance.PII.scrub/3`, 06 §5.4.2, #93) does not exist yet; it goes in
   `protect/2`. Client binding of keys does not exist: `client_id` is nil.
   """
   import Ecto.Query, only: [from: 2]
 
+  alias Ket.Compliance.Suppression
   alias Ket.Error
   alias Ket.Feedback.{Entry, Sentiment, Settings}
   alias Ket.Feedback.Jobs.Submitted
@@ -90,7 +94,8 @@ defmodule Ket.Feedback.Ingest do
     with {:ok, %{} = json} <- decode(payload),
          {:ok, f} <- normalize(type, json, ctx),
          :ok <- rate(auth.env_id, f),
-         {:ok, row} <- build(f, cfg, auth.kind == :sk) do
+         {:ok, row} <- build(f, cfg, auth.kind == :sk),
+         :ok <- suppression(auth.env_id, row) do
       row = row |> widget(cfg) |> protect(ctx.keep_ids?)
       row = %{row | identity_verified: verified?(auth, row, ctx.user_tokens)}
       {row, used, w} = screenshot(row, f, cfg, ctx.attachments)
@@ -101,9 +106,21 @@ defmodule Ket.Feedback.Ingest do
       {:error, %Error{}} = e ->
         {e, [], %{}}
 
+      {:suppressed, id} ->
+        {{:ok, %{id: id, duplicate: false}}, [], %{dsr_suppressed: 1}}
+
       _ ->
         {{:error, Error.new(:invalid_input, "the feedback item is not a JSON object")}, [], %{}}
     end
+  end
+
+  # 06 §5.6.5: an erased or objecting subject's feedback is accepted and dropped (warning `dsr_suppressed`)
+  defp suppression(env_id, row) do
+    ts = DateTime.to_unix(row.inserted_at, :millisecond)
+
+    if Suppression.drop?(env_id, ts, row.anonymous_id, row.app_user_id),
+      do: {:suppressed, row.id},
+      else: :ok
   end
 
   defp decode(payload) do

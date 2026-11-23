@@ -170,6 +170,7 @@ export const OPS = {
   "cohorts.members": ["GET", "/environments/{env_id}/cohorts/{id}/members", "List a cohort's members"],
   "cohorts.size_history": ["GET", "/environments/{env_id}/cohorts/{id}/size_history", "A cohort's size over time"],
   "cohorts.update": ["PATCH", "/projects/{project_id}/cohorts/{id}", "Update a cohort"],
+  "compliance.reapply_erasures": ["POST", "/environments/{env_id}/compliance/reapply-erasures", "Re-run erasures after a backup restore"],
   "computed.define": ["PUT", "/projects/{project_id}/computed/{key}", "Create or update a computed key"],
   "computed.delete": ["DELETE", "/environments/{env_id}/computed/{key}", "Delete a computed value"],
   "computed.get": ["GET", "/environments/{env_id}/computed/{key}", "Read a computed value"],
@@ -206,6 +207,11 @@ export const OPS = {
   "deploy_requests.get": ["GET", "/projects/{project_id}/deploy-requests/{id}", "Get a deploy request"],
   "deploy_requests.list": ["GET", "/projects/{project_id}/deploy-requests", "List deploy requests"],
   "deploy_requests.reject": ["POST", "/environments/{env_id}/deploy-requests/{id}/reject", "Reject a deploy request"],
+  "dsr.cancel": ["POST", "/environments/{env_id}/dsr/{id}/cancel", "Cancel a data subject request"],
+  "dsr.create": ["POST", "/environments/{env_id}/dsr", "Create a data subject request"],
+  "dsr.download": ["GET", "/environments/{env_id}/dsr/{id}/download", "Download an access request's export"],
+  "dsr.get": ["GET", "/environments/{env_id}/dsr/{id}", "Read a data subject request"],
+  "dsr.list": ["GET", "/environments/{env_id}/dsr", "List data subject requests"],
   "edge.api_v1_objects_token_.get": ["GET", "/objects/{token}", "Download a stored object (presigned link)"],
   "elixir_hooks.create": ["POST", "/projects/{project_id}/elixir_hooks", "Build an Elixir hook version"],
   "elixir_hooks.delete": ["DELETE", "/projects/{project_id}/elixir_hooks/{id}", "Delete an Elixir hook version"],
@@ -264,6 +270,13 @@ export const OPS = {
   "exports.list": ["GET", "/environments/{env_id}/exports", "List export runs"],
   "exports.list_adhoc": ["GET", "/environments/{env_id}/adhoc_exports", "List ad-hoc exports"],
   "exports.retry": ["POST", "/environments/{env_id}/exports/{id}/retry", "Retry an export run"],
+  "feedback_settings.get": ["GET", "/projects/{project_id}/feedback-settings", "Read feedback settings"],
+  "feedback_settings.update": ["PATCH", "/projects/{project_id}/feedback-settings", "Change feedback settings"],
+  "feedback.bulk_update": ["POST", "/environments/{env_id}/feedback/bulk-update", "Triage many feedback rows"],
+  "feedback.create": ["POST", "/environments/{env_id}/feedback", "Submit feedback for a user"],
+  "feedback.get": ["GET", "/environments/{env_id}/feedback/{id}", "Read one piece of feedback"],
+  "feedback.list": ["GET", "/environments/{env_id}/feedback", "List feedback"],
+  "feedback.update": ["PATCH", "/environments/{env_id}/feedback/{id}", "Triage one piece of feedback"],
   "flags.advance_rollout": ["POST", "/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/advance", "Apply a rollout plan's next step now"],
   "flags.archive": ["POST", "/projects/{project_id}/flags/{key}/archive", "Archive a flag"],
   "flags.cancel_rollout": ["POST", "/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/cancel", "Cancel a rollout plan"],
@@ -521,4 +534,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;

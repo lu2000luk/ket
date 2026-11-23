@@ -274,6 +274,25 @@ defmodule Ket.UserKV do
   defp now, do: System.system_time(:millisecond)
 
   @doc """
+  DSR erasure (06 §5.6.2 `app:user_kv`): empties `user_id`'s User Store keys and per-user shard state (counters,
+  values, idem replies) through the user's owners (durable, so a loaded owner never flushes them back), then
+  deletes their rows (`user_kv_entries`, `shard_state`). Idempotent. Returns the keys removed.
+  """
+  @spec erase(String.t(), String.t()) :: {:ok, non_neg_integer()} | {:error, Error.t()}
+  def erase(env_id, user_id) do
+    with :ok <- check_user(user_id),
+         {:ok, taken} <-
+           Shard.run(shard_key(env_id, user_id), {State, :take, [now()]}, durable: true),
+         {:ok, _} <- Shard.run({env_id, user_id}, {Shard.State, :take, []}, durable: true) do
+      {n, _} =
+        Repo.delete_all(from r in Store.Row, where: r.env_id == ^env_id and r.user_id == ^user_id)
+
+      :ok = DB.delete([{env_id, user_id}, shard_key(env_id, user_id)])
+      {:ok, max(map_size(taken), n)}
+    end
+  end
+
+  @doc """
   Retention (06 §5.5.1 `user_kv` inactive days): deletes the User Store keys and the per-user shard state (hook
   counters, idempotency replies) of `env_id`'s users with no write since `before`, `limit` shard rows per
   transaction. Other shard keys (identity partitions, AI conversations) are kept. Returns the shard rows deleted.

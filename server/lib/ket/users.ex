@@ -19,6 +19,9 @@ defmodule Ket.Users do
 
   defdelegate child_spec(arg), to: Ket.Users.Identity.Hot
 
+  @doc "Every id of a data subject in `env_id` (06 §9, DSRs): `Ket.Users.Subject.resolve/3`."
+  defdelegate resolve_subject(env_id, subject, opts \\ []), to: Ket.Users.Subject, as: :resolve
+
   @doc "This context's `Ket.Jobs` contribution: the `ch_maint` queue and the squash and reconcile cron entries."
   def jobs, do: [queues: [ch_maint: 2], crontab: [Squash.cron(), Reconcile.cron()]]
 end

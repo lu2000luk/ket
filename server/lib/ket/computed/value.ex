@@ -14,4 +14,8 @@ defmodule Ket.Computed.Value do
     field :expires_at, :utc_datetime_usec
     field :updated_at, :utc_datetime_usec
   end
+
+  @doc false
+  # 06 §5.6.2 data classes (DSR coverage: app:computed)
+  def __data_classes__, do: %{subject: [:identifier]}
 end
