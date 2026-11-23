@@ -361,12 +361,13 @@ describe("crash settings", () => {
         minidump_max_bytes: i.minidump_max_bytes,
       }),
     });
-    const { findByRole, user } = renderRoute(`${BASE}/settings/crashes`, { api: a });
+    const { findByRole, findAllByRole, user } = renderRoute(`${BASE}/settings/crashes`, { api: a });
     const input = await findByRole("spinbutton", { name: "Largest attachment (MiB)" });
     expect((input as HTMLInputElement).value).toBe("20");
     await user.clear(input);
     await user.type(input, "50");
-    await user.click(await findByRole("button", { name: "Save" }));
+    // the first Save is the limits form's (the crash.report filter has its own)
+    await user.click((await findAllByRole("button", { name: "Save" }))[0]);
     await waitFor(() =>
       expect(a.calls.find((c) => c.name === "crash_settings.update")?.input).toEqual({
         env_id: "env_production",

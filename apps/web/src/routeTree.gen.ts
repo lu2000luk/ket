@@ -37,6 +37,7 @@ import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.m
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
 import { Route as OrgProjectEnvConfigsRouteImport } from './routes/$org.$project.$env.configs'
+import { Route as OrgProjectEnvDebugArtifactsRouteImport } from './routes/$org.$project.$env.debug-artifacts'
 import { Route as OrgProjectEnvGitRouteImport } from './routes/$org.$project.$env.git'
 import { Route as OrgProjectEnvHooksRouteImport } from './routes/$org.$project.$env.hooks'
 import { Route as OrgProjectEnvJobsRouteImport } from './routes/$org.$project.$env.jobs'
@@ -69,9 +70,13 @@ import { Route as OrgProjectEnvGroupsIndexRouteImport } from './routes/$org.$pro
 import { Route as OrgProjectEnvInsightsIndexRouteImport } from './routes/$org.$project.$env.insights.index'
 import { Route as OrgProjectEnvInsightsInsightIdRouteImport } from './routes/$org.$project.$env.insights.$insightId'
 import { Route as OrgProjectEnvInsightsNewRouteImport } from './routes/$org.$project.$env.insights.new'
+import { Route as OrgProjectEnvIssuesIndexRouteImport } from './routes/$org.$project.$env.issues.index'
+import { Route as OrgProjectEnvReleasesIndexRouteImport } from './routes/$org.$project.$env.releases.index'
+import { Route as OrgProjectEnvReleasesVersionRouteImport } from './routes/$org.$project.$env.releases.$version'
 import { Route as OrgProjectEnvScriptsIndexRouteImport } from './routes/$org.$project.$env.scripts.index'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
 import { Route as OrgProjectEnvSettingsAutomationRouteImport } from './routes/$org.$project.$env.settings.automation'
+import { Route as OrgProjectEnvSettingsCrashAlertsRouteImport } from './routes/$org.$project.$env.settings.crash-alerts'
 import { Route as OrgProjectEnvSettingsCrashesRouteImport } from './routes/$org.$project.$env.settings.crashes'
 import { Route as OrgProjectEnvSettingsGeneralRouteImport } from './routes/$org.$project.$env.settings.general'
 import { Route as OrgProjectEnvSettingsGitRouteImport } from './routes/$org.$project.$env.settings.git'
@@ -91,12 +96,14 @@ import { Route as OrgProjectEnvFlagsFlagKeySettingsRouteImport } from './routes/
 import { Route as OrgProjectEnvFlagsFlagKeyUsageRouteImport } from './routes/$org.$project.$env.flags.$flagKey.usage'
 import { Route as OrgProjectEnvFlagsFlagKeyVariantsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.variants'
 import { Route as OrgProjectEnvGroupsGroupTypeGroupKeyRouteImport } from './routes/$org.$project.$env.groups.$groupType.$groupKey'
+import { Route as OrgProjectEnvIssuesIssueIdIndexRouteImport } from './routes/$org.$project.$env.issues.$issueId.index'
 import { Route as OrgProjectEnvScriptsScriptIdIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.index'
 import { Route as OrgProjectEnvScriptsScriptIdDeploymentsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.deployments'
 import { Route as OrgProjectEnvScriptsScriptIdInvocationsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.invocations'
 import { Route as OrgProjectEnvSettingsEnvironmentsIndexRouteImport } from './routes/$org.$project.$env.settings.environments.index'
 import { Route as OrgProjectEnvSettingsEnvironmentsEnvIdRouteImport } from './routes/$org.$project.$env.settings.environments.$envId'
 import { Route as OrgProjectEnvWebhooksIncomingWebhookIdRouteImport } from './routes/$org.$project.$env.webhooks.incoming.$webhookId'
+import { Route as OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRouteImport } from './routes/$org.$project.$env.issues.$issueId.occurrences.$crashId'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.index'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.$versionId'
 
@@ -240,6 +247,12 @@ const OrgProjectEnvConfigsRoute = OrgProjectEnvConfigsRouteImport.update({
   path: '/configs',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvDebugArtifactsRoute =
+  OrgProjectEnvDebugArtifactsRouteImport.update({
+    id: '/debug-artifacts',
+    path: '/debug-artifacts',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvGitRoute = OrgProjectEnvGitRouteImport.update({
   id: '/git',
   path: '/git',
@@ -420,6 +433,24 @@ const OrgProjectEnvInsightsNewRoute =
     path: '/insights/new',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvIssuesIndexRoute =
+  OrgProjectEnvIssuesIndexRouteImport.update({
+    id: '/issues/',
+    path: '/issues/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvReleasesIndexRoute =
+  OrgProjectEnvReleasesIndexRouteImport.update({
+    id: '/releases/',
+    path: '/releases/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvReleasesVersionRoute =
+  OrgProjectEnvReleasesVersionRouteImport.update({
+    id: '/releases/$version',
+    path: '/releases/$version',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvScriptsIndexRoute =
   OrgProjectEnvScriptsIndexRouteImport.update({
     id: '/scripts/',
@@ -436,6 +467,12 @@ const OrgProjectEnvSettingsAutomationRoute =
   OrgProjectEnvSettingsAutomationRouteImport.update({
     id: '/settings/automation',
     path: '/settings/automation',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsCrashAlertsRoute =
+  OrgProjectEnvSettingsCrashAlertsRouteImport.update({
+    id: '/settings/crash-alerts',
+    path: '/settings/crash-alerts',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvSettingsCrashesRoute =
@@ -551,6 +588,12 @@ const OrgProjectEnvGroupsGroupTypeGroupKeyRoute =
     path: '/groups/$groupType/$groupKey',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvIssuesIssueIdIndexRoute =
+  OrgProjectEnvIssuesIssueIdIndexRouteImport.update({
+    id: '/issues/$issueId/',
+    path: '/issues/$issueId/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvScriptsScriptIdIndexRoute =
   OrgProjectEnvScriptsScriptIdIndexRouteImport.update({
     id: '/',
@@ -585,6 +628,12 @@ const OrgProjectEnvWebhooksIncomingWebhookIdRoute =
   OrgProjectEnvWebhooksIncomingWebhookIdRouteImport.update({
     id: '/webhooks/incoming/$webhookId',
     path: '/webhooks/incoming/$webhookId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute =
+  OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRouteImport.update({
+    id: '/issues/$issueId/occurrences/$crashId',
+    path: '/issues/$issueId/occurrences/$crashId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvScriptsScriptIdVersionsIndexRoute =
@@ -628,6 +677,7 @@ export interface FileRoutesByFullPath {
   '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
+  '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
   '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
@@ -653,8 +703,10 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
+  '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
+  '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
   '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
   '/$org/$project/$env/settings/general': typeof OrgProjectEnvSettingsGeneralRoute
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
@@ -670,6 +722,8 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
+  '/$org/$project/$env/issues/': typeof OrgProjectEnvIssuesIndexRoute
+  '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
@@ -687,8 +741,10 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
+  '/$org/$project/$env/issues/$issueId/': typeof OrgProjectEnvIssuesIssueIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
 }
@@ -715,6 +771,7 @@ export interface FileRoutesByTo {
   '/$org/settings': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
+  '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
   '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
@@ -739,7 +796,9 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
+  '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
+  '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
   '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
   '/$org/$project/$env/settings/general': typeof OrgProjectEnvSettingsGeneralRoute
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
@@ -755,6 +814,8 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/flags': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights': typeof OrgProjectEnvInsightsIndexRoute
+  '/$org/$project/$env/issues': typeof OrgProjectEnvIssuesIndexRoute
+  '/$org/$project/$env/releases': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/scripts': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/users': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks': typeof OrgProjectEnvWebhooksIndexRoute
@@ -772,8 +833,10 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   '/$org/$project/$env/events/definitions': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
+  '/$org/$project/$env/issues/$issueId': typeof OrgProjectEnvIssuesIssueIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
 }
@@ -806,6 +869,7 @@ export interface FileRoutesById {
   '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
+  '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
   '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
@@ -831,8 +895,10 @@ export interface FileRoutesById {
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
+  '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
+  '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
   '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
   '/$org/$project/$env/settings/general': typeof OrgProjectEnvSettingsGeneralRoute
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
@@ -848,6 +914,8 @@ export interface FileRoutesById {
   '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
+  '/$org/$project/$env/issues/': typeof OrgProjectEnvIssuesIndexRoute
+  '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
@@ -865,8 +933,10 @@ export interface FileRoutesById {
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
+  '/$org/$project/$env/issues/$issueId/': typeof OrgProjectEnvIssuesIssueIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
 }
@@ -900,6 +970,7 @@ export interface FileRouteTypes {
     | '/$org/settings/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/configs'
+    | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
     | '/$org/$project/$env/hooks'
     | '/$org/$project/$env/jobs'
@@ -925,8 +996,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
+    | '/$org/$project/$env/releases/$version'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/automation'
+    | '/$org/$project/$env/settings/crash-alerts'
     | '/$org/$project/$env/settings/crashes'
     | '/$org/$project/$env/settings/general'
     | '/$org/$project/$env/settings/git'
@@ -942,6 +1015,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/flags/'
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
+    | '/$org/$project/$env/issues/'
+    | '/$org/$project/$env/releases/'
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/webhooks/'
@@ -959,8 +1034,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/flags/$flagKey/'
+    | '/$org/$project/$env/issues/$issueId/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/settings/environments/'
+    | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
   fileRoutesByTo: FileRoutesByTo
@@ -987,6 +1064,7 @@ export interface FileRouteTypes {
     | '/$org/settings'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/configs'
+    | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
     | '/$org/$project/$env/hooks'
     | '/$org/$project/$env/jobs'
@@ -1011,7 +1089,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/exports/$destinationId'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
+    | '/$org/$project/$env/releases/$version'
     | '/$org/$project/$env/settings/automation'
+    | '/$org/$project/$env/settings/crash-alerts'
     | '/$org/$project/$env/settings/crashes'
     | '/$org/$project/$env/settings/general'
     | '/$org/$project/$env/settings/git'
@@ -1027,6 +1107,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/flags'
     | '/$org/$project/$env/groups'
     | '/$org/$project/$env/insights'
+    | '/$org/$project/$env/issues'
+    | '/$org/$project/$env/releases'
     | '/$org/$project/$env/scripts'
     | '/$org/$project/$env/users'
     | '/$org/$project/$env/webhooks'
@@ -1044,8 +1126,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
     | '/$org/$project/$env/events/definitions'
     | '/$org/$project/$env/flags/$flagKey'
+    | '/$org/$project/$env/issues/$issueId'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/environments'
+    | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
     | '/$org/$project/$env/scripts/$scriptId/versions'
   id:
@@ -1077,6 +1161,7 @@ export interface FileRouteTypes {
     | '/$org/settings/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/configs'
+    | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
     | '/$org/$project/$env/hooks'
     | '/$org/$project/$env/jobs'
@@ -1102,8 +1187,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
+    | '/$org/$project/$env/releases/$version'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/automation'
+    | '/$org/$project/$env/settings/crash-alerts'
     | '/$org/$project/$env/settings/crashes'
     | '/$org/$project/$env/settings/general'
     | '/$org/$project/$env/settings/git'
@@ -1119,6 +1206,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/flags/'
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
+    | '/$org/$project/$env/issues/'
+    | '/$org/$project/$env/releases/'
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/webhooks/'
@@ -1136,8 +1225,10 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/flags/$flagKey/'
+    | '/$org/$project/$env/issues/$issueId/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/settings/environments/'
+    | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
   fileRoutesById: FileRoutesById
@@ -1348,6 +1439,13 @@ declare module '@tanstack/react-router' {
       path: '/configs'
       fullPath: '/$org/$project/$env/configs'
       preLoaderRoute: typeof OrgProjectEnvConfigsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/debug-artifacts': {
+      id: '/$org/$project/$env/debug-artifacts'
+      path: '/debug-artifacts'
+      fullPath: '/$org/$project/$env/debug-artifacts'
+      preLoaderRoute: typeof OrgProjectEnvDebugArtifactsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/git': {
@@ -1574,6 +1672,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvInsightsNewRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/issues/': {
+      id: '/$org/$project/$env/issues/'
+      path: '/issues'
+      fullPath: '/$org/$project/$env/issues/'
+      preLoaderRoute: typeof OrgProjectEnvIssuesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/releases/': {
+      id: '/$org/$project/$env/releases/'
+      path: '/releases'
+      fullPath: '/$org/$project/$env/releases/'
+      preLoaderRoute: typeof OrgProjectEnvReleasesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/releases/$version': {
+      id: '/$org/$project/$env/releases/$version'
+      path: '/releases/$version'
+      fullPath: '/$org/$project/$env/releases/$version'
+      preLoaderRoute: typeof OrgProjectEnvReleasesVersionRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/scripts/': {
       id: '/$org/$project/$env/scripts/'
       path: '/scripts'
@@ -1593,6 +1712,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/automation'
       fullPath: '/$org/$project/$env/settings/automation'
       preLoaderRoute: typeof OrgProjectEnvSettingsAutomationRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/crash-alerts': {
+      id: '/$org/$project/$env/settings/crash-alerts'
+      path: '/settings/crash-alerts'
+      fullPath: '/$org/$project/$env/settings/crash-alerts'
+      preLoaderRoute: typeof OrgProjectEnvSettingsCrashAlertsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/settings/crashes': {
@@ -1728,6 +1854,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvGroupsGroupTypeGroupKeyRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/issues/$issueId/': {
+      id: '/$org/$project/$env/issues/$issueId/'
+      path: '/issues/$issueId'
+      fullPath: '/$org/$project/$env/issues/$issueId/'
+      preLoaderRoute: typeof OrgProjectEnvIssuesIssueIdIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/scripts/$scriptId/': {
       id: '/$org/$project/$env/scripts/$scriptId/'
       path: '/'
@@ -1768,6 +1901,13 @@ declare module '@tanstack/react-router' {
       path: '/webhooks/incoming/$webhookId'
       fullPath: '/$org/$project/$env/webhooks/incoming/$webhookId'
       preLoaderRoute: typeof OrgProjectEnvWebhooksIncomingWebhookIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/issues/$issueId/occurrences/$crashId': {
+      id: '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
+      path: '/issues/$issueId/occurrences/$crashId'
+      fullPath: '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
+      preLoaderRoute: typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/scripts/$scriptId/versions/': {
@@ -1848,6 +1988,7 @@ const OrgProjectEnvScriptsScriptIdRouteWithChildren =
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
   OrgProjectEnvConfigsRoute: typeof OrgProjectEnvConfigsRoute
+  OrgProjectEnvDebugArtifactsRoute: typeof OrgProjectEnvDebugArtifactsRoute
   OrgProjectEnvGitRoute: typeof OrgProjectEnvGitRoute
   OrgProjectEnvHooksRoute: typeof OrgProjectEnvHooksRoute
   OrgProjectEnvJobsRoute: typeof OrgProjectEnvJobsRoute
@@ -1871,8 +2012,10 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvFlagsFlagKeyRoute: typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   OrgProjectEnvInsightsInsightIdRoute: typeof OrgProjectEnvInsightsInsightIdRoute
   OrgProjectEnvInsightsNewRoute: typeof OrgProjectEnvInsightsNewRoute
+  OrgProjectEnvReleasesVersionRoute: typeof OrgProjectEnvReleasesVersionRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   OrgProjectEnvSettingsAutomationRoute: typeof OrgProjectEnvSettingsAutomationRoute
+  OrgProjectEnvSettingsCrashAlertsRoute: typeof OrgProjectEnvSettingsCrashAlertsRoute
   OrgProjectEnvSettingsCrashesRoute: typeof OrgProjectEnvSettingsCrashesRoute
   OrgProjectEnvSettingsGeneralRoute: typeof OrgProjectEnvSettingsGeneralRoute
   OrgProjectEnvSettingsGitRoute: typeof OrgProjectEnvSettingsGitRoute
@@ -1888,6 +2031,8 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvFlagsIndexRoute: typeof OrgProjectEnvFlagsIndexRoute
   OrgProjectEnvGroupsIndexRoute: typeof OrgProjectEnvGroupsIndexRoute
   OrgProjectEnvInsightsIndexRoute: typeof OrgProjectEnvInsightsIndexRoute
+  OrgProjectEnvIssuesIndexRoute: typeof OrgProjectEnvIssuesIndexRoute
+  OrgProjectEnvReleasesIndexRoute: typeof OrgProjectEnvReleasesIndexRoute
   OrgProjectEnvScriptsIndexRoute: typeof OrgProjectEnvScriptsIndexRoute
   OrgProjectEnvUsersIndexRoute: typeof OrgProjectEnvUsersIndexRoute
   OrgProjectEnvWebhooksIndexRoute: typeof OrgProjectEnvWebhooksIndexRoute
@@ -1896,12 +2041,15 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute: typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   OrgProjectEnvWebhooksIncomingWebhookIdRoute: typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   OrgProjectEnvEventsDefinitionsIndexRoute: typeof OrgProjectEnvEventsDefinitionsIndexRoute
+  OrgProjectEnvIssuesIssueIdIndexRoute: typeof OrgProjectEnvIssuesIssueIdIndexRoute
   OrgProjectEnvSettingsEnvironmentsIndexRoute: typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute: typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
 }
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
   OrgProjectEnvConfigsRoute: OrgProjectEnvConfigsRoute,
+  OrgProjectEnvDebugArtifactsRoute: OrgProjectEnvDebugArtifactsRoute,
   OrgProjectEnvGitRoute: OrgProjectEnvGitRoute,
   OrgProjectEnvHooksRoute: OrgProjectEnvHooksRoute,
   OrgProjectEnvJobsRoute: OrgProjectEnvJobsRoute,
@@ -1928,9 +2076,11 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvFlagsFlagKeyRoute: OrgProjectEnvFlagsFlagKeyRouteWithChildren,
   OrgProjectEnvInsightsInsightIdRoute: OrgProjectEnvInsightsInsightIdRoute,
   OrgProjectEnvInsightsNewRoute: OrgProjectEnvInsightsNewRoute,
+  OrgProjectEnvReleasesVersionRoute: OrgProjectEnvReleasesVersionRoute,
   OrgProjectEnvScriptsScriptIdRoute:
     OrgProjectEnvScriptsScriptIdRouteWithChildren,
   OrgProjectEnvSettingsAutomationRoute: OrgProjectEnvSettingsAutomationRoute,
+  OrgProjectEnvSettingsCrashAlertsRoute: OrgProjectEnvSettingsCrashAlertsRoute,
   OrgProjectEnvSettingsCrashesRoute: OrgProjectEnvSettingsCrashesRoute,
   OrgProjectEnvSettingsGeneralRoute: OrgProjectEnvSettingsGeneralRoute,
   OrgProjectEnvSettingsGitRoute: OrgProjectEnvSettingsGitRoute,
@@ -1946,6 +2096,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvFlagsIndexRoute: OrgProjectEnvFlagsIndexRoute,
   OrgProjectEnvGroupsIndexRoute: OrgProjectEnvGroupsIndexRoute,
   OrgProjectEnvInsightsIndexRoute: OrgProjectEnvInsightsIndexRoute,
+  OrgProjectEnvIssuesIndexRoute: OrgProjectEnvIssuesIndexRoute,
+  OrgProjectEnvReleasesIndexRoute: OrgProjectEnvReleasesIndexRoute,
   OrgProjectEnvScriptsIndexRoute: OrgProjectEnvScriptsIndexRoute,
   OrgProjectEnvUsersIndexRoute: OrgProjectEnvUsersIndexRoute,
   OrgProjectEnvWebhooksIndexRoute: OrgProjectEnvWebhooksIndexRoute,
@@ -1959,8 +2111,11 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvWebhooksIncomingWebhookIdRoute,
   OrgProjectEnvEventsDefinitionsIndexRoute:
     OrgProjectEnvEventsDefinitionsIndexRoute,
+  OrgProjectEnvIssuesIssueIdIndexRoute: OrgProjectEnvIssuesIssueIdIndexRoute,
   OrgProjectEnvSettingsEnvironmentsIndexRoute:
     OrgProjectEnvSettingsEnvironmentsIndexRoute,
+  OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute:
+    OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute,
 }
 
 const OrgProjectEnvRouteWithChildren = OrgProjectEnvRoute._addFileChildren(

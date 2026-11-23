@@ -1,9 +1,10 @@
 // Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
-// registry); AI (track D), issues/releases/feedback and the rest of compliance (track E), experiments, policies, marketing and the agent
+// registry); AI (track D), feedback and the rest of compliance (track E), experiments, policies, marketing and the agent
 // join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
   BarChart3,
+  BellRing,
   Blocks,
   BookOpen,
   Boxes,
@@ -12,6 +13,7 @@ import {
   Bug,
   Database,
   DollarSign,
+  FileArchive,
   FileCode2,
   Flag,
   FolderGit2,
@@ -21,7 +23,9 @@ import {
   KeyRound,
   ListChecks,
   ListFilter,
+  ListTree,
   type LucideIcon,
+  Package,
   Plug,
   Settings2,
   Share2,
@@ -91,7 +95,17 @@ export const NAV: NavGroup[] = [
   },
   {
     label: "nav.reliability",
-    items: [{ to: "/crashes", label: "nav.crashes", icon: Bug, perm: "crashes:read", key: "x" }],
+    items: [
+      { to: "/issues", label: "nav.issues", icon: Bug, perm: "issues:read", key: "x" },
+      { to: "/releases", label: "nav.releases", icon: Package, perm: "releases:read" },
+      { to: "/crashes", label: "nav.crashes", icon: ListTree, perm: "crashes:read" },
+      {
+        to: "/debug-artifacts",
+        label: "nav.debug_artifacts",
+        icon: FileArchive,
+        perm: "artifacts:read",
+      },
+    ],
   },
   {
     label: "nav.automation",
@@ -151,6 +165,12 @@ export const NAV: NavGroup[] = [
       },
       { to: "/settings/ingest", label: "nav.ingest", icon: Table2, perm: "events:read" },
       { to: "/settings/crashes", label: "nav.crash_settings", icon: Bug, perm: "crashes:read" },
+      {
+        to: "/settings/crash-alerts",
+        label: "nav.crash_alerts",
+        icon: BellRing,
+        perm: "alerts:read",
+      },
       {
         to: "/settings/automation",
         label: "nav.automation_settings",

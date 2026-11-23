@@ -17,6 +17,7 @@ const PROJECT_LEVEL = [
   "behavior",
   "properties",
   "debug-artifacts",
+  "releases",
   "settings",
   "events/definitions",
   "ai/models",
