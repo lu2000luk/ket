@@ -42,7 +42,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"*/5 * * * *", Ket.Users.Jobs.Reconcile},
              {"17 * * * *", Ket.Webhooks.Maintenance},
              {"*/15 * * * *", Ket.Compliance.Jobs.RotateSalts},
-             {"31 2 * * *", Ket.Compliance.Jobs.ApplyRetention},
+             {"31 2 * * *", Ket.Compliance.Jobs.ApplyRetention, args: %{"sweep" => true}},
              {"13 3 * * *", Ket.Compliance.Jobs.PurgeObjects},
              {"23 3 * * *", Ket.Compliance.Jobs.PurgeAppData},
              {"*/15 * * * *", Ket.Cohorts.Jobs.Materialize},
