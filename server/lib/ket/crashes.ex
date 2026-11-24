@@ -22,7 +22,12 @@ defmodule Ket.Crashes do
   become `Ket.Crashes.Jobs.Notify` jobs (Discord, Slack, email, webhook, PagerDuty, Teams through
   `Ket.Alerts.Channels`), and `Ket.Crashes.Jobs.Digest` mails digests of new issues.
 
-  Attachment upload (#89) comes later. The issue writer also publishes on
+  Breadcrumbs, attachments, flags at crash time and the PagerDuty / Teams sinks (#89, 06 §2.8, §2.10): the
+  pipeline uploads spooled attachments (`Ket.Crashes.Attachments`, retention `Ket.Crashes.Jobs.PruneAttachments`),
+  `Ket.Crashes.Context` reads an occurrence's breadcrumbs, the events before it, its flags and AI links, and
+  `Ket.Crashes.Sinks.PagerDuty` / `Ket.Crashes.Sinks.Teams` deliver alerts (`Ket.Crashes.Sinks`).
+
+  The issue writer also publishes on
   `"iss:<env_id>"` (`{:issue_created, env, id}`, `{:issue_regressed, env, id, release}`,
   `{:issue_unignored, env, id}`, `{:issue_updated, env, id}`).
   """
@@ -33,6 +38,7 @@ defmodule Ket.Crashes do
       Ket.Compliance,
       Ket.Egress,
       Ket.Error,
+      Ket.Flags,
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
@@ -49,6 +55,8 @@ defmodule Ket.Crashes do
       AlertRules,
       Alerts,
       Artifacts,
+      Attachments,
+      Context,
       DebugArtifact,
       DebugArtifactUpload,
       Envelope,
@@ -73,18 +81,21 @@ defmodule Ket.Crashes do
       Report,
       Sessions,
       Settings,
+      Sinks,
+      Sinks.PagerDuty,
+      Sinks.Teams,
       Spool,
       Symbolicator,
       Symbolizer,
       Symbolizer.Supervisor
     ]
 
-  alias Ket.Crashes.Jobs.{Digest, IgnoreConditions, PruneArtifacts}
+  alias Ket.Crashes.Jobs.{Digest, IgnoreConditions, PruneArtifacts, PruneAttachments}
 
-  @doc "Oban queues and crontab (`Ket.Jobs`): debug artifact processing and retention, the ignore-condition sweep, digests (Notify runs on `webhooks`)."
+  @doc "Oban queues and crontab (`Ket.Jobs`): debug artifact processing and retention, the ignore-condition sweep, digests, attachment retention (Notify runs on `webhooks`)."
   def jobs,
     do: [
       queues: [symbolicate: 2],
-      crontab: [PruneArtifacts.cron(), IgnoreConditions.cron(), Digest.cron()]
+      crontab: [PruneArtifacts.cron(), IgnoreConditions.cron(), Digest.cron(), PruneAttachments.cron()]
     ]
 end
