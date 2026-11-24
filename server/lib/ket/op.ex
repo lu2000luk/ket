@@ -81,6 +81,12 @@ defmodule Ket.Op do
               doc:
                 "the output holds a secret (shown once): an `Idempotency-Key` retry is a `conflict`, the body is never stored"
             ],
+            sensitive: [
+              type: :boolean,
+              default: false,
+              doc:
+                "08 §2.8 sudo mode: a browser session gets `403 reauth_required` unless it re-entered its password in the last 10 minutes"
+            ],
             long_running: [type: :boolean, default: false],
             page_items: [
               type: :atom,

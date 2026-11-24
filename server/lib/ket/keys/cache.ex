@@ -8,6 +8,8 @@ defmodule Ket.Keys.Cache do
   compiled grants (`Ket.Keys.Grants`).
   `:ket_identity` rows: `{env_id, [{kid, secret}], require_verified_identity, version}` (`environments.config_version`) for Ket user tokens (01 §4.7).
   `:ket_keys_used` collects `{key_id, last_used_us, ip}`, flushed to `api_keys.last_used_at`/`last_used_ip` every 60 s.
+  `:ket_keys_deprecated` collects `{key_id, called_us, op}` (the newest call of a deprecated Op per key), flushed to
+  `api_keys.last_deprecated_call_at`/`last_deprecated_op` by the same flush (08 §3.2: one write per minute per key).
   `:ket_keys_usage` counts calls as `{{key_id, hour_s, op, surface, ip}, calls, errors}` (#146 `keys.usage`), added
   to `api_key_usage` by the same flush, which also drops rows older than 90 days.
   `:ket_keys_dead` holds `{hash | {scope, id}, monotonic_ms}` for revoked keys and evicted scopes, so a reload that read
@@ -29,6 +31,7 @@ defmodule Ket.Keys.Cache do
 
   @by_hash :ket_keys_by_hash
   @used :ket_keys_used
+  @deprecated_calls :ket_keys_deprecated
   @usage :ket_keys_usage
   @usage_days 90
   @usage_batch 500
@@ -68,7 +71,7 @@ defmodule Ket.Keys.Cache do
 
   @doc false
   def new_tables do
-    for t <- [@by_hash, @used, @usage, @dead, @identity] do
+    for t <- [@by_hash, @used, @deprecated_calls, @usage, @dead, @identity] do
       :ets.new(t, [:set, :named_table, :public, read_concurrency: true, write_concurrency: true])
     end
 
@@ -149,6 +152,14 @@ defmodule Ket.Keys.Cache do
 
   def touch(key_id, ip \\ nil) do
     :ets.insert(@used, {key_id, System.os_time(:microsecond), ip})
+  rescue
+    ArgumentError -> :error
+  end
+
+  @doc "Notes a call of deprecated Op `op` by `key_id` (the newest wins until the next flush)."
+  def note_deprecated(key_id, op) do
+    :ets.insert(@deprecated_calls, {key_id, System.os_time(:microsecond), op})
+    :ok
   rescue
     ArgumentError -> :error
   end
@@ -317,9 +328,35 @@ defmodule Ket.Keys.Cache do
 
     # a malformed id would fail the cast of the whole update (and come back on every flush)
     Enum.each(bad, &:ets.delete_object(@used, &1))
+    flush_deprecated()
     if entries == [], do: 0, else: write_used(entries)
   rescue
     ArgumentError -> 0
+  end
+
+  # one update per key: few keys call deprecated Ops, and each carries its own op name
+  defp flush_deprecated do
+    for {key_id, us, op} = entry <- :ets.tab2list(@deprecated_calls) do
+      :ets.delete_object(@deprecated_calls, entry)
+
+      if match?({:ok, _}, Ket.ID.decode(key_id, "key")),
+        do: write_deprecated(entry, key_id, DateTime.from_unix!(us, :microsecond), op)
+    end
+  end
+
+  defp write_deprecated(entry, key_id, at, op) do
+    Ket.Repo.update_all(
+      from(k in Ket.Keys.Key,
+        where:
+          k.id == ^key_id and
+            (is_nil(k.last_deprecated_call_at) or k.last_deprecated_call_at < ^at)
+      ),
+      set: [last_deprecated_call_at: at, last_deprecated_op: op]
+    )
+  rescue
+    e ->
+      :ets.insert_new(@deprecated_calls, entry)
+      Logger.error("key deprecated-call flush failed: #{Exception.message(e)}")
   end
 
   defp write_used(entries) do

@@ -6,6 +6,7 @@ defmodule KetWeb.OpsRouterTest do
   alias Ket.Accounts.Limiter
   alias Ket.Ingest.RateLimit
   alias Ket.{Keys, Ops, Tenancy}
+  alias Ket.Ops.Keys.Schemas, as: KeySchemas
   alias KetWeb.OpsRouter
 
   # --- parity (the `parity` CI rule: every Op has a REST route) -------------------------------------------------
@@ -424,5 +425,80 @@ defmodule KetWeb.OpsRouterTest do
     assert %{status: 200} = create_flag(c, "a.b")
     conn = call(:get, "/api/v1/environments/#{c.env}/flags/a%2Eb", c.sk)
     assert %{"key" => "a.b"} = json(conn)
+  end
+
+  # --- #106 rest: catalog, socket tokens, member tokens on /me, deprecated calls per key ---------------------------
+
+  describe "rest (#106)" do
+    test "GET /api/v1/ops: the public Op catalog with the gating facts" do
+      conn = Plug.Test.conn(:get, "/api/v1/ops") |> dispatch()
+      assert conn.status == 200
+      items = json(conn)["items"]
+      assert length(items) == length(Ops.all())
+
+      assert %{"sensitive" => true, "method" => "POST", "permission" => "keys:write"} =
+               Enum.find(items, &(&1["name"] == "keys.create"))
+
+      assert %{"sensitive" => true} = Enum.find(items, &(&1["name"] == "secrets.reveal"))
+
+      assert %{"sensitive" => false, "path" => "/api/v1/environments/:env_id/flags"} =
+               Enum.find(items, &(&1["name"] == "flags.list"))
+    end
+
+    test "socket_tokens.create: a 1 h token naming the calling key", c do
+      conn = call(:post, "/api/v1/environments/#{c.env}/socket_tokens", c.sk, %{})
+      assert conn.status == 200, conn.resp_body
+      assert %{"token" => token, "url" => "/socket", "expires_at" => _} = json(conn)
+
+      {:ok, actor} = Keys.authenticate(c.sk, "rest")
+      assert {:ok, %{"k" => key_id}} = Keys.verify_socket_token(token)
+      assert key_id == actor.key_id
+      assert :error = Keys.verify_socket_token(token <> "x")
+      assert :error = Keys.verify_socket_token(nil)
+
+      # a key without the rest surface gets none
+      assert %{status: 401} =
+               call(:post, "/api/v1/environments/#{c.env}/socket_tokens", c.rest_less, %{})
+    end
+
+    test "GET /api/v1/me with a member token: the member document and a socket token", c do
+      org_id = Tenancy.get_project(c.prj).org_id
+      m = Repo.insert!(%Ket.Tenancy.Member{email: "pat@example.com", name: "Pat"})
+      Repo.insert!(%Ket.Tenancy.Membership{org_id: org_id, member_id: m.id, role: "admin"})
+      exp = DateTime.utc_now() |> DateTime.add(86_400) |> DateTime.truncate(:second)
+
+      {:ok, pat, key} =
+        Keys.issue(%{kind: :pat, org_id: org_id, member_id: m.id, name: "p", expires_at: exp})
+
+      conn = call(:get, "/api/v1/me", pat)
+      assert conn.status == 200, conn.resp_body
+      body = json(conn)
+
+      assert %{"member" => %{"id" => mid}, "credential" => %{"kind" => "pat"}, "orgs" => [_]} =
+               body
+
+      assert mid == m.id and body["credential"]["key_id"] == key.id
+      refute Map.has_key?(body, "csrf_token")
+      assert {:ok, %{"k" => _}} = Keys.verify_socket_token(body["socket_token"])
+
+      # an sk is not a member token; a bad token is 401
+      assert %{status: 401} = call(:get, "/api/v1/me", c.sk)
+      assert %{status: 401} = call(:get, "/api/v1/me", "ket_pat_nope")
+    end
+
+    test "a deprecated call marks the calling key, coalesced by the flush", c do
+      {:ok, actor} = Keys.authenticate(c.sk, "rest")
+      assert :ok = Keys.note_deprecated(actor, "flags.old_list")
+      assert :ok = Keys.note_deprecated(actor, "flags.older_list")
+      # a session actor has no key to mark
+      assert :ok = Keys.note_deprecated(%Ket.Actor{kind: :member, id: "mem_x"}, "flags.old_list")
+      Keys.Cache.flush()
+
+      key = Repo.get!(Keys.Key, actor.key_id)
+      assert key.last_deprecated_op == "flags.older_list"
+      assert %DateTime{} = key.last_deprecated_call_at
+
+      assert %{last_deprecated_op: "flags.older_list"} = KeySchemas.render(key)
+    end
   end
 end

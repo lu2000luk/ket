@@ -84,6 +84,8 @@ defmodule Ket.Ops.Keys.Schemas do
           expires_at: nil,
           last_used_at: nil,
           last_used_ip: nil,
+          last_deprecated_call_at: nil,
+          last_deprecated_op: nil,
           revoked_at: nil,
           created_by: @mem,
           created_at: @ts,
@@ -114,6 +116,8 @@ defmodule Ket.Ops.Keys.Schemas do
       expires_at: k.expires_at,
       last_used_at: k.last_used_at,
       last_used_ip: k.last_used_ip,
+      last_deprecated_call_at: k.last_deprecated_call_at,
+      last_deprecated_op: k.last_deprecated_op,
       revoked_at: k.revoked_at,
       created_by: k.created_by,
       created_at: k.inserted_at,
@@ -208,6 +212,18 @@ defmodule Ket.Ops.Keys.Key do
       },
       last_used_at: @nts,
       last_used_ip: @nstr,
+      last_deprecated_call_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description:
+          "the newest call of a deprecated Op with this key (08 §3.2; up to a minute late)"
+      },
+      last_deprecated_op: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the deprecated Op of that call"
+      },
       revoked_at: @nts,
       created_by: %Schema{
         type: :string,
@@ -420,6 +436,7 @@ defmodule Ket.Ops.Keys.Create do
     http: {:post, "/api/v1/orgs/:org_id/keys"},
     risk: :write,
     toolset: :keys,
+    sensitive: true,
     # the token must never reach a model's context (07 §3.10)
     exposure: [:rest],
     examples: [
@@ -745,6 +762,7 @@ defmodule Ket.Ops.Keys.Rotate do
     http: {:post, "/api/v1/orgs/:org_id/keys/:key_id/rotate"},
     risk: :write,
     toolset: :keys,
+    sensitive: true,
     exposure: [:rest],
     examples: [
       %{

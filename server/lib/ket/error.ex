@@ -71,6 +71,10 @@ defmodule Ket.Error do
     output_expired: 410
   }
 
+  @doc "The registered codes with their HTTP status (`internal` and unlisted codes are 500)."
+  @spec codes() :: %{atom() => 400..599}
+  def codes, do: Map.put(@status, :internal, 500)
+
   @spec new(atom(), String.t(), map()) :: t()
   def new(code, message, details \\ %{}),
     do: %__MODULE__{

@@ -9,7 +9,7 @@ defmodule KetWeb.Session do
   | `POST /api/v1/session` `{email, password}` | none | signs in: sets cookie `ket_session`, answers the `/me` document |
   | `DELETE /api/v1/session` | cookie + CSRF | signs out, clears the cookie (204) |
   | `POST /api/v1/session/reauth` `{password}` | cookie + CSRF | sudo mode for 10 minutes |
-  | `GET /api/v1/me` | cookie | member, orgs → projects → environments with roles and permissions, `csrf_token`, `session` |
+  | `GET /api/v1/me` | cookie or member token | member, orgs → projects → environments with roles and permissions, `socket_token`; with the cookie also `csrf_token`, `session` |
   | `PATCH /api/v1/me` `{name}` | cookie + CSRF | profile |
   | `POST /api/v1/me/password` `{current_password, new_password}` | cookie + CSRF | password; ends the other sessions |
   | `GET /api/v1/me/sessions` | cookie | the member's sessions (`current` marks this one) |
@@ -19,15 +19,18 @@ defmodule KetWeb.Session do
   `KET_PUBLIC_URL` is `http://`, since browsers discard Secure cookies on plain-HTTP origins). Mutations need header `x-ket-csrf` =
   `csrf_token` of `/me`; request bodies must be `application/json` (≤ 16 kB), so a cross-site form cannot post
   them. Errors are RFC 9457 problems; a missing or ended session is `401 unauthenticated`.
-  shortcut: these routes accept only the session cookie; a PAT on `/api/v1/me` arrives with the REST layer (#106).
+  `GET /api/v1/me` also takes `authorization: Bearer <member token>` (`pat`, `mcp`, `agt`, on the `rest` surface):
+  the same document for the token's member, with `credential: {key_id, kind}` instead of `csrf_token` and `session`;
+  its `permissions` are the member's roles (a token's grants narrow them further per call). The other routes are
+  cookie only: they act on the browser session.
 
   The REST layer (`KetWeb.OpsRouter`, `KetWeb.EventsTail`) also takes the cookie: `rest_actor/1` (CSRF on writes)
   then `in_org/2` per call, since a session is not bound to one org.
   """
   import Plug.Conn
 
-  alias Ket.{Accounts, Error}
-  alias KetWeb.Problem
+  alias Ket.{Accounts, Error, Keys}
+  alias KetWeb.{EventsTail, Problem}
 
   @cookie "ket_session"
   @max_age 14 * 86_400
@@ -86,8 +89,27 @@ defmodule KetWeb.Session do
   end
 
   defp route("GET", ["me"], conn) do
-    with {:ok, token, session, member} <- authed(conn, :read),
-         do: json(conn, 200, me(token, session, member))
+    case EventsTail.bearer(conn) do
+      nil ->
+        with {:ok, token, session, member} <- authed(conn, :read),
+             do: json(conn, 200, me(token, session, member))
+
+      bearer ->
+        with {:ok, actor, member} <- token_member(bearer, conn) do
+          {socket, _exp} = Keys.socket_token(%{"k" => actor.key_id})
+
+          doc =
+            member
+            |> Accounts.me(Enum.map(Ket.Ops.all(), & &1.permission))
+            |> Map.merge(%{
+              credential: %{key_id: actor.key_id, kind: to_string(actor.key_kind)},
+              socket_token: socket,
+              features: %{}
+            })
+
+          json(conn, 200, doc)
+        end
+    end
   end
 
   defp route("PATCH", ["me"], conn) do
@@ -148,13 +170,31 @@ defmodule KetWeb.Session do
     end
   end
 
+  # a member token (pat and the tokens acting for a member) on the rest surface
+  defp token_member(bearer, conn) do
+    with {:ok, actor} <- Keys.authenticate(bearer, "rest", meta(conn).ip),
+         id when is_binary(id) <- member_of(actor),
+         %{} = member <- Ket.Tenancy.get_member(id) do
+      {:ok, actor, member}
+    else
+      _ -> {:error, Error.new(:unauthenticated, "a live member token is required")}
+    end
+  end
+
+  defp member_of(%Ket.Actor{kind: :member, id: id}), do: id
+  defp member_of(%Ket.Actor{kind: kind, on_behalf_of: id}) when kind in [:mcp, :agent], do: id
+  defp member_of(_actor), do: nil
+
   defp me(token, session, member) do
     perms = Ket.Ops.all() |> Enum.map(& &1.permission)
+    {socket, _exp} = Keys.socket_token(%{"s" => session.id})
 
     member
     |> Accounts.me(perms)
     |> Map.merge(%{
       csrf_token: Accounts.csrf_token(token),
+      # 08 §2.7: the realtime socket's token (1 h); refetch /me for a fresh one
+      socket_token: socket,
       session: %{
         id: session.id,
         expires_at: session.expires_at,

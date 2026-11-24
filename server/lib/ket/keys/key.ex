@@ -37,6 +37,9 @@ defmodule Ket.Keys.Key do
     field :expires_at, :utc_datetime_usec
     field :last_used_at, :utc_datetime_usec
     field :last_used_ip, :string
+    # 08 §3.2: the newest call of a deprecated Op over this key (written by the 60 s usage flush)
+    field :last_deprecated_call_at, :utc_datetime_usec
+    field :last_deprecated_op, :string
     field :revoked_at, :utc_datetime_usec
     field :created_by, Ket.ID.Type, prefix: "mem"
     field :updated_at, :utc_datetime_usec
