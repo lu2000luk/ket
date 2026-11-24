@@ -7,7 +7,7 @@ defmodule Ket.Tenancy do
   behaviour is a later step.
   Environment identity secrets are generated here but stored unencrypted until `Ket.Vault` exists (01 §13).
   """
-  use Boundary, deps: [Ket.ID, Ket.Keys, Ket.Repo, Ket.Types.JSON], exports: []
+  use Boundary, deps: [Ket.ID, Ket.Keys, Ket.Repo, Ket.Storage, Ket.Types.JSON], exports: []
 
   import Ecto.Changeset, only: [validate_exclusion: 4, validate_format: 3, validate_length: 3]
   import Ecto.Query
@@ -223,7 +223,28 @@ defmodule Ket.Tenancy do
 
   def list_orgs, do: list(Org, [])
   def update_org(%Org{} = org, attrs), do: Repo.update(Org.changeset(org, attrs))
-  def delete_org(%Org{} = org), do: soft_delete(org)
+
+  def delete_org(%Org{} = org) do
+    env_ids =
+      Repo.all(
+        from e in Environment,
+          join: p in Project,
+          on: p.id == e.project_id,
+          where: p.org_id == ^org.id,
+          select: e.id
+      )
+
+    shred_after(soft_delete(org), env_ids)
+  end
+
+  # 06 §5.8 crypto-shredding: a deleted environment's object data keys are destroyed, so its sealed objects (and
+  # their copies in backups) can never be read again
+  defp shred_after({:ok, _} = ok, env_ids) do
+    Ket.Storage.shred(env_ids)
+    ok
+  end
+
+  defp shred_after(error, _env_ids), do: error
 
   @spec create_project(map()) :: result(struct())
   def create_project(attrs) do
@@ -241,7 +262,10 @@ defmodule Ket.Tenancy do
   def update_project(%Project{} = project, attrs),
     do: Repo.update(Project.changeset(project, attrs))
 
-  def delete_project(%Project{} = project), do: soft_delete(project)
+  def delete_project(%Project{} = project) do
+    env_ids = Repo.all(from e in Environment, where: e.project_id == ^project.id, select: e.id)
+    shred_after(soft_delete(project), env_ids)
+  end
 
   @doc "Re-reads `project` for a read-modify-write of its `settings`, like `lock_environment/1`."
   @spec lock_project(struct()) :: struct()
@@ -319,7 +343,7 @@ defmodule Ket.Tenancy do
   def update_environment(%Environment{} = env, attrs),
     do: Repo.update(Environment.changeset(env, attrs))
 
-  def delete_environment(%Environment{} = env), do: soft_delete(env)
+  def delete_environment(%Environment{} = env), do: shred_after(soft_delete(env), [env.id])
 
   @doc "Bumps `environments.config_version` (01 §5.5) in the caller's transaction; returns the new version."
   @spec bump_config_version(String.t()) :: integer()
