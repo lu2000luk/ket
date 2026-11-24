@@ -559,6 +559,7 @@ defmodule Ket.Ops do
     Ket.Ops.Dsr.Cancel,
     Ket.Ops.Dsr.Download,
     Ket.Ops.Compliance.ReapplyErasures,
+    Ket.Ops.Compliance.Controls,
     Ket.Ops.Compliance.EvidenceExport,
     Ket.Ops.Compliance.Subprocessors,
     Ket.Ops.Compliance.PrivacyNotice,

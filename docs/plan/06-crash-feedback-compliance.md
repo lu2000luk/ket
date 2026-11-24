@@ -1634,6 +1634,7 @@ Key Ops beyond §2.13:
 - `consent_configs.get/update`, `consent_records.list` (masked without `pii:read`), `privacy_settings.get/update`, `pii_rules.list/update/test` (the `test` Op runs the scrubber on sample text and returns findings), `pii_findings.list`
 - `retention_policies.list/update`
 - `dsr.create/get/list/cancel/download`, `compliance.reapply_erasures`, `compliance.evidence_export`, `compliance.subprocessors`, `compliance.privacy_notice`
+- Added (Milestone E, OXU-229): `compliance.controls` (`compliance:read`, org scope): the control catalog `Ket.Compliance.Controls.index/0` (the evidence pack's `controls.json`) for the dashboard's compliance kit page.
 - `access_reviews.create/get/list/sign_off`
 - `audit.list/export/verify`, `audit_sinks.*`
 

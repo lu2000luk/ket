@@ -250,3 +250,93 @@ defmodule Ket.Ops.Compliance.PrivacyNotice do
     end
   end
 end
+
+defmodule Ket.Ops.Compliance.Controls do
+  @moduledoc "Op `compliance.controls` (06 §5.12, added Milestone E): the control catalog `Ket.Compliance.Controls.index/0`."
+  alias Ket.Compliance.Controls
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "ComplianceControlsInput",
+      type: :object,
+      properties: %{org_id: %Schema{type: :string, description: "Org id (`org_...`)"}},
+      required: [:org_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    control = %Schema{
+      type: :object,
+      properties: %{
+        id: %Schema{type: :string},
+        tsc: %Schema{type: :string, description: "SOC 2 Trust Services Criteria"},
+        iso: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description: "ISO 27001 Annex A"
+        },
+        area: %Schema{type: :string},
+        control: %Schema{type: :string, description: "what Ket provides"},
+        status: %Schema{type: :string, description: "built, planned or planned (roadmap #n)"},
+        evidence: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description: "files of the evidence pack"
+        }
+      }
+    }
+
+    OpenApiSpex.schema(%{
+      title: "ComplianceControlsOutput",
+      type: :object,
+      properties: %{controls: %Schema{type: :array, items: control}}
+    })
+  end
+
+  use Ket.Op,
+    name: "compliance.controls",
+    summary: "List the audit-readiness control catalog",
+    description: """
+    The SOC 2 / ISO 27001 control catalog of the install: per control its id, Trust Services Criteria, ISO/IEC
+    27001:2022 Annex A references, area, what Ket provides, whether it is built or planned, and the evidence pack
+    files (compliance.evidence_export) that evidence it. The same catalog as docs/compliance/control-mapping.md
+    and the pack's controls.json.
+    """,
+    permission: "compliance:read",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/orgs/:org_id/compliance/controls"},
+    risk: :read,
+    toolset: :compliance,
+    examples: [
+      %{
+        input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          controls: [
+            %{
+              id: "access",
+              tsc: "CC6.1",
+              iso: ["A.5.15", "A.8.5"],
+              area: "Logical access",
+              control: "RBAC, Argon2id passwords, TOTP 2FA",
+              status: "built",
+              evidence: ["members.json", "keys.json"]
+            }
+          ]
+        },
+        note: "the catalog"
+      }
+    ]
+
+  @impl true
+  def run(_actor, _input, _opts), do: {:ok, %{controls: Controls.index()}}
+end

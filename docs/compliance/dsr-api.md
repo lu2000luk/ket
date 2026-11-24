@@ -82,6 +82,15 @@ Sends one probe to the sink with its stored settings (webhook: a signed `audit.t
 
 Renames, reconfigures (config is replaced whole), rotates the secret, pauses (enabled false) or resumes an audit sink; delivery resumes from its cursor.
 
+### `compliance.controls`
+
+`GET /api/v1/orgs/:org_id/compliance/controls` · permission `compliance:read`
+
+The SOC 2 / ISO 27001 control catalog of the install: per control its id, Trust Services Criteria, ISO/IEC
+27001:2022 Annex A references, area, what Ket provides, whether it is built or planned, and the evidence pack
+files (compliance.evidence_export) that evidence it. The same catalog as docs/compliance/control-mapping.md
+and the pack's controls.json.
+
 ### `compliance.evidence_export`
 
 `POST /api/v1/orgs/:org_id/compliance/evidence` · permission `compliance:admin`
@@ -137,10 +146,24 @@ trust_sdk).
 
 Changes how the edge enforces consent: `mode` (auto by region is the default; opt_in, opt_out, cookieless),
 `region_overrides` (region → mode entries that replace the defaults for auto, e.g. GB → opt_out) and
-`enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent). Omitted fields are kept.
+`enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent) and `banner` (the cookie
+banner: layout, purposes, texts per locale, links, show_only_opt_in, policy_version, reprompt_days; replaced
+whole). Omitted fields are kept.
 Cookieless reduces but does not remove the need for consent; it never rewrites server-key (`ket_sk_`) events'
 identities. Under auto, server-key events without a per-event `consent` get analytics only (no region is known
 for a backend): send `consent` per event to grant marketing or personalization.
+
+### `consent_records.list`
+
+`GET /api/v1/environments/:env_id/consent-records` · permission `compliance:read`
+
+Lists the environment's consent proof ledger, newest first (default 50, at most 200 per page; pass `next` as
+`after` for the next page): one record per consent decision an SDK or banner sent ($consent), kept 5 years.
+Each record: time, the user (distinct, anonymous and app user id, null without pii:read; ids, time and bits
+are as the client sent them), the purposes bitmask and the purposes it grants, the purpose states as recorded, privacy-policy and banner
+versions, the source (banner, api, settings, tcf), Global Privacy Control, the TCF string, and the region and
+mode the edge applied (gpc is true when the request carried Sec-GPC). Filters: from/to, user (needs
+pii:read), source, region.
 
 ### `dsr.cancel`
 
@@ -205,6 +228,66 @@ vault key wrapping each. Key bytes are never returned.
 Creates a new active data key for the environment's sealed objects; the previous one becomes retired and
 still opens the objects it sealed until they expire (objects are not re-encrypted). Rotating the vault key
 that wraps these keys is vault.rewrap instead.
+
+### `pii_findings.list`
+
+`GET /api/v1/environments/:env_id/pii-findings` · permission `compliance:read`
+
+Lists a sample of the PII the ingest scrubber found in an environment, newest first: the context (event_props,
+crash, breadcrumbs, ...), the detector and class, the action taken (redact, hash, drop_property, drop_event,
+flag_only), the JSON-pointer path of the value and the item's id (event uuid or crash event id). Values are never
+stored. At most one sample per context and detector per minute and node; kept 30 days. Use it to tune pii_rules
+(e.g. tag a property or add a custom detector).
+
+### `pii_rules.list`
+
+`GET /api/v1/environments/:env_id/pii-rules` · permission `compliance:read`
+
+Lists the PII detectors that scan ingested data in an environment (built-ins: url_credentials, sensitive_param,
+auth_header, api_key, jwt, credit_card, iban, us_ssn, email, phone, ip_address; then the environment's custom
+regex detectors) with their class (secret, contact, identifier) and whether they run, plus the effective action
+per class and context (event_props, crash, breadcrumbs, feedback, ai_outbound): redact, hash, drop_property,
+drop_event, flag_only or keep. In production environments secret detectors cannot be disabled and secrets are
+always redacted or dropped. Paged over the detectors.
+
+### `pii_rules.test`
+
+`POST /api/v1/environments/:env_id/pii-rules/test` · permission `compliance:read`
+
+Runs an environment's PII scrubber on sample text or a sample JSON value, as ingest would for a context
+(event_props by default; crash, breadcrumbs, feedback, ai_outbound) and returns the scrubbed result with the
+findings (detector, class, action, JSON-pointer path), whether a drop_event rule matched and the flag_only
+detectors. `rules` tries draft rules (the pii_rules.update shape, e.g. a new custom regex) without saving them.
+Nothing is stored or counted.
+
+### `pii_rules.update`
+
+`PATCH /api/v1/environments/:env_id/pii-rules` · permission `compliance:admin`
+
+Changes how ingest handles PII found in an environment: `actions` (class → context → action, merged over the
+stored rules; contexts event_props, crash, breadcrumbs, feedback, ai_outbound; actions redact, hash = a keyed
+pseudonym so funnels still work, drop_property, drop_event, flag_only = keep and add $pii_detected, keep),
+`disabled` (built-in detectors that do not run) and `custom` (up to 50 regex detectors with a name and a class).
+Production environments refuse disabling secret detectors or weakening secrets. Applies to data ingested after
+the change; try rules first with pii_rules.test.
+
+### `privacy_settings.get`
+
+`GET /api/v1/environments/:env_id/privacy-settings` · permission `compliance:read`
+
+Reads how ingest treats end-user network data in an environment: ip_mode (drop = GeoIP lookup then discard, the
+default; truncate = IPv4 /24 and IPv6 /48 stored; full = stored), geo_precision (city, region, country or none)
+and ua_mode (parsed = browser, OS and device columns only; full = the raw user-agent string kept too).
+
+### `privacy_settings.update`
+
+`PATCH /api/v1/environments/:env_id/privacy-settings` · permission `compliance:admin`
+
+Changes how ingest treats end-user network data; omitted fields are kept. ip_mode: drop (GeoIP lookup, then the
+address is discarded; the default), truncate (IPv4 /24, IPv6 /48 stored) or full (the address is stored: personal
+data, so it needs compliance:admin, a human confirmation and is audited). geo_precision: city, region, country or
+none (no GeoIP columns). ua_mode: parsed (browser, OS and device columns) or full (the raw user-agent string is
+kept in properties.$user_agent). Applies to events ingested after the change.
 
 ### `retention_policies.list`
 

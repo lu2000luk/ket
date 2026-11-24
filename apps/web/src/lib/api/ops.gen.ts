@@ -187,6 +187,7 @@ export const OPS = {
   "cohorts.members": ["GET", "/environments/{env_id}/cohorts/{id}/members", "List a cohort's members"],
   "cohorts.size_history": ["GET", "/environments/{env_id}/cohorts/{id}/size_history", "A cohort's size over time"],
   "cohorts.update": ["PATCH", "/projects/{project_id}/cohorts/{id}", "Update a cohort"],
+  "compliance.controls": ["GET", "/orgs/{org_id}/compliance/controls", "List the audit-readiness control catalog"],
   "compliance.evidence_export": ["POST", "/orgs/{org_id}/compliance/evidence", "Download the compliance evidence pack"],
   "compliance.privacy_notice": ["GET", "/environments/{env_id}/compliance/privacy-notice", "Generate a privacy-notice snippet"],
   "compliance.reapply_erasures": ["POST", "/environments/{env_id}/compliance/reapply-erasures", "Re-run erasures after a backup restore"],

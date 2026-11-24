@@ -231,28 +231,28 @@ defmodule Ket.Crashes.Ingest do
         with_feedback({:ok, response(id, 0, false, warnings)}, fb, events == [])
 
       event ->
-        event = if keep?, do: event, else: strip(event)
+        event
+        |> admit(keep?, attachments, req, auth, result.header, received_at, warnings)
+        |> with_feedback(fb, false)
+    end
+  end
 
-        if suppressed?(auth.env_id, event) do
-          # 06 §5.6.5: an erased or objecting subject's crash is dropped with its attachments
-          Envelope.discard(%{items: attachments})
+  # consent, DSR suppression (06 §5.6.5) and the PII scrub (06 §5.4.2), then the WAL; a drop discards the attachments
+  defp admit(event, keep?, attachments, req, auth, header, received_at, warnings) do
+    event = if keep?, do: event, else: strip(event)
 
-          {:ok, response(event["event_id"], 0, false, add(warnings, :dsr_suppressed, 1))}
-          |> with_feedback(fb, false)
-        else
-          case scrub(event, auth.env_id) do
-            {:drop, event} ->
-              Envelope.discard(%{items: attachments})
+    checked =
+      if suppressed?(auth.env_id, event),
+        do: {:drop, :dsr_suppressed, event},
+        else: scrub(event, auth.env_id)
 
-              {:ok, response(event["event_id"], 0, false, add(warnings, :pii_dropped, 1))}
-              |> with_feedback(fb, false)
+    case checked do
+      {:drop, code, event} ->
+        Envelope.discard(%{items: attachments})
+        {:ok, response(event["event_id"], 0, false, add(warnings, code, 1))}
 
-            event ->
-              event
-              |> commit(attachments, req, auth, result.header, received_at, warnings)
-              |> with_feedback(fb, false)
-          end
-        end
+      event ->
+        commit(event, attachments, req, auth, header, received_at, warnings)
     end
   end
 
@@ -492,7 +492,7 @@ defmodule Ket.Crashes.Ingest do
     {crumbs, rest} = Enum.split_with(findings, &match?(["breadcrumbs" | _], &1.path))
     Findings.record(env_id, :crash, event["event_id"], rest)
     Findings.record(env_id, :breadcrumbs, event["event_id"], crumbs)
-    if PII.drop_event?(findings), do: {:drop, event}, else: event
+    if PII.drop_event?(findings), do: {:drop, :pii_dropped, event}, else: event
   end
 
 
