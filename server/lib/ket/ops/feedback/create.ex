@@ -65,7 +65,7 @@ defmodule Ket.Ops.Feedback.Create do
     risk: :write,
     toolset: :feedback,
     idempotent: true,
-    sensitive_inputs: [:email],
+    sensitive_inputs: [:email, :message, :metadata, :app_user_id, :anonymous_id],
     examples: [
       %{
         input: %{
