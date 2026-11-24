@@ -436,6 +436,101 @@
         "x-struct": "Elixir.Ket.Ops.AI.Provider",
         "x-validate": null
       },
+      "AuditSink": {
+        "properties": {
+          "config": {
+            "description": "webhook: url; syslog: host, port, protocol (tcp|tls|udp), facility; s3: url, prefix, region, access_key_id",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cursor_at": {
+            "description": "the last delivered entry's time (null: from the start of the log)",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "delivered_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "failures": {
+            "description": "consecutive failed deliveries",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "has_secret": {
+            "description": "a secret is stored (never returned)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`asi_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "webhook",
+              "syslog",
+              "s3"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_delivered_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "publish_checkpoints": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AuditSink",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AuditSinks.Sink",
+        "x-validate": null
+      },
       "AiEvalRunsListOutput": {
         "properties": {
           "next": {
@@ -568,6 +663,37 @@
         "title": "GitRemotesSyncOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.GitRemotes.Sync.Output",
+        "x-validate": null
+      },
+      "AuditExportOutput": {
+        "properties": {
+          "content": {
+            "description": "jsonl: one entry per line; csv: header row then one row per entry",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "format": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AuditExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Audit.Export.Output",
         "x-validate": null
       },
       "EnvironmentIdentity": {
@@ -1303,6 +1429,79 @@
         "title": "Experiment",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Experiments.Experiment",
+        "x-validate": null
+      },
+      "ComplianceSubprocessorsOutput": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "category": {
+                  "description": "infrastructure, key_management, ai_provider, ai_search, webhook, export_destination or audit_sink",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "count": {
+                  "description": "configured items merged into this entry",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "data": {
+                  "description": "the personal data that reaches it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "host": {
+                  "description": "nil: inside the install",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "purpose": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scope": {
+                  "description": "org, or the prj_/env_ ids it is configured in",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "markdown": {
+            "description": "the list as a markdown page",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ComplianceSubprocessorsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Compliance.Subprocessors.Output",
         "x-validate": null
       },
       "ApprovalRequestsListOutput": {
@@ -2476,6 +2675,72 @@
         "x-struct": "Elixir.Ket.Ops.Plugins.Reload.Output",
         "x-validate": null
       },
+      "EnvDataKeysListOutput": {
+        "properties": {
+          "encrypted_kinds": {
+            "description": "object kinds sealed at rest",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "keys": {
+            "items": {
+              "properties": {
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kid": {
+                  "description": "`<env_id>:<n>`, written in each sealed object's header",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "description": "active seals new objects; retired still opens old ones; destroyed is crypto-shredded",
+                  "enum": [
+                    "active",
+                    "retired",
+                    "destroyed"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "wrap_kid": {
+                  "description": "the vault key (keyring kid or kms:…) wrapping it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "EnvDataKeysListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.EnvDataKeys.List.Output",
+        "x-validate": null
+      },
       "AiFile": {
         "description": "a file of the AI Files API (04 §25.6), OpenAI's file object",
         "properties": {
@@ -3233,6 +3498,29 @@
         "title": "AiEvalScore",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Eval.Score",
+        "x-validate": null
+      },
+      "AuditSinksListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sinks": {
+            "items": {
+              "$ref": "#/components/schemas/AuditSink"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AuditSinksListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AuditSinks.List.Output",
         "x-validate": null
       },
       "AiEndpointsListOutput": {
@@ -6584,6 +6872,127 @@
         "x-struct": "Elixir.Ket.Ops.AI.Decide.Run.Output",
         "x-validate": null
       },
+      "AuditListOutput": {
+        "properties": {
+          "entries": {
+            "items": {
+              "properties": {
+                "actor_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "actor_kind": {
+                  "description": "member, service_account, agent, mcp, system, link…",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "changes": {
+                  "description": "field: [old, new], secrets redacted",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ip": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "on_behalf_of": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "op": {
+                  "description": "Op name (`read:<name>` for an audited read)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "request_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "resource_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "resource_type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_agent": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "via": {
+                  "description": "surface: rest, mcp, git, sdk",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AuditListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Audit.List.Output",
+        "x-validate": null
+      },
       "GitCommitsCreateOutput": {
         "properties": {
           "branch": {
@@ -7237,6 +7646,20 @@
         "title": "IncomingWebhooksReplayOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Replay.Output",
+        "x-validate": null
+      },
+      "CompliancePrivacyNoticeOutput": {
+        "properties": {
+          "markdown": {
+            "description": "the notice snippet",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CompliancePrivacyNoticeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Compliance.PrivacyNotice.Output",
         "x-validate": null
       },
       "PoliciesExplainOutput": {
@@ -15621,6 +16044,53 @@
         "x-struct": "Elixir.Ket.Ops.Users.KvList.Output",
         "x-validate": null
       },
+      "AuditCheckpointsOutput": {
+        "properties": {
+          "checkpoints": {
+            "items": {
+              "properties": {
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "day": {
+                  "format": "date",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "entry_count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "prev_root_hash": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "root_hash": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AuditCheckpointsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Audit.Checkpoints.Output",
+        "x-validate": null
+      },
       "EventsVolumeOutput": {
         "properties": {
           "rows": {
@@ -18721,6 +19191,20 @@
         "x-struct": "Elixir.Ket.Ops.Flags.StaleReport.Output",
         "x-validate": null
       },
+      "EnvDataKeysRotateOutput": {
+        "properties": {
+          "kid": {
+            "description": "the new active kid",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "EnvDataKeysRotateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.EnvDataKeys.Rotate.Output",
+        "x-validate": null
+      },
       "DsrDownloadOutput": {
         "properties": {
           "expires_at": {
@@ -20947,6 +21431,90 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Space",
         "x-validate": null
       },
+      "AuditVerifyOutput": {
+        "properties": {
+          "days": {
+            "description": "days with entries or a checkpoint",
+            "items": {
+              "properties": {
+                "checkpoint_count": {
+                  "description": "entries at checkpoint time",
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "day": {
+                  "format": "date",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "entry_count": {
+                  "description": "entries now",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "expected_root": {
+                  "description": "root recomputed now",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "root_hash": {
+                  "description": "stored root (hex SHA-256)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "ok",
+                    "mismatch",
+                    "chain_broken",
+                    "missing",
+                    "pending"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "from": {
+            "format": "date",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "description": "every day verified (or not checkpointed yet)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "format": "date",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AuditVerifyOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Audit.Verify.Output",
+        "x-validate": null
+      },
       "ExperimentsConcludeOutput": {
         "properties": {
           "experiment": {
@@ -21930,6 +22498,30 @@
         "x-struct": "Elixir.Ket.Ops.Feedback.Item",
         "x-validate": null
       },
+      "AuditSinksTestOutput": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AuditSinksTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AuditSinks.Test.Output",
+        "x-validate": null
+      },
       "ExportsListAdhocOutput": {
         "properties": {
           "exports": {
@@ -22589,6 +23181,43 @@
         "title": "InsightDateRange",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+        "x-validate": null
+      },
+      "ComplianceEvidenceExportOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "files": {
+            "description": "the files in the zip",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "generated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the zip, valid 15 minutes",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ComplianceEvidenceExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Compliance.EvidenceExport.Output",
         "x-validate": null
       },
       "ScriptHandlersReloadOutput": {
@@ -25103,6 +25732,57 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/compliance/privacy-notice": {
+      "get": {
+        "callbacks": {},
+        "description": "Generates a markdown snippet for the privacy notice of the app this environment serves: the data kinds it\nkeeps with their retention periods, the consent mode, the service providers that receive its data (the\nsubprocessor list, without your own infrastructure) and the data subject rights with their deadlines. It is\na template for your counsel to review, not legal advice.\n",
+        "operationId": "compliance.privacy_notice",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompliancePrivacyNoticeOutput"
+                }
+              }
+            },
+            "description": "Generate a privacy-notice snippet"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Generate a privacy-notice snippet",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}": {
       "get": {
         "callbacks": {},
@@ -26539,6 +27219,238 @@
         "x-ket-confirm": "never",
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/audit_sinks/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an audit sink (soft delete): nothing more is sent to it. What it already received stays.",
+        "operationId": "audit_sinks.delete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asi_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asi_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditSink"
+                }
+              }
+            },
+            "description": "Delete an audit sink"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an audit sink",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One audit sink with its delivery state. The secret is never returned.",
+        "operationId": "audit_sinks.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asi_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asi_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditSink"
+                }
+              }
+            },
+            "description": "Get an audit sink"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an audit sink",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "audit:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Renames, reconfigures (config is replaced whole), rotates the secret, pauses (enabled false) or resumes an audit sink; delivery resumes from its cursor.",
+        "operationId": "audit_sinks.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asi_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asi_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "description": "webhook: {url}; syslog: {host, port (514), protocol tcp|tls|udp (tls), facility 0..23 (13)}; s3: {url (bucket URL, path style), prefix (ket-audit), region (us-east-1), access_key_id}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "re-enabling clears the failure count",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "publish_checkpoints": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secret": {
+                    "description": "webhook: the HMAC signing key; s3: the secret access key. Write-only.",
+                    "maxLength": 512,
+                    "minLength": 16,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AuditSinks.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditSink"
+                }
+              }
+            },
+            "description": "Update an audit sink"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an audit sink",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "write",
         "x-ket-scope": "org"
       }
     },
@@ -33919,7 +34831,7 @@
     "/api/v1/environments/{env_id}/dsr/{id}/cancel": {
       "post": {
         "callbacks": {},
-        "description": "Cancels a data subject request that has not started its work yet (status received or resolving), or withdraws\nan object or restrict request at any time: the person's new data is accepted again. An erasure or export that\nis already running cannot be undone (conflict). Returns the request with status canceled.\n",
+        "description": "Cancels a data subject request that has not started its work yet (status received or resolving), or withdraws\nan object or restrict request at any time: the person's new data is accepted again. An erasure or export that\nis already running cannot be undone (conflict). Returns the request with status canceled. Agents need a human\nconfirmation (withdrawing an objection resumes processing of the person's data).\n",
         "operationId": "dsr.cancel",
         "parameters": [
           {
@@ -33973,7 +34885,7 @@
         "tags": [
           "compliance"
         ],
-        "x-ket-confirm": "never",
+        "x-ket-confirm": "always",
         "x-ket-permission": "dsr:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
@@ -37941,6 +38853,57 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/compliance/subprocessors": {
+      "get": {
+        "callbacks": {},
+        "description": "Generates the subprocessor list from the install's configuration, so it cannot drift: the app database,\nClickHouse, Valkey and object storage hosts, the KMS, AI providers and web search providers, webhook\nendpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or\npath), region when configured, purpose, the personal data that reaches it and where it is configured;\nentries with the same category, name and host are merged. markdown is the same list as a page for your own\nnotice or DPA annex. Hosts you run yourself are infrastructure, not subprocessors.\n",
+        "operationId": "compliance.subprocessors",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceSubprocessorsOutput"
+                }
+              }
+            },
+            "description": "List the install's subprocessors"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the install's subprocessors",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/crashes": {
       "get": {
         "callbacks": {},
@@ -40159,6 +41122,57 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/data_keys": {
+      "get": {
+        "callbacks": {},
+        "description": "The AES-256 data keys that seal the environment's personal-data objects at rest (crash dumps, attachments,\nfeedback media, replays, exports, AI bodies), newest first: kid, state (active, retired, destroyed) and the\nvault key wrapping each. Key bytes are never returned.\n",
+        "operationId": "env_data_keys.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvDataKeysListOutput"
+                }
+              }
+            },
+            "description": "List an environment's object encryption keys"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List an environment's object encryption keys",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/webhooks/{id}/test": {
       "post": {
         "callbacks": {},
@@ -40590,6 +41604,57 @@
         "x-ket-permission": "keys:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/data_keys/rotate": {
+      "post": {
+        "callbacks": {},
+        "description": "Creates a new active data key for the environment's sealed objects; the previous one becomes retired and\nstill opens the objects it sealed until they expire (objects are not re-encrypted). Rotating the vault key\nthat wraps these keys is vault.rewrap instead.\n",
+        "operationId": "env_data_keys.rotate",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvDataKeysRotateOutput"
+                }
+              }
+            },
+            "description": "Rotate an environment's object encryption key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rotate an environment's object encryption key",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/groups/{group_type}/search": {
@@ -48081,6 +49146,69 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/audit_sinks/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends one probe to the sink with its stored settings (webhook: a signed `audit.test` POST; syslog: a `test` message; s3: an object under <prefix>/<org>/_ket_probe/) and reports ok, the error (no secrets) and the latency. A failed probe is a successful call with ok false.",
+        "operationId": "audit_sinks.test",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asi_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asi_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditSinksTestOutput"
+                }
+              }
+            },
+            "description": "Test an audit sink"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test an audit sink",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/admin/health": {
       "get": {
         "callbacks": {},
@@ -53207,6 +54335,83 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/audit/verify": {
+      "get": {
+        "callbacks": {},
+        "description": "Recomputes the daily audit checkpoints of the org (a SHA-256 chain over each UTC day's entries in id order,\nseeded with the previous day's root) from `from` to `to` (at most 366 days) and compares them with the stored\nroots. Status per day: ok; mismatch (an entry was changed, added or deleted after the checkpoint); chain_broken\n(a checkpoint was altered or removed); missing (entries but no checkpoint for a past day); pending (not\ncheckpointed yet). `ok` is false when any day is not ok or pending.\n",
+        "operationId": "audit.verify",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "first UTC day (default 30 days before `to`)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "first UTC day (default 30 days before `to`)",
+              "format": "date",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "last UTC day (default yesterday)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "last UTC day (default yesterday)",
+              "format": "date",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditVerifyOutput"
+                }
+              }
+            },
+            "description": "Verify the audit log's integrity"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Verify the audit log's integrity",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "audit:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/c/v1/users/{app_user_id}/values": {
       "get": {
         "callbacks": {},
@@ -57206,6 +58411,215 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/audit": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's audit log, newest first, `limit` per page (pass `next` as `after`): every Op that changed something\n(who, which surface and key, IP, request id, the changed fields as [old, new] with secrets redacted) and every\naudited sensitive read (op `read:<name>`: raw SQL runs, data and DSR exports, secret reveals, presigned object\ndownloads, agent reads of PII). Filters: actor_id, actor_kind, op (exact, or a prefix ending in `*`),\nresource_type, resource_id, project, env, key_id, request_id, from/to.\n",
+        "operationId": "audit.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`mem_…`, `key_…`, `agr_…` or `system`",
+            "in": "query",
+            "name": "actor_id",
+            "required": false,
+            "schema": {
+              "description": "`mem_…`, `key_…`, `agr_…` or `system`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor_kind",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only entries of this `env_…` environment",
+            "in": "query",
+            "name": "env",
+            "required": false,
+            "schema": {
+              "description": "only entries of this `env_…` environment",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "inclusive",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "inclusive",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "entries made with this API key",
+            "in": "query",
+            "name": "key_id",
+            "required": false,
+            "schema": {
+              "description": "entries made with this API key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an Op name, or a prefix ending in `*` (`flags.*`, `read:*` for every audited read)",
+            "in": "query",
+            "name": "op",
+            "required": false,
+            "schema": {
+              "description": "an Op name, or a prefix ending in `*` (`flags.*`, `read:*` for every audited read)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only entries of this `prj_…` project",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "only entries of this `prj_…` project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "resource_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the Op name's first segment, e.g. `flags`",
+            "in": "query",
+            "name": "resource_type",
+            "required": false,
+            "schema": {
+              "description": "the Op name's first segment, e.g. `flags`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "exclusive",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "exclusive",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditListOutput"
+                }
+              }
+            },
+            "description": "List the audit log"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the audit log",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "entries"
+        },
+        "x-ket-permission": "audit:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/ai/rate-limits/{id}": {
@@ -62862,6 +64276,83 @@
         "x-ket-permission": "dsr:write",
         "x-ket-risk": "destructive",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/audit/checkpoints": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's daily audit checkpoints from `from` to `to` (at most 366 days), oldest first: entry count, root\nhash and the previous day's root (hex SHA-256). Publish or archive the roots elsewhere (or let an audit sink\nwith publish_checkpoints do it) so a later audit.verify can prove the log was not rewritten.\n",
+        "operationId": "audit.checkpoints",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 30 days before `to`",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default 30 days before `to`",
+              "format": "date",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default today",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "default today",
+              "format": "date",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditCheckpointsOutput"
+                }
+              }
+            },
+            "description": "List audit checkpoints"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List audit checkpoints",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "audit:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/experiments/{id}": {
@@ -68634,6 +70125,426 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/audit_sinks": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's audit sinks (webhook, syslog, S3-compatible), oldest first, paged with limit/after, with delivery state (cursor, counts, last error). Secrets are never returned.",
+        "operationId": "audit_sinks.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditSinksListOutput"
+                }
+              }
+            },
+            "description": "List audit sinks"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List audit sinks",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "sinks"
+        },
+        "x-ket-permission": "audit:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Streams the org's audit log to a SIEM or archive, every minute (entries a minute old, in order, never twice\non success): webhook (POST of JSON batches, Standard Webhooks HMAC signature with `secret`), syslog (RFC 5424\nover tcp, tls or udp) or s3 (an S3-compatible bucket, one JSONL object per hour, SigV4 with access_key_id and\n`secret`). Entries are sent as their canonical JSON, so the receiver can recompute the audit.verify roots;\npublish_checkpoints also sends each daily root.\n",
+        "operationId": "audit_sinks.create",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "backfill": {
+                    "description": "stream the whole existing log first (default false: entries from now on)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "config": {
+                    "description": "webhook: {url}; syslog: {host, port (514), protocol tcp|tls|udp (tls), facility 0..23 (13)}; s3: {url (bucket URL, path style), prefix (ket-audit), region (us-east-1), access_key_id}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "webhook",
+                      "syslog",
+                      "s3"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "publish_checkpoints": {
+                    "description": "also send each daily checkpoint root (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secret": {
+                    "description": "webhook: the HMAC signing key; s3: the secret access key. Write-only.",
+                    "maxLength": 512,
+                    "minLength": 16,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind",
+                  "config"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AuditSinks.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditSink"
+                }
+              }
+            },
+            "description": "Create an audit sink"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an audit sink",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/audit/export": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's audit log (same filters and order as audit.list) as JSONL or CSV text, up to 10,000 entries per call;\npass `next` as `after` for the rest. CSV cells that a spreadsheet would run as a formula are prefixed with '.\nNeeds audit:read and data:export; the export itself is audited (read:audit.export).\n",
+        "operationId": "audit.export",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`mem_…`, `key_…`, `agr_…` or `system`",
+            "in": "query",
+            "name": "actor_id",
+            "required": false,
+            "schema": {
+              "description": "`mem_…`, `key_…`, `agr_…` or `system`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "actor_kind",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous call",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous call",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only entries of this `env_…` environment",
+            "in": "query",
+            "name": "env",
+            "required": false,
+            "schema": {
+              "description": "only entries of this `env_…` environment",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default jsonl",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "description": "default jsonl",
+              "enum": [
+                "jsonl",
+                "csv"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "inclusive",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "inclusive",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "entries made with this API key",
+            "in": "query",
+            "name": "key_id",
+            "required": false,
+            "schema": {
+              "description": "entries made with this API key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "rows per call (default 1000)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "rows per call (default 1000)",
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an Op name, or a prefix ending in `*` (`flags.*`, `read:*` for every audited read)",
+            "in": "query",
+            "name": "op",
+            "required": false,
+            "schema": {
+              "description": "an Op name, or a prefix ending in `*` (`flags.*`, `read:*` for every audited read)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only entries of this `prj_…` project",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "description": "only entries of this `prj_…` project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "resource_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the Op name's first segment, e.g. `flags`",
+            "in": "query",
+            "name": "resource_type",
+            "required": false,
+            "schema": {
+              "description": "the Op name's first segment, e.g. `flags`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "exclusive",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "exclusive",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditExportOutput"
+                }
+              }
+            },
+            "description": "Export the audit log"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export the audit log",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "audit:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/cohorts/{id}/duplicate": {
       "post": {
         "callbacks": {},
@@ -72071,6 +73982,81 @@
         "x-ket-permission": "users:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/compliance/evidence": {
+      "post": {
+        "callbacks": {},
+        "description": "Builds the org's evidence pack for a SOC 2 / ISO 27001 audit and returns a link (valid 15 minutes) to the zip:\nthe control catalog, installed version, redacted boot config, members with roles and 2FA status, API key\ninventory (never tokens), encryption keys (kids and dates, never key bytes), the window's audit entries as\ncanonical JSON with the daily checkpoint roots, script deployments, compliance job runs, data subject\nrequests with deadlines (never subject values), retention and consent settings per environment and the\nsubprocessor list. days (default 90, at most 366) sets the window. docs/compliance/control-mapping.md maps\neach file to the controls it evidences.\n",
+        "operationId": "compliance.evidence_export",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "days": {
+                    "default": 90,
+                    "description": "the window of the audit, deployment, job and DSR files",
+                    "maximum": 366,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Compliance.EvidenceExport.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceEvidenceExportOutput"
+                }
+              }
+            },
+            "description": "Download the compliance evidence pack"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Download the compliance evidence pack",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}": {
