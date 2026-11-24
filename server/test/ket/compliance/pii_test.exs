@@ -146,6 +146,14 @@ defmodule Ket.Compliance.PIITest do
       assert out == "card [redacted:credit_card]" and PII.drop_event?(findings)
     end
 
+    test "a UUID is not a card number, even when its digit groups pass Luhn" do
+      for id <- ["19d62068-2318-4859-8947-39a283201571", "12345678-1234-1234-1234-123456789012"],
+          do: assert({^id, []} = PII.scrub(id, :crash, Policy.default()))
+
+      assert {"[redacted:credit_card]", [_]} =
+               PII.scrub("4111-1111-1111-1111", :crash, Policy.default())
+    end
+
     test "flag_only keeps the value and names the detector" do
       {out, findings} = PII.scrub("ada@example.com or 203.0.113.9", :feedback, Policy.default())
       assert out == "ada@example.com or 203.0.113.9"

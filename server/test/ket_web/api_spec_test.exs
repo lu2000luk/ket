@@ -1,6 +1,8 @@
 defmodule KetWeb.ApiSpecTest do
   use ExUnit.Case, async: true
 
+  alias OpenApiSpex.Schema
+
   @spec_file Path.expand("../../priv/openapi/ket.json", __DIR__)
 
   setup_all do
@@ -54,10 +56,12 @@ defmodule KetWeb.ApiSpecTest do
     assert update["x-ket-permission"] == "flags:write"
     refute Map.has_key?(update, "x-ket-page")
 
-    # every Op with `limit`/`after` and one array in its output (or its `page_items`) is pageable
+    # every Op with `limit`/`after` and one array in its output (or its `page_items`) is pageable; a chunked text
+    # export (audit.export: `content` + `next`) has no items to page
     pageable =
       for op <- Ket.Ops.all(),
           Map.has_key?(op.input.schema().properties, :after),
+          op.page_items || Enum.any?(Map.values(op.output.schema().properties || %{}), &array?/1),
           do: {op.name, KetWeb.ApiSpec.page(op.input.schema(), op.output.schema(), op.page_items)}
 
     assert pageable != []
@@ -109,4 +113,8 @@ defmodule KetWeb.ApiSpecTest do
     assert Jason.decode!(File.read!(@spec_file)) == json,
            "regenerate: MIX_ENV=test mix openapi.spec.json --spec KetWeb.ApiSpec --pretty priv/openapi/ket.json"
   end
+
+  defp array?(%Schema{type: :array}), do: true
+  defp array?(mod) when is_atom(mod) and mod not in [nil, true, false], do: array?(mod.schema())
+  defp array?(_schema), do: false
 end

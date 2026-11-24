@@ -71,7 +71,8 @@ defmodule Ket.Feedback.Inbox do
 
   defp tag(q, t) when is_binary(t) do
     if Repo.dialect() == :postgres,
-      do: where(q, [e], fragment("? @> ?::jsonb", e.tags, ^Jason.encode!([t]))),
+      # Postgrex JSON-encodes a jsonb parameter itself: pass the list, not its JSON text
+      do: where(q, [e], fragment("? @> ?::jsonb", e.tags, ^[t])),
       else:
         where(q, [e], fragment("EXISTS (SELECT 1 FROM json_each(?) WHERE value = ?)", e.tags, ^t))
   end

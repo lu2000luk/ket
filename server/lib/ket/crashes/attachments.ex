@@ -55,7 +55,7 @@ defmodule Ket.Crashes.Attachments do
           false
       end
     else
-      match?({:ok, _}, Storage.local_path(key))
+      exists?(key)
     end
   rescue
     e ->
@@ -104,7 +104,7 @@ defmodule Ket.Crashes.Attachments do
     with %{"key" => key, "stored" => true} = a when is_binary(key) <- find(payload, id),
          # the key is the pipeline's, never input; checked against the target anyway
          true <- String.starts_with?(key, prefix),
-         {:ok, _} <- Storage.local_path(key),
+         true <- exists?(key),
          now = System.os_time(:second),
          {:ok, url} <- Storage.presign_get(key, @ttl_s, filename: download_name(a), now: now) do
       {:ok,
@@ -119,6 +119,15 @@ defmodule Ket.Crashes.Attachments do
        }}
     else
       _ -> {:error, Error.new(:not_found, "attachment not found or not stored")}
+    end
+  end
+
+  # a sealed object (06 §5.8 at-rest encryption) exists too: the download route opens it
+  defp exists?(key) do
+    case Storage.local_path(key) do
+      {:ok, _} -> true
+      {:error, :sealed} -> true
+      _ -> false
     end
   end
 

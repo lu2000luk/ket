@@ -16,6 +16,7 @@ defmodule Ket.Compliance.DSR.Registry do
     Stores.Sessions,
     Stores.Crashes,
     Stores.Feedback,
+    Stores.ConsentRecords,
     Stores.AI,
     Stores.Scripts,
     Stores.Flags,
