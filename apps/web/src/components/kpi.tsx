@@ -61,6 +61,7 @@ export function KpiCard({
   exact = formatNumber,
   higherIsBetter = true,
   loading,
+  error,
   selected,
   onSelect,
   footer,
@@ -74,6 +75,8 @@ export function KpiCard({
   exact?: (n: number) => string;
   higherIsBetter?: boolean;
   loading?: boolean;
+  /** the query failed: say so instead of a delta that reads like "no data" */
+  error?: boolean;
   selected?: boolean;
   onSelect?: () => void;
   footer?: ReactNode;
@@ -95,6 +98,8 @@ export function KpiCard({
       <span className="flex min-h-6 items-center justify-between gap-2">
         {loading ? (
           <Skeleton className="h-3 w-16" />
+        ) : error ? (
+          <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
         ) : (
           <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
         )}
