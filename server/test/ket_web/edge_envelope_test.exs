@@ -140,6 +140,23 @@ defmodule KetWeb.Edge.EnvelopeTest do
         end
       end
     end
+
+    test "android-attachment spools the screenshot and the log byte for byte", ctx do
+      raw = File.read!(Path.join(@fixtures, "android-attachment.body"))
+      auth = "Sentry sentry_version=7, sentry_key=" <> ctx.pk
+      conn = post(@sentry, raw, [{"x-sentry-auth", auth}])
+      assert conn.status == 200, conn.resp_body
+
+      [{_, r}] = records()
+      assert [png, log] = r.attachments
+
+      assert {png["name"], png["content_type"], log["name"]} ==
+               {"screenshot.png", "image/png", "app.log"}
+
+      assert <<0x89, "PNG", _::binary>> = File.read!(png.path)
+      assert byte_size(File.read!(png.path)) == png["size"]
+      assert File.read!(log.path) == "10:01:59 I cart: pay tapped\n10:02:00 E cart: npe\n"
+    end
   end
 
   describe "the Ket route" do

@@ -182,9 +182,33 @@ jobs:
           if [ -z "$pk" ]; then echo "no publishable key in rpc output:"; echo "$out"; exit 1; fi
           echo "::add-mask::$pk"
           echo "KET_SENTRY_DSN=http://$pk@127.0.0.1:8080/i/v1/sentry/1" >> "$GITHUB_ENV"
+      # SDK versions: package.json (@sentry/node 11.11.0), python/requirements.txt (sentry-sdk 2.74.0),
+      # go/go.mod (sentry-go v0.50.0), dotnet/SentryCompat.csproj (Sentry 6.12.1); toolchains in scripts/sentry-compat/mise.toml
+      - name: install Python, Go and .NET (scripts/sentry-compat/mise.toml)
+        working-directory: scripts/sentry-compat
+        run: mise trust && mise install
       - name: send an error with @sentry/node and wait for it in ClickHouse
         working-directory: scripts/sentry-compat
         run: npm ci && KET_CH_URL=http://ket:ket@127.0.0.1:18123 node smoke.mjs
+      - name: send an error and a message with sentry-sdk (Python) and wait for them
+        working-directory: scripts/sentry-compat
+        run: |
+          mise x -- python -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/python" -m pip install -r python/requirements.txt
+          KET_CH_URL=http://ket:ket@127.0.0.1:18123 node smoke.mjs --sdk python -- "$RUNNER_TEMP/py/bin/python" -I python/send.py
+      - name: send an error and a message with sentry-go and wait for them
+        working-directory: scripts/sentry-compat
+        run: |
+          (cd go && mise x -- go build -buildvcs=false -o "$RUNNER_TEMP/sentry-go" .)
+          KET_CH_URL=http://ket:ket@127.0.0.1:18123 node smoke.mjs --sdk go -- "$RUNNER_TEMP/sentry-go"
+      - name: send an error with Sentry for .NET and wait for it
+        working-directory: scripts/sentry-compat
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+          DOTNET_NOLOGO: "1"
+        run: |
+          (cd dotnet && mise x -- dotnet build -c Release -o "$RUNNER_TEMP/sentry-dotnet")
+          KET_CH_URL=http://ket:ket@127.0.0.1:18123 mise x -- node smoke.mjs --sdk dotnet -- dotnet "$RUNNER_TEMP/sentry-dotnet/SentryCompat.dll"
       - if: failure()
         run: $COMPOSE logs --no-color
 
