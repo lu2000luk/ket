@@ -123,6 +123,38 @@ func TestCaptureIdentifyAliasGroup(t *testing.T) {
 	}
 }
 
+func TestConsent(t *testing.T) {
+	h := &fakeHTTP{handle: ok200}
+	clk := newClock()
+	c := newTest(t, h, clk, Options{})
+	c.SetConsent(SetConsent{DistinctID: "u1", Purposes: map[string]bool{"analytics": true, "marketing": false},
+		PolicyVersion: "3", Source: "settings"})
+	c.Capture(Capture{Event: "a", DistinctID: "u1", Consent: map[string]bool{"analytics": true, "personalization": true}})
+	c.Capture(Capture{Event: "b", DistinctID: "u1"})
+	flush(t, c)
+	rs := h.on("/i/v1/batch")
+	if len(rs) != 1 {
+		t.Fatalf("%d batch requests", len(rs))
+	}
+	ts := clk.Now().UnixMilli()
+	lib := Props{{Key: "$lib", Value: "ket-go"}, {Key: "$lib_version", Value: Version}}
+	states := map[string]any{"analytics": "granted", "marketing": "denied", "personalization": "denied",
+		"replay": "denied", "ai_logging": "denied"}
+	want := []Event{
+		{Event: "$consent", TS: ts, AppUserID: "u1", Context: lib, Consent: 0x4001,
+			Properties: wire.SortedProps(map[string]any{"purposes": states, "policy_version": "3", "source": "settings"})},
+		{Event: "a", TS: ts, AppUserID: "u1", Context: lib, Consent: 0x4005, Properties: Props{}},
+		{Event: "b", TS: ts, AppUserID: "u1", Context: lib, Properties: Props{}},
+	}
+	body, _ := wire.EncodeBody(wire.Batch{Events: want}, nil)
+	if !bytes.Equal(rs[0].body[36:], body) {
+		t.Fatalf("body differs:\n got %x\nwant %x", rs[0].body[36:], body)
+	}
+	if ConsentBits(nil) != 0 || ConsentBits(map[string]bool{}) != 0x4000 {
+		t.Fatal("ConsentBits")
+	}
+}
+
 func TestLimitsAndBeforeSend(t *testing.T) {
 	h := &fakeHTTP{handle: ok200}
 	c := newTest(t, h, newClock(), Options{BeforeSend: func(e *Event) *Event {

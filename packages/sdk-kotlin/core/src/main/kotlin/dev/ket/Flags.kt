@@ -14,6 +14,8 @@ public class FlagDetails(
     public val ruleId: String? = null,
     public val flagVersion: Long? = null,
     public val errorCode: String? = null,
+    /** The detail of [reason], e.g. a policy's explore/exploit split (05 §8). */
+    public val reasonDetail: String? = null,
 ) {
     override fun toString(): String = "FlagDetails($key=$value, variant=$variant, reason=$reason)"
 }
@@ -242,6 +244,7 @@ public class KetFlags internal constructor(private val k: Ket.Internals) {
                 reason = f["reason"] as? String ?: "STATIC",
                 ruleId = f["ruleId"] as? String,
                 flagVersion = (f["fv"] as? Number)?.toLong(),
+                reasonDetail = f["reasonDetail"] as? String,
             )
             ((f["enum"] ?: f["members"] ?: cacheMembers?.get(key)) as? List<*>)?.let { m -> mem[key] = m.filterIsInstance<String>() }
         }

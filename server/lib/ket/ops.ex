@@ -321,6 +321,7 @@ defmodule Ket.Ops do
     Ket.Ops.FeedbackSettings.Get,
     Ket.Ops.FeedbackSettings.Update,
     Ket.Ops.ConsentConfigs.Update,
+    Ket.Ops.ConsentRecords.List,
     Ket.Ops.ElixirHooks.Create,
     Ket.Ops.ElixirHooks.Delete,
     Ket.Ops.ElixirHooks.Get,

@@ -18,7 +18,10 @@ What is here: the whole API of `docs/plan/02-ingestion-and-data-model.md` §14.2
 ket.setUserProperties({ plan: "pro" }); ket.setOnce({ first_seen: "…" }); ket.unset(["trial"]);
 ket.register({ app: "web" }); ket.registerOnce({ ab: "a" }); ket.unregister("app"); ket.superProperties;
 ket.group("company", "acme", { tier: "gold" }); ket.groups; ket.resetGroups("company");
-ket.optIn(); ket.optOut(); ket.hasOptedIn(); ket.hasOptedOut(); ket.consent; // "granted" | "pending" | "denied"
+ket.optIn(); ket.optOut(); ket.hasOptedIn(); ket.hasOptedOut();
+ket.consent.set({ analytics: true, marketing: false }, { source: "banner" }); // per purpose, 06 §5.3.2
+ket.consent.get(); ket.consent.onChange(cb); ket.consent.region; ket.consent.mode; ket.consent.needsPrompt;
+await ket.forgetMe(); // onForgetMe hook (your backend files the erasure), then a local wipe
 ket.anonymousId; ket.appUserId; ket.sessionId; ket.sessionHeaders(); // {"x-ket-session": "ses_…"} for your backend
 ket.captureException(err, { tags: { route: "/checkout" } }); ket.captureMessage("slow", "warning"); ket.addBreadcrumb({ type: "custom", message: "…" });
 await ket.computed.get("plan_limit"); const off = ket.computed.subscribe(["ltv"], (k, v, ver) => {}, { user: true });
@@ -29,7 +32,7 @@ ket.debug(true); await ket.flush(); await ket.shutdown();
 Behaviour worth knowing:
 
 - Queue: IndexedDB (atomic freeze), else localStorage, else memory. Web Locks make one tab the sender; without them (or on the fallbacks) every event gets an explicit uuid. Batches are 20 events or 10 s, retry with full-jitter backoff (1 s to 5 min, 7 days), pause 1 h on 401/403, split on 413, re-encode on 415, fall back to JSON on `unsupported_wire_version`.
-- Consent: `consent: "pending"` holds up to 100 events in memory for 30 s until `optIn()`; `optOut()` clears the queue and persists the decision. The per-event consent bits follow SDK_SPEC §2. `"auto"` has no region source yet, so it behaves as granted with no recorded state (bits 0) until a decision is made.
+- Consent (`docs/guides/consent.md`): `consent: "auto"` (default) asks `GET /f/v1/bootstrap` for the visitor's region and mode, holding events in memory meanwhile (an opt_out mode is cached for a day, so a reload need not wait); `opt_in` (also `"pending"`) holds up to 100 events in memory for 30 s until analytics is granted; `opt_out` sends with no recorded state (bits 0) until a decision; a region mapped to `cookieless` switches to cookieless mode. A failed bootstrap sends without a recorded state and stores nothing (the edge decides). `consent: { mode, respectGPC, respectDNT, tcf, googleConsentMode, persistence, policyVersion, repromptDays, bootstrap }` (06 §5.3.2). Every decision sends a `$consent` proof record (alone through `/i/v1/e` while analytics is denied; `beforeSend` does not see it); revoking analytics clears the queue, session, flags cache and identity. `ai.headers()` carries `ket-consent` once a decision exists. Node: `track({ …, consent: { analytics: true } })`, a scope's `consent`, and `setConsent({ userId, purposes })`.
 - `cookieless: true` stores nothing (no localStorage, sessionStorage, cookie or IndexedDB), sets consent bit 15 so the edge derives the daily anonymous id (02 §3.8), and disables `identify` and `alias`.
 - A page load whose stored decision is "denied" sends nothing and clears a queue an earlier load left, opening IndexedDB only when the database exists (`indexedDB.databases()`), so a denial never creates it.
 - Sessions: one session across tabs: the session cookie is read on every event and a newer session another tab wrote wins.

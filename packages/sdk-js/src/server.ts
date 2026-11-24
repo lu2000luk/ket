@@ -2,6 +2,7 @@
 // a memory queue (a file optionally, Node), frozen KPK frames, up to 4 requests in flight, the browser
 // SDK's response table, request-scoped context, crash capture (06 §2) and local flag evaluation.
 import type { KpkEvent, Props } from "@ket/wire";
+import { purposeBits, recorded } from "./consent.ts";
 import { buildFrame, jsonBody, stamp, withUuids, type Zip } from "./frame.ts";
 import { type Counters, sanitize } from "./limits.ts";
 import { type AnyRequest, type RequestMetaOptions, requestMeta } from "./request.ts";
@@ -14,6 +15,7 @@ import {
 import { createServerFlags, type KetServerFlags, type ServerFlagsOptions } from "./server-flags.ts";
 import type { Frame } from "./store.ts";
 import { type IdentitySecret, type MintOptions, mintUserToken } from "./token.ts";
+import type { Purpose } from "./types.ts";
 import { DAY, sesForm, timeoutSignal, tm, uuidv7 } from "./util.ts";
 
 export type { KpkEvent, Props } from "@ket/wire";
@@ -89,6 +91,11 @@ export interface Common extends Ids {
   ip?: string;
   /** The end user's user agent (`$user_agent`), parsed for OS, browser and device. */
   userAgent?: string;
+  /**
+   * The user's recorded consent (06 §5.3.3): sent as the event's bitmask, so the edge keeps the
+   * granted purposes; without it the edge applies analytics only (no region is known for a backend).
+   */
+  consent?: Partial<Record<Purpose, boolean>>;
 }
 
 export interface CaptureInput extends Common {
@@ -114,6 +121,8 @@ export interface RequestScope {
   properties?: Props;
   /** Attached to crashes captured in the scope. */
   request?: { method?: string; url?: string };
+  /** The request user's recorded consent: the default `consent` of every event in the scope. */
+  consent?: Partial<Record<Purpose, boolean>>;
   /** The runtime's `waitUntil` (Workers `ctx.waitUntil`, Next `after`): background sends use it. */
   waitUntil?: (p: Promise<unknown>) => void;
 }
@@ -133,6 +142,18 @@ export interface KetServer {
   track(e: CaptureInput): void;
   /** `$identify`: links `anonymousId` (if given) to `userId`, with person properties. */
   identify(e: Common & { set?: Props; setOnce?: Props }): void;
+  /**
+   * `$consent`: records a user's decision (the proof row of `consent_records.list`, 06 §5.3.2), e.g.
+   * from your own settings page; pass the same purposes as `consent` on later events.
+   */
+  setConsent(
+    e: Common & {
+      purposes: Partial<Record<Purpose, boolean>>;
+      policyVersion?: string;
+      bannerVersion?: string;
+      source?: "banner" | "api" | "settings";
+    },
+  ): void;
   /** `$set`: person properties without another event. */
   setUserProperties(e: Common & { set?: Props; setOnce?: Props; unset?: string[] }): void;
   /** `$create_alias`: `userId` becomes an alias of `previousId`. */
@@ -366,6 +387,7 @@ export function createServerClient(
           : context,
       properties: { ...s?.properties, ...props },
       ...(c.groups ? { groups: { ...c.groups } } : {}),
+      ...(c0.consent || s?.consent ? { consent: purposeBits(c0.consent ?? s?.consent ?? {}) } : {}),
       ...extra,
     };
     let out = sanitize(ev, counters, log);
@@ -741,6 +763,19 @@ export function createServerClient(
     track,
     identify: (e) => capture("$identify", e, {}, person(e), true),
     setUserProperties: (e) => capture("$set", e, {}, person(e), true),
+    setConsent: (e) =>
+      capture(
+        "$consent",
+        { ...e, consent: e.purposes },
+        {
+          purposes: recorded(e.purposes),
+          ...(e.policyVersion ? { policy_version: e.policyVersion } : {}),
+          ...(e.bannerVersion ? { banner_version: e.bannerVersion } : {}),
+          source: e.source ?? "api",
+        },
+        {},
+        true,
+      ),
     alias: (e) => capture("$create_alias", e, { $previous_id: e.previousId }, {}, true),
     group,
     groupIdentify: group,

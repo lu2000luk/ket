@@ -27,7 +27,9 @@ ket.group("company", "acme")
 ket.screen("Cart")
 ket.register(mapOf("tier" to "gold"))   // super properties
 ket.reset()                              // on logout: new anonymous id and session
-ket.optOut() / ket.optIn()
+ket.optOut() / ket.optIn()             // every purpose; both record a $consent proof
+ket.setConsent(mapOf(Purpose.ANALYTICS to true, Purpose.MARKETING to false), source = "banner", policyVersion = "3")
+ket.consent()                            // Purpose -> GRANTED / DENIED / PENDING; ket.onConsentChange { … }
 ket.flush()
 
 if (ket.flags.getBool("new-checkout", false)) { … }   // logs $flag_exposure
@@ -40,6 +42,10 @@ ket.shutdown()                                       // flush, stop threads, rem
 ```
 
 Crashes (06 §2.1): uncaught exceptions are written to `filesDir/<name>-crashes` on the crashing thread and sent to `POST /i/v1/envelope` on the next start (at most 30 envelopes / 5 MB, oldest dropped); an ANR watchdog reports a main looper blocked for more than 5 s (not while a debugger is attached); on API 30+ `ApplicationExitInfo` reports ANRs and native crashes of earlier runs (the first run only marks the history). Without a crash directory (no persistence, cookieless) an uncaught crash is sent from a separate thread, waiting at most 2 s. `captureException` stores in the background and sends the same exception at most once per 5 s, 30 per minute. Crashes carry `extra.$active_flags` (the flags read, ≤ 50, 05 §7.1) and identify the user only with consent granted. `cookieless = true` stores nothing (memory queue, no crash files), sets consent bit 15 and disables identify/alias.
+
+Consent (06 §5.3.2): `setConsent` / `grantAll` / `denyAll` record a per-purpose decision (stored with the identity, a `$consent` proof record sent even when analytics is denied); events carry PRESENT plus the granted purposes; revoking analytics clears held and queued events, stored crashes, the session, the flag cache and the identity. Under `AUTO` the edge decides by region (no bootstrap call on Android yet).
+
+The server SDK takes `Capture.consent = mapOf("analytics" to true, …)` per event (else the edge keeps analytics only) and `setConsent(userId, purposes, source, policyVersion)` for a decision made in your backend.
 
 `KetConfig` options: `consent` (`AUTO` = granted with no recorded decision, `GRANTED`, `PENDING`, `DENIED`), `persistence`, `flushAt` (50), `flushIntervalMs` (30 s), `sessionIdleMinutes` (30), `appVersion`, `client`, `wire` (`KPK` / `JSON`), `debug`, `userToken`, `userTokenProvider` (called with the app user id when no token is set or it expires within a minute, 10 s timeout), `beforeSend`, `captureLifecycle` (on: `$app_installed`, `$app_updated`, `$app_opened`, `$app_backgrounded`, `$deep_link_opened`), `captureScreens` (off: `$screen` per resumed Activity, named after its class), `cookieless` (off), `captureCrashes` (on), `crashSampleRate` (1.0), `ignoreErrors` (regexes on `Type: message`), `beforeSendCrash` (redact or drop a crash item before it is stored). Install and update detection needs storage: with `persistence = false` or `cookieless` no `$app_installed` / `$app_updated` is sent; under `PENDING` the version is recorded once consent is granted.
 

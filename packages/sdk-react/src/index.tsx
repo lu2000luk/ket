@@ -108,7 +108,27 @@ function serverKet(o?: KetOptions): Ket {
     optOut: noop,
     hasOptedOut: () => false,
     hasOptedIn: () => false,
-    consent: "pending",
+    consent: {
+      get: () => ({
+        analytics: "pending",
+        marketing: "pending",
+        personalization: "pending",
+        replay: "pending",
+        ai_logging: "pending",
+      }),
+      set: noop,
+      grantAll: noop,
+      denyAll: noop,
+      onChange: () => noop,
+      showSettings: noop,
+      region: null,
+      mode: null,
+      ready: new Promise<void>(() => {}),
+      needsPrompt: false,
+      banner: null,
+      decidedAt: null,
+    },
+    forgetMe: async () => {},
     flush: async () => {},
     shutdown: async () => {},
     debug: noop,
@@ -234,6 +254,41 @@ export function useFlags(): Record<string, EvaluationDetails<FlagValue>> {
     return ket.flags.onChange("*", () => setAll(ket.flags.getAll()));
   }, [ket]);
   return all;
+}
+
+/**
+ * Per-purpose consent (06 §5.3.2): the current state, re-rendered on every decision, plus `set`,
+ * `grantAll`, `denyAll`, `showSettings` and whether the banner should ask (`needsPrompt`).
+ */
+export function useConsent() {
+  const ket = useKet();
+  const [state, setState] = useState(() => ket.consent.get());
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setState(ket.consent.get());
+    void ket.consent.ready.then(() => {
+      if (!live) return;
+      setReady(true);
+      setState(ket.consent.get());
+    });
+    const off = ket.consent.onChange(setState);
+    return () => {
+      live = false;
+      off();
+    };
+  }, [ket]);
+  return {
+    state,
+    ready,
+    needsPrompt: ready && ket.consent.needsPrompt,
+    region: ket.consent.region,
+    mode: ket.consent.mode,
+    set: ket.consent.set,
+    grantAll: ket.consent.grantAll,
+    denyAll: ket.consent.denyAll,
+    showSettings: ket.consent.showSettings,
+  };
 }
 
 /**

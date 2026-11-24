@@ -4,3 +4,4 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Profiling a node and deciding native offloads](self-hosting/profiling.md)
 - [Connecting app databases](connectors.md)
 - [AI satisfaction estimation](ai-satisfaction.md)
+- [Consent and cookies](consent.md)
