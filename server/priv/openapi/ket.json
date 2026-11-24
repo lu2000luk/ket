@@ -36879,7 +36879,7 @@
     "/api/v1/environments/{env_id}/dsr/{id}/cancel": {
       "post": {
         "callbacks": {},
-        "description": "Cancels a data subject request that has not started its work yet (status received or resolving), or withdraws\nan object or restrict request at any time: the person's new data is accepted again. An erasure or export that\nis already running cannot be undone (conflict). Returns the request with status canceled.\n",
+        "description": "Cancels a data subject request that has not started its work yet (status received or resolving), or withdraws\nan object or restrict request at any time: the person's new data is accepted again. An erasure or export that\nis already running cannot be undone (conflict). Returns the request with status canceled. Agents need a human\nconfirmation (withdrawing an objection resumes processing of the person's data).\n",
         "operationId": "dsr.cancel",
         "parameters": [
           {
@@ -36933,7 +36933,7 @@
         "tags": [
           "compliance"
         ],
-        "x-ket-confirm": "never",
+        "x-ket-confirm": "always",
         "x-ket-permission": "dsr:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
