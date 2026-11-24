@@ -19,6 +19,7 @@ defmodule Ket.Feedback do
       Ket.Actor,
       Ket.CH,
       Ket.Cluster,
+      Ket.Compliance,
       Ket.Error,
       Ket.Flags,
       Ket.ID,

@@ -123,7 +123,7 @@ defmodule Ket.Compliance.RetentionTest do
     end
 
     test "kinds without enforcement answer not_enforced", c do
-      assert {:ok, %{existing_data: "not_enforced"}} = set_policy(c, "dsr_records", 400)
+      assert {:ok, %{existing_data: "not_enforced"}} = set_policy(c, "deliveries", 400)
       assert {:ok, %{existing_data: "not_enforced"}} = set_policy(c, "attachments", 10)
 
       assert {:ok, %{existing_data: "deleted_at_next_window"}} =

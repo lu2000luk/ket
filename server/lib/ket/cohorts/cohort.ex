@@ -15,6 +15,10 @@ defmodule Ket.Cohorts.Cohort do
   end
 
   @doc false
+  # 06 §5.6.2 data classes (DSR coverage: ch:cohorts)
+  def __data_classes__, do: %{definition: [:identifier]}
+
+  @doc false
   def changeset(cohort, attrs) do
     cohort
     |> cast(attrs, [:name, :description, :kind, :definition])

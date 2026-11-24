@@ -10,6 +10,7 @@ defmodule Ket.FeedbackTest do
   import Plug.Test
 
   alias Ket.{Actor, Error, IngestWALMemory, Keys, Ops, Tenancy}
+  alias Ket.Compliance.{Subject, Suppression}
   alias Ket.Crashes.Spool
   alias Ket.Feedback.{Entry, Inbox, Sentiment, Settings}
   alias Ket.Feedback.Jobs.Submitted
@@ -325,6 +326,20 @@ defmodule Ket.FeedbackTest do
         body(send_feedback(c, fb(%{"email" => "x@y.z"}), [], c.pk_eu))
 
       assert row(b).app_user_id == "u_1"
+    end
+
+    test "an objecting data subject's feedback is acknowledged and dropped (06 §5.6.5)", c do
+      s = %Subject{env_id: c.env.id, app_user_ids: ["u_object"]}
+      :ok = Suppression.put(s, :object, Ket.ID.generate("dsr"), 0)
+      Suppression.invalidate(c.env.id)
+
+      conn = send_feedback(c, fb(%{"user" => %{"app_user_id" => "u_object"}}))
+      assert conn.status == 200
+      %{"feedback" => [%{"id" => dropped}]} = body(conn)
+      assert Repo.get(Entry, dropped) == nil
+
+      %{"feedback" => [%{"id" => kept}]} = body(send_feedback(c, fb()))
+      assert row(kept).app_user_id == "u_1"
     end
 
     test "the feedback bucket: 10 per minute per user", c do

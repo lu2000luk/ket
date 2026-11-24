@@ -29,11 +29,11 @@ defmodule Ket.Authz do
   alias Ket.Actor
   alias Ket.Keys.Grants
 
-  # 01 §4.5 resources plus `projects` and `keys` (07 §3.10), `issues` and `releases` (06 §7); later plans register
-  # theirs with their Ops
+  # 01 §4.5 resources plus `projects` and `keys` (07 §3.10), `issues`, `releases` and `dsr` (06 §7); later plans
+  # register theirs with their Ops
   @resources ~w(analytics insights cohorts sql events users computed crashes feedback surveys flags experiments scripts
     config secrets connectors jobs ai pipelines messaging offers audiences alerts compliance audit members instance
-    agent mcp projects keys artifacts issues releases)
+    agent mcp projects keys artifacts issues releases dsr)
   @actions ~w(read write delete deploy admin)
   # `mcp:connect`: a `pat`/`sat` may open an MCP session (07 §4.10, R-19)
   @specials ~w(pii:read data:export members:manage secrets:reveal scripts:grant ai:debug messaging:send
@@ -220,7 +220,7 @@ defmodule Ket.Authz do
 
   # Only `project_admin` (and org owner/admin) get these: the plans give developer just flags/experiments/offers/
   # messaging write (05 §17) and issues/feedback/artifacts/releases/alerts write (06 §10), and analyst/viewer read.
-  @project_admin_only ~w(projects keys secrets compliance)
+  @project_admin_only ~w(projects keys secrets compliance dsr)
 
   @doc """
   The built-in role matrix (01 §4.5). Org roles: `owner`, `admin` (everything), `member` (nothing by itself, its
@@ -229,7 +229,8 @@ defmodule Ket.Authz do
 
     * `project_admin`: everything but org-level permissions (05 §17 "project_admin gets everything"; 06 §10).
     * `developer`: read + write + deploy (05 §17 write, `messaging:write` but not `send`; 06 §10 write; no plan
-      grants delete), no `projects` write/admin, no `keys`/`secrets`/`compliance`, no specials.
+      grants delete), no `projects` write/admin, no `keys`/`secrets`/`compliance`/`dsr` (06 §7: `dsr:read|write`
+      is `project_admin`'s), no specials.
     * `analyst`: read (06 §10 "read perms") plus `experiments:write` (05 §17).
     * `viewer`: read.
   """

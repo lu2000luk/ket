@@ -42,6 +42,10 @@ defmodule Ket.Shard.Store.DB do
       field :version, :integer
       field :updated_at, :utc_datetime_usec
     end
+
+    @doc false
+    # 06 §5.6.2 data classes (DSR coverage: app:user_kv)
+    def __data_classes__, do: %{subject: [:identifier]}
   end
 
   @impl true

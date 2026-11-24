@@ -41,7 +41,7 @@ defmodule Ket.Crashes.Envelope do
   @max_line 65_536
   @max_items 100
   @mib 1024 * 1024
-  # release-health session items (06 §2.2.1, #87): `Ket.Crashes.Sessions`
+  # release-health session items (06 §2.2.1, #87): `Ket.Crashes.Sessions`; feedback items (#90): `Ket.Feedback.Ingest`
   @json %{
     "event" => @mib,
     "ket.crash" => @mib,

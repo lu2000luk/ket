@@ -47,7 +47,7 @@ SETTINGS non_replicated_deduplication_window = 1000;
 -- 03 §14.1, §14.2: script log lines (≤ 4 KB each) and, as `level = debug` lines with `attrs.spans`, the bridge
 -- spans of each invocation. Messages and attrs are scrubbed of secret-looking values before they are stored.
 -- ket:sql_exposed: false
--- ket:dsr exempt=no-user-column (lines expire after 7 days)
+-- ket:dsr exempt=no-user-column (erased by inv_id with the subject script_invocations, store ch:script_invocations, lines expire after 7 days)
 CREATE TABLE IF NOT EXISTS {database}.script_logs {on_cluster}
 (
   env_id      UUID,

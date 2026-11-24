@@ -186,6 +186,7 @@ export const OPS = {
   "cohorts.members": ["GET", "/environments/{env_id}/cohorts/{id}/members", "List a cohort's members"],
   "cohorts.size_history": ["GET", "/environments/{env_id}/cohorts/{id}/size_history", "A cohort's size over time"],
   "cohorts.update": ["PATCH", "/projects/{project_id}/cohorts/{id}", "Update a cohort"],
+  "compliance.reapply_erasures": ["POST", "/environments/{env_id}/compliance/reapply-erasures", "Re-run erasures after a backup restore"],
   "computed.define": ["PUT", "/projects/{project_id}/computed/{key}", "Create or update a computed key"],
   "computed.delete": ["DELETE", "/environments/{env_id}/computed/{key}", "Delete a computed value"],
   "computed.get": ["GET", "/environments/{env_id}/computed/{key}", "Read a computed value"],
@@ -231,6 +232,11 @@ export const OPS = {
   "deploy_requests.get": ["GET", "/projects/{project_id}/deploy-requests/{id}", "Get a deploy request"],
   "deploy_requests.list": ["GET", "/projects/{project_id}/deploy-requests", "List deploy requests"],
   "deploy_requests.reject": ["POST", "/environments/{env_id}/deploy-requests/{id}/reject", "Reject a deploy request"],
+  "dsr.cancel": ["POST", "/environments/{env_id}/dsr/{id}/cancel", "Cancel a data subject request"],
+  "dsr.create": ["POST", "/environments/{env_id}/dsr", "Create a data subject request"],
+  "dsr.download": ["GET", "/environments/{env_id}/dsr/{id}/download", "Download an access request's export"],
+  "dsr.get": ["GET", "/environments/{env_id}/dsr/{id}", "Read a data subject request"],
+  "dsr.list": ["GET", "/environments/{env_id}/dsr", "List data subject requests"],
   "edge.api_v1_objects_token_.get": ["GET", "/objects/{token}", "Download a stored object (presigned link)"],
   "edge.api_v1_uploads_token_.put": ["PUT", "/uploads/{token}", "Upload an object (presigned link)"],
   "elixir_hooks.create": ["POST", "/projects/{project_id}/elixir_hooks", "Build an Elixir hook version"],
@@ -575,4 +581,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;

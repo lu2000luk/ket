@@ -1,15 +1,15 @@
 defmodule Ket.Ingest.Tables do
   @moduledoc """
-  Owner of the edge ETS tables (rate buckets, batch-id cache, consent and enrichment configs, cookieless salts, the PII finding
-  sample throttle, group types) and their periodic
-  sweep; clears a cached consent config on its change message and an enrichment config (`Ket.Ingest.EnvConfig`) on
+  Owner of the edge ETS tables (rate buckets, batch-id cache, consent and enrichment configs, DSR suppression
+  snapshots, cookieless salts, the PII finding sample throttle, group types) and their periodic sweep; clears a
+  cached consent config or suppression snapshot on its change message and an enrichment config (`Ket.Ingest.EnvConfig`) on
   its env's `cfg:<env_id>` message: one small subscriber process per env loaded on this node (a PubSub message
   names no env), at most 10,000 (past that the 10 s TTL applies). Also owns the skew memo (`Ket.Ingest.Skew`) and
   the batcher health table (`Ket.Ingest.Batcher.health/1`). Edge role child.
   """
   use GenServer
 
-  alias Ket.Compliance.{Consent, Cookieless}
+  alias Ket.Compliance.{Consent, Cookieless, Suppression}
   alias Ket.Compliance.PII.Findings
   alias Ket.Ingest.{Batcher, Dedup, EnvConfig, Inflight, RateLimit, Skew}
 
@@ -27,10 +27,12 @@ defmodule Ket.Ingest.Tables do
     EnvConfig.create()
     Cookieless.create()
     Findings.create()
+    Suppression.create()
     Ket.Groups.create()
     Skew.create()
     Batcher.create_health()
     :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Consent.topic())
+    :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Suppression.topic())
     # the edge count that splits the rate limits (02 §6.3)
     :ok = Ket.Cluster.join(:edge)
     Process.send_after(self(), :sweep, @sweep_ms)
@@ -50,6 +52,11 @@ defmodule Ket.Ingest.Tables do
 
   def handle_info({:consent_config, env_id}, state) do
     Consent.invalidate(env_id)
+    {:noreply, state}
+  end
+
+  def handle_info({:suppression, env_id}, state) do
+    Suppression.invalidate(env_id)
     {:noreply, state}
   end
 

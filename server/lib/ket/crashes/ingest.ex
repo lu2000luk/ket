@@ -29,13 +29,13 @@ defmodule Ket.Crashes.Ingest do
   names), a `drop_event` rule drops the crash (warning `pii_dropped`, its attachments discarded). Findings are
   counted and sampled (`Ket.Compliance.PII.Findings`, ref = the event id).
 
-  Seams for later issues: the DSR suppression check (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) does not exist
-  yet; `strip/1` is where it goes. The `client` (06 §2.11, #88): the key's bound client, else the payload's slug
-  when the key may claim it (an unbound `ket_pk_` only clients whose platform has category `client`); `client_id`
-  is the zero UUID when there is none.
+  The DSR suppression check (`Ket.Compliance.Suppression.drop?/4`, 06 §5.6.5) drops the crash of an erased or
+  objecting subject (warning `dsr_suppressed`) before the PII scrub. The `client` (06 §2.11, #88): the key's bound
+  client, else the payload's slug when the key may claim it (an unbound `ket_pk_` only clients whose platform has
+  category `client`); `client_id` is the zero UUID when there is none.
   """
 
-  alias Ket.Compliance.{Consent, PII}
+  alias Ket.Compliance.{Consent, PII, Suppression}
   alias Ket.Compliance.PII.{Findings, Policy}
   alias Ket.Crashes.{Envelope, IssueWriter, Normalize, Sessions, Settings, Spool}
   alias Ket.Error
@@ -233,17 +233,25 @@ defmodule Ket.Crashes.Ingest do
       event ->
         event = if keep?, do: event, else: strip(event)
 
-        case scrub(event, auth.env_id) do
-          {:drop, event} ->
-            Envelope.discard(%{items: attachments})
+        if suppressed?(auth.env_id, event) do
+          # 06 §5.6.5: an erased or objecting subject's crash is dropped with its attachments
+          Envelope.discard(%{items: attachments})
 
-            {:ok, response(event["event_id"], 0, false, add(warnings, :pii_dropped, 1))}
-            |> with_feedback(fb, false)
+          {:ok, response(event["event_id"], 0, false, add(warnings, :dsr_suppressed, 1))}
+          |> with_feedback(fb, false)
+        else
+          case scrub(event, auth.env_id) do
+            {:drop, event} ->
+              Envelope.discard(%{items: attachments})
 
-          event ->
-            event
-            |> commit(attachments, req, auth, result.header, received_at, warnings)
-            |> with_feedback(fb, false)
+              {:ok, response(event["event_id"], 0, false, add(warnings, :pii_dropped, 1))}
+              |> with_feedback(fb, false)
+
+            event ->
+              event
+              |> commit(attachments, req, auth, result.header, received_at, warnings)
+              |> with_feedback(fb, false)
+          end
         end
     end
   end
@@ -487,7 +495,10 @@ defmodule Ket.Crashes.Ingest do
     if PII.drop_event?(findings), do: {:drop, event}, else: event
   end
 
-  # seam: Ket.Compliance.Suppression.drop? (not built) runs here
+
+  defp suppressed?(env_id, %{"user" => u} = e),
+    do: Suppression.drop?(env_id, e["timestamp"], u["anonymous_id"], u["app_user_id"])
+
   defp strip(event),
     do: %{event | "user" => %{"app_user_id" => nil, "anonymous_id" => nil}, "session_id" => nil}
 

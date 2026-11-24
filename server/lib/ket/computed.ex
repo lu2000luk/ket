@@ -456,6 +456,40 @@ defmodule Ket.Computed do
     do: {:error, Error.new(:invalid_input, message, %{reason: reason})}
 
   @doc """
+  DSR (06 §5.6.2 `app:computed`): `user_id`'s per-user values in `env_id` as `%{key, value, version, updated_at}`
+  (deleted ones left out).
+  """
+  @spec user_values(String.t(), String.t()) :: [map()]
+  def user_values(env_id, user_id) do
+    {:ok, s} = subject(user_id)
+
+    Repo.all(
+      from(v in Value,
+        join: d in Definition,
+        on: d.id == v.definition_id,
+        where: v.env_id == ^env_id and v.subject == ^s and v.value != "null",
+        order_by: d.key,
+        select: %{key: d.key, value: v.value, version: v.version, updated_at: v.updated_at}
+      )
+    )
+    |> Enum.map(&%{&1 | value: Jason.decode!(&1.value)})
+  end
+
+  @doc """
+  DSR erasure (06 §5.6.2): deletes `user_ids`' per-user value rows in `env_id` (not tombstones: the rows go).
+  Values cached on a node stay until their cache entry expires. Returns the rows deleted.
+  """
+  @spec erase_users(String.t(), [String.t()]) :: non_neg_integer()
+  def erase_users(env_id, user_ids) do
+    subjects = for u <- user_ids, {:ok, s} <- [subject(u)], do: s
+
+    {n, _} =
+      Repo.delete_all(from(v in Value, where: v.env_id == ^env_id and v.subject in ^subjects))
+
+    n
+  end
+
+  @doc """
   Retention (06 §5.5.1 `computed` inactive days): turns `env_id`'s per-user values (live or past their TTL) not
   written since `before` into tombstones (as `delete/4` does: the version still increases, so an old ETag never matches a later
   value). No change notification is sent. Returns the count.

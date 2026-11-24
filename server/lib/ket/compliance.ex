@@ -7,44 +7,72 @@ defmodule Ket.Compliance do
   (`Ket.Compliance.Privacy`, 06 §5.4.1), the PII scanner with its env policies and review queue
   (`Ket.Compliance.PII`, `PII.Policy`, `PII.Findings`, 06 §5.4.2), read masking (`Ket.Compliance.PII.mask/2`,
   06 §5.4.3) and retention policies with their jobs (`Ket.Compliance.Retention`, `Ket.Compliance.ObjectRefs`,
-  06 §5.5).
+  06 §5.5) and the DSAR pipeline (`Ket.Compliance.DSR`, 06 §5.6): subject resolution (`Subject`), the store registry
+  (`DSR.Store`, `DSR.Registry`), the ClickHouse delete batcher (`DeleteBatcher`), edge suppression
+  (`Suppression`) and access exports (`ExportSink`).
   """
   use Boundary,
     deps: [
+      Ket.Actor,
       Ket.Audit,
       Ket.CH,
+      Ket.Cohorts,
       Ket.Computed,
       Ket.Error,
       Ket.ID,
       Ket.Repo,
       Ket.Storage,
       Ket.Tenancy,
-      Ket.UserKV
+      Ket.UserKV,
+      Ket.Users,
+      Ket.Vault,
+      Ket.Webhooks
     ],
     exports: [
       Banner,
       Consent,
       Cookieless,
+      DeleteBatcher,
+      DSR,
+      DSR.CH,
+      DSR.Registry,
+      DSR.Request,
+      DSR.Store,
+      DSR.Task,
+      ExportSink,
       ObjectRefs,
       PII,
-      PII.Policy,
       PII.Findings,
+      PII.Policy,
       Privacy,
       Records,
       Retention,
-      Retention.Stores
+      Retention.Stores,
+      Subject,
+      Suppression
     ]
 
-  alias Ket.Compliance.Jobs.{ApplyRetention, PurgeAppData, PurgeObjects, RotateSalts}
+  alias Ket.Compliance.Jobs.{
+    ApplyRetention,
+    PhysicalPurge,
+    PurgeAppData,
+    PurgeObjects,
+    RotateSalts
+  }
 
-  @doc "Oban contribution (`Ket.Jobs`): the cookieless salt prune and the retention jobs."
+  @doc """
+  Oban contribution (`Ket.Jobs`): the `compliance` queue (DSR jobs; its limit bounds concurrent DSR mutations),
+  the cookieless salt prune, the retention jobs and the weekly DSR physical purge.
+  """
   def jobs,
     do: [
+      queues: [compliance: 2],
       crontab: [
         RotateSalts.cron(),
         ApplyRetention.cron(),
         PurgeObjects.cron(),
-        PurgeAppData.cron()
+        PurgeAppData.cron(),
+        PhysicalPurge.cron()
       ]
     ]
 end

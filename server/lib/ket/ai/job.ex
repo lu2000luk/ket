@@ -46,6 +46,10 @@ defmodule Ket.AI.Job do
     timestamps()
   end
 
+  @doc false
+  # 06 §5.6.2 data classes (DSR coverage: app:ai_conversations)
+  def __data_classes__, do: %{user_id: [:identifier]}
+
   @doc "Every status (OpenRouter's set, 04 §24.4)."
   def statuses, do: @statuses
 

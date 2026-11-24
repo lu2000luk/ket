@@ -67,7 +67,8 @@ defmodule Ket.Webhooks do
                   experiment.srm_mismatch experiment.started experiment.stopped experiment.concluded
                   flag.rollout_halted flag.scheduled_change_failed approval.requested approval.decided flag.stale
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
-                  ai.budget.threshold feedback.created)
+                  ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
+                  dsr.export_ready)
 
   @catalog %{
     "ai.budget.threshold" => %{
@@ -106,6 +107,91 @@ defmodule Ket.Webhooks do
         updated_at: "2026-11-21T10:00:00.000000Z",
         expires_at: nil
       }
+    },
+    "dsr.logically_complete" => %{
+      description:
+        "A data subject erasure (06 §5.6.3) is logically complete: every store verified that none of the person's " <>
+          "data is visible any more. Physical removal follows within the weekly purge (dsr.completed).",
+      example: %{
+        id: "dsr_01h455vb4pex5vsknk084sn02q",
+        type: "erase",
+        status: "logically_complete",
+        subject_kind: "app_user_id",
+        reference: "ZD-4411",
+        region: "gdpr",
+        requested_by: "key_01h455vb4pex5vsknk084sn02q",
+        requested_at: "2026-11-21T10:00:00.000000Z",
+        deadline_at: "2026-12-21T10:00:00.000000Z",
+        logically_done_at: "2026-11-21T10:20:00.000000Z",
+        completed_at: nil,
+        error: nil
+      }
+    },
+    "dsr.completed" => %{
+      description:
+        "A data subject request finished (06 §5.6): erasure physically applied, export built, objection or " <>
+          "restriction in force, or rectification applied. Propagate it to your own copies of the person's data.",
+      example: %{
+        id: "dsr_01h455vb4pex5vsknk084sn02q",
+        type: "erase",
+        status: "logically_complete",
+        subject_kind: "app_user_id",
+        reference: "ZD-4411",
+        region: "gdpr",
+        requested_by: "key_01h455vb4pex5vsknk084sn02q",
+        requested_at: "2026-11-21T10:00:00.000000Z",
+        deadline_at: "2026-12-21T10:00:00.000000Z",
+        logically_done_at: "2026-11-21T10:20:00.000000Z",
+        completed_at: nil,
+        error: nil
+      }
+    },
+    "dsr.failed" => %{
+      description:
+        "A data subject request failed (06 §5.6): `error` says which stores could not be erased or why the subject " <>
+          "could not be resolved. dsr.get shows the per-store tasks.",
+      example: %{
+        id: "dsr_01h455vb4pex5vsknk084sn02q",
+        type: "erase",
+        status: "logically_complete",
+        subject_kind: "app_user_id",
+        reference: "ZD-4411",
+        region: "gdpr",
+        requested_by: "key_01h455vb4pex5vsknk084sn02q",
+        requested_at: "2026-11-21T10:00:00.000000Z",
+        deadline_at: "2026-12-21T10:00:00.000000Z",
+        logically_done_at: "2026-11-21T10:20:00.000000Z",
+        completed_at: nil,
+        error: nil
+      }
+    },
+    "dsr.export_ready" => %{
+      description:
+        "An access request's export is ready (06 §5.6.4): `download_url` is a link to the zip valid until " <>
+          "`download_expires_at` (7 days, then the export is deleted), for your backend to hand to the person.",
+      example:
+        Map.merge(
+          %{
+            id: "dsr_01h455vb4pex5vsknk084sn02q",
+            type: "erase",
+            status: "logically_complete",
+            subject_kind: "app_user_id",
+            reference: "ZD-4411",
+            region: "gdpr",
+            requested_by: "key_01h455vb4pex5vsknk084sn02q",
+            requested_at: "2026-11-21T10:00:00.000000Z",
+            deadline_at: "2026-12-21T10:00:00.000000Z",
+            logically_done_at: "2026-11-21T10:20:00.000000Z",
+            completed_at: nil,
+            error: nil
+          },
+          %{
+            type: "access",
+            status: "complete",
+            download_url: "https://ket.example.com/api/v1/objects/eyJr.c2ln",
+            download_expires_at: "2026-11-28T10:00:00.000000Z"
+          }
+        )
     },
     "feedback.created" => %{
       description:

@@ -20,7 +20,7 @@ defmodule Ket.Compliance.Retention.Stores do
   """
   require Logger
 
-  alias Ket.Compliance.{ObjectRefs, Retention}
+  alias Ket.Compliance.{DSR, ObjectRefs, Retention, Suppression}
   alias Ket.Error
 
   # kind => [{table, timestamp expression}]
@@ -90,7 +90,7 @@ defmodule Ket.Compliance.Retention.Stores do
   """
   @spec enforced?(String.t()) :: boolean()
   def enforced?(kind),
-    do: Map.has_key?(@ch, kind) or kind in ~w(audit_entries user_kv computed)
+    do: Map.has_key?(@ch, kind) or kind in ~w(audit_entries user_kv computed dsr_records)
 
   @doc """
   The daily sweep of the per-user rollups (`users`, `user_devices`): deletes every key whose last event is older
@@ -175,8 +175,9 @@ defmodule Ket.Compliance.Retention.Stores do
   end
 
   @doc """
-  The daily app-DB purge. Returns the rows removed per kind (`audit_entries`, `user_kv`, `computed`), in keyset
-  batches of 1,000.
+  The daily app-DB purge. Returns the rows removed per kind (`audit_entries`, `user_kv`, `computed`,
+  `dsr_records`: requests with their tasks, suppressions and objects), in keyset batches of 1,000; expired
+  erasure watermarks go too.
   """
   @spec purge_app_data(keyword()) :: {:ok, %{String.t() => non_neg_integer()}}
   def purge_app_data(opts \\ []) do
@@ -207,8 +208,34 @@ defmodule Ket.Compliance.Retention.Stores do
             do: Ket.Computed.purge_inactive(env, cutoff.(days))
       )
 
-    {:ok, %{"audit_entries" => audit, "user_kv" => user_kv, "computed" => computed}}
+    dsr_rows = Retention.rows("dsr_records")
+
+    dsr =
+      Enum.sum(
+        for {env, _, days} <- dsr_rows, do: drain(&dsr_purge({:env, env}, cutoff.(days), &1))
+      ) +
+        drain(
+          &dsr_purge(
+            {:except, Enum.map(dsr_rows, fn {env, _, _} -> env end)},
+            cutoff.(Retention.defaults()["dsr_records"]),
+            &1
+          )
+        )
+
+    # expired erasure watermarks (06 §5.6.5: 30 days)
+    Suppression.prune(now)
+
+    {:ok,
+     %{
+       "audit_entries" => audit,
+       "user_kv" => user_kv,
+       "computed" => computed,
+       "dsr_records" => dsr
+     }}
   end
+
+  # `DSR.purge/2` deletes up to 1,000 requests per call
+  defp dsr_purge(scope, cutoff, _limit), do: DSR.purge(scope, cutoff)
 
   # repeats a batch delete `fun.(limit)` until a batch is short
   defp drain(fun, acc \\ 0) do

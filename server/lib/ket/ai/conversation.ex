@@ -28,4 +28,8 @@ defmodule Ket.AI.Conversation do
     field :last_seen_at, :utc_datetime_usec
     field :ended_at, :utc_datetime_usec
   end
+
+  @doc false
+  # 06 §5.6.2 data classes (DSR coverage: app:ai_conversations)
+  def __data_classes__, do: %{user_id: [:identifier]}
 end
