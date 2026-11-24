@@ -15,9 +15,14 @@
     "jsx": "react-jsx",
     "types": ["node"],
     // Tests and the registry item use @ket/js, which depends on @ket/ui: a path, not a package dependency.
+    // @ket/js imports @ket/ui/*: point those at this package's sources, its dist is not built before typecheck.
     "paths": {
       "@ket/js": ["../sdk-js/src/index.ts"],
-      "@ket/wire": ["../wire/src/index.ts"]
+      "@ket/wire": ["../wire/src/index.ts"],
+      "@ket/ui/feedback": ["./src/feedback/index.ts"],
+      "@ket/ui/feedback/react": ["./src/feedback/react.tsx"],
+      "@ket/ui/consent-banner": ["./src/consent-banner/index.ts"],
+      "@ket/ui/consent-banner/react": ["./src/consent-banner/react.tsx"]
     }
   },
   "include": ["src", "test", "registry", "vitest.config.ts"]
