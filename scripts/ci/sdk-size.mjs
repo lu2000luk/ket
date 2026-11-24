@@ -29,7 +29,7 @@ const BUDGETS = [
       "feedback.ts",
       "feedback-widget.ts",
     ],
-    budget: 14 * KB,
+    budget: 16 * KB,
   },
   { name: "+ flags", entry: "flags.ts", without: ["flags-stream.ts"], budget: 4 * KB },
   // 05 §6.4: the lazy client flag stream chunk, outside the 4 KB flags budget (F10).
@@ -70,7 +70,7 @@ const BUDGETS = [
     name: "+ feedback send (lazy)",
     entry: "feedback.ts",
     without: ["autocapture/url.ts"],
-    budget: 1.5 * KB,
+    budget: 2 * KB,
   },
   {
     name: "+ feedback widget (lazy, excluding the screenshot library)",

@@ -1910,13 +1910,13 @@ Browser SDK additions **[added]**: `setOnce`, `unset`, `registerOnce`, `superPro
 
 | SDK | Budget | Gate |
 |---|---|---|
-| `@ket/js` core (events, identity, queue, KPK encoder, pageview) | ≤ 14 KB gz (01 P26; raised from 12 KB, owner 2026-11-22) | `size-limit` in CI |
+| `@ket/js` core (events, identity, queue, KPK encoder, pageview) | ≤ 16 KB gz (01 P26; raised from 12 KB to 14 KB on 2026-11-22, to 16 KB on 2026-11-24, owner, R-21) | `size-limit` in CI |
 | + autocapture (clicks, forms, rage clicks, heatmap points) | ≤ 4 KB gz (lazy chunk) | size-limit |
 | + computed subscribe (fetch-streamed SSE) | ≤ 1.25 KB gz (lazy chunk; was 1 KB) | size-limit |
 | + flags | ≤ 4 KB gz | size-limit |
 | + web vitals | ≤ 2 KB gz | size-limit |
 | + crash capture (lazy chunk, 06 §2.1) **[added]** | ≤ 4.5 KB gz (was 4 KB) | size-limit |
-| + feedback send (lazy chunk, 06 §3.1) **[added]** | ≤ 1.5 KB gz | size-limit |
+| + feedback send (lazy chunk, 06 §3.1) **[added]** | ≤ 2 KB gz (raised from 1.5 KB, owner 2026-11-24, R-21) | size-limit |
 | + feedback widget (lazy chunk, 06 §3.1, without the screenshot library) **[added]** | ≤ 14 KB gz | size-limit |
 | KPK encoder alone | ≤ 2 KB gz | size-limit |
 | Browser encode 50 events | ≤ 1 ms p95 on 4× CPU throttle (Playwright, Moto-G-class profile) | `sdk-js/bench` |

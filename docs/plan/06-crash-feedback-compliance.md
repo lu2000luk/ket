@@ -1564,7 +1564,7 @@ Reference hardware (OD-39): **4 vCPU / 8 GB / NVMe per node**, single-node topol
 | C-P24 | DSR physical purge | — | 7 d | 30 d | — | weekly `APPLY DELETED MASK` per partition | `e2e/dsr_purge` (accelerated clock: forced run, checks `system.parts`) |
 | C-P25 | DSR export (subject with 1M events + 100 objects) | — | 4 min (est.) | 12 min (est.) | ≤ 256 MiB job memory | keyset CH reads, streaming zip | `e2e/dsr_export` |
 | C-P26 | Retention object purge | ≥ 5k objects/s (S3-bound; unchanged) | — | — | — | `DeleteObjects` 1k/req, 4 parallel | `e2e/retention_purge` against Garage in CI |
-| C-P27 | SDK: consent module in core | — | `consent.get()` ≤ 1 µs | — | ≤ 1.5 KB gz inside the 12 KB core budget | bitmask, no deps | size-limit + vitest bench |
+| C-P27 | SDK: consent module in core | — | `consent.get()` ≤ 1 µs | — | ≤ 1.5 KB gz inside the 16 KB core budget (R-21) | bitmask, no deps | size-limit + vitest bench |
 | C-P28 | SDK: crash module (lazy) / feedback widget (lazy) / consent banner (lazy) | — | — | — | ≤ 6 KB / ≤ 14 KB / ≤ 8 KB gz | lazy chunks, Shadow DOM, no framework | size-limit in CI (fail on exceed) |
 | C-P29 | SDK: crash capture main-thread cost | — | ≤ 2 ms per captured error | ≤ 8 ms | — | serialize in idle callback / worker | Playwright perf trace on fixture app |
 | C-P30 | Replay (later, OD-10) recorder overhead | — | ≤ 3 % main-thread CPU on fixture app | — | ≤ 45 KB gz lazy; ≤ 60 KB/min upload gz | rrweb masking, gzip `CompressionStream` | Playwright + `PerformanceObserver` longtask budget (when replay lands) |

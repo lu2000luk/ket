@@ -6,7 +6,7 @@ Status: draft v1 · 2026-11-20 · entry point to the plan set. Binding registry:
 
 ## Product definition
 
-Ket is a self-hostable product-analytics and growth platform for teams that ship apps with AI features. It combines event analytics (a packed, compressed ingest format into ClickHouse; insights, cohorts, a user data store), crash reporting and feedback (Sentry-envelope compatible), feature flags and experiments, an AI gateway that sits in front of the app's LLM calls (OpenRouter-compatible caching, smart routing, spend tracking, satisfaction estimation), and marketing automation (offers, journeys, messaging). All of it runs in one Elixir release. What makes Ket different is that every part of it can be automated with versioned JavaScript hooks, which run in self-hosted `workerd` and are deployed, canaried and rolled back by Elixir. Every action is also an Op: it shows up in the REST API, in the MCP server and in a built-in dashboard agent at the same time, with the same permissions and the same audit trail. The budgets that drive the design: 200k events/s per 8-vCPU node, sub-3 ms p99 flag evaluation, AI-proxy overhead under 10 ms p99, and a 14 KB browser SDK.
+Ket is a self-hostable product-analytics and growth platform for teams that ship apps with AI features. It combines event analytics (a packed, compressed ingest format into ClickHouse; insights, cohorts, a user data store), crash reporting and feedback (Sentry-envelope compatible), feature flags and experiments, an AI gateway that sits in front of the app's LLM calls (OpenRouter-compatible caching, smart routing, spend tracking, satisfaction estimation), and marketing automation (offers, journeys, messaging). All of it runs in one Elixir release. What makes Ket different is that every part of it can be automated with versioned JavaScript hooks, which run in self-hosted `workerd` and are deployed, canaried and rolled back by Elixir. Every action is also an Op: it shows up in the REST API, in the MCP server and in a built-in dashboard agent at the same time, with the same permissions and the same audit trail. The budgets that drive the design: 200k events/s per 8-vCPU node, sub-3 ms p99 flag evaluation, AI-proxy overhead under 10 ms p99, and a 16 KB browser SDK.
 
 ## Plan files
 
@@ -183,7 +183,7 @@ Reference node: 8 vCPU, 16 GB RAM, NVMe. Per node unless stated. Each row is a C
 | P21 | Dashboard SPA | — | LCP ≤ 1.2 s cached / ≤ 2.5 s cold | route ≤ 100 ms | initial JS ≤ 250 KB gz | 08 §2.12 |
 | P23 | Node idle footprint | — | — | — | ≤ 350 MB RSS | 01 §11 |
 | P25 | Oban | PG ≥ 5k jobs/s, SQLite ≥ 500 | — | — | — | 01 §7.5 |
-| P26 | Browser SDK | — | core ≤ 14 KB gz, flags +4 KB | — | — | 02 §14.4 |
+| P26 | Browser SDK | — | core ≤ 16 KB gz, flags +4 KB | — | — | 02 §14.4 |
 | P27 | Identify/merge | ≥ 20k ops/s per env | 1 ms | 10 ms | ≤ 1M hot entries | 02 §8.3 |
 | P28 | Hook dispatch at owner (dedupe + count + ctx) | 100k ev/s | 15 µs | 100 µs | — | 03 §6.3 |
 | — | Durable hook backlog | — | — | ingest p99 unchanged with a 15-min-sleeping hook | hook WAL budget 2 GiB | 03 §17 |
