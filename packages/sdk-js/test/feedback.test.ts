@@ -214,6 +214,14 @@ describe("widget and crash report dialog", () => {
     const fb = edge.reqs.find((r) => r.path === ENV && typeof r.body !== "string") as Req;
     const f = JSON.parse((await parse(fb)).items[0].body);
     expect(f).toMatchObject({ source: "crash_dialog", kind: "bug", links: { crash_id: crashId } });
+    // at most once per page load: a crash loop does not reopen it
+    ket.feedback.close();
+    await vi.waitFor(() => expect(shadow()?.querySelector("[role=dialog]")).toBeNull());
+    ket.captureException(new Error("again"), { handled: false });
+    await vi.waitFor(() =>
+      expect(edge.reqs.filter((r) => r.path === ENV && typeof r.body === "string")).toHaveLength(2),
+    );
     await settle();
+    expect(shadow()?.querySelector("[role=dialog]")).toBeNull();
   });
 });

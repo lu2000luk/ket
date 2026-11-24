@@ -66,6 +66,17 @@ describe("redaction", () => {
     expect(Object.keys(marks()).sort()).toEqual(["blocked", "card", "pw"]);
   });
 
+  test("reaches into open shadow roots and contenteditable (happy-dom cannot load iframes)", () => {
+    document.body.innerHTML = `<div id="host"></div><div id="ce" contenteditable>hi</div>
+      <div id="tb" role="textbox">x</div><div id="off" contenteditable="false">ok</div>`;
+    const sr = (document.getElementById("host") as HTMLElement).attachShadow({ mode: "open" });
+    sr.innerHTML = `<input id="inner" value="ada@example.com"><span data-ket-block id="deep">x</span>`;
+    markRedactions(document);
+    expect(marks()).toEqual({ ce: "mask", tb: "mask" });
+    expect(sr.getElementById("inner")?.getAttribute("data-ket-redact")?.split(" ")[0]).toBe("mask");
+    expect(sr.getElementById("deep")?.getAttribute("data-ket-redact")?.split(" ")[0]).toBe("block");
+  });
+
   test("a redacted clone keeps its box and loses every bit of content", () => {
     page();
     markRedactions(document);

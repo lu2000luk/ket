@@ -242,7 +242,9 @@ export function createFeedbackWidget(
       shotChk.disabled = true;
       status.textContent = s.taking;
       try {
-        setShot(await (wo.capture ?? defaultCapture)(wo));
+        const b = await (wo.capture ?? defaultCapture)(wo);
+        if (!el.isConnected) return; // closed during the capture: no object URL to leak
+        setShot(b);
         err.textContent = "";
       } catch {
         setShot(undefined);
@@ -352,6 +354,7 @@ export function createFeedbackWidget(
     return { el, first: ta };
   };
 
+  let lastCfg: FeedbackConfig | undefined;
   const widget: FeedbackWidget = {
     async open(o = {}) {
       if (backdrop || destroyed) return;
@@ -373,7 +376,11 @@ export function createFeedbackWidget(
       root.append(backdrop);
       panel.tabIndex = -1;
       panel.focus();
-      const cfg = await client.config().catch(() => DEFAULT_CONFIG);
+      // The last good config beats the built-in one: a 429 must not drop a required consent box.
+      const cfg = await client.config().then(
+        (c) => (lastCfg = c),
+        () => lastCfg ?? DEFAULT_CONFIG,
+      );
       if (g !== gen || !backdrop) return;
       const f = form(panel, cfg, o);
       panel.replaceChildren(f.el);

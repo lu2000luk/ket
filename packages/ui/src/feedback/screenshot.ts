@@ -11,7 +11,8 @@ export const MASK = "[data-ket-mask]";
 /** Elements replaced by a dark box. */
 export const BLOCK = "[data-ket-block]";
 const FIELDS =
-  "input:not([type=button]):not([type=submit]):not([type=reset]):not([type=image]), textarea, select";
+  "input:not([type=button]):not([type=submit]):not([type=reset]):not([type=image]), textarea, select, " +
+  "[contenteditable]:not([contenteditable=false]), [role=textbox]";
 const PASSWORD = "input[type=password]";
 const ATTR = "data-ket-redact";
 export const MAX_WIDTH = 1600;
@@ -28,6 +29,24 @@ export interface ScreenshotOptions {
   maxBytes?: number;
 }
 
+/** `root.querySelectorAll(sel)` that also descends into open shadow roots and same-origin iframes (both get cloned). */
+function queryAll(root: ParentNode, sel: string): Element[] {
+  const out = [...root.querySelectorAll(sel)];
+  for (const el of root.querySelectorAll("*")) {
+    if (el.shadowRoot) out.push(...queryAll(el.shadowRoot, sel));
+    if (el.tagName === "IFRAME") {
+      let d: Document | null = null;
+      try {
+        d = (el as HTMLIFrameElement).contentDocument;
+      } catch {
+        // cross-origin: not cloned either
+      }
+      if (d) out.push(...queryAll(d, sel));
+    }
+  }
+  return out;
+}
+
 /** Marks the elements of `root` to redact (`data-ket-redact="mask|block W H"`); returns the undo. */
 export function markRedactions(root: ParentNode, o: ScreenshotOptions = {}): () => void {
   const marked: Element[] = [];
@@ -37,9 +56,9 @@ export function markRedactions(root: ParentNode, o: ScreenshotOptions = {}): () 
     el.setAttribute(ATTR, `${how} ${Math.ceil(r.width)} ${Math.ceil(r.height)}`);
     marked.push(el);
   };
-  for (const el of root.querySelectorAll(BLOCK)) mark(el, "block");
-  for (const el of root.querySelectorAll(o.mask ? `${MASK},${o.mask}` : MASK)) mark(el, "mask");
-  for (const el of root.querySelectorAll(o.maskInputs === false ? PASSWORD : FIELDS))
+  for (const el of queryAll(root, BLOCK)) mark(el, "block");
+  for (const el of queryAll(root, o.mask ? `${MASK},${o.mask}` : MASK)) mark(el, "mask");
+  for (const el of queryAll(root, o.maskInputs === false ? PASSWORD : FIELDS))
     if (el.matches(PASSWORD) || !el.closest("[data-ket-unmask]")) mark(el, "mask");
   return () => {
     for (const el of marked) el.removeAttribute(ATTR);
