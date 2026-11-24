@@ -57,11 +57,12 @@ defmodule Ket.Users.Jobs.SquashTest do
       """)
       |> List.flatten()
 
+  # only the squash's per-partition statements: migrations' MODIFY TTL leaves a MATERIALIZE TTL mutation too
   defp mutations(fx),
     do:
       q(fx, """
-      SELECT extract(command, 'PARTITION ID \\'([0-9]+)\\'') FROM system.mutations
-      WHERE database = '#{fx.db}' AND table = 'events' ORDER BY mutation_id
+      SELECT extract(command, 'PARTITION ID \\'([0-9]+)\\'') AS p FROM system.mutations
+      WHERE database = '#{fx.db}' AND table = 'events' AND p != '' ORDER BY mutation_id
       """)
       |> List.flatten()
 
