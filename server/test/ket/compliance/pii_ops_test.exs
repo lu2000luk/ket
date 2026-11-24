@@ -155,6 +155,16 @@ defmodule Ket.Compliance.PIIOpsTest do
     assert result =~ ~r/\Asee h:[A-Z2-7]{16} h:[A-Z2-7]{16}\z/
     assert Enum.map(fs, & &1.detector) == ["email", "order_ref"]
 
+    # a throwaway pepper per call: the Op is no oracle for the env's real hash tokens
+    assert {:ok, %{result: again}} =
+             Ops.run("pii_rules.test", c.reader, %{
+               "env_id" => c.prod.id,
+               "text" => "see ORD-123456 ada@example.com",
+               "context" => "event_props"
+             })
+
+    assert again != result
+
     assert {:ok, %{result: %{"a" => "[redacted:vip]"}, findings: [%{path: "/a"}]}} =
              Ops.run("pii_rules.test", c.reader, %{
                "env_id" => c.prod.id,

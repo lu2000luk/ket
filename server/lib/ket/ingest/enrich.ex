@@ -82,7 +82,8 @@ defmodule Ket.Ingest.Enrich do
   @click_ids ~w(gclid gbraid wbraid fbclid msclkid ttclid li_fat_id twclid)
   @ua_fields [:browser, :browser_version, :os, :os_version, :device_type]
   @geo_fields [:country_code, :region, :city]
-  # not scanned for PII: request facts, ids and technical context (versions look like IPv4 addresses)
+  # not scanned for PII at the top level of props: request facts, ids and technical context (versions look like IPv4
+  # addresses); the same names nested in app data are scanned
   @scan_skip MapSet.new(
                ~w($os $os_version $browser $browser_version $device_type $device_model $device_manufacturer
                   $app_version $app_build $app_namespace $lib $lib_version $locale $timezone $ip $user_agent
@@ -286,7 +287,7 @@ defmodule Ket.Ingest.Enrich do
         do: @scan_skip,
         else: MapSet.union(@scan_skip, MapSet.new(Map.keys(cfg.pii)))
 
-    {new_props, fp} = PII.scrub(props, :event_props, policy, skip: skip)
+    {new_props, fp} = PII.scrub(props, :event_props, policy, top_skip: skip)
     {set, fs} = scan_text(elem(ev, 9), policy, skip, "$set")
     {once, fo} = scan_text(elem(ev, 10), policy, skip, "$set_once")
 
@@ -308,7 +309,7 @@ defmodule Ket.Ingest.Enrich do
   end
 
   defp scan_text(text, policy, skip, at) when is_binary(text) do
-    case PII.scrub(decode(text), :event_props, policy, skip: skip) do
+    case PII.scrub(decode(text), :event_props, policy, top_skip: skip) do
       {_, []} -> {text, []}
       {m, fs} -> {encode(m), for(f <- fs, do: %{f | path: [at | f.path]})}
     end
