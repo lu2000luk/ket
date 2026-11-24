@@ -7,7 +7,7 @@ defmodule Ket.Tenancy do
   behaviour is a later step.
   Environment identity secrets are generated here but stored unencrypted until `Ket.Vault` exists (01 §13).
   """
-  use Boundary, deps: [Ket.ID, Ket.Keys, Ket.Repo, Ket.Types.JSON], exports: []
+  use Boundary, deps: [Ket.ID, Ket.Keys, Ket.Repo, Ket.Storage, Ket.Types.JSON], exports: []
 
   import Ecto.Changeset, only: [validate_exclusion: 4, validate_format: 3, validate_length: 3]
   import Ecto.Query
@@ -223,7 +223,24 @@ defmodule Ket.Tenancy do
 
   def list_orgs, do: list(Org, [])
   def update_org(%Org{} = org, attrs), do: Repo.update(Org.changeset(org, attrs))
-  def delete_org(%Org{} = org), do: soft_delete(org)
+
+  def delete_org(%Org{} = org) do
+    env_ids =
+      Repo.all(
+        from e in Environment,
+          join: p in Project,
+          on: p.id == e.project_id,
+          where: p.org_id == ^org.id,
+          select: e.id
+      )
+
+    delete_and_shred(org, env_ids)
+  end
+
+  # 06 §5.8 crypto-shredding: a deleted environment's object data keys are destroyed, so its sealed objects (and
+  # their copies in backups) can never be read again; one transaction, so a deleted env never keeps live keys
+  defp delete_and_shred(record, env_ids),
+    do: soft_delete(record, fn -> Ket.Storage.shred(env_ids) end)
 
   @spec create_project(map()) :: result(struct())
   def create_project(attrs) do
@@ -241,7 +258,10 @@ defmodule Ket.Tenancy do
   def update_project(%Project{} = project, attrs),
     do: Repo.update(Project.changeset(project, attrs))
 
-  def delete_project(%Project{} = project), do: soft_delete(project)
+  def delete_project(%Project{} = project) do
+    env_ids = Repo.all(from e in Environment, where: e.project_id == ^project.id, select: e.id)
+    delete_and_shred(project, env_ids)
+  end
 
   @doc "Re-reads `project` for a read-modify-write of its `settings`, like `lock_environment/1`."
   @spec lock_project(struct()) :: struct()
@@ -319,7 +339,7 @@ defmodule Ket.Tenancy do
   def update_environment(%Environment{} = env, attrs),
     do: Repo.update(Environment.changeset(env, attrs))
 
-  def delete_environment(%Environment{} = env), do: soft_delete(env)
+  def delete_environment(%Environment{} = env), do: delete_and_shred(env, [env.id])
 
   @doc "Bumps `environments.config_version` (01 §5.5) in the caller's transaction; returns the new version."
   @spec bump_config_version(String.t()) :: integer()
@@ -512,15 +532,23 @@ defmodule Ket.Tenancy do
   end
 
   # keys of a deleted org, project or environment stop authenticating on every node
-  defp soft_delete(%schema{} = record) do
-    with {:ok, deleted} <-
-           record |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() do
+  # `also` runs in the same transaction; the cache is evicted after the commit
+  defp soft_delete(%schema{} = record, also) do
+    with {:ok, deleted} <- Repo.transact_write(fn -> mark_deleted(record, also) end) do
       Ket.Keys.evict(
         Map.fetch!(%{Org => :org, Project => :project, Environment => :env}, schema),
         deleted.id
       )
 
       {:ok, deleted}
+    end
+  end
+
+  defp mark_deleted(record, also) do
+    with {:ok, d} <-
+           record |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() do
+      also.()
+      {:ok, d}
     end
   end
 end

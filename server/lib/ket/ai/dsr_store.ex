@@ -58,7 +58,7 @@ defmodule Ket.AI.DSRStore do
   end
 
   @impl true
-  def verify(s),
+  def verify(s, _opts),
     do: {:ok, Repo.aggregate(conversations(s), :count) + Repo.aggregate(jobs(s), :count)}
 
   @impl true

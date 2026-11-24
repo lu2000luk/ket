@@ -114,8 +114,12 @@ defmodule Ket.Ingest.WarningsTest do
 
     assert %{count: 2, sample: sample} = ws[{"future_timestamp", "view"}]
     assert byte_size(sample) <= 2048 and String.valid?(sample)
-    assert sample =~ ~s("user_id":"usr_)
+    assert %{"uuid" => _, "property_keys" => keys} = Jason.decode!(sample)
+    assert "blob" in keys
+    # DSR-exempt table: no subject ids, no property values
+    refute sample =~ "usr_"
     refute sample =~ "alice"
+    refute sample =~ "é"
 
     assert %{count: 1, sample: ""} = ws[{"string_truncated", ""}]
     assert %{count: 1, sample: ""} = ws[{"name_too_long", ""}]

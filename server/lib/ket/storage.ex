@@ -12,8 +12,16 @@ defmodule Ket.Storage do
   public listener (`api` role) with no other auth: the token is `base64url(JSON {k, e, f}).base64url(HMAC)`,
   HMAC-SHA256 under a key derived from `KET_SECRET_KEY_BASE`, so it names one key until its expiry (`e`, unix
   seconds) and cannot be altered. Without a secret key base (dev) a random per-node key is used.
+
+  Encryption at rest (06 §5.8, `Ket.Storage.Encrypted`): `put/2` seals objects of the personal-data kinds with the
+  environment's data key (`Ket.Storage.DataKeys`), `get/1` and `stream/1` open them, and `local_path/1` refuses a
+  sealed object (`{:error, :sealed}`: serve `stream/1` instead). `put/2` still returns the plaintext bytes.
+  Rotation (`rotate_data_key/1`), crypto-shredding (`shred/1`, on environment deletion) and key re-wrapping
+  (`rewrap_data_keys/1`, the `vault.rewrap` job) are here too.
   """
-  use Boundary, deps: [], exports: []
+  use Boundary, deps: [Ket.ID, Ket.Repo, Ket.Vault], exports: []
+
+  alias Ket.Storage.{DataKeys, Encrypted}
 
   @callback put(root :: String.t(), key :: String.t(), data :: iodata() | Enumerable.t()) ::
               {:ok, non_neg_integer()} | {:error, term()}
@@ -53,10 +61,60 @@ defmodule Ket.Storage do
   atomically. Returns the bytes written.
   """
   @spec put(String.t(), iodata() | Enumerable.t()) :: {:ok, non_neg_integer()} | {:error, term()}
-  def put(key, data), do: with_key(key, &backend().put(root(), &1, data))
+  def put(key, data) do
+    with_key(key, fn key ->
+      case Encrypted.env_for(key) do
+        nil -> backend().put(root(), key, data)
+        env -> Encrypted.put(env, data, &backend().put(root(), key, &1))
+      end
+    end)
+  end
 
+  @doc "The object at `key`, opened when sealed (`{:error, :destroyed}` once its environment was shredded)."
   @spec get(String.t()) :: {:ok, binary()} | {:error, term()}
-  def get(key), do: with_key(key, &backend().get(root(), &1))
+  def get(key) do
+    with_key(key, fn key ->
+      with {:ok, bin} <- backend().get(root(), key), do: Encrypted.maybe_open(key, bin)
+    end)
+  end
+
+  @doc """
+  The object at `key` as a lazy stream of binaries, opened chunk by chunk when sealed, so a large object is never
+  whole in memory. A sealed object whose key is gone or whose bytes were altered raises while streaming.
+  """
+  @spec stream(String.t()) :: {:ok, Enumerable.t()} | {:error, term()}
+  def stream(key) do
+    with_key(key, fn key ->
+      with {:ok, path} <- backend().local_path(root(), key), do: file_stream(key, path)
+    end)
+  end
+
+  # path is the backend's contained file of a validated key
+  # sobelow_skip ["Traversal.FileModule"]
+  defp file_stream(key, path) do
+    env = Encrypted.key_env(key)
+    raw = File.stream!(path, 65_536)
+
+    case Encrypted.sealed_kid(head(path), env) do
+      nil -> {:ok, raw}
+      kid -> sealed_stream(raw, env, kid)
+    end
+  end
+
+  # the key is checked up front, so a shredded object is an error, not a broken download
+  defp sealed_stream(raw, env, kid) do
+    with {:ok, _} <- DataKeys.fetch(env, kid),
+         do: {:ok, Encrypted.open_stream(raw, &DataKeys.fetch(env, &1))}
+  end
+
+  # the first bytes of a file: enough for a sealed header
+  # sobelow_skip ["Traversal.FileModule"]
+  defp head(path) do
+    case File.open(path, [:read, :binary], &IO.binread(&1, 300)) do
+      {:ok, bin} when is_binary(bin) -> bin
+      _ -> ""
+    end
+  end
 
   @doc "Deletes `key`; a missing key is `:ok`."
   @spec delete(String.t()) :: :ok | {:error, term()}
@@ -68,8 +126,48 @@ defmodule Ket.Storage do
 
   @doc false
   # the file of `key` on this node, for `KetWeb.Objects` (FS backend)
+  # a sealed object is `{:error, :sealed}`: its file holds ciphertext, read it with get/1 or stream/1
   @spec local_path(String.t()) :: {:ok, String.t()} | {:error, term()}
-  def local_path(key), do: with_key(key, &backend().local_path(root(), &1))
+  def local_path(key) do
+    with_key(key, fn key ->
+      with {:ok, path} <- backend().local_path(root(), key), do: unsealed(key, path)
+    end)
+  end
+
+  defp unsealed(key, path) do
+    if Encrypted.sealed_kid(head(path), Encrypted.key_env(key)),
+      do: {:error, :sealed},
+      else: {:ok, path}
+  end
+
+  @doc "The data keys of an environment, newest first (kid, state, times; never key bytes)."
+  @spec data_keys(String.t()) :: [map()]
+  def data_keys(env_id) do
+    for k <- DataKeys.list(env_id),
+        do: %{
+          kid: k.kid,
+          state: k.state,
+          wrap_kid: k.wrap_kid,
+          created_at: k.inserted_at,
+          updated_at: k.updated_at
+        }
+  end
+
+  @doc "Rotates an environment's object data key (old objects stay readable). Returns the new kid."
+  @spec rotate_data_key(String.t()) :: {:ok, String.t()} | {:error, atom()}
+  defdelegate rotate_data_key(env_id), to: DataKeys, as: :rotate
+
+  @doc "Crypto-shreds every object data key of `env_ids` (06 §5.8): their sealed objects become unreadable."
+  @spec shred([String.t()]) :: non_neg_integer()
+  defdelegate shred(env_ids), to: DataKeys
+
+  @doc "Re-wraps up to `limit` data keys wrapped by a non-active vault key (`%{rewrapped, failed, remaining}`)."
+  @spec rewrap_data_keys(pos_integer()) :: map()
+  defdelegate rewrap_data_keys(limit), to: DataKeys, as: :rewrap
+
+  @doc "The object kinds sealed at rest."
+  @spec encrypted_kinds() :: [String.t()]
+  defdelegate encrypted_kinds(), to: Encrypted, as: :kinds
 
   @doc """
   Removes the partial objects of `kind` (the `key/5` kind) left by writes that never finished (a put killed

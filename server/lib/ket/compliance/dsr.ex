@@ -108,12 +108,16 @@ defmodule Ket.Compliance.DSR do
       from(r in Request,
         where:
           r.env_id == ^env_id and r.type == ^type and r.subject_hash == ^hash and
-            r.status in ^@open,
+            r.status in ^open(type),
         order_by: [desc: r.id],
         limit: 1
       )
     )
   end
+
+  # a logically complete erasure covers data up to its request only: a new request erases what came after
+  defp open("erase"), do: @open -- ["logically_complete"]
+  defp open(_type), do: @open
 
   defp check_type(t) when t in @types, do: {:ok, t}
   defp check_type(_), do: invalid("type must be one of #{Enum.join(@types, ", ")}")
@@ -267,6 +271,7 @@ defmodule Ket.Compliance.DSR do
 
         with {:ok, value} <- decrypt(r),
              {:ok, set} <- Subject.resolve(r.env_id, {@kinds[r.subject_kind], value}, opts),
+             :ok <- found(set),
              {:ok, key} <- store_set(r, set) do
           start(update!(r, resolved_set_key: key), set)
         else
@@ -414,7 +419,7 @@ defmodule Ket.Compliance.DSR do
 
   defp verify(r, tasks) do
     with {:ok, set} <- subject_set(r),
-         {:ok, left} <- remaining(tasks, set) do
+         {:ok, left} <- remaining(tasks, set, before: ms(r.requested_at)) do
       case left do
         [] -> logically_complete(r)
         stores -> rerun(r, stores)
@@ -422,11 +427,12 @@ defmodule Ket.Compliance.DSR do
     end
   end
 
-  defp remaining(tasks, set) do
+  # only rows up to the request: the edge keeps accepting the subject's later events (watermark = requested_at)
+  defp remaining(tasks, set, opts) do
     Enum.reduce_while(tasks, {:ok, []}, fn t, {:ok, acc} ->
       with {:ok, mod} <- Registry.fetch(t.store),
            true <- t.state == "done",
-           {:ok, n} <- mod.verify(set) do
+           {:ok, n} <- mod.verify(set, opts) do
         {:cont, {:ok, if(n > 0, do: [{mod, t} | acc], else: acc)}}
       else
         {:error, %Error{}} = e -> {:halt, e}
@@ -487,7 +493,7 @@ defmodule Ket.Compliance.DSR do
   @doc """
   `Jobs.PhysicalPurge` (weekly): `APPLY DELETED MASK` on every partition of the DSR stores' tables that holds
   lightweight-deleted rows, one partition at a time; then every request logically complete before the run started
-  (and with no store task left) is `complete`, with its report and webhook. Returns the partitions purged.
+  (and with its SweepLate run and no store task left) is `complete`, with its report and webhook. Returns the partitions purged.
   """
   @spec physical_purge(keyword()) :: {:ok, non_neg_integer()} | {:error, Error.t()}
   def physical_purge(opts \\ []) do
@@ -513,7 +519,10 @@ defmodule Ket.Compliance.DSR do
                 where: r.status == "logically_complete" and r.logically_done_at < ^started
               )
             ),
-          not Enum.any?(tasks(r.id), &(&1.state in ~w(pending queued running))) do
+          ts = tasks(r.id),
+          # SweepLate (requested_at + 1 d) must have run: its deletes are masked by this purge
+          Enum.any?(ts, & &1.sweep),
+          not Enum.any?(ts, &(&1.state in ~w(pending queued running))) do
         r = r |> update!(status: "complete", completed_at: DateTime.utc_now()) |> write_report()
         notify("dsr.completed", r)
       end
@@ -672,7 +681,13 @@ defmodule Ket.Compliance.DSR do
   """
   @spec purge({:env, String.t()} | {:except, [String.t()]}, DateTime.t()) :: non_neg_integer()
   def purge(scope, cutoff) do
-    q = from(r in Request, where: r.requested_at < ^cutoff, limit: 1_000)
+    # object/restrict suppressions are permanent until withdrawn (06 §5.6.5): never purged while active
+    q =
+      from(r in Request,
+        where: r.requested_at < ^cutoff,
+        where: r.type not in ~w(object restrict) or r.status == "canceled",
+        limit: 1_000
+      )
 
     q =
       case scope do
@@ -843,6 +858,13 @@ defmodule Ket.Compliance.DSR do
   defp restrict(_r, on, set) do
     for m <- Registry.stores(), function_exported?(m, :restrict, 2), do: m.restrict(set, on)
     :ok
+  end
+
+  # an empty set (an email nobody has) must not report the person as erased or exported
+  defp found(set) do
+    if Subject.empty?(set),
+      do: {:error, Error.new(:not_found, "no data found for the subject")},
+      else: :ok
   end
 
   defp fail(r, why) do

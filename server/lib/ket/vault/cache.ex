@@ -8,6 +8,7 @@ defmodule Ket.Vault.Cache do
 
   @ttl_ms 600_000
   @max 10_000
+  @failed_ttl_ms 30_000
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
@@ -17,16 +18,25 @@ defmodule Ket.Vault.Cache do
   @doc "Caches `dek` for `wrapped`."
   def put(wrapped, dek), do: cast({:put, key(wrapped), dek, @ttl_ms})
 
-  @doc "A cached token under `name`, else `fun.()` (`{:ok, token, ttl_ms}`) cached for its ttl."
+  @doc "A cached token under `name`, else `fun.()` (`{:ok, token, ttl_ms}`) cached for its ttl (an error for 30 s)."
   def token(name, fun) do
     case call({:fetch, {:token, name}}, :miss) do
+      {:ok, {:failed, error}} ->
+        error
+
       {:ok, t} ->
         {:ok, t}
 
       :miss ->
-        with {:ok, t, ttl_ms} <- fun.() do
-          cast({:put, {:token, name}, t, ttl_ms})
-          {:ok, t}
+        case fun.() do
+          {:ok, t, ttl_ms} ->
+            cast({:put, {:token, name}, t, ttl_ms})
+            {:ok, t}
+
+          # negative cache: a broken credential chain is not re-walked (10 s timeouts each) on every call
+          error ->
+            cast({:put, {:token, name}, {:failed, error}, @failed_ttl_ms})
+            error
         end
     end
   end

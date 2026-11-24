@@ -82,7 +82,9 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"*/10 * * * *", Ket.AI.Jobs.EvalSweep},
              {"* * * * *", Ket.AI.Jobs.VideoSweep},
              {"* * * * *", Ket.Crashes.Jobs.IgnoreConditions},
-             {"41 3 * * *", Ket.Crashes.Jobs.PruneAttachments}
+             {"41 3 * * *", Ket.Crashes.Jobs.PruneAttachments},
+             {"13 0 * * *", Ket.Audit.Jobs.Checkpoint},
+             {"* * * * *", Ket.Audit.Jobs.Deliver}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 
