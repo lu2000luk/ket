@@ -56,17 +56,20 @@ function Crash() {
   return (
     <div className="flex flex-col gap-4 p-6">
       <div>{back}</div>
-      <OccurrenceView c={q.data} envId={env.id} projectId={project.id} />
-      {can(project, "feedback:read") && (
-        <section className="flex flex-col gap-2" aria-label={t("fb.crash_feedback")}>
-          <h2 className="font-medium">{t("fb.title")}</h2>
-          <FeedbackList
-            input={{ env_id: env.id, crash_id: q.data.id }}
-            linkParams={params}
-            label={t("fb.crash_feedback")}
-          />
-        </section>
-      )}
+      <OccurrenceView
+        c={q.data}
+        envId={env.id}
+        projectId={project.id}
+        feedback={
+          can(project, "feedback:read") && (
+            <FeedbackList
+              input={{ env_id: env.id, crash_id: q.data.id }}
+              linkParams={params}
+              label={t("fb.crash_feedback")}
+            />
+          )
+        }
+      />
     </div>
   );
 }

@@ -46,6 +46,7 @@ export function OccurrenceView({
   projectId,
   heading = "h1",
   actions,
+  feedback,
 }: {
   c: OccurrenceDetail;
   envId: string;
@@ -53,6 +54,8 @@ export function OccurrenceView({
   /** h2 when the view sits inside an issue page */
   heading?: "h1" | "h2";
   actions?: ReactNode;
+  /** a Feedback tab (the crash page's feedback list) */
+  feedback?: ReactNode;
 }) {
   const p = c.payload ?? {};
   const attachments = p.attachments ?? [];
@@ -102,6 +105,7 @@ export function OccurrenceView({
           <TabsTab value="attachments">
             {t("crashes.attachments")} ({attachments.length})
           </TabsTab>
+          {feedback && <TabsTab value="feedback">{t("fb.title")}</TabsTab>}
           <TabsTab value="raw">{t("crashes.raw")}</TabsTab>
         </TabsList>
         <TabsPanel value="stack" className="pt-4">
@@ -122,6 +126,11 @@ export function OccurrenceView({
         <TabsPanel value="attachments" className="pt-4">
           <Attachments items={attachments} envId={envId} crashId={c.id} />
         </TabsPanel>
+        {feedback && (
+          <TabsPanel value="feedback" className="pt-4">
+            {feedback}
+          </TabsPanel>
+        )}
         <TabsPanel value="raw" className="pt-4">
           <Raw p={p} />
         </TabsPanel>
