@@ -5,7 +5,8 @@ defmodule Ket.Compliance do
   policies with their jobs (`Ket.Compliance.Retention`, `Ket.Compliance.ObjectRefs`, 06 §5.5) and the DSAR
   pipeline (`Ket.Compliance.DSR`, 06 §5.6): subject resolution (`Subject`), the store registry
   (`DSR.Store`, `DSR.Registry`), the ClickHouse delete batcher (`DeleteBatcher`), edge suppression
-  (`Suppression`) and access exports (`ExportSink`).
+  (`Suppression`) and access exports (`ExportSink`); the compliance kit (06 §5.12-§5.13): the control catalog
+  (`Controls`), the evidence pack (`Evidence`) and the subprocessor list (`Subprocessors`).
   """
   use Boundary,
     deps: [
@@ -14,8 +15,11 @@ defmodule Ket.Compliance do
       Ket.CH,
       Ket.Cohorts,
       Ket.Computed,
+      Ket.Config,
       Ket.Error,
       Ket.ID,
+      Ket.Keys,
+      Ket.Pipelines,
       Ket.Repo,
       Ket.Storage,
       Ket.Tenancy,
@@ -26,6 +30,7 @@ defmodule Ket.Compliance do
     ],
     exports: [
       Consent,
+      Controls,
       Cookieless,
       DeleteBatcher,
       DSR,
@@ -34,11 +39,15 @@ defmodule Ket.Compliance do
       DSR.Request,
       DSR.Store,
       DSR.Task,
+      Evidence,
       ExportSink,
       ObjectRefs,
+      PrivacyNotice,
       Retention,
       Retention.Stores,
       Subject,
+      Subprocessors,
+      Subprocessors.Source,
       Suppression
     ]
 
