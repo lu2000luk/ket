@@ -109,6 +109,7 @@ export const crashes = {
   "crashes.caused_by": "Caused by",
   "crashes.attachment_pending": "not stored yet",
   "crashes.raw_show": "Show",
+  "crashes.raw_json": "Raw event JSON",
   "crashes.raw_hide": "Hide",
   "crashes.window": "Time",
   "crashes.release_filter": "Release…",

@@ -323,7 +323,7 @@ describe("feedback inbox (08 §2.5)", () => {
   it("lists feedback with links, sentiment and the nav entry", async () => {
     const { findByRole } = renderRoute(`${BASE}/feedback`, { api: api() });
     const table = await findByRole("table", { name: "Feedback inbox" });
-    const link = within(table).getByRole("link", { name: "Coupon broken fbk_1" });
+    const link = await within(table).findByRole("link", { name: "Coupon broken fbk_1" });
     expect(link.getAttribute("href")).toBe(`${BASE}/feedback/fbk_1`);
     expect(within(table).getAllByText("Negative")).toHaveLength(2);
     const nav = await findByRole("navigation", { name: "Main" });
@@ -344,8 +344,7 @@ describe("feedback inbox (08 §2.5)", () => {
       triaged: false,
       limit: 50,
     });
-    await user.type(await findByRole("searchbox", { name: "Search" }), "coupon");
-    await user.click(await findByRole("button", { name: "Apply" }));
+    await user.type(await findByRole("searchbox", { name: "Search" }), "coupon{Enter}");
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ status: "new", triaged: "no", q: "coupon" }),
     );
@@ -394,7 +393,7 @@ describe("feedback inbox (08 §2.5)", () => {
     );
     expect(await findByText("No feedback")).toBeTruthy();
     expect(callOf(a, "feedback.list")).toMatchObject({ cluster_id: "fcl_1" });
-    await user.click(await findByRole("button", { name: "Remove filter Cluster fcl_1" }));
+    await user.click(await findByRole("button", { name: "Remove filter Cluster" }));
     await waitFor(() => expect(router.state.location.search).toEqual({}));
   });
 
@@ -480,7 +479,9 @@ describe("feedback clusters", () => {
     const table = await findByRole("table", { name: "Clusters" });
     expect(callOf(a, "feedback_clusters.list")).toMatchObject({ status: "open" });
     expect(
-      within(table).getByRole("link", { name: "Coupons ignored at checkout" }).getAttribute("href"),
+      (await within(table).findByRole("link", { name: "Coupons ignored at checkout" })).getAttribute(
+        "href",
+      ),
     ).toBe(`${BASE}/feedback?cluster_id=fcl_1`);
     await user.click(
       within(table).getByRole("button", { name: "Edit Coupons ignored at checkout" }),
@@ -520,7 +521,7 @@ describe("surveys", () => {
     const a = api();
     const { findByRole, user, router } = renderRoute(`${BASE}/surveys`, { api: a });
     const table = await findByRole("table", { name: "Surveys" });
-    expect(within(table).getByRole("link", { name: "NPS Q4" }).getAttribute("href")).toBe(
+    expect((await within(table).findByRole("link", { name: "NPS Q4" })).getAttribute("href")).toBe(
       `${BASE}/surveys/srv_1`,
     );
     await user.click(await findByRole("button", { name: "New survey" }));
@@ -538,11 +539,12 @@ describe("surveys", () => {
   });
 
   it("shows NPS results and removed sentiment values", async () => {
-    const { findByText, getByText, getByRole } = renderRoute(`${BASE}/surveys/srv_1`, {
+    const { findByText, getAllByText, getByRole } = renderRoute(`${BASE}/surveys/srv_1`, {
       api: api(),
     });
     expect(await findByText("Promoters (9-10)")).toBeTruthy();
-    expect(getByText("25")).toBeTruthy();
+    // the NPS shows in the KPI strip and in its question's section
+    expect(getAllByText("25").length).toBeGreaterThan(0);
     expect(getByRole("link", { name: "View responses" }).getAttribute("href")).toBe(
       `${BASE}/feedback?survey_id=srv_1`,
     );
@@ -756,9 +758,8 @@ describe("feedback on other pages", () => {
       },
     });
     const { findByRole, user } = renderRoute(`${BASE}/crashes/c1`, { api: a });
-    await user.click(await findByRole("tab", { name: "Feedback" }));
     const table = await findByRole("table", { name: "Feedback on this crash" });
-    expect(within(table).getByRole("link", { name: "Coupon broken fbk_9" })).toBeTruthy();
+    expect(await within(table).findByRole("link", { name: "Coupon broken fbk_9" })).toBeTruthy();
     expect(callOf(a as ReturnType<typeof api>, "feedback.list")).toMatchObject({ crash_id: "c1" });
   });
 });

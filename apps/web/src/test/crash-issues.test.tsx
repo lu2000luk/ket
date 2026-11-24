@@ -294,7 +294,7 @@ describe("issues list (08 §2.5 /issues)", () => {
     const a = api();
     const { findByRole } = renderRoute(`${BASE}/issues`, { api: a });
     const table = await findByRole("table", { name: "Issues" });
-    const link = within(table).getByRole("link", { name: "TypeError: boom 1" });
+    const link = await within(table).findByRole("link", { name: "TypeError: boom 1" });
     expect(link.getAttribute("href")).toBe(`${BASE}/issues/iss_1`);
     expect(within(table).getAllByText("P3")).toHaveLength(2);
     expect(within(table).getByText("You")).toBeTruthy();
@@ -452,8 +452,8 @@ describe("issue page (08 §2.5 /issues/$issueId)", () => {
       `${BASE}/issues/iss_1/occurrences/c1`,
     );
     expect(calls(a, "crashes.list")[0]).toMatchObject({ issue_id: "iss_1" });
-    await user.click(await findByRole("tab", { name: "Tags" }));
-    const browser = await findByRole("region", { name: "browser" });
+    // the tag distribution sits in the facts sidebar
+    const browser = await within(rules).findByRole("region", { name: "browser" });
     expect(within(browser).getByText("Chrome")).toBeTruthy();
     expect(within(browser).getByText("75 % · 3")).toBeTruthy();
     await user.click(await findByRole("tab", { name: "Activity" }));
@@ -487,7 +487,9 @@ describe("occurrence view", () => {
     const { findByRole, findByText, user } = renderRoute(`${BASE}/issues/iss_1/occurrences/c1`, {
       api: a,
     });
-    expect(await findByRole("link", { name: "Back to the issue" })).toBeTruthy();
+    expect((await findByRole("link", { name: "APP-1" })).getAttribute("href")).toBe(
+      `${BASE}/issues/iss_1`,
+    );
     await user.click(await findByRole("button", { name: "Symbolicate" }));
     expect(await findByText("applyCoupon")).toBeTruthy();
     expect(await findByText("symbolicated")).toBeTruthy();
@@ -500,10 +502,8 @@ describe("occurrence view", () => {
 
   it("shows the events before the crash and the flags at crash time", async () => {
     const { findByRole, user } = renderRoute(`${BASE}/crashes/c1`, { api: api() });
-    await user.click(await findByRole("tab", { name: "Before the crash" }));
     const before = await findByRole("table", { name: "Before the crash" });
     expect(within(before).getByText("checkout_started")).toBeTruthy();
-    await user.click(await findByRole("tab", { name: "Flags at crash time" }));
     const flags = await findByRole("table", { name: "Flags at crash time" });
     expect(within(flags).getByRole("link", { name: "new-checkout" }).getAttribute("href")).toBe(
       `${BASE}/flags/new-checkout`,
@@ -515,7 +515,6 @@ describe("occurrence view", () => {
   it("gets a download link for a stored attachment", async () => {
     const a = api();
     const { findByRole, user } = renderRoute(`${BASE}/crashes/c1`, { api: a });
-    await user.click(await findByRole("tab", { name: /Attachments/ }));
     await user.click(await findByRole("button", { name: "Download log.txt" }));
     const link = await findByRole("link", { name: "Save log.txt" });
     expect(link.getAttribute("href")).toBe("https://ket.example.com/api/v1/objects/tok");
@@ -576,7 +575,7 @@ describe("releases (08 §2.5 /releases)", () => {
     const a = rapi();
     const { findByRole } = renderRoute(`${BASE}/releases`, { api: a });
     const table = await findByRole("table", { name: "Releases" });
-    expect(within(table).getByRole("link", { name: "web@1.4.3" }).getAttribute("href")).toBe(
+    expect((await within(table).findByRole("link", { name: "web@1.4.3" })).getAttribute("href")).toBe(
       `${BASE}/releases/web%401.4.3`,
     );
     expect(await within(table).findByText("≈ 99 %")).toBeTruthy();
@@ -688,10 +687,10 @@ describe("debug artifacts (08 §2.5 /debug-artifacts)", () => {
     const a = aapi();
     const { findByRole, findByText } = renderRoute(`${BASE}/debug-artifacts`, { api: a });
     const uploads = await findByRole("table", { name: "Uploads" });
-    expect(within(uploads).getByText("done")).toBeTruthy();
+    expect(await within(uploads).findByText("done")).toBeTruthy();
     expect(within(uploads).getByText("the bundle has no manifest.json")).toBeTruthy();
     const arts = await findByRole("table", { name: "Artifacts" });
-    expect(within(arts).getByText("~/assets/app.js")).toBeTruthy();
+    expect(await within(arts).findByText("~/assets/app.js")).toBeTruthy();
     expect(await findByText("ket@10.0.0.5")).toBeTruthy();
     expect(calls(a, "artifacts.list_uploads")[0]).toEqual({ project_id: "prj_app", limit: 50 });
   });
@@ -731,8 +730,11 @@ describe("debug artifacts (08 §2.5 /debug-artifacts)", () => {
       api: a,
     });
     const file = new File(["{}"], "app.js.map", { type: "application/json" });
-    await user.upload(await findByLabelText("File"), file);
+    // the upload form is a sheet opened from the page header
     await user.click(await findByRole("button", { name: "Upload" }));
+    const sheet = await findByRole("dialog");
+    await user.upload(await findByLabelText("File"), file);
+    await user.click(within(sheet).getByRole("button", { name: "Upload" }));
     await waitFor(() =>
       expect(calls(a, "artifacts.finalize")[0]).toEqual({
         project_id: "prj_app",
@@ -800,7 +802,7 @@ describe("crash alert rules (/settings/crash-alerts)", () => {
       api: a,
     });
     const table = await findByRole("table", { name: "Crash alerts" });
-    expect(within(table).getByText("New issue or 10 events in 1 hour")).toBeTruthy();
+    expect(await within(table).findByText("New issue or 10 events in 1 hour")).toBeTruthy();
     await user.click(
       within(table).getByRole("button", { name: "Send a test alert through Server crashes" }),
     );

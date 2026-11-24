@@ -232,11 +232,7 @@ function Stacks({ p, projectId }: { p: CrashPayload; projectId: string }) {
                   <p className="text-meta text-muted-foreground">{t("crashes.caused_by")}</p>
                 )}
                 <h3 className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 break-words text-body">
-                  <span>
-                    <span className="font-semibold">{e.type}</span>
-                    {e.type && e.value ? ": " : ""}
-                    {e.value ?? (e.type ? "" : t("crashes.no_message"))}
-                  </span>
+                  <span className="font-semibold">{name}</span>
                   {e.mechanism?.type && (
                     <span className="text-meta text-muted-foreground">
                       {t("crashes.mechanism", { type: e.mechanism.type })}
@@ -717,7 +713,7 @@ function Raw({ p }: { p: CrashPayload }) {
       {open && (
         <section
           className="max-h-[60vh] overflow-auto rounded-xl border bg-muted/60 p-3"
-          aria-label={t("crashes.raw")}
+          aria-label={t("crashes.raw_json")}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
           tabIndex={0}
         >
