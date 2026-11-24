@@ -40,6 +40,7 @@ import {
   BUILTIN_KINDS,
   type FeedbackPage,
   memberName,
+  rowLabel,
   SOURCES,
   STATUSES,
   type Status,
@@ -148,7 +149,8 @@ function FeedbackInbox() {
       {/* remount on URL change so the form shows what is applied */}
       <Filters key={JSON.stringify(search)} search={search} />
       <Scoped search={search} />
-      <FeedbackTable search={search} />
+      {/* keyed: a new search starts with no selection, so bulk actions never hit rows no longer listed */}
+      <FeedbackTable key={JSON.stringify(search)} search={search} />
     </div>
   );
 }
@@ -348,6 +350,9 @@ function Scoped({ search }: { search: FeedbackSearch }) {
   );
 }
 
+/** `feedback.bulk_update` takes at most 100 ids. */
+const BULK_MAX = 100;
+
 function FeedbackTable({ search }: { search: FeedbackSearch }) {
   const api = useApi();
   const { org, project, env } = Route.useRouteContext();
@@ -382,7 +387,7 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
     );
 
   const writable = can(project, "feedback:write");
-  const allOn = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  const allOn = rows.length > 0 && selected.size >= Math.min(rows.length, BULK_MAX);
   const toggle = (id: string, on: boolean) =>
     setSelected((s) => {
       const n = new Set(s);
@@ -406,7 +411,7 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
                   checked={allOn}
                   indeterminate={!allOn && selected.size > 0}
                   onCheckedChange={(on) =>
-                    setSelected(on ? new Set(rows.map((r) => r.id)) : new Set())
+                    setSelected(on ? new Set(rows.slice(0, BULK_MAX).map((r) => r.id)) : new Set())
                   }
                 />
               </TableHead>
@@ -425,8 +430,9 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
               {writable && (
                 <TableCell>
                   <Checkbox
-                    aria-label={t("fb.select_row", { message: r.message ?? r.id })}
+                    aria-label={t("fb.select_row", { message: rowLabel(r.message ?? r.id) })}
                     checked={selected.has(r.id)}
+                    disabled={!selected.has(r.id) && selected.size >= BULK_MAX}
                     onCheckedChange={(on) => toggle(r.id, on)}
                   />
                 </TableCell>

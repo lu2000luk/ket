@@ -306,7 +306,12 @@ export function questionsProblem(qs: Question[]): { index: number; problem: stri
       if (cs.some((c) => !VALUE_RE.test(c.value) || c.label.trim() === ""))
         return { index, problem: "choices" };
     }
-    if (q.sentiment_options && validateOptions(q.sentiment_options).length > 0)
+    // only rating/csat send overrides (cleanQuestion), so a hidden stale override never blocks Save
+    if (
+      (q.type === "rating" || q.type === "csat") &&
+      q.sentiment_options &&
+      validateOptions(q.sentiment_options).length > 0
+    )
       return { index, problem: "sentiment" };
   }
   return null;
@@ -339,3 +344,8 @@ export function keyFromName(name: string): string {
 }
 
 export const memberName = (m: Member | undefined, id: string) => m?.name || m?.email || id;
+
+/** A row checkbox label: messages run to 10,000 chars, a screen reader needs the start only. */
+export function rowLabel(text: string): string {
+  return text.length > 60 ? `${text.slice(0, 60)}…` : text;
+}

@@ -89,16 +89,21 @@ defmodule Ket.AI.FeedbackTriage do
   defp cluster(rows, texts, cfg, snap, who) do
     case Internal.embed(snap, who, @embed, texts, @timeout) do
       {:ok, vectors} ->
-        assign(rows, Enum.map(vectors, fn v -> Enum.map(v, &(&1 / 1)) end), cfg, snap, who)
+        assign(rows, texts, Enum.map(vectors, fn v -> Enum.map(v, &(&1 / 1)) end), cfg, snap, who)
 
       {:error, _} ->
         :ok
     end
   end
 
-  defp assign(rows, vectors, cfg, snap, who) do
+  # spam is embedded (search) but never clustered; a title seed is the summary or the redacted text, never raw
+  defp assign(rows, texts, vectors, cfg, snap, who) do
     model = model_name(snap)
-    items = for {e, v} <- Enum.zip(rows, vectors), do: {e, v, e.ai_summary || e.message}
+
+    items =
+      for {e, t, v} <- Enum.zip([rows, texts, vectors]),
+          e.status != "spam",
+          do: {e, v, e.ai_summary || t}
 
     with {:ok, touched} <- Clusters.assign(who.env_id, model, items, cfg["cluster_threshold"]) do
       for {e, v} <- Enum.zip(assigned(rows), vectors), do: mirror(e, cfg, {model, v})

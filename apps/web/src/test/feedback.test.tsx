@@ -9,6 +9,7 @@ import {
   type FeedbackSettings,
   keyFromName,
   questionsProblem,
+  rowLabel,
   type Survey,
   thumbs,
   validateOptions,
@@ -291,6 +292,16 @@ describe("feedback helpers", () => {
         sentiment_options: OPTIONS,
       }),
     ).toEqual({ id: "q1", type: "open_text", prompt: "Why?", required: false });
+    // a stale override left on a type that takes none does not block Save
+    const bad = [BUILTIN_OPTIONS[0]];
+    expect(questionsProblem([{ id: "q1", type: "nps", prompt: "p", sentiment_options: bad }])).toBe(
+      null,
+    );
+    expect(
+      questionsProblem([{ id: "q1", type: "rating", prompt: "p", sentiment_options: bad }]),
+    ).toEqual({ index: 0, problem: "sentiment" });
+    expect(rowLabel("x".repeat(500))).toBe(`${"x".repeat(60)}…`);
+    expect(rowLabel("short")).toBe("short");
     expect(keyFromName("NPS Q4 (2026)!")).toBe("nps-q4-2026");
     expect(keyFromName("42 things")).toBe("things");
   });
@@ -355,6 +366,17 @@ describe("feedback inbox (08 §2.5)", () => {
         assignee_member_id: "mem_1",
       }),
     );
+  });
+
+  it("drops the selection when the search changes", async () => {
+    const a = api();
+    const { findByRole, findByText, queryByText, user } = renderRoute(`${BASE}/feedback`, {
+      api: a,
+    });
+    await user.click(await findByRole("checkbox", { name: "Select all shown" }));
+    expect(await findByText("2 selected")).toBeTruthy();
+    await user.click(await findByRole("link", { name: "Spam" }));
+    await waitFor(() => expect(queryByText("2 selected")).toBeNull());
   });
 
   it("queues AI triage", async () => {
@@ -441,6 +463,13 @@ describe("feedback detail", () => {
     await findByRole("heading", { name: "Feedback: bug" });
     expect(queryByRole("textbox", { name: "Tags" })).toBeNull();
     expect(getAllByText("hidden").length).toBeGreaterThan(0);
+  });
+
+  it("does not call absent PII hidden for a member with pii:read", async () => {
+    const a = api({ "feedback.get": () => fb("fbk_1", { email: null, app_user_id: null }) });
+    const { findByRole, queryAllByText } = renderRoute(`${BASE}/feedback/fbk_1`, { api: a });
+    await findByRole("heading", { name: "Feedback: bug" });
+    expect(queryAllByText("hidden")).toEqual([]);
   });
 });
 
