@@ -1151,6 +1151,7 @@ Env settings (snapshot `:privacy`):
 - `geo_precision`: `city` (default) | `region` | `country` | `none`.
 - `ua_mode`: `parsed` (default: keep browser/os/device fields, drop the raw UA string) | `full`.
 - Edge headers used for client IP: only from trusted proxies listed in `KET_INGEST_TRUSTED_PROXIES` (CIDRs; 01 §10.4). Otherwise the socket peer address is used.
+- As built (Milestone E, #93): `Ket.Compliance.Privacy`, read into the `Ket.Ingest.EnvConfig` snapshot. `ip_mode` is stored as the env's existing `store_ip` setting (`drop` = `none`, `truncate` = `truncated`, `full`), so `privacy_settings.update` and the older `ingest.update_settings` agree; `geo_precision` and `ua_mode` live in `settings.privacy`. `ua_mode: full` keeps the raw UA in `properties.$user_agent`. These apply to events; crashes store no IP or geo, and their request `User-Agent` header is kept as sent.
 
 #### 5.4.2 PII detection and redaction (`Ket.Compliance.PII`)
 
@@ -1190,12 +1191,21 @@ Actions per class and context (env policy; defaults below):
 - `redact` → `"[redacted:<detector>]"`. `hash` → `"h:" <> base32(HMAC-SHA256(env_pii_pepper, value))[0..16]` (pseudonymization: same input gives the same token, so funnels still work; docs state this is **not** anonymization). `drop_property`. `drop_event`. `flag_only` → keep the value and add `$pii_detected: ["email"]` so reviewers can find it.
 - The schema registry (analytics plan) tags properties `pii`/`special`. Tagged properties use the tag's action and skip detection, which is faster.
 - Findings are counted per env/detector (`ket_compliance_pii_findings_total`), and a sample (ids and paths only, never values) goes to the "PII review" queue (v1, Op `pii_findings.list`).
+- As built (Milestone E, #93): spike C-S2 skipped, default pure Elixir (one byte pass plus one `:binary.matches/2` marker search per string, then only the candidate detectors' regex and validator). Decisions the table leaves open:
+  - `phone` needs a `+` (E.164, 8–15 digits) or the national `(ddd) ddd-dddd` shape: a bare digit run is never a phone (order ids and epoch timestamps would be). `ip_address` IPv6 needs at least three groups (`std::map`, `::1` are not reported). `api_key` `-----BEGIN` covers PEM private keys only. `sensitive_param` also matches at the start of a string (a bare `query_string`) and after `#` (OAuth fragments), and adds `refresh_token`, `id_token`, `client_secret`, `apikey`, `sessionid`; map keys named like a sensitive param or an auth header have their whole value treated as that secret.
+  - The kept person traits in event props are `$email`, `email`, `$phone` and `phone` (the common trait names in `set`/`set_once`).
+  - Not scanned: tagged (`pii`) properties (their tag's action applies), request facts and technical context keys of events (`$os`, `$app_version`, ...: a 4-part version looks like an IPv4 address), and the structural fields of crashes (ids, stack symbols, debug images, versions, the consent-handled `user`). Frame source context lines are scanned.
+  - Actions per class and context are the env's `settings.pii` (`pii_rules.update`): `actions` merged over the defaults, `disabled` built-ins, up to 50 `custom` detectors (`name`, `class`, PCRE `pattern`, run with a match limit and failing closed). The secret rules are enforced in production envs: secret detectors cannot be disabled and secret actions are `redact`, `drop_property` or `drop_event` only. An added `keep` action (no finding) is the default for identifiers in feedback.
+  - `hash` uses a pepper derived per env from `KET_SECRET_KEY_BASE` (stored nowhere). `flag_only` sets `properties.$pii_detected` on events and `pii_detected` on crashes. `drop_event` drops the event (`pii_dropped` warning) or the crash (accepted 0, warning `pii_dropped`, attachments discarded); other redactions warn `pii_redacted` on events.
+  - The crash normalizer keeps query strings and fragments again (`request.url`, `request.query_string`, `Referer`, breadcrumb URLs): the scrub redacts their secrets. The scrub runs in `Ket.Crashes.Ingest` (before dedupe, WAL and the live tail) and in `Ket.Ingest.Enrich` (before URL parsing), with the env's policy from the ingest snapshot (the strict defaults when it is unavailable).
+  - The review queue is the app DB table `pii_findings` (`pif_`): per node at most one sample per (env, context, detector) a minute, up to 5 paths each, kept 30 days. The metric is tagged by detector and context, not env (unbounded tag values).
 
 #### 5.4.3 Masking on read (OD-26)
 
 - Members, API keys and agent runs without `pii:read` get PII-classified values **masked**, not hidden: `contact` values as `j***@e***.com` / `+44 *** *** 123`, `identifier` values in free text (IPs) as `[ip]`, and `flag_only` findings as `[masked:<detector>]`. Row shape and counts stay the same, so lists, charts and grouping still work.
 - Masking is applied in the Op layer (one place) to crash payloads, breadcrumbs, feedback messages and contact emails, consent records and DSR subjects, so REST, MCP, agent tools, scripts and the dashboard behave identically (R-3).
 - `pii:read` holders see clear values; each reveal of a masked field is a sensitive read in the audit log (§5.9).
+- As built (Milestone E, #93): `Ket.Compliance.PII.mask/2` (the env's detectors, `[masked:<detector>]` for secrets and custom detectors) is applied by `crashes.get` (message and payload, breadcrumbs included) and `crashes.list` (message) for callers without `pii:read`, on top of the nulled user ids. Event and user properties keep the existing per-tag masking (`[pii]` for PII-tagged keys); free-text masking of untagged properties, feedback, consent records and DSR subjects follows with those Ops. The reveal audit is not added: `crashes.get` would audit every read.
 
 ### 5.5 Retention
 
@@ -1596,7 +1606,7 @@ Every Op above and in §2.13 is generated into the secret-key app REST API, Open
 | Id | Question | Pass criteria | Fallback |
 |---|---|---|---|
 | C-S1 | `ket-symbolizer` on `symbolic-sourcemapcache` + UDS JSON | C-P7 met end-to-end from Elixir; golden outputs for 50 real-world maps | MessagePack protocol; if `symbolic` APIs are unsuitable, `sourcemap` crate (getsentry, Apache-2.0/BSD **[verify]**) for JS |
-| C-S2 | Pure-Elixir PII scanner | C-P14/C-P15 met; C-P16 delta ≤ 10 % CPU | Rustler NIF with `regex` + `aho-corasick` (pure functions, dirty-CPU only for > 64 KiB strings) |
+| C-S2 | Pure-Elixir PII scanner | C-P14/C-P15 met; C-P16 delta ≤ 10 % CPU | Rustler NIF with `regex` + `aho-corasick` (pure functions, dirty-CPU only for > 64 KiB strings). As built (Milestone E): spike skipped, default pure Elixir (`Ket.Compliance.PII`); revisit tracked as OXU-345/346/347 |
 | C-S3 | CH lightweight DELETE at scale | 1B-row `events` env, 1k-subject `IN` lists: mutation ≤ 20 min, SELECT p99 degradation ≤ 20 % during and after; `APPLY DELETED MASK` on a 50 GB partition ≤ 1 h | 24 h batch windows; `min_age_to_force_merge_seconds` instead of APPLY; for `events`, a secondary `events_by_subject` index table (subject → partition list) to prune |
 | C-S4 | Sentry SDK compatibility | JS, Python, Cocoa, Android SDKs deliver errors, attachments and sessions to Ket with a Ket DSN | 32-hex alias keys; numeric project ids |
 | C-S5 | DOM screenshot library | ≤ 1 s capture on a 2k-node page, masking before raster, ≤ 20 KB gz lazy | user-uploaded images only; `getDisplayMedia` with explicit permission |

@@ -11,7 +11,10 @@ defmodule Ket.Crashes.Normalize do
   threads ≤ 64, debug images ≤ 512, breadcrumbs ≤ 100 (the newest), tags ≤ 50 (key ≤ 32 B, value ≤ 200 B),
   `extra` ≤ 16 KiB serialized (else replaced by `{"_truncated": true}`), strings ≤ 8 KiB, nested values ≤ 6
   levels and 100 entries per map or list. Frame `vars`, `user.email` / `username` / `ip_address`, request
-  cookies, data and query strings, and the `Cookie` / `Authorization` request headers are not kept.
+  cookies and data, and the `Cookie` / `Authorization` request headers are not kept. URLs keep their query string
+  and fragment (`request.url`, `request.query_string`, the `Referer` header, breadcrumb `url`/`from`/`to`): the PII
+  scrub that follows (`Ket.Compliance.PII`, in `Ket.Crashes.Ingest`) redacts secret parameters (`token=`,
+  `password=`, ...), credentials in URLs and the other findings in them.
 
   Clock skew (06 §2.2.2): with the envelope's `sent_at`, a skew beyond `skew_threshold_ms` (60 s) moves `ts`
   by it; then a `ts` more than 1 h ahead of the receive time becomes the receive time and one older than 365 days
@@ -62,8 +65,6 @@ defmodule Ket.Crashes.Normalize do
   @image_keys ~w(type debug_id debug_file code_id code_file image_addr image_size image_vmaddr arch uuid name)
   @dropped_headers ~w(cookie authorization proxy-authorization set-cookie x-sentry-auth x-forwarded-for
                       x-real-ip forwarded cf-connecting-ip true-client-ip ket-user-token)
-  # breadcrumb `data` keys holding URLs (navigation from/to, fetch/xhr url): their query is dropped like request.url
-  @url_keys ~w(url from to)
 
   @doc """
   Normalizes a decoded item payload. `type` is `"event"` or `"ket.crash"`, `header` the envelope header, `received_at`
@@ -297,7 +298,7 @@ defmodule Ket.Crashes.Normalize do
         "category" => short(b["category"]),
         "level" => short(b["level"]),
         "message" => text(b["message"]),
-        "data" => b["data"] |> bound(3) |> strip_urls()
+        "data" => bound(b["data"], 3)
       }
     end
   end
@@ -343,7 +344,7 @@ defmodule Ket.Crashes.Normalize do
 
   defp extra(_), do: %{}
 
-  # the query string can hold tokens and the PII scrub is not built yet (Ket.Compliance.PII): it is dropped
+  # query strings are kept: the PII scrub in Ket.Crashes.Ingest redacts their secret parameters
   defp request(%{} = r) do
     headers =
       case r["headers"] do
@@ -358,24 +359,33 @@ defmodule Ket.Crashes.Normalize do
           String.downcase(k) not in @dropped_headers,
           s = scalar(v),
           into: %{},
-          do:
-            {short(k),
-             if(String.downcase(k) == "referer", do: strip_query(text(s)), else: text(s))}
+          do: {short(k), text(s)}
 
-    url = if is_binary(r["url"]), do: r["url"] |> strip_query() |> text()
-
-    %{"method" => short(r["method"]), "url" => url, "headers" => headers}
+    %{"method" => short(r["method"]), "url" => text(r["url"]), "headers" => headers}
+    |> Map.merge(query_string(r["query_string"]))
   end
 
   defp request(_), do: nil
 
-  defp strip_query(u) when is_binary(u), do: u |> String.split(["?", "#"], parts: 2) |> hd()
-  defp strip_query(v), do: v
+  # Sentry SDKs send the query apart from the URL: a string, a map or `[[k, v]]` pairs
+  defp query_string(q) when is_binary(q) and q != "", do: %{"query_string" => text(q)}
 
-  defp strip_urls(%{} = d),
-    do: Map.new(d, fn {k, v} -> {k, if(k in @url_keys, do: strip_query(v), else: v)} end)
+  defp query_string(q) when is_map(q) or is_list(q) do
+    pairs =
+      for p <- Enum.take(Enum.to_list(q), @entries),
+          {k, v} = pair(p),
+          is_binary(k),
+          v = scalar(v),
+          do: {k, v}
 
-  defp strip_urls(d), do: d
+    if pairs == [], do: %{}, else: %{"query_string" => text(URI.encode_query(pairs))}
+  end
+
+  defp query_string(_), do: %{}
+
+  defp pair({k, v}), do: {k, v}
+  defp pair([k, v]), do: {k, v}
+  defp pair(_), do: {nil, nil}
 
   # Sentry `user.id` → app_user_id; Ket SDKs send app_user_id / anonymous_id; everything else is not kept
   defp user(%{} = u, "event"),

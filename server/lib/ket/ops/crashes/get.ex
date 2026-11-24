@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Crashes.Get do
   @moduledoc "Op `crashes.get` (06 §2.12, 07 §3): one raw crash occurrence with its normalized event."
 
+  alias Ket.Compliance.PII
+  alias Ket.Compliance.PII.Policy
   alias Ket.Crashes.Occurrences
 
   alias Ket.Ops.Crashes.OccurrenceDetail
@@ -30,8 +32,8 @@ defmodule Ket.Ops.Crashes.Get do
     Reads one crash occurrence by its event id with the full normalized event in `payload`: exception chain with
     frames, threads, breadcrumbs, contexts (os, device, app, browser), tags, request (without cookies or bodies),
     the attachment list, the user, issue_id and grouping (fingerprint and components). Stacks are not
-    symbolicated yet. The user ids and distinct_id are null for
-    callers without pii:read.
+    symbolicated yet. Without pii:read the user ids and distinct_id are null and PII left in text is masked (emails
+    j***@e***.com, phones +44 *** *** 123, IPs [ip]).
     """,
     permission: "crashes:read",
     scope: :environment,
@@ -80,12 +82,20 @@ defmodule Ket.Ops.Crashes.Get do
   @impl true
   def run(actor, input, opts) do
     target = opts[:target]
+    mask? = not Ket.Authz.can?(actor, "pii:read", target)
 
-    Occurrences.get(
-      target.env_id,
-      input.id,
-      Keyword.take(opts, [:conn]) ++
-        [database: Query.database(), mask_pii: not Ket.Authz.can?(actor, "pii:read", target)]
-    )
+    with {:ok, o} <-
+           Occurrences.get(
+             target.env_id,
+             input.id,
+             Keyword.take(opts, [:conn]) ++ [database: Query.database(), mask_pii: mask?]
+           ) do
+      {:ok, if(mask?, do: mask(o, Policy.for_env(target.env)), else: o)}
+    end
   end
+
+  # OD-26 (06 §5.4.3): what the ingest scrub kept (flag_only, keep rules) is masked for readers without pii:read
+  @doc false
+  def mask(o, policy),
+    do: %{o | message: PII.mask(o.message, policy), payload: PII.mask(o.payload, policy)}
 end

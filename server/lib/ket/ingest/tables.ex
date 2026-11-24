@@ -1,6 +1,7 @@
 defmodule Ket.Ingest.Tables do
   @moduledoc """
-  Owner of the edge ETS tables (rate buckets, batch-id cache, consent and enrichment configs, cookieless salts, group types) and their periodic
+  Owner of the edge ETS tables (rate buckets, batch-id cache, consent and enrichment configs, cookieless salts, the PII finding
+  sample throttle, group types) and their periodic
   sweep; clears a cached consent config on its change message and an enrichment config (`Ket.Ingest.EnvConfig`) on
   its env's `cfg:<env_id>` message: one small subscriber process per env loaded on this node (a PubSub message
   names no env), at most 10,000 (past that the 10 s TTL applies). Also owns the skew memo (`Ket.Ingest.Skew`) and
@@ -9,6 +10,7 @@ defmodule Ket.Ingest.Tables do
   use GenServer
 
   alias Ket.Compliance.{Consent, Cookieless}
+  alias Ket.Compliance.PII.Findings
   alias Ket.Ingest.{Batcher, Dedup, EnvConfig, Inflight, RateLimit, Skew}
 
   @sweep_ms 30_000
@@ -24,6 +26,7 @@ defmodule Ket.Ingest.Tables do
     Consent.create()
     EnvConfig.create()
     Cookieless.create()
+    Findings.create()
     Ket.Groups.create()
     Skew.create()
     Batcher.create_health()
@@ -39,6 +42,7 @@ defmodule Ket.Ingest.Tables do
     RateLimit.sweep()
     Dedup.sweep()
     Cookieless.sweep()
+    Findings.sweep()
     Skew.sweep()
     Process.send_after(self(), :sweep, @sweep_ms)
     {:noreply, state}
