@@ -7551,7 +7551,7 @@ export interface Ops {
     input: {
       /** stream the whole existing log first (default false: entries from now on) */
       backfill?: boolean;
-      /** webhook: {url}; syslog: {host, port (514), protocol tcp|tls|udp (tcp), facility 0..23 (13)}; s3: {url (bucket URL, path style), prefix (ket-audit), region (us-east-1), access_key_id} */
+      /** webhook: {url}; syslog: {host, port (514), protocol tcp|tls|udp (tls), facility 0..23 (13)}; s3: {url (bucket URL, path style), prefix (ket-audit), region (us-east-1), access_key_id} */
       config: { [key: string]: unknown };
       /** default true */
       enabled?: boolean;
@@ -7611,7 +7611,7 @@ export interface Ops {
   /** Update an audit sink */
   "audit_sinks.update": {
     input: {
-      /** webhook: {url}; syslog: {host, port (514), protocol tcp|tls|udp (tcp), facility 0..23 (13)}; s3: {url (bucket URL, path style), prefix (ket-audit), region (us-east-1), access_key_id} */
+      /** webhook: {url}; syslog: {host, port (514), protocol tcp|tls|udp (tls), facility 0..23 (13)}; s3: {url (bucket URL, path style), prefix (ket-audit), region (us-east-1), access_key_id} */
       config?: { [key: string]: unknown };
       /** re-enabling clears the failure count */
       enabled?: boolean;
