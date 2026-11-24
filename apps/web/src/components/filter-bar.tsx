@@ -224,3 +224,41 @@ export function TimeRangePicker({ fallback = "7d" }: { fallback?: Range }) {
     </Menu>
   );
 }
+
+// --- view options -----------------------------------------------------------------------------------------------
+
+/** A compact "Label: value" menu for view options (sort, trend period) that sit at the right of a FilterBar. */
+export function OptionMenu({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: FilterOption[];
+  onChange: (value: string) => void;
+}) {
+  const current = options.find((o) => o.value === value)?.label ?? value;
+  return (
+    <Menu>
+      <MenuTrigger
+        render={<Button size="sm" variant="ghost" aria-label={`${label}: ${current}`} />}
+      >
+        <span className="text-muted-foreground">{label}:</span>
+        <span className="font-medium">{current}</span>
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuGroup>
+          <MenuGroupLabel>{label}</MenuGroupLabel>
+          {options.map((o) => (
+            <MenuItem key={o.value} onClick={() => onChange(o.value)}>
+              <Check aria-hidden className={cn("size-4", o.value !== value && "invisible")} />
+              {o.label}
+            </MenuItem>
+          ))}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}

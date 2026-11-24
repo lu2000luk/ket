@@ -4,21 +4,21 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, X } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { ExternalLink, X } from "lucide-react";
+import { type FormEvent, useState } from "react";
 import { Choice, PropList } from "@/components/data/parts";
+import { Ago, AsideSection, DetailLayout, Facts } from "@/components/detail";
 import {
   SentimentBadge,
   StatusBadge,
   useFeedbackSettings,
   useMembers,
 } from "@/components/feedback/parts";
-import { PageHeader } from "@/components/page";
+import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge as Badge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError, opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
@@ -45,119 +45,100 @@ function FeedbackDetail() {
   const input = { env_id: env.id, id: params.feedbackId };
   const q = useOpQuery<FeedbackItem>("feedback.get", input, { staleTime: 0 });
   const listSearch = useLocation({ select: (l) => (l.state as InboxState).feedbackList });
-  const back = (
-    <Button
-      variant="ghost"
-      size="sm"
-      render={<Link to="/$org/$project/$env/feedback" params={params} search={listSearch ?? {}} />}
-    >
-      <ArrowLeft aria-hidden />
-      {t("fb.back")}
-    </Button>
-  );
+  const crumbs = [
+    {
+      label: t("fb.back"),
+      href: `/${params.org}/${params.project}/${params.env}/feedback`,
+      search: listSearch ?? {},
+    },
+    { label: params.feedbackId },
+  ];
   if (q.isPending) return <PageSkeleton />;
   if (q.isError)
     return (
-      <div className="flex flex-col gap-2 p-6">
-        <div>{back}</div>
+      <Page>
+        <PageHeader breadcrumb={crumbs} title={t("fb.title")} />
         <QueryError
+          className=""
           error={q.error}
           retry={
             q.error instanceof ApiError && q.error.status === 404 ? undefined : () => q.refetch()
           }
         />
-      </div>
+      </Page>
     );
   const f = q.data;
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div>{back}</div>
+    <Page>
       <PageHeader
+        breadcrumb={crumbs}
         title={t("fb.detail_title", { kind: f.kind })}
         meta={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <StatusBadge status={f.status} />
             <SentimentBadge f={f} />
-            <Badge variant="outline">{t(`fb.source_${f.source}` as MessageKey) ?? f.source}</Badge>
-            {f.priority != null && <Badge variant="warning">P{f.priority}</Badge>}
-            <span className="text-muted-foreground text-sm">
-              <time dateTime={f.inserted_at}>{formatDateTime(f.inserted_at)}</time>
-            </span>
-            {f.session_id && (
-              <div className="ms-auto">
-                <OpenInScratchpad
-                  kind="session"
-                  id={f.session_id}
-                  label={t("scratch.open_session_in")}
-                />
-              </div>
-            )}
-          </div>
+            <span>{t(`fb.source_${f.source}` as MessageKey) ?? f.source}</span>
+            {f.priority != null && <Badge tone="warning" label={`P${f.priority}`} />}
+            <Ago iso={f.inserted_at} />
+          </>
+        }
+        actions={
+          f.session_id && (
+            <OpenInScratchpad
+              kind="session"
+              id={f.session_id}
+              label={t("scratch.open_session_in")}
+            />
+          )
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <Card>
-            <CardPanel>
-              <blockquote className="whitespace-pre-wrap break-words text-base">
-                {f.message || <span className="text-muted-foreground">{t("fb.no_message")}</span>}
-              </blockquote>
-            </CardPanel>
-          </Card>
-          {f.has_screenshot && <Screenshot f={f} />}
-          {f.ai_triaged_at && f.ai && <AiTriage f={f} />}
-          <Links f={f} />
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>{t("fb.metadata")}</h2>
-              </CardTitle>
-            </CardHeader>
-            <CardPanel>
-              <PropList props={f.metadata ?? {}} label={t("fb.metadata")} />
-            </CardPanel>
-          </Card>
-        </div>
-        <aside aria-label={t("fb.triage_panel")} className="flex flex-col gap-4">
-          {can(project, "feedback:write") ? (
+      <DetailLayout
+        asideLabel={t("fb.triage_panel")}
+        aside={
+          can(project, "feedback:write") ? (
             <TriagePanel f={f} input={input} />
           ) : (
             <ReadOnlyPanel f={f} />
-          )}
-        </aside>
-      </div>
-    </div>
+          )
+        }
+      >
+        <blockquote className="whitespace-pre-wrap break-words border-brand border-s-2 ps-4 text-[15px] leading-6">
+          {f.message || <span className="text-muted-foreground">{t("fb.no_message")}</span>}
+        </blockquote>
+        {f.has_screenshot && <Screenshot f={f} />}
+        {f.ai_triaged_at && f.ai && <AiTriage f={f} />}
+        <Links f={f} />
+        <Section title={t("fb.metadata")}>
+          <Panel className="p-4">
+            <PropList props={f.metadata ?? {}} label={t("fb.metadata")} />
+          </Panel>
+        </Section>
+      </DetailLayout>
+    </Page>
   );
 }
 
 function Screenshot({ f }: { f: FeedbackItem }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("fb.screenshot")}</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardPanel>
-        {f.screenshot_url ? (
-          <a
-            href={f.screenshot_url}
-            target="_blank"
-            rel="noreferrer"
-            className="block overflow-hidden rounded-lg border bg-muted"
-          >
-            <img
-              src={f.screenshot_url}
-              alt={t("fb.screenshot_alt")}
-              className="max-h-[32rem] w-full object-contain"
-              loading="lazy"
-            />
-          </a>
-        ) : (
-          <p className="text-muted-foreground text-sm">{t("fb.screenshot_missing")}</p>
-        )}
-      </CardPanel>
-    </Card>
+    <Section title={t("fb.screenshot")}>
+      {f.screenshot_url ? (
+        <a
+          href={f.screenshot_url}
+          target="_blank"
+          rel="noreferrer"
+          className="block overflow-hidden rounded-xl border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <img
+            src={f.screenshot_url}
+            alt={t("fb.screenshot_alt")}
+            className="max-h-[32rem] w-full object-contain"
+            loading="lazy"
+          />
+        </a>
+      ) : (
+        <p className="text-body text-muted-foreground">{t("fb.screenshot_missing")}</p>
+      )}
+    </Section>
   );
 }
 
@@ -165,14 +146,9 @@ function AiTriage({ f }: { f: FeedbackItem }) {
   const ai = f.ai;
   if (!ai) return null;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("fb.ai_triage")}</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-3">
-        {ai.summary && <p className="text-sm">{ai.summary}</p>}
+    <Section title={t("fb.ai_triage")}>
+      <Panel className="flex flex-col gap-3 p-4">
+        {ai.summary && <p className="text-body">{ai.summary}</p>}
         <Facts
           label={t("fb.ai_triage")}
           rows={[
@@ -187,26 +163,8 @@ function AiTriage({ f }: { f: FeedbackItem }) {
             [t("fb.triaged_at"), f.ai_triaged_at && formatDateTime(f.ai_triaged_at)],
           ]}
         />
-      </CardPanel>
-    </Card>
-  );
-}
-
-function Facts({ label, rows }: { label: string; rows: [string, ReactNode][] }) {
-  const shown = rows.filter(([, v]) => v != null && v !== "");
-  if (shown.length === 0) return null;
-  return (
-    <dl
-      aria-label={label}
-      className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1.5 text-sm"
-    >
-      {shown.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted-foreground">{k}</dt>
-          <dd className="min-w-0 break-all">{v}</dd>
-        </div>
-      ))}
-    </dl>
+      </Panel>
+    </Section>
   );
 }
 
@@ -217,13 +175,8 @@ function Links({ f }: { f: FeedbackItem }) {
   // the Op returns null both when masked and when absent: "hidden" only for members without pii:read
   const pii = (v: string | null) => (v === null && !can(project, "pii:read") ? hidden : v);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("fb.context")}</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardPanel>
+    <Section title={t("fb.context")}>
+      <Panel className="p-4">
         <Facts
           label={t("fb.context")}
           rows={[
@@ -248,7 +201,7 @@ function Links({ f }: { f: FeedbackItem }) {
                   key="user"
                   to="/$org/$project/$env/users/$userId"
                   params={{ ...params, userId: f.user_id }}
-                  className="font-mono underline-offset-2 hover:underline"
+                  className="text-mono underline-offset-2 hover:underline"
                 >
                   {f.app_user_id ?? f.user_id}
                 </Link>
@@ -267,7 +220,7 @@ function Links({ f }: { f: FeedbackItem }) {
                   <Link
                     to="/$org/$project/$env/crashes/$crashId"
                     params={{ ...params, crashId: f.crash_id }}
-                    className="font-mono underline-offset-2 hover:underline"
+                    className="text-mono underline-offset-2 hover:underline"
                   >
                     {f.crash_id}
                   </Link>
@@ -283,7 +236,7 @@ function Links({ f }: { f: FeedbackItem }) {
                   to="/$org/$project/$env/feedback"
                   params={params}
                   search={{ cluster_id: f.cluster_id }}
-                  className="font-mono underline-offset-2 hover:underline"
+                  className="text-mono underline-offset-2 hover:underline"
                 >
                   {f.cluster_id}
                 </Link>
@@ -296,7 +249,7 @@ function Links({ f }: { f: FeedbackItem }) {
                   <Link
                     to="/$org/$project/$env/surveys/$surveyId"
                     params={{ ...params, surveyId: f.survey_id }}
-                    className="font-mono underline-offset-2 hover:underline"
+                    className="text-mono underline-offset-2 hover:underline"
                   >
                     {f.survey_id}
                   </Link>
@@ -312,14 +265,14 @@ function Links({ f }: { f: FeedbackItem }) {
             [t("fb.event"), f.event_id],
             [
               t("fb.id"),
-              <span key="id" className="font-mono">
+              <span key="id" className="text-mono">
                 {f.id}
               </span>,
             ],
           ]}
         />
-      </CardPanel>
-    </Card>
+      </Panel>
+    </Section>
   );
 }
 
@@ -327,24 +280,22 @@ function ReadOnlyPanel({ f }: { f: FeedbackItem }) {
   const { org } = Route.useRouteContext();
   const members = useMembers(org.id);
   return (
-    <Card>
-      <CardPanel>
-        <Facts
-          label={t("fb.triage_panel")}
-          rows={[
-            [t("fb.status"), <StatusBadge key="s" status={f.status} />],
-            [
-              t("fb.assignee"),
-              f.assignee_member_id &&
-                memberName(members.get(f.assignee_member_id), f.assignee_member_id),
-            ],
-            [t("fb.priority"), f.priority != null ? `P${f.priority}` : null],
-            [t("fb.category"), f.category],
-            [t("fb.tags"), f.tags.join(", ")],
-          ]}
-        />
-      </CardPanel>
-    </Card>
+    <AsideSection title={t("fb.triage_panel")}>
+      <Facts
+        label={t("fb.triage_panel")}
+        rows={[
+          [t("fb.status"), <StatusBadge key="s" status={f.status} />],
+          [
+            t("fb.assignee"),
+            f.assignee_member_id &&
+              memberName(members.get(f.assignee_member_id), f.assignee_member_id),
+          ],
+          [t("fb.priority"), f.priority != null ? `P${f.priority}` : null],
+          [t("fb.category"), f.category],
+          [t("fb.tags"), f.tags.join(", ")],
+        ]}
+      />
+    </AsideSection>
   );
 }
 
@@ -389,13 +340,8 @@ function TriagePanel({ f, input }: { f: FeedbackItem; input: { env_id: string; i
   ];
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("fb.triage_panel")}</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-4">
+    <AsideSection title={t("fb.triage_panel")}>
+      <div className="flex flex-col gap-4">
         <Field>
           <FieldLabel>{t("fb.status")}</FieldLabel>
           <Choice
@@ -460,7 +406,7 @@ function TriagePanel({ f, input }: { f: FeedbackItem; input: { env_id: string; i
             ]}
             onChange={(v) => v !== NONE && v !== f.sentiment?.value && save({ sentiment: v })}
           />
-          <p className="text-muted-foreground text-xs">{t("fb.reclassify_help")}</p>
+          <p className="text-meta text-muted-foreground">{t("fb.reclassify_help")}</p>
         </Field>
         <CategoryField
           key={f.category ?? ""}
@@ -468,8 +414,8 @@ function TriagePanel({ f, input }: { f: FeedbackItem; input: { env_id: string; i
           onSave={(category) => save({ category })}
         />
         <TagsField tags={f.tags} onSave={(tags) => save({ tags })} />
-      </CardPanel>
-    </Card>
+      </div>
+    </AsideSection>
   );
 }
 
@@ -536,17 +482,17 @@ function TagsField({ tags, onSave }: { tags: string[]; onSave: (tags: string[]) 
         <ul aria-label={t("fb.tags")} className="flex flex-wrap gap-1.5">
           {tags.map((tag) => (
             <li key={tag}>
-              <Badge variant="secondary" size="lg" className="gap-1 ps-2">
+              <span className="inline-flex h-6 items-center gap-1 rounded-md border bg-muted ps-2 pe-0.5 text-body">
                 {tag}
                 <button
                   type="button"
-                  className="rounded-sm p-0.5 hover:bg-accent"
+                  className="rounded-sm p-1 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={t("fb.remove_tag", { tag })}
                   onClick={() => onSave(tags.filter((x) => x !== tag))}
                 >
                   <X className="size-3" aria-hidden />
                 </button>
-              </Badge>
+              </span>
             </li>
           ))}
         </ul>

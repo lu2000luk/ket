@@ -3,7 +3,7 @@
 import { CheckCircle2, ChevronDown, EyeOff, RotateCcw } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge, toneFromVariant } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -44,14 +44,28 @@ export interface IssueChanges {
 export function PriorityBadge({ issue }: { issue: Pick<Issue, "priority" | "priority_override"> }) {
   const p = effectivePriority(issue);
   return (
-    <Badge
-      variant={priorityVariant(p)}
+    <StatusBadge
+      tone={toneFromVariant(priorityVariant(p))}
+      label={t("issues.priority_n", { n: p })}
       title={
         issue.priority_override != null ? t("issues.priority_manual") : t("issues.priority_auto")
       }
-    >
-      {t("issues.priority_n", { n: p })}
-    </Badge>
+    />
+  );
+}
+
+/** Substatus while unresolved (new, regressed…), else the status; one badge, tone from the state. */
+export function StateBadge({ issue }: { issue: Pick<Issue, "status" | "substatus"> }) {
+  return issue.status === "unresolved" ? (
+    <StatusBadge
+      tone={toneFromVariant(substatusVariant(issue.substatus))}
+      label={t(`issues.substatus_${issue.substatus}` as MessageKey)}
+    />
+  ) : (
+    <StatusBadge
+      tone={toneFromVariant(statusVariant(issue.status))}
+      label={t(`issues.status_${issue.status}` as MessageKey)}
+    />
   );
 }
 
@@ -59,15 +73,17 @@ export function IssueBadges({ issue }: { issue: Issue }) {
   return (
     <>
       <PriorityBadge issue={issue} />
-      <Badge variant={statusVariant(issue.status)}>
-        {t(`issues.status_${issue.status}` as MessageKey)}
-      </Badge>
+      <StatusBadge
+        tone={toneFromVariant(statusVariant(issue.status))}
+        label={t(`issues.status_${issue.status}` as MessageKey)}
+      />
       {issue.status === "unresolved" && (
-        <Badge variant={substatusVariant(issue.substatus)}>
-          {t(`issues.substatus_${issue.substatus}` as MessageKey)}
-        </Badge>
+        <StatusBadge
+          tone={toneFromVariant(substatusVariant(issue.substatus))}
+          label={t(`issues.substatus_${issue.substatus}` as MessageKey)}
+        />
       )}
-      {issue.overflow && <Badge variant="warning">{t("issues.overflow")}</Badge>}
+      {issue.overflow && <StatusBadge tone="warning" label={t("issues.overflow")} />}
     </>
   );
 }

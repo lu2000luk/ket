@@ -1,13 +1,18 @@
 // Releases (08 §2.5 `/releases`, 06 §2.7.3-§2.7.4): the project's releases (`releases.list`, version search, keyset
 // pages) joined with this environment's release health over a day range (`release_health.get`: crash-free sessions
-// and users, adoption, sessions) and the latest deploy here; create a release (`releases.create`).
+// and users, adoption, sessions) and the latest deploy here; a KPI strip sums the window over every release; create
+// a release (`releases.create`).
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Package, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { Choice, PageHeader } from "@/components/data/parts";
-import { NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Ago } from "@/components/detail";
+import { OptionMenu } from "@/components/filter-bar";
+import { KpiCard, KpiStrip } from "@/components/kpi";
+import { Page, PageHeader } from "@/components/page";
+import { EmptyState, KpiStripSkeleton, NoAccess, QueryError } from "@/components/states";
+import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,28 +24,11 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
-import { formatRate, type Release, type ReleaseHealth } from "@/lib/crashes";
-import { formatAgo, formatNumber, t } from "@/lib/i18n";
+import { formatRate, type Release, type ReleaseHealth, type ReleaseHealthRow } from "@/lib/crashes";
+import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -73,15 +61,31 @@ export function dayRange(days: number, now = new Date()) {
   return { from, to };
 }
 
+/** Below 99 % crash-free is worth a look, below 95 % is bad (the usual mobile thresholds). */
+export const rateTone = (r: number | null | undefined): Tone =>
+  r == null ? "neutral" : r >= 0.99 ? "success" : r >= 0.95 ? "warning" : "error";
+
+/** The window's totals over every release: crash-free sessions and users, sessions. */
+export function healthTotals(rows: ReleaseHealthRow[]) {
+  const sum = (k: keyof ReleaseHealthRow) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+  const sessions = sum("sessions");
+  const users = sum("users");
+  return {
+    sessions,
+    // shortcut: a user active in two releases counts twice; good enough for a headline, exact per release below
+    users,
+    crashFreeSessions: sessions ? 1 - sum("crashed_sessions") / sessions : null,
+    crashFreeUsers: users ? 1 - sum("crashed_users") / users : null,
+  };
+}
+
 function ReleasesPage() {
   const { project } = Route.useRouteContext();
   const search = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
   const [creating, setCreating] = useState(false);
-  const [query, setQuery] = useState(search.query ?? "");
   if (!can(project, "releases:read")) return <NoAccess />;
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <Page>
       <PageHeader
         title={t("releases.title")}
         description={t("releases.subtitle")}
@@ -94,53 +98,59 @@ function ReleasesPage() {
           )
         }
       />
-      <div className="flex flex-wrap items-end gap-3">
-        <form
-          aria-label={t("releases.search")}
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void navigate({ search: parseReleaseSearch({ ...search, query: query.trim() }) });
-          }}
-        >
-          <Input
-            aria-label={t("releases.search")}
-            placeholder={t("releases.search")}
-            value={query}
-            maxLength={200}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <Button type="submit" variant="outline">
-            {t("issues.search_go")}
-          </Button>
-        </form>
-        <Field>
-          <FieldLabel>{t("releases.window")}</FieldLabel>
-          <Choice
-            label={t("releases.window")}
-            value={String(search.days ?? 7)}
-            options={[7, 14, 30, 90].map((d) => ({
-              value: String(d),
-              label: t("issues.last_days", { n: d }),
-            }))}
-            onChange={(v) =>
-              void navigate({
-                search: parseReleaseSearch({ ...search, days: v === "7" ? undefined : Number(v) }),
-              })
-            }
-          />
-        </Field>
-      </div>
       <ReleaseTable search={search} />
       <CreateRelease open={creating} onOpenChange={setCreating} />
-    </div>
+    </Page>
   );
 }
+
+function SearchBox({ search }: { search: ReleaseSearch }) {
+  const navigate = useNavigate({ from: Route.fullPath });
+  const [query, setQuery] = useState(search.query ?? "");
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void navigate({ search: parseReleaseSearch({ ...search, query: query.trim() }) });
+  }
+  return (
+    <form aria-label={t("releases.search")} className="w-full max-w-xs" onSubmit={submit}>
+      <Input
+        type="search"
+        size="sm"
+        aria-label={t("releases.search")}
+        placeholder={t("releases.search")}
+        value={query}
+        maxLength={200}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+    </form>
+  );
+}
+
+function Rate({ r, approx }: { r: number | null | undefined; approx: string }) {
+  if (r == null) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="inline-flex items-center justify-end gap-1.5">
+      <span aria-hidden className={`size-1.5 rounded-full ${DOT[rateTone(r)]}`} />
+      {approx + formatRate(r)}
+    </span>
+  );
+}
+
+const DOT: Record<Tone, string> = {
+  success: "bg-success",
+  warning: "bg-warning",
+  error: "bg-destructive",
+  info: "bg-info",
+  neutral: "bg-gray-600",
+  brand: "bg-brand",
+};
 
 function ReleaseTable({ search }: { search: ReleaseSearch }) {
   const api = useApi();
   const { env, project } = Route.useRouteContext();
   const params = Route.useParams();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const days = search.days ?? 7;
   const input = { project_id: project.id, query: search.query, limit: 50 };
   const q = useInfiniteQuery({
     queryKey: ["releases.list", input],
@@ -155,119 +165,213 @@ function ReleaseTable({ search }: { search: ReleaseSearch }) {
   });
   const health = useOpQuery<ReleaseHealth>("release_health.get", {
     env_id: env.id,
-    ...dayRange(search.days ?? 7),
+    ...dayRange(days),
     limit: 200,
   });
-  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.isPending) return <Skeleton className="h-64 w-full" />;
-  const rows = q.data.pages.flatMap((p) => p.releases);
-  if (rows.length === 0)
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Package aria-hidden />
-          </EmptyMedia>
-          <EmptyTitle>{t("releases.empty")}</EmptyTitle>
-          <EmptyDescription>{t("releases.empty_body")}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
   const byVersion = new Map((health.data?.releases ?? []).map((h) => [h.release, h]));
   const approx = health.data?.approximate ? "≈ " : "";
+  const totals = healthTotals(health.data?.releases ?? []);
+  const rows = q.data?.pages.flatMap((p) => p.releases);
+  const pending = <span className="text-muted-foreground">…</span>;
+
+  const columns: Column<Release>[] = [
+    {
+      id: "version",
+      header: t("releases.version"),
+      title: (r) => r.version,
+      cell: (r) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <Link
+            to="/$org/$project/$env/releases/$version"
+            params={{ ...params, version: r.version }}
+            className="truncate font-medium text-mono outline-none hover:underline focus-visible:underline"
+          >
+            {r.version}
+          </Link>
+          {!r.semver && (
+            <span
+              className="shrink-0 font-normal text-meta text-muted-foreground"
+              title={t("releases.not_semver_help")}
+            >
+              {t("releases.not_semver")}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "cfs",
+      header: t("releases.crash_free_sessions"),
+      numeric: true,
+      cell: (r) =>
+        health.isPending ? (
+          pending
+        ) : (
+          <Rate r={byVersion.get(r.version)?.crash_free_sessions} approx={approx} />
+        ),
+    },
+    {
+      id: "cfu",
+      header: t("releases.crash_free_users"),
+      numeric: true,
+      cell: (r) =>
+        health.isPending ? (
+          pending
+        ) : (
+          <Rate r={byVersion.get(r.version)?.crash_free_users} approx={approx} />
+        ),
+    },
+    {
+      id: "adoption",
+      header: t("releases.adoption"),
+      className: "w-40",
+      cell: (r) => {
+        const h = byVersion.get(r.version);
+        if (!h) return <span className="text-muted-foreground">—</span>;
+        const pct = Math.min(100, h.adoption * 100);
+        return (
+          <span className="flex items-center gap-2">
+            <span aria-hidden className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+              <span className="block h-full bg-brand" style={{ width: `${pct}%` }} />
+            </span>
+            <span className="text-meta tabular-nums">{formatRate(h.adoption)}</span>
+          </span>
+        );
+      },
+    },
+    {
+      id: "sessions",
+      header: t("releases.sessions"),
+      numeric: true,
+      cell: (r) => {
+        const h = byVersion.get(r.version);
+        return h ? formatNumber(h.sessions) : <span className="text-muted-foreground">—</span>;
+      },
+    },
+    {
+      id: "first_seen",
+      header: t("releases.first_seen"),
+      className: "whitespace-nowrap",
+      cell: (r) => <Ago iso={r.first_seen_at} />,
+    },
+    {
+      id: "deploy",
+      header: t("releases.last_deploy"),
+      className: "whitespace-nowrap",
+      cell: (r) => {
+        const deploy = r.deploys.find((d) => d.env_id === env.id);
+        return deploy ? (
+          <Ago iso={deploy.deployed_at} />
+        ) : (
+          <StatusBadge tone="neutral" label={t("releases.not_deployed")} />
+        );
+      },
+    },
+  ];
+
   return (
     <>
-      {health.isError && <QueryError error={health.error} retry={() => health.refetch()} />}
-      <Table aria-label={t("releases.title")}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("releases.version")}</TableHead>
-            <TableHead className="text-end">{t("releases.crash_free_sessions")}</TableHead>
-            <TableHead className="text-end">{t("releases.crash_free_users")}</TableHead>
-            <TableHead>{t("releases.adoption")}</TableHead>
-            <TableHead className="text-end">{t("releases.sessions")}</TableHead>
-            <TableHead>{t("releases.first_seen")}</TableHead>
-            <TableHead>{t("releases.last_deploy")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((r) => {
-            const h = byVersion.get(r.version);
-            const deploy = r.deploys.find((d) => d.env_id === env.id);
-            return (
-              <TableRow key={r.id}>
-                <TableCell>
-                  <Link
-                    to="/$org/$project/$env/releases/$version"
-                    params={{ ...params, version: r.version }}
-                    className="font-medium font-mono underline-offset-2 hover:underline"
+      {health.isPending ? (
+        <KpiStripSkeleton count={3} />
+      ) : health.isError ? (
+        <QueryError error={health.error} retry={() => health.refetch()} className="" />
+      ) : (
+        <KpiStrip label={t("releases.health")}>
+          <KpiCard
+            label={t("releases.crash_free_sessions")}
+            value={totals.crashFreeSessions}
+            format={(n) => approx + formatRate(n)}
+            exact={(n) => formatRate(n)}
+            footer={
+              <span className="text-meta text-muted-foreground">{t("releases.all_releases")}</span>
+            }
+          />
+          <KpiCard
+            label={t("releases.crash_free_users")}
+            value={totals.crashFreeUsers}
+            format={(n) => approx + formatRate(n)}
+            exact={(n) => formatRate(n)}
+            footer={
+              <span className="text-meta text-muted-foreground">{t("releases.all_releases")}</span>
+            }
+          />
+          <KpiCard
+            label={t("releases.sessions")}
+            value={totals.sessions}
+            footer={
+              <span className="text-meta text-muted-foreground">
+                {t("releases.in_window", { n: days })}
+              </span>
+            }
+          />
+        </KpiStrip>
+      )}
+      {q.isError && !q.data ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="releases"
+          label={t("releases.title")}
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.id}
+          loading={q.isPending}
+          onOpen={(r) =>
+            void navigate({
+              to: "/$org/$project/$env/releases/$version",
+              params: { ...params, version: r.version },
+            })
+          }
+          toolbar={
+            <>
+              <SearchBox key={search.query ?? ""} search={search} />
+              <div className="ms-auto">
+                <OptionMenu
+                  label={t("releases.window")}
+                  value={String(days)}
+                  options={[7, 14, 30, 90].map((d) => ({
+                    value: String(d),
+                    label: t("issues.last_days", { n: d }),
+                  }))}
+                  onChange={(v) =>
+                    void navigate({
+                      search: parseReleaseSearch({
+                        ...search,
+                        days: v === "7" ? undefined : Number(v),
+                      }),
+                    })
+                  }
+                />
+              </div>
+            </>
+          }
+          empty={
+            <EmptyState
+              variant={search.query ? "no-results" : "first-run"}
+              title={t("releases.empty")}
+              description={t("releases.empty_body")}
+            />
+          }
+          footer={
+            <>
+              {q.isError && (
+                <QueryError error={q.error} retry={() => void q.fetchNextPage()} className="" />
+              )}
+              {q.hasNextPage && (
+                <div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={q.isFetchingNextPage}
+                    onClick={() => void q.fetchNextPage()}
                   >
-                    {r.version}
-                  </Link>
-                  {!r.semver && (
-                    <Badge
-                      variant="outline"
-                      size="sm"
-                      className="ms-2"
-                      title={t("releases.not_semver_help")}
-                    >
-                      {t("releases.not_semver")}
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {health.isPending ? "…" : h ? approx + formatRate(h.crash_free_sessions) : "—"}
-                </TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {health.isPending ? "…" : h ? approx + formatRate(h.crash_free_users) : "—"}
-                </TableCell>
-                <TableCell className="min-w-32">
-                  {h ? (
-                    <div className="flex items-center gap-2">
-                      <Progress
-                        value={Math.min(100, h.adoption * 100)}
-                        aria-label={t("releases.adoption_of", { v: r.version })}
-                        className="w-20"
-                      />
-                      <span className="text-xs tabular-nums">{formatRate(h.adoption)}</span>
-                    </div>
-                  ) : (
-                    "—"
-                  )}
-                </TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {h ? formatNumber(h.sessions) : "—"}
-                </TableCell>
-                <TableCell className="whitespace-nowrap">
-                  <time dateTime={r.first_seen_at} title={r.first_seen_at}>
-                    {formatAgo(r.first_seen_at)}
-                  </time>
-                </TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {deploy ? (
-                    <time dateTime={deploy.deployed_at} title={deploy.deployed_at}>
-                      {formatAgo(deploy.deployed_at)}
-                    </time>
-                  ) : (
-                    <span className="text-muted-foreground">{t("releases.not_deployed")}</span>
-                  )}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-      {q.isError && <QueryError error={q.error} retry={() => void q.fetchNextPage()} />}
-      {q.hasNextPage && (
-        <div>
-          <Button
-            variant="outline"
-            loading={q.isFetchingNextPage}
-            onClick={() => void q.fetchNextPage()}
-          >
-            {t("crashes.load_more")}
-          </Button>
-        </div>
+                    {t("crashes.load_more")}
+                  </Button>
+                </div>
+              )}
+            </>
+          }
+        />
       )}
     </>
   );

@@ -2,24 +2,16 @@
 // sentiment-option lookups, a compact feedback list (crash and user pages) and the sentiment option editor shared
 // by /settings/feedback and the survey builder's per-question override.
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ImageIcon, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useId } from "react";
 import { LoadMore } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Ago } from "@/components/detail";
 import { QueryError } from "@/components/states";
 import { StatusBadge as SharedStatusBadge, toneFromVariant } from "@/components/status-badge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { type OpInput, useApi, useOpQuery } from "@/lib/api";
 import {
   type FeedbackItem,
@@ -33,7 +25,7 @@ import {
   thumbs,
   validateOptions,
 } from "@/lib/feedback";
-import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 
 export function StatusBadge({ status }: { status: string }) {
   return (
@@ -48,24 +40,29 @@ export function StatusBadge({ status }: { status: string }) {
 /** The frozen sentiment, else the rating, else the AI's sentiment marked as such. */
 export function SentimentBadge({ f }: { f: FeedbackItem }) {
   if (f.sentiment)
-    return <Badge variant={scoreVariant(f.sentiment.score)}>{f.sentiment.label}</Badge>;
+    return (
+      <SharedStatusBadge
+        tone={toneFromVariant(scoreVariant(f.sentiment.score))}
+        label={f.sentiment.label}
+      />
+    );
   if (f.rating != null)
     return (
-      <Badge variant="outline">
+      <span className="text-body tabular-nums">
         {f.rating_scale ? `${f.rating}/${f.rating_scale}` : String(f.rating)}
-      </Badge>
+      </span>
     );
   if (f.estimated_score != null)
     return (
-      <Badge variant="outline" title={t("fb.estimated_help")}>
+      <span className="text-meta text-muted-foreground" title={t("fb.estimated_help")}>
         {t("fb.estimated", { score: f.estimated_score.toFixed(2) })}
-      </Badge>
+      </span>
     );
   if (f.ai?.sentiment_value)
     return (
-      <Badge variant="outline" title={t("fb.ai_sentiment_help")}>
+      <span className="text-meta text-muted-foreground" title={t("fb.ai_sentiment_help")}>
         {t("fb.ai_value", { value: f.ai.sentiment_value })}
-      </Badge>
+      </span>
     );
   return <span className="text-muted-foreground">—</span>;
 }
@@ -88,7 +85,7 @@ export function useFeedbackSettings(projectId: string, envId?: string) {
   });
 }
 
-/** A compact, paged feedback list for another page's tab (a crash's or a user's feedback). */
+/** A compact, paged feedback list for another page's section (a crash's or a user's feedback). */
 export function FeedbackList({
   input,
   linkParams,
@@ -99,6 +96,7 @@ export function FeedbackList({
   label: string;
 }) {
   const api = useApi();
+  const navigate = useNavigate();
   const q = useInfiniteQuery({
     queryKey: ["feedback.list", { ...input, limit: 50 }],
     queryFn: ({ pageParam, signal }) =>
@@ -106,48 +104,51 @@ export function FeedbackList({
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
   });
-  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.isPending) return <Skeleton className="h-24 w-full" />;
-  const rows = q.data.pages.flatMap((p) => p.feedback);
-  if (rows.length === 0) return <p className="text-muted-foreground text-sm">{t("fb.none")}</p>;
+  if (q.isError && !q.data)
+    return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+  const columns: Column<FeedbackItem>[] = [
+    {
+      id: "message",
+      header: t("fb.message"),
+      title: (f) => f.message ?? undefined,
+      cell: (f) => (
+        <Link
+          to="/$org/$project/$env/feedback/$feedbackId"
+          params={{ ...linkParams, feedbackId: f.id }}
+          className="outline-none hover:underline focus-visible:underline"
+        >
+          {f.message || t("fb.no_message")}
+        </Link>
+      ),
+    },
+    { id: "status", header: t("fb.status"), cell: (f) => <StatusBadge status={f.status} /> },
+    { id: "sentiment", header: t("fb.sentiment"), cell: (f) => <SentimentBadge f={f} /> },
+    {
+      id: "time",
+      header: t("fb.time"),
+      className: "whitespace-nowrap",
+      cell: (f) => <Ago iso={f.inserted_at} />,
+    },
+  ];
   return (
-    <>
-      <Table aria-label={label}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("fb.time")}</TableHead>
-            <TableHead>{t("fb.status")}</TableHead>
-            <TableHead>{t("fb.sentiment")}</TableHead>
-            <TableHead>{t("fb.message")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((f) => (
-            <TableRow key={f.id}>
-              <TableCell className="whitespace-nowrap tabular-nums">
-                <time dateTime={f.inserted_at}>{formatDateTime(f.inserted_at)}</time>
-              </TableCell>
-              <TableCell>
-                <StatusBadge status={f.status} />
-              </TableCell>
-              <TableCell>
-                <SentimentBadge f={f} />
-              </TableCell>
-              <TableCell className="max-w-xl">
-                <Link
-                  to="/$org/$project/$env/feedback/$feedbackId"
-                  params={{ ...linkParams, feedbackId: f.id }}
-                  className="block truncate underline-offset-2 hover:underline focus-visible:underline"
-                >
-                  {f.message || t("fb.no_message")}
-                </Link>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      <LoadMore q={q} />
-    </>
+    <DataGrid
+      label={label}
+      columns={columns}
+      rows={q.data?.pages.flatMap((p) => p.feedback)}
+      rowKey={(f) => f.id}
+      loading={q.isPending}
+      controls={false}
+      onOpen={(f) =>
+        void navigate({
+          to: "/$org/$project/$env/feedback/$feedbackId",
+          params: { ...linkParams, feedbackId: f.id },
+        })
+      }
+      empty={
+        <p className="px-3 py-6 text-center text-body text-muted-foreground">{t("fb.none")}</p>
+      }
+      footer={<LoadMore q={q} />}
+    />
   );
 }
 

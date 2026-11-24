@@ -4,22 +4,27 @@
 // condition, percentage, window); archive and delete.
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Bars } from "@/components/charts/bars";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { Choice, Confirm } from "@/components/data/parts";
 import { OptionsEditor, useFeedbackSettings } from "@/components/feedback/parts";
 import { KexInput } from "@/components/flags/kex-input";
-import { PageHeader } from "@/components/page";
+import { KpiCard, KpiStrip } from "@/components/kpi";
+import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { ConfirmButton } from "@/components/settings/kit";
-import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import {
+  EmptyState,
+  KpiStripSkeleton,
+  NoAccess,
+  PageSkeleton,
+  QueryError,
+} from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -73,51 +78,58 @@ function SurveyPage() {
 }
 
 function SurveyDetail() {
-  const { project } = Route.useRouteContext();
+  const { project, env } = Route.useRouteContext();
   const params = Route.useParams();
   const { tab = "results" } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const q = useOpQuery<Survey>("surveys.get", { project_id: project.id, id: params.surveyId });
-  const back = (
-    <Button
-      variant="ghost"
-      size="sm"
-      render={<Link to="/$org/$project/$env/surveys" params={params} />}
-    >
-      <ArrowLeft aria-hidden />
-      {t("fb.all_surveys")}
-    </Button>
-  );
+  const crumbs = (last: string) => [
+    { label: t("fb.surveys"), href: `/${params.org}/${params.project}/${params.env}/surveys` },
+    { label: last },
+  ];
   if (q.isPending) return <PageSkeleton />;
   if (q.isError)
     return (
-      <div className="flex flex-col gap-2 p-6">
-        <div>{back}</div>
+      <Page>
+        <PageHeader breadcrumb={crumbs(params.surveyId)} title={t("fb.surveys")} />
         <QueryError
+          className=""
           error={q.error}
           retry={
             q.error instanceof ApiError && q.error.status === 404 ? undefined : () => q.refetch()
           }
         />
-      </div>
+      </Page>
     );
   const s = q.data;
+  const here = s.states?.find((x) => x.env_id === env.id);
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div>{back}</div>
+    <Page width="reading">
       <PageHeader
+        breadcrumb={crumbs(s.name)}
         title={s.name}
         description={s.description || undefined}
         meta={
           <>
-            <span className="font-mono">{s.key}</span>
-            {s.archived && <Badge variant="secondary">{t("fb.archived")}</Badge>}
+            <StatusBadge
+              tone={
+                here?.status === "active"
+                  ? "success"
+                  : here?.status === "paused"
+                    ? "warning"
+                    : "neutral"
+              }
+              label={t(`fb.sstatus_${here?.status ?? "draft"}` as MessageKey)}
+            />
+            <span className="text-mono">{s.key}</span>
+            {s.archived && <StatusBadge tone="neutral" label={t("fb.archived")} />}
           </>
         }
         actions={can(project, "surveys:write") && <SurveyActions s={s} />}
       />
       <Tabs
         value={tab}
+        className="gap-6"
         onValueChange={(v) => void navigate({ search: v === "results" ? {} : { tab: v as Tab } })}
       >
         <TabsList>
@@ -125,18 +137,18 @@ function SurveyDetail() {
           <TabsTab value="questions">{t("fb.questions")}</TabsTab>
           <TabsTab value="targeting">{t("fb.targeting")}</TabsTab>
         </TabsList>
-        <TabsPanel value="results" className="pt-4">
+        <TabsPanel value="results">
           <Results s={s} />
         </TabsPanel>
-        <TabsPanel value="questions" className="pt-4">
+        <TabsPanel value="questions">
           {/* keyed on the questions, not updated_at: archive/restore must not discard unsaved edits */}
           <Builder key={JSON.stringify(s.questions)} s={s} />
         </TabsPanel>
-        <TabsPanel value="targeting" className="pt-4">
+        <TabsPanel value="targeting">
           <Targeting s={s} />
         </TabsPanel>
       </Tabs>
-    </div>
+    </Page>
   );
 }
 
@@ -165,7 +177,11 @@ function SurveyActions({ s }: { s: Survey }) {
       >
         {s.archived ? t("fb.restore") : t("fb.archive")}
       </Button>
-      <Button variant="destructive-outline" onClick={() => setConfirm(true)}>
+      <Button
+        variant="ghost"
+        className="text-destructive-foreground"
+        onClick={() => setConfirm(true)}
+      >
         {t("fb.delete")}
       </Button>
       <Confirm
@@ -192,35 +208,46 @@ function Results({ s }: { s: Survey }) {
     { staleTime: 0 },
   );
   const settings = useFeedbackSettings(project.id, env.id);
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.isPending) return <Skeleton className="h-64 w-full" />;
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+  if (q.isPending) return <KpiStripSkeleton count={3} />;
   const r = q.data;
   const byId = new Map(s.questions.map((x) => [x.id, x]));
+  const nps = r.questions.find((x) => x.type === "nps");
+  const csat = r.questions.find((x) => x.type === "csat");
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-4">
-        <p className="text-sm">
-          <span className="font-semibold text-2xl tabular-nums">{formatNumber(r.responses)}</span>{" "}
-          <span className="text-muted-foreground">{t("fb.responses_in", { env: env.name })}</span>
-        </p>
-        {can(project, "feedback:read") && r.responses > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            render={
+    <div className="flex flex-col gap-8">
+      <KpiStrip label={t("fb.results")}>
+        <KpiCard
+          label={t("fb.responses_in", { env: env.name })}
+          value={r.responses}
+          footer={
+            can(project, "feedback:read") &&
+            r.responses > 0 && (
               <Link
                 to="/$org/$project/$env/feedback"
                 params={params}
                 search={{ survey_id: s.id }}
-              />
-            }
-          >
-            {t("fb.view_responses")}
-          </Button>
+                className="text-meta text-brand-text underline-offset-2 hover:underline"
+              >
+                {t("fb.view_responses")}
+              </Link>
+            )
+          }
+        />
+        {nps && <KpiCard label={t("fb.nps")} value={nps.nps ?? null} format={(n) => num(n)} />}
+        {csat && (
+          <KpiCard label={t("fb.csat")} value={csat.csat ?? null} format={(n) => `${num(n)} %`} />
         )}
-      </div>
+        {r.sentiment.average_score != null && (
+          <KpiCard
+            label={t("fb.average_score")}
+            value={r.sentiment.average_score}
+            format={(n) => num(n, 2)}
+          />
+        )}
+      </KpiStrip>
       {r.responses === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("fb.no_responses")}</p>
+        <EmptyState variant="first-run" title={t("fb.no_responses")} />
       ) : (
         <>
           {r.questions.map((qr) => (
@@ -241,9 +268,9 @@ function Results({ s }: { s: Survey }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <span className="font-semibold text-xl tabular-nums">{value}</span>
+    <div className="flex flex-col gap-0.5">
+      <span className="text-meta text-muted-foreground">{label}</span>
+      <span className="font-semibold text-[20px] leading-7 tabular-nums">{value}</span>
     </div>
   );
 }
@@ -255,17 +282,11 @@ function QuestionCard({ q, r }: { q: Question | undefined; r: QuestionResult }) 
   const rows = distributionRows(q, r);
   const title = q?.prompt ?? r.id;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2 className="break-words">{title}</h2>
-        </CardTitle>
-        <CardDescription>
-          {t(`fb.qtype_${r.type}` as MessageKey)} ·{" "}
-          {t("fb.answered", { n: formatNumber(r.answered) })}
-        </CardDescription>
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-4">
+    <Section
+      title={title}
+      description={`${t(`fb.qtype_${r.type}` as MessageKey)} · ${t("fb.answered", { n: formatNumber(r.answered) })}`}
+    >
+      <Panel className="flex flex-col gap-4 p-4">
         <div className="flex flex-wrap gap-8">
           {r.type === "nps" && (
             <>
@@ -302,21 +323,21 @@ function QuestionCard({ q, r }: { q: Question | undefined; r: QuestionResult }) 
             )}
           </ChartFrame>
         )}
-      </CardPanel>
-    </Card>
+      </Panel>
+    </Section>
   );
 }
 
 /** Detractors / passives / promoters as one stacked bar, with the counts in text. */
 function NpsBar({ r }: { r: QuestionResult }) {
   const parts = [
-    { key: "detractors", n: r.detractors ?? 0, cls: "bg-destructive/70" },
-    { key: "passives", n: r.passives ?? 0, cls: "bg-muted-foreground/40" },
-    { key: "promoters", n: r.promoters ?? 0, cls: "bg-success/70" },
+    { key: "detractors", n: r.detractors ?? 0, cls: "bg-destructive" },
+    { key: "passives", n: r.passives ?? 0, cls: "bg-gray-600" },
+    { key: "promoters", n: r.promoters ?? 0, cls: "bg-success" },
   ];
   const total = parts.reduce((a, p) => a + p.n, 0) || 1;
   return (
-    <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+    <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden>
       {parts.map((p) => (
         <div key={p.key} className={p.cls} style={{ width: `${(p.n * 100) / total}%` }} />
       ))}
@@ -329,14 +350,8 @@ function SentimentCard({ r, options }: { r: SurveyResults; options: SentimentOpt
   if (counts.length === 0 && r.sentiment.average_score == null) return null;
   const label = (v: string) => options.find((o) => o.value === v)?.label;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("fb.sentiment")}</h2>
-        </CardTitle>
-        <CardDescription>{t("fb.sentiment_results_help")}</CardDescription>
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-3">
+    <Section title={t("fb.sentiment")} description={t("fb.sentiment_results_help")}>
+      <Panel className="flex flex-col gap-3 p-4">
         <Stat label={t("fb.average_score")} value={num(r.sentiment.average_score, 2)} />
         <Table aria-label={t("fb.sentiment_counts")}>
           <TableHeader>
@@ -361,8 +376,8 @@ function SentimentCard({ r, options }: { r: SurveyResults; options: SentimentOpt
             ))}
           </TableBody>
         </Table>
-      </CardPanel>
-    </Card>
+      </Panel>
+    </Section>
   );
 }
 
@@ -416,28 +431,26 @@ function Builder({ s }: { s: Survey }) {
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} aria-label={t("fb.builder")}>
       <fieldset className="flex flex-col gap-4" disabled={!writable}>
-        <Card>
-          <CardPanel className="flex flex-col gap-3">
-            <Field>
-              <FieldLabel>{t("fb.survey_name")}</FieldLabel>
-              <Input
-                value={name}
-                required
-                maxLength={200}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel>{t("fb.survey_description")}</FieldLabel>
-              <Textarea
-                value={description}
-                rows={2}
-                maxLength={2000}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </Field>
-          </CardPanel>
-        </Card>
+        <Panel className="flex flex-col gap-4 p-4">
+          <Field>
+            <FieldLabel>{t("fb.survey_name")}</FieldLabel>
+            <Input
+              value={name}
+              required
+              maxLength={200}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel>{t("fb.survey_description")}</FieldLabel>
+            <Textarea
+              value={description}
+              rows={2}
+              maxLength={2000}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
+        </Panel>
         {questions.map((q, i) => (
           <QuestionEditor
             // biome-ignore lint/suspicious/noArrayIndexKey: positional rows; an id edit must keep focus
@@ -513,9 +526,9 @@ function QuestionEditor({
   const overridable = q.type === "rating" || q.type === "csat";
   return (
     <section aria-label={t("fb.question_n", { n })}>
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center gap-2">
-          <h3 className="flex-1 font-medium text-sm">{t("fb.question_n", { n })}</h3>
+      <Panel>
+        <div className="flex flex-wrap items-center gap-1 border-b px-4 py-2">
+          <h3 className="flex-1 font-semibold text-body">{t("fb.question_n", { n })}</h3>
           <Button
             type="button"
             size="icon-sm"
@@ -546,8 +559,8 @@ function QuestionEditor({
           >
             <Trash2 aria-hidden />
           </Button>
-        </CardHeader>
-        <CardPanel className="flex flex-col gap-3">
+        </div>
+        <div className="flex flex-col gap-4 p-4">
           <div className="grid gap-3 sm:grid-cols-[1fr_12rem_10rem]">
             <Field>
               <FieldLabel>{t("fb.q_prompt")}</FieldLabel>
@@ -660,8 +673,8 @@ function QuestionEditor({
               {error}
             </p>
           )}
-        </CardPanel>
-      </Card>
+        </div>
+      </Panel>
     </section>
   );
 }
@@ -751,13 +764,8 @@ function Targeting({ s }: { s: Survey }) {
     <div className="flex flex-col gap-4">
       <TargetingForm key={mine?.updated_at ?? "none"} s={s} state={mine} />
       {states.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>{t("fb.all_envs")}</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardPanel>
+        <Section title={t("fb.all_envs")}>
+          <Panel className="overflow-hidden">
             <Table aria-label={t("fb.all_envs")}>
               <TableHeader>
                 <TableRow>
@@ -772,9 +780,16 @@ function Targeting({ s }: { s: Survey }) {
                   <TableRow key={x.env_id}>
                     <TableCell>{names.get(x.env_id) ?? x.env_id}</TableCell>
                     <TableCell>
-                      <Badge variant={x.status === "active" ? "success" : "outline"}>
-                        {t(`fb.sstatus_${x.status}` as MessageKey)}
-                      </Badge>
+                      <StatusBadge
+                        tone={
+                          x.status === "active"
+                            ? "success"
+                            : x.status === "paused"
+                              ? "warning"
+                              : "neutral"
+                        }
+                        label={t(`fb.sstatus_${x.status}` as MessageKey)}
+                      />
                     </TableCell>
                     <TableCell className="max-w-xs truncate font-mono text-xs">
                       {x.targeting?.when || t("fb.everyone")}
@@ -786,8 +801,8 @@ function Targeting({ s }: { s: Survey }) {
                 ))}
               </TableBody>
             </Table>
-          </CardPanel>
-        </Card>
+          </Panel>
+        </Section>
       )}
     </div>
   );
@@ -845,14 +860,8 @@ function TargetingForm({ s, state }: { s: Survey; state: SurveyState | undefined
   );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("fb.targeting_in", { env: env.name })}</h2>
-        </CardTitle>
-        <CardDescription>{t("fb.targeting_help")}</CardDescription>
-      </CardHeader>
-      <CardPanel>
+    <Section title={t("fb.targeting_in", { env: env.name })} description={t("fb.targeting_help")}>
+      <Panel className="max-w-[640px] p-4">
         <form
           className="flex flex-col gap-4"
           aria-label={t("fb.targeting")}
@@ -929,7 +938,7 @@ function TargetingForm({ s, state }: { s: Survey; state: SurveyState | undefined
           </fieldset>
         </form>
         {writable && <div className="mt-4">{saveButton}</div>}
-      </CardPanel>
-    </Card>
+      </Panel>
+    </Section>
   );
 }

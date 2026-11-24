@@ -3,9 +3,9 @@
 // dry-run regrouping preview before saving).
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { Section } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,28 +29,20 @@ export function ReportFilterCard({ envId, editable }: { envId: string; editable:
     env_id: envId,
   });
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("crash_settings.filter")}</h2>
-        </CardTitle>
-        <CardDescription>{t("crash_settings.filter_body")}</CardDescription>
-      </CardHeader>
-      <CardPanel>
-        {q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : q.isPending ? (
-          <Skeleton className="h-24 w-full" />
-        ) : (
-          <FilterForm
-            key={JSON.stringify(q.data.report_filter ?? null)}
-            envId={envId}
-            filter={q.data.report_filter ?? DEFAULT_FILTER}
-            editable={editable}
-          />
-        )}
-      </CardPanel>
-    </Card>
+    <Section title={t("crash_settings.filter")} description={t("crash_settings.filter_body")}>
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} />
+      ) : q.isPending ? (
+        <Skeleton className="h-24 w-full" />
+      ) : (
+        <FilterForm
+          key={JSON.stringify(q.data.report_filter ?? null)}
+          envId={envId}
+          filter={q.data.report_filter ?? DEFAULT_FILTER}
+          editable={editable}
+        />
+      )}
+    </Section>
   );
 }
 
@@ -168,14 +160,8 @@ export function GroupingRules({ envId, editable }: { envId: string; editable: bo
   const grouping = useOpQuery<Rules>("grouping_rules.get", { env_id: envId });
   const ownership = useOpQuery<Rules>("ownership_rules.get", { env_id: envId });
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("crash_settings.grouping")}</h2>
-        </CardTitle>
-        <CardDescription>{t("crash_settings.grouping_body")}</CardDescription>
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-6">
+    <Section title={t("crash_settings.grouping")} description={t("crash_settings.grouping_body")}>
+      <div className="flex flex-col gap-6">
         {grouping.isError ? (
           <QueryError error={grouping.error} retry={() => grouping.refetch()} />
         ) : grouping.isPending ? (
@@ -200,8 +186,8 @@ export function GroupingRules({ envId, editable }: { envId: string; editable: bo
             editable={editable}
           />
         )}
-      </CardPanel>
-    </Card>
+      </div>
+    </Section>
   );
 }
 

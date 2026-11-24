@@ -289,7 +289,12 @@ export function DataGrid<T>({
                   onFocus={() => setFocus(i)}
                   onClick={(e) => {
                     // clicks on links and buttons inside a row do their own thing
-                    if ((e.target as HTMLElement).closest("a, button, input, label")) return;
+                    if (
+                      (e.target as HTMLElement).closest(
+                        "a, button, input, label, [role=checkbox], [role=switch]",
+                      )
+                    )
+                      return;
                     onOpen?.(row);
                   }}
                   className={cn(

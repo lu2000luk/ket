@@ -1,12 +1,17 @@
-// One occurrence of an issue (08 §2.5 `/issues/$issueId/occurrences/$crashId`): <OccurrenceView> with the way back
-// to its issue.
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
-import { OccurrenceView } from "@/components/crashes/occurrence-view";
+// One occurrence of an issue (08 §2.5 `/issues/$issueId/occurrences/$crashId`): the crash page's layout
+// (<OccurrenceMain> plus the facts sidebar) under the issue's breadcrumb.
+import { createFileRoute } from "@tanstack/react-router";
+import {
+  OccurrenceFacts,
+  OccurrenceMain,
+  OccurrenceMeta,
+} from "@/components/crashes/occurrence-view";
+import { AsideSection, DetailLayout } from "@/components/detail";
+import { Page, PageHeader } from "@/components/page";
+import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
-import { Button } from "@/components/ui/button";
 import { ApiError, useOpQuery } from "@/lib/api";
-import type { OccurrenceDetail } from "@/lib/crashes";
+import { type IssueDetail, type OccurrenceDetail, title } from "@/lib/crashes";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
@@ -25,43 +30,51 @@ function Occurrence() {
   const { env, project } = Route.useRouteContext();
   const params = Route.useParams();
   const q = useOpQuery<OccurrenceDetail>("crashes.get", { env_id: env.id, id: params.crashId });
-  const back = (
-    <Button
-      variant="ghost"
-      size="sm"
-      render={
-        <Link
-          to="/$org/$project/$env/issues/$issueId"
-          params={{
-            org: params.org,
-            project: params.project,
-            env: params.env,
-            issueId: params.issueId,
-          }}
-        />
-      }
-    >
-      <ArrowLeft aria-hidden />
-      {t("issues.back_to_issue")}
-    </Button>
+  // only for the breadcrumb's short id; the page works without it
+  const issue = useOpQuery<IssueDetail>(
+    "issues.get",
+    { env_id: env.id, id: params.issueId },
+    { enabled: can(project, "issues:read") },
   );
+  const base = `/${params.org}/${params.project}/${params.env}/issues`;
+  const crumbs = (last: string) => [
+    { label: t("issues.title"), href: base },
+    { label: issue.data?.short_id ?? params.issueId, href: `${base}/${params.issueId}` },
+    { label: last },
+  ];
   if (q.isPending) return <PageSkeleton />;
   if (q.isError)
     return (
-      <div className="flex flex-col gap-2 p-6">
-        <div>{back}</div>
+      <Page>
+        <PageHeader breadcrumb={crumbs(params.crashId)} title={t("issues.event")} />
         <QueryError
+          className=""
           error={q.error}
           retry={
             q.error instanceof ApiError && q.error.status === 404 ? undefined : () => q.refetch()
           }
         />
-      </div>
+      </Page>
     );
+  const c = q.data;
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div>{back}</div>
-      <OccurrenceView c={q.data} envId={env.id} projectId={project.id} />
-    </div>
+    <Page>
+      <PageHeader
+        breadcrumb={crumbs(c.id)}
+        title={title(c)}
+        meta={<OccurrenceMeta c={c} />}
+        actions={<OpenInScratchpad kind="crash" id={c.id} />}
+      />
+      <DetailLayout
+        asideLabel={t("crashes.event_facts")}
+        aside={
+          <AsideSection title={t("crashes.event_facts")}>
+            <OccurrenceFacts c={c} compact />
+          </AsideSection>
+        }
+      >
+        <OccurrenceMain c={c} envId={env.id} projectId={project.id} />
+      </DetailLayout>
+    </Page>
   );
 }

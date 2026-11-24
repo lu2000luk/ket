@@ -1,5 +1,5 @@
-// Crash alert rules (06 §2.10, §2.13): `crash_alert_rules.list` with enable toggles, create / edit in
-// <RuleDialog>, a test send through every action (`crash_alert_rules.test`, per-action result) and delete.
+// Crash alert rules (06 §2.10, §2.13): `crash_alert_rules.list` with optimistic enable toggles, create / edit in
+// the <RuleDialog> sheet, a test send through every action (`crash_alert_rules.test`, per-action result) and delete.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { BellRing, Pencil, Plus, Send, Trash2 } from "lucide-react";
@@ -11,27 +11,13 @@ import {
   type RuleDraft,
   windowLabel,
 } from "@/components/crashes/alert-rule-editor";
-import { Confirm, PageHeader } from "@/components/data/parts";
-import { NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { Confirm } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Page, PageHeader } from "@/components/page";
+import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useApi, useOpMutation } from "@/lib/api";
 import type { AlertRule, Json } from "@/lib/crashes";
 import { type MessageKey, t } from "@/lib/i18n";
@@ -93,9 +79,10 @@ function Alerts() {
   };
   const create = useOpMutation<AlertRule>("crash_alert_rules.create", onSaved);
   const update = useOpMutation<AlertRule>("crash_alert_rules.update", onSaved);
-  const toggle = useOpMutation<AlertRule>("crash_alert_rules.update", {
-    onError: (e) => toast.error(e),
-  });
+  const toggle = useOpMutation<AlertRule, { env_id: string; id: string; enabled: boolean }>(
+    "crash_alert_rules.update",
+    { onError: (e) => toast.error(e) },
+  );
   const del = useOpMutation<unknown>("crash_alert_rules.delete", {
     onSuccess: () => {
       setDeleting(null);
@@ -133,10 +120,98 @@ function Alerts() {
     else create.mutate({ env_id: env.id, ...d });
   }
 
-  const rows = q.data?.pages.flatMap((p) => p.rules) ?? [];
+  const rows = q.data?.pages.flatMap((p) => p.rules);
+  const columns: Column<AlertRule>[] = [
+    {
+      id: "name",
+      header: t("alerts.name"),
+      title: (r) => r.name,
+      cell: (r) => (
+        <span className="flex min-w-0 flex-col py-1.5">
+          <span className="truncate font-medium">{r.name}</span>
+          <span className="truncate font-normal text-meta text-muted-foreground">
+            {r.filters.length > 0
+              ? t("alerts.n_filters", { n: r.filters.length })
+              : t("alerts.no_filters")}
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: "conditions",
+      header: t("alerts.conditions"),
+      className: "max-w-72 whitespace-normal",
+      cell: (r) => conditionSummary(r),
+    },
+    {
+      id: "actions",
+      header: t("alerts.actions"),
+      className: "max-w-72 whitespace-normal",
+      cell: (r) => <ActionBadges rule={r} results={results[r.id]} />,
+    },
+    {
+      id: "enabled",
+      header: t("alerts.enabled"),
+      hideable: false,
+      cell: (r) => {
+        // optimistic: the switch shows the new value while the update is in flight, the old one if it fails
+        const pending = toggle.isPending && toggle.variables?.id === r.id;
+        return (
+          <Switch
+            aria-label={t("alerts.enable_named", { name: r.name })}
+            checked={pending ? !!toggle.variables?.enabled : r.enabled}
+            disabled={!writable || pending}
+            onCheckedChange={(enabled) => toggle.mutate({ env_id: env.id, id: r.id, enabled })}
+          />
+        );
+      },
+    },
+    ...(writable
+      ? [
+          {
+            id: "row_actions",
+            header: <span className="sr-only">{t("alerts.row_actions")}</span>,
+            label: t("alerts.row_actions"),
+            hideable: false,
+            cell: (r: AlertRule) => (
+              <span className="flex justify-end gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={testing === r.id}
+                  onClick={() => void test(r)}
+                  aria-label={t("alerts.test_named", { name: r.name })}
+                >
+                  <Send aria-hidden />
+                  {t("alerts.test")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("alerts.edit_named", { name: r.name })}
+                  title={t("alerts.edit")}
+                  onClick={() => open(r)}
+                >
+                  <Pencil aria-hidden />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("alerts.delete_named", { name: r.name })}
+                  title={t("alerts.delete")}
+                  onClick={() => setDeleting(r)}
+                >
+                  <Trash2 aria-hidden />
+                </Button>
+              </span>
+            ),
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <div className="flex max-w-5xl flex-col gap-4 p-6">
+    <Page width="reading">
       <PageHeader
         title={t("alerts.title")}
         description={t("alerts.subtitle")}
@@ -150,93 +225,32 @@ function Alerts() {
         }
       />
       {q.isError && !q.data ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : q.isPending ? (
-        <Skeleton className="h-40 w-full" />
-      ) : rows.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <BellRing aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle>{t("alerts.empty")}</EmptyTitle>
-            <EmptyDescription>{t("alerts.empty_body")}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
-        <Table aria-label={t("alerts.title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("alerts.enabled")}</TableHead>
-              <TableHead>{t("alerts.name")}</TableHead>
-              <TableHead>{t("alerts.conditions")}</TableHead>
-              <TableHead>{t("alerts.actions")}</TableHead>
-              <TableHead>
-                <span className="sr-only">{t("alerts.row_actions")}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell>
-                  <Switch
-                    aria-label={t("alerts.enable_named", { name: r.name })}
-                    checked={r.enabled}
-                    disabled={!writable || toggle.isPending}
-                    onCheckedChange={(enabled) =>
-                      toggle.mutate({ env_id: env.id, id: r.id, enabled })
-                    }
-                  />
-                </TableCell>
-                <TableCell className="max-w-xs">
-                  <span className="block truncate font-medium">{r.name}</span>
-                  {r.filters.length > 0 && (
-                    <span className="text-muted-foreground text-xs">
-                      {t("alerts.n_filters", { n: r.filters.length })}
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell className="max-w-sm text-sm">{conditionSummary(r)}</TableCell>
-                <TableCell>
-                  <ActionBadges rule={r} results={results[r.id]} />
-                </TableCell>
-                <TableCell>
-                  {writable && (
-                    <span className="flex justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        loading={testing === r.id}
-                        onClick={() => void test(r)}
-                        aria-label={t("alerts.test_named", { name: r.name })}
-                      >
-                        <Send aria-hidden />
-                        {t("alerts.test")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("alerts.edit_named", { name: r.name })}
-                        onClick={() => open(r)}
-                      >
-                        <Pencil aria-hidden />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("alerts.delete_named", { name: r.name })}
-                        onClick={() => setDeleting(r)}
-                      >
-                        <Trash2 aria-hidden />
-                      </Button>
-                    </span>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataGrid
+          id="crash-alerts"
+          label={t("alerts.title")}
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.id}
+          loading={q.isPending}
+          controls={false}
+          empty={
+            <EmptyState
+              icon={<BellRing aria-hidden />}
+              title={t("alerts.empty")}
+              description={t("alerts.empty_body")}
+              action={
+                writable && (
+                  <Button size="sm" onClick={() => open("new")}>
+                    <Plus aria-hidden />
+                    {t("alerts.new")}
+                  </Button>
+                )
+              }
+            />
+          }
+        />
       )}
       <RuleDialog
         open={editing != null}
@@ -256,29 +270,38 @@ function Alerts() {
         loading={del.isPending}
         onConfirm={() => deleting && del.mutate({ env_id: env.id, id: deleting.id })}
       />
-    </div>
+    </Page>
   );
 }
 
 function ActionBadges({ rule, results }: { rule: AlertRule; results?: TestResult[] }) {
   return (
-    <>
-      <span className="flex flex-wrap gap-1">
+    <span className="flex flex-col gap-1 py-1.5">
+      <span className="flex flex-wrap items-center gap-1.5">
         {rule.actions.map((a, i) => {
           const res = results?.find((x) => x.action === i);
           const label = t(`alerts.action_${a.type}` as MessageKey);
-          return (
-            <Badge
+          return res ? (
+            <StatusBadge
               // biome-ignore lint/suspicious/noArrayIndexKey: actions are positional
               key={i}
-              variant={res ? (res.ok ? "success" : "error") : "outline"}
+              tone={res.ok ? "success" : "error"}
+              label={t(res.ok ? "alerts.sent" : "alerts.failed", { what: label })}
+            />
+          ) : (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: actions are positional
+              key={i}
+              className="inline-flex h-5 items-center rounded-sm border px-1.5 font-medium text-micro"
             >
-              {res ? t(res.ok ? "alerts.sent" : "alerts.failed", { what: label }) : label}
-            </Badge>
+              {label}
+            </span>
           );
         })}
         {rule.digest && (
-          <Badge variant="secondary">{t(`alerts.digest_${rule.digest}` as MessageKey)}</Badge>
+          <span className="text-meta text-muted-foreground">
+            {t(`alerts.digest_${rule.digest}` as MessageKey)}
+          </span>
         )}
       </span>
       {results
@@ -287,11 +310,11 @@ function ActionBadges({ rule, results }: { rule: AlertRule; results?: TestResult
           <span
             key={x.action}
             role="alert"
-            className="mt-1 block break-words text-destructive-foreground text-xs"
+            className="block break-words text-destructive-foreground text-meta"
           >
             {t(`alerts.action_${x.type}` as MessageKey)}: {x.error}
           </span>
         ))}
-    </>
+    </span>
   );
 }

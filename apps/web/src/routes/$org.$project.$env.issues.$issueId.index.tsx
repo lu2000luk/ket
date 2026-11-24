@@ -1,38 +1,42 @@
-// One crash issue (08 §2.5 `/issues/$issueId`, 06 §2.7): `issues.get` (state, priority, counts, hourly chart), the
-// latest event through <OccurrenceView> (symbolicated stack, breadcrumbs, before the crash, flags at crash time,
-// tags, attachments), its events (`crashes.list` issue_id), the tag distribution (`issues.tags`), activity and
-// comments (`issues.activities`, `issues.comment`), state actions (`issues.update`), assignee, priority override,
-// tracker links (`issues.link`) and the environment's alert rules (`crash_alert_rules.list`).
+// One crash issue (08 §2.5 `/issues/$issueId`, 06 §2.7), Sentry-like: the title with the state actions, a KPI
+// strip and the hourly chart (`issues.get`), then the main column (latest event through <OccurrenceMain>, its events
+// from `crashes.list` issue_id, activity and comments from `issues.activities` / `issues.comment`) and the facts
+// sidebar: assignee, priority override (`issues.update`), first/last seen, the tag distribution (`issues.tags`),
+// tracker links (`issues.link`), the environment's alert rules (`crash_alert_rules.list`) and merged issues.
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, BellRing, ExternalLink, Link2, Trash2 } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { BellRing, ExternalLink, Link2, MessageSquare, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
+import type { Columns } from "@/components/charts/data";
+import { fmtBucket } from "@/components/charts/format";
+import { TimeSeries } from "@/components/charts/time-series";
 import { AssigneePicker, assigneeLabel, useMemberNames } from "@/components/crashes/assignee";
 import {
-  IssueBadges,
   type IssueChanges,
+  PriorityBadge,
+  StateBadge,
   StatusActions,
   stateNote,
 } from "@/components/crashes/issue-parts";
-import { OccurrenceView } from "@/components/crashes/occurrence-view";
+import {
+  levelTone,
+  OccurrenceFacts,
+  OccurrenceMain,
+  OccurrenceMeta,
+} from "@/components/crashes/occurrence-view";
 import { Choice } from "@/components/data/parts";
-import { TimeChart } from "@/components/data/time-chart";
-import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Ago, AsideSection, DetailLayout, Facts, Mono } from "@/components/detail";
+import { OptionMenu } from "@/components/filter-bar";
+import { KpiCard, KpiStrip } from "@/components/kpi";
+import { Page, PageHeader, Panel } from "@/components/page";
+import { EmptyState, ListSkeleton, NoAccess, PageSkeleton, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
@@ -42,12 +46,12 @@ import {
   type CrashPage,
   type IssueDetail,
   type IssueStats,
-  levelVariant,
+  type Occurrence,
   type OccurrenceDetail,
   type TagDistribution,
   title,
 } from "@/lib/crashes";
-import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -84,109 +88,77 @@ function IssueView() {
     onError: (e) => toast.error(e),
   });
   const change = (c: IssueChanges) => update.mutate({ env_id: env.id, id: params.issueId, ...c });
-  const back = (
-    <Button
-      variant="ghost"
-      size="sm"
-      render={
-        <Link
-          to="/$org/$project/$env/issues"
-          params={{ org: params.org, project: params.project, env: params.env }}
-        />
-      }
-    >
-      <ArrowLeft aria-hidden />
-      {t("issues.back")}
-    </Button>
-  );
+  const base = `/${params.org}/${params.project}/${params.env}/issues`;
   if (q.isPending) return <PageSkeleton />;
   if (q.isError)
     return (
-      <div className="flex flex-col gap-2 p-6">
-        <div>{back}</div>
+      <Page>
+        <PageHeader
+          breadcrumb={[{ label: t("issues.title"), href: base }, { label: params.issueId }]}
+          title={t("issues.issue")}
+        />
         <QueryError
+          className=""
           error={q.error}
           retry={
             q.error instanceof ApiError && q.error.status === 404 ? undefined : () => q.refetch()
           }
         />
-      </div>
+      </Page>
     );
   const i = q.data;
   const note = stateNote(i);
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div>{back}</div>
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
-          <p className="font-mono text-muted-foreground text-sm">{i.short_id}</p>
-          <h1 className="break-words text-title">{i.title}</h1>
-          {i.culprit && (
-            <p className="break-all font-mono text-muted-foreground text-sm">{i.culprit}</p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={levelVariant(i.level)}>{i.level}</Badge>
-            <IssueBadges issue={i} />
-            {i.platform && <Badge variant="outline">{i.platform}</Badge>}
-            {note && <span className="text-muted-foreground text-sm">{note}</span>}
-          </div>
-          {i.merged_into_id && (
-            <p className="text-sm">
-              {t("issues.merged_into")}{" "}
-              <Link
-                to="/$org/$project/$env/issues/$issueId"
-                params={{ ...params, issueId: i.merged_into_id }}
-                className="font-mono underline-offset-2 hover:underline"
-              >
-                {i.merged_into_id}
-              </Link>
-            </p>
-          )}
-        </div>
-        {writable && (
-          <div className="flex flex-wrap items-center gap-2">
+    <Page>
+      <PageHeader
+        breadcrumb={[{ label: t("issues.title"), href: base }, { label: i.short_id }]}
+        title={i.title}
+        meta={
+          <>
+            <span className="text-mono">{i.short_id}</span>
+            <StatusBadge tone={levelTone(i.level)} label={i.level} />
+            <StateBadge issue={i} />
+            <PriorityBadge issue={i} />
+            {i.overflow && <StatusBadge tone="warning" label={t("issues.overflow")} />}
+            {note && <span>{note}</span>}
+          </>
+        }
+        actions={
+          writable && (
             <StatusActions status={i.status} onChange={change} pending={update.isPending} />
-          </div>
+          )
+        }
+      >
+        {i.culprit && (
+          <p className="break-all text-mono text-muted-foreground" title={i.culprit}>
+            {i.culprit}
+          </p>
         )}
-      </header>
+        {i.merged_into_id && (
+          <p className="text-body">
+            {t("issues.merged_into")}{" "}
+            <Link
+              to="/$org/$project/$env/issues/$issueId"
+              params={{ ...params, issueId: i.merged_into_id }}
+              className="text-mono underline-offset-2 hover:underline"
+            >
+              {i.merged_into_id}
+            </Link>
+          </p>
+        )}
+      </PageHeader>
       <Stats i={i} />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <Tabs defaultValue="latest" className="min-w-0">
-          <TabsList className="max-w-full overflow-x-auto">
-            <TabsTab value="latest">{t("issues.latest")}</TabsTab>
-            <TabsTab value="events">{t("issues.events")}</TabsTab>
-            <TabsTab value="tags">{t("crashes.tags")}</TabsTab>
-            <TabsTab value="activity">{t("issues.activity")}</TabsTab>
-          </TabsList>
-          <TabsPanel value="latest" className="pt-4">
-            {i.stats?.latest_id ? (
-              <Latest id={i.stats.latest_id} />
-            ) : (
-              <p className="text-muted-foreground text-sm">{t("issues.no_latest")}</p>
-            )}
-          </TabsPanel>
-          <TabsPanel value="events" className="pt-4">
-            <Events />
-          </TabsPanel>
-          <TabsPanel value="tags" className="pt-4">
-            <Tags />
-          </TabsPanel>
-          <TabsPanel value="activity" className="pt-4">
-            <ActivityLog writable={writable} names={names} meId={me.member.id} />
-          </TabsPanel>
-        </Tabs>
-        <aside className="flex flex-col gap-4" aria-label={t("issues.details")}>
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>{t("issues.assignee")}</h2>
-              </CardTitle>
-              <CardDescription>
-                {assigneeLabel(i.assignee_id, me.member.id, names) ?? t("issues.unassigned")}
-              </CardDescription>
-            </CardHeader>
-            {writable && (
-              <CardPanel>
+      <DetailLayout
+        asideLabel={t("issues.details")}
+        aside={
+          <>
+            <AsideSection title={t("issues.assignee")}>
+              <p className="text-body">
+                {assigneeLabel(i.assignee_id, me.member.id, names) ?? (
+                  <span className="text-muted-foreground">{t("issues.unassigned")}</span>
+                )}
+              </p>
+              {writable && (
                 <AssigneePicker
                   org={org}
                   meId={me.member.id}
@@ -194,21 +166,12 @@ function IssueView() {
                   pending={update.isPending}
                   onAssign={(assignee) => change({ assignee })}
                 />
-              </CardPanel>
-            )}
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>{t("issues.priority")}</h2>
-              </CardTitle>
-              <CardDescription>
-                {t("issues.priority_explain", { auto: i.priority_auto })}
-              </CardDescription>
-            </CardHeader>
-            {writable && (
-              <CardPanel>
+              )}
+            </AsideSection>
+            <AsideSection title={t("issues.priority")}>
+              {writable ? (
                 <Choice
+                  className="w-full"
                   label={t("issues.priority")}
                   value={i.priority_override == null ? "auto" : String(i.priority_override)}
                   options={[
@@ -220,69 +183,138 @@ function IssueView() {
                   ]}
                   onChange={(v) => change({ priority_override: v === "auto" ? null : Number(v) })}
                 />
-              </CardPanel>
-            )}
-          </Card>
-          <Links i={i} writable={writable} />
-          <AlertRules />
-          {i.merged_ids.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>
-                  <h2>{t("issues.merged_ids")}</h2>
-                </CardTitle>
-              </CardHeader>
-              <CardPanel>
-                <ul className="flex flex-col gap-1 font-mono text-xs">
+              ) : (
+                <PriorityBadge issue={i} />
+              )}
+              <p className="text-meta text-muted-foreground">
+                {t("issues.priority_explain", { auto: i.priority_auto })}
+              </p>
+            </AsideSection>
+            <AsideSection title={t("issues.facts")}>
+              <Facts
+                label={t("issues.facts")}
+                rows={[
+                  [
+                    t("issues.first_seen"),
+                    <SeenAt key="f" at={i.first_seen_at} release={i.first_release} />,
+                  ],
+                  [
+                    t("issues.last_seen"),
+                    <SeenAt key="l" at={i.last_seen_at} release={i.last_release} />,
+                  ],
+                  [t("crashes.platform"), i.platform],
+                  [t("issues.regressed_at"), i.regressed_at && <Ago iso={i.regressed_at} />],
+                  [t("issues.resolved_at"), i.resolved_at && <Ago iso={i.resolved_at} />],
+                  [t("crashes.fingerprint"), <Mono key="fp">{i.fingerprint}</Mono>],
+                ]}
+              />
+            </AsideSection>
+            <Tags />
+            <Links i={i} writable={writable} />
+            <AlertRules />
+            {i.merged_ids.length > 0 && (
+              <AsideSection title={t("issues.merged_ids")}>
+                <ul className="flex flex-col gap-1 text-mono">
                   {i.merged_ids.map((m) => (
                     <li key={m}>{m}</li>
                   ))}
                 </ul>
-              </CardPanel>
-            </Card>
-          )}
-        </aside>
-      </div>
-    </div>
+              </AsideSection>
+            )}
+          </>
+        }
+      >
+        <Tabs defaultValue="latest" className="min-w-0 gap-6">
+          <TabsList className="max-w-full overflow-x-auto">
+            <TabsTab value="latest">{t("issues.latest")}</TabsTab>
+            <TabsTab value="events">{t("issues.events")}</TabsTab>
+            <TabsTab value="activity">{t("issues.activity")}</TabsTab>
+          </TabsList>
+          <TabsPanel value="latest" className="flex flex-col gap-8">
+            {i.stats?.latest_id ? (
+              <Latest id={i.stats.latest_id} />
+            ) : (
+              <EmptyState variant="no-results" title={t("issues.no_latest")} />
+            )}
+          </TabsPanel>
+          <TabsPanel value="events">
+            <Events />
+          </TabsPanel>
+          <TabsPanel value="activity">
+            <ActivityLog writable={writable} names={names} meId={me.member.id} />
+          </TabsPanel>
+        </Tabs>
+      </DetailLayout>
+    </Page>
+  );
+}
+
+function SeenAt({ at, release }: { at: string; release: string | null }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <Ago iso={at} />
+      {release && <Mono className="text-muted-foreground">{release}</Mono>}
+    </span>
   );
 }
 
 function Stats({ i }: { i: IssueDetail }) {
+  const { project } = Route.useRouteContext();
   const s = i.stats;
-  const tile = (label: string, value: string, sub?: string | null) => (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border p-3">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <span className="font-semibold text-xl tabular-nums">{value}</span>
-      {sub && <span className="truncate font-mono text-muted-foreground text-xs">{sub}</span>}
-    </div>
-  );
+  const points = s ? denseHourly(s.hourly) : [];
+  const cols: Columns = {
+    xs: points.map((p) => p.x / 1000),
+    ys: [points.map((p) => p.y)],
+    labels: [t("issues.events")],
+  };
+  const hourly = points.map((p) => p.y);
   return (
-    <section className="flex flex-col gap-3" aria-label={t("issues.stats")}>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {tile(
-          t("issues.events"),
-          s ? formatNumber(s.occurrences) : `≈ ${formatNumber(i.times_seen)}`,
-        )}
-        {tile(t("issues.users"), s ? formatNumber(s.users) : "—")}
-        {tile(t("issues.events_24h"), s ? formatNumber(s.occurrences_24h) : "—")}
-        {tile(t("issues.users_24h"), s ? formatNumber(s.users_24h) : "—")}
-        {tile(t("issues.first_seen"), formatAgo(i.first_seen_at), i.first_release)}
-        {tile(t("issues.last_seen"), formatAgo(i.last_seen_at), i.last_release)}
-      </div>
-      {s ? (
-        <TimeChart
-          points={denseHourly(s.hourly)}
-          label={t("issues.hourly")}
-          xLabel={t("crashes.time")}
-          yLabel={t("issues.events")}
-          format={(ms) =>
-            new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-          }
-          height={120}
+    <section className="flex flex-col gap-4" aria-label={t("issues.stats")}>
+      <KpiStrip label={t("issues.stats")}>
+        <KpiCard
+          label={t("issues.events")}
+          value={s ? s.occurrences : i.times_seen}
+          format={(n) => (s ? formatNumber(n) : `≈ ${formatNumber(n)}`)}
         />
-      ) : (
-        <p className="text-muted-foreground text-sm">{t("issues.stats_unavailable")}</p>
-      )}
+        <KpiCard label={t("issues.users")} value={s?.users} />
+        <KpiCard label={t("issues.events_24h")} value={s?.occurrences_24h} series={hourly} />
+        <KpiCard label={t("issues.users_24h")} value={s?.users_24h} />
+      </KpiStrip>
+      <Panel className="p-4">
+        {s ? (
+          <ChartFrame
+            label={t("issues.hourly")}
+            title={t("issues.hourly")}
+            timeZone={project.timezone}
+            summary={t("issues.hourly_summary", { n: formatNumber(s.occurrences_24h) })}
+            csv={() => ({
+              columns: [t("crashes.time"), t("issues.events")],
+              rows: points.map((p) => [new Date(p.x).toISOString(), p.y]),
+            })}
+            table={() => (
+              <DataTable
+                caption={t("issues.hourly")}
+                columns={[t("crashes.time"), t("issues.events")]}
+                rows={points.map((p) => [fmtBucket(p.x / 1000, "hour", project.timezone), p.y])}
+              />
+            )}
+          >
+            {(describedBy) => (
+              <TimeSeries
+                cols={cols}
+                mode="bar"
+                height={140}
+                interval="hour"
+                timeZone={project.timezone}
+                label={t("issues.hourly")}
+                describedBy={describedBy}
+              />
+            )}
+          </ChartFrame>
+        ) : (
+          <p className="text-body text-muted-foreground">{t("issues.stats_unavailable")}</p>
+        )}
+      </Panel>
     </section>
   );
 }
@@ -296,30 +328,37 @@ function Latest({ id }: { id: string }) {
     { enabled: can(project, "crashes:read") },
   );
   if (!can(project, "crashes:read"))
-    return <p className="text-muted-foreground text-sm">{t("issues.no_crash_read")}</p>;
+    return <p className="text-body text-muted-foreground">{t("issues.no_crash_read")}</p>;
   if (q.isPending) return <Skeleton className="h-64 w-full" />;
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+  const c = q.data;
   return (
-    <OccurrenceView
-      c={q.data}
-      envId={env.id}
-      projectId={project.id}
-      heading="h2"
-      actions={
-        <Button
-          variant="outline"
-          size="sm"
-          render={
-            <Link
-              to="/$org/$project/$env/issues/$issueId/occurrences/$crashId"
-              params={{ ...params, crashId: id }}
-            />
-          }
-        >
-          {t("issues.open_event")}
-        </Button>
-      }
-    />
+    <>
+      <Panel className="flex flex-col gap-4 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 className="break-words font-semibold text-body">{title(c)}</h2>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
+              <OccurrenceMeta c={c} />
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            render={
+              <Link
+                to="/$org/$project/$env/issues/$issueId/occurrences/$crashId"
+                params={{ ...params, crashId: id }}
+              />
+            }
+          >
+            {t("issues.open_event")}
+          </Button>
+        </div>
+        <OccurrenceFacts c={c} compact />
+      </Panel>
+      <OccurrenceMain c={c} envId={env.id} projectId={project.id} />
+    </>
   );
 }
 
@@ -327,72 +366,95 @@ function Events() {
   const api = useApi();
   const { env, project } = Route.useRouteContext();
   const params = Route.useParams();
+  const navigate = useNavigate();
   const input = { env_id: env.id, issue_id: params.issueId, limit: 50 };
+  const readable = can(project, "crashes:read");
   const q = useInfiniteQuery({
     queryKey: ["crashes.list", input],
     queryFn: ({ pageParam, signal }) =>
       api.op<CrashPage>("crashes.list", { ...input, after: pageParam }, { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
-    enabled: can(project, "crashes:read"),
+    enabled: readable,
     refetchOnWindowFocus: false,
   });
-  if (!can(project, "crashes:read"))
-    return <p className="text-muted-foreground text-sm">{t("issues.no_crash_read")}</p>;
-  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.isPending) return <Skeleton className="h-40 w-full" />;
-  const rows = q.data.pages.flatMap((p) => p.occurrences);
-  if (rows.length === 0)
-    return <p className="text-muted-foreground text-sm">{t("issues.no_events")}</p>;
+  if (!readable)
+    return <p className="text-body text-muted-foreground">{t("issues.no_crash_read")}</p>;
+  if (q.isError && !q.data)
+    return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+  const rows = q.data?.pages.flatMap((p) => p.occurrences);
+  const columns: Column<Occurrence>[] = [
+    {
+      id: "event",
+      header: t("crashes.exception"),
+      title: (r) => title(r),
+      cell: (r) => (
+        <Link
+          to="/$org/$project/$env/issues/$issueId/occurrences/$crashId"
+          params={{ ...params, crashId: r.id }}
+          className="outline-none hover:underline focus-visible:underline"
+        >
+          {title(r)}
+        </Link>
+      ),
+    },
+    { id: "time", header: t("crashes.time"), cell: (r) => <Ago iso={r.ts} /> },
+    {
+      id: "release",
+      header: t("crashes.release"),
+      cell: (r) => <span className="text-mono">{r.release}</span>,
+    },
+    {
+      id: "os",
+      header: t("crashes.os"),
+      cell: (r) => [r.os, r.os_version].filter(Boolean).join(" "),
+    },
+    {
+      id: "user",
+      header: t("crashes.user"),
+      cell: (r) =>
+        r.distinct_id ? (
+          <span className="text-mono">{r.distinct_id}</span>
+        ) : (
+          <span className="text-muted-foreground">{t("crashes.hidden")}</span>
+        ),
+    },
+  ];
   return (
-    <div className="flex flex-col gap-3">
-      <Table aria-label={t("issues.events")}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("crashes.time")}</TableHead>
-            <TableHead>{t("crashes.exception")}</TableHead>
-            <TableHead>{t("crashes.release")}</TableHead>
-            <TableHead>{t("crashes.os")}</TableHead>
-            <TableHead>{t("crashes.user")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((r) => (
-            <TableRow key={r.id}>
-              <TableCell className="whitespace-nowrap tabular-nums">
-                <Link
-                  to="/$org/$project/$env/issues/$issueId/occurrences/$crashId"
-                  params={{ ...params, crashId: r.id }}
-                  className="underline-offset-2 hover:underline"
-                >
-                  <time dateTime={r.ts}>{formatDateTime(r.ts)}</time>
-                </Link>
-              </TableCell>
-              <TableCell className="max-w-md truncate">{title(r)}</TableCell>
-              <TableCell className="font-mono text-xs">{r.release}</TableCell>
-              <TableCell>{[r.os, r.os_version].filter(Boolean).join(" ")}</TableCell>
-              <TableCell className="font-mono text-xs">
-                {r.distinct_id ?? (
-                  <span className="text-muted-foreground">{t("crashes.hidden")}</span>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {q.isError && <QueryError error={q.error} retry={() => void q.fetchNextPage()} />}
-      {q.hasNextPage && (
-        <div>
-          <Button
-            variant="outline"
-            loading={q.isFetchingNextPage}
-            onClick={() => void q.fetchNextPage()}
-          >
-            {t("crashes.load_more")}
-          </Button>
-        </div>
-      )}
-    </div>
+    <DataGrid
+      id="issue-events"
+      label={t("issues.events")}
+      columns={columns}
+      rows={rows}
+      rowKey={(r) => r.id}
+      loading={q.isPending}
+      onOpen={(r) =>
+        void navigate({
+          to: "/$org/$project/$env/issues/$issueId/occurrences/$crashId",
+          params: { ...params, crashId: r.id },
+        })
+      }
+      empty={<EmptyState variant="no-results" title={t("issues.no_events")} />}
+      footer={
+        <>
+          {q.isError && (
+            <QueryError error={q.error} retry={() => void q.fetchNextPage()} className="" />
+          )}
+          {q.hasNextPage && (
+            <div>
+              <Button
+                variant="outline"
+                size="sm"
+                loading={q.isFetchingNextPage}
+                onClick={() => void q.fetchNextPage()}
+              >
+                {t("crashes.load_more")}
+              </Button>
+            </div>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -406,9 +468,10 @@ function Tags() {
     days: Number(days),
   });
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <Choice
+    <AsideSection
+      title={t("crashes.tags")}
+      actions={
+        <OptionMenu
           label={t("issues.window")}
           value={days}
           options={["7", "30", "90"].map((d) => ({
@@ -417,37 +480,40 @@ function Tags() {
           }))}
           onChange={setDays}
         />
-      </div>
+      }
+    >
       {q.isPending ? (
-        <Skeleton className="h-40 w-full" />
+        <ListSkeleton rows={4} />
       ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : q.data.tags.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("issues.no_tags")}</p>
+        <p className="text-body text-muted-foreground">{t("issues.no_tags")}</p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="flex flex-col gap-4">
           {q.data.tags.map((tag) => (
-            <section
-              key={tag.key}
-              aria-label={tag.key}
-              className="flex min-w-0 flex-col gap-2 rounded-lg border p-3"
-            >
-              <h3 className="font-medium font-mono text-sm">{tag.key}</h3>
-              <ul className="flex flex-col gap-1.5">
+            <section key={tag.key} aria-label={tag.key} className="flex min-w-0 flex-col gap-1.5">
+              <h3 className="text-mono">{tag.key}</h3>
+              <ul className="flex flex-col gap-1">
                 {tag.values.map((v) => {
                   const share = q.data.total ? (v.count / q.data.total) * 100 : 0;
                   const pct = `${Number(share.toFixed(share < 10 ? 1 : 0))} %`;
                   return (
-                    <li key={v.value} className="flex flex-col gap-0.5">
-                      <span className="flex items-baseline justify-between gap-2 text-xs">
-                        <span className="min-w-0 truncate font-mono" title={v.value}>
-                          {v.value}
-                        </span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
-                          {pct} · {formatNumber(v.count)}
-                        </span>
+                    <li
+                      key={v.value}
+                      className="relative flex h-6 items-center justify-between gap-2 overflow-hidden rounded-sm px-2 text-meta"
+                      aria-label={`${tag.key} ${v.value}: ${pct}`}
+                    >
+                      <span
+                        aria-hidden
+                        className="absolute inset-y-0 start-0 bg-brand-subtle"
+                        style={{ width: `${share}%` }}
+                      />
+                      <span className="relative min-w-0 truncate" title={v.value}>
+                        {v.value}
                       </span>
-                      <Progress value={share} aria-label={`${tag.key} ${v.value}: ${pct}`} />
+                      <span className="relative shrink-0 text-muted-foreground tabular-nums">
+                        {pct} · {formatNumber(v.count)}
+                      </span>
                     </li>
                   );
                 })}
@@ -456,7 +522,7 @@ function Tags() {
           ))}
         </div>
       )}
-    </div>
+    </AsideSection>
   );
 }
 
@@ -521,31 +587,65 @@ function ActivityLog({
     if (text.trim()) comment.mutate({ env_id: env.id, id: params.issueId, text: text.trim() });
   }
   const rows = q.data?.pages.flatMap((p) => p.activities) ?? [];
+  const who = (a: Activity) =>
+    a.actor_kind === "member" && a.actor_id
+      ? (assigneeLabel(a.actor_id, meId, names) ?? a.actor_id)
+      : a.actor_kind;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex max-w-2xl flex-col gap-6">
+      {writable && (
+        <form className="flex flex-col gap-2" onSubmit={submit}>
+          <Field>
+            <FieldLabel>{t("issues.comment")}</FieldLabel>
+            <Textarea
+              rows={3}
+              maxLength={10_000}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </Field>
+          <div>
+            <Button type="submit" size="sm" loading={comment.isPending} disabled={!text.trim()}>
+              {t("issues.comment_post")}
+            </Button>
+          </div>
+        </form>
+      )}
       {q.isPending ? (
-        <Skeleton className="h-24 w-full" />
+        <ListSkeleton rows={4} />
       ) : q.isError && !q.data ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("issues.no_activity")}</p>
+        <p className="text-body text-muted-foreground">{t("issues.no_activity")}</p>
       ) : (
-        <ol className="flex flex-col gap-3" aria-label={t("issues.activity")}>
+        <ol className="flex flex-col" aria-label={t("issues.activity")}>
           {rows.map((a) => (
-            <li key={a.id} className="flex flex-col gap-0.5 border-s-2 ps-3">
-              <span className="text-muted-foreground text-xs">
-                {a.actor_kind === "member" && a.actor_id
-                  ? assigneeLabel(a.actor_id, meId, names)
-                  : a.actor_kind}{" "}
-                · <time dateTime={a.inserted_at}>{formatDateTime(a.inserted_at)}</time>
+            <li
+              key={a.id}
+              className="relative flex gap-3 pb-5 before:absolute before:start-[7px] before:top-5 before:bottom-0 before:w-px before:bg-border last:before:hidden"
+            >
+              <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border bg-card">
+                {a.kind === "comment" ? (
+                  <MessageSquare aria-hidden className="size-2.5 text-muted-foreground" />
+                ) : (
+                  <span aria-hidden className="size-1.5 rounded-full bg-gray-600" />
+                )}
               </span>
-              <span
-                className={
-                  a.kind === "comment" ? "whitespace-pre-wrap break-words text-sm" : "text-sm"
-                }
-              >
-                {activityText(a, names, meId)}
-              </span>
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="text-meta text-muted-foreground">
+                  <span className="font-medium text-foreground">{who(a)}</span> ·{" "}
+                  <time dateTime={a.inserted_at} title={formatDateTime(a.inserted_at)}>
+                    {formatDateTime(a.inserted_at)}
+                  </time>
+                </span>
+                {a.kind === "comment" ? (
+                  <p className="whitespace-pre-wrap break-words rounded-xl border bg-card px-3 py-2 text-body">
+                    {activityText(a, names, meId)}
+                  </p>
+                ) : (
+                  <span className="text-body">{activityText(a, names, meId)}</span>
+                )}
+              </div>
             </li>
           ))}
         </ol>
@@ -561,24 +661,6 @@ function ActivityLog({
             {t("crashes.load_more")}
           </Button>
         </div>
-      )}
-      {writable && (
-        <form className="flex flex-col gap-2" onSubmit={submit}>
-          <Field>
-            <FieldLabel>{t("issues.comment")}</FieldLabel>
-            <Textarea
-              rows={3}
-              maxLength={10_000}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </Field>
-          <div>
-            <Button type="submit" loading={comment.isPending} disabled={!text.trim()}>
-              {t("issues.comment_post")}
-            </Button>
-          </div>
-        </form>
       )}
     </div>
   );
@@ -600,78 +682,71 @@ function Links({ i, writable }: { i: IssueDetail; writable: boolean }) {
       link.mutate({ env_id: env.id, id: i.id, url: url.trim(), provider });
   }
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("issues.links")}</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-3">
-        {i.links.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("issues.no_links")}</p>
-        ) : (
-          <ul className="flex flex-col gap-1.5">
-            {i.links.map((l) => (
-              <li key={l.url} className="flex items-center gap-2 text-sm">
-                <ExternalLink aria-hidden className="size-4 shrink-0" />
-                <a
-                  href={l.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-w-0 truncate underline-offset-2 hover:underline"
-                  title={l.url}
+    <AsideSection title={t("issues.links")}>
+      {i.links.length === 0 ? (
+        <p className="text-body text-muted-foreground">{t("issues.no_links")}</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {i.links.map((l) => (
+            <li key={l.url} className="flex min-w-0 items-center gap-2 text-body">
+              <ExternalLink aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              <a
+                href={l.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-w-0 truncate underline-offset-2 hover:underline"
+                title={l.url}
+              >
+                {l.title || l.url}
+              </a>
+              {l.provider && (
+                <span className="shrink-0 text-meta text-muted-foreground">{l.provider}</span>
+              )}
+              {writable && (
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  className="ms-auto"
+                  aria-label={t("issues.link_remove", { url: l.url })}
+                  onClick={() =>
+                    link.mutate({ env_id: env.id, id: i.id, url: l.url, remove: true })
+                  }
                 >
-                  {l.title || l.url}
-                </a>
-                {l.provider && (
-                  <Badge variant="outline" size="sm">
-                    {l.provider}
-                  </Badge>
-                )}
-                {writable && (
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    className="ms-auto"
-                    aria-label={t("issues.link_remove", { url: l.url })}
-                    onClick={() =>
-                      link.mutate({ env_id: env.id, id: i.id, url: l.url, remove: true })
-                    }
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {writable && (
-          <form className="flex flex-col gap-2" onSubmit={submit}>
-            <Input
-              aria-label={t("issues.link_url")}
-              type="url"
-              required
-              maxLength={2000}
-              placeholder="https://github.com/acme/app/issues/1"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
+                  <Trash2 aria-hidden />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {writable && (
+        <form className="flex flex-col gap-2" onSubmit={submit}>
+          <Input
+            aria-label={t("issues.link_url")}
+            type="url"
+            size="sm"
+            required
+            maxLength={2000}
+            placeholder="https://github.com/acme/app/issues/1"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <Choice
+              className="flex-1"
+              label={t("issues.link_provider")}
+              value={provider}
+              options={PROVIDERS.map((p) => ({ value: p, label: p }))}
+              onChange={setProvider}
             />
-            <div className="flex gap-2">
-              <Choice
-                label={t("issues.link_provider")}
-                value={provider}
-                options={PROVIDERS.map((p) => ({ value: p, label: p }))}
-                onChange={setProvider}
-              />
-              <Button type="submit" variant="outline" loading={link.isPending}>
-                <Link2 aria-hidden />
-                {t("issues.link_add")}
-              </Button>
-            </div>
-          </form>
-        )}
-      </CardPanel>
-    </Card>
+            <Button type="submit" size="sm" variant="outline" loading={link.isPending}>
+              <Link2 aria-hidden />
+              {t("issues.link_add")}
+            </Button>
+          </div>
+        </form>
+      )}
+    </AsideSection>
   );
 }
 
@@ -687,48 +762,44 @@ function AlertRules() {
   if (!readable) return null;
   const rules = (q.data?.rules ?? []).filter((r) => r.enabled);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("issues.alert_rules")}</h2>
-        </CardTitle>
-        <CardDescription>{t("issues.alert_rules_body")}</CardDescription>
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-2">
-        {q.isPending ? (
-          <Skeleton className="h-10 w-full" />
-        ) : q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : rules.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("issues.no_alert_rules")}</p>
-        ) : (
-          <ul className="flex flex-col gap-1 text-sm">
-            {rules.map((r) => (
-              <li key={r.id} className="flex items-center gap-2">
-                <BellRing aria-hidden className="size-4 shrink-0" />
-                <span className="min-w-0 truncate">{r.name}</span>
-                <span className="ms-auto text-muted-foreground text-xs">
-                  {r.actions.map((a) => String(a.type)).join(", ")}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            render={
-              <Link
-                to="/$org/$project/$env/settings/crash-alerts"
-                params={{ org: params.org, project: params.project, env: params.env }}
-              />
-            }
-          >
-            {t("issues.manage_alerts")}
-          </Button>
-        </div>
-      </CardPanel>
-    </Card>
+    <AsideSection
+      title={t("issues.alert_rules")}
+      actions={
+        <Button
+          variant="ghost"
+          size="xs"
+          render={
+            <Link
+              to="/$org/$project/$env/settings/crash-alerts"
+              params={{ org: params.org, project: params.project, env: params.env }}
+            />
+          }
+        >
+          {t("issues.manage_alerts")}
+        </Button>
+      }
+    >
+      {q.isPending ? (
+        <ListSkeleton rows={2} />
+      ) : q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : rules.length === 0 ? (
+        <p className="text-body text-muted-foreground">{t("issues.no_alert_rules")}</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5 text-body">
+          {rules.map((r) => (
+            <li key={r.id} className="flex min-w-0 items-center gap-2">
+              <BellRing aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 truncate">{r.name}</span>
+              <span className="ms-auto shrink-0 text-meta text-muted-foreground">
+                {r.actions
+                  .map((a) => t(`alerts.action_${String(a.type)}` as MessageKey))
+                  .join(", ")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </AsideSection>
   );
 }
