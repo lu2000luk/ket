@@ -5,10 +5,12 @@ import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { Choice } from "@/components/flags/choice";
 import { useToggle } from "@/components/flags/use-flag";
 import { Page, PageHeader } from "@/components/page";
-import { QueryError } from "@/components/states";
+import { EmptyState, QueryError } from "@/components/states";
+import { StatusBadge, toneFromVariant } from "@/components/status-badge";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -30,7 +32,6 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -162,122 +163,132 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
         f.tags?.some((x) => x.toLowerCase().includes(needle))),
   );
   const base = `/${org.slug}/${project.slug}/${env.slug}/flags`;
+  const statusOf = (f: EnvFlag) => (f.archived_at ? "archived" : status.get(f.key));
+  const onOff = (on: boolean) => (
+    <StatusBadge tone={on ? "success" : "neutral"} label={on ? t("flags.on") : t("flags.off")} />
+  );
+
+  const columns: Column<EnvFlag>[] = [
+    {
+      id: "flag",
+      header: t("flags.flag"),
+      title: (f) => f.name || f.key,
+      cell: (f) => (
+        <Link
+          to={`${base}/${encodeURIComponent(f.key)}` as "/"}
+          className="flex min-w-0 flex-col outline-none hover:underline focus-visible:underline"
+        >
+          <span className="truncate font-medium">{f.name || f.key}</span>
+          <span className="truncate font-mono text-muted-foreground text-xs" title={f.key}>
+            {f.key}
+          </span>
+        </Link>
+      ),
+    },
+    {
+      id: "type",
+      header: t("flags.type"),
+      cell: (f) => <Badge variant="outline">{t(`flags.type_${f.value_type}` as MessageKey)}</Badge>,
+    },
+    // columns no row has a value for are left out
+    ...(flags.some(statusOf)
+      ? [
+          {
+            id: "status",
+            header: t("flags.status"),
+            cell: (f: EnvFlag) => {
+              const st = statusOf(f);
+              return st ? (
+                <StatusBadge
+                  tone={toneFromVariant(st === "archived" ? "warning" : statusVariant(st))}
+                  label={t(
+                    `flags.${st === "archived" ? "archived" : `status_${st}`}` as MessageKey,
+                  )}
+                />
+              ) : null;
+            },
+          },
+        ]
+      : []),
+    {
+      id: "env",
+      header: env.name,
+      hideable: false,
+      cell: (f) => {
+        const pending = toggle.isPending && toggle.variables?.key === f.key;
+        return (
+          <Switch
+            aria-label={t("flags.toggle_in", { key: f.key, env: env.name })}
+            checked={pending ? !!toggle.variables?.enabled : f.enabled}
+            disabled={!canWrite || !!f.archived_at || pending}
+            onCheckedChange={(enabled) => toggle.mutate({ env_id: env.id, key: f.key, enabled })}
+          />
+        );
+      },
+    },
+    ...others.map((e, i) => ({
+      id: `env-${e.id}`,
+      header: e.name,
+      cell: (f: EnvFlag) => {
+        const s = matrix[i].data?.flags.find((x) => x.key === f.key);
+        return s ? onOff(s.enabled) : <span className="text-muted-foreground">—</span>;
+      },
+    })),
+    ...(flags.some((f) => f.tags?.length)
+      ? [
+          {
+            id: "tags",
+            header: t("flags.tags"),
+            cell: (f: EnvFlag) => (
+              <div className="flex max-w-60 flex-wrap gap-1">
+                {f.tags?.map((x) => (
+                  <Badge key={x} variant="secondary" className="max-w-40" title={x}>
+                    <span className="truncate">{x}</span>
+                  </Badge>
+                ))}
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-4">
-        <Input
-          type="search"
-          aria-label={t("flags.search")}
-          placeholder={t("flags.search")}
-          className="max-w-sm"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <Label className="flex items-center gap-2">
-          <Switch checked={archived} onCheckedChange={setArchived} />
-          {t("flags.show_archived")}
-        </Label>
-      </div>
       {list.isError ? (
         <QueryError error={list.error} retry={() => list.refetch()} />
-      ) : list.isPending ? (
-        <Skeleton className="h-48 w-full" />
-      ) : flags.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>{configOnly ? t("flags.no_configs") : t("flags.none")}</EmptyTitle>
-            <EmptyDescription>
-              {needle ? t("flags.none_match") : t("flags.none_body")}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
       ) : (
-        <Table aria-label={configOnly ? t("flags.view_config") : t("flags.title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("flags.flag")}</TableHead>
-              <TableHead>{t("flags.type")}</TableHead>
-              <TableHead>{t("flags.status")}</TableHead>
-              <TableHead>{env.name}</TableHead>
-              {others.map((e) => (
-                <TableHead key={e.id}>{e.name}</TableHead>
-              ))}
-              <TableHead>{t("flags.tags")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {flags.map((f) => {
-              const pending = toggle.isPending && toggle.variables?.key === f.key;
-              const on = pending ? !!toggle.variables?.enabled : f.enabled;
-              return (
-                <TableRow key={f.key}>
-                  <TableCell>
-                    <Link
-                      to={`${base}/${encodeURIComponent(f.key)}` as "/"}
-                      className="flex min-w-0 max-w-80 flex-col outline-none hover:underline focus-visible:underline"
-                    >
-                      <span className="truncate font-medium" title={f.name || f.key}>
-                        {f.name || f.key}
-                      </span>
-                      <span
-                        className="truncate font-mono text-muted-foreground text-xs"
-                        title={f.key}
-                      >
-                        {f.key}
-                      </span>
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{t(`flags.type_${f.value_type}` as MessageKey)}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    {f.archived_at ? (
-                      <Badge variant="warning">{t("flags.archived")}</Badge>
-                    ) : status.has(f.key) ? (
-                      <Badge variant={statusVariant(status.get(f.key) ?? "")}>
-                        {t(`flags.status_${status.get(f.key)}` as MessageKey)}
-                      </Badge>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>
-                    <Switch
-                      aria-label={t("flags.toggle_in", { key: f.key, env: env.name })}
-                      checked={on}
-                      disabled={!canWrite || !!f.archived_at || pending}
-                      onCheckedChange={(enabled) =>
-                        toggle.mutate({ env_id: env.id, key: f.key, enabled })
-                      }
-                    />
-                  </TableCell>
-                  {others.map((e, i) => {
-                    const s = matrix[i].data?.flags.find((x) => x.key === f.key);
-                    return (
-                      <TableCell key={e.id}>
-                        {s ? (
-                          <Badge variant={s.enabled ? "success" : "secondary"}>
-                            {s.enabled ? t("flags.on") : t("flags.off")}
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                    );
-                  })}
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1 max-w-60">
-                      {f.tags?.map((x) => (
-                        <Badge key={x} variant="secondary" className="max-w-40" title={x}>
-                          <span className="truncate">{x}</span>
-                        </Badge>
-                      ))}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <DataGrid
+          id="flags"
+          label={configOnly ? t("flags.view_config") : t("flags.title")}
+          columns={columns}
+          rows={list.isPending ? undefined : flags}
+          rowKey={(f) => f.key}
+          loading={list.isPending}
+          toolbar={
+            <>
+              <Input
+                type="search"
+                aria-label={t("flags.search")}
+                placeholder={t("flags.search")}
+                className="max-w-sm"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <Label className="flex items-center gap-2">
+                <Switch checked={archived} onCheckedChange={setArchived} />
+                {t("flags.show_archived")}
+              </Label>
+            </>
+          }
+          empty={
+            <EmptyState
+              variant={needle ? "no-results" : "first-run"}
+              title={configOnly ? t("flags.no_configs") : t("flags.none")}
+              description={needle ? t("flags.none_match") : t("flags.none_body")}
+            />
+          }
+        />
       )}
       {list.hasNextPage && (
         <div>

@@ -44,13 +44,21 @@ interface Saved {
   density?: Density;
 }
 
-function load(id: string | undefined): Saved {
+/** The saved choices for a grid; anything malformed in storage (another version, a hand edit) is dropped. */
+export function load(id: string | undefined): Saved {
   if (!id) return {};
+  let v: unknown;
   try {
-    return JSON.parse(localStorage.getItem(`ket:grid:${id}`) ?? "{}") as Saved;
+    v = JSON.parse(localStorage.getItem(`ket:grid:${id}`) ?? "{}");
   } catch {
     return {};
   }
+  if (typeof v !== "object" || v === null) return {};
+  const { hidden, density } = v as Record<string, unknown>;
+  return {
+    ...(Array.isArray(hidden) && hidden.every((h) => typeof h === "string") ? { hidden } : {}),
+    ...(density === "compact" || density === "comfortable" ? { density } : {}),
+  };
 }
 
 function save(id: string | undefined, v: Saved) {
@@ -93,6 +101,7 @@ export function DataGrid<T>({
   toolbar,
   footer,
   maxHeight,
+  controls = true,
   className,
 }: {
   /** persists column visibility and density in `ket:grid:<id>` */
@@ -113,6 +122,8 @@ export function DataGrid<T>({
   footer?: ReactNode;
   /** a CSS height for the scroll area (the header sticks inside it) */
   maxHeight?: string;
+  /** false hides the density and column controls (small widgets); with no toolbar the row goes too */
+  controls?: boolean;
   className?: string;
 }) {
   const [saved, setSaved] = useState<Saved>(() => load(id));
@@ -164,52 +175,60 @@ export function DataGrid<T>({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{toolbar}</div>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
-          title={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
-          onClick={() => update({ density: density === "compact" ? "comfortable" : "compact" })}
-        >
-          {density === "compact" ? <Rows3 aria-hidden /> : <Rows4 aria-hidden />}
-        </Button>
-        {hideable.length > 0 && (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("grid.columns")}
-                  title={t("grid.columns")}
-                />
-              }
-            >
-              <Columns3 aria-hidden />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuGroup>
-                <MenuGroupLabel>{t("grid.columns")}</MenuGroupLabel>
-                {hideable.map((c) => (
-                  <MenuCheckboxItem
-                    key={c.id}
-                    checked={!hidden.has(c.id)}
-                    onCheckedChange={(on) => {
-                      const h = new Set(hidden);
-                      on ? h.delete(c.id) : h.add(c.id);
-                      update({ hidden: [...h] });
-                    }}
+      {(controls || toolbar) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{toolbar}</div>
+          {controls && (
+            <>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
+                title={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
+                onClick={() =>
+                  update({ density: density === "compact" ? "comfortable" : "compact" })
+                }
+              >
+                {density === "compact" ? <Rows3 aria-hidden /> : <Rows4 aria-hidden />}
+              </Button>
+              {hideable.length > 0 && (
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("grid.columns")}
+                        title={t("grid.columns")}
+                      />
+                    }
                   >
-                    {c.label ?? (typeof c.header === "string" ? c.header : c.id)}
-                  </MenuCheckboxItem>
-                ))}
-              </MenuGroup>
-            </MenuPopup>
-          </Menu>
-        )}
-      </div>
+                    <Columns3 aria-hidden />
+                  </MenuTrigger>
+                  <MenuPopup align="end">
+                    <MenuGroup>
+                      <MenuGroupLabel>{t("grid.columns")}</MenuGroupLabel>
+                      {hideable.map((c) => (
+                        <MenuCheckboxItem
+                          key={c.id}
+                          checked={!hidden.has(c.id)}
+                          onCheckedChange={(on) => {
+                            const h = new Set(hidden);
+                            on ? h.delete(c.id) : h.add(c.id);
+                            update({ hidden: [...h] });
+                          }}
+                        >
+                          {c.label ?? (typeof c.header === "string" ? c.header : c.id)}
+                        </MenuCheckboxItem>
+                      ))}
+                    </MenuGroup>
+                  </MenuPopup>
+                </Menu>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <div
         className="min-w-0 overflow-auto rounded-xl border bg-card"
         style={maxHeight ? { maxHeight } : undefined}
@@ -251,7 +270,8 @@ export function DataGrid<T>({
                   ))}
                 </tr>
               ))
-            ) : list.length === 0 ? (
+            ) : rows === undefined ? null : list.length === 0 ? (
+              // rows undefined without loading is a caller bug (a failed query): no "empty" claim
               <tr>
                 <td colSpan={shown.length} className="p-0">
                   {empty ?? (
