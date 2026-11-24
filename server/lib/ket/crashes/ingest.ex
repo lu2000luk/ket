@@ -495,7 +495,6 @@ defmodule Ket.Crashes.Ingest do
     if PII.drop_event?(findings), do: {:drop, :pii_dropped, event}, else: event
   end
 
-
   defp suppressed?(env_id, %{"user" => u} = e),
     do: Suppression.drop?(env_id, e["timestamp"], u["anonymous_id"], u["app_user_id"])
 

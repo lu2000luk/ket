@@ -220,7 +220,8 @@ export async function uploadArtifact(
     });
   }
   if (u.status === "failed") throw new Error(`processing failed: ${u.error ?? "unknown error"}`);
-  if (wait && u.status !== "done") throw new Error(`processing did not finish in time: ${u.status}`);
-  if (wait) log(`${u.status}:${u.artifact_count} artifact(s)\n`);
+  if (wait && u.status !== "done")
+    throw new Error(`processing did not finish in time: ${u.status}`);
+  if (wait) log(`${u.status}: ${u.artifact_count} artifact(s)\n`);
   return u;
 }

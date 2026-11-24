@@ -127,10 +127,22 @@ defmodule Ket.Compliance.DeleteBatcher do
   defp erase(_mod, _sweep, [], _batch, _opts), do: {:ok, 0}
 
   defp erase(mod, sweep, with_sets, batch, opts) do
-    tasks = Enum.map(with_sets, &elem(&1, 0))
-    opts = if sweep, do: Keyword.put(opts, :before, max_watermark(tasks)), else: opts
+    # one store call per value of the request option it honours (at most two per window)
+    with_sets
+    |> Enum.group_by(fn {_t, {_s, o}} -> retain_proof?(o) end)
+    |> Enum.map(fn {retain, group} ->
+      tasks = Enum.map(group, &elem(&1, 0))
+      opts = Keyword.put(opts, :retain_consent_proof, retain)
+      opts = if sweep, do: Keyword.put(opts, :before, max_watermark(tasks)), else: opts
+      erase_group(mod, tasks, Enum.map(group, fn {_t, {s, _o}} -> s end), batch, opts)
+    end)
+    |> Enum.reduce({:ok, 0}, &merge/2)
+  end
 
-    case mod.erase(Enum.map(with_sets, &elem(&1, 1)), opts) do
+  defp retain_proof?(options), do: (options || %{})["retain_consent_proof"] != false
+
+  defp erase_group(mod, tasks, sets, batch, opts) do
+    case mod.erase(sets, opts) do
       {:ok, n} ->
         finish(tasks, "done", n, batch, nil)
         {:ok, length(tasks)}
@@ -194,7 +206,7 @@ defmodule Ket.Compliance.DeleteBatcher do
     for r <- Repo.all(from(r in DSR.Request, where: r.id in ^dsr_ids)),
         {:ok, s} <- [DSR.subject_set(r)],
         into: %{},
-        do: {r.id, s}
+        do: {r.id, {s, r.options}}
   end
 
   defp schedule_now(env_id) do

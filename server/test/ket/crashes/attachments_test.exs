@@ -282,10 +282,10 @@ defmodule Ket.Crashes.AttachmentsTest do
 
     Ch.query!(c.fx.w, """
     INSERT INTO #{c.fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, first_ts, last_ts, exposures,
-      flag_version)
+      flag_version, retention_days)
     SELECT toUUID('#{e}'), 'new-checkout', toDate(fromUnixTimestamp64Milli(#{ts - 120_000}, 'UTC')),
       toUUID('#{F.uuid(1)}'), 'true', fromUnixTimestamp64Milli(#{ts - 120_000}, 'UTC'),
-      fromUnixTimestamp64Milli(#{ts + 60_000}, 'UTC'), 3, 5
+      fromUnixTimestamp64Milli(#{ts + 60_000}, 'UTC'), 3, 5, 365
     """)
 
     Ch.query!(c.fx.w, """

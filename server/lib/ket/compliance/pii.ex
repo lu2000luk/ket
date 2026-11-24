@@ -80,7 +80,8 @@ defmodule Ket.Compliance.PII do
   @bearer ~r/(?<=[Bb]earer )(?!eyJ)(?=[A-Za-z0-9._~+\/\-]*\d)[A-Za-z0-9._~+\/\-]{12,}=*/
   @api_key ~r/(?<![A-Za-z0-9_\-])(?:sk-[A-Za-z0-9_\-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|xox[abp]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{35}|ket_(?:sk|vk|pat|sat)_[0-9A-Za-z]{16,})|-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[A-Za-z0-9+\/=\s:\-]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\z)/
   @jwt ~r/(?<![A-Za-z0-9_\-])eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*/
-  @card ~r/(?<![\d\-])\d(?:[ \-]?\d){12,18}(?!\d)/
+  # not inside a word or a dashed id (a UUID's digit groups can pass Luhn)
+  @card ~r/(?<![A-Za-z\d\-])\d(?:[ \-]?\d){12,18}(?![A-Za-z\d]|-\d)/
   @iban ~r/(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}(?![A-Za-z0-9])/
   @ssn ~r/(?<![\d\-])(\d{3})-(\d{2})-(\d{4})(?![\d\-])/
   # lookbehind: only the start of a local-part run is tried, so `aaa…a@` stays linear

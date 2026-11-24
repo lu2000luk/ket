@@ -60,6 +60,21 @@ defmodule Ket.Compliance.DSR.Stores do
     use Ket.Compliance.DSR.Store, name: "ch:feedback_texts", tables: ~w(feedback feedback_texts)
   end
 
+  defmodule ConsentRecords do
+    @moduledoc """
+    `ch:consent_records`: the consent proof ledger. Erasure pseudonymizes the subject's ids (subject HMAC) and keeps
+    the rows for their 5-year proof period (OD-22); a request with `retain_consent_proof: false` deletes them.
+    """
+    use Ket.Compliance.DSR.Store, name: "ch:consent_records", tables: ~w(consent_records)
+
+    @impl true
+    def erase(subjects, opts) do
+      if opts[:retain_consent_proof] == false,
+        do: CH.delete(tables(), subjects, opts),
+        else: CH.pseudonymize(tables(), subjects, opts)
+    end
+  end
+
   defmodule AI do
     @moduledoc """
     `ch:ai_requests`: AI request metadata, stored bodies (their objects first), spend rollups, satisfaction

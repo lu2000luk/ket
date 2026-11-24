@@ -109,6 +109,59 @@ defmodule Ket.Compliance.DSR.CH do
     with {:ok, _} <- query(opts, "DELETE FROM #{table} WHERE #{cond}", params), do: :ok
   end
 
+  @doc """
+  Replaces the ids of `subjects` (one env) in `tables`' subject columns with their pseudonyms (`pseudonym/3`) and
+  keeps the rows (consent proof, OD-22); waited for, so the ids are gone when it returns. Returns the rows changed.
+  """
+  @spec pseudonymize([String.t()], [Subject.t()], keyword()) ::
+          {:ok, non_neg_integer()} | {:error, Error.t()}
+  def pseudonymize(_tables, [], _opts), do: {:ok, 0}
+
+  def pseudonymize(tables, subjects, opts) do
+    s = Subject.union(subjects)
+
+    fold(tables, & &1, s, opts, 0, fn table, cond, params, acc ->
+      with {:ok, [[n]]} <- query(opts, "SELECT count() FROM #{table} WHERE #{cond}", params),
+           :ok <- update_rows(opts, table, n, s.env_id, cond, params),
+           do: {:ok, acc + n}
+    end)
+  end
+
+  defp update_rows(_opts, _table, 0, _env_id, _cond, _params), do: :ok
+
+  defp update_rows(opts, table, _n, env_id, cond, params) do
+    cols =
+      for col <- columns(table),
+          {p, type} <- [param(col)],
+          params[Atom.to_string(p)] != [],
+          do: {col, p, type}
+
+    sets =
+      Enum.map_join(cols, ", ", fn {col, p, type} ->
+        at = "indexOf({#{p}:Array(#{type})}, #{col})"
+        "#{col} = if(#{at} > 0, arrayElement({#{p}_h:Array(#{type})}, #{at}), #{col})"
+      end)
+
+    hashes =
+      for {_col, p, type} <- Enum.uniq_by(cols, &elem(&1, 1)), into: %{} do
+        k = Atom.to_string(p)
+        {k <> "_h", Enum.map(params[k], &pseudonym(env_id, type, &1))}
+      end
+
+    sql = "ALTER TABLE #{table} UPDATE #{sets} WHERE #{cond} SETTINGS mutations_sync = 2"
+    with {:ok, _} <- query(opts, sql, Map.merge(params, hashes)), do: :ok
+  end
+
+  @doc "The stable pseudonym of id `value` in `env_id`: a UUID or `dsr:<hex>` of the subject HMAC."
+  @spec pseudonym(String.t(), String.t(), String.t()) :: String.t()
+  def pseudonym(env_id, "UUID", value) do
+    <<b::binary-16, _::binary>> = Subject.hash(env_id, "pseudonym:", value)
+    Ecto.UUID.load!(b)
+  end
+
+  def pseudonym(env_id, "String", value),
+    do: "dsr:" <> Base.encode16(Subject.hash(env_id, "pseudonym:", value), case: :lower)
+
   @doc "The tables erased through a parent table's rows (`linked/3`), for the physical purge."
   @spec linked_tables() :: [String.t()]
   def linked_tables, do: Map.keys(@linked)

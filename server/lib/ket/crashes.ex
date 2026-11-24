@@ -97,6 +97,11 @@ defmodule Ket.Crashes do
   def jobs,
     do: [
       queues: [symbolicate: 2],
-      crontab: [PruneArtifacts.cron(), IgnoreConditions.cron(), Digest.cron(), PruneAttachments.cron()]
+      crontab: [
+        PruneArtifacts.cron(),
+        IgnoreConditions.cron(),
+        Digest.cron(),
+        PruneAttachments.cron()
+      ]
     ]
 end

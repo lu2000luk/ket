@@ -310,12 +310,15 @@ defmodule Ket.Compliance.DSRTest do
 
       # every subject table holds the subject
       assert Enum.filter(before, fn {_, n} -> n == 0 end) == []
+      consent_rows = env_rows(c, "consent_records")
 
       r = erase(c)
       assert r.status == "logically_complete"
       assert Enum.all?(DSR.tasks(r.id), &(&1.state == "done"))
 
       assert Enum.filter(counts(c, set), fn {_, n} -> n > 0 end) == []
+      # consent proof is pseudonymized, not deleted (OD-22)
+      assert env_rows(c, "consent_records") == consent_rows
       assert Enum.filter(subject_tables(), &(env_rows(c, &1) == 0)) == [], "bystander rows stay"
       assert env_rows(c, "script_logs") == 1
 

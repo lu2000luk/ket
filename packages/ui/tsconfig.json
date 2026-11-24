@@ -15,7 +15,10 @@
     "jsx": "react-jsx",
     "types": ["node"],
     // Tests and the registry item use @ket/js, which depends on @ket/ui: a path, not a package dependency.
-    "paths": { "@ket/js": ["../sdk-js/src/index.ts"] }
+    "paths": {
+      "@ket/js": ["../sdk-js/src/index.ts"],
+      "@ket/wire": ["../wire/src/index.ts"]
+    }
   },
   "include": ["src", "test", "registry", "vitest.config.ts"]
 }
