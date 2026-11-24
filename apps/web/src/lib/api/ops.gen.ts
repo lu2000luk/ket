@@ -152,6 +152,16 @@ export const OPS = {
   "artifacts.get_upload": ["GET", "/projects/{project_id}/artifacts/uploads/{upload_id}", "Get a debug artifact upload"],
   "artifacts.list": ["GET", "/projects/{project_id}/artifacts", "List debug artifacts"],
   "attachments.get": ["GET", "/environments/{env_id}/crashes/{crash_id}/attachments/{id}", "Get a download link for a crash attachment"],
+  "audit_sinks.create": ["POST", "/orgs/{org_id}/audit_sinks", "Create an audit sink"],
+  "audit_sinks.delete": ["DELETE", "/orgs/{org_id}/audit_sinks/{id}", "Delete an audit sink"],
+  "audit_sinks.get": ["GET", "/orgs/{org_id}/audit_sinks/{id}", "Get an audit sink"],
+  "audit_sinks.list": ["GET", "/orgs/{org_id}/audit_sinks", "List audit sinks"],
+  "audit_sinks.test": ["POST", "/orgs/{org_id}/audit_sinks/{id}/test", "Test an audit sink"],
+  "audit_sinks.update": ["PATCH", "/orgs/{org_id}/audit_sinks/{id}", "Update an audit sink"],
+  "audit.checkpoints": ["GET", "/orgs/{org_id}/audit/checkpoints", "List audit checkpoints"],
+  "audit.export": ["GET", "/orgs/{org_id}/audit/export", "Export the audit log"],
+  "audit.list": ["GET", "/orgs/{org_id}/audit", "List the audit log"],
+  "audit.verify": ["GET", "/orgs/{org_id}/audit/verify", "Verify the audit log's integrity"],
   "behavior_spaces.clusters": ["GET", "/environments/{env_id}/behavior_spaces/{id}/clusters", "Describe a behavior space's clusters"],
   "behavior_spaces.create": ["POST", "/projects/{project_id}/behavior_spaces", "Create a behavior space"],
   "behavior_spaces.delete": ["DELETE", "/projects/{project_id}/behavior_spaces/{id}", "Delete a behavior space"],
@@ -230,6 +240,8 @@ export const OPS = {
   "elixir_hooks.load": ["POST", "/projects/{project_id}/elixir_hooks/{id}/load", "Load an Elixir hook version"],
   "elixir_hooks.test": ["POST", "/environments/{env_id}/elixir_hooks/{id}/test", "Dry-run an Elixir hook"],
   "elixir_hooks.unload": ["POST", "/projects/{project_id}/elixir_hooks/{id}/unload", "Unload an Elixir hook version"],
+  "env_data_keys.list": ["GET", "/environments/{env_id}/data_keys", "List an environment's object encryption keys"],
+  "env_data_keys.rotate": ["POST", "/environments/{env_id}/data_keys/rotate", "Rotate an environment's object encryption key"],
   "environments.create": ["POST", "/projects/{project_id}/environments", "Create an environment in a project"],
   "environments.get": ["GET", "/environments/{env_id}", "Get an environment"],
   "environments.identity_get": ["GET", "/environments/{env_id}/identity", "Show an environment's identity verification state"],
@@ -563,4 +575,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
