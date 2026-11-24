@@ -23,3 +23,5 @@ target/
 /server/tmp/
 test-results/
 playwright-report/
+# Playwright screenshot reviews (apps/web/DESIGN.md)
+/apps/web/e2e/shots/
