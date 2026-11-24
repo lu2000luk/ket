@@ -68,20 +68,30 @@ defmodule Ket.AI.Satisfaction.Settings do
 
   @doc "The cached settings of `env_id` (defaults until the first load answers)."
   @spec cached(String.t()) :: map()
-  def cached(env_id) do
+  def cached(env_id), do: cache(env_id, fn -> get(env_id) end)
+
+  @doc """
+  The effective sentiment options of `env_id` (06 §3.6, `Ket.Feedback.sentiment_options/1`), cached for 30 s.
+  shortcut: a `feedback_settings.update` reaches estimates within the TTL, not at once; invalidate here if that matters.
+  """
+  @spec options(String.t()) :: [map()]
+  def options(env_id),
+    do: cache({:options, env_id}, fn -> Ket.Feedback.sentiment_options(env_id) end)
+
+  defp cache(key, load) do
     now = System.monotonic_time(:millisecond)
 
-    case :ets.lookup(@table, env_id) do
+    case :ets.lookup(@table, key) do
       [{_, s, exp}] when exp > now ->
         s
 
       _ ->
-        s = get(env_id)
-        :ets.insert(@table, {env_id, s, now + @ttl_ms})
+        s = load.()
+        :ets.insert(@table, {key, s, now + @ttl_ms})
         s
     end
   rescue
-    ArgumentError -> get(env_id)
+    ArgumentError -> load.()
   end
 
   @doc "Drops `env_id`'s cached settings on every node."

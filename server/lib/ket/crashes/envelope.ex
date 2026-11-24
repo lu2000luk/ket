@@ -15,14 +15,14 @@ defmodule Ket.Crashes.Envelope do
   - header lines 64 KiB, at most 100 items: past them parsing stops (`:truncated` / `:too_many_items`) and the
     complete items before are kept;
   - kept JSON items: `event` and `ket.crash` 1 MiB (one per envelope, a second is `:extra_event`),
-    `client_report` 16 KiB; `attachment` 20 MiB, `attachment_type: event.minidump` 100 MiB, streamed to the
+    `client_report` 16 KiB, `ket.feedback` and `user_report` 64 KiB, Sentry `feedback` 1 MiB (any number, each
+    read by `Ket.Feedback.Ingest`); `attachment` 20 MiB, `attachment_type: event.minidump` 100 MiB, streamed to the
     `sink` (never buffered); an item over its limit is skipped (`:item_too_large`), unread. A `ctx` (from
     `:on_header`) carrying `attachment_limits: %{attachment: n, minidump: n}` lowers or raises the two attachment
     limits (per environment, `Ket.Crashes.Settings`), never above 100 MiB.
   - `ket.session` (4 KiB), `session` and `sessions` (64 KiB) are kept JSON items (release health, #87);
-  - `feedback`, `user_report` and `ket.feedback` are accepted and skipped
-    unread (`:deferred_item`: feedback lands with #90); any other type (transactions,
-    profiles, replays, check-ins, ...) is skipped unread and counted as `:unsupported_item`.
+    any other type (transactions, profiles, replays, check-ins, ...) is skipped unread and counted as
+    `:unsupported_item`.
 
   A JSON payload is only framed here (decoding is `Ket.Crashes.Normalize`), so malformed JSON in one item never
   drops another. A broken item header (not a JSON object with a string `type`, a bad `length`) loses the framing:
@@ -48,10 +48,12 @@ defmodule Ket.Crashes.Envelope do
     "client_report" => 16 * 1024,
     "ket.session" => 4 * 1024,
     "session" => 64 * 1024,
-    "sessions" => 64 * 1024
+    "sessions" => 64 * 1024,
+    "ket.feedback" => 64 * 1024,
+    "feedback" => @mib,
+    "user_report" => 64 * 1024
   }
   @events ~w(event ket.crash)
-  @deferred ~w(feedback user_report ket.feedback)
   @attachment_max 20 * @mib
   @minidump_max 100 * @mib
 
@@ -448,7 +450,6 @@ defmodule Ket.Crashes.Envelope do
     end
   end
 
-  defp item(p, type, len) when type in @deferred, do: skip(p, len, :deferred_item)
   defp item(p, _type, len), do: skip(p, len, :unsupported_item)
 
   defp skip(p, nil, code), do: {:ok, %{drop_item(p, code) | stage: :skip_line}}

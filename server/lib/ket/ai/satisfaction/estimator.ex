@@ -16,10 +16,10 @@ defmodule Ket.AI.Satisfaction.Estimator do
   `(satisfaction - 1) / 4` as a weak label (weight 0.3). Every final or updated estimate runs the
   `ai.satisfactionEstimated` hook.
 
-  shortcut: `Ket.Feedback.upsert_estimated/2` (06, roadmap #90) does not exist yet; when it does, final estimates
-  with `confidence ≥ confidence_threshold` call it here (`feedback/2`).
-  shortcut: the sentiment options are the built-in set (`options/1`) until `feedback_settings` (06 §3.6, #90) gives
-  the effective list per env.
+  Estimated feedback (06 §3.1): a final or updated estimate with `confidence ≥ confidence_threshold` is written
+  as the message's `source = "estimated"` feedback row (`Ket.Feedback.record_estimate/2`, one row per message,
+  replaced by later estimates). The sentiment options are the env's effective list (`feedback_settings`, 06 §3.6;
+  `options/1`, cached 30 s).
   """
   alias Ket.AI.Satisfaction
   alias Ket.AI.Satisfaction.{Learn, Settings, Store}
@@ -31,7 +31,7 @@ defmodule Ket.AI.Satisfaction.Estimator do
 
   @doc "The effective sentiment options of `env_id` (06 §3.6)."
   @spec options(String.t()) :: [map()]
-  def options(_env_id), do: Satisfaction.default_options()
+  def options(env_id), do: Settings.options(env_id)
 
   @doc """
   The provisional row of a finished response. `obs`: `env_id`, `message_id`, `conversation_id`, `user_id`,
@@ -223,9 +223,29 @@ defmodule Ket.AI.Satisfaction.Estimator do
     feedback(row, settings)
   end
 
-  # see the moduledoc shortcut: the estimated feedback row of 04 §13.3 plugs in here
+  # 04 §13.3: covered estimates become the message's estimated feedback row; a failed write is logged, the
+  # estimate itself is already stored
   defp feedback(row, settings) do
-    _due? = row.stage == "final" and row.confidence >= settings["confidence_threshold"]
+    if row.stage in ["final", "updated"] and row.confidence >= settings["confidence_threshold"] do
+      est = %{
+        message_id: row.message_id,
+        score: row.score,
+        conversation_id: row.conversation_id,
+        user_id: row.user_id,
+        confidence: row.confidence,
+        predicted_value: row.predicted_value,
+        model_version: row.model_version,
+        stage: row.stage,
+        signals: Satisfaction.inputs(row.features)
+      }
+
+      with {:error, e} <- Ket.Feedback.record_estimate(row.env_id, est),
+           do:
+             Logger.warning(
+               "ket ai satisfaction: estimated feedback of #{row.message_id}: #{e.message}"
+             )
+    end
+
     :ok
   end
 end

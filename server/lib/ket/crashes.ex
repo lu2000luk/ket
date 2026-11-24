@@ -39,6 +39,7 @@ defmodule Ket.Crashes do
       Ket.Egress,
       Ket.Error,
       Ket.Flags,
+      Ket.Feedback,
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,

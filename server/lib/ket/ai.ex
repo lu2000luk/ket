@@ -69,6 +69,7 @@ defmodule Ket.AI do
       Ket.Cohorts,
       Ket.Egress,
       Ket.Error,
+      Ket.Feedback,
       Ket.Flags,
       Ket.ID,
       Ket.Ingest,
