@@ -1,0 +1,279 @@
+defmodule Ket.Docs do
+  @moduledoc """
+  The markdown docs this release bundles (R-4, 07 §7): the files under `priv/docs/` (a copy of `docs/` without
+  `docs/plan`, filled at image build), read by the docs Ops (`docs.search`, `docs.read`, `docs.script_api`) and the
+  MCP `ket://docs/*` resources. In a checkout whose `priv/docs/` holds only its README the repo's `docs/` is read
+  instead; `config :ket, Ket.Docs, root: dir` overrides both (tests).
+
+  `search/2` is BM25 (k1 1.2, b 0.75) over each file's title and body; the index is built on first use and kept in
+  `:persistent_term` per root (docs change only with a release). `script_types/0` is the `@ket/script-types`
+  `index.d.ts` this server was compiled with.
+  """
+  use Boundary, deps: [], exports: []
+
+  @repo_docs Path.expand("../../../docs", __DIR__)
+  @types_path Path.expand("../../../packages/script-types/index.d.ts", __DIR__)
+  @external_resource @types_path
+  @types File.read!(@types_path)
+  @max_file 512 * 1024
+
+  @doc "The docs directory this node reads."
+  @spec root() :: String.t()
+  def root do
+    case Application.get_env(:ket, __MODULE__, [])[:root] do
+      nil -> default_root()
+      dir -> dir
+    end
+  end
+
+  # a constant directory of the release (or the checkout), never a client path
+  # sobelow_skip ["Traversal.FileModule"]
+  defp default_root do
+    priv = Application.app_dir(:ket, "priv/docs")
+
+    bundled? = match?({:ok, [_, _ | _]}, File.ls(priv))
+    if bundled? or not File.dir?(@repo_docs), do: priv, else: @repo_docs
+  end
+
+  @doc "Every bundled markdown file as `{path, title}` (path relative to the root, `/`-separated), sorted by path."
+  @spec files() :: [{String.t(), String.t()}]
+  def files, do: index().files
+
+  @doc "The markdown of one bundled file; with `section` only that heading's part (anchor = GitHub-style slug)."
+  @spec read(String.t(), String.t() | nil) :: {:ok, String.t()} | {:error, :not_found}
+  def read(path, section \\ nil) do
+    case Map.fetch(index().docs, normalize(path)) do
+      {:ok, %{text: text}} when section in [nil, ""] -> {:ok, text}
+      {:ok, %{text: text}} -> cut(text, section)
+      :error -> {:error, :not_found}
+    end
+  end
+
+  # `docs/guides/x`, `/guides/x.md` and `guides/x.md` name the same file
+  defp normalize(path) do
+    path = path |> String.trim() |> String.trim_leading("/") |> String.replace_prefix("docs/", "")
+    if String.ends_with?(path, ".md") or path == "llms.txt", do: path, else: path <> ".md"
+  end
+
+  @doc "The best `limit` files for `query`: `[%{path, title, snippet, score}]`, highest score first."
+  @spec search(String.t(), pos_integer()) :: [map()]
+  def search(query, limit \\ 10) do
+    %{docs: docs, df: df, n: n, avg: avg} = index()
+    terms = query |> tokens() |> Enum.uniq()
+
+    docs
+    |> Enum.map(fn {path, d} -> {path, d, bm25(terms, d, df, n, avg)} end)
+    |> Enum.filter(fn {_, _, score} -> score > 0 end)
+    |> Enum.sort_by(fn {path, _, score} -> {-score, path} end)
+    |> Enum.take(limit)
+    |> Enum.map(fn {path, d, score} ->
+      %{path: path, title: d.title, snippet: snippet(d.text, terms), score: Float.round(score, 3)}
+    end)
+  end
+
+  defp bm25(terms, d, df, n, avg) do
+    Enum.reduce(terms, 0.0, fn t, acc ->
+      case Map.get(d.tf, t, 0) do
+        0 ->
+          acc
+
+        f ->
+          idf = :math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5))
+          acc + idf * f * 2.2 / (f + 1.2 * (0.25 + 0.75 * d.len / avg))
+      end
+    end)
+  end
+
+  defp snippet(text, terms) do
+    lines = text |> String.split("\n") |> Enum.reject(&(String.trim(&1) == ""))
+    hit = Enum.find(lines, hd(lines ++ [""]), fn l -> Enum.any?(tokens(l), &(&1 in terms)) end)
+    hit |> String.trim() |> String.slice(0, 240)
+  end
+
+  @doc """
+  The `llms.txt` index (llmstxt.org): the bundled `llms.txt` when there is one, else generated from the files:
+  `# Ket`, a summary, then one `## <section>` list of `- [Title](<path>)` per top directory.
+  """
+  @spec llms_txt() :: String.t()
+  def llms_txt do
+    case read("llms.txt") do
+      {:ok, text} ->
+        text
+
+      {:error, :not_found} ->
+        sections =
+          files()
+          |> Enum.group_by(fn {path, _} -> path |> String.split("/") |> section_name() end)
+          |> Enum.sort()
+          |> Enum.map(fn {name, fs} ->
+            "## #{name}\n\n" <> Enum.map_join(fs, "\n", fn {p, t} -> "- [#{t}](#{p})" end)
+          end)
+
+        "# Ket\n\n> Self-hosted product analytics, feature flags, crash reporting, scripts and an AI proxy.\n\n" <>
+          Enum.join(sections, "\n\n") <> "\n"
+    end
+  end
+
+  defp section_name([_file]), do: "Overview"
+  defp section_name([dir | _]), do: String.capitalize(dir)
+
+  @doc "The `@ket/script-types` declarations (`index.d.ts`) of this server version."
+  @spec script_types() :: String.t()
+  def script_types, do: @types
+
+  @doc """
+  One symbol of `@ket/script-types` with its JSDoc: the declaration whose name is `symbol` (an interface, type,
+  function, const or a member like `utils.kv` / `kv`), as the d.ts text of that declaration.
+  """
+  @spec script_api(String.t()) :: {:ok, String.t()} | {:error, :not_found}
+  def script_api(symbol) do
+    name = symbol |> String.split(".") |> List.last() |> Regex.escape()
+
+    decl =
+      ~r/^(\s*)((?:export\s+|declare\s+)*(?:interface|type|function|const|let|class|namespace)\s+#{name}\b|#{name}\??\s*[(:<])/m
+
+    case Regex.run(decl, @types, return: :index) do
+      [{start, _} | _] -> {:ok, with_jsdoc(start) <> declaration(start)}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  # the `/** ... */` block right above the declaration
+  defp with_jsdoc(start) do
+    before = binary_part(@types, 0, start)
+
+    case Regex.run(~r{(/\*\*(?:(?!\*/).)*\*/)\s*\z}s, before) do
+      [_, doc] -> doc <> "\n"
+      nil -> ""
+    end
+  end
+
+  # the declaration up to its end: a balanced `{...}` block or the line, capped at 8 KB
+  defp declaration(start) do
+    rest = binary_part(@types, start, min(byte_size(@types) - start, 8192))
+    [first | _] = String.split(rest, "\n", parts: 2)
+
+    if String.contains?(first, "{") and not balanced?(first),
+      do: take_block(rest, 0, 0),
+      else: String.trim_trailing(first)
+  end
+
+  defp balanced?(line), do: count(line, "{") == count(line, "}")
+  defp count(s, c), do: length(String.split(s, c)) - 1
+
+  defp take_block(rest, i, depth) when i < byte_size(rest) do
+    case :binary.at(rest, i) do
+      ?{ -> take_block(rest, i + 1, depth + 1)
+      ?} when depth == 1 -> binary_part(rest, 0, i + 1)
+      ?} -> take_block(rest, i + 1, depth - 1)
+      _ -> take_block(rest, i + 1, depth)
+    end
+  end
+
+  defp take_block(rest, _i, _depth), do: rest
+
+  # -- index ------------------------------------------------------------------------------------------------------
+
+  defp index do
+    dir = root()
+
+    case :persistent_term.get({__MODULE__, dir}, nil) do
+      nil ->
+        idx = build(dir)
+        :persistent_term.put({__MODULE__, dir}, idx)
+        idx
+
+      idx ->
+        idx
+    end
+  end
+
+  # the docs directory of the release; the wildcard only yields files under it
+  # sobelow_skip ["Traversal.FileModule"]
+  defp build(dir) do
+    docs =
+      for abs <- Path.wildcard(Path.join(dir, "**/*.{md,txt}")),
+          path = Path.relative_to(abs, dir),
+          not String.starts_with?(path, "plan/"),
+          File.stat!(abs).size <= @max_file,
+          into: %{} do
+        text = File.read!(abs)
+        toks = tokens(text)
+        title = title(text, path)
+
+        {path,
+         %{
+           text: text,
+           title: title,
+           len: length(toks),
+           tf: Enum.frequencies(tokens(title) ++ tokens(title) ++ toks)
+         }}
+      end
+
+    n = max(map_size(docs), 1)
+    total = docs |> Map.values() |> Enum.map(& &1.len) |> Enum.sum()
+    df = docs |> Map.values() |> Enum.flat_map(&Map.keys(&1.tf)) |> Enum.frequencies()
+
+    %{
+      docs: docs,
+      df: df,
+      n: n,
+      avg: max(total / n, 1),
+      files: docs |> Enum.map(fn {p, d} -> {p, d.title} end) |> Enum.sort()
+    }
+  end
+
+  defp title(text, path) do
+    case Regex.run(~r/^#\s+(.+)$/m, text) do
+      [_, t] -> String.trim(t)
+      nil -> path
+    end
+  end
+
+  defp tokens(text) do
+    ~r/[a-z0-9_]{2,}/
+    |> Regex.scan(String.downcase(text))
+    |> List.flatten()
+  end
+
+  defp cut(text, section) do
+    want = slug(section)
+    lines = String.split(text, "\n")
+
+    case Enum.find_index(lines, &(heading(&1) != nil and slug(elem(heading(&1), 1)) == want)) do
+      nil ->
+        {:error, :not_found}
+
+      i ->
+        {level, _} = heading(Enum.at(lines, i))
+
+        part =
+          lines
+          |> Enum.drop(i)
+          |> Enum.with_index()
+          |> Enum.take_while(fn {l, j} -> j == 0 or not deeper_or_same?(heading(l), level) end)
+          |> Enum.map_join("\n", &elem(&1, 0))
+
+        {:ok, String.trim_trailing(part) <> "\n"}
+    end
+  end
+
+  defp deeper_or_same?(nil, _level), do: false
+  defp deeper_or_same?({l, _}, level), do: l <= level
+
+  defp heading(line) do
+    case Regex.run(~r/^(\#{1,6})\s+(.+?)\s*$/, line) do
+      [_, hashes, text] -> {String.length(hashes), text}
+      nil -> nil
+    end
+  end
+
+  defp slug(s),
+    do:
+      s
+      |> String.downcase()
+      |> String.trim_leading("#")
+      |> String.replace(~r/[^a-z0-9 _-]/u, "")
+      |> String.trim()
+      |> String.replace(" ", "-")
+end

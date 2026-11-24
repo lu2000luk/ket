@@ -1,0 +1,12 @@
+---
+title: Plan a flag rollout
+description: A staged rollout plan for a feature flag with guardrail metrics and a rollback rule.
+arg env_id!: Environment id (`env_...`)
+arg flag_key!: The flag's key
+---
+Plan the rollout of flag `<%= args["flag_key"] %>` in environment `<%= args["env_id"] %>`.
+
+1. Read the flag and its current state (`flags_get`, `flags_explain`) and any existing rollout plan (`flags_get_rollout_plan`).
+2. Pick guardrail metrics (error rate from `issues_list`, a key conversion from `insights_query`) and their current baselines.
+3. Propose stages (for example 1 %, 10 %, 50 %, 100 %) with how long each runs, the guardrail thresholds that pause it and the rollback step.
+4. Apply nothing yourself unless asked: show the plan and the exact tool call (`flags_set_rollout_plan`) that would set it.

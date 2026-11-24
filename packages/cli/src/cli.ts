@@ -16,6 +16,7 @@ import {
   serverUrl,
 } from "./config.ts";
 import { type DevOptions, seedWorld, startDev } from "./dev.ts";
+import { runMcpBridge } from "./mcp.ts";
 import { type Lock, resolveDeps } from "./local/deps.ts";
 import { LocalRuntime } from "./local/runtime.ts";
 import { workerdVersion } from "./local/workerd.ts";
@@ -57,6 +58,7 @@ const BOOL = new Set([
   "write",
   "confirm",
   "inject",
+  "read-only",
 ]);
 export function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: {} };
@@ -106,6 +108,9 @@ export const HELP = `ket ${VERSION} — Ket scripts from your terminal (docs/pla
                                                     their source maps (06 §2.5.4)
   ket sourcemaps upload <dir> [--release <r>] [--dist <d>] [--url-prefix <~/assets>] [--inject] [--wait]
                                                     upload the JS files with maps as one artifact bundle
+  ket mcp [--url <server>] [--toolsets core|all|a,b] [--read-only] [--profile docs]
+                                                    a stdio MCP server for stdio-only clients, bridged to
+                                                    <server>/mcp with your token (07 §4)
   ket debug-files upload <file> [--type dsym|macho|elf|pe|pdb|breakpad|wasm|proguard] [--release <r>] [--wait]
                                                     upload a native debug file or a ProGuard/R8 mapping
 
@@ -142,6 +147,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return await dev(p, a, io);
       case "scratch":
         return await scratch(p, a, io);
+      case "mcp":
+        return await mcp(p, a, io);
       case "scripts":
         switch (sub) {
           case "list":
@@ -193,6 +200,27 @@ const project = (p: Project, a: Args) => {
   if (!id) throw new Error("no project: pass --project or set project in ket.config");
   return id;
 };
+
+// ───────── mcp (07 §4): stdio ↔ <url>/mcp; stdout carries only JSON-RPC ─────────
+async function mcp(p: Project, a: Args, io: Io): Promise<number> {
+  const url = serverUrl(p, str(a, "url"));
+  const token = readToken(url);
+  const query: Record<string, string> = {};
+  if (str(a, "toolsets")) query.toolsets = str(a, "toolsets") as string;
+  if (a.flags["read-only"]) query.read_only = "1";
+  if (str(a, "profile")) query.profile = str(a, "profile") as string;
+  if (!token && query.profile !== "docs")
+    throw new Error(`not logged in to ${url}: run ket login (or set KET_TOKEN)`);
+  await runMcpBridge({
+    url,
+    token,
+    query,
+    fetch: io.fetch,
+    err: io.err,
+    userAgent: `ket-cli/${VERSION} mcp`,
+  });
+  return 0;
+}
 
 // ───────── sourcemaps / debug-files (06 §2.5.4) ─────────
 const pathArg = (a: Args, io: Io, what: string) => {

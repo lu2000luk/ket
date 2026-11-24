@@ -5,7 +5,7 @@ defmodule KetWeb.PathDispatch do
   `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
   (`KetWeb.Objects`) and presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
-  (`KetWeb.Session`), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
+  (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
   banner, 06 §5.3.5), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
   document) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
@@ -14,7 +14,7 @@ defmodule KetWeb.PathDispatch do
   @behaviour Plug
 
   alias Ket.Error
-  alias KetWeb.{Edge.Router, Git, Objects, OpsRouter, Problem, Session, Uploads}
+  alias KetWeb.{Edge.Router, Git, MCP, Objects, OpsRouter, Problem, Session, Uploads}
 
   @edge ~w(i f c ofrep)
   # priv/static/r, built by packages/ui (`pnpm --filter @ket/ui registry`)
@@ -63,6 +63,10 @@ defmodule KetWeb.PathDispatch do
 
   def call(%{path_info: ["api", "v1", "uploads", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Uploads.call(conn, token) end)
+
+  # the MCP server (07 §4.3): Bearer only, outside the browser pipeline
+  def call(%{path_info: ["mcp"]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> MCP.call(conn) end)
 
   # dashboard sign-in and bootstrap (01 §4.4, 08 §2.8)
   def call(%{path_info: ["api", "v1", top | _] = path} = conn, roles)

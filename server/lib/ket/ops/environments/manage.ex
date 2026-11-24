@@ -68,6 +68,7 @@ defmodule Ket.Ops.Environments.List do
     http: {:get, "/api/v1/projects/:project_id/environments"},
     risk: :read,
     toolset: :projects,
+    core: true,
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q"},
@@ -145,6 +146,7 @@ defmodule Ket.Ops.Environments.Get do
     http: {:get, "/api/v1/environments/:env_id"},
     risk: :read,
     toolset: :projects,
+    core: true,
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},

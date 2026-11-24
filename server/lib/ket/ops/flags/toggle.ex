@@ -37,6 +37,7 @@ defmodule Ket.Ops.Flags.Toggle do
     http: {:post, "/api/v1/environments/:env_id/flags/:key/toggle"},
     risk: :write,
     toolset: :flags,
+    core: true,
     confirm: :production,
     approval: true,
     examples: [

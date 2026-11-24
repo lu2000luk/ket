@@ -78,6 +78,7 @@ defmodule Ket.Ops.Issues.List do
     http: {:get, "/api/v1/environments/:env_id/issues"},
     risk: :read,
     toolset: :crashes,
+    core: true,
     examples: [
       %{
         input: %{

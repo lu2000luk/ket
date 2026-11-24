@@ -84,6 +84,7 @@ defmodule Ket.Ops.Projects.List do
     http: {:get, "/api/v1/orgs/:org_id/projects"},
     risk: :read,
     toolset: :projects,
+    core: true,
     examples: [
       %{
         input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
@@ -131,6 +132,7 @@ defmodule Ket.Ops.Projects.Get do
     http: {:get, "/api/v1/projects/:project_id"},
     risk: :read,
     toolset: :projects,
+    core: true,
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q"},

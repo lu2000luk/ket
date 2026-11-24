@@ -1,0 +1,12 @@
+---
+title: Handle a data subject request
+description: A guided export or deletion of one end user's data, with a mandatory human confirmation.
+arg env_id!: Environment id (`env_...`)
+arg app_user_id!: The end user's id in the app
+arg kind!: `export` or `delete`
+---
+Handle a data subject request (<%= args["kind"] %>) for end user `<%= args["app_user_id"] %>` in environment `<%= args["env_id"] %>`.
+
+1. Look the user up (`users_get`) and summarize what Ket holds about them (events, properties, key-value data, linked identities) without printing personal data.
+2. Explain what the request will do. A deletion cannot be undone.
+3. Create it with `dsr_create` only after the member confirms; it needs a human approval in Ket. Then report the request id and how to follow it (`dsr_get`).

@@ -81,6 +81,7 @@ defmodule Ket.Ops.Users.List do
     http: {:post, "/api/v1/environments/:env_id/users/search"},
     risk: :read,
     toolset: :users,
+    core: true,
     pii_output: true,
     examples: [
       %{

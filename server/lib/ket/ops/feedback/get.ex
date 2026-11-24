@@ -38,6 +38,7 @@ defmodule Ket.Ops.Feedback.Get do
     http: {:get, "/api/v1/environments/:env_id/feedback/:id"},
     risk: :read,
     toolset: :feedback,
+    core: true,
     pii_output: true,
     examples: [
       %{
