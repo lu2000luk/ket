@@ -19,6 +19,7 @@
       "!server/priv/ua_inspector",
       "!server/test/fixtures",
       "!bench/fixtures",
+      "!native/symbolizer/tests/fixtures",
       "!server/priv/openapi",
       "!server/priv/static/r",
       "!packages/ui/registry/*.json",
