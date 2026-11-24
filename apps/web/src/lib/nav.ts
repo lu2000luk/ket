@@ -1,5 +1,5 @@
 // Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
-// registry); AI (track D), issues/releases/feedback and the rest of compliance (track E), experiments, policies, marketing and the agent
+// registry); AI (track D), issues/releases/feedback (track E), experiments, policies, marketing and the agent
 // join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
@@ -10,17 +10,22 @@ import {
   Braces,
   Brain,
   Bug,
+  ClipboardCheck,
   Database,
   DollarSign,
   FileCode2,
+  FileLock2,
+  Fingerprint,
   Flag,
   FolderGit2,
   GitBranch,
   GitPullRequest,
   Globe,
+  Hourglass,
   KeyRound,
   ListChecks,
   ListFilter,
+  LockKeyhole,
   type LucideIcon,
   Plug,
   Settings2,
@@ -125,6 +130,21 @@ export const NAV: NavGroup[] = [
         icon: ShieldCheck,
         perm: "compliance:read",
       },
+      { to: "/compliance/pii", label: "nav.pii", icon: Fingerprint, perm: "compliance:read" },
+      {
+        to: "/compliance/retention",
+        label: "nav.retention",
+        icon: Hourglass,
+        perm: "compliance:read",
+      },
+      { to: "/compliance/requests", label: "nav.requests", icon: FileLock2, perm: "dsr:read" },
+      {
+        to: "/compliance/encryption",
+        label: "nav.encryption",
+        icon: LockKeyhole,
+        perm: "compliance:read",
+      },
+      { to: "/compliance/kit", label: "nav.kit", icon: ClipboardCheck, perm: "compliance:read" },
     ],
   },
   {

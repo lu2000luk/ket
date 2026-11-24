@@ -1,4 +1,5 @@
 // English UI strings (08 §2.11). Keys are stable message ids; `{name}` placeholders are filled by `t()`.
+import { compliance } from "./compliance";
 import { crashes } from "./crashes";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
@@ -8,6 +9,7 @@ import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 
 export const en = {
+  ...compliance,
   ...crashes,
   ...enSettings,
   ...gitBrowser,
