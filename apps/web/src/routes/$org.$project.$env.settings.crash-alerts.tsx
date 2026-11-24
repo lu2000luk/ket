@@ -9,6 +9,7 @@ import {
   emptyRule,
   RuleDialog,
   type RuleDraft,
+  windowLabel,
 } from "@/components/crashes/alert-rule-editor";
 import { Confirm, PageHeader } from "@/components/data/parts";
 import { NoAccess, QueryError } from "@/components/states";
@@ -50,7 +51,7 @@ export function conditionSummary(r: Pick<AlertRule, "conditions" | "match">): st
     if (c.type === "frequency" || c.type === "users")
       return t(`alerts.sum_${c.type}` as MessageKey, {
         n: Number(c.count),
-        w: t(`alerts.window_${c.window_s}` as MessageKey),
+        w: windowLabel(Number(c.window_s)),
       });
     if (c.type === "priority_at_least") return t("alerts.sum_priority", { n: Number(c.priority) });
     return t(`alerts.cond_${c.type}` as MessageKey);

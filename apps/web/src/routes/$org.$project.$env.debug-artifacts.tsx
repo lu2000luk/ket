@@ -43,6 +43,11 @@ export const Route = createFileRoute("/$org/$project/$env/debug-artifacts")({
 
 const ANY = "any";
 const IN_FLIGHT = new Set(["pending", "queued", "processing"]);
+// the upload URL lives 1 h (artifacts.ex @url_ttl_s): an older `pending` upload was abandoned, stop polling it
+const URL_TTL_MS = 3_600_000;
+export const inFlight = (u: { status: string; inserted_at: string }, now = Date.now()) =>
+  IN_FLIGHT.has(u.status) &&
+  (u.status !== "pending" || now - Date.parse(u.inserted_at) < URL_TTL_MS);
 
 export function uploadVariant(s: string): BadgeProps["variant"] {
   if (s === "done") return "success";
@@ -189,9 +194,7 @@ function Uploads({ onShowArtifacts }: { onShowArtifacts: (uploadId: string) => v
     getNextPageParam: (last) => last.next ?? undefined,
     // poll while an upload is still being processed
     refetchInterval: (query) =>
-      query.state.data?.pages.some((p) => p.uploads.some((u) => IN_FLIGHT.has(u.status)))
-        ? 3000
-        : false,
+      query.state.data?.pages.some((p) => p.uploads.some((u) => inFlight(u))) ? 3000 : false,
   });
   const rows = q.data?.pages.flatMap((p) => p.uploads) ?? [];
   return (

@@ -313,6 +313,10 @@ defmodule Ket.Crashes.Occurrences do
   10 most frequent values. `{:ok, %{total, tags: [%{key, values: [%{value, count}]}]}}`,
   keys sorted, empty values left out.
   """
+  # SDK tags are untrusted and may be unique per event (trace ids): cap the (key, value) groups so the Tags tab
+  # stays bounded; past the cap new values are dropped and counts of the kept ones stay exact. `count()` over
+  # `uniqExact(uuid)`: one small state per group; a retried insert not merged yet counts twice.
+  @tag_groups 100_000
   @spec issue_tags(String.t(), [String.t()], keyword()) :: {:ok, map()} | {:error, Error.t()}
   def issue_tags(env_id, issue_ids, opts \\ []) do
     with {:ok, env} <- env_uuid(env_id),
@@ -326,11 +330,12 @@ defmodule Ket.Crashes.Occurrences do
       fixed = Enum.map_join(cols, ", ", &"('#{&1}', toString(#{&1}))")
 
       sql = """
-      SELECT kv.1 AS k, kv.2 AS v, uniqExact(uuid) AS c FROM #{db}.crash_occurrences
+      SELECT kv.1 AS k, kv.2 AS v, count() AS c FROM #{db}.crash_occurrences
       ARRAY JOIN arrayConcat([#{fixed}],
         CAST(JSONExtractKeysAndValues(toJSONString(properties), 'String'), 'Array(Tuple(String, String))')) AS kv
       WHERE #{where} AND kv.2 != ''
       GROUP BY k, v ORDER BY k, c DESC, v LIMIT 10 BY k
+      SETTINGS max_rows_to_group_by = #{@tag_groups}, group_by_overflow_mode = 'any'
       """
 
       total = "SELECT uniqExact(uuid) FROM #{db}.crash_occurrences WHERE #{where}"

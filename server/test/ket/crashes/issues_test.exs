@@ -282,6 +282,13 @@ defmodule Ket.Crashes.IssuesTest do
     assert {:ok, %{releases: [%{version: "web@1.2.0"}]}} =
              Ops.run("releases.list", c.owner, Map.put(pr, "query", "1.2"))
 
+    # exact version: "1.3" is a substring of web@1.3.0 but not that version
+    assert {:ok, %{releases: [%{version: "web@1.3.0"}]}} =
+             Ops.run("releases.list", c.owner, Map.put(pr, "version", "web@1.3.0"))
+
+    assert {:ok, %{releases: []}} =
+             Ops.run("releases.list", c.owner, Map.put(pr, "version", "1.3"))
+
     assert {:ok, %{deploys: [%{version: "web@1.3.0"}]}} = op(c, "releases.deploys", %{})
 
     rules = [%{"match" => %{"type" => "ChunkLoadError"}, "fingerprint" => ["chunk"]}]

@@ -106,6 +106,7 @@ export const issuesEn = {
   "issues.merge_body":
     "The issues are merged into {target} (the one with the most events): their fingerprints group there from now on. Merging cannot be undone.",
   "issues.merge_title": "Merge {n} issues?",
+  "issues.merge_max": "At most 101 issues can be merged at once.",
   "issues.merged": "Issues merged",
   "issues.merged_ids": "Merged issues",
   "issues.merged_into": "Merged into",
@@ -372,7 +373,7 @@ export const issuesEn = {
   "alerts.severity_error": "error",
   "alerts.severity_info": "info",
   "alerts.severity_warning": "warning",
-  "alerts.signing_secret": "Signing secret (optional)",
+  "alerts.signing_secret": "Signing secret name (optional)",
   "alerts.subtitle": "Notifications for this environment's crash issues.",
   "alerts.sum_frequency": "{n} events in {w}",
   "alerts.sum_priority": "priority ≥ P{n}",

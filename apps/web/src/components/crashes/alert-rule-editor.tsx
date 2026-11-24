@@ -2,7 +2,7 @@
 // webhook, PagerDuty, Teams; URLs inline or by secret name), the per-issue interval and the email digest. It builds
 // the `crash_alert_rules.create` / `.update` input; the server validates (errors show in the dialog).
 import { Plus, X } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type ComponentProps, type FormEvent, type ReactNode, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { Button } from "@/components/ui/button";
 import {
@@ -68,6 +68,45 @@ const list = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 const str = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
+
+const WINDOWS = [60, 300, 900, 3600, 21_600, 86_400];
+
+/** Label of a condition window; rules made through the API may use any 60..86400 s. */
+export const windowLabel = (s: number) =>
+  WINDOWS.includes(s)
+    ? t(`alerts.window_${s}` as MessageKey)
+    : t("alerts.interval_min", { n: Math.round(s / 60) });
+
+/**
+ * Comma-separated list input. Keeps its own text (so a trailing comma survives typing) but
+ * resyncs when the value changes from outside: a row removed above it or a type switch.
+ */
+function ListInput({
+  value,
+  onChange,
+  ...props
+}: Omit<ComponentProps<typeof Input>, "value" | "onChange" | "defaultValue"> & {
+  value: unknown;
+  onChange: (v: string[]) => void;
+}) {
+  const joined = str(value);
+  const [text, setText] = useState(joined);
+  const [seen, setSeen] = useState(joined);
+  if (joined !== seen) {
+    setSeen(joined);
+    if (str(list(text)) !== joined) setText(joined);
+  }
+  return (
+    <Input
+      {...props}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(list(e.target.value));
+      }}
+    />
+  );
+}
 
 /** Drops empty optional fields the server would reject (`url: ""` next to a `url_secret`). */
 export function cleanRule(d: RuleDraft): RuleDraft {
@@ -217,9 +256,11 @@ function RuleForm({
                   <Choice
                     label={t("alerts.window")}
                     value={String(c.window_s)}
-                    options={[60, 300, 900, 3600, 21_600, 86_400].map((w) => ({
+                    options={WINDOWS.concat(
+                      WINDOWS.includes(Number(c.window_s)) ? [] : [Number(c.window_s)],
+                    ).map((w) => ({
                       value: String(w),
-                      label: t(`alerts.window_${w}` as MessageKey),
+                      label: windowLabel(w),
                     }))}
                     onChange={(w) => setAt("conditions", i, { ...c, window_s: Number(w) })}
                   />
@@ -285,14 +326,14 @@ function RuleForm({
                 }
               />
               {(f.type === "level" || f.type === "client" || f.type === "release") && (
-                <Input
+                <ListInput
                   aria-label={t("alerts.filter_values")}
                   className="min-w-48 flex-1"
                   placeholder={t(
                     f.type === "level" ? "alerts.levels_placeholder" : "alerts.values_placeholder",
                   )}
-                  defaultValue={str(f.in)}
-                  onChange={(e) => setAt("filters", i, { ...f, in: list(e.target.value) })}
+                  value={f.in}
+                  onChange={(v) => setAt("filters", i, { ...f, in: v })}
                 />
               )}
               {f.type === "tag" && (
@@ -576,12 +617,12 @@ function ActionFields({ a, onChange }: { a: Json; onChange: (a: Json) => void })
         />
       )}
       {type === "email" && (
-        <Input
+        <ListInput
           aria-label={t("alerts.email_to")}
           placeholder="oncall@example.com, dev@example.com"
           className="min-w-56 flex-1"
-          defaultValue={str(a.to)}
-          onChange={(e) => onChange({ ...a, to: list(e.target.value) })}
+          value={a.to}
+          onChange={(v) => onChange({ ...a, to: v })}
         />
       )}
       {type === "pagerduty" && (

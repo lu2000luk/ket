@@ -2,10 +2,11 @@
 // symbolication and downloads, releases, debug artifacts, alert rules and the crash settings additions.
 import { waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanRule, emptyRule } from "@/components/crashes/alert-rule-editor";
+import { cleanRule, emptyRule, windowLabel } from "@/components/crashes/alert-rule-editor";
 import { parseRules } from "@/components/crashes/crash-settings";
 import type { OpInput } from "@/lib/api";
 import { formatRate, type Issue, type Occurrence } from "@/lib/crashes";
+import { inFlight } from "@/routes/$org.$project.$env.debug-artifacts";
 import { denseHourly } from "@/routes/$org.$project.$env.issues.$issueId.index";
 import { parseIssueSearch } from "@/routes/$org.$project.$env.issues.index";
 import { dayRange } from "@/routes/$org.$project.$env.releases.index";
@@ -353,6 +354,16 @@ describe("issues list (08 §2.5 /issues)", () => {
     );
   });
 
+  it("disables Merge above the 101 issues issues.merge accepts", async () => {
+    const many = Array.from({ length: 102 }, (_, n) => issue(n + 1));
+    const { findByRole, user } = renderRoute(`${BASE}/issues`, {
+      api: api({ "issues.list": () => ({ issues: many, next: null }) }),
+    });
+    await user.click(await findByRole("checkbox", { name: "Select all shown issues" }));
+    const bar = await findByRole("region", { name: "Selected issues" });
+    expect(within(bar).getByRole("button", { name: "Merge" }).hasAttribute("disabled")).toBe(true);
+  });
+
   it("shows read-only rows without issues:write and is in the sidebar", async () => {
     const { findByRole, queryByRole } = renderRoute(`${BASE}/issues`, {
       api: api({}, member(["issues:read"])),
@@ -589,6 +600,7 @@ describe("releases (08 §2.5 /releases)", () => {
       first_release: "web@1.4.3",
       status: "unresolved",
     });
+    expect(calls(a, "releases.list")[0]).toMatchObject({ version: "web@1.4.3" });
     await user.click(await findByRole("tab", { name: "Regressions" }));
     await waitFor(() =>
       expect(calls(a, "issues.list").some((i) => i.substatus === "regressed")).toBe(true),
@@ -600,6 +612,20 @@ describe("releases (08 §2.5 /releases)", () => {
         version: "web@1.4.3",
       }),
     );
+  });
+
+  it("loads further pages of a release's new issues", async () => {
+    const a = rapi({
+      "issues.list": (i) =>
+        i.after ? { issues: [issue(2)], next: null } : { issues: [issue(1)], next: "c1" },
+    });
+    const { findByRole, findByText, user } = renderRoute(`${BASE}/releases/web%401.4.3`, {
+      api: a,
+    });
+    await findByRole("table", { name: "New issues" });
+    await user.click(await findByRole("button", { name: "Load more" }));
+    expect(await findByText("TypeError: boom 2")).toBeTruthy();
+    expect(calls(a, "issues.list").some((i) => i.after === "c1")).toBe(true);
   });
 });
 
@@ -726,7 +752,43 @@ describe("debug artifacts (08 §2.5 /debug-artifacts)", () => {
   });
 });
 
+it("stops treating an abandoned pending upload as in flight", () => {
+  const now = Date.parse("2026-11-21T12:00:00Z");
+  expect(inFlight({ status: "pending", inserted_at: "2026-11-21T11:30:00Z" }, now)).toBe(true);
+  expect(inFlight({ status: "pending", inserted_at: "2026-11-21T10:00:00Z" }, now)).toBe(false);
+  expect(inFlight({ status: "processing", inserted_at: "2026-11-21T10:00:00Z" }, now)).toBe(true);
+  expect(inFlight({ status: "done", inserted_at: "2026-11-21T11:59:00Z" }, now)).toBe(false);
+});
+
 describe("crash alert rules (/settings/crash-alerts)", () => {
+  it("labels windows outside the fixed choices", () => {
+    expect(windowLabel(3600)).toBe("1 hour");
+    expect(windowLabel(120)).toBe("2 min");
+    expect(
+      conditionSummary({
+        match: "any",
+        conditions: [{ type: "frequency", count: 10, window_s: 120 }],
+      }),
+    ).toBe("10 events in 2 min");
+  });
+
+  it("keeps list inputs in step with their rows after a removal", async () => {
+    const a = api({ "crash_alert_rules.create": () => rule });
+    const { findByRole, user } = renderRoute(`${BASE}/settings/crash-alerts`, { api: a });
+    await user.click(await findByRole("button", { name: "New alert rule" }));
+    const dialog = await findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Add action" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add action" }));
+    const to = (n: number) =>
+      within(within(dialog).getByRole("group", { name: `Action ${n}` })).getByRole("textbox", {
+        name: "Recipients",
+      }) as HTMLInputElement;
+    await user.type(to(2), "a@x.example,");
+    expect(to(2).value).toBe("a@x.example,");
+    await user.type(to(3), "b@x.example");
+    await user.click(within(dialog).getByRole("button", { name: "Remove Action 2" }));
+    expect(to(2).value).toBe("b@x.example");
+  });
   it("lists rules, sends a test and toggles one", async () => {
     const a = api({
       "crash_alert_rules.test": () => ({

@@ -354,7 +354,14 @@ function IssueTable({ search }: { search: IssueSearch }) {
             {t("issues.assign_me")}
           </Button>
           {chosen.length > 1 && (
-            <Button size="sm" variant="outline" onClick={() => setMerging(true)}>
+            <Button
+              size="sm"
+              variant="outline"
+              // issues.merge takes one target and at most 100 sources
+              disabled={chosen.length > 101}
+              title={chosen.length > 101 ? t("issues.merge_max") : undefined}
+              onClick={() => setMerging(true)}
+            >
               <GitMerge aria-hidden />
               {t("issues.merge")}
             </Button>
