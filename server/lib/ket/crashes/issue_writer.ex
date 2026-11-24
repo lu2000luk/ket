@@ -14,8 +14,9 @@ defmodule Ket.Crashes.IssueWriter do
 
   After the commit: `{:issue_created, env_id, issue_id}` and `{:issue_regressed, env_id, issue_id, release}` on PubSub
   topic `"iss:<env_id>"` (for alerts, #88) and `[:ket, :crashes, :issue, :created | :regressed]` telemetry; then the
-  buffered `$crash` events go through `Ket.Ingest.ingest_internal/3`. A failed transaction keeps its issues for
-  the next flush; past 20 000 pending issues new ones are dropped (counted in
+  buffered `$crash` events go through `Ket.Ingest.ingest_internal/3`. A failed chunk is retried one issue per transaction;
+  an issue that fails alone while other writes succeed is dropped on its third such flush (poison data), otherwise
+  failed issues wait for the next flush (a DB outage loses nothing); past 20 000 pending issues new ones are dropped (counted in
   `[:ket, :crashes, :issue_writer, :dropped]`; their rows are in ClickHouse, the issue is created by its next
   occurrence).
   """
@@ -43,6 +44,7 @@ defmodule Ket.Crashes.IssueWriter do
   @max_events 10_000
   @max_releases 20
   @day_s 86_400
+  @max_attempts 3
 
   def start_link(opts \\ []),
     do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
@@ -223,31 +225,84 @@ defmodule Ket.Crashes.IssueWriter do
   defp run(s) do
     chunks = s.issues |> Map.values() |> Enum.chunk_every(@chunk)
     chunks = if chunks == [], do: [[]], else: chunks
+    empty = %{created: [], regressed: [], ok?: false}
 
-    {result, failed, _} =
-      Enum.reduce(chunks, {%{created: [], regressed: []}, [], s.releases}, fn chunk,
-                                                                              {acc, failed, rel} ->
+    {result, failed, rel} =
+      Enum.reduce(chunks, {empty, [], s.releases}, fn chunk, {acc, failed, rel} ->
         case write(chunk, rel) do
           {:ok, r} ->
-            {%{created: acc.created ++ r.created, regressed: acc.regressed ++ r.regressed},
-             failed, %{}}
+            {add(acc, r), failed, %{}}
 
           {:error, reason} ->
-            Logger.warning("crash issue writer: flush failed, retrying: #{inspect(reason)}")
-            {acc, failed ++ chunk, rel}
+            Logger.warning(
+              "crash issue writer: flush failed, retrying per issue: #{inspect(reason)}"
+            )
+
+            {acc, bad} = isolate(chunk, acc)
+            {acc, failed ++ bad, rel}
         end
       end)
 
+    rel = retry_releases(rel, result.ok?)
+
+    # an issue that failed alone while other writes of this flush succeeded is poison (bad data, not a DB outage)
+    failed = if result.ok?, do: Enum.flat_map(failed, &poison/1), else: failed
+
     events(s.events)
 
-    {result,
-     %{
-       s
-       | issues: Map.new(failed, &{&1.issue_id, &1}),
-         releases: if(failed == [], do: %{}, else: s.releases),
-         events: %{},
-         n_events: 0
-     }}
+    {Map.delete(result, :ok?),
+     %{s | issues: Map.new(failed, &{&1.issue_id, &1}), releases: rel, events: %{}, n_events: 0}}
+  end
+
+  defp add(acc, r),
+    do: %{
+      created: acc.created ++ r.created,
+      regressed: acc.regressed ++ r.regressed,
+      ok?: true
+    }
+
+  defp isolate(chunk, acc) do
+    Enum.reduce(chunk, {acc, []}, fn a, {acc, bad} ->
+      case write([a], %{}) do
+        {:ok, r} -> {add(acc, r), bad}
+        {:error, _} -> {acc, [a | bad]}
+      end
+    end)
+  end
+
+  defp retry_releases(rel, _ok?) when map_size(rel) == 0, do: rel
+
+  defp retry_releases(rel, ok?) do
+    case write([], rel) do
+      {:ok, _} ->
+        %{}
+
+      {:error, reason} when ok? ->
+        Logger.warning("crash issue writer: dropped first-seen releases: #{inspect(reason)}")
+
+        :telemetry.execute(
+          [:ket, :crashes, :issue_writer, :dropped],
+          %{count: map_size(rel)},
+          %{}
+        )
+
+        %{}
+
+      {:error, _} ->
+        rel
+    end
+  end
+
+  defp poison(a) do
+    case Map.get(a, :attempts, 0) + 1 do
+      n when n >= @max_attempts ->
+        Logger.warning("crash issue writer: dropped issue #{a.issue_id} after #{n} failed writes")
+        :telemetry.execute([:ket, :crashes, :issue_writer, :dropped], %{count: 1}, %{})
+        []
+
+      n ->
+        [Map.put(a, :attempts, n)]
+    end
   end
 
   defp write([], rel) when map_size(rel) == 0, do: {:ok, %{created: [], regressed: []}}
@@ -258,7 +313,11 @@ defmodule Ket.Crashes.IssueWriter do
     tx =
       Repo.transact_write(fn ->
         projects = projects(envs)
-        for {env, seen} <- releases, p = projects[env], do: Releases.ensure(p, seen)
+
+        for {env, seen} <- releases,
+            p = projects[env],
+            do: Releases.ensure(p, seen, implicit: true)
+
         now = DateTime.utc_now()
         aggs = Enum.filter(aggs, &Map.has_key?(projects, &1.env_id))
         existing = existing(Enum.map(aggs, & &1.issue_id))

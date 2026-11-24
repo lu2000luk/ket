@@ -414,10 +414,12 @@ defmodule Ket.Crashes.Normalize do
   def bound(l, d) when is_list(l), do: for(v <- Enum.take(l, @entries), do: bound(v, d - 1))
   def bound(_, _), do: nil
 
-  @doc "`s` cut to at most `max` bytes at a UTF-8 boundary."
+  @doc "`s` without NUL bytes (Postgres `text` rejects them), cut to at most `max` bytes at a UTF-8 boundary."
   @spec cut(binary(), non_neg_integer()) :: binary()
-  def cut(s, max) when byte_size(s) <= max, do: s
-  def cut(s, max), do: trim(binary_part(s, 0, max))
+  def cut(s, max), do: s |> String.replace(<<0>>, "") |> cut_bytes(max)
+
+  defp cut_bytes(s, max) when byte_size(s) <= max, do: s
+  defp cut_bytes(s, max), do: trim(binary_part(s, 0, max))
 
   defp trim(s) do
     if String.valid?(s) or s == "", do: s, else: trim(binary_part(s, 0, byte_size(s) - 1))

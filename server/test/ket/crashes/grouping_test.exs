@@ -198,4 +198,28 @@ defmodule Ket.Crashes.GroupingTest do
   defp update_frames(e, fun) do
     update_in(e, ["exception", Access.all(), "stacktrace", "frames", Access.all()], fun)
   end
+
+  # the grouping v1 regex loop, quadratic on deep nesting: the linear strip must match it exactly
+  defp old_strip(s) do
+    case String.replace(s, ~r/<[^<>]*>/, "") do
+      ^s -> String.trim(s)
+      t -> old_strip(t)
+    end
+  end
+
+  test "template stripping is linear and keeps the v1 output" do
+    for s <- [
+          "std::vector<std::map<int, Foo<Bar>>>::push_back",
+          "a<b<c>d",
+          "a>b<c",
+          "<a>>x",
+          " ops<<1>> <x ",
+          "plain",
+          ""
+        ],
+        do: assert(Grouping.strip_templates(s) == old_strip(s), inspect(s))
+
+    deep = String.duplicate("<", 4000) <> String.duplicate(">", 4000)
+    assert Grouping.strip_templates("f" <> deep) == "f"
+  end
 end
