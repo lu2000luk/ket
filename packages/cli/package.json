@@ -1,7 +1,7 @@
 {
   "name": "@ket/cli",
   "version": "0.1.0",
-  "description": "The ket CLI: login, init, types, dev (local workerd + bridge emulator), scripts test/push/deploy/rollback/logs/replay/dead-letters",
+  "description": "The ket CLI: login, init, types, dev (local workerd + bridge emulator), scripts test/push/deploy/rollback/logs/replay/dead-letters, sourcemaps inject/upload, debug-files upload",
   "license": "AGPL-3.0-only",
   "type": "module",
   "bin": {

@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Api, ApiError } from "./api.ts";
@@ -20,6 +20,7 @@ import { type Lock, resolveDeps } from "./local/deps.ts";
 import { LocalRuntime } from "./local/runtime.ts";
 import { workerdVersion } from "./local/workerd.ts";
 import { findScripts, findTests, type ScriptSource, scriptForTest } from "./scripts.ts";
+import { bundle, debugFileType, inject, uploadArtifact } from "./sourcemaps.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -55,6 +56,7 @@ const BOOL = new Set([
   "help",
   "write",
   "confirm",
+  "inject",
 ]);
 export function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: {} };
@@ -99,6 +101,13 @@ export const HELP = `ket ${VERSION} — Ket scripts from your terminal (docs/pla
                                                     run a file once as you, live logs (03 §22); read-only
                                                     unless --write (--confirm in production); --save makes
                                                     it a script draft instead
+
+  ket sourcemaps inject <dir>                       write //# debugId=<id> into built JS files and "debugId" into
+                                                    their source maps (06 §2.5.4)
+  ket sourcemaps upload <dir> [--release <r>] [--dist <d>] [--url-prefix <~/assets>] [--inject] [--wait]
+                                                    upload the JS files with maps as one artifact bundle
+  ket debug-files upload <file> [--type dsym|macho|elf|pe|pdb|breakpad|wasm|proguard] [--release <r>] [--wait]
+                                                    upload a native debug file or a ProGuard/R8 mapping
 
   Server and token: --url, KET_URL or url in ket.config; KET_TOKEN (a ket_sat_ key in CI) or ket login.
 `;
@@ -154,6 +163,14 @@ export async function main(argv: string[], io: Io): Promise<number> {
         }
         io.err(`unknown command: ket scripts ${sub ?? ""}\n${HELP}`);
         return 2;
+      case "sourcemaps":
+        if (sub === "inject" || sub === "upload") return await sourcemaps(p, a, io, sub);
+        io.err(`unknown command: ket sourcemaps ${sub ?? ""}\n${HELP}`);
+        return 2;
+      case "debug-files":
+        if (sub === "upload") return await debugFiles(p, a, io);
+        io.err(`unknown command: ket debug-files ${sub ?? ""}\n${HELP}`);
+        return 2;
     }
     io.err(`unknown command: ${cmd}\n${HELP}`);
     return 2;
@@ -176,6 +193,50 @@ const project = (p: Project, a: Args) => {
   if (!id) throw new Error("no project: pass --project or set project in ket.config");
   return id;
 };
+
+// ───────── sourcemaps / debug-files (06 §2.5.4) ─────────
+const pathArg = (a: Args, io: Io, what: string) => {
+  const p = a._[2];
+  if (!p) throw new Error(`pass the ${what}`);
+  return resolve(io.cwd, p);
+};
+
+async function sourcemaps(p: Project, a: Args, io: Io, sub: string): Promise<number> {
+  const dir = pathArg(a, io, "build directory");
+  if (sub === "inject") {
+    const ps = inject(dir);
+    for (const x of ps) io.out(`${x.debugId}  ${x.js}\n`);
+    io.out(`${ps.length} file(s) carry a debug id\n`);
+    return 0;
+  }
+  if (a.flags.inject) inject(dir);
+  const release = str(a, "release");
+  const dist = str(a, "dist");
+  const data = bundle(dir, str(a, "url-prefix") ?? "~/", release, dist);
+  await uploadArtifact(
+    api(p, a, io),
+    io.fetch ?? fetch,
+    { project_id: project(p, a), type: "bundle", release, dist, name: `${basename(dir)}.zip` },
+    data,
+    a.flags.wait === true,
+    io.out,
+  );
+  return 0;
+}
+
+async function debugFiles(p: Project, a: Args, io: Io): Promise<number> {
+  const file = pathArg(a, io, "debug file");
+  const type = str(a, "type") ?? debugFileType(file);
+  await uploadArtifact(
+    api(p, a, io),
+    io.fetch ?? fetch,
+    { project_id: project(p, a), type, release: str(a, "release"), name: basename(file) },
+    readFileSync(file),
+    a.flags.wait === true,
+    io.out,
+  );
+  return 0;
+}
 
 // ───────── login ─────────
 async function login(p: Project, a: Args, io: Io): Promise<number> {

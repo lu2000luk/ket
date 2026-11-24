@@ -98,6 +98,7 @@ defmodule Ket.Scripts do
       Observe.Redact,
       Observe.Settings,
       Observe.Writer,
+      Runtime.Cgroup,
       Replay,
       Runtime,
       Schedules,

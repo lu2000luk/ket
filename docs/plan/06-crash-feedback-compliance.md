@@ -342,6 +342,14 @@ Minidump is two-pass. `/v1/minidump/modules` lists the modules (debug_id, code_f
 
 Source context for JS comes from `sourcesContent` inside the SourceMapCache. For native/JVM it comes from uploaded source bundles (v1, `type: "source_bundle"`).
 
+As built (Milestone E, #86): spike C-S1 skipped, default JSON over HTTP/1.1 on the UDS (`tiny_http` 0.12.0 in the sidecar, Finch in Elixir); crates pinned `symbolic` 13.9.0 (`sourcemapcache`, `symcache`, `debuginfo`, `demangle`) and `proguard` 5.10.5 (its `ProguardCache` is the `.pgc` format), Rust 1.100, in `native/symbolizer/` (`#![forbid(unsafe_code)]`; `cargo deny` also allows MPL-2.0 for symbolic-debuginfo's Breakpad parser deps). Decided here:
+- `/health` answers `{status, version, boot, cache_format}`; `boot` is the nonce `Ket.Crashes.Symbolizer` passes per lifetime (as for workerd).
+- `/v1/symbolicate`: each output frame carries `input` (the index of the request frame it came from) so inlined expansions merge back; frames stay oldest call first (the payload order), an inlined callee after its caller with `inlined: true`. Native frames carry `caller: true` for return addresses (looked up at addr - 1); `image_addr` is subtracted before the SymCache lookup. Frame `status`: `symbolicated`, `missing` (no module), `not_found`, `malformed` (unreadable cache), `timeout` (past `deadline_ms`). Source context lines are clipped to 1000 bytes, at most 10 each side.
+- `/v1/process-artifact` also takes `minified` (the minified JS file of a source map, for scope names) and answers `{outputs: [{type, path, debug_id, code_id, arch, file_format, features, size_bytes}], cache_format}`; a fat archive gives one output per object. Errors are `{error: {code, message}}` with 400 / 404 / 413 / 422 (`malformed_artifact`).
+- Paths: every input and output path must be absolute, without `..`, under the `--allow` dirs (the symcache work dir and the FS object store). Caches are mmapped (`ByteView`), the mapped set capped by `KET_SYMCACHE_MAX_BYTES`.
+- Minidump endpoints (`/v1/minidump*`, rust-minidump) are not built: minidump capture is tier "later" (§2.1).
+- Routing: ready sidecars join the cluster group `:ket_symbolizer`; `Ket.Crashes.Symbolicator.symbolicate/2` (for the #87 pipeline) uses the local one, else hashes `{env_id, release}` over the group, and returns `{status, event}` with status `none | ok | partial | missing | failed`. Added Ops `crashes.symbolicate` (a dry run on a posted event, `crashes:read`) and `crashes.symbolizer_status` (per jobs node, `instance:read`).
+
 #### 2.5.4 Debug artifacts
 
 - Upload: `ket sourcemaps inject ./dist` (CLI writes `//# debugId=<uuid>` into each JS file and `"debugId"` into its map, the same convention Sentry uses; the TC39/ECMA-426 standardization status of `debugId` is **[verify]**). Then `ket sourcemaps upload --release web@1.4.2 ./dist`.
@@ -350,6 +358,13 @@ Source context for JS comes from `sourcesContent` inside the SourceMapCache. For
 - Lookup order (JS): (1) `debug_id`, (2) `release + dist + abs_path` normalized to `~/<path>`, (3) `release + abs_path` without dist, (4) public URL fetch if enabled (v1). Native/JVM: `debug_id` only.
 - Lookup cache: Cachex `art_idx` keyed `{project_id, debug_id | {release, dist, path}}`, TTL 10 min, **negative TTL 60 s** (so a crash storm on a release without maps costs one app-DB query per minute per key). Busted on PubSub `art:<project_id>` at finalize.
 - Size limits: source map bundle ≤ 500 MiB, single debug file ≤ 2 GiB (dSYM). Artifact retention defaults to 180 days after last use. `debug_artifacts.last_used_at` is updated by the coalescing writer at most hourly.
+
+As built (Milestone E, #86):
+- Uploads have their own row, `debug_artifact_uploads` (`aup_`): `artifacts.create_upload` (`type`: `bundle`, `sourcemap`, `proguard`, `dsym`, `macho`, `elf`, `pe`, `pdb`, `breakpad`, `wasm`) returns a presigned `PUT /api/v1/uploads/<token>` link (1 h, `Ket.Storage.presign_put/4`, served by `KetWeb.Uploads` on the public listener, byte cap enforced while streaming); `artifacts.finalize` queues `Ket.Crashes.Jobs.ProcessArtifact` (Oban queue `symbolicate`, 2 per jobs node); the added `artifacts.get_upload` reports `pending`, `queued`, `processing`, `done` or `failed` (with the error). Added `artifacts.get`. Originals live at `<org>/<prj>/project/debug-uploads/…`, caches at `<org>/<prj>/project/debug-artifacts/<yyyy>/<mm>/art_….smc|.symc|.pgc`.
+- `debug_artifacts.debug_id` is text (lowercase UUID, `-<age>` for a non-zero Breakpad age; the mapping UUID for ProGuard) so both dialects compare it alike; added columns `upload_id`, `code_id`, `arch`.
+- Bundle manifest: `{files: {<zip path>: {type, url?, debug_id?, headers?: {"debug-id", "sourcemap"}}}, release?, dist?}` (Sentry's artifact bundle shape); a map is paired with the minified file whose `sourcemap` header names it, else a shared debug id, else `<file>.map`. At most 10,000 entries and 2 GiB unpacked. `ket sourcemaps inject|upload` (and the added `ket debug-files upload`) write it; inject derives the debug id from the file's SHA-256, so re-runs are stable.
+- Lookup cache: ETS per jobs node (owned by `Ket.Crashes.Symbolizer`) instead of Cachex, same TTLs, cleared over PubSub on finalize and delete. `last_used_at` is set directly, at most hourly per artifact and node; `Ket.Crashes.Jobs.PruneArtifacts` (daily 04:13 UTC) applies the 180-day retention and removes uploads left without artifacts and uploads never finalized after a day.
+- shortcut: caches are read in place from the FS object store (`Ket.Storage.local_path/1`); `ensure_local/2` (download plus LRU in `KET_SYMCACHE_DIR`) arrives with `Ket.Storage.S3`. Reprocessing on upload (`Jobs.Reprocess`) belongs to the pipeline (#87): `Ket.Crashes.Artifacts.changed/1` broadcasts `{:art_changed, project_id}` on `ket:artifacts` for it.
 
 Decided (formerly open)
 - Sentry CLI uploads (`sentry-cli sourcemaps upload` against Ket's URL) through an emulation of Sentry's chunk-upload API: v1, behind the Sentry compatibility flag (about 1 week). The native path stays `ket sourcemaps upload` / Op `artifacts.create_upload`, also callable from the app API.
@@ -1506,7 +1521,7 @@ Every Op above and in §2.13 is generated into the secret-key app REST API, Open
 
 **01-architecture (registry changes, owner of 01 must apply first):**
 - New ID prefix `fcl` (feedback cluster).
-- New repo dir `native/symbolizer` (Rust), Rust toolchain in `mise.toml`, symbolizer binary in the Docker image and Helm (sidecar container on `jobs` pods, no egress).
+- New repo dir `native/symbolizer` (Rust), Rust toolchain in `mise.toml`, symbolizer binary in the Docker image and Helm (sidecar container on `jobs` pods, no egress). As built (#86): the image builds it (`cargo build --release --locked`) into `/usr/local/bin/ket-symbolizer`; it runs as a MuonTrap child of the `jobs` role inside the Ket container, so Helm needs no extra container.
 - Exception to the UUIDv7 rule: `iss_` ids are deterministic UUIDv8 (C4).
 - CH migration template variables `{replacing_engine}`, `{aggregating_engine}`.
 - WAL streams `crash_raw`, `feedback`, `replay` and the WAL blob spool (`wal/blobs/`), with checkpoint-after-pipeline semantics (01 §6.3 checkpoints after the CH insert; crash records checkpoint after the pipeline's CH insert).

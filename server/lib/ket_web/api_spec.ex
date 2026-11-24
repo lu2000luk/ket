@@ -370,7 +370,10 @@ defmodule KetWeb.ApiSpec do
      "A script's `http.route`; `path` may span several segments; every method is routed."},
     {:get, "/api/v1/objects/{token}", "Download a stored object (presigned link)", nil,
      "application/octet-stream",
-     "The token from an export download link is the only credential; 404 when invalid, 410 when expired."}
+     "The token from an export download link is the only credential; 404 when invalid, 410 when expired."},
+    {:put, "/api/v1/uploads/{token}", "Upload an object (presigned link)",
+     ["application/octet-stream"], "application/json",
+     "The token from an upload link (artifacts.create_upload) is the only credential; the body replaces the object. 404 when invalid, 410 when expired, 413 over the link's byte cap."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."

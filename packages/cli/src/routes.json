@@ -24,5 +24,11 @@
   "scripts.scratch_run": ["POST", "/api/v1/environments/:env_id/scratch_runs"],
   "scripts.scratch_stream": ["GET", "/api/v1/environments/:env_id/scratch_runs/:run_id/stream"],
   "scripts.scratch_cancel": ["POST", "/api/v1/environments/:env_id/scratch_runs/:run_id/cancel"],
-  "scripts.scratch_promote": ["POST", "/api/v1/environments/:env_id/scratch_runs/promote"]
+  "scripts.scratch_promote": ["POST", "/api/v1/environments/:env_id/scratch_runs/promote"],
+  "artifacts.create_upload": ["POST", "/api/v1/projects/:project_id/artifacts/uploads"],
+  "artifacts.finalize": [
+    "POST",
+    "/api/v1/projects/:project_id/artifacts/uploads/:upload_id/finalize"
+  ],
+  "artifacts.get_upload": ["GET", "/api/v1/projects/:project_id/artifacts/uploads/:upload_id"]
 }

@@ -1,0 +1,25 @@
+[package]
+name = "ket-symbolizer"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Ket's symbolication sidecar (docs/plan/06 §2.5): source maps, native debug files, ProGuard over JSON on a UDS"
+
+[[bin]]
+name = "ket-symbolizer"
+path = "src/main.rs"
+
+[dependencies]
+# getsentry/symbolic, MIT (06 §2.5.1); the competing-use FSL Symbolicator is never used
+symbolic = { version = "=13.9.0", default-features = false, features = ["debuginfo", "demangle", "sourcemapcache", "symcache"] }
+# BSD-3-Clause
+proguard = { version = "=5.10.5", features = ["uuid"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+# HTTP/1.1 on a unix socket, MIT OR Apache-2.0
+tiny_http = "=0.12.0"
+
+[profile.release]
+# a panic in one request is caught per request; abort would drop every in-flight request
+panic = "unwind"

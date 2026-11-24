@@ -62,6 +62,9 @@ jobs:
       # the cache can still hold _build/*/lib/ket; a stale manifest skips Rustler, so priv/native/*.so never gets built
       - run: rm -rf _build/*/lib/ket && mix deps.get
         working-directory: server
+      # the sidecar binary Ket.Crashes.SymbolizerTest runs (06 §2.5)
+      - run: cargo build --release --locked
+        working-directory: native/symbolizer
       - run: mix test
         working-directory: server
       - if: failure()
