@@ -1,6 +1,6 @@
 // Org / project / environment switcher at the top of the sidebar (08 §1 [added], §2.5, DESIGN.md "Shell"): the org
 // and project as menus, the environment as a colored pill (production red, staging amber). The env switch keeps
-// project-level sub-paths. In the collapsed rail only the org tile and the env dot show.
+// project-level sub-paths. In the collapsed rail the org tile, the project initial and the env dot show.
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { ChevronsUpDown } from "lucide-react";
 import {
@@ -70,16 +70,25 @@ export function EnvSwitcher({ scope, rail = false }: { scope: Scope; rail?: bool
           </MenuRadioGroup>
         </MenuPopup>
       </Menu>
-      {org && !rail && (
+      {org && (
         <Menu>
           <MenuTrigger
-            className={cn(trigger, "text-sidebar-foreground")}
+            className={cn(trigger, "text-sidebar-foreground", rail && "justify-center px-0")}
             aria-label={t("switcher.project", { name: project?.name ?? "" })}
+            title={rail ? (project?.name ?? t("switcher.choose_project")) : undefined}
           >
-            <span className="min-w-0 flex-1 truncate">
-              {project?.name ?? t("switcher.choose_project")}
-            </span>
-            <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 opacity-60" />
+            {rail ? (
+              <span aria-hidden className="font-medium text-meta">
+                {(project?.name.trim()[0] ?? "·").toUpperCase()}
+              </span>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 truncate">
+                  {project?.name ?? t("switcher.choose_project")}
+                </span>
+                <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 opacity-60" />
+              </>
+            )}
           </MenuTrigger>
           <MenuPopup align="start" className="max-w-80">
             <MenuRadioGroup
