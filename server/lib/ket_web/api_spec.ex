@@ -7,10 +7,13 @@ defmodule KetWeb.ApiSpec do
     PUT, PATCH), `200` with the output schema, `default` an RFC 9457 `Problem`. `events.tail` answers
     `text/event-stream` frames of its output schema. Op metadata rides along as vendor extensions (08 §3.1):
     `x-ket-permission`, `x-ket-scope`, `x-ket-risk`, `x-ket-confirm`, and when set `x-ket-dry-run`,
-    `x-ket-idempotent`, `x-ket-long-running`, `x-ket-sunset` (plus `deprecated`), and `x-ket-page`
-    (`{items, cursor}`) on list Ops (`page/2`).
-  - `api_routes/0`: `POST /api/v1/batch` (`api.batch`) and `GET /api/v1/openapi.json` (`api.openapi`) of
-    `KetWeb.OpsRouter`.
+    `x-ket-idempotent`, `x-ket-long-running`, `x-ket-sensitive` (sudo mode), `x-ket-secret-output`,
+    `x-ket-approval`, `x-ket-sunset` (plus `deprecated`), and `x-ket-page` (`{items, cursor}`) on list Ops
+    (`page/2`). Every Op also carries `x-ket-errors` (the `Ket.Error` codes it can answer, `errors/1`) and
+    `x-ket-examples` (its examples' `{input, note}`); the `200` response has their outputs as `examples`.
+  - `api_routes/0`: `POST /api/v1/batch` (`api.batch`), `GET /api/v1/openapi.json` (`api.openapi`) and
+    `GET /api/v1/ops` (`api.ops`) of `KetWeb.OpsRouter`, plus the dashboard sign-in and bootstrap routes of
+    `KetWeb.Session` (`api.instance`, `api.me`, `api.session.*`, `api.me.*`).
   - The edge prefixes (`/i/v1`, `/f/v1`, `/ofrep/v1`, `/c/v1`): `edge/0`, hand-written from `KetWeb.Edge.Router`
     and its sub-routers, bodies described loosely (they are SDK wire formats, documented in their modules).
 
@@ -67,10 +70,17 @@ defmodule KetWeb.ApiSpec do
             scheme: "bearer",
             description:
               "a `ket_sk_` secret key or a member token; `ket_pk_` public keys on the edge routes that accept them"
+          },
+          "cookie" => %SecurityScheme{
+            type: "apiKey",
+            in: "cookie",
+            name: "ket_session",
+            description:
+              "the dashboard session (`POST /api/v1/session`); every non-GET call also sends `x-ket-csrf` from `/api/v1/me`"
           }
         }
       },
-      security: [%{"bearer" => []}]
+      security: [%{"bearer" => []}, %{"cookie" => []}]
     }
     |> OpenApiSpex.resolve_schema_modules()
   end
@@ -109,12 +119,43 @@ defmodule KetWeb.ApiSpec do
          responses: %{
            200 => %Response{
              description: op.summary,
-             content: %{media => %MediaType{schema: op.output}}
+             content: %{media => %MediaType{schema: op.output, examples: output_examples(op)}}
            },
            :default => error_response()
          }
        }}
     end
+  end
+
+  defp output_examples(op) do
+    examples =
+      for {%{output: out} = ex, i} <- Enum.with_index(op.examples, 1),
+          into: %{},
+          do: {"example#{i}", %OpenApiSpex.Example{summary: ex[:note], value: out}}
+
+    if examples != %{}, do: examples
+  end
+
+  @doc """
+  The `Ket.Error` codes Op `op` can answer (`x-ket-errors`, 08 §3.1): the ones every call can get (credentials,
+  authz, input, missing target, rate limit, internal) plus those its metadata implies.
+  """
+  def errors(op) do
+    {method, _path} = op.http
+    write? = op.risk != :read
+    models? = Enum.any?(op.exposure, &(&1 in [:mcp, :agent]))
+
+    [
+      {:payload_too_large, method in [:post, :put, :patch]},
+      {:conflict, write? or op.idempotent},
+      {:confirmation_required, models? and (write? or op.confirm != :never)},
+      {:approval_required, op.approval},
+      {:reauth_required, op.sensitive}
+    ]
+    |> Enum.flat_map(fn {code, on?} -> if on?, do: [code], else: [] end)
+    |> Kernel.++(~w(invalid_input unauthenticated forbidden not_found rate_limited internal)a)
+    |> Enum.map(&Atom.to_string/1)
+    |> Enum.sort()
   end
 
   # 08 §3.1 vendor extensions: the Op facts docs, `@ket/api`, MCP and the agent share
@@ -127,6 +168,11 @@ defmodule KetWeb.ApiSpec do
       "x-ket-dry-run" => op.dry_run,
       "x-ket-idempotent" => op.idempotent,
       "x-ket-long-running" => op.long_running,
+      "x-ket-sensitive" => op.sensitive,
+      "x-ket-secret-output" => op.secret_output,
+      "x-ket-approval" => op.approval,
+      "x-ket-errors" => errors(op),
+      "x-ket-examples" => Enum.map(op.examples, &Map.take(&1, [:input, :note])),
       "x-ket-page" => page(input, op.output.schema(), op.page_items),
       "x-ket-sunset" =>
         op.deprecated && op.deprecated[:sunset] && Date.to_iso8601(op.deprecated.sunset)
@@ -205,6 +251,10 @@ defmodule KetWeb.ApiSpec do
         title: %Schema{type: :string},
         status: %Schema{type: :integer},
         code: %Schema{type: :string},
+        request_id: %Schema{
+          type: :string,
+          description: "the `x-request-id` of the call, for support and logs"
+        },
         details: %Schema{
           type: :object,
           description: "e.g. `errors: [{path, message}]` for invalid_input"
@@ -285,22 +335,101 @@ defmodule KetWeb.ApiSpec do
            :default => error_response()
          }
        }},
-      {:get, "/api/v1/openapi.json",
+      {:get, "/api/v1/ops",
        %Operation{
-         operationId: "api.openapi",
-         summary: "This OpenAPI document",
-         description: "Public, cacheable, `ETag` / `If-None-Match`.",
+         operationId: "api.ops",
+         summary: "The Op catalog",
+         description:
+           "Public, cacheable: `{items: [{name, summary, permission, scope, risk, confirm, dry_run, sensitive, " <>
+             "toolset, method, path, deprecated}]}` for UI gating and command palettes.",
          tags: ["api"],
          security: [],
          responses: %{
            200 => %Response{
-             description: "the document",
+             description: "the catalog",
              content: %{"application/json" => %MediaType{schema: %Schema{type: :object}}}
            }
          }
        }}
-    ]
+    ] ++
+      session_operations() ++
+      [
+        {:get, "/api/v1/openapi.json",
+         %Operation{
+           operationId: "api.openapi",
+           summary: "This OpenAPI document",
+           description: "Public, cacheable, `ETag` / `If-None-Match`.",
+           tags: ["api"],
+           security: [],
+           responses: %{
+             200 => %Response{
+               description: "the document",
+               content: %{"application/json" => %MediaType{schema: %Schema{type: :object}}}
+             }
+           }
+         }}
+      ]
   end
+
+  # `KetWeb.Session` (08 §2.6, §2.8): {method, path, id, summary, auth, body?, description}
+  @session [
+    {:get, "/api/v1/instance", "api.instance", "Instance facts", :public, false,
+     "`{version, auth_methods, setup_required, source_url}` (AGPL §13 source link)."},
+    {:post, "/api/v1/session", "api.session.create", "Sign in", :public, true,
+     "`{email, password}` → sets the `ket_session` cookie, answers the `/me` document."},
+    {:delete, "/api/v1/session", "api.session.delete", "Sign out", :cookie, false,
+     "Ends the session and clears the cookie (204)."},
+    {:post, "/api/v1/session/reauth", "api.session.reauth", "Enter sudo mode", :cookie, true,
+     "`{password}` → sensitive Ops (`x-ket-sensitive`) work for 10 minutes; answers `/me`."},
+    {:get, "/api/v1/me", "api.me", "The calling member", :member, false,
+     "Member, orgs → projects → environments with roles and permissions, `socket_token`; with the cookie also " <>
+       "`csrf_token` and `session`, with a member token `credential: {key_id, kind}`."},
+    {:patch, "/api/v1/me", "api.me.update", "Update the profile", :cookie, true,
+     "`{name}`; answers `/me`."},
+    {:post, "/api/v1/me/password", "api.me.password", "Change the password", :cookie, true,
+     "`{current_password, new_password}`; ends the member's other sessions (204)."},
+    {:get, "/api/v1/me/sessions", "api.me.sessions", "The member's sessions", :cookie, false,
+     "`{items: [{id, ip, user_agent, inserted_at, last_seen_at, expires_at, current}]}`."},
+    {:delete, "/api/v1/me/sessions/{id}", "api.me.sessions.delete", "Revoke a session", :cookie,
+     false, "204."}
+  ]
+
+  defp session_operations do
+    for {method, path, id, summary, auth, body?, desc} <- @session do
+      params =
+        if String.contains?(path, "{id}"),
+          do: [param(:id, :path, %Schema{type: :string, description: "`mss_` id"}, true)],
+          else: []
+
+      {method, path,
+       %Operation{
+         operationId: id,
+         summary: summary,
+         description: desc,
+         tags: ["api"],
+         security: session_security(auth),
+         parameters: params,
+         requestBody:
+           if body? do
+             %RequestBody{
+               required: true,
+               content: %{"application/json" => %MediaType{schema: %Schema{type: :object}}}
+             }
+           end,
+         responses: %{
+           200 => %Response{
+             description: summary,
+             content: %{"application/json" => %MediaType{schema: %Schema{type: :object}}}
+           },
+           :default => error_response()
+         }
+       }}
+    end
+  end
+
+  defp session_security(:public), do: []
+  defp session_security(:cookie), do: [%{"cookie" => []}]
+  defp session_security(:member), do: [%{"cookie" => []}, %{"bearer" => []}]
 
   # {method, path, summary, request media types (nil: no body), response media, description}
   @json ["application/json"]
