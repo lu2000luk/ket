@@ -6,6 +6,7 @@
 
 - [Guides](docs/guides/README.md): hand-written guides
 - [Reference](docs/reference/README.md): generated script API, REST, MCP, errors and config references
+- [Compliance kit](docs/compliance/README.md): DPA, TOMs, records-of-processing and DPIA templates, SOC 2 / ISO 27001 control mapping, subprocessor list, consent and AI Act guides
 
 ## Optional
 
