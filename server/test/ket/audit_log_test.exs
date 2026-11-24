@@ -129,7 +129,13 @@ defmodule Ket.AuditLogTest do
     assert row =~ ",'=HYPERLINK(1),"
 
     assert [%{op: "read:audit.export"} | _] =
-             Repo.all(from e in Entry, where: e.op == "read:audit.export")
+             exports = Repo.all(from e in Entry, where: e.op == "read:audit.export")
+
+    # the audit row says which slice was exported
+    assert Enum.any?(
+             exports,
+             &(get_in(&1.changes, ["params", Access.at(1), "op"]) == "scripts.deploy")
+           )
   end
 
   test "checkpoints chain the days; verify finds changed entries and broken chains", c do
@@ -142,7 +148,7 @@ defmodule Ket.AuditLogTest do
     assert d2.prev_root_hash == d1.root_hash
 
     # the root is the documented fold over the canonical entries in id order
-    es = Checkpoint.entries(c.org.id, ~D[2026-03-01])
+    es = day_entries(c.org.id, ~D[2026-03-01])
 
     manual =
       Enum.reduce(es, <<0::256>>, fn e, acc ->
@@ -192,6 +198,28 @@ defmodule Ket.AuditLogTest do
                "from" => "2026-03-02",
                "to" => "2026-03-01"
              })
+  end
+
+  defp day_entries(org_id, day) do
+    from = DateTime.new!(day, ~T[00:00:00.000000])
+    to = DateTime.add(from, 86_400, :second)
+
+    Repo.all(
+      from e in Entry,
+        where: e.org_id == ^org_id and e.inserted_at >= ^from and e.inserted_at < ^to,
+        order_by: [asc: e.id]
+    )
+  end
+
+  test "a day larger than one read page folds to the same root as the whole day", c do
+    for i <- 1..1001,
+        do: entry(c, "read:sql.query", DateTime.add(~U[2026-03-05 00:00:00.000000Z], i), %{})
+
+    es = day_entries(c.org.id, ~D[2026-03-05])
+    genesis = String.duplicate("0", 64)
+
+    assert Checkpoint.fold(c.org.id, ~D[2026-03-05], genesis) ==
+             {1001, Checkpoint.root(es, genesis)}
   end
 
   test "the daily job checkpoints every org with entries, from its first day to yesterday", c do
