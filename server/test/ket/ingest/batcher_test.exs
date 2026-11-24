@@ -194,7 +194,13 @@ defmodule Ket.Ingest.BatcherTest do
       [[_, _, day | _]] = Rows.rows(:flag_exposures, ctx.env, late)
       assert day == ~D[2149-06-06]
       insert!(:flag_exposures, ctx.env, [late])
+      insert!(:events, ctx.env, [ev("late", ts: 10 ** 15)])
+
+      # a TTL merge must keep the clamped rows: `day/ts + retention_days` saturates instead of wrapping to 1970
+      q("OPTIMIZE TABLE flag_exposures FINAL")
+      q("OPTIMIZE TABLE events FINAL")
       assert [%{"day" => "2149-06-06"}] = select(ctx, :flag_exposures, "flag_key")
+      assert [%{"ts" => "2299-12-31 23:59:59.999"}] = select(ctx, :events, "ts")
     end
 
     test "a non-JSON set (an old WAL record) is ignored, not a crash", ctx do
