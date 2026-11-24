@@ -4306,8 +4306,8 @@ export interface Schemas {
     policies?: Array<Schemas["RetentionPolicy"]>;
   };
   RetentionPoliciesUpdateOutput: {
-    /** shorter: existing data past the new retention is deleted at the next daily window (02:30 UTC); longer: existing data keeps its old expiry */
-    existing_data?: "deleted_at_next_window" | "keeps_old_expiry" | "unchanged";
+    /** shorter: existing data past the new retention is deleted at the next daily window (02:30 UTC); longer: existing data keeps its old expiry; not_enforced: no job deletes this kind yet */
+    existing_data?: "deleted_at_next_window" | "keeps_old_expiry" | "unchanged" | "not_enforced";
     policy?: Schemas["RetentionPolicy"];
   };
   RetentionPolicy: {
