@@ -113,7 +113,15 @@ defmodule Ket.Alerts.Channels do
 
   defp slack(_a, _msg), do: {:error, "slack needs url, or token and channel"}
 
-  defp slack_text(msg), do: "*#{msg.title}*\n#{msg.text}#{link(msg)}"
+  # crash text is untrusted: escaped so `<!channel>` or `<https://x|label>` cannot ping or label links
+  defp slack_text(msg), do: "*#{slack_escape(msg.title)}*\n#{slack_escape(msg.text)}#{link(msg)}"
+
+  defp slack_escape(s),
+    do: s |> to_string() |> String.replace(["&", "<", ">"], &slack_entity/1)
+
+  defp slack_entity("&"), do: "&amp;"
+  defp slack_entity("<"), do: "&lt;"
+  defp slack_entity(">"), do: "&gt;"
 
   defp email(to, msg) do
     case config(:smtp_url, boot(:smtp_url)) do

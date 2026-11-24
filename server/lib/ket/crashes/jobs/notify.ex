@@ -5,8 +5,8 @@ defmodule Ket.Crashes.Jobs.Notify do
   so each (rule, issue, action) sends at most once per interval. Args: `env_id`, `rule_id`, `issue_id`, `action`
   (index into the rule's actions), `event` (`trigger` | `resolve`) and the alert's snapshot (`short_id`, `title`,
   `culprit`, `level`, `priority`, `release`, `client`, `crash_id`, `reasons`, `occurrences_24h`, `users_24h`,
-  `link`, `content`: the crash's fullContent cut to 64 KiB, attached to Discord as `crash.txt` unless the action
-  says `attach: false`). The rule is re-read: a deleted or disabled rule, or a removed action, cancels the job.
+  `link`, `content`: the crash's fullContent cut to 64 KiB, attached to Discord as `crash.txt`; only Discord actions
+  without `attach: false` carry it, as job args outlive erasure and retention). The rule is re-read: a deleted or disabled rule, or a removed action, cancels the job.
   `*_secret` fields are resolved from the env's secret values when the job runs.
   """
   use Oban.Worker, queue: :webhooks, max_attempts: 5
