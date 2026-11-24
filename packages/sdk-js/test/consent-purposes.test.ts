@@ -186,6 +186,8 @@ describe("revoking and re-prompting", () => {
     // the queued event was dropped, not sent once the network came back
     expect(edge.batches()).toHaveLength(tried);
     expect(edge.proofs().map((p) => p.properties.purposes.analytics)).toEqual(["denied"]);
+    // the withdrawal is recorded for the user who withdrew, not the fresh identity
+    expect(edge.proofs().map((p) => [p.anonymous_id, p.app_user_id])).toEqual([[aid, "u_1"]]);
     expect(stored()).not.toContain("u_1");
   });
 

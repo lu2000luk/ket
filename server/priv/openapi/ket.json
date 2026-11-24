@@ -17424,7 +17424,7 @@
             "x-validate": null
           },
           "consent": {
-            "description": "the enforced bitmask (06 §5.3.1)",
+            "description": "the bitmask the client sent (06 §5.3.1)",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
@@ -17443,7 +17443,7 @@
             "x-validate": null
           },
           "granted": {
-            "description": "the purposes the enforced bitmask grants",
+            "description": "the purposes the sent bitmask grants",
             "items": {
               "type": "string",
               "x-struct": null,
@@ -26244,7 +26244,7 @@
     "/api/v1/environments/{env_id}/consent-records": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's consent proof ledger, newest first (default 50, at most 200 per page; pass `next` as\n`after` for the next page): one record per consent decision an SDK or banner sent ($consent), kept 5 years.\nEach record: time, the user (distinct, anonymous and app user id, null without pii:read), the enforced\npurposes bitmask and the purposes it grants, the purpose states as recorded, privacy-policy and banner\nversions, the source (banner, api, settings, tcf), Global Privacy Control, the TCF string, and the region and\nmode the edge applied. Filters: from/to, user, source, region.\n",
+        "description": "Lists the environment's consent proof ledger, newest first (default 50, at most 200 per page; pass `next` as\n`after` for the next page): one record per consent decision an SDK or banner sent ($consent), kept 5 years.\nEach record: time, the user (distinct, anonymous and app user id, null without pii:read; ids, time and bits\nare as the client sent them), the purposes bitmask and the purposes it grants, the purpose states as recorded, privacy-policy and banner\nversions, the source (banner, api, settings, tcf), Global Privacy Control, the TCF string, and the region and\nmode the edge applied (gpc is true when the request carried Sec-GPC). Filters: from/to, user (needs\npii:read), source, region.\n",
         "operationId": "consent_records.list",
         "parameters": [
           {
@@ -26339,12 +26339,12 @@
             }
           },
           {
-            "description": "an app user id or anonymous id (needs pii:read to be useful)",
+            "description": "an app user id or anonymous id (needs pii:read: forbidden without it)",
             "in": "query",
             "name": "user",
             "required": false,
             "schema": {
-              "description": "an app user id or anonymous id (needs pii:read to be useful)",
+              "description": "an app user id or anonymous id (needs pii:read: forbidden without it)",
               "maxLength": 200,
               "type": "string",
               "x-struct": null,

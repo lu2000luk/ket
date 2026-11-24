@@ -1924,13 +1924,13 @@ export interface Schemas {
     /** null without pii:read */
     app_user_id?: string | null;
     banner_version?: string | null;
-    /** the enforced bitmask (06 §5.3.1) */
+    /** the bitmask the client sent (06 §5.3.1) */
     consent?: number;
     /** null without pii:read */
     distinct_id?: string | null;
     /** the browser sent Global Privacy Control */
     gpc?: boolean;
-    /** the purposes the enforced bitmask grants */
+    /** the purposes the sent bitmask grants */
     granted?: Array<string>;
     /** the $consent event id */
     id?: string;
@@ -7930,7 +7930,7 @@ export interface Ops {
       source?: string;
       /** decision time < to */
       to?: string;
-      /** an app user id or anonymous id (needs pii:read to be useful) */
+      /** an app user id or anonymous id (needs pii:read: forbidden without it) */
       user?: string;
     };
     output: Schemas["ConsentRecordsListOutput"]; page: "records";

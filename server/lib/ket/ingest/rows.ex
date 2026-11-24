@@ -323,11 +323,7 @@ defmodule Ket.Ingest.Rows do
       banner_version: short(p["banner_version"]),
       source: short(p["source"]),
       gpc: if(p["gpc"] == true, do: 1, else: 0),
-      tcf:
-        if(is_binary(p["tcf"]),
-          do: binary_part(p["tcf"], 0, min(byte_size(p["tcf"]), 8192)),
-          else: ""
-        ),
+      tcf: if(is_binary(p["tcf"]), do: utf8_cut(p["tcf"], 8192), else: ""),
       region: short(p["region"]),
       mode: short(p["mode"]),
       received_at: at,
@@ -535,6 +531,16 @@ defmodule Ket.Ingest.Rows do
 
   defp uint32(n) when is_integer(n) and n in 0..0xFFFFFFFF, do: n
   defp uint32(_), do: 0
+
+  # at most `max` bytes, cut back to a UTF-8 boundary (a split sequence would break JSON encoding on read)
+  defp utf8_cut(v, max) when byte_size(v) <= max, do: v
+
+  defp utf8_cut(v, max) do
+    Enum.find_value(0..3, "", fn n ->
+      cut = binary_part(v, 0, max - n)
+      if String.valid?(cut), do: cut
+    end)
+  end
 
   defp short(v) when is_binary(v) and byte_size(v) <= 200, do: v
   defp short(_), do: ""

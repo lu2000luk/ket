@@ -178,8 +178,7 @@ defmodule Ket.Compliance.Consent do
 
     cond do
       elem(ev, 0) == "$consent" ->
-        stamp = %{"region" => meta[:region], "mode" => Atom.to_string(mode)}
-        record(ev, flag?, bits, :maps.filter(fn _, v -> v != nil end, stamp))
+        record(ev, flag?, bits, stamp(mode, meta))
 
       band(bits, @analytics) == 0 ->
         {:drop, :consent_dropped}
@@ -229,6 +228,16 @@ defmodule Ket.Compliance.Consent do
 
   # the proof record keeps its ids and sent bits but only the record fields, plus the region and mode the edge applied
   # (`stamp`: the client cannot set them)
+  # a Sec-GPC request records gpc true whatever the client property said
+  defp stamp(mode, meta) do
+    %{
+      "region" => meta[:region],
+      "mode" => Atom.to_string(mode),
+      "gpc" => if(gpc?(meta), do: true)
+    }
+    |> Map.reject(fn {_, v} -> is_nil(v) end)
+  end
+
   defp record(ev, flag?, bits, stamp) do
     set = if flag?, do: %{"$marketing_opt_out" => band(bits, @marketing) == 0}
     props = ev |> elem(8) |> decode() |> Map.take(@record_fields) |> Map.merge(stamp) |> encode()
