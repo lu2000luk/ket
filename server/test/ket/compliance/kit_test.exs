@@ -109,6 +109,14 @@ defmodule Ket.Compliance.KitTest do
     assert md =~ "| ai_provider | Anthropic | api.anthropic.com | us |"
   end
 
+  test "compliance.controls is the catalog of the docs and the evidence pack", c do
+    assert {:ok, %{controls: controls}} =
+             Ops.run("compliance.controls", c.owner, %{"org_id" => c.org.id})
+
+    assert controls == Controls.index()
+    assert %{status: "built", tsc: "CC6.1"} = Enum.find(controls, &(&1.id == "access"))
+  end
+
   test "the privacy notice lists the env's data kinds, consent mode and providers", c do
     configure(c)
 
