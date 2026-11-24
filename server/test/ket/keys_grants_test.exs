@@ -663,6 +663,17 @@ defmodule Ket.KeysGrantsTest do
       assert {:error, %{code: :forbidden}} = on.("keys.revoke", theirs, %{})
       assert {:ok, _} = on.("keys.revoke", new_id, %{})
 
+      # a token never self-serves (review f145: narrow pat -> sibling pat, child pat outliving its parent)
+      {:ok, %{id: sibling}} = create.(session, %{})
+      as_pat = %{dev | key_id: id, grants: %{}}
+      assert {:error, %{code: :forbidden}} = create.(as_pat, %{})
+
+      assert {:error, %{code: :forbidden}} =
+               Ops.run("keys.rotate", as_pat, %{"org_id" => c.org.id, "key_id" => sibling})
+
+      # an actor bound to another org does not self-serve here (review f145: cross-org pat)
+      assert {:error, %{code: :forbidden}} = create.(%{dev | org_id: Ecto.UUID.generate()}, %{})
+
       # someone outside the org gets nothing
       stranger = %Actor{kind: :member, id: Repo.insert!(%Member{email: "x@y.z"}).id, org_id: nil}
 
