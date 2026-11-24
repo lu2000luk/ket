@@ -35,8 +35,8 @@ defmodule Ket.Feedback.DSRStore do
         Enum.map(rows, &(&1 |> Map.take(@fields) |> Map.put(:contact_email, email(&1))))
       )
 
-    for %{screenshot_key: k} <- rows, is_binary(k), do: ExportSink.add_object(sink, k)
-    {:ok, length(rows)}
+    keys = for %{screenshot_key: k} <- rows, is_binary(k), do: k
+    with {:ok, _} <- ExportSink.add_objects(sink, keys), do: {:ok, length(rows)}
   end
 
   @impl true
@@ -58,7 +58,7 @@ defmodule Ket.Feedback.DSRStore do
   defp deleted?(key), do: Ket.Storage.delete(key) in [:ok, {:error, :invalid_key}]
 
   @impl true
-  def verify(s), do: {:ok, Repo.aggregate(query(s), :count)}
+  def verify(s, _opts), do: {:ok, Repo.aggregate(query(s), :count)}
 
   @impl true
   def restrict(_s, _on), do: :unsupported

@@ -51,7 +51,7 @@ defmodule Ket.Revenue.DSRStore do
   end
 
   @impl true
-  def verify(s),
+  def verify(s, _opts),
     do: {:ok, Repo.aggregate(customers(s), :count) + Repo.aggregate(subscriptions(s), :count)}
 
   @impl true

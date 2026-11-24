@@ -51,6 +51,26 @@ defmodule Ket.Compliance.ExportSink do
   end
 
   @doc """
+  Adds every object of `keys` (`add_object/2`). A missing object (expired, deleted) is skipped; any other read
+  error fails the export (the job retries) instead of handing out an incomplete one. Returns how many were added.
+  """
+  @spec add_objects(t(), [String.t()]) :: {:ok, non_neg_integer()} | {:error, Error.t()}
+  def add_objects(sink, keys) do
+    Enum.reduce_while(keys, {:ok, 0}, fn key, {:ok, n} ->
+      case add_object(sink, key) do
+        :ok ->
+          {:cont, {:ok, n + 1}}
+
+        {:error, e} when e in [:enoent, :not_found, :invalid_key] ->
+          {:cont, {:ok, n}}
+
+        {:error, _} ->
+          {:halt, {:error, Error.new(:unavailable, "an object of the export is unreadable")}}
+      end
+    end)
+  end
+
+  @doc """
   The zip of everything written, with `manifest.json` (`meta` merged in: the request, the stores and their row
   counts) and `README.html`; the staging directory is removed.
   """

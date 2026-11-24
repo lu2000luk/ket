@@ -313,11 +313,7 @@ defmodule Ket.Ingest.EnvConfig do
   defp rate(_), do: nil
 
   @doc false
-  def pii_key(env_id) do
-    {:ok, bin} = Ket.ID.decode(env_id, "env")
-    secret = Application.get_env(:ket, :boot, [])[:secret_key_base] || "ket-dev-pii"
-    :crypto.mac(:hmac, :sha256, secret, ["ket:pii:v1", bin])
-  end
+  defdelegate pii_key(env_id), to: Ket.Compliance.Subject
 
   defp bin(id) do
     {:ok, {_, b}} = Ket.ID.decode(id)

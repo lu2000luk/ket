@@ -111,34 +111,45 @@ defmodule Ket.Compliance.DeleteBatcher do
   defp merge(_, acc), do: acc
 
   defp run(store, sweep, tasks, sets, batch, opts) do
-    with_sets = for t <- tasks, s = sets[t.dsr_id], do: {t, s}
+    {ready, missing} = Enum.split_with(tasks, &Map.has_key?(sets, &1.dsr_id))
 
-    case {Registry.fetch(store), with_sets} do
-      {:error, _} ->
+    case Registry.fetch(store) do
+      :error ->
         finish(tasks, "skipped", nil, batch, "store no longer registered")
         {:ok, length(tasks)}
 
-      {_, []} ->
-        finish(tasks, "failed", nil, batch, "subject set missing")
-        {:ok, 0}
-
-      {{:ok, mod}, _} ->
-        opts = if sweep, do: Keyword.put(opts, :before, max_watermark(tasks)), else: opts
-
-        case mod.erase(Enum.map(with_sets, &elem(&1, 1)), opts) do
-          {:ok, n} ->
-            finish(Enum.map(with_sets, &elem(&1, 0)), "done", n, batch, nil)
-            {:ok, length(with_sets)}
-
-          {:error, e} = err ->
-            Logger.warning("ket dsr: #{store} batch failed: #{e.message}")
-            retry(Enum.map(with_sets, &elem(&1, 0)), e.message)
-            err
-        end
+      {:ok, mod} ->
+        erase(mod, sweep, Enum.map(ready, &{&1, sets[&1.dsr_id]}), batch, opts)
+        |> merge(unreadable(missing))
     end
   end
 
-  # the sweep re-run deletes rows up to the latest erasure point of the batch (tasks of one window: minutes apart)
+  defp erase(_mod, _sweep, [], _batch, _opts), do: {:ok, 0}
+
+  defp erase(mod, sweep, with_sets, batch, opts) do
+    tasks = Enum.map(with_sets, &elem(&1, 0))
+    opts = if sweep, do: Keyword.put(opts, :before, max_watermark(tasks)), else: opts
+
+    case mod.erase(Enum.map(with_sets, &elem(&1, 1)), opts) do
+      {:ok, n} ->
+        finish(tasks, "done", n, batch, nil)
+        {:ok, length(tasks)}
+
+      {:error, e} = err ->
+        Logger.warning("ket dsr: #{mod.name()} batch failed: #{e.message}")
+        retry(tasks, e.message)
+        err
+    end
+  end
+
+  # a subject set that could not be read (object storage, Vault): retried like a store error, failed after 10
+  defp unreadable([]), do: {:ok, 0}
+
+  defp unreadable(tasks) do
+    retry(tasks, "subject set unreadable")
+    {:error, Ket.Error.new(:unavailable, "subject set unreadable")}
+  end
+
   defp max_watermark(tasks) do
     ids = tasks |> Enum.map(& &1.dsr_id) |> Enum.uniq()
 

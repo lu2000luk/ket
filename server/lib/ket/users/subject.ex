@@ -57,10 +57,13 @@ defmodule Ket.Users.Subject do
     sql = """
     SELECT DISTINCT toString(user_id) FROM user_properties FINAL
     WHERE env_id = {env:UUID} AND key IN ('$email', 'email') AND is_deleted = 0
-      AND lowerUTF8(JSONExtractString(value)) = lowerUTF8({v:String})
+      AND (lowerUTF8(JSONExtractString(value)) = lowerUTF8({v:String})
+        OR JSONExtractString(value) IN {h:Array(String)})
     """
 
-    with {:ok, rows} <- query(opts, sql, %{"env" => env_uuid(env_id), "v" => v}),
+    params = %{"env" => env_uuid(env_id), "v" => v, "h" => opts[:hashes] || []}
+
+    with {:ok, rows} <- query(opts, sql, params),
          do: {:ok, Enum.map(rows, fn [u] -> usr(u) end), %{app: [], anon: []}}
   end
 
