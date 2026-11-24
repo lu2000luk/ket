@@ -1907,6 +1907,51 @@
         "x-struct": "Elixir.Ket.Ops.Issues.BulkUpdate.Output",
         "x-validate": null
       },
+      "PrivacySettings": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "geo_precision": {
+            "enum": [
+              "city",
+              "region",
+              "country",
+              "none"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ip_mode": {
+            "description": "drop: GeoIP then discard; truncate: /24 and /48 stored; full: stored",
+            "enum": [
+              "drop",
+              "truncate",
+              "full"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ua_mode": {
+            "description": "parsed: browser/os/device only; full: the raw string also in properties.$user_agent",
+            "enum": [
+              "parsed",
+              "full"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PrivacySettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.PrivacySettings.Settings",
+        "x-validate": null
+      },
       "ScriptsListOutput": {
         "properties": {
           "next": {
@@ -2673,6 +2718,69 @@
         "title": "PluginsReloadOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Plugins.Reload.Output",
+        "x-validate": null
+      },
+      "PiiRulesTestResult": {
+        "properties": {
+          "dropped": {
+            "description": "a drop_event rule matched: the item would not be stored",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "findings": {
+            "items": {
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "class": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "detector": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "description": "JSON pointer of the value (\"\" for text)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flagged": {
+            "description": "flag_only detectors ($pii_detected)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "the sample as ingest would store it (null: the whole value dropped)",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PiiRulesTestResult",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.PiiRules.Test.Output",
         "x-validate": null
       },
       "EnvDataKeysListOutput": {
@@ -10576,6 +10684,103 @@
       },
       "ConsentConfig": {
         "properties": {
+          "banner": {
+            "properties": {
+              "default_locale": {
+                "maxLength": 35,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "layout": {
+                "enum": [
+                  "bar",
+                  "box",
+                  "modal"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "links": {
+                "additionalProperties": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "`privacy_policy`, `cookie_policy`, `imprint`: http(s) URLs",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "policy_version": {
+                "description": "privacy-policy version; a decision for another version re-prompts",
+                "maxLength": 64,
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "purposes": {
+                "description": "the purposes the settings layer lists",
+                "items": {
+                  "enum": [
+                    "analytics",
+                    "marketing",
+                    "personalization",
+                    "replay",
+                    "ai_logging"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "reprompt_days": {
+                "maximum": 3650,
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "show_only_opt_in": {
+                "description": "show the banner only where the applied mode is opt_in",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "texts": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "locale (`en`, `pt-BR`) → text key → string (at most 2000 bytes); keys: title, description, accept_all, reject_all, customize, save, close, settings, analytics, analytics_description, marketing, marketing_description, personalization, personalization_description, replay, replay_description, ai_logging, ai_logging_description",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "description": "derived from the config; recorded as banner_version",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "enforcement": {
             "enum": [
               "strict",
@@ -12250,6 +12455,76 @@
         "title": "DataSubjectRequest",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Dsr.Item",
+        "x-validate": null
+      },
+      "ComplianceControlsOutput": {
+        "properties": {
+          "controls": {
+            "items": {
+              "properties": {
+                "area": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "control": {
+                  "description": "what Ket provides",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "evidence": {
+                  "description": "files of the evidence pack",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "iso": {
+                  "description": "ISO 27001 Annex A",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "built, planned or planned (roadmap #n)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "tsc": {
+                  "description": "SOC 2 Trust Services Criteria",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ComplianceControlsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Compliance.Controls.Output",
         "x-validate": null
       },
       "AiEvalDataset": {
@@ -14306,6 +14581,107 @@
         "x-struct": "Elixir.Ket.Ops.Git.Schemas.RefResult",
         "x-validate": null
       },
+      "PiiRules": {
+        "properties": {
+          "actions": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "enum": [
+                  "redact",
+                  "hash",
+                  "drop_property",
+                  "drop_event",
+                  "flag_only",
+                  "keep"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "description": "context (event_props, crash, breadcrumbs, feedback, ai_outbound) → action",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "the effective action per class and context (defaults with the env's rules applied)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "detectors": {
+            "items": {
+              "properties": {
+                "builtin": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "class": {
+                  "enum": [
+                    "secret",
+                    "contact",
+                    "identifier"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "locked": {
+                  "description": "cannot be disabled in this env",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "pattern": {
+                  "description": "custom detectors only",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "production": {
+            "description": "a production env: secret detectors stay on and secrets are always redacted or dropped",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PiiRules",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.PiiRules.Rules",
+        "x-validate": null
+      },
       "SqlHistoryOutput": {
         "properties": {
           "next": {
@@ -15124,6 +15500,29 @@
         "title": "SqlTranslateOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.Translate.Output",
+        "x-validate": null
+      },
+      "ConsentRecordsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentRecord"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConsentRecordsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ConsentRecords.List.Output",
         "x-validate": null
       },
       "UsersListOutput": {
@@ -17042,6 +17441,136 @@
         "title": "Environment",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Environments.Create.Output",
+        "x-validate": null
+      },
+      "ConsentRecord": {
+        "properties": {
+          "anonymous_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "app_user_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "banner_version": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "consent": {
+            "description": "the bitmask the client sent (06 §5.3.1)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "distinct_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "gpc": {
+            "description": "the browser sent Global Privacy Control",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "granted": {
+            "description": "the purposes the sent bitmask grants",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the $consent event id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "description": "the mode the edge applied",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy_version": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "purposes": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "purpose → granted | denied, as the SDK recorded them",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "received_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "region": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "session_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tcf": {
+            "description": "the IAB TCF string",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "description": "the derived user UUID",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConsentRecord",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ConsentRecords.List.Record",
         "x-validate": null
       },
       "EventsTailFrame": {
@@ -23220,6 +23749,78 @@
         "x-struct": "Elixir.Ket.Ops.Compliance.EvidenceExport.Output",
         "x-validate": null
       },
+      "PiiFindingsPage": {
+        "properties": {
+          "findings": {
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "what ingest did: redact, hash, drop_property, ...",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "class": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "context": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "detector": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inserted_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "description": "JSON pointer of the value in the item",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ref": {
+                  "description": "the event uuid or crash event id",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PiiFindingsPage",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.PiiFindings.List.Output",
+        "x-validate": null
+      },
       "ScriptHandlersReloadOutput": {
         "description": "{version, hooks: count}",
         "properties": {},
@@ -25778,6 +26379,153 @@
           "compliance"
         ],
         "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/consent-records": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's consent proof ledger, newest first (default 50, at most 200 per page; pass `next` as\n`after` for the next page): one record per consent decision an SDK or banner sent ($consent), kept 5 years.\nEach record: time, the user (distinct, anonymous and app user id, null without pii:read; ids, time and bits\nare as the client sent them), the purposes bitmask and the purposes it grants, the purpose states as recorded, privacy-policy and banner\nversions, the source (banner, api, settings, tcf), Global Privacy Control, the TCF string, and the region and\nmode the edge applied (gpc is true when the request carried Sec-GPC). Filters: from/to, user (needs\npii:read), source, region.\n",
+        "operationId": "consent_records.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "decision time >= from",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "decision time >= from",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "default 50",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the region the edge applied (DE, US-CA)",
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "description": "the region the edge applied (DE, US-CA)",
+              "maxLength": 16,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "banner, api, settings, tcf",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "banner, api, settings, tcf",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "decision time < to",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "decision time < to",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an app user id or anonymous id (needs pii:read: forbidden without it)",
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "description": "an app user id or anonymous id (needs pii:read: forbidden without it)",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecordsListOutput"
+                }
+              }
+            },
+            "description": "List consent decisions (proof of consent)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List consent decisions (proof of consent)",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "records"
+        },
         "x-ket-permission": "compliance:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
@@ -29208,6 +29956,57 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/compliance/controls": {
+      "get": {
+        "callbacks": {},
+        "description": "The SOC 2 / ISO 27001 control catalog of the install: per control its id, Trust Services Criteria, ISO/IEC\n27001:2022 Annex A references, area, what Ket provides, whether it is built or planned, and the evidence pack\nfiles (compliance.evidence_export) that evidence it. The same catalog as docs/compliance/control-mapping.md\nand the pack's controls.json.\n",
+        "operationId": "compliance.controls",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceControlsOutput"
+                }
+              }
+            },
+            "description": "List the audit-readiness control catalog"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the audit-readiness control catalog",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/ai/presets/render": {
@@ -42779,6 +43578,131 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/pii-findings": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists a sample of the PII the ingest scrubber found in an environment, newest first: the context (event_props,\ncrash, breadcrumbs, ...), the detector and class, the action taken (redact, hash, drop_property, drop_event,\nflag_only), the JSON-pointer path of the value and the item's id (event uuid or crash event id). Values are never\nstored. At most one sample per context and detector per minute and node; kept 30 days. Use it to tune pii_rules\n(e.g. tag a property or add a custom detector).\n",
+        "operationId": "pii_findings.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "enum": [
+                "secret",
+                "contact",
+                "identifier"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "context",
+            "required": false,
+            "schema": {
+              "enum": [
+                "event_props",
+                "crash",
+                "breadcrumbs",
+                "feedback",
+                "ai_outbound"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a built-in or custom detector name",
+            "in": "query",
+            "name": "detector",
+            "required": false,
+            "schema": {
+              "description": "a built-in or custom detector name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PiiFindingsPage"
+                }
+              }
+            },
+            "description": "List sampled PII findings (the PII review queue)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List sampled PII findings (the PII review queue)",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "findings"
+        },
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/satisfaction/estimates": {
       "get": {
         "callbacks": {},
@@ -48113,6 +49037,232 @@
         "tags": [
           "api"
         ]
+      }
+    },
+    "/api/v1/environments/{env_id}/pii-rules": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the PII detectors that scan ingested data in an environment (built-ins: url_credentials, sensitive_param,\nauth_header, api_key, jwt, credit_card, iban, us_ssn, email, phone, ip_address; then the environment's custom\nregex detectors) with their class (secret, contact, identifier) and whether they run, plus the effective action\nper class and context (event_props, crash, breadcrumbs, feedback, ai_outbound): redact, hash, drop_property,\ndrop_event, flag_only or keep. In production environments secret detectors cannot be disabled and secrets are\nalways redacted or dropped. Paged over the detectors.\n",
+        "operationId": "pii_rules.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PiiRules"
+                }
+              }
+            },
+            "description": "List an environment's PII detectors and redaction rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List an environment's PII detectors and redaction rules",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "detectors"
+        },
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes how ingest handles PII found in an environment: `actions` (class → context → action, merged over the\nstored rules; contexts event_props, crash, breadcrumbs, feedback, ai_outbound; actions redact, hash = a keyed\npseudonym so funnels still work, drop_property, drop_event, flag_only = keep and add $pii_detected, keep),\n`disabled` (built-in detectors that do not run) and `custom` (up to 50 regex detectors with a name and a class).\nProduction environments refuse disabling secret detectors or weakening secrets. Applies to data ingested after\nthe change; try rules first with pii_rules.test.\n",
+        "operationId": "pii_rules.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "actions": {
+                    "additionalProperties": {
+                      "additionalProperties": {
+                        "enum": [
+                          "redact",
+                          "hash",
+                          "drop_property",
+                          "drop_event",
+                          "flag_only",
+                          "keep"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "description": "context (event_props, crash, breadcrumbs, feedback, ai_outbound) → action",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "class (secret, contact, identifier) → context → action, merged over the stored rules",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "custom": {
+                    "description": "custom regex detectors (replaces the list)",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "class": {
+                          "enum": [
+                            "secret",
+                            "contact",
+                            "identifier"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "name": {
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "pattern": {
+                          "description": "a PCRE regular expression",
+                          "maxLength": 512,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "class",
+                        "pattern"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "disabled": {
+                    "description": "built-in detectors that do not run (replaces the list)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 11,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.PiiRules.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PiiRules"
+                }
+              }
+            },
+            "description": "Change an environment's PII redaction rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an environment's PII redaction rules",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/sql/translate": {
@@ -58882,6 +60032,184 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/pii-rules/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs an environment's PII scrubber on sample text or a sample JSON value, as ingest would for a context\n(event_props by default; crash, breadcrumbs, feedback, ai_outbound) and returns the scrubbed result with the\nfindings (detector, class, action, JSON-pointer path), whether a drop_event rule matched and the flag_only\ndetectors. `rules` tries draft rules (the pii_rules.update shape, e.g. a new custom regex) without saving them.\nNothing is stored or counted.\n",
+        "operationId": "pii_rules.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "context": {
+                    "description": "default event_props",
+                    "enum": [
+                      "event_props",
+                      "crash",
+                      "breadcrumbs",
+                      "feedback",
+                      "ai_outbound"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rules": {
+                    "additionalProperties": false,
+                    "description": "draft rules (the pii_rules.update shape) merged over the stored ones for this test only",
+                    "properties": {
+                      "actions": {
+                        "additionalProperties": {
+                          "additionalProperties": {
+                            "enum": [
+                              "redact",
+                              "hash",
+                              "drop_property",
+                              "drop_event",
+                              "flag_only",
+                              "keep"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "description": "context (event_props, crash, breadcrumbs, feedback, ai_outbound) → action",
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "class → context → action",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "custom": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "class": {
+                              "enum": [
+                                "secret",
+                                "contact",
+                                "identifier"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "name": {
+                              "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "pattern": {
+                              "description": "a PCRE regular expression",
+                              "maxLength": 512,
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "class",
+                            "pattern"
+                          ],
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 50,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "disabled": {
+                        "items": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 11,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "text": {
+                    "description": "sample text",
+                    "maxLength": 65536,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "value": {
+                    "description": "a sample JSON value instead of text (e.g. event properties)",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.PiiRules.Test.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PiiRulesTestResult"
+                }
+              }
+            },
+            "description": "Run the PII scrubber on a sample"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run the PII scrubber on a sample",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/route": {
       "get": {
         "callbacks": {},
@@ -63299,7 +64627,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how the edge enforces consent: `mode` (auto by region is the default; opt_in, opt_out, cookieless),\n`region_overrides` (region → mode entries that replace the defaults for auto, e.g. GB → opt_out) and\n`enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent). Omitted fields are kept.\nCookieless reduces but does not remove the need for consent; it never rewrites server-key (`ket_sk_`) events'\nidentities. Under auto, server-key events without a per-event `consent` get analytics only (no region is known\nfor a backend): send `consent` per event to grant marketing or personalization.\n",
+        "description": "Changes how the edge enforces consent: `mode` (auto by region is the default; opt_in, opt_out, cookieless),\n`region_overrides` (region → mode entries that replace the defaults for auto, e.g. GB → opt_out) and\n`enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent) and `banner` (the cookie\nbanner: layout, purposes, texts per locale, links, show_only_opt_in, policy_version, reprompt_days; replaced\nwhole). Omitted fields are kept.\nCookieless reduces but does not remove the need for consent; it never rewrites server-key (`ket_sk_`) events'\nidentities. Under auto, server-key events without a per-event `consent` get analytics only (no region is known\nfor a backend): send `consent` per event to grant marketing or personalization.\n",
         "operationId": "consent_configs.update",
         "parameters": [
           {
@@ -63321,6 +64649,98 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "banner": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "default_locale": {
+                        "maxLength": 35,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "layout": {
+                        "enum": [
+                          "bar",
+                          "box",
+                          "modal"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "links": {
+                        "additionalProperties": {
+                          "maxLength": 2048,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "`privacy_policy`, `cookie_policy`, `imprint`: http(s) URLs",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "policy_version": {
+                        "description": "privacy-policy version; a decision for another version re-prompts",
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "purposes": {
+                        "description": "the purposes the settings layer lists",
+                        "items": {
+                          "enum": [
+                            "analytics",
+                            "marketing",
+                            "personalization",
+                            "replay",
+                            "ai_logging"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "reprompt_days": {
+                        "maximum": 3650,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "show_only_opt_in": {
+                        "description": "show the banner only where the applied mode is opt_in",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "texts": {
+                        "additionalProperties": {
+                          "additionalProperties": {
+                            "maxLength": 2000,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "locale (`en`, `pt-BR`) → text key → string (at most 2000 bytes); keys: title, description, accept_all, reject_all, customize, save, close, settings, analytics, analytics_description, marketing, marketing_description, personalization, personalization_description, replay, replay_description, ai_logging, ai_logging_description",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "enforcement": {
                     "enum": [
                       "strict",
@@ -69466,6 +70886,152 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/environments/{env_id}/privacy-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads how ingest treats end-user network data in an environment: ip_mode (drop = GeoIP lookup then discard, the\ndefault; truncate = IPv4 /24 and IPv6 /48 stored; full = stored), geo_precision (city, region, country or none)\nand ua_mode (parsed = browser, OS and device columns only; full = the raw user-agent string kept too).\n",
+        "operationId": "privacy_settings.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacySettings"
+                }
+              }
+            },
+            "description": "Read an environment's IP, geo and user-agent settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an environment's IP, geo and user-agent settings",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes how ingest treats end-user network data; omitted fields are kept. ip_mode: drop (GeoIP lookup, then the\naddress is discarded; the default), truncate (IPv4 /24, IPv6 /48 stored) or full (the address is stored: personal\ndata, so it needs compliance:admin, a human confirmation and is audited). geo_precision: city, region, country or\nnone (no GeoIP columns). ua_mode: parsed (browser, OS and device columns) or full (the raw user-agent string is\nkept in properties.$user_agent). Applies to events ingested after the change.\n",
+        "operationId": "privacy_settings.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "geo_precision": {
+                    "enum": [
+                      "city",
+                      "region",
+                      "country",
+                      "none"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ip_mode": {
+                    "enum": [
+                      "drop",
+                      "truncate",
+                      "full"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ua_mode": {
+                    "enum": [
+                      "parsed",
+                      "full"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.PrivacySettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacySettings"
+                }
+              }
+            },
+            "description": "Change an environment's IP, geo and user-agent settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an environment's IP, geo and user-agent settings",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/git/remotes": {
@@ -76013,7 +77579,7 @@
     "/api/v1/environments/{env_id}/crashes/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Reads one crash occurrence by its event id with the full normalized event in `payload`: exception chain with\nframes, threads, breadcrumbs, contexts (os, device, app, browser), tags, request (without cookies or bodies),\nthe attachment list, the user, issue_id and grouping (fingerprint and components). Stacks are not\nsymbolicated yet. The user ids and distinct_id are null for\ncallers without pii:read.\n",
+        "description": "Reads one crash occurrence by its event id with the full normalized event in `payload`: exception chain with\nframes, threads, breadcrumbs, contexts (os, device, app, browser), tags, request (without cookies or bodies),\nthe attachment list, the user, issue_id and grouping (fingerprint and components). Stacks are not\nsymbolicated yet. Without pii:read the user ids and distinct_id are null and PII left in text is masked\n(emails j***@e***.com, phones +44 *** *** 123, IPs [ip]).\n",
         "operationId": "crashes.get",
         "parameters": [
           {
