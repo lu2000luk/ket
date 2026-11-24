@@ -118,7 +118,10 @@ export function EnvSwitcher({ scope, rail = false }: { scope: Scope; rail?: bool
             {!rail && (
               <>
                 <span className="max-w-36 truncate">{env?.name ?? t("switcher.choose_env")}</span>
-                {env && <span className="text-muted-foreground">{t(`env.${env.kind}`)}</span>}
+                {/* the kind only when the name does not already say it ("Production production") */}
+                {env && env.name.toLowerCase() !== env.kind && (
+                  <span className="text-muted-foreground">{t(`env.${env.kind}`)}</span>
+                )}
                 <ChevronsUpDown aria-hidden className="size-3 shrink-0 opacity-60" />
               </>
             )}

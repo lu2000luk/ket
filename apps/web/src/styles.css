@@ -11,7 +11,7 @@
  * below, so every house component follows the tokens.
  */
 @theme inline {
-  /* type scale: size / line height / weight (weights 400, 500, 600 only) */
+  /* type scale: size / line height / weight (weights 400, 500, 600 only). Not `text-code`: `--color-code` owns it */
   --text-title: 1.25rem;
   --text-title--line-height: 1.75rem;
   --text-title--font-weight: 600;
@@ -28,8 +28,8 @@
   --text-kpi: 1.75rem;
   --text-kpi--line-height: 2rem;
   --text-kpi--font-weight: 600;
-  --text-code: 0.75rem;
-  --text-code--line-height: 1.125rem;
+  --text-mono: 0.75rem;
+  --text-mono--line-height: 1.125rem;
   /* the house `text-sm` is the body size (13/20): coss controls and older pages use it */
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.25rem;

@@ -76,7 +76,7 @@ screen answers "what matters here" in one glance: one title, one primary action,
 ## Building blocks (as built, Milestone F)
 
 Tokens live in `src/styles.css` and come out as utilities: type `text-title` / `text-section` / `text-body` /
-`text-meta` / `text-micro` / `text-kpi` / `text-code` (`text-sm` is the 13/20 body size too); ramp `bg-gray-100` …
+`text-meta` / `text-micro` / `text-kpi` / `text-mono` (`text-sm` is the 13/20 body size too); ramp `bg-gray-100` …
 `text-gray-1000`; accent `bg-brand`, `text-brand-text`, `bg-brand-subtle`; semantic `success` / `warning` /
 `destructive` / `info` (`-foreground` for text); radii `rounded-sm` 4, `rounded-lg` 6 (controls), `rounded-xl` 8
 (cards, panels, popovers), `rounded-3xl` 12 (dialogs, sheets); `shadow-float` / `shadow-dialog` for floating layers

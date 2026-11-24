@@ -185,7 +185,7 @@ export function AppShell({
           ) : (
             <Link
               to="/"
-              className="rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="me-auto rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Ket
             </Link>

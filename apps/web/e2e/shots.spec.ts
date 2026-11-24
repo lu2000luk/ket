@@ -68,6 +68,13 @@ for (const shot of SHOTS) {
           })
           .catch(() => {});
         await page.evaluate(() => document.fonts.ready);
+        // the page scrolls inside <main>: grow the viewport to its content so the PNG shows the whole page
+        const h = await page.evaluate(() => {
+          const main = document.querySelector("#main");
+          return main ? main.scrollHeight + (window.innerHeight - main.clientHeight) : 0;
+        });
+        if (h > (page.viewportSize()?.height ?? 0))
+          await page.setViewportSize({ width, height: Math.min(h, 6000) });
         await page.screenshot({
           path: join(OUT, shot.area, `${shot.name}-${theme}-${width}.png`),
           fullPage: true,

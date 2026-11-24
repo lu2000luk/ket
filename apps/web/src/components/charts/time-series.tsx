@@ -99,6 +99,8 @@ export function TimeSeries({
     const cur = shown.ys.slice(0, nCurrent).map((ys, k) => (visible[k] ? ys : ys.map(() => 0)));
     const ys = stacked ? [...stack(cur), ...shown.ys.slice(nCurrent)] : shown.ys;
     const bars = mode === "bar" ? uPlot.paths.bars?.({ size: [0.7, 48] }) : undefined;
+    // canvas cannot resolve `currentColor`: the axis ink is the muted text color of the theme in use
+    const ink = getComputedStyle(el).color || "#62626b";
     const opts: uPlot.Options = {
       width,
       height,
@@ -110,10 +112,10 @@ export function TimeSeries({
         : {}),
       axes: [
         // horizontal gridlines only (DESIGN.md "Charts"); the x axis keeps its tick labels
-        { stroke: "currentColor", grid: { show: false }, ticks: { show: false } },
+        { stroke: ink, grid: { show: false }, ticks: { show: false } },
         {
-          stroke: "currentColor",
-          grid: { stroke: withAlpha("currentColor", 0.08), width: 1 },
+          stroke: ink,
+          grid: { stroke: withAlpha(ink, 0.18), width: 1 },
           ticks: { show: false },
           values: (_u, vals) => vals.map((v) => fmtRef.current(v)),
           size: 56,

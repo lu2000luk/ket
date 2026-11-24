@@ -359,7 +359,7 @@ function TopEvents({
     {
       id: "event",
       header: t("overview.event"),
-      cell: (r) => <span className="font-mono text-code">{r.event}</span>,
+      cell: (r) => <span className="font-mono text-mono">{r.event}</span>,
       title: (r) => r.event,
     },
     {
@@ -497,7 +497,7 @@ function RecentActivity({ orgId, projectId }: { orgId: string; projectId: string
                   <span className="text-muted-foreground">
                     {e.actor_kind ?? t("overview.someone")}
                   </span>{" "}
-                  <span className="font-mono text-code">{e.op}</span>
+                  <span className="font-mono text-mono">{e.op}</span>
                   {e.resource_id && (
                     <span className="text-muted-foreground"> · {e.resource_id}</span>
                   )}
