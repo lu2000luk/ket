@@ -55782,7 +55782,7 @@
     "/api/v1/environments/{env_id}/feedback": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's feedback, newest first (default 50, at most 200 per page; pass `next` as `after`).\nFilters (exact): status, source, kind, sentiment_value (the stored option value), crash_id (feedback from the\ncrash report dialog of that crash), app_user_id, ai_conversation_id, ai_message_id, assignee_member_id.\nSatisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is\nasked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,\ncategory, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and\nanonymous_id are null for callers without pii:read.\n",
+        "description": "Lists the environment's feedback, newest first (default 50, at most 200 per page; pass `next` as `after`).\nFilters (exact): status, source, kind, sentiment_value (the stored option value), crash_id (feedback from the\ncrash report dialog of that crash), app_user_id, ai_conversation_id, ai_message_id, assignee_member_id.\nSatisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is\nasked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,\ncategory, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and\nanonymous_id are null for callers without pii:read, who cannot filter by app_user_id either.\n",
         "operationId": "feedback.list",
         "parameters": [
           {
