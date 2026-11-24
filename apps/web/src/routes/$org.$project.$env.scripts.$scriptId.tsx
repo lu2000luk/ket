@@ -65,7 +65,7 @@ function ScriptLayout() {
       <Page className="gap-3 pb-0">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="break-words font-semibold text-2xl">
+            <h1 className="break-words text-title">
               {s ? s.name : <Skeleton className="h-8 w-48" />}
             </h1>
             <p className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">

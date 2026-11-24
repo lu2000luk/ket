@@ -1,11 +1,13 @@
 // Flags list (08 §2.5 `/flags`): the project's flags with their state in every env (matrix), the kill switch for
 // this env, search, archived flags, remote config (json flags, 05 §9) and the stale report (05 §7.2).
+
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/flags/choice";
 import { useToggle } from "@/components/flags/use-flag";
+import { Page, PageHeader } from "@/components/page";
 import { QueryError } from "@/components/states";
 import {
   AlertDialog,
@@ -89,19 +91,19 @@ function FlagsPage() {
   const [create, setCreate] = useState(false);
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <header className="flex items-center gap-4">
-        <div>
-          <h1 className="font-semibold text-2xl">{t("flags.title")}</h1>
-          <p className="text-muted-foreground text-sm">{t("flags.subtitle")}</p>
-        </div>
-        {can(project, "flags:write") && (
-          <Button className="ms-auto" onClick={() => setCreate(true)}>
-            <Plus aria-hidden />
-            {t("flags.new")}
-          </Button>
-        )}
-      </header>
+    <Page>
+      <PageHeader
+        title={t("flags.title")}
+        description={t("flags.subtitle")}
+        actions={
+          can(project, "flags:write") && (
+            <Button className="ms-auto" onClick={() => setCreate(true)}>
+              <Plus aria-hidden />
+              {t("flags.new")}
+            </Button>
+          )
+        }
+      />
       <Tabs
         value={view}
         onValueChange={(v) =>
@@ -116,7 +118,7 @@ function FlagsPage() {
       </Tabs>
       {view === "stale" ? <StaleReport /> : <FlagList configOnly={view === "config"} />}
       <CreateDialog open={create} onOpenChange={setCreate} />
-    </div>
+    </Page>
   );
 }
 

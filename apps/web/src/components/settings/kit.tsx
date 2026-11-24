@@ -3,7 +3,9 @@
 // confirm button for destructive or egress Ops.
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { Page, PageHeader } from "@/components/page";
 import { QueryError } from "@/components/states";
+import { StatusBadge as SharedStatusBadge } from "@/components/status-badge";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -13,7 +15,6 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -44,16 +45,10 @@ export function SettingsPage({
   children: ReactNode;
 }) {
   return (
-    <div className="flex max-w-5xl flex-col gap-6 p-6">
-      <header className="flex flex-wrap items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <h1 className="break-words font-semibold text-2xl">{title}</h1>
-          {description && <p className="text-muted-foreground text-sm">{description}</p>}
-        </div>
-        {actions}
-      </header>
+    <Page width="reading">
+      <PageHeader title={title} description={description} actions={actions} />
       {children}
-    </div>
+    </Page>
   );
 }
 
@@ -73,7 +68,7 @@ export function Section({
       <CardHeader className="flex flex-row flex-wrap items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {/* CardTitle's look on a real heading (its default tag is a div) */}
-          <h2 className="break-words font-heading font-semibold text-lg leading-tight">{title}</h2>
+          <h2 className="break-words text-section">{title}</h2>
           {description && <CardDescription>{description}</CardDescription>}
         </div>
         {actions}
@@ -126,14 +121,8 @@ export const envKinds = () =>
 export const when = (iso: string | null | undefined) => (iso ? formatDateTime(iso) : "—");
 
 export function StatusBadge({ status }: { status: string | null | undefined }) {
-  const v =
-    status === "succeeded" || status === "received" || status === "done" || status === "ok"
-      ? "success"
-      : status === "failed" || status === "rejected" || status === "down"
-        ? "error"
-        : "outline";
-  // text, not color alone (08 §2.11)
-  return <Badge variant={v}>{status ?? "—"}</Badge>;
+  // the status word as sent (tests and docs name it), with the shared dot tone
+  return <SharedStatusBadge status={status} label={status ?? undefined} />;
 }
 
 /**

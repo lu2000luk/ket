@@ -39,7 +39,7 @@ export function SqlInsight({
     <div className="flex flex-col gap-4 p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="break-words font-semibold text-2xl">{insight.name}</h1>
+          <h1 className="break-words text-title">{insight.name}</h1>
           {insight.description && (
             <p className="text-muted-foreground text-sm">{insight.description}</p>
           )}

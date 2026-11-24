@@ -73,6 +73,51 @@ screen answers "what matters here" in one glance: one title, one primary action,
 - **Agent panel:** right-hand panel; proposals shown as diffs or Op previews with Approve/Reject, a visible run
   timeline, undo for applied actions.
 
+## Building blocks (as built, Milestone F)
+
+Tokens live in `src/styles.css` and come out as utilities: type `text-title` / `text-section` / `text-body` /
+`text-meta` / `text-micro` / `text-kpi` / `text-code` (`text-sm` is the 13/20 body size too); ramp `bg-gray-100` …
+`text-gray-1000`; accent `bg-brand`, `text-brand-text`, `bg-brand-subtle`; semantic `success` / `warning` /
+`destructive` / `info` (`-foreground` for text); radii `rounded-sm` 4, `rounded-lg` 6 (controls), `rounded-xl` 8
+(cards, panels, popovers), `rounded-3xl` 12 (dialogs, sheets); `shadow-float` / `shadow-dialog` for floating layers
+only; `ease-out` is `--ease-out`, durations `--duration-fast` 120, `--duration-popover` 180, `--duration-dialog` 220;
+control heights `--control-xs…lg`, `--row-h`, `--topbar-h`, `--sidebar-w`, `--sidebar-rail`. The coss role variables
+(`--background`, `--border`, `--muted-foreground`, `--primary` = brand…) map onto the ramp, so house components follow.
+The contrast targets are checked per token in the comments above `:root` and `.dark`.
+
+- `components/page.tsx`: `Page` (`width="full" | "reading" | "form"`), `PageHeader` (title, description, actions,
+  tabs, breadcrumb, meta), `PageTabs`, `Breadcrumb`, `Section`, `SectionHeader`, `Panel` (the one card surface).
+- `components/data-grid.tsx`: `DataGrid` (sticky header, density toggle, numeric columns with units, j/k/arrows +
+  Enter, column visibility, shaped loading rows after 200 ms, empty row; choices in `ket:grid:<id>`).
+- `components/status-badge.tsx`: `StatusBadge` (dot + label, tone from the status or `tone`).
+- `components/states.tsx`: `useDelayed` / `Delayed`, `PageSkeleton`, `TableSkeleton`, `KpiStripSkeleton`,
+  `ChartSkeleton`, `ListSkeleton`, `EmptyState` (`first-run` | `no-results` | `error`), `QueryError` (Retry, Copy
+  details; pass `className=""` inside a widget), `NoAccess`, `NotFound`.
+- `components/kpi.tsx`: `KpiStrip`, `KpiCard` (value, delta vs previous period, sparkline, selectable), `Delta`.
+- `components/filter-bar.tsx`: `FilterBar` (URL chips, Add filter, Clear all), `useUrlFilter`, `useUrlSearch`,
+  `TimeRangePicker` / `useRange` / `rangeBounds` (window, previous window, bucket interval).
+- `components/charts/chart-frame.tsx`: `ChartFrame` (title, view as table, CSV, timezone, summary); `TimeSeries`
+  draws horizontal gridlines only and the previous period dashed (`compare`); `palette.ts` is the fixed order.
+- `components/ui/sheet.tsx`: `Sheet` / `SheetPopup` (`side="right" | "left" | "bottom"`) for drawers and sheets;
+  `lib/toast.ts` `toast.undo(title, onUndo)` for reversible actions.
+- Shell (`components/shell/app-shell.tsx`): sidebar with the org/project switcher and env pill, rail with `[`,
+  drawer below `md`, top bar with the breadcrumb; `<TopBarActions>` portals page actions into the top bar;
+  `NavGroup` / `NavLink` for custom sidebars.
+
+## Screenshot harness
+
+`e2e/shots.spec.ts` renders every route of `e2e/shots.manifest.ts` (route, area, mocked Ops by name) against the
+built SPA with the mocked API, light and dark, 1280 and 768 wide, into `e2e/shots/<area>/<name>-<theme>-<width>.png`
+(gitignored). Add your routes and their fixtures to the manifest, then:
+
+```sh
+mise x -- pnpm --filter web build                    # the harness serves dist/
+mise x -- pnpm --filter web shots                    # every area
+mise x -- pnpm --filter web shots --grep @flags      # one area (the tag is the manifest's `area`)
+```
+
+Open the PNGs with the Read tool and fix what looks wrong before finishing.
+
 ## Process for every page you touch
 
 1. Use the shared building blocks (`Page`, `PageHeader`, table, `StatusBadge`, states, chart frame, `FilterBar`); add

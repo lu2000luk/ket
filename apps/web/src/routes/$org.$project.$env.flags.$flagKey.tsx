@@ -54,7 +54,7 @@ function FlagLayout() {
       </Link>
       <header className="flex flex-wrap items-start gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="truncate font-semibold text-2xl" title={f?.name}>
+          <h1 className="truncate text-title" title={f?.name}>
             {f ? f.name : <Skeleton className="h-8 w-64" />}
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-sm">

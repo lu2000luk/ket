@@ -1,6 +1,9 @@
-// Every chart's frame (08 §2.11): a "View as table" toggle, a text summary the chart points to with
-// aria-describedby, and optional actions. Canvas charts fall back to the table where canvas is unavailable.
+// Every chart's frame (08 §2.11, DESIGN.md "Charts"): title top-left, "View as table" and CSV, the timezone
+// stated, a text summary the chart points to with aria-describedby, and optional actions. Canvas charts fall back
+// to the table where canvas is unavailable.
+import { Download } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -15,38 +18,93 @@ import { t } from "@/lib/i18n";
 
 export function ChartFrame({
   label,
+  title,
+  description,
   summary,
   table,
+  csv,
+  timeZone,
   actions,
   children,
 }: {
   label: string;
+  /** a visible title top-left (the legend sits under it) */
+  title?: ReactNode;
+  description?: ReactNode;
   summary: string;
   table: () => ReactNode;
+  /** the chart's values for "Download CSV" */
+  csv?: () => { columns: string[]; rows: Cell[][] };
+  /** stated under the chart (DESIGN.md "Charts": timezone stated) */
+  timeZone?: string;
   actions?: ReactNode;
   children: (describedBy: string) => ReactNode;
 }) {
   const id = useId();
   const [asTable, setAsTable] = useState(false);
   return (
-    <figure className="flex min-w-0 flex-col gap-2" aria-label={label}>
-      <div className="flex items-center justify-end gap-3">
-        {actions}
-        <Label className="flex items-center gap-2 font-normal text-muted-foreground text-sm">
-          <Switch
-            aria-label={t("chart.view_table")}
-            checked={asTable}
-            onCheckedChange={(v) => setAsTable(v)}
-          />
-          <span aria-hidden>{t("chart.view_table")}</span>
-        </Label>
+    <figure className="flex min-w-0 flex-col gap-3" aria-label={label}>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        {title ? (
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <figcaption className="min-w-0 break-words text-section">{title}</figcaption>
+            {description && <p className="text-meta text-muted-foreground">{description}</p>}
+          </div>
+        ) : (
+          <span />
+        )}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {actions}
+          {csv && (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => {
+                const { columns, rows } = csv();
+                download(`${label}.csv`, toCsv(columns, rows));
+              }}
+            >
+              <Download aria-hidden />
+              {t("chart.csv")}
+            </Button>
+          )}
+          <Label className="flex items-center gap-2 font-normal text-meta text-muted-foreground">
+            <Switch
+              aria-label={t("chart.view_table")}
+              checked={asTable}
+              onCheckedChange={(v) => setAsTable(v)}
+            />
+            <span aria-hidden>{t("chart.view_table")}</span>
+          </Label>
+        </div>
       </div>
       <p id={id} className="sr-only">
         {summary}
       </p>
       {asTable ? table() : children(id)}
+      {timeZone && (
+        <p className="text-meta text-muted-foreground">{t("chart.timezone", { tz: timeZone })}</p>
+      )}
     </figure>
   );
+}
+
+/** RFC 4180 CSV of a header row and value rows. */
+export function toCsv(columns: string[], rows: Cell[][]): string {
+  const cell = (v: Cell) => {
+    const s = v == null ? "" : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [columns, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+}
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name.replace(/[^\w.-]+/g, "_");
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export type Cell = string | number | null | undefined;
@@ -64,7 +122,7 @@ export function DataTable({
   numeric?: (col: number) => boolean;
 }) {
   return (
-    <div className="max-h-96 overflow-auto rounded-lg border">
+    <div className="max-h-96 overflow-auto rounded-xl border">
       <Table aria-label={caption}>
         <TableHeader>
           <TableRow>

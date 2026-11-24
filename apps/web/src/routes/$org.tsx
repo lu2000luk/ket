@@ -8,7 +8,7 @@ import {
   UsersRound,
   Webhook,
 } from "lucide-react";
-import { AppShell, NavLink } from "@/components/shell/app-shell";
+import { AppShell, NavGroup, NavLink } from "@/components/shell/app-shell";
 import { requireMe } from "@/lib/guards";
 import { t } from "@/lib/i18n";
 import { defaultEnv, RESERVED } from "@/lib/paths";
@@ -42,10 +42,7 @@ function OrgLayout() {
 function OrgNav({ org }: { org: MeOrg }) {
   return (
     <>
-      <div className="flex flex-col gap-0.5">
-        <h2 className="px-2 pb-1 font-medium text-muted-foreground text-xs">
-          {t("switcher.projects")}
-        </h2>
+      <NavGroup label={t("switcher.projects")}>
         {org.projects.map((p) => {
           const e = defaultEnv(org, p);
           return (
@@ -58,15 +55,12 @@ function OrgNav({ org }: { org: MeOrg }) {
             </NavLink>
           );
         })}
-      </div>
+      </NavGroup>
       {(can(org, "projects:read") ||
         can(org, "pipelines:read") ||
         can(org, "keys:read") ||
         can(org, "audit:read")) && (
-        <div className="flex flex-col gap-0.5">
-          <h2 className="px-2 pb-1 font-medium text-muted-foreground text-xs">
-            {t("nav.settings")}
-          </h2>
+        <NavGroup label={t("nav.settings")}>
           {can(org, "projects:read") && (
             <NavLink
               href={`/${org.slug}/settings/general`}
@@ -100,7 +94,7 @@ function OrgNav({ org }: { org: MeOrg }) {
               {t("admin.title")}
             </NavLink>
           )}
-        </div>
+        </NavGroup>
       )}
     </>
   );

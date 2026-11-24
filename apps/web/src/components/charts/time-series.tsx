@@ -109,10 +109,12 @@ export function TimeSeries({
         ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), timeZone) }
         : {}),
       axes: [
-        { stroke: "currentColor", grid: { stroke: withAlpha("currentColor", 0.08) } },
+        // horizontal gridlines only (DESIGN.md "Charts"); the x axis keeps its tick labels
+        { stroke: "currentColor", grid: { show: false }, ticks: { show: false } },
         {
           stroke: "currentColor",
-          grid: { stroke: withAlpha("currentColor", 0.08) },
+          grid: { stroke: withAlpha("currentColor", 0.08), width: 1 },
+          ticks: { show: false },
           values: (_u, vals) => vals.map((v) => fmtRef.current(v)),
           size: 56,
         },

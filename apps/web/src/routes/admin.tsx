@@ -2,7 +2,7 @@
 // install). The admin Ops are org-scoped for audit, so the pages act in the first org that grants it.
 import { createFileRoute, notFound, Outlet } from "@tanstack/react-router";
 import { Activity, ListOrdered, Server, SlidersHorizontal } from "lucide-react";
-import { AppShell, NavLink } from "@/components/shell/app-shell";
+import { AppShell, NavGroup, NavLink } from "@/components/shell/app-shell";
 import { requireMe } from "@/lib/guards";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -25,10 +25,7 @@ function AdminLayout() {
     <AppShell
       scope={{ me, org }}
       sidebar={
-        <div className="flex flex-col gap-0.5">
-          <h2 className="px-2 pb-1 font-medium text-muted-foreground text-xs">
-            {t("admin.title")}
-          </h2>
+        <NavGroup label={t("admin.title")}>
           <NavLink href="/admin" exact icon={<Server aria-hidden />}>
             {t("admin.nodes")}
           </NavLink>
@@ -41,7 +38,7 @@ function AdminLayout() {
           <NavLink href="/admin/settings" icon={<SlidersHorizontal aria-hidden />}>
             {t("admin.settings")}
           </NavLink>
-        </div>
+        </NavGroup>
       }
     >
       <Outlet />

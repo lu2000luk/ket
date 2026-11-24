@@ -479,7 +479,7 @@ function SqlWorkspace() {
 
       <section className="flex min-w-0 flex-1 flex-col gap-3" aria-labelledby="sql-title">
         <header className="flex flex-wrap items-center gap-2">
-          <h1 id="sql-title" className="me-auto min-w-0 break-words font-semibold text-2xl">
+          <h1 id="sql-title" className="me-auto min-w-0 break-words text-title">
             {current ? current.name : t("sql.title")}
             {current?.view_name && (
               <Badge variant="outline" className="ms-2 align-middle font-mono">

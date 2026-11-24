@@ -4,16 +4,83 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Design tokens (apps/web/DESIGN.md "Tokens"). Defined once here; pages use the utilities they produce
+ * (`text-title`, `bg-gray-200`, `border-gray-400`, `text-brand-text`, `rounded-lg`, `ease-out`…), never ad-hoc
+ * values. The coss role variables (`--background`, `--border`, `--muted-foreground`…) are mapped onto the ramp
+ * below, so every house component follows the tokens.
+ */
 @theme inline {
+  /* type scale: size / line height / weight (weights 400, 500, 600 only) */
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 600;
+  --text-section: 0.875rem;
+  --text-section--line-height: 1.25rem;
+  --text-section--font-weight: 600;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1.25rem;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1rem;
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 0.875rem;
+  --text-micro--font-weight: 500;
+  --text-kpi: 1.75rem;
+  --text-kpi--line-height: 2rem;
+  --text-kpi--font-weight: 600;
+  --text-code: 0.75rem;
+  --text-code--line-height: 1.125rem;
+  /* the house `text-sm` is the body size (13/20): coss controls and older pages use it */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+
+  /* 10-step neutral ramp: 100–300 backgrounds, 400–600 borders, 700–800 solids, 900 secondary text, 1000 text */
+  --color-gray-100: var(--gray-100);
+  --color-gray-200: var(--gray-200);
+  --color-gray-300: var(--gray-300);
+  --color-gray-400: var(--gray-400);
+  --color-gray-500: var(--gray-500);
+  --color-gray-600: var(--gray-600);
+  --color-gray-700: var(--gray-700);
+  --color-gray-800: var(--gray-800);
+  --color-gray-900: var(--gray-900);
+  --color-gray-1000: var(--gray-1000);
+  /* the one accent */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-text: var(--brand-text);
+  --color-brand-subtle: var(--brand-subtle);
+
+  /* radii: 4 badges/kbd, 6 controls, 8 cards/panels/popovers, 12 dialogs/sheets */
+  --radius-xs: 4px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 12px;
+  --radius-4xl: 12px;
+
+  /* motion: hover/press 120, popover/menu/drawer 180, dialog 220; transform/opacity only */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* shadows: floating layers only (popover, menu, dialog, toast); cards and tables use borders */
+  --shadow-float: 0 8px 24px -6px rgb(0 0 0 / 0.12), 0 2px 6px -2px rgb(0 0 0 / 0.06);
+  --shadow-dialog: 0 24px 48px -12px rgb(0 0 0 / 0.22), 0 4px 12px -4px rgb(0 0 0 / 0.08);
+
   --animate-skeleton: skeleton 2s -1s infinite linear;
   --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-error-odd: toast-error-odd 0.28s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-error-even: toast-error-even 0.28s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-caret-blink: 1s ease-out infinite caret-blink;
-  --font-heading: "Inter", sans-serif;
-  --font-mono: "Geist Mono Variable", monospace;
-  --font-sans: "Inter", sans-serif;
+  /* one sans for the UI, one mono for ids, keys, hashes, code and stack traces (never the whole UI in mono) */
+  --font-heading: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -60,13 +127,6 @@
   --color-info-foreground: var(--info-foreground);
   --color-info: var(--info);
   --color-destructive-foreground: var(--destructive-foreground);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
   @keyframes skeleton {
     to {
       background-position: -200% 0;
@@ -147,111 +207,142 @@
   }
 }
 
+/*
+ * Light. Contrast (WCAG 2.x relative luminance against gray-100/200/300): text 1000 ≥ 15:1, secondary text 900
+ * ≥ 5.3:1, control borders 600 ≥ 3.2:1, brand ≥ 4.7:1 (white on brand 5.4:1), semantic text ≥ 4.3:1, status dots
+ * and chart marks ≥ 3:1.
+ */
 :root {
-  --destructive-foreground: var(--color-red-700);
-  --info: var(--color-blue-500);
-  --info-foreground: var(--color-blue-700);
-  --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-700);
-  --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-700);
-  --accent: --alpha(var(--color-black) / 4%);
-  --accent-foreground: var(--color-neutral-800);
-  --background: var(--color-white);
-  --border: --alpha(var(--color-black) / 8%);
-  --card: var(--color-white);
-  --card-foreground: var(--color-neutral-800);
-  --destructive: var(--color-red-500);
-  --foreground: var(--color-neutral-800);
-  --input: --alpha(var(--color-black) / 10%);
-  --muted: --alpha(var(--color-black) / 4%);
-  --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 90%, var(--color-black));
-  --popover: var(--color-white);
-  --popover-foreground: var(--color-neutral-800);
-  --primary: var(--color-neutral-800);
-  --primary-foreground: var(--color-neutral-50);
-  --ring: var(--color-neutral-400);
-  --secondary: --alpha(var(--color-black) / 4%);
-  --secondary-foreground: var(--color-neutral-800);
-  --chart-1: var(--color-orange-600);
-  --chart-2: var(--color-teal-600);
-  --chart-3: var(--color-cyan-900);
-  --chart-4: var(--color-amber-400);
-  --chart-5: var(--color-blue-600);
-  --chart-6: var(--color-violet-600);
-  --chart-7: var(--color-pink-600);
-  --chart-8: var(--color-lime-700);
-  --chart-9: var(--color-sky-700);
-  --chart-10: var(--color-stone-500);
-  --code: var(--color-white);
+  --gray-100: #fcfcfd;
+  --gray-200: #f6f6f7;
+  --gray-300: #f0f0f2;
+  --gray-400: #e6e6e9;
+  --gray-500: #d6d6db;
+  --gray-600: #85858e;
+  --gray-700: #52525b;
+  --gray-800: #27272a;
+  --gray-900: #62626b;
+  --gray-1000: #18181b;
+  --brand: #5b5bd6;
+  --brand-foreground: #ffffff;
+  --brand-text: #4f4fc4;
+  --brand-subtle: color-mix(in srgb, #5b5bd6 10%, transparent);
+
+  --background: var(--gray-100);
+  --foreground: var(--gray-1000);
+  --card: var(--gray-100);
+  --card-foreground: var(--gray-1000);
+  --popover: #ffffff;
+  --popover-foreground: var(--gray-1000);
+  --muted: var(--gray-200);
+  --muted-foreground: var(--gray-900);
+  --accent: var(--gray-300);
+  --accent-foreground: var(--gray-1000);
+  --secondary: var(--gray-300);
+  --secondary-foreground: var(--gray-1000);
+  --border: var(--gray-400);
+  /* control borders: ≥ 3:1 against every background step */
+  --input: var(--gray-600);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
+  --ring: var(--brand);
+
+  --success: #16a34a;
+  --success-foreground: #15803d;
+  --warning: #d97706;
+  --warning-foreground: #a16207;
+  --destructive: #dc2626;
+  --destructive-foreground: #c42b2b;
+  --info: #2f7be6;
+  --info-foreground: #1d63c9;
+
+  /* chart palette: the same order in light and dark, every mark ≥ 3:1 on the content background */
+  --chart-1: #6366f1;
+  --chart-2: #0d9488;
+  --chart-3: #d97706;
+  --chart-4: #db2777;
+  --chart-5: #16a34a;
+  --chart-6: #0891b2;
+  --chart-7: #ea580c;
+  --chart-8: #9333ea;
+  --chart-9: #65a30d;
+  --chart-10: #64748b;
+
+  --code: var(--gray-100);
   --code-foreground: var(--foreground);
-  --code-highlight: --alpha(var(--color-black) / 4%);
-  --radius: 0.625rem;
-  --sidebar: var(--color-neutral-50);
-  --sidebar-accent: --alpha(var(--color-black) / 4%);
-  --sidebar-accent-foreground: var(--color-neutral-800);
-  --sidebar-border: --alpha(var(--color-black) / 6%);
-  --sidebar-foreground: color-mix(in srgb, var(--color-neutral-800) 64%, var(--sidebar));
-  --sidebar-primary: var(--color-neutral-800);
-  --sidebar-primary-foreground: var(--color-neutral-50);
-  --sidebar-ring: var(--color-neutral-400);
+  --code-highlight: var(--gray-300);
+  --radius: 0.375rem;
+  /* chrome is one step dimmer than content */
+  --sidebar: var(--gray-200);
+  --sidebar-accent: var(--gray-400);
+  --sidebar-accent-foreground: var(--gray-1000);
+  --sidebar-border: var(--gray-400);
+  --sidebar-foreground: var(--gray-900);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--brand-foreground);
+  --sidebar-ring: var(--brand);
+  --shadow-ring: 0 0 0 0 transparent;
+
+  /* control heights (24 / 28 / 32 / 36), chrome sizes, durations */
+  --control-xs: 24px;
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 36px;
+  --topbar-h: 48px;
+  --sidebar-w: 224px;
+  --sidebar-rail: 56px;
+  --duration-fast: 120ms;
+  --duration-popover: 180ms;
+  --duration-dialog: 220ms;
 }
 
+/* Dark: the same hierarchy (sidebar dimmer than content), borders ≈ white 10–14 %. Text 1000 ≥ 15:1, 900 ≥ 6.7:1,
+ * control borders ≥ 3.3:1, brand fill ≥ 3.7:1 (white on brand 5.1:1), brand text ≥ 7.9:1. */
 .dark {
-  --destructive-foreground: var(--color-red-400);
-  --info: var(--color-blue-500);
-  --info-foreground: var(--color-blue-400);
-  --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-400);
-  --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-400);
-  --accent: --alpha(var(--color-white) / 4%);
-  --accent-foreground: var(--color-neutral-100);
-  --background: color-mix(in srgb, var(--color-neutral-950) 95%, var(--color-white));
-  --border: --alpha(var(--color-white) / 6%);
-  --card: color-mix(in srgb, var(--background) 98%, var(--color-white));
-  --card-foreground: var(--color-neutral-100);
-  --destructive: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
-  --foreground: var(--color-neutral-100);
-  --input: --alpha(var(--color-white) / 8%);
-  --muted: --alpha(var(--color-white) / 4%);
-  --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 90%, var(--color-white));
-  --popover: color-mix(in srgb, var(--background) 98%, var(--color-white));
-  --popover-foreground: var(--color-neutral-100);
-  --primary: var(--color-neutral-100);
-  --primary-foreground: var(--color-neutral-800);
-  --ring: var(--color-neutral-500);
-  --secondary: --alpha(var(--color-white) / 4%);
-  --secondary-foreground: var(--color-neutral-100);
-  --chart-1: var(--color-blue-500);
-  --chart-2: var(--color-emerald-500);
-  --chart-3: var(--color-amber-500);
-  --chart-4: var(--color-purple-500);
-  --chart-5: var(--color-rose-500);
-  --chart-6: var(--color-cyan-400);
-  --chart-7: var(--color-orange-400);
-  --chart-8: var(--color-lime-400);
-  --chart-9: var(--color-pink-400);
-  --chart-10: var(--color-sky-300);
-  --code: color-mix(in srgb, var(--background) 98%, var(--color-white));
-  --code-foreground: var(--foreground);
-  --code-highlight: --alpha(var(--color-white) / 4%);
-  --sidebar: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
-  --sidebar-accent: --alpha(var(--color-white) / 4%);
-  --sidebar-accent-foreground: var(--color-neutral-100);
-  --sidebar-border: --alpha(var(--color-white) / 5%);
-  --sidebar-foreground: color-mix(in srgb, var(--color-neutral-100) 64%, var(--sidebar));
-  --sidebar-primary: var(--color-neutral-100);
-  --sidebar-primary-foreground: var(--color-neutral-800);
-  --sidebar-ring: var(--color-neutral-400);
+  --gray-100: #111113;
+  --gray-200: #18181b;
+  --gray-300: #222226;
+  --gray-400: #2c2c31;
+  --gray-500: #3a3a41;
+  --gray-600: #6b6b75;
+  --gray-700: #8b8b94;
+  --gray-800: #c4c4cb;
+  --gray-900: #a0a0a9;
+  --gray-1000: #ededef;
+  --brand: #615fd6;
+  --brand-foreground: #ffffff;
+  --brand-text: #a4a6ff;
+  --brand-subtle: color-mix(in srgb, #7c7ff2 16%, transparent);
+
+  --popover: var(--gray-200);
+  --ring: #8b8cf5;
+
+  --success: #22c55e;
+  --success-foreground: #4ade80;
+  --warning: #f59e0b;
+  --warning-foreground: #fbbf24;
+  --destructive: #ef4444;
+  --destructive-foreground: #f87171;
+  --info: #3b82f6;
+  --info-foreground: #60a5fa;
+
+  --sidebar: #0b0b0c;
+  --sidebar-accent: var(--gray-300);
+  --sidebar-ring: #8b8cf5;
+  --shadow-ring: 0 0 0 1px rgb(255 255 255 / 0.1);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-body text-foreground;
   }
   code,
   kbd,
@@ -259,9 +350,22 @@
   pre {
     font-family: var(--font-mono);
   }
-  html {
-    @apply font-sans font-mono;
+  /* every number in a table, time or output lines up */
+  :where(td, th, time, data, output, [data-numeric]) {
+    font-variant-numeric: tabular-nums;
   }
+}
+/* floating layers carry a 1px ring in dark mode (their shadow alone does not separate them from the page) */
+.dark
+  :where(
+    [data-slot="popover-popup"],
+    [data-slot="menu-popup"],
+    [data-slot="dialog-popup"],
+    [data-slot="alert-dialog-popup"],
+    [data-slot="select-popup"],
+    [data-slot="sheet-popup"]
+  ) {
+  box-shadow: var(--shadow-ring), var(--shadow-float);
 }
 /* Replaces the inline <style> Base UI would inject (CSPProvider disableStyleElements, strict CSP). */
 .base-ui-disable-scrollbar {

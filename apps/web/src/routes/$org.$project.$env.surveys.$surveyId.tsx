@@ -2,6 +2,7 @@
 // averages, distributions, stored sentiment), the question builder (`surveys.update`, per-question sentiment option
 // overrides on rating/csat questions, 06 §3.6), and targeting per environment (`surveys.set_state`: status, KEX
 // condition, percentage, window); archive and delete.
+
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -10,6 +11,7 @@ import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { Choice, Confirm } from "@/components/data/parts";
 import { OptionsEditor, useFeedbackSettings } from "@/components/feedback/parts";
 import { KexInput } from "@/components/flags/kex-input";
+import { PageHeader } from "@/components/page";
 import { ConfirmButton } from "@/components/settings/kit";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -103,17 +105,17 @@ function SurveyDetail() {
   return (
     <div className="flex flex-col gap-4 p-6">
       <div>{back}</div>
-      <header className="flex flex-wrap items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <h1 className="break-words font-semibold text-2xl">{s.name}</h1>
-          <p className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
+      <PageHeader
+        title={s.name}
+        description={s.description || undefined}
+        meta={
+          <>
             <span className="font-mono">{s.key}</span>
             {s.archived && <Badge variant="secondary">{t("fb.archived")}</Badge>}
-          </p>
-          {s.description && <p className="mt-1 text-sm">{s.description}</p>}
-        </div>
-        {can(project, "surveys:write") && <SurveyActions s={s} />}
-      </header>
+          </>
+        }
+        actions={can(project, "surveys:write") && <SurveyActions s={s} />}
+      />
       <Tabs
         value={tab}
         onValueChange={(v) => void navigate({ search: v === "results" ? {} : { tab: v as Tab } })}

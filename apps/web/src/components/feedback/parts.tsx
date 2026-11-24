@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, ImageIcon, Plus, ThumbsDown, ThumbsUp, Trash2 } fro
 import { useId } from "react";
 import { LoadMore } from "@/components/data/parts";
 import { QueryError } from "@/components/states";
+import { StatusBadge as SharedStatusBadge, toneFromVariant } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,9 +37,11 @@ import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 
 export function StatusBadge({ status }: { status: string }) {
   return (
-    <Badge variant={statusVariant(status)}>
-      {t(`fb.status_${status}` as MessageKey) ?? status}
-    </Badge>
+    <SharedStatusBadge
+      status={status}
+      tone={toneFromVariant(statusVariant(status))}
+      label={t(`fb.status_${status}` as MessageKey) ?? status}
+    />
   );
 }
 
