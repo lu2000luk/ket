@@ -124,6 +124,12 @@ defmodule Ket.Telemetry do
         measurement: :count,
         tags: [:purpose]
       ),
+      # 06 §5.4.2 `ket_compliance_pii_findings_total` (per detector and context; env ids would be unbounded tags)
+      sum("ket.compliance.pii.findings.total",
+        event_name: [:ket, :compliance, :pii, :findings],
+        measurement: :count,
+        tags: [:detector, :context]
+      ),
       sum("ket.identity.token_invalid.total",
         event_name: [:ket, :identity, :token_invalid],
         measurement: :count,

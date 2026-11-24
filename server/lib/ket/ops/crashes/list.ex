@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Crashes.List do
   @moduledoc "Op `crashes.list` (06 §2.12, 07 §3): raw ungrouped crash occurrences of an environment."
 
+  alias Ket.Compliance.PII
+  alias Ket.Compliance.PII.Policy
   alias Ket.Crashes.{Issues, Occurrences}
 
   alias Ket.Ops.Crashes.Occurrence
@@ -119,11 +121,22 @@ defmodule Ket.Ops.Crashes.List do
   end
 
   defp list(actor, target, filters, opts) do
-    Occurrences.list(
-      target.env_id,
-      filters,
-      Keyword.take(opts, [:conn]) ++
-        [database: Query.database(), mask_pii: not Ket.Authz.can?(actor, "pii:read", target)]
-    )
+    mask? = not Ket.Authz.can?(actor, "pii:read", target)
+
+    with {:ok, page} <-
+           Occurrences.list(
+             target.env_id,
+             filters,
+             Keyword.take(opts, [:conn]) ++ [database: Query.database(), mask_pii: mask?]
+           ) do
+      {:ok, if(mask?, do: mask(page, Policy.for_env(target.env)), else: page)}
+    end
   end
+
+  # OD-26 (06 §5.4.3): PII left in the message is masked for readers without pii:read
+  defp mask(page, policy),
+    do: %{
+      page
+      | occurrences: Enum.map(page.occurrences, &%{&1 | message: PII.mask(&1.message, policy)})
+    }
 end

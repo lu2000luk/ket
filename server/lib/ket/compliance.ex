@@ -3,7 +3,9 @@ defmodule Ket.Compliance do
   Privacy and compliance controls (06 §5). Built so far: per-event consent enforcement at the edge
   (`Ket.Compliance.Consent`, 06 §5.3.3), its per-env banner config and the SDK bootstrap answer
   (`Ket.Compliance.Banner`, 06 §5.3.5), reads of the consent proof ledger (`Ket.Compliance.Records`, 06 §5.3.2),
-  cookieless daily ids (`Ket.Compliance.Cookieless`, 06 §5.3.4), retention
+  cookieless daily ids (`Ket.Compliance.Cookieless`, 06 §5.3.4), the IP / geo / user-agent settings
+  (`Ket.Compliance.Privacy`, 06 §5.4.1), the PII scanner with its env policies and review queue (`Ket.Compliance.PII`,
+  `PII.Policy`, `PII.Findings`, 06 §5.4.2) and read masking (`Ket.Compliance.PII.mask/2`, 06 §5.4.3), retention
   policies with their jobs (`Ket.Compliance.Retention`, `Ket.Compliance.ObjectRefs`, 06 §5.5) and the DSAR
   pipeline (`Ket.Compliance.DSR`, 06 §5.6): subject resolution (`Subject`), the store registry
   (`DSR.Store`, `DSR.Registry`), the ClickHouse delete batcher (`DeleteBatcher`), edge suppression
@@ -45,6 +47,10 @@ defmodule Ket.Compliance do
       Evidence,
       ExportSink,
       ObjectRefs,
+      PII,
+      PII.Findings,
+      PII.Policy,
+      Privacy,
       PrivacyNotice,
       Records,
       Retention,
