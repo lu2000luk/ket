@@ -1474,6 +1474,79 @@
         "x-struct": "Elixir.Ket.Ops.Experiments.Experiment",
         "x-validate": null
       },
+      "ComplianceSubprocessorsOutput": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "category": {
+                  "description": "infrastructure, key_management, ai_provider, ai_search, webhook, export_destination or audit_sink",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "count": {
+                  "description": "configured items merged into this entry",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "data": {
+                  "description": "the personal data that reaches it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "host": {
+                  "description": "nil: inside the install",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "purpose": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scope": {
+                  "description": "org, or the prj_/env_ ids it is configured in",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "markdown": {
+            "description": "the list as a markdown page",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ComplianceSubprocessorsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Compliance.Subprocessors.Output",
+        "x-validate": null
+      },
       "ApprovalRequestsListOutput": {
         "properties": {
           "approval_requests": {
@@ -8040,6 +8113,20 @@
         "title": "IncomingWebhooksReplayOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Replay.Output",
+        "x-validate": null
+      },
+      "CompliancePrivacyNoticeOutput": {
+        "properties": {
+          "markdown": {
+            "description": "the notice snippet",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CompliancePrivacyNoticeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Compliance.PrivacyNotice.Output",
         "x-validate": null
       },
       "PoliciesExplainOutput": {
@@ -24914,6 +25001,43 @@
         "x-struct": "Elixir.Ket.Query.Ast.DateRange",
         "x-validate": null
       },
+      "ComplianceEvidenceExportOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "files": {
+            "description": "the files in the zip",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "generated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the zip, valid 15 minutes",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ComplianceEvidenceExportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Compliance.EvidenceExport.Output",
+        "x-validate": null
+      },
       "PiiFindingsPage": {
         "properties": {
           "findings": {
@@ -27519,6 +27643,57 @@
         "x-ket-permission": "pipelines:write",
         "x-ket-risk": "egress",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/compliance/privacy-notice": {
+      "get": {
+        "callbacks": {},
+        "description": "Generates a markdown snippet for the privacy notice of the app this environment serves: the data kinds it\nkeeps with their retention periods, the consent mode, the service providers that receive its data (the\nsubprocessor list, without your own infrastructure) and the data subject rights with their deadlines. It is\na template for your counsel to review, not legal advice.\n",
+        "operationId": "compliance.privacy_notice",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompliancePrivacyNoticeOutput"
+                }
+              }
+            },
+            "description": "Generate a privacy-notice snippet"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Generate a privacy-notice snippet",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/consent-records": {
@@ -40899,6 +41074,57 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/compliance/subprocessors": {
+      "get": {
+        "callbacks": {},
+        "description": "Generates the subprocessor list from the install's configuration, so it cannot drift: the app database,\nClickHouse, Valkey and object storage hosts, the KMS, AI providers and web search providers, webhook\nendpoints, export destinations and audit sinks of the org. Each entry has its host (never a credential or\npath), region when configured, purpose, the personal data that reaches it and where it is configured;\nentries with the same category, name and host are merged. markdown is the same list as a page for your own\nnotice or DPA annex. Hosts you run yourself are infrastructure, not subprocessors.\n",
+        "operationId": "compliance.subprocessors",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceSubprocessorsOutput"
+                }
+              }
+            },
+            "description": "List the install's subprocessors"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the install's subprocessors",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/crashes": {
@@ -79032,6 +79258,81 @@
         "x-ket-permission": "users:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/compliance/evidence": {
+      "post": {
+        "callbacks": {},
+        "description": "Builds the org's evidence pack for a SOC 2 / ISO 27001 audit and returns a link (valid 15 minutes) to the zip:\nthe control catalog, installed version, redacted boot config, members with roles and 2FA status, API key\ninventory (never tokens), encryption keys (kids and dates, never key bytes), the window's audit entries as\ncanonical JSON with the daily checkpoint roots, script deployments, compliance job runs, data subject\nrequests with deadlines (never subject values), retention and consent settings per environment and the\nsubprocessor list. days (default 90, at most 366) sets the window. docs/compliance/control-mapping.md maps\neach file to the controls it evidences.\n",
+        "operationId": "compliance.evidence_export",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "days": {
+                    "default": 90,
+                    "description": "the window of the audit, deployment, job and DSR files",
+                    "maximum": 366,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Compliance.EvidenceExport.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceEvidenceExportOutput"
+                }
+              }
+            },
+            "description": "Download the compliance evidence pack"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Download the compliance evidence pack",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}": {
