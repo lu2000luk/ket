@@ -7,7 +7,7 @@
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 use ket_symbolizer::{Failure, ProcessRequest, SymbolicateRequest, Symbolizer};
@@ -83,16 +83,32 @@ fn main() {
         args.threads
     );
 
+    // one thread accepts and answers /health itself, so busy workers (a long process-artifact) never starve the
+    // supervisor's health check into a restart; everything else goes to the worker pool
+    let (tx, rx) = mpsc::channel::<Request>();
+    let rx = Arc::new(Mutex::new(rx));
     let workers: Vec<_> = (0..args.threads)
         .map(|_| {
-            let (server, state, boot) = (server.clone(), state.clone(), boot.clone());
+            let (rx, state, boot) = (rx.clone(), state.clone(), boot.clone());
             thread::spawn(move || {
-                while let Ok(rq) = server.recv() {
-                    serve(rq, &state, &boot);
+                loop {
+                    let next = rx.lock().unwrap_or_else(|p| p.into_inner()).recv();
+                    match next {
+                        Ok(rq) => serve(rq, &state, &boot),
+                        Err(_) => break,
+                    }
                 }
             })
         })
         .collect();
+    while let Ok(rq) = server.recv() {
+        if *rq.method() == Method::Get && rq.url() == "/health" {
+            serve(rq, &state, &boot);
+        } else if tx.send(rq).is_err() {
+            break;
+        }
+    }
+    drop(tx);
     for w in workers {
         let _ = w.join();
     }
