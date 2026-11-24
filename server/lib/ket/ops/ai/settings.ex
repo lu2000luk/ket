@@ -1,7 +1,7 @@
 defmodule Ket.Ops.AI.Settings do
   @moduledoc false
   require OpenApiSpex
-  alias Ket.AI.Settings
+  alias Ket.AI.{Media, Settings, Videos}
   alias OpenApiSpex.Schema
 
   @pattern %Schema{
@@ -39,13 +39,26 @@ defmodule Ket.Ops.AI.Settings do
         nullable: true,
         description:
           "longest a drain runs after the client left (ms); null = the node default (300 s)"
-      }
+      },
+      store_media: %Schema{
+        type: :boolean,
+        description: "store generated media outputs (04 §24.8)"
+      },
+      media_retention_days: %Schema{type: :integer, description: "stored media TTL (default 30)"},
+      media_max_bytes: %Schema{type: :integer, description: "largest media object stored (bytes)"},
+      files_retention_days: %Schema{
+        type: :integer,
+        nullable: true,
+        description: "AI files TTL (§25.6); null = kept until deleted"
+      },
+      video_job_ttl_min: %Schema{type: :integer, description: "video job TTL (default 120)"}
     }
   })
 
   @doc false
   def view(env) do
     s = Settings.effective(env.settings)
+    media = Media.settings(env.settings)
 
     %{
       env_id: env.id,
@@ -57,7 +70,16 @@ defmodule Ket.Ops.AI.Settings do
         case env.settings do
           %{"ai" => %{"drain_max_ms" => ms}} when is_integer(ms) and ms > 0 -> ms
           _ -> nil
-        end
+        end,
+      store_media: media.store,
+      media_retention_days: media.retention_days,
+      media_max_bytes: media.max_bytes,
+      files_retention_days:
+        case env.settings do
+          %{"ai" => %{"files_retention_days" => d}} when is_integer(d) and d in 1..3650 -> d
+          _ -> nil
+        end,
+      video_job_ttl_min: Videos.ttl_min(env.settings)
     }
   end
 
@@ -70,7 +92,12 @@ defmodule Ket.Ops.AI.Settings do
           log_level: "metadata",
           body_retention_days: 30,
           redact_patterns: [],
-          drain_max_ms: nil
+          drain_max_ms: nil,
+          store_media: false,
+          media_retention_days: 30,
+          media_max_bytes: 536_870_912,
+          files_retention_days: nil,
+          video_job_ttl_min: 120
         },
         extra
       )
@@ -145,7 +172,17 @@ defmodule Ket.Ops.AI.Settings.Update do
           minimum: 0,
           maximum: 3_600_000,
           description: "1..3600000 ms; 0 restores the node default"
-        }
+        },
+        store_media: %Schema{type: :boolean},
+        media_retention_days: %Schema{type: :integer, minimum: 1, maximum: 3650},
+        media_max_bytes: %Schema{type: :integer, minimum: 1, maximum: 5_368_709_120},
+        files_retention_days: %Schema{
+          type: :integer,
+          minimum: 0,
+          maximum: 3650,
+          description: "1..3650 days; 0 keeps files until deleted"
+        },
+        video_job_ttl_min: %Schema{type: :integer, minimum: 1, maximum: 10_080}
       },
       required: [:env_id],
       additionalProperties: false
@@ -162,7 +199,8 @@ defmodule Ket.Ops.AI.Settings.Update do
     body_retention_days is 1..3650. redact_patterns (at most 20, each {name, pattern}, no backreferences or
     lookaround) replace the custom detectors. drain_max_ms (1..3600000 ms, 0 restores the node default of 300 s) is
     how long a `drain` client-abort policy keeps reading the upstream after the client left before it is cut
-    (abort_action drain_cut). Proxy nodes apply the change within seconds.
+    (abort_action drain_cut). Media: store_media, media_retention_days, media_max_bytes; files_retention_days (0 =
+    keep until deleted); video_job_ttl_min (1..10080). Proxy nodes apply the change within seconds.
     """,
     permission: "ai:admin",
     scope: :environment,
@@ -198,6 +236,11 @@ defmodule Ket.Ops.AI.Settings.Update do
         |> put(params, :body_retention_days)
         |> Map.put("redact_patterns", patterns)
         |> drain_max_ms(params)
+        |> put(params, :store_media)
+        |> put(params, :media_retention_days)
+        |> put(params, :media_max_bytes)
+        |> put(params, :video_job_ttl_min)
+        |> files_retention(params)
 
       with {:ok, env} <-
              Ket.Tenancy.update_environment(env, %{
@@ -227,6 +270,14 @@ defmodule Ket.Ops.AI.Settings.Update do
     case Map.fetch(params, :drain_max_ms) do
       {:ok, 0} -> Map.delete(acc, "drain_max_ms")
       {:ok, ms} -> Map.put(acc, "drain_max_ms", ms)
+      :error -> acc
+    end
+  end
+
+  defp files_retention(acc, params) do
+    case Map.fetch(params, :files_retention_days) do
+      {:ok, 0} -> Map.delete(acc, "files_retention_days")
+      {:ok, d} -> Map.put(acc, "files_retention_days", d)
       :error -> acc
     end
   end

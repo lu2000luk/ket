@@ -4,7 +4,7 @@ defmodule Ket.AI.ProvidersTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Secrets, Tenancy}
-  alias Ket.AI.{Provider, Providers, Redacted, Snapshot}
+  alias Ket.AI.{Media, Provider, Providers, Redacted, Snapshot}
   alias Ket.Audit.Entry
   alias Ket.Ops.AI.Schemas
   alias Ket.Scripts.Store
@@ -261,6 +261,46 @@ defmodule Ket.AI.ProvidersTest do
              run("ai_settings.update", c.owner, %{"env_id" => id, "drain_max_ms" => 0})
 
     assert %{drain_max_ms: nil} = Snapshot.get(id)
+  end
+
+  test "ai_settings: media, files and video settings are read, set and reset", c do
+    id = c.prod.id
+
+    assert {:ok,
+            %{
+              store_media: false,
+              media_retention_days: 30,
+              files_retention_days: nil,
+              video_job_ttl_min: 120
+            }} = run("ai_settings.get", c.dev, %{"env_id" => id})
+
+    input = %{
+      "env_id" => id,
+      "store_media" => true,
+      "media_retention_days" => 7,
+      "media_max_bytes" => 1_000_000,
+      "files_retention_days" => 14,
+      "video_job_ttl_min" => 60
+    }
+
+    assert {:ok,
+            %{
+              store_media: true,
+              media_retention_days: 7,
+              media_max_bytes: 1_000_000,
+              files_retention_days: 14,
+              video_job_ttl_min: 60,
+              log_level: "metadata"
+            }} = run("ai_settings.update", c.owner, input)
+
+    env = Repo.get!(Tenancy.Environment, id)
+    assert %{store: true, retention_days: 7} = Media.settings(env.settings)
+
+    assert {:ok, %{files_retention_days: nil, store_media: true}} =
+             run("ai_settings.update", c.owner, %{"env_id" => id, "files_retention_days" => 0})
+
+    assert {:error, %{code: :invalid_input}} =
+             run("ai_settings.update", c.owner, %{"env_id" => id, "video_job_ttl_min" => 20_000})
   end
 
   test "<slug>/<model> resolves project first, then org, behind the direct access toggle", c do
