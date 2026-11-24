@@ -81,4 +81,26 @@ defmodule KetWeb.OpsRouterSessionTest do
     conn = call(:patch, path <> "/" <> id, c, %{name: "ci2"}, [{"x-ket-csrf", c.csrf}])
     assert conn.status == 200 and json(conn)["name"] == "ci2"
   end
+
+  test "sudo mode also holds in /batch and with a non-Bearer authorization header", c do
+    sat = %{kind: "sat", name: "ci", grants: [%{perm: "flags:read", envs: "*"}]}
+    Repo.update_all(Ket.Accounts.Session, set: [sudo_at: nil])
+    csrf = {"x-ket-csrf", c.csrf}
+
+    # the cookie session still acts (no Bearer), so the header must not skip the check
+    conn =
+      call(:post, "/api/v1/orgs/#{c.org.id}/keys", c, sat, [csrf, {"authorization", "Basic eDp5"}])
+
+    assert conn.status == 403 and json(conn)["code"] == "reauth_required"
+
+    batch = %{ops: [%{name: "keys.create", input: Map.put(sat, :org_id, c.org.id)}]}
+    conn = call(:post, "/api/v1/batch", c, batch, [csrf])
+    assert conn.status == 200, conn.resp_body
+    assert [%{"ok" => false, "error" => %{"code" => "reauth_required"}}] = json(conn)["results"]
+
+    {:ok, s, _} = Accounts.authenticate(c.token)
+    {:ok, _} = Accounts.reauth(s, @pw, %{ip: nil, user_agent: nil})
+    conn = call(:post, "/api/v1/batch", c, batch, [csrf])
+    assert [%{"ok" => true, "output" => %{"token" => "ket_sat_" <> _}}] = json(conn)["results"]
+  end
 end

@@ -239,7 +239,8 @@ defmodule KetWeb.OpsRouter do
   # 08 §2.8 sudo mode: a browser session runs `sensitive` Ops only within 10 minutes of re-entering its password;
   # API credentials are not asked (they need the Op's permission themselves)
   defp sudo(conn, %{sensitive: true}) do
-    with [] <- get_req_header(conn, "authorization"),
+    # the same test `authenticate/2` uses: a non-Bearer `authorization` header still runs as the cookie session
+    with nil <- EventsTail.bearer(conn),
          {:ok, _token, session} <- session(conn),
          false <- Accounts.sudo?(session) do
       {:error, Error.new(:reauth_required, "re-enter your password to issue a credential")}
@@ -435,8 +436,10 @@ defmodule KetWeb.OpsRouter do
         end
 
       input = Map.merge(base, path)
-      note_deprecated(op, actor)
-      Ops.run(op.name, Session.in_org(actor, input), input, audit_opts(conn))
+
+      op.name
+      |> Ops.run(Session.in_org(actor, input), input, audit_opts(conn))
+      |> tap(&if(match?({:ok, _}, &1), do: note_deprecated(op, actor)))
     end
   end
 
@@ -503,11 +506,6 @@ defmodule KetWeb.OpsRouter do
   defp count_deprecated(op),
     do: :telemetry.execute([:ket, :api, :deprecated_call], %{count: 1}, %{op: op.name})
 
-  defp deprecated_call(op, actor) do
-    count_deprecated(op)
-    note_deprecated(op, actor)
-  end
-
   # 08 §3.2: the calling key's `last_deprecated_call_at` / `last_deprecated_op`
   defp note_deprecated(%{deprecated: nil}, _actor), do: :ok
   defp note_deprecated(op, actor), do: Keys.note_deprecated(actor, op.name)
@@ -553,8 +551,7 @@ defmodule KetWeb.OpsRouter do
 
   defp batch(conn, actor, %{"ops" => ops}) when is_list(ops) and length(ops) in 1..@max_batch do
     rid = request_id(conn)
-    opts = audit_opts(conn)
-    {:ok, %{results: Enum.map(ops, &batch_item(&1, actor, rid, opts))}}
+    {:ok, %{results: Enum.map(ops, &batch_item(&1, conn, actor, rid))}}
   end
 
   defp batch(_conn, _actor, _body),
@@ -565,15 +562,15 @@ defmodule KetWeb.OpsRouter do
          "the body must be {ops: [{name, input}]} with 1 to #{@max_batch} calls"
        )}
 
-  defp batch_item(%{"name" => "events.tail"}, _actor, rid, _opts),
+  defp batch_item(%{"name" => "events.tail"}, _conn, _actor, rid),
     do: failed(Error.new(:invalid_input, "events.tail streams: call it on its own route"), rid)
 
-  defp batch_item(%{"name" => name} = call, actor, rid, opts) when is_binary(name) do
+  defp batch_item(%{"name" => name} = call, conn, actor, rid) when is_binary(name) do
     case {Map.get(call, "input", %{}), Map.keys(call) -- ["name", "input"]} do
       {%{} = input, []} ->
-        with {:ok, op} <- Ops.fetch(name), do: deprecated_call(op, actor)
+        with {:ok, op} <- Ops.fetch(name), do: count_deprecated(op)
 
-        case Ops.run(name, Session.in_org(actor, input), input, opts) do
+        case batch_run(conn, actor, name, input) do
           {:ok, output} -> %{ok: true, output: output}
           {:error, %Error{} = e} -> failed(e, rid)
         end
@@ -583,8 +580,22 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
-  defp batch_item(_call, _actor, rid, _opts),
+  defp batch_item(_call, _conn, _actor, rid),
     do: failed(Error.new(:invalid_input, "each call is {name, input}"), rid)
+
+  # each item gets the same sudo gate and deprecation note as its own route
+  defp batch_run(conn, actor, name, input) do
+    with {:ok, op} <- Ops.fetch(name),
+         :ok <- sudo(conn, op),
+         {:ok, _} = ok <- Ops.run(name, Session.in_org(actor, input), input, audit_opts(conn)) do
+      note_deprecated(op, actor)
+      ok
+    else
+      # an unknown name: `Ops.run/4` answers the not-found error
+      :error -> Ops.run(name, Session.in_org(actor, input), input, audit_opts(conn))
+      {:error, %Error{}} = err -> err
+    end
+  end
 
   defp failed(e, rid), do: %{ok: false, error: Problem.body(e, rid)}
 
