@@ -12503,6 +12503,8 @@ export interface Ops {
       project_id: string;
       /** version substring */
       query?: string;
+      /** exact version */
+      version?: string;
     };
     output: Schemas["ReleasesListOutput"]; page: "releases";
   };
@@ -14543,7 +14545,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "releases.create": {"method":"POST","path":"/api/v1/projects/{project_id}/releases","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"releases:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "releases.deploy": {"method":"POST","path":"/api/v1/environments/{env_id}/deploys","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"releases:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "releases.deploys": {"method":"GET","path":"/api/v1/environments/{env_id}/deploys","pathParams":["env_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"deploys","permission":"releases:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
-  "releases.list": {"method":"GET","path":"/api/v1/projects/{project_id}/releases","pathParams":["project_id"],"query":{"after":"string","limit":"number","query":"string"},"body":false,"stream":false,"page":"releases","permission":"releases:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "releases.list": {"method":"GET","path":"/api/v1/projects/{project_id}/releases","pathParams":["project_id"],"query":{"after":"string","limit":"number","query":"string","version":"string"},"body":false,"stream":false,"page":"releases","permission":"releases:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "retention_policies.list": {"method":"GET","path":"/api/v1/environments/{env_id}/retention-policies","pathParams":["env_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"policies","permission":"compliance:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "retention_policies.update": {"method":"PUT","path":"/api/v1/environments/{env_id}/retention-policies/{data_kind}","pathParams":["env_id","data_kind"],"query":{},"body":true,"stream":false,"page":null,"permission":"compliance:admin","scope":"environment","risk":"write","confirm":"always","dryRun":false,"deprecated":false},
   "revenue.query": {"method":"POST","path":"/api/v1/environments/{env_id}/revenue/query","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},

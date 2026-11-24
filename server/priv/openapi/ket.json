@@ -50120,7 +50120,7 @@
     "/api/v1/projects/{project_id}/releases": {
       "get": {
         "callbacks": {},
-        "description": "Lists the project's releases, most recently first seen first, each with its 20 newest deploy markers (any\nenvironment). query filters by a version substring. Paged with limit/after. For crash-free rates and adoption\nper release use release_health.get.\n",
+        "description": "Lists the project's releases, most recently first seen first, each with its 20 newest deploy markers (any\nenvironment). query filters by a version substring, version by an exact version. Paged with limit/after. For crash-free rates and adoption\nper release use release_health.get.\n",
         "operationId": "releases.list",
         "parameters": [
           {
@@ -50168,6 +50168,19 @@
             "required": false,
             "schema": {
               "description": "version substring",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "exact version",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "exact version",
               "maxLength": 200,
               "type": "string",
               "x-struct": null,
