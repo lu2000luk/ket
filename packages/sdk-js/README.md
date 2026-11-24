@@ -12,7 +12,7 @@ ket.reset(); // on logout (OD-41)
 if (ket.flags.isEnabled("new-checkout")) {}
 ```
 
-What is here: the whole API of `docs/plan/02-ingestion-and-data-model.md` §14.2/§14.3 except `feedback` (its server endpoints are not built yet: `ket.feedback` items are skipped by `/i/v1/envelope`); events, identity, sessions, consent states, the offline queue and KPK transport of `packages/wire/SDK_SPEC.md` §4, remote flag evaluation with bootstrap, a persisted cache and `cfg_version` refresh, crash capture (06 §2.1–§2.2), computed values (02 §11) and autocapture. The server clients evaluate flags locally (#64).
+What is here: the whole API of `docs/plan/02-ingestion-and-data-model.md` §14.2/§14.3; events, identity, sessions, consent states, the offline queue and KPK transport of `packages/wire/SDK_SPEC.md` §4, remote flag evaluation with bootstrap, a persisted cache and `cfg_version` refresh, crash capture (06 §2.1–§2.2), feedback with the widget and the crash report dialog (06 §3.1), computed values (02 §11) and autocapture. The server clients evaluate flags locally (#64).
 
 ```ts
 ket.setUserProperties({ plan: "pro" }); ket.setOnce({ first_seen: "…" }); ket.unset(["trial"]);
@@ -78,7 +78,25 @@ A plugin is `(api: KetPluginApi) => void | (() => void)`: it gets the resolved s
 - Stacks: Chrome/Edge `at fn (url:line:col)` and Firefox/Safari `fn@url:line:col` lines become frames, oldest first, `in_app` when same-origin.
 - Breadcrumbs (last 100): accepted analytics events (`event`, a `$pageview` as `navigation`), clicks (tag, id, classes; no text), history navigation, console calls, fetch/XHR as `METHOD path status` (no query, no bodies, Ket's own requests left out), `ReportingObserver` deprecations, interventions and CSP violations, and `ket.addBreadcrumb`.
 - Sending: one `ket.crash` item per envelope to `POST /i/v1/envelope` (`application/x-ket-envelope`, `length` in bytes). The header has `sdk`, `sent_at`, `event_id`, the consent bits and, for the crash's own identified user, `user_token`. Without a consent grant the crash carries no `user`, `session_id` or token (06 §2.1). The same crash at most once per 5 s, 30 per minute; failed sends (network, 408, 429, 5xx) wait in a queue of 30 (in localStorage when the client may store, never with the token) and retry from 30 s doubling to 5 min (`Retry-After` honoured).
-- Not here: `client_report` items for dropped crashes, attachments, `ket.session` release health, the crash report dialog (feedback endpoints are not built).
+- Not here: `client_report` items for dropped crashes, attachments, `ket.session` release health.
+
+## Feedback
+
+06 §3.1–§3.2, §3.6. Sending (`src/feedback.ts`) and the widget (`src/feedback-widget.ts`, built from `@ket/ui/feedback`) are lazy chunks; the DOM screenshot library loads only when the user ticks "include a screenshot".
+
+```ts
+await ket.feedback.send({ message: "Coupon field does nothing", kind: "bug", sentiment: "negative", screenshot: blob, links: { crashId } });
+await ket.feedback.config(); // {version, kinds, sentimentOptions, emailField, screenshots, consentText}
+await ket.feedback.open({ kind: "idea", metadata: { plan: "free" } }); ket.feedback.close();
+await ket.showReportDialog(); // the widget in crash mode, linked to the last crash (or `{ crashId }`)
+init(key, { host, feedback: { widget: { trigger: true, locale: "de", options: ["positive", "negative"] }, crashDialog: true } });
+```
+
+- `send`: one `ket.feedback` item (`feedback_id` UUIDv7, `url` without sensitive query params, `client`, `release`) and the screenshot as an `attachment` item it names (`screenshot.webp`), `POST /i/v1/envelope`. Identifiers (`user`, `session_id`, the user token) go only with a consent grant; the server applies the header's consent bits again. It resolves to `{id, duplicate}` (`fbk_…`) and rejects with a `FeedbackError` (`status`, `code`, `retryAfter`; status 0 for a network failure); nothing is queued, the widget shows the error and the user retries.
+- `config`: `GET /i/v1/feedback/config` (the browser cache honours its ETag and `max-age=60`); the widget falls back to the built-in kinds and sentiment options when it fails.
+- The widget (`@ket/ui`, see its README): fields from the config, `kinds`/`options` subsets, i18n (en, de, fr, es, it), CSS-variable theming, focus trap and Esc, screenshot with masking before rasterizing (`data-ket-mask`, `data-ket-block`, every form field), preview and mark-up (draw, arrow, blur box). `feedback.widget.trigger` adds the floating button at init.
+- Crash report dialog: `showReportDialog({ crashId?, … })` (default the last crash this page sent); `feedback.crashDialog: true` opens it after each unhandled crash (opt-in).
+- `@ket/js/feedback` re-exports `@ket/ui/feedback` plus `feedbackWidget(ket, options)` for more widgets.
 
 ## Computed values
 
