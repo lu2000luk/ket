@@ -160,7 +160,7 @@ defmodule KetWeb.Edge.EnvelopeTest do
   end
 
   describe "the Ket route" do
-    test "ket.crash with an attachment, unknown and deferred items", ctx do
+    test "ket.crash with an attachment, an unknown item and an invalid session item", ctx do
       crash =
         Jason.encode!(%{
           "timestamp" => System.os_time(:millisecond),
@@ -196,7 +196,7 @@ defmodule KetWeb.Edge.EnvelopeTest do
                "accepted" => 1,
                "id" => "9ec79c33-ec99-42ab-8353-589fcb2e04dc",
                "duplicate" => false,
-               "warnings" => %{"unsupported_item" => 1, "deferred_item" => 1}
+               "warnings" => %{"unsupported_item" => 1, "session_dropped" => 1}
              }
 
       [{_, r}] = records()

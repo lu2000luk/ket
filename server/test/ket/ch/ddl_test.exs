@@ -25,7 +25,7 @@ defmodule Ket.CH.DDLTest do
              ai_requests flag_exposures ingest_warnings heatmap_points group_activity revenue_events
              user_behavior_vectors script_invocations script_logs flag_eval_counts policy_assignments
              ai_bodies ai_spend_daily ai_spend_15m ai_satisfaction_estimates ai_eval_results
-             ai_semantic_cache)
+             ai_semantic_cache release_sessions release_health_daily)
 
   test "applies on a single node, is idempotent, dedups, keeps sentinels, rolls up" do
     db = "a25_ddl_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
@@ -290,7 +290,8 @@ defmodule Ket.CH.DDLTest do
   defp views,
     do:
       ~w(user_id_overrides_latest users_mv user_event_counts_mv user_devices_mv sessions_mv event_hourly_mv
-           web_hourly_mv group_activity_mv schema_migrations user_overrides_dict ai_spend_daily_mv ai_spend_15m_mv)
+           web_hourly_mv group_activity_mv schema_migrations user_overrides_dict ai_spend_daily_mv ai_spend_15m_mv
+           release_health_daily_mv)
 
   defp drop(db, port, suffix \\ "") do
     {:ok, c} = Ch.start_link(Keyword.put(@conn, :port, port))

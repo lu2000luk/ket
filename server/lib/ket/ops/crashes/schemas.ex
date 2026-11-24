@@ -24,7 +24,13 @@ defmodule Ket.Ops.Crashes.Occurrence do
     },
     user_id: %Schema{type: :string, description: "Ket person id (UUID)"},
     session_id: %Schema{type: :string},
-    identity_verified: %Schema{type: :boolean}
+    identity_verified: %Schema{type: :boolean},
+    issue_id: %Schema{
+      type: :string,
+      nullable: true,
+      description: "`iss_` id; null for occurrences ingested before grouping"
+    },
+    priority: %Schema{type: :integer, description: "occurrence priority 1..5 (0 before grouping)"}
   }
 
   @doc false

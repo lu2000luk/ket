@@ -123,10 +123,16 @@ defmodule Ket.Crashes.NormalizeTest do
       assert android["contexts"]["device"]["model"] == "Pixel 9"
     end
 
-    test "session envelopes carry no crash" do
-      for name <- ~w(node-session node-sessions cocoa-session android-session) do
+    test "session envelopes carry no crash; their session items are kept (release health)" do
+      for {name, type} <- [
+            {"node-session", "session"},
+            {"node-sessions", "sessions"},
+            {"cocoa-session", "session"},
+            {"android-session", "session"}
+          ] do
         {r, nil} = fixture(name)
-        assert r.warnings == %{deferred_item: 1}
+        assert r.warnings == %{}
+        assert [%{type: ^type}] = r.items
       end
     end
   end
