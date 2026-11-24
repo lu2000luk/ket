@@ -47,11 +47,17 @@ defmodule Ket.Crashes.Ingest do
   @retention_days 365
   # decode + normalize of a ≤ 1 MiB item; deep or wide JSON is killed, not grown without bound
   @max_heap_words 8_000_000
-  # structure, not content: never scanned for PII (stack symbols, ids, versions; `user` is consent-handled)
-  @scan_skip ~w(event_id timestamp platform level handled release dist fingerprint debug_meta user session_id sdk ai
-                abs_path filename function module package raw_function symbol debug_id instruction_addr symbol_addr
-                image_addr addr_mode lineno colno in_app mechanism thread_id id crashed current type category name
-                version kernel_version build app_version app_build ts)
+  # structure, not content: never scanned for PII (stack symbols, ids, versions; `user` is consent-handled). The
+  # top-level fields only at the top; the rest anywhere except inside free-form app data (`extra`, `tags`, `data`)
+  @scan_opts [
+    top_skip:
+      ~w(event_id timestamp platform handled release dist fingerprint debug_meta user session_id sdk ai),
+    skip:
+      ~w(abs_path filename function module package raw_function symbol debug_id instruction_addr symbol_addr
+             image_addr addr_mode lineno colno in_app mechanism thread_id id crashed current type category name level
+             version kernel_version build app_version app_build ts),
+    free: ~w(extra tags data request)
+  ]
   @store_prefix ~s({}\n{"type":"event"}\n)
 
   @typedoc """
@@ -444,14 +450,18 @@ defmodule Ket.Crashes.Ingest do
     Consent.keep_identifiers?(sent, Consent.config(auth.env_id), meta)
   end
 
+  @doc "The structural-skip options of the crash scan, for `PII.scrub/4` and `PII.mask/3` of a crash event."
+  @spec scan_opts() :: keyword()
+  def scan_opts, do: @scan_opts
+
   @doc """
   The PII scrub of a normalized crash under `policy`: `{event, findings}` (breadcrumb paths start with
   `breadcrumbs`). `flag_only` findings set `pii_detected`.
   """
   @spec scrub_event(map(), Policy.t()) :: {map(), [PII.finding()]}
   def scrub_event(event, policy) do
-    {crumbs, fb} = PII.scrub(event["breadcrumbs"] || [], :breadcrumbs, policy, skip: @scan_skip)
-    {rest, fc} = PII.scrub(Map.delete(event, "breadcrumbs"), :crash, policy, skip: @scan_skip)
+    {crumbs, fb} = PII.scrub(event["breadcrumbs"] || [], :breadcrumbs, policy, @scan_opts)
+    {rest, fc} = PII.scrub(Map.delete(event, "breadcrumbs"), :crash, policy, @scan_opts)
     findings = fc ++ for f <- fb, do: %{f | path: ["breadcrumbs" | f.path]}
     event = Map.put(rest, "breadcrumbs", crumbs)
 

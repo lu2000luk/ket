@@ -11,8 +11,8 @@ defmodule Ket.Compliance.PII do
   | Detector | Class | Prefilter | Validator |
   |---|---|---|---|
   | `url_credentials` | secret | `://` and `@` | userinfo before the host |
-  | `sensitive_param` | secret | `=` (at the start or after `?`, `&`, `;`, `#`) | key in password, passwd, pwd, token, access_token, refresh_token, id_token, secret, client_secret, api_key, apikey, auth, session, sessionid |
-  | `auth_header` | secret | map key | authorization, cookie, set-cookie, x-api-key, proxy-authorization (and the sensitive-param names as keys) |
+  | `sensitive_param` | secret | `=` (at the start or after `?`, `&`, `;`, `#`) | the parameter name, downcased without `-`/`_`, in `@secret_params` (password, token, access_token, code, otp, key, sig, signature, x-amz-signature, oauth_token, client_secret, session, ...) |
+  | `auth_header` | secret | map key; `earer` in text | key (downcased, no `-`/`_`) in authorization, cookie, set-cookie, x-api-key, proxy-authorization or `@secret_keys` (password, token, accessToken, client-secret, private_key, passphrase, ...); in text `Bearer <token>` (≥ 12 chars with a digit) |
   | `api_key` | secret | `sk-`, `sk_live_`, `sk_test_`, `rk_live_`, `ghp_`, `github_pat_`, `xox[abp]-`, `AKIA`, `AIza`, `ket_sk_` / `_vk_` / `_pat_` / `_sat_`, `-----BEGIN` | prefix-specific charset and length; PEM private keys only |
   | `jwt` | secret | `eyJ` | 3 base64url segments, the header JSON parses |
   | `credit_card` | secret | ≥ 13 digits in a run (spaces/dashes) | Luhn + IIN length table |
@@ -44,12 +44,16 @@ defmodule Ket.Compliance.PII do
           action: Policy.action()
         }
 
-  @header_keys ~w(authorization cookie set-cookie x-api-key proxy-authorization)
-  @secret_keys ~w(password passwd pwd token access_token refresh_token id_token secret client_secret api_key apikey
-                  auth)
-  @markers ~w(eyJ :// sk- sk_live_ sk_test_ rk_live_ ghp_ github_pat_ xoxa- xoxb- xoxp- AKIA AIza ket_sk_ ket_vk_
-              ket_pat_ ket_sat_ -----BEGIN)
-  @api_markers @markers -- ~w(eyJ ://)
+  # names are compared downcased with `-` and `_` removed (`accessToken`, `access-token`, `ACCESS_TOKEN` alike)
+  @header_keys ~w(authorization cookie setcookie xapikey proxyauthorization)
+  @secret_keys ~w(password passwd pwd passphrase token accesstoken refreshtoken idtoken authtoken oauthtoken
+                  sessiontoken securitytoken xamzsecuritytoken secret clientsecret apikey apisecret privatekey
+                  credential credentials auth)
+  @secret_params @secret_keys ++
+                   ~w(pass session sessionid sid code otp key sig signature xamzsignature xamzcredential jwt)
+  @markers ~w(eyJ :// earer sk- sk_live_ sk_test_ rk_live_ ghp_ github_pat_ xoxa- xoxb- xoxp- AKIA AIza ket_sk_
+              ket_vk_ ket_pat_ ket_sat_ -----BEGIN)
+  @api_markers @markers -- ~w(eyJ :// earer)
   @match_limit [{:match_limit, 1_000_000}, {:match_limit_recursion, 100_000}]
   @custom_max 1_048_576
   # issuer identification numbers: {prefix digits, prefixes, card lengths} (Visa, Mastercard, Amex, Discover, JCB,
@@ -71,7 +75,9 @@ defmodule Ket.Compliance.PII do
   ]
 
   @url_credentials ~r/(?<=:\/\/)[^\/\s?#@]+(?=@)/
-  @sensitive_param ~r/(?:^|(?<=[?&;#]))(?:password|passwd|pwd|token|access_token|refresh_token|id_token|secret|client_secret|api_key|apikey|auth|session|sessionid)=([^&#\s]+)/i
+  @param ~r/(?:^|(?<=[?&;#]))([A-Za-z][A-Za-z0-9_.\-]{0,63})=([^&#\s]+)/
+  # free text `Authorization: Bearer <token>`: a digit is required so prose ("bearer authentication") passes
+  @bearer ~r/(?<=[Bb]earer )(?!eyJ)(?=[A-Za-z0-9._~+\/\-]*\d)[A-Za-z0-9._~+\/\-]{12,}=*/
   @api_key ~r/(?<![A-Za-z0-9_\-])(?:sk-[A-Za-z0-9_\-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|xox[abp]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{35}|ket_(?:sk|vk|pat|sat)_[0-9A-Za-z]{16,})|-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[A-Za-z0-9+\/=\s:\-]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\z)/
   @jwt ~r/(?<![A-Za-z0-9_\-])eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]*/
   @card ~r/(?<![\d\-])\d(?:[ \-]?\d){12,18}(?!\d)/
@@ -86,12 +92,14 @@ defmodule Ket.Compliance.PII do
 
   @doc """
   Scrubs `term` for `context` under `policy`: `{scrubbed, findings}` (findings in walk order, paths root first,
-  list indexes as strings). Option `skip`: keys (a list or `MapSet`) whose values are not scanned at any depth
-  (structural fields: ids, symbols, versions).
+  list indexes as strings). Options (each a list or `MapSet` of keys; structural fields: ids, symbols, versions):
+  `skip`, keys whose values are not scanned at any depth; `top_skip`, the same at the top level of `term` only;
+  `free`, keys whose subtree is free-form app data (`extra`, `tags`, breadcrumb `data`), where `skip` stops
+  applying.
   """
   @spec scrub(term(), Policy.context(), Policy.t(), keyword()) :: {term(), [finding()]}
   def scrub(term, context, %Policy{} = policy, opts \\ []) do
-    ctx = %{context: context, policy: policy, skip: MapSet.new(opts[:skip] || [])}
+    ctx = Map.merge(skips(opts), %{context: context, policy: policy})
 
     case walk(term, [], nil, ctx, []) do
       {:drop, fs} -> {nil, Enum.reverse(fs)}
@@ -109,18 +117,45 @@ defmodule Ket.Compliance.PII do
     do: for(%{action: :flag_only, detector: d} <- findings, uniq: true, do: to_string(d))
 
   @doc """
-  `term` masked for a reader without `pii:read` (OD-26): every string's contact values, IPs and other findings of
-  `policy`'s detectors replaced, shapes and other values unchanged.
+  `term` masked for a reader without `pii:read` (OD-26): every string's contact values, IPs and other findings
+  replaced, shapes and other values unchanged. All built-in detectors run whatever the env disabled at ingest
+  (a disabled detector must not unmask reads), plus `policy`'s custom ones. Options as for `scrub/4`.
   """
-  @spec mask(term(), Policy.t()) :: term()
-  def mask(term, policy \\ Policy.default())
-  def mask(s, policy) when is_binary(s), do: mask_string(s, policy)
+  @spec mask(term(), Policy.t(), keyword()) :: term()
+  def mask(term, policy \\ Policy.default(), opts \\ []) do
+    ctx = Map.put(skips(opts), :policy, %{policy | detectors: Keyword.keys(Policy.builtins())})
+    mask_walk(term, true, ctx)
+  end
 
-  def mask(%{} = m, policy) when not is_struct(m),
-    do: Map.new(m, fn {k, v} -> {k, mask(v, policy)} end)
+  defp mask_walk(s, _top?, ctx) when is_binary(s), do: mask_string(s, ctx.policy)
 
-  def mask(l, policy) when is_list(l), do: Enum.map(l, &mask(&1, policy))
-  def mask(v, _policy), do: v
+  defp mask_walk(%{} = m, top?, ctx) when not is_struct(m) do
+    Map.new(m, fn {k, v} ->
+      if skip?(ctx, k, top?), do: {k, v}, else: {k, mask_walk(v, false, descend(ctx, k))}
+    end)
+  end
+
+  defp mask_walk(l, _top?, ctx) when is_list(l), do: Enum.map(l, &mask_walk(&1, false, ctx))
+  defp mask_walk(v, _top?, _ctx), do: v
+
+  defp skips(opts) do
+    %{
+      skip: MapSet.new(opts[:skip] || []),
+      top: MapSet.new(opts[:top_skip] || []),
+      free: MapSet.new(opts[:free] || [])
+    }
+  end
+
+  defp skip?(ctx, k, top?),
+    do: MapSet.member?(ctx.skip, k) or (top? and MapSet.member?(ctx.top, k))
+
+  # free-form app data below: structural skip keys no longer apply
+  defp descend(ctx, k),
+    do: if(MapSet.member?(ctx.free, k), do: %{ctx | skip: MapSet.new()}, else: ctx)
+
+  # `accessToken`, `access-token` and `ACCESS_TOKEN` compare alike
+  defp norm(k) when is_binary(k), do: k |> String.downcase() |> String.replace(["-", "_"], "")
+  defp norm(k), do: k
 
   # -- the walk
 
@@ -151,10 +186,10 @@ defmodule Ket.Compliance.PII do
   defp walk(v, _path, _key, _ctx, fs), do: {v, fs}
 
   defp entry(k, v, path, ctx, fs) do
-    lk = if is_binary(k), do: String.downcase(k), else: k
+    lk = norm(k)
 
     cond do
-      v == nil or MapSet.member?(ctx.skip, k) ->
+      v == nil or skip?(ctx, k, match?([_], path)) ->
         {v, fs}
 
       lk in @header_keys and :auth_header in ctx.policy.detectors ->
@@ -164,7 +199,7 @@ defmodule Ket.Compliance.PII do
         whole(v, :sensitive_param, path, ctx, fs)
 
       true ->
-        walk(v, path, k, ctx, fs)
+        walk(v, path, k, descend(ctx, k), fs)
     end
   end
 
@@ -276,7 +311,7 @@ defmodule Ket.Compliance.PII do
 
   defp candidate?(:url_credentials, st, m), do: st.at and "://" in m
   defp candidate?(:sensitive_param, st, _m), do: st.eq
-  defp candidate?(:auth_header, _st, _m), do: false
+  defp candidate?(:auth_header, _st, m), do: "earer" in m
   defp candidate?(:api_key, _st, m), do: Enum.any?(m, &(&1 in @api_markers))
   defp candidate?(:jwt, _st, m), do: "eyJ" in m
   defp candidate?(:credit_card, st, _m), do: st.max_run >= 13
@@ -346,8 +381,13 @@ defmodule Ket.Compliance.PII do
   @doc false
   def hits(:url_credentials, s), do: ranges(@url_credentials, s)
 
-  def hits(:sensitive_param, s),
-    do: for([_, v] <- Regex.scan(@sensitive_param, s, return: :index), do: v)
+  def hits(:sensitive_param, s) do
+    for [_, name, v] <- Regex.scan(@param, s, return: :index),
+        norm(slice(s, name)) in @secret_params,
+        do: v
+  end
+
+  def hits(:auth_header, s), do: ranges(@bearer, s)
 
   def hits(:api_key, s), do: ranges(@api_key, s)
   def hits(:jwt, s), do: @jwt |> ranges(s) |> Enum.filter(&jwt?(slice(s, &1)))

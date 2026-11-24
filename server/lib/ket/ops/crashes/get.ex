@@ -3,6 +3,7 @@ defmodule Ket.Ops.Crashes.Get do
 
   alias Ket.Compliance.PII
   alias Ket.Compliance.PII.Policy
+  alias Ket.Crashes.Ingest
   alias Ket.Crashes.Occurrences
 
   alias Ket.Ops.Crashes.OccurrenceDetail
@@ -97,5 +98,9 @@ defmodule Ket.Ops.Crashes.Get do
   # OD-26 (06 §5.4.3): what the ingest scrub kept (flag_only, keep rules) is masked for readers without pii:read
   @doc false
   def mask(o, policy),
-    do: %{o | message: PII.mask(o.message, policy), payload: PII.mask(o.payload, policy)}
+    do: %{
+      o
+      | message: PII.mask(o.message, policy),
+        payload: PII.mask(o.payload, policy, Ingest.scan_opts())
+    }
 end

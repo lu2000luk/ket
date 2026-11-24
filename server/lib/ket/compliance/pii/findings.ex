@@ -26,6 +26,7 @@ defmodule Ket.Compliance.PII.Findings do
   """
   import Ecto.Query
 
+  alias Ket.Compliance.PII
   alias Ket.Compliance.PII.Finding
   alias Ket.Repo
 
@@ -118,10 +119,15 @@ defmodule Ket.Compliance.PII.Findings do
     ArgumentError -> true
   end
 
-  defp pointer(path),
-    do:
-      "/" <>
-        Enum.map_join(path, "/", &(&1 |> String.replace("~", "~0") |> String.replace("/", "~1")))
+  defp pointer(path), do: "/" <> Enum.map_join(path, "/", &segment/1)
+
+  # map keys are never scanned at ingest: a key that holds PII or is oversized is not stored as given
+  @doc false
+  def segment(s) do
+    s = if PII.mask(s) == s, do: s, else: "[redacted]"
+    s = if String.length(s) > 64, do: String.slice(s, 0, 64) <> "...", else: s
+    s |> String.replace("~", "~0") |> String.replace("/", "~1")
+  end
 
   @doc """
   The env's findings, newest first (`Ket.Repo.Page`); `filters`: `context`, `detector`, `class` (strings).
