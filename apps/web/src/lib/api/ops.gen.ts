@@ -279,6 +279,13 @@ export const OPS = {
   "exports.list": ["GET", "/environments/{env_id}/exports", "List export runs"],
   "exports.list_adhoc": ["GET", "/environments/{env_id}/adhoc_exports", "List ad-hoc exports"],
   "exports.retry": ["POST", "/environments/{env_id}/exports/{id}/retry", "Retry an export run"],
+  "feedback_settings.get": ["GET", "/projects/{project_id}/feedback-settings", "Read feedback settings"],
+  "feedback_settings.update": ["PATCH", "/projects/{project_id}/feedback-settings", "Change feedback settings"],
+  "feedback.bulk_update": ["POST", "/environments/{env_id}/feedback/bulk-update", "Triage many feedback rows"],
+  "feedback.create": ["POST", "/environments/{env_id}/feedback", "Submit feedback for a user"],
+  "feedback.get": ["GET", "/environments/{env_id}/feedback/{id}", "Read one piece of feedback"],
+  "feedback.list": ["GET", "/environments/{env_id}/feedback", "List feedback"],
+  "feedback.update": ["PATCH", "/environments/{env_id}/feedback/{id}", "Triage one piece of feedback"],
   "flags.advance_rollout": ["POST", "/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/advance", "Apply a rollout plan's next step now"],
   "flags.archive": ["POST", "/projects/{project_id}/flags/{key}/archive", "Archive a flag"],
   "flags.cancel_rollout": ["POST", "/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/cancel", "Cancel a rollout plan"],
@@ -534,4 +541,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
