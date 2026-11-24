@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { OpName } from "@/lib/api";
 import type { Me } from "@/lib/session";
 import { matrixChanges } from "@/routes/$org.$project.$env.compliance.pii";
-import { progressOf } from "@/routes/$org.$project.$env.compliance.requests.$requestId";
+import { cancelable, progressOf } from "@/routes/$org.$project.$env.compliance.requests.$requestId";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 
@@ -113,6 +113,17 @@ describe("progressOf", () => {
     expect(progressOf({ status: "processing", tasks })).toBe(67);
     expect(progressOf({ status: "complete", tasks })).toBe(100);
     expect(progressOf({ status: "received", tasks: [] })).toBe(0);
+    // physical deletes still running: not 100 until complete
+    expect(progressOf({ status: "logically_complete", tasks })).toBe(67);
+  });
+
+  it("cancelable mirrors the server: object/restrict until canceled, others before processing", () => {
+    expect(cancelable({ type: "restrict", status: "complete" })).toBe(true);
+    expect(cancelable({ type: "object", status: "complete" })).toBe(true);
+    expect(cancelable({ type: "object", status: "canceled" })).toBe(false);
+    expect(cancelable({ type: "erase", status: "resolving" })).toBe(true);
+    expect(cancelable({ type: "erase", status: "processing" })).toBe(false);
+    expect(cancelable({ type: "access", status: "processing" })).toBe(false);
   });
 });
 
@@ -200,6 +211,25 @@ describe("retention", () => {
     );
     expect(await findByText(/deleted at the next daily window/)).toBeTruthy();
   });
+
+  it("asks before a reset to a shorter default, then saves null", async () => {
+    const custom = { ...policy, days: 1000, custom: true };
+    const a = api(who(), {
+      "retention_policies.list": () => ({ policies: [custom] }),
+      "retention_policies.update": () => ({ policy, existing_data: "deleted_at_next_window" }),
+    });
+    const { findByRole, user } = renderRoute(`${base}/compliance/retention`, { api: a });
+    await user.click(await findByRole("button", { name: "Use default" }));
+    const dialog = await findByRole("alertdialog");
+    expect(within(dialog).getByText(/older than 365 days/)).toBeTruthy();
+    expect(calls(a, "retention_policies.update")).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Shorten retention" }));
+    await waitFor(() =>
+      expect(calls(a, "retention_policies.update")).toEqual([
+        { env_id: "env_production", data_kind: "events", days: null },
+      ]),
+    );
+  });
 });
 
 const request = (over: Record<string, unknown> = {}) => ({
@@ -263,7 +293,12 @@ describe("data requests", () => {
   it("shows progress per store, downloads a ready export and cancels", async () => {
     const assign = vi.spyOn(globalThis.location, "assign").mockImplementation(() => undefined);
     const a = api(who(), {
-      "dsr.get": () => request({ export_ready: true, export_expires_at: "2026-11-27T10:00:00Z" }),
+      "dsr.get": () =>
+        request({
+          status: "resolving",
+          export_ready: true,
+          export_expires_at: "2026-11-27T10:00:00Z",
+        }),
       "dsr.download": () => ({ url: "https://ket/objects/x", expires_at: "2026-11-20T10:15:00Z" }),
       "dsr.cancel": () => request({ status: "canceled" }),
     });

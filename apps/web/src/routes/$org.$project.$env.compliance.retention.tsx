@@ -80,7 +80,8 @@ function RetentionPage() {
 function PolicyRow({ p, admin }: { p: Policy; admin: boolean }) {
   const { env } = Route.useRouteContext();
   const [text, setText] = useState(p.days == null ? "" : String(p.days));
-  const [confirm, setConfirm] = useState<number | null>(null);
+  // `send` is what is saved (null = the default), `days` is the new effective retention shown in the dialog
+  const [confirm, setConfirm] = useState<{ send: number | null; days: number } | null>(null);
   const save = useSave<Schemas["RetentionPoliciesUpdateOutput"]>(
     "retention_policies.update",
     (r) =>
@@ -90,13 +91,20 @@ function PolicyRow({ p, admin }: { p: Policy; admin: boolean }) {
   const send = (days: number | null) =>
     save.mutate({ env_id: env.id, data_kind: p.data_kind, days });
 
+  /** Saves `days` (null = back to the default), asking first when the effective retention gets shorter. */
+  function change(days: number | null) {
+    const effective = days ?? p.default_days;
+    if (typeof effective === "number" && shortensRetention(p.days, effective))
+      setConfirm({ send: days, days: effective });
+    else send(days);
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
     const days = text.trim() === "" ? null : Number(text);
     if (days !== null && !Number.isInteger(days)) return;
     if (days === p.days) return;
-    if (days !== null && shortensRetention(p.days, days)) setConfirm(days);
-    else send(days);
+    change(days);
   }
 
   const label = p.data_kind ?? "";
@@ -129,7 +137,7 @@ function PolicyRow({ p, admin }: { p: Policy; admin: boolean }) {
               {t("common.save")}
             </Button>
             {p.custom && (
-              <Button type="button" size="sm" variant="ghost" onClick={() => send(null)}>
+              <Button type="button" size="sm" variant="ghost" onClick={() => change(null)}>
                 {t("retention.reset")}
               </Button>
             )}
@@ -147,7 +155,7 @@ function PolicyRow({ p, admin }: { p: Policy; admin: boolean }) {
           <AlertDialogHeader>
             <AlertDialogTitle>{t("retention.shorten_title", { kind: label })}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("retention.shorten_body", { days: confirm ?? 0 })}
+              {t("retention.shorten_body", { days: confirm?.days ?? 0 })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -157,7 +165,7 @@ function PolicyRow({ p, admin }: { p: Policy; admin: boolean }) {
             <Button
               variant="destructive"
               onClick={() => {
-                if (confirm !== null) send(confirm);
+                if (confirm !== null) send(confirm.send);
                 setConfirm(null);
               }}
             >

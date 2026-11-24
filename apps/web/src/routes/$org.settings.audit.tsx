@@ -364,6 +364,14 @@ function Verify() {
                       title={d.root_hash ?? ""}
                     >
                       {d.root_hash ?? "—"}
+                      {d.expected_root && d.expected_root !== d.root_hash && (
+                        <div
+                          className="truncate text-destructive-foreground"
+                          title={d.expected_root}
+                        >
+                          {t("audit.expected_root", { root: d.expected_root })}
+                        </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

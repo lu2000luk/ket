@@ -272,6 +272,7 @@ export const compliance = {
   "audit.resource_id": "Resource id",
   "audit.resource_type": "Resource type",
   "audit.root": "Root",
+  "audit.expected_root": "expected {root}",
   "audit.secret": "Secret",
   "audit.secret_help": "webhook: the HMAC signing key; s3: the secret access key. Write-only.",
   "audit.sensitive_read": "read",
