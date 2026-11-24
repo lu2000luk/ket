@@ -195,6 +195,65 @@
         "x-struct": "Elixir.Ket.Ops.ScriptVersions.List.Output",
         "x-validate": null
       },
+      "IssuesTagsOutput": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tags": {
+            "description": "keys sorted; each with its 10 most frequent values",
+            "items": {
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "values": {
+                  "items": {
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "description": "occurrences in the window",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IssuesTagsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Issues.Tags.Output",
+        "x-validate": null
+      },
       "AiProvider": {
         "description": "a provider registry entry (04 §4.1); the apiKey is never part of it",
         "properties": {
@@ -11153,6 +11212,63 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.Occurrence",
         "x-validate": null
       },
+      "IssuesTrendsOutput": {
+        "properties": {
+          "buckets": {
+            "description": "bucket starts, oldest first, the current one last",
+            "items": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "issues": {
+            "items": {
+              "properties": {
+                "counts": {
+                  "description": "occurrences per bucket",
+                  "items": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "period": {
+            "enum": [
+              "24h",
+              "14d"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IssuesTrendsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Issues.Trends.Output",
+        "x-validate": null
+      },
       "FeedbackCluster": {
         "properties": {
           "env_id": {
@@ -20238,6 +20354,118 @@
         "title": "FlagsListRolloutPlansOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.ListRolloutPlans.Output",
+        "x-validate": null
+      },
+      "ArtifactsListUploadsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "uploads": {
+            "items": {
+              "properties": {
+                "artifact_count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_by": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "dist": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inserted_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "max_bytes": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "release": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "size_bytes": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "pending",
+                    "queued",
+                    "processing",
+                    "done",
+                    "failed"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ArtifactsListUploadsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Artifacts.ListUploads.Output",
         "x-validate": null
       },
       "GitRefsListOutput": {
@@ -52364,7 +52592,7 @@
     "/api/v1/environments/{env_id}/issues": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's crash issues (grouped crashes), most recently seen first (sort: last_seen, first_seen,\ntimes_seen, priority). Without a status filter only unresolved issues are listed. Filters: status, substatus\n(new, ongoing, regressed), level, assignee (mem_ id, me, none), priority_min (effective priority 1..5),\nrelease and client_id (issues with occurrences there in the last 90 days), and query: is:resolved,\nis:regressed, is:unassigned, release:web@1.4.2, tag:route=/checkout, assigned:me, level:fatal plus free text\nmatched against title and culprit. Merged issues are hidden. Paged with limit/after.\n",
+        "description": "Lists the environment's crash issues (grouped crashes), most recently seen first (sort: last_seen, first_seen,\ntimes_seen, priority). Without a status filter only unresolved issues are listed. Filters: status, substatus\n(new, ongoing, regressed), level, assignee (mem_ id, me, none), priority_min (effective priority 1..5),\nrelease and client_id (issues with occurrences there in the last 90 days), first_release (issues new in that\nrelease), and query: is:resolved, is:regressed, is:unassigned, release:web@1.4.2, tag:route=/checkout,\nassigned:me, level:fatal plus free text matched against title and culprit. Issue sparklines: issues.trends. Merged issues are hidden. Paged with limit/after.\n",
         "operationId": "issues.list",
         "parameters": [
           {
@@ -52412,6 +52640,19 @@
             "schema": {
               "description": "seen from this client (`cli_`)",
               "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "first seen in this release (new in it)",
+            "in": "query",
+            "name": "first_release",
+            "required": false,
+            "schema": {
+              "description": "first seen in this release (new in it)",
+              "maxLength": 200,
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -61546,6 +61787,83 @@
         "x-ket-permission": "pipelines:write",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/issues/{id}/tags": {
+      "get": {
+        "callbacks": {},
+        "description": "The value distribution of one crash issue's occurrences (with the issues merged into it) over the last days\n(default 30, at most 90): release, os, device_model, app_version, platform and country_code plus every tag the\nSDK sent, each key with its 10 most frequent values and their occurrence counts; total is the occurrence count\nof the window, so count / total is a value's share. Empty values are left out.\n",
+        "operationId": "issues.tags",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`iss_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`iss_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "window, default 30",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "description": "window, default 30",
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuesTagsOutput"
+                }
+              }
+            },
+            "description": "Tag distribution of a crash issue"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Tag distribution of a crash issue",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "issues:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/online-evals": {
@@ -78373,6 +78691,99 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/issues/trends": {
+      "post": {
+        "callbacks": {},
+        "description": "Occurrence counts of up to 200 crash issues per bucket, for the issue list sparkline: period 24h (24 hourly\nbuckets, the current hour last, default) or 14d (14 UTC days, today last). Every requested id is returned with one\ncount per bucket, zeros included; ids of other environments count nothing. Counts are exact (ClickHouse); issues\nmerged into an issue keep their older occurrences under their own id.\n",
+        "operationId": "issues.trends",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ids": {
+                    "description": "`iss_` ids",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "period": {
+                    "description": "24h: 24 hourly buckets (default); 14d: 14 UTC days",
+                    "enum": [
+                      "24h",
+                      "14d"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Issues.Trends.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuesTrendsOutput"
+                }
+              }
+            },
+            "description": "Occurrence trends of crash issues"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Occurrence trends of crash issues",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "issues:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/c/v1/values/{key}": {
       "get": {
         "callbacks": {},
@@ -83804,6 +84215,135 @@
       }
     },
     "/api/v1/projects/{project_id}/artifacts/uploads": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's debug artifact uploads, newest first, with their processing status: pending (bytes not\nfinalized), queued, processing, done (artifact_count caches built) or failed (error says why), plus type,\nname, release, dist and size. Filters: status, type, release. Paged by `limit` and `after`. The artifacts an\nupload produced: artifacts.list with upload_id.\n",
+        "operationId": "artifacts.list_uploads",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "release",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "queued",
+                "processing",
+                "done",
+                "failed"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "bundle",
+                "sourcemap",
+                "proguard",
+                "dsym",
+                "macho",
+                "elf",
+                "pe",
+                "pdb",
+                "breakpad",
+                "wasm"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactsListUploadsOutput"
+                }
+              }
+            },
+            "description": "List debug artifact uploads"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List debug artifact uploads",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "uploads"
+        },
+        "x-ket-permission": "artifacts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
       "post": {
         "callbacks": {},
         "description": "Starts a debug artifact upload for crash symbolication (project-level, used by every environment). type:\nbundle (a zip with manifest.json listing minified_source and source_map files, as `ket sourcemaps upload`\nwrites), sourcemap (one map; name = the URL or ~/path of its minified file), proguard (an R8/ProGuard\nmapping.txt), or a native debug file: dsym, macho, elf, pe, pdb, breakpad, wasm. Returns upload_url: PUT the\nraw bytes there within an hour (at most 500 MiB for bundle/sourcemap, 2 GiB otherwise, or exactly size_bytes),\nthen call artifacts.finalize. release and dist scope JS lookups by path; debug ids work without them.\n",

@@ -263,6 +263,89 @@ defmodule Ket.Crashes.Occurrences do
   end
 
   @doc """
+  Occurrence counts per issue and time bucket (the issue list sparkline, #103): `period` `"24h"` (24 hourly
+  buckets, the current hour last) or `"14d"` (14 UTC days, today last). `{:ok, %{buckets: [DateTime],
+  series: %{iss_id => [count]}}}`, every requested id with one count per bucket (zeros filled).
+  shortcut: occurrences grouped before a merge stay on the merged issue's id, so a target's sparkline counts only
+  its own; upgrade by passing the merged ids too if merge-heavy envs need it.
+  """
+  @spec issue_trends(String.t(), [String.t()], String.t(), keyword()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def issue_trends(env_id, issue_ids, period, opts \\ []) do
+    with {:ok, env} <- env_uuid(env_id),
+         {:ok, db} <- database(opts) do
+      {step, unit, n} =
+        if period == "14d", do: {86_400, "toStartOfDay", 14}, else: {3600, "toStartOfHour", 24}
+
+      now = DateTime.to_unix(Keyword.get(opts, :now, DateTime.utc_now()))
+      last = now - rem(now, step)
+      first = last - (n - 1) * step
+
+      sql = """
+      SELECT toString(issue_id), toUnixTimestamp(#{unit}(ts, 'UTC')), uniqExact(uuid)
+      FROM #{db}.crash_occurrences
+      WHERE env_id = {env:UUID} AND issue_id IN {issues:Array(UUID)}
+        AND ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC')
+      GROUP BY 1, 2
+      """
+
+      params = %{"env" => env, "issues" => issue_uuids(issue_ids), "since" => first * 1000}
+
+      with {:ok, rows} <- query(opts, sql, params),
+           do: {:ok, trend_series(rows, issue_ids, Enum.map(0..(n - 1), &(first + &1 * step)))}
+    end
+  end
+
+  # dense counts per requested id and bucket start (epoch s)
+  defp trend_series(rows, issue_ids, starts) do
+    counts = Map.new(rows, fn [id, b, c] -> {{issue_id(id), b}, c} end)
+    row = fn id -> Enum.map(starts, &Map.get(counts, {id, &1}, 0)) end
+
+    %{
+      buckets: Enum.map(starts, &DateTime.from_unix!/1),
+      series: Map.new(issue_ids, &{&1, row.(&1)})
+    }
+  end
+
+  @doc """
+  The value distribution of an issue's occurrences over the last `days` (opts, default 30): the columns `release`,
+  `os`, `device_model`, `app_version`, `platform` and `country_code` plus every SDK tag (`properties`), each key's
+  10 most frequent values. `{:ok, %{total, tags: [%{key, values: [%{value, count}]}]}}`,
+  keys sorted, empty values left out.
+  """
+  @spec issue_tags(String.t(), [String.t()], keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def issue_tags(env_id, issue_ids, opts \\ []) do
+    with {:ok, env} <- env_uuid(env_id),
+         {:ok, db} <- database(opts) do
+      days = Keyword.get(opts, :days, 30)
+
+      where =
+        "env_id = {env:UUID} AND issue_id IN {issues:Array(UUID)} AND ts >= now64(3) - INTERVAL {days:UInt32} DAY"
+
+      cols = ~w(release os device_model app_version platform country_code)
+      fixed = Enum.map_join(cols, ", ", &"('#{&1}', toString(#{&1}))")
+
+      sql = """
+      SELECT kv.1 AS k, kv.2 AS v, uniqExact(uuid) AS c FROM #{db}.crash_occurrences
+      ARRAY JOIN arrayConcat([#{fixed}],
+        CAST(JSONExtractKeysAndValues(toJSONString(properties), 'String'), 'Array(Tuple(String, String))')) AS kv
+      WHERE #{where} AND kv.2 != ''
+      GROUP BY k, v ORDER BY k, c DESC, v LIMIT 10 BY k
+      """
+
+      total = "SELECT uniqExact(uuid) FROM #{db}.crash_occurrences WHERE #{where}"
+      params = %{"env" => env, "issues" => issue_uuids(issue_ids), "days" => days}
+
+      with {:ok, [[n]]} <- query(opts, total, params),
+           {:ok, rows} <- query(opts, sql, params),
+           do: {:ok, %{total: n, tags: rows |> Enum.chunk_by(&hd/1) |> Enum.map(&tag_row/1)}}
+    end
+  end
+
+  defp tag_row([[k | _] | _] = vs),
+    do: %{key: k, values: for([_, v, c] <- vs, do: %{value: v, count: c})}
+
+  @doc """
   The alert evaluator's counts (06 §2.10, approximate: rows still in the batcher are not counted) for `issue_ids`
   of `env_id`: `%{issue_id => %{day, users_day, hour, week, windows: %{{"count" | "users", window_s} => n}}}` over
   the last 7 days, and the first `ts` (epoch ms) of each `{issue_id, release}` in `releases`, for

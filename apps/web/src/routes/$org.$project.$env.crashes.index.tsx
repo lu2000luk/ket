@@ -1,8 +1,8 @@
 // Crash occurrences (08 §2.5 Reliability, §2.3 server mode): `crashes.list` newest first, keyset pages, filters in
-// the URL. Issues (grouping, #87) replace this as the area index when they land; occurrences stay reachable here.
+// the URL. The Reliability index is `/issues` (#103); this raw list stays for ungrouped browsing.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Bug, Settings2 } from "lucide-react";
+import { Bug, Layers, Settings2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -97,13 +97,24 @@ function CrashesPage() {
           <h1 className="font-semibold text-2xl">{t("crashes.title")}</h1>
           <p className="text-muted-foreground text-sm">{t("crashes.subtitle")}</p>
         </div>
-        <Button
-          variant="outline"
-          render={<Link to="/$org/$project/$env/settings/crashes" params={params} />}
-        >
-          <Settings2 aria-hidden />
-          {t("crashes.settings")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {can(project, "issues:read") && (
+            <Button
+              variant="outline"
+              render={<Link to="/$org/$project/$env/issues" params={params} />}
+            >
+              <Layers aria-hidden />
+              {t("crashes.issues")}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            render={<Link to="/$org/$project/$env/settings/crashes" params={params} />}
+          >
+            <Settings2 aria-hidden />
+            {t("crashes.settings")}
+          </Button>
+        </div>
       </header>
       {/* remount on URL change so the form shows what is applied */}
       <Filters key={JSON.stringify(search)} search={search} />

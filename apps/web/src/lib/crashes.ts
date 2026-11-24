@@ -37,6 +37,9 @@ export interface Occurrence {
   user_id: string;
   session_id: string;
   identity_verified: boolean;
+  /** `iss_` id once grouped (#87) */
+  issue_id?: string | null;
+  priority?: number;
 }
 
 export interface Frame {
@@ -59,6 +62,13 @@ export interface Frame {
   lineno?: number;
   colno?: number;
   in_app?: boolean;
+  /** set by the symbolizer (06 §2.5): the original minified/native values are in `raw` */
+  symbolicated?: boolean;
+  inlined?: boolean;
+  raw?: Pick<
+    Frame,
+    "abs_path" | "filename" | "function" | "lineno" | "colno" | "instruction_addr"
+  > | null;
 }
 export interface Stacktrace {
   frames: Frame[];
@@ -92,6 +102,9 @@ export interface Attachment {
   content_type: string;
   attachment_type: string;
   size: number;
+  /** in object storage (#89): downloadable through `attachments.get` */
+  stored?: boolean;
+  key?: string;
 }
 
 /** The normalized event in `crashes.get`'s `payload`; every field may be missing on hostile or old input. */
@@ -118,6 +131,11 @@ export interface CrashPayload {
   ai?: { conversation_id?: string | null; message_id?: string | null } | null;
   sdk?: { name?: string | null; version?: string | null } | null;
   attachments?: Attachment[] | null;
+  /** the SDK's active flags at crash time (#89) */
+  flags?: Record<string, string> | null;
+  issue_id?: string | null;
+  platform?: string | null;
+  release?: string | null;
 }
 
 export interface OccurrenceDetail extends Occurrence {
@@ -208,3 +226,290 @@ export function crumbTime(ts: number | null | undefined): { text: string; iso: s
   if (Number.isNaN(d.getTime())) return null;
   return { text: clock.format(d), iso: d.toISOString() };
 }
+
+// --- issues, releases, artifacts, alert rules (06 §2.7, §2.10, §2.13; the crash dashboard, #103) ---------------
+
+export const STATUSES = ["unresolved", "resolved", "ignored"] as const;
+export const SUBSTATUSES = ["new", "ongoing", "regressed", "escalating"] as const;
+export const SORTS = ["last_seen", "first_seen", "times_seen", "priority"] as const;
+export const PRIORITIES = [5, 4, 3, 2, 1] as const;
+
+export interface Issue {
+  id: string;
+  short_id: string;
+  env_id: string;
+  title: string;
+  culprit: string | null;
+  platform: string;
+  level: string;
+  status: (typeof STATUSES)[number];
+  substatus: (typeof SUBSTATUSES)[number];
+  resolution: { mode?: string; release?: string } | null;
+  ignore_condition: {
+    mode?: string;
+    count?: number;
+    until?: string;
+    window_s?: number;
+  } | null;
+  priority: number;
+  priority_auto: number;
+  priority_override: number | null;
+  assignee_id: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+  times_seen: number;
+  first_release: string | null;
+  last_release: string | null;
+  resolved_at: string | null;
+  regressed_at: string | null;
+  merged_into_id: string | null;
+  links: { url: string; provider?: string; title?: string; added_at?: string }[];
+  fingerprint: string;
+  grouping_version: number;
+  overflow: boolean;
+}
+
+export interface IssueStats {
+  occurrences: number;
+  users: number;
+  occurrences_24h: number;
+  users_24h: number;
+  latest_id: string | null;
+  hourly: { hour: string; occurrences: number }[];
+}
+
+export interface IssueDetail extends Issue {
+  merged_ids: string[];
+  stats: IssueStats | null;
+}
+
+export interface IssuePage {
+  issues: Issue[];
+  next: string | null;
+}
+
+export interface Activity {
+  id: string;
+  issue_id: string;
+  kind: string;
+  actor_kind: string;
+  actor_id: string | null;
+  data: Record<string, unknown>;
+  inserted_at: string;
+}
+
+export interface Trends {
+  period: "24h" | "14d";
+  buckets: string[];
+  issues: { id: string; counts: number[] }[];
+}
+
+export interface TagDistribution {
+  days: number;
+  total: number;
+  tags: { key: string; values: { value: string; count: number }[] }[];
+}
+
+export interface Deploy {
+  id: string;
+  release_id: string;
+  version: string | null;
+  env_id: string;
+  deployed_at: string;
+  url: string | null;
+}
+
+export interface Release {
+  id: string;
+  project_id: string;
+  version: string;
+  semver: boolean;
+  first_seen_at: string;
+  deploys: Deploy[];
+}
+
+export interface ReleaseHealthRow {
+  release: string;
+  sessions: number;
+  errored_sessions: number;
+  abnormal_sessions: number;
+  crashed_sessions: number;
+  users: number;
+  crashed_users: number;
+  crash_free_sessions: number | null;
+  crash_free_users: number | null;
+  adoption: number;
+}
+
+export interface ReleaseHealth {
+  from: string;
+  to: string;
+  approximate: boolean;
+  releases: ReleaseHealthRow[];
+}
+
+export const UPLOAD_STATUSES = ["pending", "queued", "processing", "done", "failed"] as const;
+// Ket.Crashes.Artifacts.types/0
+export const ARTIFACT_TYPES = [
+  "bundle",
+  "sourcemap",
+  "proguard",
+  "dsym",
+  "macho",
+  "elf",
+  "pe",
+  "pdb",
+  "breakpad",
+  "wasm",
+] as const;
+
+export interface Upload {
+  id: string;
+  project_id: string;
+  type: string;
+  name: string | null;
+  release: string | null;
+  dist: string | null;
+  status: (typeof UPLOAD_STATUSES)[number];
+  error: string | null;
+  size_bytes: number | null;
+  max_bytes: number;
+  artifact_count: number;
+  created_by: string | null;
+  inserted_at: string;
+  updated_at: string;
+}
+
+export interface Artifact {
+  id: string;
+  project_id: string;
+  upload_id: string;
+  kind: string;
+  debug_id: string | null;
+  code_id: string | null;
+  arch: string | null;
+  release: string | null;
+  dist: string | null;
+  path: string | null;
+  code_file: string | null;
+  size_bytes: number;
+  features: string[];
+  cache_format: number | null;
+  last_used_at: string | null;
+  inserted_at: string;
+}
+
+export interface SymbolizerNode {
+  node: string;
+  running?: boolean;
+  ready?: boolean;
+  version?: string | null;
+  restarts?: number;
+  threads?: number;
+  memory_max?: number;
+  error?: string | null;
+}
+
+export type Json = Record<string, unknown>;
+
+export interface AlertRule {
+  id: string;
+  env_id: string;
+  name: string;
+  match: "any" | "all";
+  conditions: Json[];
+  filters: Json[];
+  actions: Json[];
+  action_interval_s: number;
+  digest: "hour" | "day" | "week" | null;
+  digest_sent_at: string | null;
+  enabled: boolean;
+  created_by: string | null;
+  inserted_at: string;
+  updated_at: string;
+}
+
+export const CONDITION_TYPES = [
+  "new_issue",
+  "regression",
+  "issue_escalating",
+  "frequency",
+  "users",
+  "priority_at_least",
+] as const;
+export const FILTER_TYPES = ["level", "client", "release", "tag", "handled"] as const;
+export const ACTION_TYPES = [
+  "discord",
+  "slack",
+  "email",
+  "webhook",
+  "pagerduty",
+  "msteams",
+] as const;
+
+export interface ReportFilter {
+  min_level: string | null;
+  new_or_regressed_only: boolean;
+  clients: string[] | null;
+  max_per_issue_per_minute: number;
+}
+
+export interface CrashContextData {
+  id: string;
+  ts: string;
+  breadcrumbs: Breadcrumb[];
+  events_before: { uuid: string; event: string; ts: string; pathname: string }[];
+  flags: {
+    key: string;
+    variant: string | null;
+    source: "sdk" | "exposure" | "sdk+exposure";
+    exposed_variant: string | null;
+    exposed_at: string | null;
+    flag_id: string | null;
+    name: string | null;
+    version: number | null;
+    current_version: number | null;
+  }[];
+  ai: {
+    conversation_id: string | null;
+    message_id: string | null;
+    preceding_request: { id: string; conversation_id: string | null; ts: string } | null;
+  };
+}
+
+/** The effective priority (the override wins). */
+export const effectivePriority = (i: Pick<Issue, "priority" | "priority_override">) =>
+  i.priority_override ?? i.priority;
+
+/** 5 = most urgent (OD-06). */
+export function priorityVariant(p: number): BadgeProps["variant"] {
+  if (p >= 5) return "destructive";
+  if (p === 4) return "error";
+  if (p === 3) return "warning";
+  if (p === 2) return "info";
+  return "secondary";
+}
+
+export function statusVariant(s: string): BadgeProps["variant"] {
+  if (s === "resolved") return "success";
+  if (s === "ignored") return "secondary";
+  return "outline";
+}
+
+export function substatusVariant(s: string): BadgeProps["variant"] {
+  if (s === "regressed" || s === "escalating") return "error";
+  if (s === "new") return "info";
+  return "secondary";
+}
+
+/** A 0..1 rate as "99.2 %", or "—" without data. */
+export function formatRate(r: number | null | undefined): string {
+  if (r == null || Number.isNaN(r)) return "—";
+  const pct = r * 100;
+  // 99.95 % must not round up to a perfect 100 %
+  const shown = pct >= 99.995 && pct < 100 ? 99.99 : Number(pct.toFixed(pct >= 99 ? 2 : 1));
+  return `${shown} %`;
+}
+
+/** Bytes of an upload, or "—" when not known yet. */
+export const formatSize = (n: number | null | undefined) => (n == null ? "—" : formatBytes(n));

@@ -786,6 +786,7 @@ Every Op here is in the Op registry, so it is served by the secret-key app REST 
 
 
 Added (Milestone E, #88): `crash_alert_rules.get` beside the listed `create/update/delete/list/test` (`test` has risk `egress`; `delete` is destructive), and `crash_settings.get/update` field `report_filter`.
+
 Added (Milestone E, #89): `crashes.context` (`crashes:read`, §2.8 as built) and `attachments.get` (`GET /api/v1/environments/:env_id/crashes/:crash_id/attachments/:id`).
 
 Added (Milestone E, #87): `issues.activities` (`issues:read`, paged), `issues.link` (`issues:write`, GitHub / Linear / Jira / other URLs, at most 20), `releases.deploys` (`releases:read`, env deploy markers), `grouping_rules.get` (`issues:read`), `ownership_rules.get` / `ownership_rules.update` (`issues:read` / `issues:admin`), and an `issue_id` filter on `crashes.list`. `issues.merge` has risk `destructive` (no unmerge). Not built here: `crash_alert_rules.*` (#88), `attachments.get` (#89), `artifacts.*` and `crashes.reprocess` (#86). `issue_stats_hourly` is not built: issue counts read `crash_occurrences` directly, whose sort key starts with `(env_id, issue_id)`.

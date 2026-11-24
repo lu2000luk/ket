@@ -6,9 +6,10 @@ export const crashes = {
   "crashes.attachments": "Attachments",
   "crashes.attachments_none": "This crash has no attachments.",
   "crashes.attachments_pending":
-    "Attachments are kept on the edge node until they move to object storage; downloads arrive with that step.",
+    "Some attachments are still on the edge node and cannot be downloaded until they reach object storage.",
   "crashes.attachment_type": "Kind",
   "crashes.back": "All crashes",
+  "crashes.issues": "Issues",
   "crashes.breadcrumbs": "Breadcrumbs",
   "crashes.breadcrumbs_none": "No breadcrumbs were sent with this crash.",
   "crashes.category": "Category",
@@ -61,8 +62,7 @@ export const crashes = {
   "crashes.settings": "Crash settings",
   "crashes.size": "Size",
   "crashes.stack": "Stack trace",
-  "crashes.subtitle":
-    "Crash occurrences as received, newest first. Grouping into issues comes with issue tracking.",
+  "crashes.subtitle": "Every crash occurrence as received, newest first; Issues groups them.",
   "crashes.tags": "Tags",
   "crashes.threads": "Threads",
   "crashes.time": "Time",

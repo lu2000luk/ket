@@ -43,7 +43,7 @@ defmodule Ket.Crashes.Issues do
 
   @doc """
   A page of the environment's issues. `params`: `status`, `substatus`, `level`, `assignee` (`mem_...`, `me`,
-  `none`), `priority_min` (effective priority), `release`, `client_id`, `query`, `sort` (`last_seen` default,
+  `none`), `priority_min` (effective priority), `release`, `first_release` (issues first seen in it), `client_id`, `query`, `sort` (`last_seen` default,
   `first_seen`, `times_seen`, `priority`), `limit`, `after`. Without a status (in `status` or `is:`) only unresolved
   issues are listed. `opts`: `:member_id` (for `me`) plus the ClickHouse `:conn` / `:database`.
   """
@@ -80,7 +80,12 @@ defmodule Ket.Crashes.Issues do
 
     from_params =
       from_params ++
-        for {k, f} <- [priority_min: :priority_min, release: :release, client_id: :client_id],
+        for {k, f} <- [
+              priority_min: :priority_min,
+              release: :release,
+              first_release: :first_release,
+              client_id: :client_id
+            ],
             v = params[k],
             do: {f, v}
 
@@ -147,6 +152,8 @@ defmodule Ket.Crashes.Issues do
           (not is_nil(i.priority_override) and i.priority_override >= ^n) or
             (is_nil(i.priority_override) and i.priority >= ^n)
       )
+
+  defp filter({:first_release, v}, q), do: from(i in q, where: i.first_release == ^v)
 
   defp filter({:text, t}, q) do
     pattern = "%" <> Releases.escape_like(t) <> "%"

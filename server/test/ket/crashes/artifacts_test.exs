@@ -298,7 +298,9 @@ defmodule Ket.Crashes.ArtifactsTest do
 
       # got as far as the sidecar call: the manifest parsed and the map was unzipped
       job = %Oban.Job{args: %{"upload_id" => r.upload.id}, attempt: 1, max_attempts: 5}
-      assert {:error, "a/x.js.map: no symbolizer runs on this node"} = ProcessArtifact.perform(job)
+
+      assert {:error, "a/x.js.map: no symbolizer runs on this node"} =
+               ProcessArtifact.perform(job)
     end
 
     test "prune removes unused artifacts, orphaned and abandoned uploads", c do

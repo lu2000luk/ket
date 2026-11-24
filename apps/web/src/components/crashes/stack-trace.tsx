@@ -1,5 +1,6 @@
 // <StackTrace> (08 §11 crash plan): one stack, crashing frame first, app frames marked, source context when the
-// SDK sent it. Library frames can be collapsed when the stack has app frames.
+// SDK sent it. Library frames can be collapsed when the stack has app frames; symbolicated frames are marked, with
+// the original (minified / native) location in the badge title.
 import { useId, useState } from "react";
 import {
   Accordion,
@@ -81,6 +82,20 @@ function FrameRow({ frame: f, value }: { frame: Frame; value: string }) {
       {f.in_app && (
         <Badge variant="info" size="sm">
           {t("crashes.in_app")}
+        </Badge>
+      )}
+      {f.symbolicated && (
+        <Badge
+          variant="success"
+          size="sm"
+          title={f.raw ? t("crashes.frame_raw", { at: frameLocation(f.raw) }) : undefined}
+        >
+          {t("crashes.symbolicated")}
+        </Badge>
+      )}
+      {f.inlined && (
+        <Badge variant="outline" size="sm">
+          {t("crashes.inlined")}
         </Badge>
       )}
     </span>

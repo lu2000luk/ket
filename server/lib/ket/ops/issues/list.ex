@@ -23,6 +23,11 @@ defmodule Ket.Ops.Issues.List do
           assignee: %Schema{type: :string, maxLength: 64, description: "mem_ id, `me` or `none`"},
           priority_min: %Schema{type: :integer, minimum: 1, maximum: 5},
           release: %Schema{type: :string, maxLength: 200, description: "seen in this release"},
+          first_release: %Schema{
+            type: :string,
+            maxLength: 200,
+            description: "first seen in this release (new in it)"
+          },
           client_id: %Schema{
             type: :string,
             maxLength: 64,
@@ -62,9 +67,9 @@ defmodule Ket.Ops.Issues.List do
     Lists the environment's crash issues (grouped crashes), most recently seen first (sort: last_seen, first_seen,
     times_seen, priority). Without a status filter only unresolved issues are listed. Filters: status, substatus
     (new, ongoing, regressed), level, assignee (mem_ id, me, none), priority_min (effective priority 1..5),
-    release and client_id (issues with occurrences there in the last 90 days), and query: is:resolved,
-    is:regressed, is:unassigned, release:web@1.4.2, tag:route=/checkout, assigned:me, level:fatal plus free text
-    matched against title and culprit. Merged issues are hidden. Paged with limit/after.
+    release and client_id (issues with occurrences there in the last 90 days), first_release (issues new in that
+    release), and query: is:resolved, is:regressed, is:unassigned, release:web@1.4.2, tag:route=/checkout,
+    assigned:me, level:fatal plus free text matched against title and culprit. Issue sparklines: issues.trends. Merged issues are hidden. Paged with limit/after.
     """,
     permission: "issues:read",
     scope: :environment,
