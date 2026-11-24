@@ -30,7 +30,9 @@ async function bridge(lines: unknown[], answer: (c: Call) => Response) {
 }
 
 const json = (body: unknown, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { headers: { "content-type": "application/json", ...headers } });
+  new Response(JSON.stringify(body), {
+    headers: { "content-type": "application/json", ...headers },
+  });
 
 test("2026-07-28 messages carry Mcp-Method, Mcp-Name and the version header", async () => {
   const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
@@ -55,7 +57,10 @@ test("compat: initialize's version and session id ride on later messages; notifi
     ],
     (c) =>
       c.body.method === "initialize"
-        ? json({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-11-25" } }, { "mcp-session-id": "v1.s" })
+        ? json(
+            { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-11-25" } },
+            { "mcp-session-id": "v1.s" },
+          )
         : c.body.id === undefined
           ? new Response(null, { status: 202 })
           : json({ jsonrpc: "2.0", id: c.body.id, result: { tools: [] } }),
@@ -71,7 +76,10 @@ test("compat: initialize's version and session id ride on later messages; notifi
 });
 
 test("HTTP errors without a JSON-RPC body and bad lines still answer the request", async () => {
-  const { out } = await bridge(["{nope", { jsonrpc: "2.0", id: 7, method: "ping" }], () => new Response("", { status: 429 }));
+  const { out } = await bridge(
+    ["{nope", { jsonrpc: "2.0", id: 7, method: "ping" }],
+    () => new Response("", { status: 429 }),
+  );
   assert.equal(out[0].error.code, -32700);
   assert.equal(out[1].id, 7);
   assert.equal(out[1].error.code, -32603);

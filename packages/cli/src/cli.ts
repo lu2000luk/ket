@@ -16,10 +16,10 @@ import {
   serverUrl,
 } from "./config.ts";
 import { type DevOptions, seedWorld, startDev } from "./dev.ts";
-import { runMcpBridge } from "./mcp.ts";
 import { type Lock, resolveDeps } from "./local/deps.ts";
 import { LocalRuntime } from "./local/runtime.ts";
 import { workerdVersion } from "./local/workerd.ts";
+import { runMcpBridge } from "./mcp.ts";
 import { findScripts, findTests, type ScriptSource, scriptForTest } from "./scripts.ts";
 import { bundle, debugFileType, inject, uploadArtifact } from "./sourcemaps.ts";
 

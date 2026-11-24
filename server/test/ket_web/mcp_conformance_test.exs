@@ -5,6 +5,7 @@ defmodule KetWeb.MCPConformanceTest do
   # bundles when the checkout's node_modules are not usable (a container on a Windows host).
   use Ket.RepoCase, async: false
 
+  alias Ket.Ingest.RateLimit
   alias Ket.{Keys, Tenancy}
 
   @moduletag :node
@@ -12,7 +13,7 @@ defmodule KetWeb.MCPConformanceTest do
   @harness Path.expand("../../../packages/cli/test/mcp-conformance.test.ts", __DIR__)
 
   test "the MCP SDK client conformance suite passes against a live node" do
-    :ets.delete_all_objects(Ket.Ingest.RateLimit.table())
+    :ets.delete_all_objects(RateLimit.table())
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
     {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
 

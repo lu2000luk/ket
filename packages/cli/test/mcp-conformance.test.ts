@@ -5,8 +5,8 @@
 //   KET_MCP_BRIDGE (optional: the `ket` entry to spawn, default src/bin.ts).
 // Without KET_MCP_URL every case is skipped, so `pnpm --filter @ket/cli test` stays offline.
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
@@ -14,8 +14,11 @@ const URL_BASE = process.env.KET_MCP_URL;
 const TOKEN = process.env.KET_MCP_TOKEN ?? "";
 const PROJECT = process.env.KET_MCP_PROJECT_ID ?? "";
 const ENV = process.env.KET_MCP_ENV_ID ?? "";
-const BRIDGE = process.env.KET_MCP_BRIDGE ?? fileURLToPath(new URL("../src/bin.ts", import.meta.url));
-const skip = URL_BASE ? false : "KET_MCP_URL not set (run by server/test/ket_web/mcp_conformance_test.exs)";
+const BRIDGE =
+  process.env.KET_MCP_BRIDGE ?? fileURLToPath(new URL("../src/bin.ts", import.meta.url));
+const skip = URL_BASE
+  ? false
+  : "KET_MCP_URL not set (run by server/test/ket_web/mcp_conformance_test.exs)";
 const MODERN = "2026-07-28";
 
 type Obj = Record<string, unknown>;
@@ -65,7 +68,13 @@ for (const era of ["modern", "legacy"] as const) {
     it("lists the core tools from the Op registry, deterministically", async () => {
       const { tools } = await c.listTools();
       const names = tools.map((t) => t.name);
-      for (const n of ["projects_list", "environments_list", "docs_search", "ops_search", "ops_call"])
+      for (const n of [
+        "projects_list",
+        "environments_list",
+        "docs_search",
+        "ops_search",
+        "ops_call",
+      ])
         assert.ok(names.includes(n), `missing ${n}`);
       assert.equal(new Set(names).size, names.length);
       for (const t of tools) {
@@ -86,10 +95,16 @@ for (const era of ["modern", "legacy"] as const) {
       const ps = structured(projects).projects as Obj[];
       assert.ok(ps.some((p) => p.id === PROJECT));
 
-      const envs = await c.callTool({ name: "environments_list", arguments: { project_id: PROJECT } });
+      const envs = await c.callTool({
+        name: "environments_list",
+        arguments: { project_id: PROJECT },
+      });
       assert.ok((structured(envs).environments as Obj[]).some((e) => e.id === ENV));
 
-      const docs = await c.callTool({ name: "docs_search", arguments: { query: "connectors database" } });
+      const docs = await c.callTool({
+        name: "docs_search",
+        arguments: { query: "connectors database" },
+      });
       assert.ok((structured(docs).results as Obj[]).length > 0);
     });
 
@@ -111,7 +126,10 @@ for (const era of ["modern", "legacy"] as const) {
     });
 
     it("tool errors: bad input is a tool result, an unknown tool a protocol error", async () => {
-      const bad = await c.callTool({ name: "environments_list", arguments: { project_id: PROJECT, nope: 1 } });
+      const bad = await c.callTool({
+        name: "environments_list",
+        arguments: { project_id: PROJECT, nope: 1 },
+      });
       assert.equal(bad.isError, true);
       assert.equal(structured(bad).code, "invalid_input");
       assert.ok(Array.isArray(structured(bad).errors));
@@ -162,7 +180,10 @@ for (const era of ["modern", "legacy"] as const) {
       });
       const text = (p.messages[0].content as { text: string }).text;
       assert.match(text, /iss_x/);
-      await assert.rejects(c.getPrompt({ name: "investigate_issue", arguments: {} }), ProtocolError);
+      await assert.rejects(
+        c.getPrompt({ name: "investigate_issue", arguments: {} }),
+        ProtocolError,
+      );
     });
 
     // 2026-07-28 removed ping (the SDK refuses to send it); compat clients still ping
@@ -193,7 +214,10 @@ describe("toolsets, read-only and the docs profile", { skip }, () => {
     try {
       const names = (await c.listTools()).tools.map((t) => t.name).sort();
       assert.deepEqual(names, ["docs_read", "docs_script_api", "docs_search", "ops_describe"]);
-      const page = await c.callTool({ name: "docs_read", arguments: { path: "guides/connectors.md" } });
+      const page = await c.callTool({
+        name: "docs_read",
+        arguments: { path: "guides/connectors.md" },
+      });
       assert.match(structured(page).markdown as string, /Connect/);
     } finally {
       await c.close();
@@ -249,11 +273,19 @@ describe("HTTP edges", { skip }, () => {
   it("no or a bad token is 401 with the resource metadata challenge", async () => {
     const r = await post({ jsonrpc: "2.0", id: 1, method: "ping" }, {}, "ket_pat_nope");
     assert.equal(r.status, 401);
-    assert.match(r.headers.get("www-authenticate") ?? "", /resource_metadata="[^"]+\/\.well-known\/oauth-protected-resource\/mcp"/);
+    assert.match(
+      r.headers.get("www-authenticate") ?? "",
+      /resource_metadata="[^"]+\/\.well-known\/oauth-protected-resource\/mcp"/,
+    );
   });
 
   it("an unknown protocol version is -32022 with the supported list", async () => {
-    const r = await post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: meta("2099-01-01") } });
+    const r = await post({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: { _meta: meta("2099-01-01") },
+    });
     assert.equal(r.status, 400);
     const body = (await r.json()) as { error: { code: number; data: { supported: string[] } } };
     assert.equal(body.error.code, -32022);

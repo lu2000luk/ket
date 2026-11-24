@@ -70,7 +70,8 @@ export async function runMcpBridge(o: BridgeOptions): Promise<void> {
     try {
       res = await doFetch(endpoint, { method: "POST", headers, body: JSON.stringify(msg) });
     } catch (e) {
-      if (isRequest) write(JSON.stringify(rpcError(msg.id, -32603, `ket: ${(e as Error).message}`)));
+      if (isRequest)
+        write(JSON.stringify(rpcError(msg.id, -32603, `ket: ${(e as Error).message}`)));
       return;
     }
     const sid = res.headers.get("mcp-session-id");
@@ -92,10 +93,14 @@ export async function runMcpBridge(o: BridgeOptions): Promise<void> {
     }
     if (!answered && isRequest)
       write(JSON.stringify(rpcError(msg.id, -32603, `ket: HTTP ${res.status} from /mcp`)));
-    if (res.status === 401) err("ket mcp: the server refused the token (ket login, or KET_TOKEN)\n");
+    if (res.status === 401)
+      err("ket mcp: the server refused the token (ket login, or KET_TOKEN)\n");
   };
 
-  const rl = createInterface({ input: o.input ?? process.stdin, crlfDelay: Number.POSITIVE_INFINITY });
+  const rl = createInterface({
+    input: o.input ?? process.stdin,
+    crlfDelay: Number.POSITIVE_INFINITY,
+  });
   for await (const line of rl) {
     if (!line.trim()) continue;
     let msg: Obj;

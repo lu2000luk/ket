@@ -97,14 +97,18 @@ defmodule KetWeb.MCP do
           else: unauthorized(conn, "missing credentials: authorization: Bearer <token>")
 
       token ->
-        with {:ok, actor} <- Keys.authenticate(token, "mcp", client_ip(conn)),
-             true <- actor.kind in [:member, :service_account, :mcp] do
-          if MCP.connect?(actor),
-            do: {:ok, %{actor | request_id: rid}, conn},
-            else: {:http, challenge(conn, 403, "mcp:connect"), 403, insufficient("mcp:connect")}
-        else
-          _ -> unauthorized(conn, "invalid, expired or revoked token, or not one MCP accepts")
-        end
+        bearer(conn, token, rid)
+    end
+  end
+
+  defp bearer(conn, token, rid) do
+    with {:ok, actor} <- Keys.authenticate(token, "mcp", client_ip(conn)),
+         true <- actor.kind in [:member, :service_account, :mcp] do
+      if MCP.connect?(actor),
+        do: {:ok, %{actor | request_id: rid}, conn},
+        else: {:http, challenge(conn, 403, "mcp:connect"), 403, insufficient("mcp:connect")}
+    else
+      _ -> unauthorized(conn, "invalid, expired or revoked token, or not one MCP accepts")
     end
   end
 

@@ -5782,6 +5782,25 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.SpoolStatus.Output",
         "x-validate": null
       },
+      "DocsScriptApiOutput": {
+        "properties": {
+          "declaration": {
+            "description": "the d.ts text with its JSDoc",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "symbol": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsScriptApiOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.ScriptApi.Output",
+        "x-validate": null
+      },
       "AiProvidersTemplatesOutput": {
         "properties": {
           "templates": {
@@ -6534,6 +6553,93 @@
         "title": "UsersLinkedProfile",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Users.LinkedGet.Output",
+        "x-validate": null
+      },
+      "DocsSearchOutput": {
+        "properties": {
+          "results": {
+            "items": {
+              "properties": {
+                "path": {
+                  "description": "pass to docs.read",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "score": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "snippet": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsSearchOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.Search.Output",
+        "x-validate": null
+      },
+      "OpsSearchOutput": {
+        "properties": {
+          "results": {
+            "items": {
+              "properties": {
+                "name": {
+                  "description": "tool name (call it, or pass to ops.describe)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "risk": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "summary": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "toolset": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OpsSearchOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Meta.Search.Output",
         "x-validate": null
       },
       "EventsCaptureOutput": {
@@ -19794,6 +19900,24 @@
         "x-struct": "Elixir.Ket.Ops.ElixirHooks.List.Output",
         "x-validate": null
       },
+      "OpsCallOutput": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "the tool's output",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OpsCallOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Meta.Call.Output",
+        "x-validate": null
+      },
       "SentimentOption": {
         "properties": {
           "icon": {
@@ -23433,6 +23557,76 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Space",
         "x-validate": null
       },
+      "OpsDescribeOutput": {
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "examples": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "input_schema": {
+            "description": "JSON Schema of the input",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "op": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "output_schema": {
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "permission": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "risk": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "toolset": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OpsDescribeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Meta.Describe.Output",
+        "x-validate": null
+      },
       "AuditVerifyOutput": {
         "properties": {
           "days": {
@@ -25895,6 +26089,24 @@
         "title": "ConnectorEnvConfig",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Connectors.EnvConfig",
+        "x-validate": null
+      },
+      "DocsReadOutput": {
+        "properties": {
+          "markdown": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsReadOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.Read.Output",
         "x-validate": null
       },
       "CrashIssueDetail": {
@@ -45330,6 +45542,85 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/docs/search": {
+      "get": {
+        "callbacks": {},
+        "description": "Full-text search (BM25) over the markdown docs bundled with this server version: guides, references (REST, MCP,\nscript API, hooks), compliance and operations. Returns paths for `docs.read`. Use it before answering how-to\nquestions about Ket.\n",
+        "operationId": "docs.search",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "results (default 8)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "results (default 8)",
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search words",
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "description": "search words",
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocsSearchOutput"
+                }
+              }
+            },
+            "description": "Search the Ket docs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Search the Ket docs",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/experiments/{id}/results": {
       "get": {
         "callbacks": {},
@@ -51788,6 +52079,94 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/ops/call": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs any tool your token reaches by name with its input (see `ops.describe`): validated against the tool's schema\nfirst (`invalid_input` lists JSON-pointer paths to fix), then authorized, confirmation-gated and audited exactly\nas a direct call. `org_id` (and `env_id` for a single-environment token) default from the token.\n",
+        "operationId": "ops.call",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "description": "for tools that support it: simulate only",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "input": {
+                    "description": "the tool's input (see ops.describe)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "tool name (`flags_list`) or op name",
+                    "maxLength": 128,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Meta.Call.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsCallOutput"
+                }
+              }
+            },
+            "description": "Call a Ket tool by name"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Call a Ket tool by name",
+        "tags": [
+          "meta"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/jobs": {
       "get": {
         "callbacks": {},
@@ -58008,6 +58387,71 @@
         "x-ket-permission": "computed:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/docs/script-api": {
+      "get": {
+        "callbacks": {},
+        "description": "One symbol of `@ket/script-types` (the script runtime's typed API for this server version): its declaration and\nJSDoc. The whole file is the `ket://script-types/index.d.ts` MCP resource.\n",
+        "operationId": "docs.script_api",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a type, function or member, e.g. `KetEvent` or `utils.kv`",
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "description": "a type, function or member, e.g. `KetEvent` or `utils.kv`",
+              "maxLength": 200,
+              "pattern": "^[A-Za-z_$][A-Za-z0-9_$.]*$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocsScriptApiOutput"
+                }
+              }
+            },
+            "description": "Look up a script API symbol"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Look up a script API symbol",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/audit/verify": {
@@ -70926,6 +71370,70 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/ops/describe": {
+      "get": {
+        "callbacks": {},
+        "description": "The full description, JSON Schema input and output, examples, risk, confirmation policy and permission of one\ntool (by tool or op name), so it can be called directly or through `ops.call`.\n",
+        "operationId": "ops.describe",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "tool name (`flags_list`) or op name (`flags.list`)",
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "tool name (`flags_list`) or op name (`flags.list`)",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsDescribeOutput"
+                }
+              }
+            },
+            "description": "Describe a Ket tool"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Describe a Ket tool",
+        "tags": [
+          "meta"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/f/v1/exposures": {
       "post": {
         "callbacks": {},
@@ -78155,6 +78663,84 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/docs/read": {
+      "get": {
+        "callbacks": {},
+        "description": "The markdown of one bundled docs file (a path from `docs.search` or `llms.txt`), or only the section under one\nheading. The docs match this server's version.\n",
+        "operationId": "docs.read",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "docs path from docs.search or llms.txt, e.g. `guides/connectors.md`",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "docs path from docs.search or llms.txt, e.g. `guides/connectors.md`",
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "heading anchor (`set-one-up`) or text: only that section",
+            "in": "query",
+            "name": "section",
+            "required": false,
+            "schema": {
+              "description": "heading anchor (`set-one-up`) or text: only that section",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocsReadOutput"
+                }
+              }
+            },
+            "description": "Read a Ket docs page"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a Ket docs page",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/feedback-clusters": {
       "get": {
         "callbacks": {},
@@ -83943,6 +84529,98 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/ops/search": {
+      "get": {
+        "callbacks": {},
+        "description": "Finds Ket operations (tools) by what they do, among those your token's scopes reach: BM25 over tool names,\nsummaries and descriptions. Use it when the tool you need is not in your loaded list, then `ops.describe` for its\ninput schema and `ops.call` to run it.\n",
+        "operationId": "ops.search",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "results (default 10)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "results (default 10)",
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "what you want to do",
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "description": "what you want to do",
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this toolset, e.g. `flags`",
+            "in": "query",
+            "name": "toolset",
+            "required": false,
+            "schema": {
+              "description": "only this toolset, e.g. `flags`",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsSearchOutput"
+                }
+              }
+            },
+            "description": "Search Ket's tools"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Search Ket's tools",
+        "tags": [
+          "meta"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/metrics": {
       "get": {
         "callbacks": {},
@@ -85868,6 +86546,9 @@
       "name": "crashes"
     },
     {
+      "name": "docs"
+    },
+    {
       "name": "events"
     },
     {
@@ -85887,6 +86568,9 @@
     },
     {
       "name": "keys"
+    },
+    {
+      "name": "meta"
     },
     {
       "name": "projects"

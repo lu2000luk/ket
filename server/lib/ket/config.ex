@@ -170,7 +170,7 @@ defmodule Ket.Config do
     {:storage_url, "KET_STORAGE_URL", :storage_url, false},
     # AI response cache (04 §8.7): L1 size per node
     {:ai_resp_cache_mb, "KET_AI_RESP_CACHE_MB", :pos_int, false},
-    # MCP (07 §4.4, OD-71): `docs-only` nodes serve only the docs profile; public docs take no token on /mcp?profile=docs
+    # MCP (07 §4.4, OD-71): `docs-only` nodes serve only the docs profile; public docs need no token
     {:mcp_profile, "KET_MCP_PROFILE", :mcp_profile, false},
     {:mcp_public_docs, "KET_MCP_PUBLIC_DOCS", :bool, false},
     # optional Valkey/Redis (01 §6.2 L2): the AI response cache L2 (04 §8.7) and global AI rate limits (04 §10.3)

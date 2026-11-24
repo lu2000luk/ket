@@ -105,14 +105,14 @@ defmodule Ket.Docs do
           files()
           |> Enum.group_by(fn {path, _} -> path |> String.split("/") |> section_name() end)
           |> Enum.sort()
-          |> Enum.map(fn {name, fs} ->
-            "## #{name}\n\n" <> Enum.map_join(fs, "\n", fn {p, t} -> "- [#{t}](#{p})" end)
-          end)
+          |> Enum.map(fn {name, fs} -> "## #{name}\n\n" <> Enum.map_join(fs, "\n", &link/1) end)
 
         "# Ket\n\n> Self-hosted product analytics, feature flags, crash reporting, scripts and an AI proxy.\n\n" <>
           Enum.join(sections, "\n\n") <> "\n"
     end
   end
+
+  defp link({path, title}), do: "- [#{title}](#{path})"
 
   defp section_name([_file]), do: "Overview"
   defp section_name([dir | _]), do: String.capitalize(dir)
