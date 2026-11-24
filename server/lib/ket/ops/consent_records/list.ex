@@ -19,7 +19,7 @@ defmodule Ket.Ops.ConsentRecords.List do
         user: %Schema{
           type: :string,
           maxLength: 200,
-          description: "an app user id or anonymous id (needs pii:read to be useful)"
+          description: "an app user id or anonymous id (needs pii:read: forbidden without it)"
         },
         source: %Schema{type: :string, maxLength: 64, description: "banner, api, settings, tcf"},
         region: %Schema{
@@ -51,11 +51,11 @@ defmodule Ket.Ops.ConsentRecords.List do
         anonymous_id: %Schema{type: :string, nullable: true, description: "null without pii:read"},
         app_user_id: %Schema{type: :string, nullable: true, description: "null without pii:read"},
         session_id: %Schema{type: :string},
-        consent: %Schema{type: :integer, description: "the enforced bitmask (06 §5.3.1)"},
+        consent: %Schema{type: :integer, description: "the bitmask the client sent (06 §5.3.1)"},
         granted: %Schema{
           type: :array,
           items: %Schema{type: :string},
-          description: "the purposes the enforced bitmask grants"
+          description: "the purposes the sent bitmask grants"
         },
         purposes: %Schema{
           type: :object,
@@ -95,10 +95,11 @@ defmodule Ket.Ops.ConsentRecords.List do
     description: """
     Lists the environment's consent proof ledger, newest first (default 50, at most 200 per page; pass `next` as
     `after` for the next page): one record per consent decision an SDK or banner sent ($consent), kept 5 years.
-    Each record: time, the user (distinct, anonymous and app user id, null without pii:read), the enforced
-    purposes bitmask and the purposes it grants, the purpose states as recorded, privacy-policy and banner
+    Each record: time, the user (distinct, anonymous and app user id, null without pii:read; ids, time and bits
+    are as the client sent them), the purposes bitmask and the purposes it grants, the purpose states as recorded, privacy-policy and banner
     versions, the source (banner, api, settings, tcf), Global Privacy Control, the TCF string, and the region and
-    mode the edge applied. Filters: from/to, user, source, region.
+    mode the edge applied (gpc is true when the request carried Sec-GPC). Filters: from/to, user (needs
+    pii:read), source, region.
     """,
     permission: "compliance:read",
     scope: :environment,

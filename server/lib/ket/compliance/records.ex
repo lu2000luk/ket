@@ -37,7 +37,8 @@ defmodule Ket.Compliance.Records do
   def list(env_id, filters, opts \\ []) do
     limit = min(filters[:limit] || 50, @max_limit)
 
-    with {:ok, env} <- env_uuid(env_id),
+    with :ok <- user_filter(filters[:user], opts[:mask_pii]),
+         {:ok, env} <- env_uuid(env_id),
          {:ok, db} <- database(opts),
          {:ok, cursor} <- cursor(filters[:after]) do
       {conds, params} = conditions(filters, cursor, %{"env" => env})
@@ -95,7 +96,8 @@ defmodule Ket.Compliance.Records do
   defp row(r, mask?) do
     [id, ts, received, user, distinct, anon, app, session, consent | rest] = r
     [purposes, policy, banner, source, gpc, tcf, region, mode] = rest
-    pii = fn v -> if mask? == true or v == "", do: nil, else: v end
+    # `mask?` is true or the Op's MapSet of PII keys (`Ket.Ops` pii_mask): any truthy value masks
+    pii = fn v -> if mask? || v == "", do: nil, else: v end
 
     %{
       id: id,
@@ -113,7 +115,7 @@ defmodule Ket.Compliance.Records do
       banner_version: blank(banner),
       source: blank(source),
       gpc: gpc == 1,
-      tcf: blank(tcf),
+      tcf: if(String.valid?(tcf), do: blank(tcf)),
       region: blank(region),
       mode: blank(mode)
     }
@@ -146,6 +148,12 @@ defmodule Ket.Compliance.Records do
   end
 
   defp ms(%DateTime{} = at), do: DateTime.to_unix(at, :millisecond)
+
+  # without pii:read the ids are masked, so a `user` filter would still answer "has this id consented?"
+  defp user_filter(user, mask?) when is_binary(user) and mask? not in [nil, false],
+    do: {:error, Error.new(:forbidden, "filtering by user needs pii:read")}
+
+  defp user_filter(_user, _mask?), do: :ok
 
   defp env_uuid(env_id) do
     with {:ok, bin} <- Ket.ID.decode(env_id, "env"), {:ok, uuid} <- Ecto.UUID.load(bin) do

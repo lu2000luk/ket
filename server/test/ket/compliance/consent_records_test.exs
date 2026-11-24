@@ -354,7 +354,7 @@ defmodule Ket.Compliance.ConsentRecordsTest do
                list(fx, member, env, %{"user" => "anon-1"})
 
       assert {:ok, %{records: [%{distinct_id: nil, anonymous_id: nil, user_id: uid}]}} =
-               Records.list(env.id, %{user: "anon-1"},
+               Records.list(env.id, %{region: "DE"},
                  conn: fx.r,
                  database: fx.db,
                  mask_pii: true
@@ -368,6 +368,38 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       assert {:ok, %{records: [^r2]}} = list(fx, admin, env, %{"source" => "api"})
       assert {:ok, %{records: [^r1]}} = list(fx, admin, env, %{"region" => "DE"})
       assert {:error, %{code: :invalid_input}} = list(fx, admin, env, %{"after" => "nope"})
+    end
+
+    test "without pii:read the Op masks ids and refuses the user filter",
+         %{fx: fx, env: env, admin: admin} do
+      record!(fx, env, @present ||| @analytics, %{}, "anon-m", "DE")
+      # compliance:read without pii:read
+      sk = %Actor{
+        kind: :api_key,
+        key_kind: :sk,
+        id: "key_x",
+        org_id: admin.org_id,
+        scopes: ["compliance:read"]
+      }
+
+      assert {:ok, %{records: [r]}} = list(fx, sk, env, %{})
+      assert {r.distinct_id, r.anonymous_id, r.app_user_id} == {nil, nil, nil}
+      assert {:error, %{code: :forbidden}} = list(fx, sk, env, %{"user" => "anon-m"})
+    end
+
+    test "a TCF string cut at 8 KiB stays valid UTF-8", %{fx: fx, env: env, admin: admin} do
+      tcf = String.duplicate("a", 8191) <> "é"
+      record!(fx, env, @present, %{"tcf" => tcf}, "anon-t", "DE")
+      assert {:ok, %{records: [r]}} = list(fx, admin, env, %{})
+      assert r.tcf == String.duplicate("a", 8191)
+      assert Jason.encode!(r)
+    end
+
+    test "a Sec-GPC request records gpc true over the client property", %{env: env} do
+      meta = %{env_id: env.id, key_kind: :pk, region: "US-CA", ip: "203.0.113.7", gpc: true}
+      ev = ev("$consent", @present ||| @all, %{"gpc" => false})
+      assert {[rec], %{}} = Consent.enforce([ev], Consent.config(env.id), meta)
+      assert %{"gpc" => true} = Jason.decode!(elem(rec, 8))
     end
 
     test "rows keep the 5-year proof retention, not the event retention", %{fx: fx, env: env} do
