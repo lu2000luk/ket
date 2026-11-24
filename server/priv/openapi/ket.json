@@ -18472,6 +18472,41 @@
         "x-struct": "Elixir.Ket.Ops.Secrets.List.Output",
         "x-validate": null
       },
+      "ScriptVersionsFilesOutput": {
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "path relative to the script directory → source text",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "package_json": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "files"
+        ],
+        "title": "ScriptVersionsFilesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptVersions.Files.Output",
+        "x-validate": null
+      },
       "AiBudgetsStatusOutput": {
         "properties": {
           "budget": {
@@ -85365,6 +85400,69 @@
         "x-ket-permission": "ai:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/script_versions/{id}/files": {
+      "get": {
+        "callbacks": {},
+        "description": "The source files of one built version exactly as they were built (paths relative to the script directory) and\nits package.json. Use it to read or compare old code side by side; script_versions.diff gives unified patches.\nA version whose sources are no longer in storage answers unavailable.\n",
+        "operationId": "script_versions.files",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersionsFilesOutput"
+                }
+              }
+            },
+            "description": "Get a script version's sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a script version's sources",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/users/{user_id}/cohorts": {

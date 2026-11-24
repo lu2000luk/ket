@@ -81,4 +81,45 @@ defmodule KetWeb.OpsRouterSessionTest do
     conn = call(:patch, path <> "/" <> id, c, %{name: "ci2"}, [{"x-ket-csrf", c.csrf}])
     assert conn.status == 200 and json(conn)["name"] == "ci2"
   end
+
+  test "production script deploys and secret reveals need sudo mode; other envs do not", c do
+    {:ok, prj} = Tenancy.create_project(%{org_id: c.org.id, slug: "app", name: "App"})
+
+    {:ok, prod} =
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "prod",
+        name: "P",
+        kind: :production
+      })
+
+    {:ok, dev} =
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "dev",
+        name: "D",
+        kind: :development
+      })
+
+    Repo.update_all(Ket.Accounts.Session, set: [sudo_at: nil])
+    csrf = [{"x-ket-csrf", c.csrf}]
+    body = %{version_id: "scv_01h455vb4pex5vsknk084sn02q"}
+
+    for op <- ~w(deploy promote rollback) do
+      conn = call(:post, "/api/v1/environments/#{prod.id}/scripts/hello/#{op}", c, body, csrf)
+      assert conn.status == 403 and json(conn)["code"] == "reauth_required", op
+    end
+
+    # outside production the call runs (and fails on its own: the script does not exist)
+    conn = call(:post, "/api/v1/environments/#{dev.id}/scripts/hello/deploy", c, body, csrf)
+    refute json(conn)["code"] == "reauth_required"
+
+    conn = call(:post, "/api/v1/projects/#{prj.id}/secrets/STRIPE/reveal", c, %{}, csrf)
+    assert conn.status == 403 and json(conn)["code"] == "reauth_required"
+
+    {:ok, s, _} = Accounts.authenticate(c.token)
+    {:ok, _} = Accounts.reauth(s, @pw, %{ip: nil, user_agent: nil})
+    conn = call(:post, "/api/v1/environments/#{prod.id}/scripts/hello/deploy", c, body, csrf)
+    refute json(conn)["code"] == "reauth_required"
+  end
 end

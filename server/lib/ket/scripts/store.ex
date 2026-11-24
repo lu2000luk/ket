@@ -426,6 +426,16 @@ defmodule Ket.Scripts.Store do
     end
   end
 
+  @doc """
+  The sources of a version as built: `%{id, files: %{path => text}, package_json}` (the editor's side-by-side diff
+  and "open this version"). A version whose sources are not in storage answers `unavailable`.
+  """
+  def version_files(project_id, id) do
+    with {:ok, v} <- fetch_version(project_id, id),
+         {:ok, s} <- source(v),
+         do: {:ok, %{id: v.id, files: s.files, package_json: s.package_json}}
+  end
+
   defp file_diff(p, nil, y), do: %{path: p, status: "added", patch: patch("", y)}
   defp file_diff(p, x, nil), do: %{path: p, status: "removed", patch: patch(x, "")}
   defp file_diff(p, x, y), do: %{path: p, status: "changed", patch: patch(x, y)}

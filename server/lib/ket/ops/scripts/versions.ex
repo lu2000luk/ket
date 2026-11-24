@@ -371,3 +371,74 @@ defmodule Ket.Ops.ScriptVersions.Diff do
   def run(_actor, input, opts),
     do: Store.diff(opts[:target].project_id, input.from, input.to)
 end
+
+defmodule Ket.Ops.ScriptVersions.Files do
+  @moduledoc "Op `script_versions.files` (03 §18, Added Milestone F): the sources of one version."
+  alias Ket.Ops.Scripts.Schemas
+  alias Ket.Scripts.Store
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(
+      Schemas.project_input(
+        "ScriptVersionsFilesInput",
+        %{id: %Schema{type: :string, description: "`scv_` id"}},
+        [:id]
+      )
+    )
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "ScriptVersionsFilesOutput",
+      type: :object,
+      required: [:id, :files],
+      properties: %{
+        id: %Schema{type: :string},
+        files: %Schema{
+          type: :object,
+          additionalProperties: %Schema{type: :string},
+          description: "path relative to the script directory → source text"
+        },
+        package_json: %Schema{type: :object, nullable: true, additionalProperties: true}
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "script_versions.files",
+    summary: "Get a script version's sources",
+    description: """
+    The source files of one built version exactly as they were built (paths relative to the script directory) and
+    its package.json. Use it to read or compare old code side by side; script_versions.diff gives unified patches.
+    A version whose sources are no longer in storage answers unavailable.
+    """,
+    permission: "scripts:read",
+    scope: :project,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/projects/:project_id/script_versions/:id/files"},
+    risk: :read,
+    toolset: :scripts,
+    examples: [
+      %{
+        input: %{project_id: Schemas.ids().prj, id: Schemas.ids().scv},
+        output: %{
+          id: Schemas.ids().scv,
+          files: %{"index.ts" => "hooks.on(\"events.trigger:signup\", async (ctx) => {});
+"},
+          package_json: %{"dependencies" => %{"nanoid" => "5.1.6"}}
+        },
+        note: "an old version's code"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts), do: Store.version_files(opts[:target].project_id, input.id)
+end
