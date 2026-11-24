@@ -408,3 +408,68 @@ describe("streams", () => {
     assert.equal(f.seen.length, 2);
   });
 });
+
+describe("session, catalog and sudo (#106)", () => {
+  test("me, instance and catalog read the non-Op routes with the client's credentials", async () => {
+    const me = {
+      member: { id: "mem_1", email: "a@b.c", name: null },
+      orgs: [],
+      socket_token: "t",
+      features: {},
+    };
+    const f = fakeFetch(
+      json(me),
+      json({ version: "1", auth_methods: ["password"], setup_required: false, source_url: null }),
+      json({ items: [{ name: "keys.create", sensitive: true }] }),
+    );
+    const api = createClient({ baseUrl: "https://ket.test", fetch: f.fetch, apiKey: "ket_pat_x" });
+    assert.deepEqual(await api.me(), me);
+    assert.equal((await api.instance()).version, "1");
+    assert.equal((await api.catalog())[0]?.sensitive, true);
+    assert.deepEqual(
+      f.seen.map((s) => s.url),
+      [
+        "https://ket.test/api/v1/me",
+        "https://ket.test/api/v1/instance",
+        "https://ket.test/api/v1/ops",
+      ],
+    );
+    assert.equal(f.seen[0]?.headers.authorization, "Bearer ket_pat_x");
+  });
+
+  test("reauth_required: onReauthRequired true retries once, false rethrows", async () => {
+    const f = fakeFetch(problem("reauth_required", 403), json({ value: "s3cret" }));
+    let asked = 0;
+    const api = createClient({
+      fetch: f.fetch,
+      onReauthRequired: () => {
+        asked++;
+        return true;
+      },
+    });
+    const out = await api.op("secrets.reveal", {
+      project_id: "prj_1",
+      name: "STRIPE",
+      env_id: "env_1",
+    } as never);
+    assert.deepEqual(out, { value: "s3cret" });
+    assert.equal(asked, 1);
+    assert.equal(f.seen.length, 2);
+
+    const g = fakeFetch(problem("reauth_required", 403));
+    const no = createClient({ fetch: g.fetch, onReauthRequired: () => false });
+    await assert.rejects(
+      no.op("secrets.reveal", { project_id: "prj_1", name: "STRIPE", env_id: "env_1" } as never),
+      (e) => isKetApiError(e) && e.code === "reauth_required",
+    );
+  });
+
+  test("the route table carries the sudo, secret and error facts", () => {
+    assert.equal(routes["keys.create"].sensitive, true);
+    assert.equal(routes["secrets.reveal"].secretOutput, true);
+    assert.equal(routes["flags.list"].sensitive, false);
+    assert.ok(routes["keys.create"].errors.includes("reauth_required"));
+    assert.ok(routes["socket_tokens.create"]);
+    assert.ok(routes["users.kv_incr"]);
+  });
+});

@@ -43,6 +43,9 @@ export interface ApiKey {
   expires_at: string | null;
   last_used_at: string | null;
   last_used_ip: string | null;
+  /** 08 §3.2: the newest call of a deprecated Op with this key, and which Op */
+  last_deprecated_call_at?: string | null;
+  last_deprecated_op?: string | null;
   revoked_at: string | null;
   created_by: string | null;
   created_at: string;

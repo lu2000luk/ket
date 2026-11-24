@@ -449,6 +449,18 @@ function KeyRow({
             {k.last_used_ip && (
               <div className="font-mono text-muted-foreground">{k.last_used_ip}</div>
             )}
+            {k.last_deprecated_op && k.last_deprecated_call_at && (
+              <Badge
+                variant="warning"
+                className="mt-1"
+                title={t("keys.deprecated_help", {
+                  op: k.last_deprecated_op,
+                  at: formatDateTime(k.last_deprecated_call_at),
+                })}
+              >
+                {t("keys.deprecated_call", { op: k.last_deprecated_op })}
+              </Badge>
+            )}
           </>
         ) : (
           t("keys.never_used")
