@@ -1,5 +1,5 @@
 // Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
-// registry); AI (track D), feedback and the rest of compliance (track E), experiments, policies, marketing and the agent
+// registry); AI (track D), the rest of compliance (track E), experiments, policies, marketing and the agent
 // join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   Braces,
   Brain,
   Bug,
+  ClipboardList,
   Database,
   DollarSign,
   FileArchive,
@@ -21,10 +22,13 @@ import {
   GitPullRequest,
   Globe,
   KeyRound,
+  Layers,
   ListChecks,
   ListFilter,
   ListTree,
   type LucideIcon,
+  MessageSquare,
+  MessageSquareText,
   Package,
   Plug,
   Settings2,
@@ -108,6 +112,25 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: "nav.feedback_group",
+    items: [
+      {
+        to: "/feedback",
+        label: "nav.feedback",
+        icon: MessageSquare,
+        perm: "feedback:read",
+        key: "b",
+      },
+      {
+        to: "/feedback/clusters",
+        label: "nav.feedback_clusters",
+        icon: Layers,
+        perm: "feedback:read",
+      },
+      { to: "/surveys", label: "nav.surveys", icon: ClipboardList, perm: "surveys:read" },
+    ],
+  },
+  {
     label: "nav.automation",
     items: [
       { to: "/scripts", label: "nav.scripts", icon: FileCode2, perm: "scripts:read", key: "s" },
@@ -170,6 +193,12 @@ export const NAV: NavGroup[] = [
         label: "nav.crash_alerts",
         icon: BellRing,
         perm: "alerts:read",
+      },
+      {
+        to: "/settings/feedback",
+        label: "nav.feedback_settings",
+        icon: MessageSquareText,
+        perm: "feedback:read",
       },
       {
         to: "/settings/automation",

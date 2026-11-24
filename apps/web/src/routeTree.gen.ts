@@ -64,6 +64,9 @@ import { Route as OrgProjectEnvEventsLiveRouteImport } from './routes/$org.$proj
 import { Route as OrgProjectEnvEventsWarningsRouteImport } from './routes/$org.$project.$env.events.warnings'
 import { Route as OrgProjectEnvExportsIndexRouteImport } from './routes/$org.$project.$env.exports.index'
 import { Route as OrgProjectEnvExportsDestinationIdRouteImport } from './routes/$org.$project.$env.exports.$destinationId'
+import { Route as OrgProjectEnvFeedbackIndexRouteImport } from './routes/$org.$project.$env.feedback.index'
+import { Route as OrgProjectEnvFeedbackFeedbackIdRouteImport } from './routes/$org.$project.$env.feedback.$feedbackId'
+import { Route as OrgProjectEnvFeedbackClustersRouteImport } from './routes/$org.$project.$env.feedback.clusters'
 import { Route as OrgProjectEnvFlagsIndexRouteImport } from './routes/$org.$project.$env.flags.index'
 import { Route as OrgProjectEnvFlagsFlagKeyRouteImport } from './routes/$org.$project.$env.flags.$flagKey'
 import { Route as OrgProjectEnvGroupsIndexRouteImport } from './routes/$org.$project.$env.groups.index'
@@ -78,10 +81,13 @@ import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.
 import { Route as OrgProjectEnvSettingsAutomationRouteImport } from './routes/$org.$project.$env.settings.automation'
 import { Route as OrgProjectEnvSettingsCrashAlertsRouteImport } from './routes/$org.$project.$env.settings.crash-alerts'
 import { Route as OrgProjectEnvSettingsCrashesRouteImport } from './routes/$org.$project.$env.settings.crashes'
+import { Route as OrgProjectEnvSettingsFeedbackRouteImport } from './routes/$org.$project.$env.settings.feedback'
 import { Route as OrgProjectEnvSettingsGeneralRouteImport } from './routes/$org.$project.$env.settings.general'
 import { Route as OrgProjectEnvSettingsGitRouteImport } from './routes/$org.$project.$env.settings.git'
 import { Route as OrgProjectEnvSettingsIngestRouteImport } from './routes/$org.$project.$env.settings.ingest'
 import { Route as OrgProjectEnvSettingsRevenueRouteImport } from './routes/$org.$project.$env.settings.revenue'
+import { Route as OrgProjectEnvSurveysIndexRouteImport } from './routes/$org.$project.$env.surveys.index'
+import { Route as OrgProjectEnvSurveysSurveyIdRouteImport } from './routes/$org.$project.$env.surveys.$surveyId'
 import { Route as OrgProjectEnvUsersIndexRouteImport } from './routes/$org.$project.$env.users.index'
 import { Route as OrgProjectEnvUsersUserIdRouteImport } from './routes/$org.$project.$env.users.$userId'
 import { Route as OrgProjectEnvWebhooksIndexRouteImport } from './routes/$org.$project.$env.webhooks.index'
@@ -398,6 +404,24 @@ const OrgProjectEnvExportsDestinationIdRoute =
     path: '/exports/$destinationId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvFeedbackIndexRoute =
+  OrgProjectEnvFeedbackIndexRouteImport.update({
+    id: '/feedback/',
+    path: '/feedback/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvFeedbackFeedbackIdRoute =
+  OrgProjectEnvFeedbackFeedbackIdRouteImport.update({
+    id: '/feedback/$feedbackId',
+    path: '/feedback/$feedbackId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvFeedbackClustersRoute =
+  OrgProjectEnvFeedbackClustersRouteImport.update({
+    id: '/feedback/clusters',
+    path: '/feedback/clusters',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvFlagsIndexRoute = OrgProjectEnvFlagsIndexRouteImport.update({
   id: '/flags/',
   path: '/flags/',
@@ -481,6 +505,12 @@ const OrgProjectEnvSettingsCrashesRoute =
     path: '/settings/crashes',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvSettingsFeedbackRoute =
+  OrgProjectEnvSettingsFeedbackRouteImport.update({
+    id: '/settings/feedback',
+    path: '/settings/feedback',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvSettingsGeneralRoute =
   OrgProjectEnvSettingsGeneralRouteImport.update({
     id: '/settings/general',
@@ -503,6 +533,18 @@ const OrgProjectEnvSettingsRevenueRoute =
   OrgProjectEnvSettingsRevenueRouteImport.update({
     id: '/settings/revenue',
     path: '/settings/revenue',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSurveysIndexRoute =
+  OrgProjectEnvSurveysIndexRouteImport.update({
+    id: '/surveys/',
+    path: '/surveys/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSurveysSurveyIdRoute =
+  OrgProjectEnvSurveysSurveyIdRouteImport.update({
+    id: '/surveys/$surveyId',
+    path: '/surveys/$surveyId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvUsersIndexRoute = OrgProjectEnvUsersIndexRouteImport.update({
@@ -700,6 +742,8 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
   '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
   '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
+  '/$org/$project/$env/feedback/$feedbackId': typeof OrgProjectEnvFeedbackFeedbackIdRoute
+  '/$org/$project/$env/feedback/clusters': typeof OrgProjectEnvFeedbackClustersRoute
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
@@ -708,10 +752,12 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
   '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
+  '/$org/$project/$env/settings/feedback': typeof OrgProjectEnvSettingsFeedbackRoute
   '/$org/$project/$env/settings/general': typeof OrgProjectEnvSettingsGeneralRoute
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
+  '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
@@ -719,12 +765,14 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
   '/$org/$project/$env/exports/': typeof OrgProjectEnvExportsIndexRoute
+  '/$org/$project/$env/feedback/': typeof OrgProjectEnvFeedbackIndexRoute
   '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/issues/': typeof OrgProjectEnvIssuesIndexRoute
   '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
+  '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
@@ -794,16 +842,20 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
   '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
   '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
+  '/$org/$project/$env/feedback/$feedbackId': typeof OrgProjectEnvFeedbackFeedbackIdRoute
+  '/$org/$project/$env/feedback/clusters': typeof OrgProjectEnvFeedbackClustersRoute
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
   '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
+  '/$org/$project/$env/settings/feedback': typeof OrgProjectEnvSettingsFeedbackRoute
   '/$org/$project/$env/settings/general': typeof OrgProjectEnvSettingsGeneralRoute
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
+  '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
   '/$org/$project/$env/cohorts': typeof OrgProjectEnvCohortsIndexRoute
@@ -811,12 +863,14 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/crashes': typeof OrgProjectEnvCrashesIndexRoute
   '/$org/$project/$env/deploy-requests': typeof OrgProjectEnvDeployRequestsIndexRoute
   '/$org/$project/$env/exports': typeof OrgProjectEnvExportsIndexRoute
+  '/$org/$project/$env/feedback': typeof OrgProjectEnvFeedbackIndexRoute
   '/$org/$project/$env/flags': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/issues': typeof OrgProjectEnvIssuesIndexRoute
   '/$org/$project/$env/releases': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/scripts': typeof OrgProjectEnvScriptsIndexRoute
+  '/$org/$project/$env/surveys': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/users': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks': typeof OrgProjectEnvWebhooksIndexRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
@@ -892,6 +946,8 @@ export interface FileRoutesById {
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
   '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
   '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
+  '/$org/$project/$env/feedback/$feedbackId': typeof OrgProjectEnvFeedbackFeedbackIdRoute
+  '/$org/$project/$env/feedback/clusters': typeof OrgProjectEnvFeedbackClustersRoute
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
@@ -900,10 +956,12 @@ export interface FileRoutesById {
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
   '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
+  '/$org/$project/$env/settings/feedback': typeof OrgProjectEnvSettingsFeedbackRoute
   '/$org/$project/$env/settings/general': typeof OrgProjectEnvSettingsGeneralRoute
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
+  '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
@@ -911,12 +969,14 @@ export interface FileRoutesById {
   '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
   '/$org/$project/$env/exports/': typeof OrgProjectEnvExportsIndexRoute
+  '/$org/$project/$env/feedback/': typeof OrgProjectEnvFeedbackIndexRoute
   '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/issues/': typeof OrgProjectEnvIssuesIndexRoute
   '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
+  '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
@@ -993,6 +1053,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/events/live'
     | '/$org/$project/$env/events/warnings'
     | '/$org/$project/$env/exports/$destinationId'
+    | '/$org/$project/$env/feedback/$feedbackId'
+    | '/$org/$project/$env/feedback/clusters'
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
@@ -1001,10 +1063,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/crash-alerts'
     | '/$org/$project/$env/settings/crashes'
+    | '/$org/$project/$env/settings/feedback'
     | '/$org/$project/$env/settings/general'
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/settings/ingest'
     | '/$org/$project/$env/settings/revenue'
+    | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/webhooks/$webhookId'
     | '/$org/$project/$env/cohorts/'
@@ -1012,12 +1076,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/crashes/'
     | '/$org/$project/$env/deploy-requests/'
     | '/$org/$project/$env/exports/'
+    | '/$org/$project/$env/feedback/'
     | '/$org/$project/$env/flags/'
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
     | '/$org/$project/$env/issues/'
     | '/$org/$project/$env/releases/'
     | '/$org/$project/$env/scripts/'
+    | '/$org/$project/$env/surveys/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/webhooks/'
     | '/$org/$project/$env/events/definitions/$name'
@@ -1087,16 +1153,20 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/events/live'
     | '/$org/$project/$env/events/warnings'
     | '/$org/$project/$env/exports/$destinationId'
+    | '/$org/$project/$env/feedback/$feedbackId'
+    | '/$org/$project/$env/feedback/clusters'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/releases/$version'
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/crash-alerts'
     | '/$org/$project/$env/settings/crashes'
+    | '/$org/$project/$env/settings/feedback'
     | '/$org/$project/$env/settings/general'
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/settings/ingest'
     | '/$org/$project/$env/settings/revenue'
+    | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/webhooks/$webhookId'
     | '/$org/$project/$env/cohorts'
@@ -1104,12 +1174,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/crashes'
     | '/$org/$project/$env/deploy-requests'
     | '/$org/$project/$env/exports'
+    | '/$org/$project/$env/feedback'
     | '/$org/$project/$env/flags'
     | '/$org/$project/$env/groups'
     | '/$org/$project/$env/insights'
     | '/$org/$project/$env/issues'
     | '/$org/$project/$env/releases'
     | '/$org/$project/$env/scripts'
+    | '/$org/$project/$env/surveys'
     | '/$org/$project/$env/users'
     | '/$org/$project/$env/webhooks'
     | '/$org/$project/$env/events/definitions/$name'
@@ -1184,6 +1256,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/events/live'
     | '/$org/$project/$env/events/warnings'
     | '/$org/$project/$env/exports/$destinationId'
+    | '/$org/$project/$env/feedback/$feedbackId'
+    | '/$org/$project/$env/feedback/clusters'
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
@@ -1192,10 +1266,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/crash-alerts'
     | '/$org/$project/$env/settings/crashes'
+    | '/$org/$project/$env/settings/feedback'
     | '/$org/$project/$env/settings/general'
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/settings/ingest'
     | '/$org/$project/$env/settings/revenue'
+    | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/webhooks/$webhookId'
     | '/$org/$project/$env/cohorts/'
@@ -1203,12 +1279,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/crashes/'
     | '/$org/$project/$env/deploy-requests/'
     | '/$org/$project/$env/exports/'
+    | '/$org/$project/$env/feedback/'
     | '/$org/$project/$env/flags/'
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
     | '/$org/$project/$env/issues/'
     | '/$org/$project/$env/releases/'
     | '/$org/$project/$env/scripts/'
+    | '/$org/$project/$env/surveys/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/webhooks/'
     | '/$org/$project/$env/events/definitions/$name'
@@ -1630,6 +1708,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvExportsDestinationIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/feedback/': {
+      id: '/$org/$project/$env/feedback/'
+      path: '/feedback'
+      fullPath: '/$org/$project/$env/feedback/'
+      preLoaderRoute: typeof OrgProjectEnvFeedbackIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/feedback/$feedbackId': {
+      id: '/$org/$project/$env/feedback/$feedbackId'
+      path: '/feedback/$feedbackId'
+      fullPath: '/$org/$project/$env/feedback/$feedbackId'
+      preLoaderRoute: typeof OrgProjectEnvFeedbackFeedbackIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/feedback/clusters': {
+      id: '/$org/$project/$env/feedback/clusters'
+      path: '/feedback/clusters'
+      fullPath: '/$org/$project/$env/feedback/clusters'
+      preLoaderRoute: typeof OrgProjectEnvFeedbackClustersRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/flags/': {
       id: '/$org/$project/$env/flags/'
       path: '/flags'
@@ -1728,6 +1827,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSettingsCrashesRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/settings/feedback': {
+      id: '/$org/$project/$env/settings/feedback'
+      path: '/settings/feedback'
+      fullPath: '/$org/$project/$env/settings/feedback'
+      preLoaderRoute: typeof OrgProjectEnvSettingsFeedbackRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/settings/general': {
       id: '/$org/$project/$env/settings/general'
       path: '/settings/general'
@@ -1754,6 +1860,20 @@ declare module '@tanstack/react-router' {
       path: '/settings/revenue'
       fullPath: '/$org/$project/$env/settings/revenue'
       preLoaderRoute: typeof OrgProjectEnvSettingsRevenueRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/surveys/': {
+      id: '/$org/$project/$env/surveys/'
+      path: '/surveys'
+      fullPath: '/$org/$project/$env/surveys/'
+      preLoaderRoute: typeof OrgProjectEnvSurveysIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/surveys/$surveyId': {
+      id: '/$org/$project/$env/surveys/$surveyId'
+      path: '/surveys/$surveyId'
+      fullPath: '/$org/$project/$env/surveys/$surveyId'
+      preLoaderRoute: typeof OrgProjectEnvSurveysSurveyIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/users/': {
@@ -2009,6 +2129,8 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvEventsLiveRoute: typeof OrgProjectEnvEventsLiveRoute
   OrgProjectEnvEventsWarningsRoute: typeof OrgProjectEnvEventsWarningsRoute
   OrgProjectEnvExportsDestinationIdRoute: typeof OrgProjectEnvExportsDestinationIdRoute
+  OrgProjectEnvFeedbackFeedbackIdRoute: typeof OrgProjectEnvFeedbackFeedbackIdRoute
+  OrgProjectEnvFeedbackClustersRoute: typeof OrgProjectEnvFeedbackClustersRoute
   OrgProjectEnvFlagsFlagKeyRoute: typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   OrgProjectEnvInsightsInsightIdRoute: typeof OrgProjectEnvInsightsInsightIdRoute
   OrgProjectEnvInsightsNewRoute: typeof OrgProjectEnvInsightsNewRoute
@@ -2017,10 +2139,12 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSettingsAutomationRoute: typeof OrgProjectEnvSettingsAutomationRoute
   OrgProjectEnvSettingsCrashAlertsRoute: typeof OrgProjectEnvSettingsCrashAlertsRoute
   OrgProjectEnvSettingsCrashesRoute: typeof OrgProjectEnvSettingsCrashesRoute
+  OrgProjectEnvSettingsFeedbackRoute: typeof OrgProjectEnvSettingsFeedbackRoute
   OrgProjectEnvSettingsGeneralRoute: typeof OrgProjectEnvSettingsGeneralRoute
   OrgProjectEnvSettingsGitRoute: typeof OrgProjectEnvSettingsGitRoute
   OrgProjectEnvSettingsIngestRoute: typeof OrgProjectEnvSettingsIngestRoute
   OrgProjectEnvSettingsRevenueRoute: typeof OrgProjectEnvSettingsRevenueRoute
+  OrgProjectEnvSurveysSurveyIdRoute: typeof OrgProjectEnvSurveysSurveyIdRoute
   OrgProjectEnvUsersUserIdRoute: typeof OrgProjectEnvUsersUserIdRoute
   OrgProjectEnvWebhooksWebhookIdRoute: typeof OrgProjectEnvWebhooksWebhookIdRoute
   OrgProjectEnvCohortsIndexRoute: typeof OrgProjectEnvCohortsIndexRoute
@@ -2028,12 +2152,14 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvCrashesIndexRoute: typeof OrgProjectEnvCrashesIndexRoute
   OrgProjectEnvDeployRequestsIndexRoute: typeof OrgProjectEnvDeployRequestsIndexRoute
   OrgProjectEnvExportsIndexRoute: typeof OrgProjectEnvExportsIndexRoute
+  OrgProjectEnvFeedbackIndexRoute: typeof OrgProjectEnvFeedbackIndexRoute
   OrgProjectEnvFlagsIndexRoute: typeof OrgProjectEnvFlagsIndexRoute
   OrgProjectEnvGroupsIndexRoute: typeof OrgProjectEnvGroupsIndexRoute
   OrgProjectEnvInsightsIndexRoute: typeof OrgProjectEnvInsightsIndexRoute
   OrgProjectEnvIssuesIndexRoute: typeof OrgProjectEnvIssuesIndexRoute
   OrgProjectEnvReleasesIndexRoute: typeof OrgProjectEnvReleasesIndexRoute
   OrgProjectEnvScriptsIndexRoute: typeof OrgProjectEnvScriptsIndexRoute
+  OrgProjectEnvSurveysIndexRoute: typeof OrgProjectEnvSurveysIndexRoute
   OrgProjectEnvUsersIndexRoute: typeof OrgProjectEnvUsersIndexRoute
   OrgProjectEnvWebhooksIndexRoute: typeof OrgProjectEnvWebhooksIndexRoute
   OrgProjectEnvEventsDefinitionsNameRoute: typeof OrgProjectEnvEventsDefinitionsNameRoute
@@ -2073,6 +2199,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvEventsWarningsRoute: OrgProjectEnvEventsWarningsRoute,
   OrgProjectEnvExportsDestinationIdRoute:
     OrgProjectEnvExportsDestinationIdRoute,
+  OrgProjectEnvFeedbackFeedbackIdRoute: OrgProjectEnvFeedbackFeedbackIdRoute,
+  OrgProjectEnvFeedbackClustersRoute: OrgProjectEnvFeedbackClustersRoute,
   OrgProjectEnvFlagsFlagKeyRoute: OrgProjectEnvFlagsFlagKeyRouteWithChildren,
   OrgProjectEnvInsightsInsightIdRoute: OrgProjectEnvInsightsInsightIdRoute,
   OrgProjectEnvInsightsNewRoute: OrgProjectEnvInsightsNewRoute,
@@ -2082,10 +2210,12 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSettingsAutomationRoute: OrgProjectEnvSettingsAutomationRoute,
   OrgProjectEnvSettingsCrashAlertsRoute: OrgProjectEnvSettingsCrashAlertsRoute,
   OrgProjectEnvSettingsCrashesRoute: OrgProjectEnvSettingsCrashesRoute,
+  OrgProjectEnvSettingsFeedbackRoute: OrgProjectEnvSettingsFeedbackRoute,
   OrgProjectEnvSettingsGeneralRoute: OrgProjectEnvSettingsGeneralRoute,
   OrgProjectEnvSettingsGitRoute: OrgProjectEnvSettingsGitRoute,
   OrgProjectEnvSettingsIngestRoute: OrgProjectEnvSettingsIngestRoute,
   OrgProjectEnvSettingsRevenueRoute: OrgProjectEnvSettingsRevenueRoute,
+  OrgProjectEnvSurveysSurveyIdRoute: OrgProjectEnvSurveysSurveyIdRoute,
   OrgProjectEnvUsersUserIdRoute: OrgProjectEnvUsersUserIdRoute,
   OrgProjectEnvWebhooksWebhookIdRoute: OrgProjectEnvWebhooksWebhookIdRoute,
   OrgProjectEnvCohortsIndexRoute: OrgProjectEnvCohortsIndexRoute,
@@ -2093,12 +2223,14 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvCrashesIndexRoute: OrgProjectEnvCrashesIndexRoute,
   OrgProjectEnvDeployRequestsIndexRoute: OrgProjectEnvDeployRequestsIndexRoute,
   OrgProjectEnvExportsIndexRoute: OrgProjectEnvExportsIndexRoute,
+  OrgProjectEnvFeedbackIndexRoute: OrgProjectEnvFeedbackIndexRoute,
   OrgProjectEnvFlagsIndexRoute: OrgProjectEnvFlagsIndexRoute,
   OrgProjectEnvGroupsIndexRoute: OrgProjectEnvGroupsIndexRoute,
   OrgProjectEnvInsightsIndexRoute: OrgProjectEnvInsightsIndexRoute,
   OrgProjectEnvIssuesIndexRoute: OrgProjectEnvIssuesIndexRoute,
   OrgProjectEnvReleasesIndexRoute: OrgProjectEnvReleasesIndexRoute,
   OrgProjectEnvScriptsIndexRoute: OrgProjectEnvScriptsIndexRoute,
+  OrgProjectEnvSurveysIndexRoute: OrgProjectEnvSurveysIndexRoute,
   OrgProjectEnvUsersIndexRoute: OrgProjectEnvUsersIndexRoute,
   OrgProjectEnvWebhooksIndexRoute: OrgProjectEnvWebhooksIndexRoute,
   OrgProjectEnvEventsDefinitionsNameRoute:
