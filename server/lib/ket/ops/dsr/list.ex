@@ -17,7 +17,13 @@ defmodule Ket.Ops.Dsr.List do
         Map.merge(Page.input(), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
           status: %Schema{type: :string, enum: DSR.statuses()},
-          type: %Schema{type: :string, enum: DSR.types()}
+          type: %Schema{type: :string, enum: DSR.types()},
+          user_id: %Schema{type: :string, maxLength: 512, description: "requests naming this `usr_` id"},
+          app_user_id: %Schema{
+            type: :string,
+            maxLength: 512,
+            description: "requests naming this app user id (with user_id: either)"
+          }
         }),
       required: [:env_id],
       additionalProperties: false
@@ -39,8 +45,8 @@ defmodule Ket.Ops.Dsr.List do
     name: "dsr.list",
     summary: "List data subject requests",
     description: """
-    Lists the environment's data subject requests, newest first, optionally of one status or type, each with its
-    per-store tasks (see dsr.get). subject.value is null for callers without pii:read. `limit` per page (default
+    Lists the environment's data subject requests, newest first, optionally of one status or type, or naming one
+    person (user_id and/or app_user_id, matched exactly as the request named them), each with its per-store tasks (see dsr.get). subject.value is null for callers without pii:read. `limit` per page (default
     50); pass `next` as `after` for the following page.
     """,
     permission: "dsr:read",
@@ -61,7 +67,15 @@ defmodule Ket.Ops.Dsr.List do
 
   @impl true
   def run(_actor, input, opts) do
-    filters = %{status: input.status, type: input.type, limit: input.limit, after: input.after}
+    subjects = for {k, v} <- [user_id: input.user_id, app_user_id: input.app_user_id], v, do: {k, v}
+
+    filters = %{
+      status: input.status,
+      type: input.type,
+      subjects: subjects,
+      limit: input.limit,
+      after: input.after
+    }
 
     with {:ok, {rows, next}} <- DSR.list(opts[:target].env_id, filters),
          do: {:ok, %{requests: Enum.map(rows, &Item.view(&1, opts)), next: next}}

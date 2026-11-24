@@ -1,27 +1,20 @@
-// `/events/definitions` (08 §2.5, 02 §13): the project's event registry (events.list_definitions): search,
-// verified-only and hidden views, 30-day volume and last seen; each name opens its definition.
-import { createFileRoute, Link } from "@tanstack/react-router";
+// `/events/definitions` (08 §2.5, 02 §13): the project's event registry (events.list_definitions) on the house
+// DataGrid: search (`?q=`), verified-only and hidden views as toolbar switches, 30-day volume and last seen; a row
+// (or its name) opens the definition.
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDeferredValue, useState } from "react";
-import { PageHeader } from "@/components/data/parts";
-import { NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardPanel } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { useUrlFilter } from "@/components/filter-bar";
+import { Page, PageHeader } from "@/components/page";
+import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
+import { Ago } from "@/components/time";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Switch } from "@/components/ui/switch";
 import { useOpQuery } from "@/lib/api";
 import type { EventDefinition } from "@/lib/data";
-import { formatDateTime, formatNumber, t } from "@/lib/i18n";
+import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
 export const Route = createFileRoute("/$org/$project/$env/events/definitions/")({
@@ -31,7 +24,9 @@ export const Route = createFileRoute("/$org/$project/$env/events/definitions/")(
 function Definitions() {
   const { org, project, env } = Route.useRouteContext();
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
-  const [search, setSearch] = useState("");
+  const navigate = useNavigate();
+  const [q0, setQ] = useUrlFilter("q");
+  const [search, setSearch] = useState(q0 ?? "");
   const [verified, setVerified] = useState(false);
   const [hidden, setHidden] = useState(false);
   const s = useDeferredValue(search.trim());
@@ -47,95 +42,112 @@ function Definitions() {
     { enabled: can(project, "events:read") },
   );
   if (!can(project, "events:read")) return <NoAccess />;
+  const href = (d: EventDefinition) => `${base}/events/definitions/${encodeURIComponent(d.name)}`;
+  const narrowed = !!s || verified || hidden;
+
+  const columns: Column<EventDefinition>[] = [
+    {
+      id: "name",
+      header: t("defs.name"),
+      title: (d) => d.name,
+      cell: (d) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <Link
+            to={href(d) as "/"}
+            className="truncate rounded-sm font-mono text-mono hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {d.name}
+          </Link>
+          {d.verified && <StatusBadge tone="success" label={t("defs.verified")} />}
+          {d.builtin && <StatusBadge tone="neutral" label={t("defs.builtin")} />}
+          {d.hidden && <StatusBadge tone="neutral" label={t("defs.hidden")} />}
+        </span>
+      ),
+    },
+    {
+      id: "description",
+      header: t("defs.description"),
+      title: (d) => d.description ?? undefined,
+      cell: (d) =>
+        d.description ? (
+          <span className="font-normal">{d.description}</span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: "tags",
+      header: t("defs.tags"),
+      title: (d) => (d.tags ?? []).join(", ") || undefined,
+      cell: (d) =>
+        (d.tags ?? []).length ? (
+          <span className="flex gap-1">
+            {(d.tags ?? []).map((tag) => (
+              <span key={tag} className="rounded-sm border px-1.5 text-micro">
+                {tag}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: "volume",
+      header: t("defs.volume_events"),
+      numeric: true,
+      cell: (d) => formatNumber(d.volume_30d ?? 0),
+    },
+    { id: "last_seen", header: t("defs.last_seen"), cell: (d) => <Ago iso={d.last_seen} /> },
+  ];
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <Page>
       <PageHeader title={t("defs.title")} description={t("defs.body")} />
-      <Card>
-        <CardPanel className="flex flex-wrap items-end gap-4">
-          <Field className="w-72">
-            <FieldLabel>{t("defs.search")}</FieldLabel>
-            <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </Field>
-          <Label className="flex cursor-pointer items-center font-normal gap-2 pb-2 text-sm">
-            <Checkbox
-              checked={verified}
-              onCheckedChange={(v) => setVerified(!!v)}
-              aria-label={t("defs.verified_only")}
-            />
-            {t("defs.verified_only")}
-          </Label>
-          <Label className="flex cursor-pointer items-center font-normal gap-2 pb-2 text-sm">
-            <Checkbox
-              checked={hidden}
-              onCheckedChange={(v) => setHidden(!!v)}
-              aria-label={t("defs.hidden_only")}
-            />
-            {t("defs.hidden_only")}
-          </Label>
-        </CardPanel>
-      </Card>
-      {q.isPending ? (
-        <Skeleton className="h-64 w-full" />
-      ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : q.data.definitions.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("defs.empty")}</p>
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
-        <Table aria-label={t("defs.title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("defs.name")}</TableHead>
-              <TableHead>{t("defs.description")}</TableHead>
-              <TableHead>{t("defs.tags")}</TableHead>
-              <TableHead className="text-end">{t("defs.volume")}</TableHead>
-              <TableHead>{t("defs.last_seen")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {q.data.definitions.map((d) => (
-              <TableRow key={d.name}>
-                <TableCell className="font-mono">
-                  <Link to={`${base}/events/definitions/${encodeURIComponent(d.name)}` as "/"}>
-                    {d.name}
-                  </Link>
-                  {d.verified && (
-                    <Badge variant="success" className="ms-2">
-                      {t("defs.verified")}
-                    </Badge>
-                  )}
-                  {d.builtin && (
-                    <Badge variant="outline" className="ms-2">
-                      {t("defs.builtin")}
-                    </Badge>
-                  )}
-                  {d.hidden && (
-                    <Badge variant="secondary" className="ms-2">
-                      {t("defs.hidden")}
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell className="max-w-96 truncate" title={d.description ?? undefined}>
-                  {d.description ?? "—"}
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap gap-1">
-                    {(d.tags ?? []).map((tag) => (
-                      <Badge key={tag} variant="outline">
-                        {tag}
-                      </Badge>
-                    ))}
-                  </div>
-                </TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {formatNumber(d.volume_30d ?? 0)}
-                </TableCell>
-                <TableCell>{d.last_seen ? formatDateTime(d.last_seen) : "—"}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataGrid
+          id="event-definitions"
+          label={t("defs.title")}
+          columns={columns}
+          rows={q.data?.definitions}
+          rowKey={(d) => d.name}
+          loading={q.isPending}
+          onOpen={(d) => void navigate({ href: href(d) })}
+          toolbar={
+            <>
+              <Input
+                type="search"
+                size="sm"
+                aria-label={t("defs.search")}
+                placeholder={t("defs.search")}
+                className="max-w-xs"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setQ(e.target.value.trim() || undefined);
+                }}
+              />
+              <Label className="flex items-center gap-2 font-normal text-body">
+                <Switch checked={verified} onCheckedChange={setVerified} />
+                {t("defs.verified_only")}
+              </Label>
+              <Label className="flex items-center gap-2 font-normal text-body">
+                <Switch checked={hidden} onCheckedChange={setHidden} />
+                {t("defs.hidden_only")}
+              </Label>
+            </>
+          }
+          empty={
+            <EmptyState
+              variant={narrowed ? "no-results" : "first-run"}
+              title={narrowed ? t("defs.empty") : t("defs.none")}
+              description={narrowed ? t("defs.empty_body") : t("defs.none_body")}
+            />
+          }
+        />
       )}
-    </div>
+    </Page>
   );
 }

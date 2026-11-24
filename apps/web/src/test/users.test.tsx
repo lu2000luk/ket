@@ -14,7 +14,7 @@ describe("/users (users.list)", () => {
     });
     const { findByRole, findByText, user } = renderRoute(`${base}/users`, { api });
     const table = await findByRole("table", { name: "Users" });
-    const link = within(table).getByRole("link", { name: "u-ada" });
+    const link = await within(table).findByRole("link", { name: "u-ada" });
     expect(link.getAttribute("href")).toBe(`${base}/users/usr_ada`);
     expect(inputs(api, "users.list")[0]).toEqual({ env_id: "env_production", limit: 100 });
 
@@ -292,5 +292,122 @@ describe("/users/$userId", () => {
     });
     const { findByRole } = renderRoute(`${base}/users/usr_kv_only`, { api });
     expect(await findByRole("heading", { name: "usr_kv_only" })).toBeTruthy();
+  });
+
+  it("lists the user's crashes and AI conversations by usr_ id", async () => {
+    const api = dataApi(
+      {
+        ...ops,
+        "crashes.list": () => ({
+          occurrences: [
+            {
+              id: "crash-1",
+              ts: "2026-03-04T10:00:00.000Z",
+              release: "ios@2.1.0",
+              platform: "cocoa",
+              level: "fatal",
+              handled: false,
+              exception_type: "EXC_BAD_ACCESS",
+              message: "boom",
+              issue_id: null,
+            },
+          ],
+          next: null,
+        }),
+        "ai_conversations.list": () => ({
+          conversations: [
+            {
+              id: "cnv_1",
+              external_id: "chat-7",
+              turns: 3,
+              messages: 6,
+              usage: { tokens: 1200, cost_micros: 5000 },
+              first_seen_at: "2026-03-04T09:00:00.000Z",
+              last_seen_at: "2026-03-04T10:00:00.000Z",
+              ended_at: null,
+            },
+          ],
+          next: null,
+        }),
+      },
+      [...WRITE, "crashes:read", "ai:read"],
+    );
+    const { findByRole, user } = renderRoute(`${base}/users/usr_ada`, { api });
+    await user.click(await findByRole("tab", { name: "Crashes" }));
+    const crashes = await findByRole("table", { name: "Crashes" });
+    expect(within(crashes).getByRole("link", { name: "EXC_BAD_ACCESS" }).getAttribute("href")).toBe(
+      `${base}/crashes/crash-1`,
+    );
+    expect(inputs(api, "crashes.list")[0]).toMatchObject({
+      env_id: "env_production",
+      user_id: "usr_ada",
+    });
+
+    await user.click(await findByRole("tab", { name: "AI conversations" }));
+    const ai = await findByRole("table", { name: "AI conversations" });
+    expect(within(ai).getByText("chat-7")).toBeTruthy();
+    expect(inputs(api, "ai_conversations.list")[0]).toMatchObject({ user_id: "usr_ada" });
+  });
+
+  it("erases a user only after the label is typed", async () => {
+    const api = dataApi(
+      {
+        ...ops,
+        "dsr.list": () => ({ requests: [], next: null }),
+        "dsr.create": (i) => ({ id: "dsr_1", type: i.type, status: "received" }),
+      },
+      [...WRITE, "dsr:read", "dsr:write"],
+    );
+    const { findByRole, user } = renderRoute(`${base}/users/usr_ada?tab=privacy`, { api });
+    await findByRole("table", { name: "Data subject requests" });
+    expect(inputs(api, "dsr.list")[0]).toMatchObject({ user_id: "usr_ada", app_user_id: "u-ada" });
+    await user.click(await findByRole("button", { name: "Erase user" }));
+    const dialog = await findByRole("dialog");
+    const erase = within(dialog).getByRole("button", { name: "Erase user" });
+    expect((erase as HTMLButtonElement).disabled).toBe(true);
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Type u-ada to confirm" }),
+      "u-ada",
+    );
+    await user.click(erase);
+    await waitFor(() =>
+      expect(inputs(api, "dsr.create")[0]).toEqual({
+        env_id: "env_production",
+        type: "erase",
+        subject: { user_id: "usr_ada" },
+      }),
+    );
+  });
+
+  it("explains each policy's assignment for the user", async () => {
+    const api = dataApi({
+      ...ops,
+      "behavior.vector_get": () => ({ vectors: [] }),
+      "policies.list": () => ({
+        policies: [{ id: "pol_1", key: "banner", name: "Banner", status: "active" }],
+        next: null,
+      }),
+      "policies.explain": () => ({
+        key: "banner",
+        status: "active",
+        reason: "policy",
+        arm: "exploit",
+        assignment: { banner: "ten" },
+        model_version: 3,
+        biased: false,
+        badge: null,
+        choice: { banner: "ten" },
+      }),
+    });
+    const { findByRole, findByText, user } = renderRoute(`${base}/users/usr_ada`, { api });
+    await user.click(await findByRole("tab", { name: "Behavior" }));
+    const table = await findByRole("table", { name: "Policy assignments" });
+    expect(await findByText("banner=ten")).toBeTruthy();
+    expect(within(table).getByText("Assigned")).toBeTruthy();
+    expect(inputs(api, "policies.explain")[0]).toEqual({
+      env_id: "env_production",
+      id: "pol_1",
+      user_id: "usr_ada",
+    });
   });
 });

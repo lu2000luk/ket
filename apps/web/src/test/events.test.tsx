@@ -33,7 +33,8 @@ describe("/events/explore (events.list)", () => {
       "cohorts.list": () => ({ cohorts: [], next: null }),
     });
     const { findByRole, user } = renderRoute(`${base}/events/explore`, { api });
-    await user.click(await findByRole("checkbox", { name: "OS" }));
+    await user.click(await findByRole("button", { name: "Columns" }));
+    await user.click(await findByRole("menuitemcheckbox", { name: "OS" }));
     const table = await findByRole("table", { name: "Event explorer" });
     expect(within(table).getByRole("columnheader", { name: "OS" })).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("ket:grid:events-explore") ?? "{}").columns).toEqual([
@@ -121,9 +122,9 @@ describe("definitions and properties", () => {
     const api = dataApi({ "events.list_definitions": () => ({ definitions: [def] }) });
     const { findByRole } = renderRoute(`${base}/events/definitions`, { api });
     const table = await findByRole("table", { name: "Event definitions" });
-    expect(within(table).getByRole("link", { name: "checkout" }).getAttribute("href")).toBe(
-      `${base}/events/definitions/checkout`,
-    );
+    expect(
+      (await within(table).findByRole("link", { name: "checkout" })).getAttribute("href"),
+    ).toBe(`${base}/events/definitions/checkout`);
     expect(within(table).getByText("1,200")).toBeTruthy();
   });
 
@@ -167,7 +168,7 @@ describe("definitions and properties", () => {
     });
     const { findByRole } = renderRoute(`${base}/properties`, { api });
     const table = await findByRole("table", { name: "Properties" });
-    expect(within(table).getByText("email")).toBeTruthy();
+    expect(await within(table).findByText("email")).toBeTruthy();
     expect(within(table).getByText("Hash at ingest")).toBeTruthy();
   });
 
@@ -211,8 +212,9 @@ describe("definitions and properties", () => {
     });
     const { findByRole, findByText, user } = renderRoute(`${base}/events/warnings`, { api });
     const table = await findByRole("table", { name: "Ingestion warnings" });
-    expect(within(table).getByText("old_timestamp")).toBeTruthy();
+    expect(await within(table).findByText("old_timestamp")).toBeTruthy();
     await user.click(within(table).getByRole("button", { name: "Latest sample of old_timestamp" }));
-    expect(await findByText('{"event":"checkout"}')).toBeTruthy();
+    // the sample opens in a drawer, pretty-printed
+    expect(await findByText(/"event": "checkout"/)).toBeTruthy();
   });
 });

@@ -1,14 +1,18 @@
-// `/groups` (08 §2.5, 02 §7.3): B2B group analytics. The project's group types (groups.list_types, display names
-// editable with groups.update_type), the chosen type's groups by last activity (groups.list: key search, group
-// property filters, paging) and the type's property keys (groups.property_definitions).
-import { createFileRoute, Link } from "@tanstack/react-router";
+// `/groups` (08 §2.5, 02 §7.3): B2B group analytics. The project's group types as tabs (groups.list_types,
+// `?type=`, display names editable with groups.update_type), the chosen type's groups by last activity on the house
+// DataGrid (groups.list: key search, group-property filters, paging) and the type's property keys
+// (groups.property_definitions).
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { type FormEvent, useDeferredValue, useState } from "react";
-import { Choice, LoadMore, PageHeader } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { LoadMore } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
-import { NoAccess, QueryError } from "@/components/states";
+import { useUrlFilter } from "@/components/filter-bar";
+import { Page, PageHeader, Section } from "@/components/page";
+import { EmptyState, NoAccess, PageSkeleton, QueryError } from "@/components/states";
+import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
@@ -20,18 +24,10 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { type Rule, showValue, useOpPages } from "@/lib/data";
-import { formatDateTime, formatNumber, t } from "@/lib/i18n";
+import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 
@@ -54,16 +50,28 @@ interface GroupRow {
   properties: Record<string, unknown>;
 }
 
+interface PropDef {
+  key: string;
+  type: string;
+  groups: number;
+}
+
+const summary = (p: Record<string, unknown>) =>
+  Object.entries(p)
+    .map(([k, v]) => `${k}=${showValue(v)}`)
+    .join(" · ");
+
 function Groups() {
   const { org, project, env } = Route.useRouteContext();
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
+  const navigate = useNavigate();
   const allowed = can(project, "users:read");
   const types = useOpQuery<{ group_types: GroupType[] }>(
     "groups.list_types",
     { env_id: env.id },
     { enabled: allowed },
   );
-  const [chosen, setChosen] = useState("");
+  const [chosen, setChosen] = useUrlFilter("type");
   const [search, setSearch] = useState("");
   const [rules, setRules] = useState<Rule[]>([]);
   const [renaming, setRenaming] = useState(false);
@@ -82,151 +90,192 @@ function Groups() {
     },
     { enabled: allowed && !!type, staleTime: 0 },
   );
-  const defs = useOpQuery<{ key: string; type: string; groups: number }[]>(
+  const defs = useOpQuery<PropDef[]>(
     "groups.property_definitions",
     { env_id: env.id, group_type: type?.name ?? "" },
     { enabled: allowed && !!type },
   );
   if (!allowed) return <NoAccess />;
   if (types.isError) return <QueryError error={types.error} retry={() => types.refetch()} />;
-  const rows = q.data?.pages.flatMap((p) => p.groups) ?? [];
+  if (types.isPending) return <PageSkeleton />;
+  const rows = q.data?.pages.flatMap((p) => p.groups);
   const label = (g: GroupType) => g.display_name_plural || g.display_name || g.name;
+  const href = (g: GroupRow) =>
+    `${base}/groups/${encodeURIComponent(g.group_type)}/${encodeURIComponent(g.group_key)}`;
+  const narrowed = !!s || properties.length > 0;
+
+  const columns: Column<GroupRow>[] = [
+    {
+      id: "key",
+      header: t("groups.key"),
+      title: (g) => g.group_key,
+      className: "w-auto max-w-72",
+      cell: (g) => (
+        <Link
+          to={href(g) as "/"}
+          className="rounded-sm font-mono text-mono hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {g.group_key}
+        </Link>
+      ),
+    },
+    {
+      id: "properties",
+      header: t("user.properties"),
+      title: (g) => summary(g.properties),
+      className: "w-full max-w-0",
+      cell: (g) => (
+        <span className="font-mono font-normal text-mono text-muted-foreground">
+          {summary(g.properties) || "—"}
+        </span>
+      ),
+    },
+    { id: "users", header: t("groups.users"), numeric: true, cell: (g) => formatNumber(g.users) },
+    {
+      id: "events",
+      header: t("users.events"),
+      numeric: true,
+      cell: (g) => formatNumber(g.event_count),
+    },
+    {
+      id: "first_seen",
+      header: t("users.first_seen"),
+      defaultHidden: true,
+      cell: (g) => <Ago iso={g.first_seen} />,
+    },
+    { id: "last_seen", header: t("users.last_seen"), cell: (g) => <Ago iso={g.last_seen} /> },
+  ];
+  const defColumns: Column<PropDef>[] = [
+    {
+      id: "key",
+      header: t("props.key"),
+      title: (d) => d.key,
+      cell: (d) => <span className="font-mono text-mono">{d.key}</span>,
+    },
+    {
+      id: "type",
+      header: t("props.type"),
+      cell: (d) => <span className="font-mono text-mono">{d.type}</span>,
+    },
+    {
+      id: "groups",
+      header: t("groups.with_key"),
+      numeric: true,
+      cell: (d) => formatNumber(d.groups),
+    },
+  ];
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <Page>
       <PageHeader
         title={t("groups.title")}
         description={t("groups.body")}
         actions={
-          type && (
-            <>
-              <Choice
-                label={t("groups.type")}
-                value={type.name}
-                onChange={setChosen}
-                options={list.map((g) => ({ value: g.name, label: label(g) }))}
-              />
-              {can(project, "users:write") && (
-                <Button variant="outline" onClick={() => setRenaming(true)}>
-                  <Pencil aria-hidden />
-                  {t("groups.rename")}
-                </Button>
-              )}
-            </>
+          type &&
+          can(project, "users:write") && (
+            <Button variant="outline" onClick={() => setRenaming(true)}>
+              <Pencil aria-hidden />
+              {t("groups.rename")}
+            </Button>
           )
         }
       />
-      {types.isPending ? (
-        <Skeleton className="h-48 w-full" />
-      ) : !type ? (
-        <p className="text-muted-foreground text-sm">{t("groups.no_types")}</p>
+      {!type ? (
+        <EmptyState
+          title={t("groups.no_types_title")}
+          description={t("groups.no_types")}
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              render={<Link to={`${base}/settings/ingest` as "/"} />}
+            >
+              {t("overview.setup_ingest")}
+            </Button>
+          }
+        />
       ) : (
         <>
-          <Card>
-            <CardPanel className="flex flex-col gap-4">
-              <Field className="max-w-md">
-                <FieldLabel>{t("groups.search")}</FieldLabel>
-                <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
-              </Field>
-              <RulesEditor
-                label={t("groups.filters")}
-                rules={rules}
-                onChange={setRules}
-                scopes={["group"]}
-              />
-            </CardPanel>
-          </Card>
-          {q.isPending ? (
-            <Skeleton className="h-48 w-full" />
-          ) : q.isError ? (
-            <QueryError error={q.error} retry={() => q.refetch()} />
-          ) : rows.length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("groups.empty")}</p>
-          ) : (
-            <Table aria-label={label(type)}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("groups.key")}</TableHead>
-                  <TableHead>{t("users.last_seen")}</TableHead>
-                  <TableHead className="text-end">{t("users.events")}</TableHead>
-                  <TableHead className="text-end">{t("groups.users")}</TableHead>
-                  <TableHead>{t("user.properties")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((g) => (
-                  <TableRow key={g.group_key}>
-                    <TableCell className="font-mono">
-                      <Link
-                        to={
-                          `${base}/groups/${encodeURIComponent(type.name)}/${encodeURIComponent(g.group_key)}` as "/"
-                        }
-                      >
-                        {g.group_key}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{formatDateTime(g.last_seen)}</TableCell>
-                    <TableCell className="text-end tabular-nums">
-                      {formatNumber(g.event_count)}
-                    </TableCell>
-                    <TableCell className="text-end tabular-nums">{formatNumber(g.users)}</TableCell>
-                    <TableCell
-                      className="max-w-96 truncate font-mono text-xs"
-                      title={Object.entries(g.properties)
-                        .map(([k, v]) => `${k}=${showValue(v)}`)
-                        .join(" · ")}
-                    >
-                      {Object.entries(g.properties)
-                        .map(([k, v]) => `${k}=${showValue(v)}`)
-                        .join(" · ")}
-                    </TableCell>
-                  </TableRow>
+          {list.length > 1 && (
+            <Tabs
+              value={type.name}
+              onValueChange={(v) => {
+                setChosen(v === list[0].name ? undefined : String(v));
+                setRules([]);
+              }}
+            >
+              <TabsList variant="underline" aria-label={t("groups.type")} className="border-b">
+                {list.map((g) => (
+                  <TabsTab key={g.name} value={g.name}>
+                    {label(g)}
+                  </TabsTab>
                 ))}
-              </TableBody>
-            </Table>
+              </TabsList>
+            </Tabs>
           )}
-          <LoadMore q={q} />
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("groups.property_keys")}</CardTitle>
-            </CardHeader>
-            <CardPanel>
-              {defs.isPending ? (
-                <Skeleton className="h-16 w-full" />
-              ) : defs.isError ? (
-                <QueryError error={defs.error} retry={() => defs.refetch()} />
-              ) : defs.data.length === 0 ? (
-                <p className="text-muted-foreground text-sm">{t("data.none")}</p>
-              ) : (
-                <Table aria-label={t("groups.property_keys")}>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t("props.key")}</TableHead>
-                      <TableHead>{t("props.type")}</TableHead>
-                      <TableHead className="text-end">{t("groups.with_key")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {defs.data.map((d) => (
-                      <TableRow key={d.key}>
-                        <TableCell className="font-mono">{d.key}</TableCell>
-                        <TableCell>{d.type}</TableCell>
-                        <TableCell className="text-end tabular-nums">
-                          {formatNumber(d.groups)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardPanel>
-          </Card>
+          {q.isError ? (
+            <QueryError error={q.error} retry={() => q.refetch()} className="" />
+          ) : (
+            <DataGrid
+              id="groups"
+              label={label(type)}
+              columns={columns}
+              rows={q.isPending ? undefined : rows}
+              rowKey={(g) => g.group_key}
+              loading={q.isPending}
+              onOpen={(g) => void navigate({ href: href(g) })}
+              toolbar={
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <Input
+                    type="search"
+                    size="sm"
+                    aria-label={t("groups.search")}
+                    placeholder={t("groups.search")}
+                    className="max-w-xs"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  <RulesEditor
+                    label={t("groups.filters")}
+                    rules={rules}
+                    onChange={setRules}
+                    scopes={["group"]}
+                  />
+                </div>
+              }
+              empty={
+                <EmptyState
+                  variant={narrowed ? "no-results" : "first-run"}
+                  title={t("groups.empty")}
+                  description={narrowed ? t("groups.empty_filtered") : t("groups.empty_body")}
+                />
+              }
+              footer={<LoadMore q={q} />}
+            />
+          )}
+          <Section title={t("groups.property_keys")} description={t("groups.property_keys_body")}>
+            {defs.isError ? (
+              <QueryError error={defs.error} retry={() => defs.refetch()} className="" />
+            ) : (
+              <DataGrid
+                id="group-property-keys"
+                controls={false}
+                label={t("groups.property_keys")}
+                columns={defColumns}
+                rows={defs.data}
+                rowKey={(d) => d.key}
+                loading={defs.isPending}
+                maxHeight="24rem"
+                empty={<EmptyState title={t("groups.no_property_keys")} />}
+              />
+            )}
+          </Section>
           {renaming && (
             <RenameDialog projectId={project.id} type={type} onClose={() => setRenaming(false)} />
           )}
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -282,7 +331,7 @@ function RenameDialog({
               />
             </Field>
             {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
+              <p role="alert" className="text-body text-destructive-foreground">
                 {error}
               </p>
             )}

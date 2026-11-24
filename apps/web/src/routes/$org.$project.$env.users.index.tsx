@@ -1,25 +1,30 @@
-// `/users` (08 §2.5): the env's users by last seen (users.list): search by app user id, anonymous id, usr_ id,
-// email or name; user-property and cohort filters; "save as cohort" from the filters (cohorts.create).
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { UsersRound } from "lucide-react";
+// `/users` (08 §2.5): the env's users by last seen (users.list) on the house DataGrid. Search by app user id,
+// anonymous id, usr_ id, email or name (`?q=`, in the URL); user-property and cohort filters; "Save as cohort" from
+// the filters (cohorts.create). A row opens a quick-look drawer (profile facts and properties, "Open profile");
+// the name links to the full page.
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ArrowUpRight, UsersRound } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import { LoadMore, PageHeader } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { LoadMore, PropList } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { SaveCohortDialog } from "@/components/data/save-cohort";
-import { NoAccess, QueryError } from "@/components/states";
+import { UserAvatar } from "@/components/data/user-avatar";
+import { useUrlFilter } from "@/components/filter-bar";
+import { Facts, Page, PageHeader } from "@/components/page";
+import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
-import { Card, CardPanel } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Sheet,
+  SheetBody,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useOpQuery } from "@/lib/api";
 import { type Cohort, type Rule, type UserSummary, useOpPages, userLabel } from "@/lib/data";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
@@ -30,9 +35,12 @@ export const Route = createFileRoute("/$org/$project/$env/users/")({ component: 
 function Users() {
   const { org, project, env } = Route.useRouteContext();
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
-  const [search, setSearch] = useState("");
+  const navigate = useNavigate();
+  const [q0, setQ] = useUrlFilter("q");
+  const [search, setSearch] = useState(q0 ?? "");
   const [rules, setRules] = useState<Rule[]>([]);
   const [saving, setSaving] = useState(false);
+  const [peek, setPeek] = useState<UserSummary | null>(null);
   const deferred = useDeferredValue(search.trim());
   const filters = completeRules(rules);
   const cohorts = useOpQuery<{ cohorts: Cohort[] }>(
@@ -51,11 +59,61 @@ function Users() {
     { staleTime: 0, enabled: can(project, "users:read") },
   );
   if (!can(project, "users:read")) return <NoAccess />;
-  const users = q.data?.pages.flatMap((p) => p.users) ?? [];
+  const users = q.data?.pages.flatMap((p) => p.users);
   const cohortOptions = (cohorts.data?.cohorts ?? []).map((c) => ({ value: c.id, label: c.name }));
+  const href = (u: UserSummary) => `${base}/users/${encodeURIComponent(u.user_id)}`;
+  const narrowed = !!deferred || filters.length > 0;
+
+  const columns: Column<UserSummary>[] = [
+    {
+      id: "user",
+      header: t("users.user"),
+      title: (u) => `${userLabel(u)} · ${u.user_id}`,
+      cell: (u) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <UserAvatar user={u} />
+          <Link
+            to={href(u) as "/"}
+            className="truncate rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {userLabel(u)}
+          </Link>
+          {userLabel(u) !== u.user_id && (
+            <span className="hidden truncate font-mono font-normal text-meta text-muted-foreground xl:inline">
+              {u.user_id}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "last_seen",
+      header: t("users.last_seen"),
+      cell: (u) => <Ago iso={u.last_seen} />,
+    },
+    {
+      id: "first_seen",
+      header: t("users.first_seen"),
+      defaultHidden: true,
+      cell: (u) => <Ago iso={u.first_seen} />,
+    },
+    {
+      id: "events",
+      header: t("users.events"),
+      numeric: true,
+      cell: (u) => formatNumber(u.event_count),
+    },
+    { id: "country", header: t("users.country"), cell: (u) => u.country ?? "—" },
+    { id: "os", header: t("users.os"), cell: (u) => u.os ?? "—" },
+    {
+      id: "app_version",
+      header: t("users.app_version"),
+      cell: (u) => <span className="font-mono text-mono">{u.app_version ?? "—"}</span>,
+    },
+  ];
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <Page>
       <PageHeader
         title={t("users.title")}
         description={t("users.body", { env: env.name })}
@@ -64,6 +122,7 @@ function Users() {
             <Button
               variant="outline"
               disabled={filters.length === 0}
+              title={filters.length === 0 ? t("users.save_needs_filter") : undefined}
               onClick={() => setSaving(true)}
             >
               <UsersRound aria-hidden />
@@ -72,73 +131,84 @@ function Users() {
           )
         }
       />
-      <Card>
-        <CardPanel className="flex flex-col gap-4">
-          <Field className="max-w-md">
-            <FieldLabel>{t("users.search")}</FieldLabel>
-            <Input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("users.search_placeholder")}
-            />
-          </Field>
-          <RulesEditor
-            label={t("users.filters")}
-            rules={rules}
-            onChange={setRules}
-            scopes={["user", "cohort"]}
-            cohorts={cohortOptions}
-          />
-        </CardPanel>
-      </Card>
-      {q.isPending ? (
-        <Skeleton className="h-64 w-full" />
-      ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : users.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("users.empty")}</p>
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
-        <Table aria-label={t("users.title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("users.user")}</TableHead>
-              <TableHead>{t("users.last_seen")}</TableHead>
-              <TableHead>{t("users.first_seen")}</TableHead>
-              <TableHead className="text-end">{t("users.events")}</TableHead>
-              <TableHead>{t("users.country")}</TableHead>
-              <TableHead>{t("users.os")}</TableHead>
-              <TableHead>{t("users.app_version")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((u) => (
-              <TableRow key={u.user_id}>
-                <TableCell className="max-w-64 truncate" title={`${userLabel(u)} · ${u.user_id}`}>
-                  <Link
-                    to={`${base}/users/${encodeURIComponent(u.user_id)}` as "/"}
-                    className="font-medium"
+        <DataGrid
+          id="users"
+          label={t("users.title")}
+          columns={columns}
+          rows={q.isPending ? undefined : users}
+          rowKey={(u) => u.user_id}
+          loading={q.isPending}
+          onOpen={setPeek}
+          toolbar={
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Input
+                type="search"
+                size="sm"
+                aria-label={t("users.search")}
+                placeholder={t("users.search_placeholder")}
+                className="max-w-md"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setQ(e.target.value.trim() || undefined);
+                }}
+              />
+              <RulesEditor
+                label={t("users.filters")}
+                rules={rules}
+                onChange={setRules}
+                scopes={["user", "cohort"]}
+                cohorts={cohortOptions}
+              />
+            </div>
+          }
+          empty={
+            narrowed ? (
+              <EmptyState
+                variant="no-results"
+                title={t("users.empty")}
+                description={t("users.empty_filtered_body")}
+                action={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSearch("");
+                      setQ(undefined);
+                      setRules([]);
+                    }}
                   >
-                    {userLabel(u)}
-                  </Link>
-                  <div className="truncate font-mono text-muted-foreground text-xs">
-                    {u.user_id}
-                  </div>
-                </TableCell>
-                <TableCell>{u.last_seen ? formatDateTime(u.last_seen) : "—"}</TableCell>
-                <TableCell>{u.first_seen ? formatDateTime(u.first_seen) : "—"}</TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {formatNumber(u.event_count)}
-                </TableCell>
-                <TableCell>{u.country ?? "—"}</TableCell>
-                <TableCell>{u.os ?? "—"}</TableCell>
-                <TableCell>{u.app_version ?? "—"}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                    {t("filter.clear_all")}
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                title={t("users.none")}
+                description={t("users.none_body")}
+                action={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    render={<Link to={`${base}/settings/ingest` as "/"} />}
+                  >
+                    {t("overview.setup_ingest")}
+                  </Button>
+                }
+              />
+            )
+          }
+          footer={<LoadMore q={q} />}
+        />
       )}
-      <LoadMore q={q} />
+      <UserPeek
+        user={peek}
+        onClose={() => setPeek(null)}
+        onOpen={(u) => void navigate({ href: href(u) })}
+      />
       <SaveCohortDialog
         open={saving}
         onOpenChange={setSaving}
@@ -147,6 +217,66 @@ function Users() {
         envId={env.id}
         base={base}
       />
-    </div>
+    </Page>
+  );
+}
+
+/** The quick look of a user row (DESIGN.md "Lists → detail"). */
+function UserPeek({
+  user: u,
+  onClose,
+  onOpen,
+}: {
+  user: UserSummary | null;
+  onClose: () => void;
+  onOpen: (u: UserSummary) => void;
+}) {
+  return (
+    <Sheet open={!!u} onOpenChange={(o) => !o && onClose()}>
+      <SheetPopup side="right">
+        {u && (
+          <>
+            <SheetHeader>
+              <div className="flex min-w-0 items-center gap-3">
+                <UserAvatar user={u} size="lg" />
+                <div className="flex min-w-0 flex-col">
+                  <SheetTitle className="truncate">{userLabel(u)}</SheetTitle>
+                  <SheetDescription className="truncate font-mono">{u.user_id}</SheetDescription>
+                </div>
+              </div>
+            </SheetHeader>
+            <SheetBody className="flex flex-col gap-6">
+              <Facts
+                label={t("user.profile")}
+                items={[
+                  [t("users.last_seen"), u.last_seen ? formatDateTime(u.last_seen) : null],
+                  [t("users.first_seen"), u.first_seen ? formatDateTime(u.first_seen) : null],
+                  [
+                    t("users.events"),
+                    <span key="n" className="tabular-nums">
+                      {formatNumber(u.event_count)}
+                    </span>,
+                  ],
+                  [t("user.app_user_id"), u.app_user_id],
+                  [t("users.country"), u.country],
+                  [t("users.os"), u.os],
+                  [t("users.app_version"), u.app_version],
+                ]}
+              />
+              <section className="flex flex-col gap-2">
+                <h3 className="text-section">{t("user.properties")}</h3>
+                <PropList props={u.properties ?? {}} label={t("user.properties")} />
+              </section>
+            </SheetBody>
+            <SheetFooter>
+              <Button size="sm" onClick={() => onOpen(u)}>
+                {t("users.open_profile")}
+                <ArrowUpRight aria-hidden />
+              </Button>
+            </SheetFooter>
+          </>
+        )}
+      </SheetPopup>
+    </Sheet>
   );
 }

@@ -1,18 +1,28 @@
-// `/events/explore` (08 §2.5): stored events newest first (events.list, server-side paging): time window, event
-// names, insight filters (event, user and cohort scope), bots, and the columns shown (context fields and property
-// keys, remembered per browser in `ket:grid:events-explore`).
+// `/events/explore` (08 §2.5): stored events newest first (events.list, server-side paging). The time range is the
+// URL preset (`?range=`, top right); a toolbar holds event names, bots, the column menu (context fields) and
+// property columns, remembered per browser in `ket:grid:events-explore`; insight filters (event, user and cohort
+// scope) sit under it. A row opens the event drawer.
 import { createFileRoute } from "@tanstack/react-router";
+import { Columns3 } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { CONTEXT_COLUMNS, type ContextColumn, EventTable } from "@/components/data/event-table";
-import { Choice, LoadMore, PageHeader } from "@/components/data/parts";
+import { LoadMore } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
-import { NoAccess, QueryError } from "@/components/states";
-import { Card, CardPanel } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { rangeBounds, TimeRangePicker, useRange } from "@/components/filter-bar";
+import { Page, PageHeader } from "@/components/page";
+import { Delayed, EmptyState, NoAccess, QueryError, TableSkeleton } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuPopup,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { Switch } from "@/components/ui/switch";
 import { useOpQuery } from "@/lib/api";
 import { type Cohort, type EventRow, type Rule, useOpPages } from "@/lib/data";
 import { type MessageKey, t } from "@/lib/i18n";
@@ -20,13 +30,6 @@ import { can } from "@/lib/session";
 
 export const Route = createFileRoute("/$org/$project/$env/events/explore")({ component: Explorer });
 
-const WINDOWS = {
-  "1h": 3_600_000,
-  "24h": 86_400_000,
-  "7d": 7 * 86_400_000,
-  "30d": 30 * 86_400_000,
-  "90d": 90 * 86_400_000,
-};
 const GRID_KEY = "ket:grid:events-explore";
 
 interface Grid {
@@ -55,13 +58,13 @@ function saveGrid(g: Grid) {
 function Explorer() {
   const { org, project, env } = Route.useRouteContext();
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
-  const [span, setSpan] = useState<keyof typeof WINDOWS>("24h");
+  const [range] = useRange("24h");
   const [names, setNames] = useState("");
   const [rules, setRules] = useState<Rule[]>([]);
   const [bots, setBots] = useState(false);
   const [grid, setGrid] = useState<Grid>(loadGrid);
   // the window's start is fixed until it changes, so paging stays on one snapshot
-  const since = useMemo(() => new Date(Date.now() - WINDOWS[span]).toISOString(), [span]);
+  const since = useMemo(() => rangeBounds(range).from, [range]);
   const events = useDeferredValue(
     names
       .split(",")
@@ -97,85 +100,90 @@ function Explorer() {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  const narrowed = !!events || filters.length > 0;
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <PageHeader title={t("explore.title")} description={t("explore.body")} />
-      <Card>
-        <CardPanel className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end gap-4">
-            <Choice
-              label={t("explore.window")}
-              value={span}
-              onChange={(v) => setSpan(v as keyof typeof WINDOWS)}
-              options={Object.keys(WINDOWS).map((w) => ({
-                value: w,
-                label: t(`explore.window_${w}` as MessageKey),
-              }))}
-            />
-            <Field className="w-72">
-              <FieldLabel>{t("user.event_names")}</FieldLabel>
-              <Input
-                value={names}
-                onChange={(e) => setNames(e.target.value)}
-                placeholder="$pageview, signup"
-              />
-            </Field>
-            <Label className="flex cursor-pointer items-center font-normal gap-2 pb-2 text-sm">
-              <Checkbox
-                checked={bots}
-                onCheckedChange={(v) => setBots(!!v)}
-                aria-label={t("events.include_bots")}
-              />
-              {t("events.include_bots")}
-            </Label>
-          </div>
-          <RulesEditor
-            label={t("explore.filters")}
-            rules={rules}
-            onChange={setRules}
-            scopes={["event", "user", "cohort"]}
-            cohorts={(cohorts.data?.cohorts ?? []).map((c) => ({ value: c.id, label: c.name }))}
+    <Page>
+      <PageHeader
+        title={t("explore.title")}
+        description={t("explore.body")}
+        actions={<TimeRangePicker fallback="24h" />}
+      />
+      <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Input
+            size="sm"
+            aria-label={t("user.event_names")}
+            placeholder={t("explore.names_placeholder")}
+            className="max-w-xs"
+            value={names}
+            onChange={(e) => setNames(e.target.value)}
           />
-          <fieldset className="flex flex-col gap-2">
-            <legend className="font-medium text-sm">{t("explore.columns")}</legend>
-            <div className="flex flex-wrap gap-3">
-              {CONTEXT_COLUMNS.map((c) => (
-                <Label
-                  key={c}
-                  className="flex cursor-pointer items-center font-normal gap-1.5 text-sm"
-                >
-                  <Checkbox
-                    checked={grid.columns.includes(c)}
-                    onCheckedChange={(on) =>
-                      update({
-                        ...grid,
-                        columns: on ? [...grid.columns, c] : grid.columns.filter((x) => x !== c),
-                      })
-                    }
-                    aria-label={t(`events.col_${c}` as MessageKey)}
-                  />
-                  {t(`events.col_${c}` as MessageKey)}
-                </Label>
-              ))}
-            </div>
-            <Field className="max-w-md">
-              <FieldLabel>{t("explore.prop_columns")}</FieldLabel>
-              <Input
-                value={grid.props}
-                onChange={(e) => update({ ...grid, props: e.target.value })}
-                placeholder="plan, $current_url"
-              />
-            </Field>
-          </fieldset>
-        </CardPanel>
-      </Card>
+          <Input
+            size="sm"
+            aria-label={t("explore.prop_columns")}
+            placeholder={t("explore.prop_columns_placeholder")}
+            className="max-w-xs font-mono"
+            value={grid.props}
+            onChange={(e) => update({ ...grid, props: e.target.value })}
+          />
+          <Label className="flex items-center gap-2 font-normal text-body">
+            <Switch checked={bots} onCheckedChange={setBots} />
+            {t("events.include_bots")}
+          </Label>
+          <div className="ms-auto">
+            <Menu>
+              <MenuTrigger render={<Button size="sm" variant="ghost" />}>
+                <Columns3 aria-hidden />
+                {t("explore.columns")}
+                {grid.columns.length > 0 && (
+                  <span className="rounded-sm bg-muted px-1 text-micro tabular-nums">
+                    {grid.columns.length}
+                  </span>
+                )}
+              </MenuTrigger>
+              <MenuPopup align="end">
+                <MenuGroup>
+                  <MenuGroupLabel>{t("explore.columns")}</MenuGroupLabel>
+                  {CONTEXT_COLUMNS.map((c) => (
+                    <MenuCheckboxItem
+                      key={c}
+                      checked={grid.columns.includes(c)}
+                      onCheckedChange={(on) =>
+                        update({
+                          ...grid,
+                          columns: on ? [...grid.columns, c] : grid.columns.filter((x) => x !== c),
+                        })
+                      }
+                    >
+                      {t(`events.col_${c}` as MessageKey)}
+                    </MenuCheckboxItem>
+                  ))}
+                </MenuGroup>
+              </MenuPopup>
+            </Menu>
+          </div>
+        </div>
+        <RulesEditor
+          label={t("explore.filters")}
+          rules={rules}
+          onChange={setRules}
+          scopes={["event", "user", "cohort"]}
+          cohorts={(cohorts.data?.cohorts ?? []).map((c) => ({ value: c.id, label: c.name }))}
+        />
+      </div>
       {q.isPending ? (
-        <Skeleton className="h-64 w-full" />
+        <Delayed>
+          <TableSkeleton rows={10} cols={4} />
+        </Delayed>
       ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("explore.empty")}</p>
+        <EmptyState
+          variant={narrowed ? "no-results" : "first-run"}
+          title={t("explore.empty")}
+          description={narrowed ? t("explore.empty_filtered") : t("explore.empty_body")}
+        />
       ) : (
         <EventTable
           rows={rows}
@@ -187,6 +195,6 @@ function Explorer() {
         />
       )}
       <LoadMore q={q} />
-    </div>
+    </Page>
   );
 }

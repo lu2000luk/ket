@@ -35,16 +35,18 @@ export function Choice({
   options,
   onChange,
   className,
+  size,
 }: {
   label: string;
   value: string;
   options: Option[];
   onChange: (value: string) => void;
   className?: string;
+  size?: "sm" | "default";
 }) {
   return (
     <Select items={options} value={value} onValueChange={(v) => onChange(String(v ?? ""))}>
-      <SelectTrigger aria-label={label} className={cn("w-auto min-w-32", className)}>
+      <SelectTrigger aria-label={label} size={size} className={cn("w-auto min-w-32", className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectPopup>
@@ -58,7 +60,7 @@ export function Choice({
   );
 }
 
-/** "Load more" for an infinite query. */
+/** "Load more" for an infinite query (under a table: small, centered). */
 export function LoadMore({
   q,
 }: {
@@ -66,8 +68,13 @@ export function LoadMore({
 }) {
   if (!q.hasNextPage) return null;
   return (
-    <div className="flex justify-center p-2">
-      <Button variant="outline" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
+    <div className="flex justify-center">
+      <Button
+        size="sm"
+        variant="outline"
+        loading={q.isFetchingNextPage}
+        onClick={() => q.fetchNextPage()}
+      >
         {t("data.load_more")}
       </Button>
     </div>
@@ -77,26 +84,27 @@ export function LoadMore({
 export function JsonView({ value, label }: { value: unknown; label?: string }) {
   return (
     <section aria-label={label}>
-      <pre className="max-h-96 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+      <pre className="max-h-96 overflow-auto rounded-lg border bg-muted p-3 font-mono text-mono">
         {JSON.stringify(value, null, 2)}
       </pre>
     </section>
   );
 }
 
-/** Properties as a definition list, keys sorted. */
+/** Properties as key / value rows (mono, hairline separated), keys sorted. */
 export function PropList({ props, label }: { props: Record<string, unknown>; label: string }) {
   const keys = Object.keys(props).sort();
-  if (keys.length === 0) return <p className="text-muted-foreground text-sm">{t("data.none")}</p>;
+  if (keys.length === 0) return <p className="text-meta text-muted-foreground">{t("data.none")}</p>;
   return (
-    <dl
-      aria-label={label}
-      className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-1 text-sm"
-    >
+    <dl aria-label={label} className="flex min-w-0 flex-col divide-y text-mono">
       {keys.map((k) => (
-        <div key={k} className="contents">
-          <dt className="truncate font-mono text-muted-foreground">{k}</dt>
-          <dd className="break-all font-mono">{showValue(props[k])}</dd>
+        <div key={k} className="flex min-w-0 items-baseline gap-4 py-1.5 first:pt-0 last:pb-0">
+          <dt className="w-2/5 shrink-0 truncate font-mono text-muted-foreground" title={k}>
+            {k}
+          </dt>
+          <dd className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]">
+            {showValue(props[k])}
+          </dd>
         </div>
       ))}
     </dl>

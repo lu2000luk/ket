@@ -1,22 +1,34 @@
-// `/cohorts/$cohortId` (08 §2.5, 02 §10.6): one cohort. Name and description; the rules editor of a dynamic cohort
-// (match all/any; user property, behavior and nested cohort rules) or the id list of a static one (CSV replace or
-// append); refresh now (cohorts.materialize), size history (cohorts.size_history), members (cohorts.members) and a
-// CSV export with chosen properties (cohorts.export, every page), duplicate and delete.
+// `/cohorts/$cohortId` (08 §2.5, 02 §10.6): one cohort as an entity page. The header holds the name, kind and this
+// env's size, "Refresh now" (cohorts.materialize) and a menu (duplicate, CSV import of a static cohort, delete). The
+// main column has the definition form (name, description; match all/any and user, behavior and nested cohort rules
+// of a dynamic cohort, the id count of a static one), the size history chart (cohorts.size_history) and the members
+// (cohorts.members); the sidebar holds the facts and the CSV export with chosen properties (cohorts.export, every
+// page).
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Copy, Download, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Copy, Download, Ellipsis, RefreshCw, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
+import { TimeSeries } from "@/components/charts/time-series";
 import { CsvImportDialog } from "@/components/data/csv-import";
-import { Choice, Confirm, LoadMore, PageHeader } from "@/components/data/parts";
+import { Choice, Confirm, LoadMore } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
-import { TimeChart } from "@/components/data/time-chart";
+import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
-import { NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import {
+  ChartSkeleton,
+  EmptyState,
+  ListSkeleton,
+  NoAccess,
+  PageSkeleton,
+  QueryError,
+} from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
+import { Ago } from "@/components/time";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { type Cohort, downloadText, joinCsvPages, type Rule, useOpPages } from "@/lib/data";
@@ -61,25 +73,31 @@ function CohortPage() {
   });
   if (!can(project, "cohorts:read")) return <NoAccess />;
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.isPending) return <Skeleton className="m-6 h-64" />;
+  if (q.isPending) return <PageSkeleton />;
   const c = q.data;
   const mat = c.materializations?.find((m) => m.env_id === env.id);
+  const def = c.definition as { ids?: unknown[]; id_count?: number; id_type?: string };
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <Page>
       <PageHeader
+        breadcrumb={[{ label: t("cohorts.title"), href: `${base}/cohorts` }, { label: c.name }]}
         title={c.name}
-        description={
+        description={c.description || undefined}
+        meta={
           <>
-            <Badge variant="outline" className="me-2">
-              {t(`cohorts.kind_${c.kind}` as MessageKey)}
-            </Badge>
-            {mat?.size != null
-              ? t("cohort.size", {
-                  n: formatNumber(mat.size),
-                  at: mat.materialized_at ? formatDateTime(mat.materialized_at) : "—",
-                })
-              : t("cohort.not_materialized")}
+            <StatusBadge
+              tone={c.kind === "dynamic" ? "info" : "neutral"}
+              label={t(`cohorts.kind_${c.kind}` as MessageKey)}
+            />
+            <span className="tabular-nums">
+              {mat?.size != null
+                ? t("cohort.size", {
+                    n: formatNumber(mat.size),
+                    at: mat.materialized_at ? formatDateTime(mat.materialized_at) : "—",
+                  })
+                : t("cohort.not_materialized")}
+            </span>
           </>
         }
         actions={
@@ -95,41 +113,95 @@ function CohortPage() {
                 {t("cohort.refresh")}
               </Button>
             )}
-            {write && c.kind === "static" && (
-              <Button variant="outline" onClick={() => setImporting(true)}>
-                <Upload aria-hidden />
-                {t("cohorts.import_csv")}
-              </Button>
-            )}
             {write && (
-              <Button
-                variant="outline"
-                loading={duplicate.isPending}
-                onClick={() => duplicate.mutate({ project_id: project.id, id: c.id })}
-              >
-                <Copy aria-hidden />
-                {t("cohort.duplicate")}
-              </Button>
-            )}
-            {write && (
-              <Button variant="destructive-outline" onClick={() => setDeleting(true)}>
-                <Trash2 aria-hidden />
-                {t("cohorts.delete")}
-              </Button>
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={t("cohort.more")}
+                      title={t("cohort.more")}
+                    />
+                  }
+                >
+                  <Ellipsis aria-hidden />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem
+                    disabled={duplicate.isPending}
+                    onClick={() => duplicate.mutate({ project_id: project.id, id: c.id })}
+                  >
+                    <Copy aria-hidden />
+                    {t("cohort.duplicate")}
+                  </MenuItem>
+                  {c.kind === "static" && (
+                    <MenuItem onClick={() => setImporting(true)}>
+                      <Upload aria-hidden />
+                      {t("cohorts.import_csv")}
+                    </MenuItem>
+                  )}
+                  <MenuSeparator />
+                  <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
+                    <Trash2 aria-hidden />
+                    {t("cohorts.delete")}
+                  </MenuItem>
+                </MenuPopup>
+              </Menu>
             )}
           </>
         }
       />
       {mat?.last_error && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {t("cohort.last_error", { error: mat.last_error })}
-        </p>
+        <Alert variant="error">
+          <AlertTitle>{t("cohort.refresh_failed")}</AlertTitle>
+          <AlertDescription>{t("cohort.last_error", { error: mat.last_error })}</AlertDescription>
+        </Alert>
       )}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <DetailLayout
+        aside={
+          <>
+            <SidePanel title={t("cohort.facts")}>
+              <Facts
+                items={[
+                  [t("cohorts.kind"), t(`cohorts.kind_${c.kind}` as MessageKey)],
+                  [
+                    t("cohort.members"),
+                    mat?.size != null ? (
+                      <span key="n" className="tabular-nums">
+                        {formatNumber(mat.size)}
+                      </span>
+                    ) : null,
+                  ],
+                  [
+                    t("cohort.refreshed"),
+                    mat?.materialized_at && <Ago iso={mat.materialized_at} />,
+                  ],
+                  [t("cohort.version"), mat?.version != null ? `v${mat.version}` : null],
+                  ...(c.kind === "static"
+                    ? ([
+                        [t("cohort.id_type"), def.id_type ?? "app_user_id"],
+                        [t("cohort.ids"), formatNumber((def.ids?.length ?? def.id_count) || 0)],
+                      ] as [string, string][])
+                    : []),
+                  [t("cohorts.updated"), c.updated_at && <Ago iso={c.updated_at} />],
+                  [
+                    t("cohort.id"),
+                    <span key="id" className="font-mono text-mono">
+                      {c.id}
+                    </span>,
+                  ],
+                ]}
+              />
+            </SidePanel>
+            <ExportPanel ctx={ctx} cohort={c} />
+          </>
+        }
+      >
         <Editor key={c.updated_at ?? c.id} ctx={ctx} cohort={c} write={write} />
         <SizeHistory envId={env.id} id={c.id} />
-      </div>
-      <Members ctx={ctx} cohort={c} />
+        <Members ctx={ctx} cohort={c} />
+      </DetailLayout>
       <CsvImportDialog
         open={importing}
         onOpenChange={setImporting}
@@ -146,7 +218,7 @@ function CohortPage() {
         loading={del.isPending}
         onConfirm={() => del.mutate({ project_id: project.id, id: c.id })}
       />
-    </div>
+    </Page>
   );
 }
 
@@ -183,34 +255,40 @@ function Editor({ ctx, cohort, write }: { ctx: Ctx; cohort: Cohort; write: boole
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("cohort.definition")}</CardTitle>
-        <CardDescription>
-          {cohort.kind === "dynamic"
-            ? t("cohort.dynamic_body")
-            : t("cohort.static_body", {
-                n: formatNumber(
-                  (def.ids?.length ?? (cohort.definition as { id_count?: number }).id_count) || 0,
-                ),
-                type: def.id_type ?? "app_user_id",
-              })}
-        </CardDescription>
-      </CardHeader>
-      <CardPanel>
-        <form className="flex flex-col gap-4" onSubmit={submit}>
-          <fieldset disabled={!write} className="flex flex-col gap-4">
+    <Section
+      title={t("cohort.definition")}
+      description={
+        cohort.kind === "dynamic"
+          ? t("cohort.dynamic_body")
+          : t("cohort.static_body", {
+              n: formatNumber(
+                (def.ids?.length ?? (cohort.definition as { id_count?: number }).id_count) || 0,
+              ),
+              type: def.id_type ?? "app_user_id",
+            })
+      }
+    >
+      <form className="flex flex-col gap-4 rounded-xl border bg-card p-4" onSubmit={submit}>
+        <fieldset disabled={!write} className="flex flex-col gap-4">
+          <div className="grid gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel>{t("cohorts.name")}</FieldLabel>
               <Input name="name" required maxLength={200} defaultValue={cohort.name} />
             </Field>
             <Field>
-              <FieldLabel>{t("cohorts.description")}</FieldLabel>
-              <Textarea name="description" rows={2} defaultValue={cohort.description ?? ""} />
+              <FieldLabel>
+                {t("cohorts.description")}{" "}
+                <span className="font-normal text-muted-foreground">{t("form.optional")}</span>
+              </FieldLabel>
+              <Textarea name="description" rows={1} defaultValue={cohort.description ?? ""} />
             </Field>
-            {cohort.kind === "dynamic" && (
-              <>
+          </div>
+          {cohort.kind === "dynamic" && (
+            <div className="flex flex-col gap-2 border-t pt-4">
+              <div className="flex items-center gap-2 text-body">
+                <span>{t("cohort.match_prefix")}</span>
                 <Choice
+                  size="sm"
                   label={t("cohort.match")}
                   value={match}
                   onChange={setMatch}
@@ -219,33 +297,33 @@ function Editor({ ctx, cohort, write }: { ctx: Ctx; cohort: Cohort; write: boole
                     { value: "any", label: t("cohort.match_any") },
                   ]}
                 />
-                <RulesEditor
-                  label={t("cohorts.rules")}
-                  rules={rules}
-                  onChange={setRules}
-                  scopes={["user", "behavior", "cohort"]}
-                  cohorts={(others.data?.cohorts ?? [])
-                    .filter((o) => o.id !== cohort.id)
-                    .map((o) => ({ value: o.id, label: o.name }))}
-                />
-              </>
-            )}
-          </fieldset>
-          {error && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {error}
-            </p>
-          )}
-          {write && (
-            <div>
-              <Button type="submit" loading={save.isPending}>
-                {t("common.save")}
-              </Button>
+              </div>
+              <RulesEditor
+                label={t("cohorts.rules")}
+                rules={rules}
+                onChange={setRules}
+                scopes={["user", "behavior", "cohort"]}
+                cohorts={(others.data?.cohorts ?? [])
+                  .filter((o) => o.id !== cohort.id)
+                  .map((o) => ({ value: o.id, label: o.name }))}
+              />
             </div>
           )}
-        </form>
-      </CardPanel>
-    </Card>
+        </fieldset>
+        {error && (
+          <p role="alert" className="text-body text-destructive-foreground">
+            {error}
+          </p>
+        )}
+        {write && (
+          <div className="flex justify-end border-t pt-4">
+            <Button type="submit" size="sm" loading={save.isPending}>
+              {t("common.save")}
+            </Button>
+          </div>
+        )}
+      </form>
+    </Section>
   );
 }
 
@@ -255,45 +333,96 @@ function SizeHistory({ envId, id }: { envId: string; id: string }) {
     { env_id: envId, id, limit: 100 },
     { staleTime: 0 },
   );
+  const pts = [...(q.data?.points ?? [])].reverse();
+  const rows = pts.map((p) => [formatDateTime(p.materialized_at), p.size]);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("cohort.history")}</CardTitle>
-      </CardHeader>
-      <CardPanel>
+    <Section title={t("cohort.history")} description={t("cohort.history_body")}>
+      <div className="rounded-xl border bg-card p-4">
         {q.isPending ? (
-          <Skeleton className="h-40 w-full" />
+          <ChartSkeleton height={180} />
         ) : q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : q.data.points.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("cohort.not_materialized")}</p>
+          <QueryError error={q.error} retry={() => q.refetch()} className="" />
+        ) : pts.length === 0 ? (
+          <EmptyState title={t("cohort.not_materialized")} description={t("cohort.history_none")} />
         ) : (
-          <TimeChart
+          <ChartFrame
             label={t("cohort.history")}
-            xLabel={t("cohort.refreshed")}
-            yLabel={t("cohort.members")}
-            format={(ms) => formatDateTime(new Date(ms).toISOString())}
-            points={[...q.data.points]
-              .reverse()
-              .map((p) => ({ x: Date.parse(p.materialized_at), y: p.size }))}
-          />
+            summary={t("cohort.history_summary", {
+              n: formatNumber(pts[pts.length - 1].size),
+              runs: formatNumber(pts.length),
+            })}
+            csv={() => ({ columns: [t("cohort.refreshed"), t("cohort.members")], rows })}
+            table={() => (
+              <DataTable
+                caption={t("cohort.history")}
+                columns={[t("cohort.refreshed"), t("cohort.members")]}
+                rows={rows}
+              />
+            )}
+          >
+            {(describedBy) => (
+              <TimeSeries
+                cols={{
+                  xs: pts.map((p) => Date.parse(p.materialized_at) / 1000),
+                  ys: [pts.map((p) => p.size)],
+                  labels: [t("cohort.members")],
+                }}
+                mode="area"
+                height={180}
+                label={t("cohort.history")}
+                describedBy={describedBy}
+                interval="hour"
+              />
+            )}
+          </ChartFrame>
         )}
-      </CardPanel>
-    </Card>
+      </div>
+    </Section>
   );
 }
 
 function Members({ ctx, cohort }: { ctx: Ctx; cohort: Cohort }) {
-  const api = useApi();
   const base = `/${ctx.org.slug}/${ctx.project.slug}/${ctx.env.slug}`;
-  const [keys, setKeys] = useState("email, name");
-  const [exporting, setExporting] = useState(false);
   const q = useOpPages<{ members: string[]; next?: string | null }>("cohorts.members", {
     env_id: ctx.env.id,
     id: cohort.id,
     limit: 100,
   });
   const members = q.data?.pages.flatMap((p) => p.members) ?? [];
+  return (
+    <Section title={t("cohort.members")} description={t("cohort.members_body")}>
+      {q.isPending ? (
+        <ListSkeleton rows={4} />
+      ) : q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : members.length === 0 ? (
+        <EmptyState title={t("cohort.no_members")} description={t("cohort.no_members_body")} />
+      ) : (
+        <ul
+          aria-label={t("cohort.members")}
+          className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-3"
+        >
+          {members.map((id) => (
+            <li key={id} className="min-w-0 bg-card">
+              <Link
+                to={`${base}/users/${encodeURIComponent(id)}` as "/"}
+                className="block truncate px-3 py-2 font-mono text-mono outline-none hover:bg-muted focus-visible:bg-muted"
+              >
+                {id}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <LoadMore q={q} />
+    </Section>
+  );
+}
+
+function ExportPanel({ ctx, cohort }: { ctx: Ctx; cohort: Cohort }) {
+  const api = useApi();
+  const [keys, setKeys] = useState("email, name");
+  const [exporting, setExporting] = useState(false);
 
   async function exportCsv() {
     setExporting(true);
@@ -328,47 +457,25 @@ function Members({ ctx, cohort }: { ctx: Ctx; cohort: Cohort }) {
   }
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-4">
+    <SidePanel title={t("cohort.export_title")}>
+      <div className="flex flex-col gap-3">
+        <Field>
+          <FieldLabel>{t("cohort.export_props")}</FieldLabel>
+          <Input
+            size="sm"
+            className="font-mono"
+            value={keys}
+            onChange={(e) => setKeys(e.target.value)}
+          />
+          <FieldDescription>{t("cohort.export_props_help")}</FieldDescription>
+        </Field>
         <div>
-          <CardTitle>{t("cohort.members")}</CardTitle>
-          <CardDescription>{t("cohort.members_body")}</CardDescription>
+          <Button size="sm" variant="outline" loading={exporting} onClick={() => void exportCsv()}>
+            <Download aria-hidden />
+            {t("cohort.export")}
+          </Button>
         </div>
-        {can(ctx.project, "cohorts:read") && (
-          <div className="flex flex-wrap items-end gap-2">
-            <Field className="w-64">
-              <FieldLabel>{t("cohort.export_props")}</FieldLabel>
-              <Input value={keys} onChange={(e) => setKeys(e.target.value)} />
-              <FieldDescription>{t("cohort.export_props_help")}</FieldDescription>
-            </Field>
-            <Button variant="outline" loading={exporting} onClick={() => void exportCsv()}>
-              <Download aria-hidden />
-              {t("cohort.export")}
-            </Button>
-          </div>
-        )}
-      </CardHeader>
-      <CardPanel>
-        {q.isPending ? (
-          <Skeleton className="h-24 w-full" />
-        ) : q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : members.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("cohort.no_members")}</p>
-        ) : (
-          <ul
-            aria-label={t("cohort.members")}
-            className="grid gap-1 font-mono text-sm sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {members.map((id) => (
-              <li key={id} className="truncate">
-                <Link to={`${base}/users/${encodeURIComponent(id)}` as "/"}>{id}</Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        <LoadMore q={q} />
-      </CardPanel>
-    </Card>
+      </div>
+    </SidePanel>
   );
 }

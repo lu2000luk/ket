@@ -28,6 +28,7 @@ defmodule Ket.Ops.Crashes.List do
           maxLength: 64,
           description: "`iss_` id: its occurrences (and those of issues merged into it)"
         },
+        user_id: %Schema{type: :string, maxLength: 64, description: "`usr_` id: one user's crashes"},
         limit: %Schema{type: :integer, minimum: 1, maximum: 200, description: "default 50"},
         after: %Schema{type: :string, maxLength: 200, description: "`next` of the previous page"}
       },
@@ -56,7 +57,7 @@ defmodule Ket.Ops.Crashes.List do
     description: """
     Lists the environment's crash occurrences as received, newest crash time first (default 50, at most 200 per
     page; pass `next` as `after` for the next page). Filters: from/to (crash time), platform, level, release,
-    issue_id (the occurrences of one issue). Each row: event id, time, release, platform, level, handled, the
+    issue_id (the occurrences of one issue), user_id (one user's crashes, `usr_`). Each row: event id, time, release, platform, level, handled, the
     outermost exception type and message, os, device, app version, the user, its issue_id and priority (1..5);
     crashes.get returns the full event. distinct_id is null for callers without pii:read.
     """,
@@ -108,8 +109,18 @@ defmodule Ket.Ops.Crashes.List do
     filters =
       Map.take(Ket.Op.params(input), [:from, :to, :platform, :level, :release, :limit, :after])
 
-    with {:ok, filters} <- issue_filter(filters, input.issue_id, target.env_id) do
+    with {:ok, filters} <- issue_filter(filters, input.issue_id, target.env_id),
+         {:ok, filters} <- user_filter(filters, input.user_id) do
       list(actor, target, filters, opts)
+    end
+  end
+
+  defp user_filter(filters, nil), do: {:ok, filters}
+
+  defp user_filter(filters, user_id) do
+    case Ket.ID.decode(user_id, "usr") do
+      {:ok, bin} -> {:ok, Map.put(filters, :user_uuid, Ecto.UUID.load!(bin))}
+      :error -> {:error, Ket.Error.new(:invalid_input, "user_id is a usr_ id")}
     end
   end
 

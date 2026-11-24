@@ -1,5 +1,6 @@
 // Edits a list of filters or cohort rules (02 §10.2, §10.6): scope, property or event, operator, value. Values are
 // typed as text and converted per operator (`ruleValue`): lists comma separated, numbers parsed, JSON when it parses.
+// Compact (28 px controls): it sits in list toolbars and editors alike; each rule is one row.
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -70,6 +71,7 @@ export function RulesEditor({
           <div key={i} className="flex flex-wrap items-center gap-2" data-testid="rule">
             {scopes.length > 1 && (
               <Choice
+                size="sm"
                 label={t("rules.scope_label", { n })}
                 value={scope}
                 options={scopeOptions}
@@ -78,6 +80,7 @@ export function RulesEditor({
             )}
             {scope === "behavior" ? (
               <Input
+                size="sm"
                 aria-label={t("rules.event_label", { n })}
                 placeholder={t("rules.event")}
                 className="w-48"
@@ -86,6 +89,7 @@ export function RulesEditor({
               />
             ) : scope !== "cohort" ? (
               <Input
+                size="sm"
                 aria-label={t("rules.prop_label", { n })}
                 placeholder={t("rules.prop")}
                 className="w-48"
@@ -94,6 +98,7 @@ export function RulesEditor({
               />
             ) : null}
             <Choice
+              size="sm"
               label={t("rules.op_label", { n })}
               value={r.op}
               options={ops.map((o) => ({ value: o, label: t(`fop.${o}` as MessageKey) }))}
@@ -109,6 +114,7 @@ export function RulesEditor({
             />
             {scope === "cohort" ? (
               <Choice
+                size="sm"
                 label={t("rules.cohort_label", { n })}
                 value={String(r.value ?? "")}
                 options={cohorts}
@@ -119,6 +125,7 @@ export function RulesEditor({
               <>
                 {r.op !== "first" && (
                   <Input
+                    size="sm"
                     aria-label={t("rules.count_label", { n })}
                     type="number"
                     min={0}
@@ -127,8 +134,9 @@ export function RulesEditor({
                     onChange={(e) => update(i, { value: Number(e.target.value) })}
                   />
                 )}
-                <span className="text-muted-foreground text-sm">{t("rules.in_last")}</span>
+                <span className="text-meta text-muted-foreground">{t("rules.in_last")}</span>
                 <Input
+                  size="sm"
                   aria-label={t("rules.days_label", { n })}
                   type="number"
                   min={1}
@@ -137,10 +145,11 @@ export function RulesEditor({
                   value={String(r.days ?? 30)}
                   onChange={(e) => update(i, { days: Number(e.target.value) })}
                 />
-                <span className="text-muted-foreground text-sm">{t("rules.days")}</span>
+                <span className="text-meta text-muted-foreground">{t("rules.days")}</span>
               </>
             ) : r.op === "is_set" || r.op === "is_not_set" ? null : (
               <Input
+                size="sm"
                 aria-label={t("rules.value_label", { n })}
                 placeholder={
                   r.op === "in" || r.op === "nin" || r.op === "between"
@@ -155,7 +164,7 @@ export function RulesEditor({
               />
             )}
             <Button
-              size="icon-sm"
+              size="icon-xs"
               variant="ghost"
               aria-label={t("rules.remove", { n })}
               onClick={() => {
@@ -171,7 +180,7 @@ export function RulesEditor({
       <div>
         <Button
           size="sm"
-          variant="outline"
+          variant="ghost"
           onClick={() => {
             setTexts((ts) => [...ts, ""]);
             onChange([...rules, blank(scopes[0])]);

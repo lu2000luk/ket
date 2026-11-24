@@ -1,8 +1,10 @@
 // A user's User Store (OD-18, `UserKV`): entries by prefix, add/edit (JSON value, TTL, compare-and-set on the
-// version read) and delete. users.kv_list / kv_set / kv_delete.
+// version read) and delete, on the house DataGrid. users.kv_list / kv_set / kv_delete.
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { QueryError } from "@/components/states";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { EmptyState, QueryError } from "@/components/states";
+import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,19 +18,10 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation } from "@/lib/api";
 import { type KvEntry, showValue, useOpPages } from "@/lib/data";
-import { formatDateTime, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { errorMessage, toast } from "@/lib/toast";
 import { Confirm, LoadMore } from "./parts";
 
@@ -57,86 +50,110 @@ export function KvPanel({
     },
     onError: (e) => toast.error(e),
   });
-  const entries = q.data?.pages.flatMap((p) => p.entries) ?? [];
+  const entries = q.data?.pages.flatMap((p) => p.entries);
+  const columns: Column<KvEntry>[] = [
+    {
+      id: "key",
+      header: t("kv.key"),
+      cell: (e) => <span className="font-mono text-mono">{e.key}</span>,
+      title: (e) => e.key,
+      className: "w-auto max-w-64",
+    },
+    {
+      id: "value",
+      header: t("kv.value"),
+      cell: (e) => <span className="font-mono text-mono">{showValue(e.value)}</span>,
+      title: (e) => showValue(e.value),
+      className: "w-full max-w-0",
+    },
+    {
+      id: "version",
+      header: t("kv.version"),
+      numeric: true,
+      cell: (e) => e.version ?? "—",
+    },
+    {
+      id: "expires",
+      header: t("kv.expires"),
+      cell: (e) => (e.expires_at ? <Ago iso={e.expires_at} /> : t("user.never")),
+    },
+    ...(canWrite
+      ? [
+          {
+            id: "actions",
+            header: <span className="sr-only">{t("data.actions")}</span>,
+            label: t("data.actions"),
+            hideable: false,
+            className: "w-px text-end",
+            // `$` keys are reserved: users.kv_set and kv_delete reject them
+            cell: (e: KvEntry) =>
+              e.key.startsWith("$") ? null : (
+                <span className="flex justify-end gap-0.5">
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t("kv.edit_label", { key: e.key })}
+                    title={t("kv.edit_label", { key: e.key })}
+                    onClick={() => setEditing(e)}
+                  >
+                    <Pencil aria-hidden />
+                  </Button>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t("kv.delete_label", { key: e.key })}
+                    title={t("kv.delete_label", { key: e.key })}
+                    onClick={() => setDeleting(e)}
+                  >
+                    <Trash2 aria-hidden />
+                  </Button>
+                </span>
+              ),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <Field className="w-64">
-          <FieldLabel>{t("kv.prefix")}</FieldLabel>
-          <Input
-            type="search"
-            value={prefix}
-            onChange={(e) => setPrefix(e.target.value)}
-            placeholder="settings."
-          />
-        </Field>
-        {canWrite && (
-          <Button onClick={() => setEditing("new")}>
-            <Plus aria-hidden />
-            {t("kv.add")}
-          </Button>
-        )}
-      </div>
-      {q.isPending ? (
-        <Skeleton className="h-24 w-full" />
-      ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : entries.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("kv.empty")}</p>
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
-        <Table aria-label={t("kv.title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("kv.key")}</TableHead>
-              <TableHead>{t("kv.value")}</TableHead>
-              <TableHead className="text-end">{t("kv.version")}</TableHead>
-              <TableHead>{t("kv.expires")}</TableHead>
+        <DataGrid
+          id="user-store"
+          label={t("kv.title")}
+          columns={columns}
+          rows={q.isPending ? undefined : entries}
+          rowKey={(e) => e.key}
+          loading={q.isPending}
+          onOpen={canWrite ? (e) => !e.key.startsWith("$") && setEditing(e) : undefined}
+          toolbar={
+            <>
+              <Input
+                type="search"
+                size="sm"
+                aria-label={t("kv.prefix")}
+                placeholder={t("kv.prefix_placeholder")}
+                className="max-w-64"
+                value={prefix}
+                onChange={(e) => setPrefix(e.target.value)}
+              />
               {canWrite && (
-                <TableHead>
-                  <span className="sr-only">{t("data.actions")}</span>
-                </TableHead>
+                <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
+                  <Plus aria-hidden />
+                  {t("kv.add")}
+                </Button>
               )}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {entries.map((e) => (
-              <TableRow key={e.key}>
-                <TableCell className="font-mono">{e.key}</TableCell>
-                <TableCell className="max-w-96 truncate font-mono" title={showValue(e.value)}>
-                  {showValue(e.value)}
-                </TableCell>
-                <TableCell className="text-end tabular-nums">{e.version ?? "—"}</TableCell>
-                <TableCell>{e.expires_at ? formatDateTime(e.expires_at) : "—"}</TableCell>
-                {canWrite && (
-                  <TableCell className="text-end">
-                    {/* `$` keys are reserved: users.kv_set and kv_delete reject them */}
-                    {!e.key.startsWith("$") && (
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("kv.edit_label", { key: e.key })}
-                        onClick={() => setEditing(e)}
-                      >
-                        <Pencil aria-hidden />
-                      </Button>
-                    )}
-                    {!e.key.startsWith("$") && (
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("kv.delete_label", { key: e.key })}
-                        onClick={() => setDeleting(e)}
-                      >
-                        <Trash2 aria-hidden />
-                      </Button>
-                    )}
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </>
+          }
+          empty={
+            <EmptyState
+              variant={prefix ? "no-results" : "first-run"}
+              title={prefix ? t("kv.no_match") : t("kv.empty")}
+              description={prefix ? t("kv.no_match_body") : t("kv.empty_body")}
+            />
+          }
+        />
       )}
       <LoadMore q={q} />
       <KvDialog envId={envId} userId={userId} entry={editing} onClose={() => setEditing(null)} />
