@@ -26,8 +26,8 @@ scripts. Everything runs in your infrastructure; nothing is sent to the Ket proj
   loopback only.
 - Every outbound request to a configured or user-supplied URL (webhooks, exports, AI providers, alert sinks,
   scripts) goes through an SSRF guard that refuses private and link-local addresses unless explicitly allowed.
-- TLS on public listeners (Bandit or your ingress); TLS required to the app database in production; HTTPS to
-  ClickHouse and every egress target.
+- TLS on public listeners (Bandit or your ingress). TLS to the app database, ClickHouse and object storage
+  follows the URLs you configure (`sslmode=require`, `https://`); Ket does not enforce it, so set them yourself.
 
 ## Data protection
 

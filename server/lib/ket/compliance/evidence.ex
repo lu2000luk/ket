@@ -22,8 +22,9 @@ defmodule Ket.Compliance.Evidence do
   | `subprocessors.json`, `subprocessors.md` | `Ket.Compliance.Subprocessors.list/1` |
 
   `audit.jsonl` holds at most 50,000 entries (`README.md` says when it was cut; `audit.export` pages the rest).
-  The zip is stored as one object per org (`<org>/compliance/evidence.zip`, replaced by the next export) and
-  handed out as a 15-minute link.
+  The zip is stored as `<org>/compliance/evidence-<microseconds>.zip`, handed out as a 15-minute link and deleted
+  when the link expires (`Ket.Compliance.Jobs.Export`) or with the org (`Ket.Tenancy.delete_org/1`).
+  `jobs.json` is install-wide (job rows carry no org), `keys.json` includes MCP refresh credentials (`mcr`).
   shortcut: the zip is built in memory and stored unsealed (`Ket.Storage.Encrypted` keys are per environment);
   stream it and seal it under an org key when packs grow past a few MB or an org key exists.
   """
@@ -32,7 +33,9 @@ defmodule Ket.Compliance.Evidence do
   alias Ket.Audit.{Checkpoint, Entry}
   alias Ket.Compliance.{Consent, Controls, Retention, Subprocessors}
   alias Ket.Compliance.DSR.Request
+  alias Ket.Compliance.Jobs.Export
   alias Ket.{Error, Repo, Storage}
+  alias Ket.Keys.Key
 
   @max_audit 50_000
   @deploy_ops ~w(scripts.deploy scripts.rollback scripts.promote scripts.pause scripts.resume
@@ -45,10 +48,11 @@ defmodule Ket.Compliance.Evidence do
   @spec export(String.t(), pos_integer()) :: {:ok, map()} | {:error, Error.t()}
   def export(org_id, days \\ 90) do
     {files, now} = build(org_id, days)
-    key = "#{org_id}/compliance/evidence.zip"
+    key = "#{org_id}/compliance/evidence-#{DateTime.to_unix(now, :microsecond)}.zip"
 
     with {:ok, {_, zip}} <- :zip.create(~c"evidence.zip", charlist_names(files), [:memory]),
          {:ok, _} <- Storage.put(key, zip),
+         :ok <- schedule_expiry(key, now),
          {:ok, url} <-
            Storage.presign_get(key, 900,
              filename: "ket-evidence-#{Date.to_iso8601(DateTime.to_date(now))}.zip",
@@ -64,6 +68,17 @@ defmodule Ket.Compliance.Evidence do
     else
       _ -> {:error, Error.new(:unavailable, "the evidence pack could not be stored")}
     end
+  end
+
+  defp schedule_expiry(key, now) do
+    job =
+      Export.new(%{"evidence_key" => key},
+        scheduled_at: DateTime.add(now, 900)
+      )
+
+    # every node with an app DB runs Oban (`Ket.Jobs`); only tests run without one
+    if Oban.whereis(Oban) != nil, do: {:ok, _} = Oban.insert(job)
+    :ok
   end
 
   @doc "The pack's files `[{name, binary}]` (README first) and the generation time."
@@ -151,12 +166,19 @@ defmodule Ket.Compliance.Evidence do
     }
   end
 
-  defp keys(org_id, now), do: org_id |> all_keys(nil, []) |> Enum.map(&key_row(&1, now))
+  defp keys(org_id, now),
+    do:
+      org_id
+      |> all_keys(nil, [])
+      |> Enum.reverse()
+      |> List.flatten()
+      |> Enum.map(&key_row(&1, now))
 
   defp all_keys(org_id, after_, acc) do
-    {:ok, {rows, next}} = Ket.Keys.list(org_id, revoked: true, limit: 200, after: after_)
-    acc = acc ++ rows
-    if next, do: all_keys(org_id, next, acc), else: acc
+    {:ok, {rows, next}} =
+      Ket.Keys.list(org_id, revoked: true, kinds: Key.kinds(), limit: 200, after: after_)
+
+    if next, do: all_keys(org_id, next, [rows | acc]), else: [rows | acc]
   end
 
   defp key_row(k, now) do
@@ -215,7 +237,8 @@ defmodule Ket.Compliance.Evidence do
           Repo.all(
             from(e in Entry,
               where: e.org_id == ^org_id and e.inserted_at >= ^since and e.op in ^@deploy_ops,
-              order_by: [asc: e.inserted_at, asc: e.id]
+              order_by: [asc: e.inserted_at, asc: e.id],
+              limit: @max_audit
             )
           ),
         do: %{
@@ -237,7 +260,18 @@ defmodule Ket.Compliance.Evidence do
                 j.inserted_at >= ^since and
                   (like(j.worker, "Ket.Compliance.Jobs.%") or like(j.worker, "Ket.Audit.Jobs.%")),
               order_by: [asc: j.id],
-              limit: 10_000
+              limit: 10_000,
+              select:
+                map(j, [
+                  :worker,
+                  :state,
+                  :attempt,
+                  :inserted_at,
+                  :attempted_at,
+                  :completed_at,
+                  :discarded_at,
+                  :errors
+                ])
             )
           ),
         do: %{
@@ -297,6 +331,7 @@ defmodule Ket.Compliance.Evidence do
     # Ket evidence pack
 
     Org `#{org_id}`, generated #{DateTime.to_iso8601(now)}, window #{days} days (from #{DateTime.to_iso8601(since)}).
+    `jobs.json` covers the whole install: job rows carry no org.
     #{if truncated?, do: "\naudit.jsonl holds the first #{@max_audit} entries of the window: export the rest with audit.export.\n", else: ""}
     The control mapping is `docs/compliance/control-mapping.md` in the Ket repository. Not legal or audit advice.
 

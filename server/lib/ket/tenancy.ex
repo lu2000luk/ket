@@ -234,7 +234,13 @@ defmodule Ket.Tenancy do
           select: e.id
       )
 
-    delete_and_shred(org, env_ids)
+    with {:ok, deleted} <- delete_and_shred(org, env_ids) do
+      # the org's evidence packs (`Ket.Compliance.Evidence`) sit under no env, so shredding does not reach them
+      with {:ok, keys} <- Ket.Storage.list("#{org.id}/compliance"),
+           do: Enum.each(keys, &Ket.Storage.delete/1)
+
+      {:ok, deleted}
+    end
   end
 
   # 06 §5.8 crypto-shredding: a deleted environment's object data keys are destroyed, so its sealed objects (and
