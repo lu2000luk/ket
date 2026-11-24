@@ -81,12 +81,15 @@ defmodule Ket.Compliance.Subprocessors do
     end
   end
 
+  defp local(c) when c in ["infrastructure", "key_management"], do: "in the install"
+  defp local(_), do: "host not configured"
+
   @doc "The list as markdown, for the self-hoster's own notice."
   @spec markdown([map()], String.t()) :: String.t()
   def markdown(entries, org_name \\ "") do
     rows =
       for e <- entries do
-        "| #{e.category} | #{cell(e.name)} | #{cell(e.host || "in the install")} | #{cell(e.region || "")} | " <>
+        "| #{e.category} | #{cell(e.name)} | #{cell(e.host || local(e.category))} | #{cell(e.region || "")} | " <>
           "#{cell(e.purpose)} | #{cell(e.data)} | #{e.count} |"
       end
 

@@ -24,7 +24,7 @@ Organisational measures (fill in): _who is responsible, how often it is reviewed
 
 Technical measures provided by Ket:
 
-- TLS in transit to and between every component
+- TLS on public listeners; TLS between components where the operator configures TLS URLs
 - secrets and personal-data objects encrypted at rest under a keyring or KMS key-encryption key
 
 Controls: Transmission (CC6.7; built), Encryption at rest (CC6.1; built).

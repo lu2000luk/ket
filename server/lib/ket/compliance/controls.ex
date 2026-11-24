@@ -59,8 +59,8 @@ defmodule Ket.Compliance.Controls do
       iso: ["A.5.14", "A.8.24"],
       area: "Transmission",
       control:
-        "TLS on public listeners (Bandit or the ingress), TLS required to the app DB in production, HTTPS to " <>
-          "ClickHouse, S3 and every egress target",
+        "TLS on public listeners (Bandit or the ingress); TLS to the app DB, ClickHouse and S3 follows the " <>
+          "operator's URLs (`sslmode=require`, `https://`, visible in `config.json`), not enforced by Ket",
       status: :built,
       evidence: ["config.json"]
     },
@@ -178,7 +178,7 @@ defmodule Ket.Compliance.Controls do
       title: "Encryption",
       gdpr: "Art 32(1)(a)",
       technical: [
-        "TLS in transit to and between every component",
+        "TLS on public listeners; TLS between components where the operator configures TLS URLs",
         "secrets and personal-data objects encrypted at rest under a keyring or KMS key-encryption key"
       ],
       controls: ["transit", "at_rest"]
