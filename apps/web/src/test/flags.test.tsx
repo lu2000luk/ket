@@ -76,7 +76,7 @@ describe("flags list (08 §2.5 /flags)", () => {
     });
     const { findByRole, user } = renderRoute("/acme/app/staging/flags", { api: a });
     const table = await findByRole("table", { name: "Flags" });
-    expect(within(table).getByRole("link", { name: /New UI/ })).toBeTruthy();
+    expect(await within(table).findByRole("link", { name: /New UI/ })).toBeTruthy();
     expect(await within(table).findByText("Stale")).toBeTruthy();
     // production column: off there
     expect(await within(table).findByText("Off")).toBeTruthy();
