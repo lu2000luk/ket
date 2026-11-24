@@ -104,6 +104,10 @@ defmodule Ket.Webhooks do
     kind: "staging"
   }
 
+  # org events no Op emits yet (only `environment.created` has a caller); drop a type when its Op enqueues it
+  @unsent_org_events ~w(member.added member.removed member.role_changed project.created project.deleted
+                        environment.deleted sso.connection_changed)
+
   @org_catalog %{
     "member.added" => %{
       description:
@@ -684,7 +688,11 @@ defmodule Ket.Webhooks do
           type: type,
           scope: if(type in @org_event_types, do: "org", else: "environment"),
           subscribable: type in allowed,
-          description: c.description,
+          description:
+            if(type in @unsent_org_events,
+              do: "Not sent yet (no Op emits it in this version). " <> c.description,
+              else: c.description
+            ),
           example: c.example
         }
   end
@@ -1037,21 +1045,35 @@ defmodule Ket.Webhooks do
 
   @doc """
   Rotates endpoint `id`'s signing secret to `secret` (a new `whsec_` one when nil). Deliveries carry signatures
-  of the new and the previous secret for 24 h, then of the new one only.
+  of the new and the previous secret for 24 h, then of the new one only. Only one previous secret is kept: a
+  second rotation within 24 h stops the oldest secret signing at once.
   """
   @spec rotate_secret(target(), String.t(), String.t() | nil) ::
           {:ok, Endpoint.t()} | {:error, Error.t()}
   def rotate_secret(target, id, secret \\ nil) do
     with {:ok, e} <- get_endpoint(target, id),
-         {:ok, new} <- secret(secret) do
-      e
-      |> Ecto.Changeset.change(
-        secret: new,
-        previous_secret: e.secret,
-        previous_expires_at: DateTime.add(DateTime.utc_now(), @rotation_s)
-      )
-      |> Repo.update()
-      |> changeset_result()
+         {:ok, new} <- secret(secret),
+         do: swap_secret(e, new)
+  end
+
+  @doc false
+  # compare-and-swap on the secret `e` was read with: of two concurrent rotations one wins, the other gets a conflict
+  @spec swap_secret(Endpoint.t(), String.t()) :: {:ok, Endpoint.t()} | {:error, Error.t()}
+  def swap_secret(%Endpoint{} = e, new) do
+    now = DateTime.utc_now()
+
+    changes = [
+      secret: new,
+      previous_secret: e.secret,
+      previous_expires_at: DateTime.add(now, @rotation_s),
+      updated_at: now
+    ]
+
+    case Repo.update_all(from(x in Endpoint, where: x.id == ^e.id and x.secret == ^e.secret),
+           set: changes
+         ) do
+      {1, _} -> {:ok, struct(e, changes)}
+      {0, _} -> {:error, Error.new(:conflict, "the secret was rotated concurrently; retry")}
     end
   end
 

@@ -27,8 +27,9 @@ defmodule Ket.Ops.Webhooks.RotateSecret do
     description: """
     Replaces the endpoint's `whsec_` signing secret (generated unless `secret` is given) and returns it once. For
     24 h every request carries two signatures in webhook-signature (space-separated): one with the new secret and
-    one with the old, so a receiver can switch to the new secret without rejecting a delivery. An agent or MCP
-    caller never passes or sees the secret.
+    one with the old, so a receiver can switch to the new secret without rejecting a delivery. Only one old
+    secret is kept: rotating again within 24 h retires the oldest at once. A concurrent rotation gets a conflict.
+    An agent or MCP caller never passes or sees the secret.
     """,
     permission: "pipelines:write",
     scope: :org,

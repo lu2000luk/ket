@@ -779,6 +779,36 @@ defmodule Ket.WebhooksTest do
       assert [_] = String.split(headers["webhook-signature"], " ")
       verify!(headers, body, rotated.secret)
     end
+
+    test "a rotation racing another (stale read) gets a conflict and stores nothing", c do
+      e = create(c, %{})
+      target = %{org_id: c.org.id, env_id: c.env}
+      {:ok, e} = Webhooks.get_endpoint(target, e.id)
+      {:ok, won} = Webhooks.rotate_secret(target, e.id)
+
+      # the loser read `e` before the winner wrote
+      assert {:error, %Error{code: :conflict}} =
+               Webhooks.swap_secret(e, Webhooks.generate_secret())
+
+      assert {:ok, %{secret: secret, previous_secret: previous}} =
+               Webhooks.get_endpoint(target, e.id)
+
+      assert {secret, previous} == {won.secret, e.secret}
+    end
+
+    test "maintenance nulls a previous secret past its window", c do
+      e = create(c, %{})
+      {:ok, rotated} = Webhooks.rotate_secret(%{org_id: c.org.id, env_id: c.env}, e.id)
+      now = DateTime.utc_now()
+
+      assert %{retired: 0} = Maintenance.run(now)
+      assert %{retired: 1} = Maintenance.run(DateTime.add(rotated.previous_expires_at, 1))
+
+      assert %{previous_secret: nil, previous_expires_at: nil, secret: secret} =
+               Repo.get!(Ket.Webhooks.Endpoint, e.id)
+
+      assert secret == rotated.secret
+    end
   end
 
   describe "egress guard" do

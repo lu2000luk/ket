@@ -11,13 +11,15 @@ defmodule Ket.Webhooks.Maintenance do
       still queued (a backlog) is left alone.
     * **Pruning**: outbound deliveries and incoming delivery log rows older than 30 days are deleted in batches of
       #{10_000}, until a batch comes back short or the run has spent 5 minutes.
+    * **Retired secrets**: a `previous_secret` past its `previous_expires_at` (the 24 h rotation window) is
+      nulled on outbound and incoming endpoints.
   """
   use Oban.Worker, queue: :webhooks, max_attempts: 3
 
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Repo, Webhooks}
-  alias Ket.Webhooks.{Deliver, Delivery, IncomingDelivery}
+  alias Ket.Webhooks.{Deliver, Delivery, Endpoint, Incoming, IncomingDelivery}
 
   @stuck_s 14 * 3_600
   @keep_s 30 * 86_400
@@ -67,7 +69,19 @@ defmodule Ket.Webhooks.Maintenance do
     pruned =
       prune(Delivery, cutoff, batch, deadline) + prune(IncomingDelivery, cutoff, batch, deadline)
 
-    %{requeued: length(retry), failed: length(lost), pruned: pruned}
+    retired = retire_secrets(Endpoint, now) + retire_secrets(Incoming, now)
+    %{requeued: length(retry), failed: length(lost), pruned: pruned, retired: retired}
+  end
+
+  # a previous secret past its rotation window is never used again: do not keep it in the table
+  defp retire_secrets(schema, now) do
+    {n, _} =
+      Repo.update_all(
+        from(x in schema, where: not is_nil(x.previous_secret) and x.previous_expires_at <= ^now),
+        set: [previous_secret: nil, previous_expires_at: nil]
+      )
+
+    n
   end
 
   # batches until one is short or the budget is spent (a busy table writes more than one batch an hour)
