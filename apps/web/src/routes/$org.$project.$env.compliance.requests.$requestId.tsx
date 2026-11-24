@@ -44,11 +44,18 @@ export const Route = createFileRoute("/$org/$project/$env/compliance/requests/$r
 type Request = Schemas["DataSubjectRequest"];
 
 const SETTLED = new Set(["complete", "failed", "canceled"]);
-const CANCELABLE = new Set(["received", "resolving", "processing"]);
+
+/** Mirrors `Ket.Compliance.DSR.cancel`: an objection or restriction is withdrawable until canceled, others only
+ * before processing starts. Exported for tests. */
+export function cancelable(r: Pick<Request, "type" | "status">): boolean {
+  if (r.type === "object" || r.type === "restrict") return r.status !== "canceled";
+  return r.status === "received" || r.status === "resolving";
+}
 
 /** Share of the request's store tasks that finished (done or skipped), 0..100. Exported for tests. */
 export function progressOf(r: Pick<Request, "tasks" | "status">): number {
-  if (r.status === "complete" || r.status === "logically_complete") return 100;
+  // logically_complete still has physical deletes running: only `complete` is forced to 100
+  if (r.status === "complete") return 100;
   const tasks = r.tasks ?? [];
   if (tasks.length === 0) return 0;
   const done = tasks.filter((x) => x.state === "done" || x.state === "skipped").length;
@@ -127,7 +134,7 @@ function Detail({ r }: { r: Request }) {
                 {t("dsr.report")}
               </Button>
             )}
-            {CANCELABLE.has(r.status ?? "") && can(project, "dsr:write") && (
+            {cancelable(r) && can(project, "dsr:write") && (
               <ConfirmButton
                 label={t("dsr.cancel")}
                 title={t("dsr.cancel_title")}

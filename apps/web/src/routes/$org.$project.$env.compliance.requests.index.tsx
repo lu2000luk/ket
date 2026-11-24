@@ -65,6 +65,8 @@ export const DSR_STATUSES = [
   "canceled",
 ] as const;
 const SUBJECT_KINDS = ["app_user_id", "anonymous_id", "user_id", "email"] as const;
+/** dsr.create takes only these identifiers for a rectification. */
+const RECTIFY_KINDS = ["app_user_id", "anonymous_id"] as const;
 const REGIONS = ["gdpr", "ccpa", "lgpd"] as const;
 
 function RequestsPage() {
@@ -246,7 +248,11 @@ function CreateDialog({
                 label={t("dsr.type")}
                 value={type}
                 options={codes(DSR_TYPES)}
-                onChange={setType}
+                onChange={(v) => {
+                  setType(v);
+                  if (v === "rectify" && !(RECTIFY_KINDS as readonly string[]).includes(kind))
+                    setKind("app_user_id");
+                }}
               />
               <FieldDescription>{t(`dsr.type_help.${type}` as MessageKey)}</FieldDescription>
             </Field>
@@ -261,7 +267,7 @@ function CreateDialog({
                 <Choice
                   label={t("dsr.subject_kind")}
                   value={kind}
-                  options={codes(SUBJECT_KINDS)}
+                  options={codes(type === "rectify" ? RECTIFY_KINDS : SUBJECT_KINDS)}
                   onChange={setKind}
                 />
               </Field>
