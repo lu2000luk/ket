@@ -26,8 +26,11 @@ defmodule Ket.Webhooks do
   `Ket.Webhooks.Maintenance` (hourly cron) re-queues or fails deliveries left `pending` by a node that died during
   an attempt, and prunes both delivery logs after 30 days.
 
-  Not yet (08 §3.3): secret rotation of outbound endpoints (two signatures for 24 h), the auto-disable email (needs
-  the mailer).
+  Org events (OD-84): `enqueue_org/5` queues `member.*`, `project.*`, `environment.*` and `sso.connection_changed`
+  for the org-level endpoints of an org (environment endpoints cannot subscribe to them). `rotate_secret/3` replaces
+  an endpoint's secret; for 24 h every request carries signatures of the new and the old secret.
+
+  Not yet (08 §3.3): the auto-disable email (needs the mailer).
 
   Incoming webhooks (03 §6.2, §10.1): per-environment `Ket.Webhooks.Incoming` endpoints. The edge
   (`POST /i/v1/hooks/<whk_id>`) finds the endpoint with `incoming_endpoint/1` before it reads the body, then
@@ -60,6 +63,9 @@ defmodule Ket.Webhooks do
     Verify
   }
 
+  # a rotated secret stays valid this long (outbound: still signed with; incoming: still accepted)
+  @rotation_s 86_400
+
   # the subscribable event catalog; later steps add their types here
   @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered
                   git_remote.failing git_remote.recovered script.canary_rolled_back script.canary_stepped
@@ -69,6 +75,80 @@ defmodule Ket.Webhooks do
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
                   dsr.export_ready)
+
+  # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
+  @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
+                      environment.created environment.deleted sso.connection_changed)
+
+  @member_example %{
+    member_id: "mem_01h455vb4pex5vsknk084sn02q",
+    email: "ada@example.com",
+    name: "Ada",
+    role: "developer",
+    project_id: nil
+  }
+
+  @project_example %{
+    id: "prj_01h455vb4pex5vsknk084sn02q",
+    org_id: "org_01h455vb4pex5vsknk084sn02q",
+    slug: "app",
+    name: "App",
+    timezone: "UTC"
+  }
+
+  @environment_example %{
+    id: "env_01h455vb4pex5vsknk084sn02q",
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    slug: "staging",
+    name: "Staging",
+    kind: "staging"
+  }
+
+  @org_catalog %{
+    "member.added" => %{
+      description:
+        "A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is " <>
+          "the granted role, `project_id` null for an org-level membership.",
+      example: @member_example
+    },
+    "member.removed" => %{
+      description:
+        "A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held.",
+      example: @member_example
+    },
+    "member.role_changed" => %{
+      description:
+        "A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one.",
+      example: @member_example
+    },
+    "project.created" => %{
+      description: "A project was created in the org.",
+      example: @project_example
+    },
+    "project.deleted" => %{
+      description: "A project was deleted, with its environments and their data (shredded).",
+      example: @project_example
+    },
+    "environment.created" => %{
+      description: "An environment was created in one of the org's projects.",
+      example: @environment_example
+    },
+    "environment.deleted" => %{
+      description: "An environment was deleted with its data (shredded).",
+      example: @environment_example
+    },
+    "sso.connection_changed" => %{
+      description:
+        "An SSO (OIDC or SAML) connection of the org was created, updated, enabled, disabled or deleted; " <>
+          "`change` names which. Secrets and certificates are never included.",
+      example: %{
+        id: "sso_01h455vb4pex5vsknk084sn02q",
+        kind: "oidc",
+        change: "updated",
+        enabled: true
+      }
+    }
+  }
 
   @catalog %{
     "ai.budget.threshold" => %{
@@ -583,21 +663,133 @@ defmodule Ket.Webhooks do
     }
   }
 
-  @doc "Event types an endpoint can subscribe to."
+  @doc "Event types an endpoint can subscribe to: environment types, plus the org types for an org-level endpoint."
   @spec event_types() :: [String.t()]
-  def event_types, do: @event_types
+  def event_types, do: @event_types ++ @org_event_types
 
-  @doc "Every event type with its description and an example `data.object` (`webhook.test` included)."
-  @spec event_type_catalog() :: [map()]
-  def event_type_catalog do
-    for {type, c} <- Enum.sort(@catalog),
+  @spec event_types(String.t() | nil) :: [String.t()]
+  def event_types(nil), do: event_types()
+  def event_types(_env_id), do: @event_types
+
+  @doc """
+  Every event type with its scope (`environment` or `org`), description and an example `data.object`
+  (`webhook.test` included). `subscribable` is for an endpoint of `env_id` (nil: an org-level endpoint).
+  """
+  @spec event_type_catalog(String.t() | nil) :: [map()]
+  def event_type_catalog(env_id \\ nil) do
+    allowed = event_types(env_id)
+
+    for {type, c} <- Enum.sort(Map.merge(@catalog, @org_catalog)),
         do: %{
           type: type,
-          subscribable: type in @event_types,
+          scope: if(type in @org_event_types, do: "org", else: "environment"),
+          subscribable: type in allowed,
           description: c.description,
           example: c.example
         }
   end
+
+  @doc "`docs/reference/webhook-events.md`, written by `mix ket.gen.webhooks` from `event_type_catalog/1`."
+  @spec reference_md() :: String.t()
+  def reference_md do
+    catalog = event_type_catalog()
+    {org, env} = Enum.split_with(catalog, &(&1.scope == "org"))
+    retries = Enum.map_join(Deliver.schedule(), ", ", &"+#{duration(&1)}")
+
+    """
+    # Webhook event reference
+
+    Generated by `mix ket.gen.webhooks` from `Ket.Webhooks` (plan: 08 §3.3, OD-84). Do not edit by hand; the same
+    catalog is returned by the `webhooks.event_types` Op.
+
+    Every delivery is `POST <url>` with `content-type: application/json`, `user-agent: Ket-Webhooks/1` and the
+    [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks) headers:
+
+    - `webhook-id`: the `wdl_` delivery id, the same on every retry (dedupe on it)
+    - `webhook-timestamp`: unix seconds of the attempt
+    - `webhook-signature`: `v1,<base64 HMAC-SHA256(key, "<webhook-id>.<webhook-timestamp>.<body>")>`, where `key`
+      is the base64-decoded part of the endpoint's `whsec_` secret. For 24 h after `webhooks.rotate_secret` the
+      header lists two space-separated signatures (new secret, old secret); accept the request when one matches.
+
+    Off-the-shelf Standard Webhooks verifiers (and every Ket server SDK's `webhooks.verify`) check these headers.
+    Reject timestamps more than 5 minutes from your clock.
+
+    A delivery succeeds on a 2xx within 10 s. Retries: #{retries}, then the delivery is `failed`. An endpoint failing
+    for 5 consecutive days is disabled; `webhooks.update {enabled: true}` re-arms it. `webhooks.redeliver` sends a
+    stored delivery again (same body and `webhook-id`).
+
+    Body envelope:
+
+    ```json
+    #{md_json(envelope_example())}
+    ```
+
+    On org events `project_id` and `env_id` are `null`. Ordering is not guaranteed: use `created_at`.
+
+    ## Environment events
+
+    Received by the endpoints of the environment (`webhooks.create {env_id, ...}`) and by the org's org-level
+    endpoints.
+
+    #{md_table(env)}
+
+    ## Org events
+
+    Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `env_id`, managed in
+    `/:org/settings/webhooks`).
+
+    #{md_table(org)}
+
+    ## Examples (`data.object`)
+
+    #{Enum.map_join(catalog, "\n\n", &md_example/1)}
+    """
+  end
+
+  defp envelope_example,
+    do: %{
+      id: "wdl_01h455vb4pex5vsknk084sn02q",
+      type: "environment.created",
+      api_version: "v1",
+      created_at: "2026-11-20T10:00:00.000Z",
+      org_id: "org_01h455vb4pex5vsknk084sn02q",
+      project_id: nil,
+      env_id: nil,
+      actor: %{kind: "member", id: "mem_01h455vb4pex5vsknk084sn02q"},
+      data: %{object: @environment_example}
+    }
+
+  defp md_table(rows) do
+    lines =
+      Enum.map_join(rows, "\n", fn r ->
+        sub = if r.subscribable, do: "yes", else: "no"
+        "| `#{r.type}` | #{sub} | #{String.replace(r.description, "|", "\\|")} |"
+      end)
+
+    "| Type | Subscribable | Description |\n|---|---|---|\n" <> lines
+  end
+
+  defp md_example(r) do
+    json = md_json(r.example)
+    "### `#{r.type}`\n\n```json\n#{json}\n```"
+  end
+
+  # keys sorted: map order is not stable across VM runs, the generated file must be
+  defp md_json(term), do: term |> sorted() |> Jason.encode!(pretty: true)
+
+  defp sorted(%{} = m) when not is_struct(m),
+    do:
+      m
+      |> Enum.sort_by(&to_string(elem(&1, 0)))
+      |> Enum.map(fn {k, v} -> {k, sorted(v)} end)
+      |> Jason.OrderedObject.new()
+
+  defp sorted(l) when is_list(l), do: Enum.map(l, &sorted/1)
+  defp sorted(v), do: v
+
+  defp duration(s) when s < 60, do: "#{s} s"
+  defp duration(s) when s < 3600, do: "#{div(s, 60)} m"
+  defp duration(s), do: "#{div(s, 3600)} h"
 
   @doc "Oban queues and crontab run by `Ket.Jobs` on `jobs` nodes."
   def jobs, do: [queues: [webhooks: 20], crontab: [Maintenance.cron()]]
@@ -755,7 +947,7 @@ defmodule Ket.Webhooks do
   end
 
   defp catalog_entry(type) do
-    case Map.fetch(@catalog, type) do
+    case Map.fetch(Map.merge(@catalog, @org_catalog), type) do
       {:ok, c} ->
         {:ok, c}
 
@@ -829,6 +1021,40 @@ defmodule Ket.Webhooks do
          reason: "invalid_secret"
        })}
 
+  @doc """
+  The `webhook-signature` header of a request from endpoint `e`: signed with its secret and, for 24 h after a
+  rotation, also with the previous one (space-separated, 08 §3.3), so receivers can switch secrets without a gap.
+  """
+  @spec signatures(Endpoint.t(), String.t(), integer(), binary(), DateTime.t()) :: String.t()
+  def signatures(%Endpoint{} = e, id, timestamp, body, now \\ DateTime.utc_now()) do
+    current = sign(e.secret, id, timestamp, body)
+
+    if e.previous_secret && e.previous_expires_at &&
+         DateTime.compare(e.previous_expires_at, now) == :gt,
+       do: current <> " " <> sign(e.previous_secret, id, timestamp, body),
+       else: current
+  end
+
+  @doc """
+  Rotates endpoint `id`'s signing secret to `secret` (a new `whsec_` one when nil). Deliveries carry signatures
+  of the new and the previous secret for 24 h, then of the new one only.
+  """
+  @spec rotate_secret(target(), String.t(), String.t() | nil) ::
+          {:ok, Endpoint.t()} | {:error, Error.t()}
+  def rotate_secret(target, id, secret \\ nil) do
+    with {:ok, e} <- get_endpoint(target, id),
+         {:ok, new} <- secret(secret) do
+      e
+      |> Ecto.Changeset.change(
+        secret: new,
+        previous_secret: e.secret,
+        previous_expires_at: DateTime.add(DateTime.utc_now(), @rotation_s)
+      )
+      |> Repo.update()
+      |> changeset_result()
+    end
+  end
+
   @doc "The `webhook-signature` value for a delivery (Standard Webhooks `v1`)."
   @spec sign(String.t(), String.t(), integer(), binary()) :: String.t()
   def sign("whsec_" <> b64, id, timestamp, body) do
@@ -878,8 +1104,40 @@ defmodule Ket.Webhooks do
     :ok
   end
 
+  @doc """
+  Queues org event `type` (OD-84: `member.*`, `project.*`, `environment.*`, `sso.connection_changed`) of `org_id`
+  with `data.object` = `object` (and `data.changes` = `opts[:changes]` when given); only org-level endpoints
+  receive it. Call it inside the transaction of the change, like `enqueue/5`.
+  """
+  @spec enqueue_org(String.t(), String.t(), Actor.t(), map(), keyword()) :: :ok
+  def enqueue_org(type, org_id, %Actor{} = actor, object, opts \\ [])
+      when type in @org_event_types do
+    args = %{
+      type: type,
+      org_id: org_id,
+      actor: actor_map(actor),
+      object: object,
+      changes: opts[:changes],
+      event_id: Ecto.UUID.generate(),
+      created_at: DateTime.utc_now()
+    }
+
+    # every node runs an Oban instance; only a bare test or boot without one has nobody to dispatch to
+    if Oban.whereis(Oban), do: {:ok, _} = Oban.insert(Dispatch.new(args))
+    :ok
+  end
+
   @doc false
-  # the live, enabled endpoints that receive `type` from environment `env_id` of `org_id`
+  # the live, enabled endpoints that receive `type` from environment `env_id` of `org_id`; org events
+  # (`env_id` nil) reach org-level endpoints only
+  def subscribed(org_id, nil, type) do
+    from(e in Endpoint,
+      where: e.org_id == ^org_id and e.enabled and is_nil(e.deleted_at) and is_nil(e.env_id)
+    )
+    |> Repo.all()
+    |> Enum.filter(&(type in &1.events))
+  end
+
   def subscribed(org_id, env_id, type) do
     from(e in Endpoint,
       where:
@@ -1003,7 +1261,6 @@ defmodule Ket.Webhooks do
 
   # shortcut: bodies above this are refused (413) until Ket.Storage exists; then they go there by reference (03 §10.1)
   @inline_body 49_152
-  @rotation_s 86_400
 
   @doc """
   Creates an incoming endpoint of environment `target.env_id`: `name` (the `webhooks.receive:<name>` key), `scheme`

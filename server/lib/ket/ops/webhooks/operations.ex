@@ -90,7 +90,7 @@ defmodule Ket.Ops.Webhooks.EventTypes do
       title: "WebhooksEventTypesOutput",
       type: :object,
       properties: %{},
-      description: "{event_types: [{type, subscribable, description, example}]}"
+      description: "{event_types: [{type, scope, subscribable, description, example}]}"
     })
   end
 
@@ -98,9 +98,11 @@ defmodule Ket.Ops.Webhooks.EventTypes do
     name: "webhooks.event_types",
     summary: "List webhook event types",
     description: """
-    Every event type Ket sends to webhook endpoints: whether an endpoint can subscribe to it in `events`, what
-    triggers it and an example `data.object`. Every body is the same envelope: id (the webhook-id), type,
-    api_version, created_at, org_id, project_id, env_id, actor and data.object.
+    Every event type Ket sends to webhook endpoints: its scope (`environment`, or `org` for member.*, project.*,
+    environment.* and sso.connection_changed, which only org-level endpoints receive), whether an endpoint of the
+    given scope (`env_id`, or none for org-level) can subscribe to it in `events`, what triggers it and an example
+    `data.object`. Every body is the same envelope: id (the webhook-id), type, api_version, created_at, org_id,
+    project_id, env_id (both null on org events), actor and data.object (plus data.changes on some).
     """,
     permission: "pipelines:read",
     scope: :org,
@@ -116,6 +118,7 @@ defmodule Ket.Ops.Webhooks.EventTypes do
           event_types: [
             %{
               type: "computed.updated",
+              scope: "environment",
               subscribable: true,
               description: "A computed value changed.",
               example: %{id: "cmp_01h455vb4pex5vsknk084sn02q", value: 42}
@@ -127,7 +130,8 @@ defmodule Ket.Ops.Webhooks.EventTypes do
     ]
 
   @impl true
-  def run(_actor, _input, _opts), do: {:ok, %{event_types: Ket.Webhooks.event_type_catalog()}}
+  def run(_actor, _input, opts),
+    do: {:ok, %{event_types: Ket.Webhooks.event_type_catalog(opts[:target].env_id)}}
 end
 
 defmodule Ket.Ops.Webhooks.Preview do

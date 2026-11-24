@@ -23,7 +23,14 @@ defmodule Ket.Ops.Webhooks.Endpoint do
       disabled_reason: %Schema{type: :string, nullable: true},
       secret: %Schema{
         type: :string,
-        description: "`whsec_` signing secret; only in the create result"
+        description: "`whsec_` signing secret; only in the create and rotate_secret results"
+      },
+      previous_secret_valid_until: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description:
+          "after webhooks.rotate_secret: until then requests are also signed with the old secret"
       },
       health: %Schema{
         type: :object,
@@ -39,7 +46,18 @@ defmodule Ket.Ops.Webhooks.Endpoint do
   # never the secret: it is shown once, by webhooks.create
   def render(e),
     do:
-      e |> Map.take(@fields) |> Map.merge(%{created_at: e.inserted_at, updated_at: e.updated_at})
+      e
+      |> Map.take(@fields)
+      |> Map.merge(%{
+        created_at: e.inserted_at,
+        updated_at: e.updated_at,
+        previous_secret_valid_until: valid_until(e.previous_expires_at)
+      })
+
+  defp valid_until(nil), do: nil
+
+  defp valid_until(at),
+    do: if(DateTime.compare(at, DateTime.utc_now()) == :gt, do: at)
 
   @doc false
   def scope_properties,

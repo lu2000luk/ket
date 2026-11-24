@@ -664,6 +664,7 @@ defmodule Ket.Ops do
     Ket.Ops.Webhooks.List,
     Ket.Ops.Webhooks.Preview,
     Ket.Ops.Webhooks.Redeliver,
+    Ket.Ops.Webhooks.RotateSecret,
     Ket.Ops.Webhooks.Test,
     Ket.Ops.Webhooks.Update
   ]

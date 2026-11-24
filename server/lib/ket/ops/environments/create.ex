@@ -101,12 +101,16 @@ defmodule Ket.Ops.Environments.Create do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     # the project comes from the resolved target, not from the input id
     with {:ok, env} <-
            Ket.Tenancy.create_environment(
              Map.put(Ket.Op.params(input), :project_id, opts[:target].project_id)
-           ),
-         do: {:ok, Output.render(env)}
+           ) do
+      out = Output.render(env)
+      # in the Op's transaction: the org event commits with the environment (OD-84)
+      :ok = Ket.Webhooks.enqueue_org("environment.created", opts[:target].org_id, actor, out)
+      {:ok, out}
+    end
   end
 end
