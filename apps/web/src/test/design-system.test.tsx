@@ -3,9 +3,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { toCsv } from "@/components/charts/chart-frame";
-import { type Column, DataGrid, nextRow } from "@/components/data-grid";
+import { type Column, DataGrid, load, nextRow } from "@/components/data-grid";
 import { rangeBounds } from "@/components/filter-bar";
-import { Delta, deltaOf } from "@/components/kpi";
+import { Delta, deltaOf, KpiCard } from "@/components/kpi";
 import { pageLabel } from "@/components/shell/app-shell";
 import { StatusBadge, toneOf } from "@/components/status-badge";
 import { perBucket } from "@/routes/$org.$project.$env.index";
@@ -162,6 +162,39 @@ describe("DataGrid", () => {
     await user.click(screen.getByRole("button", { name: "Compact rows" }));
     expect(container.querySelector(".density-compact")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Comfortable rows" })).toBeTruthy();
+  });
+
+  it("drops malformed saved choices instead of crashing the render", () => {
+    for (const raw of ["null", "5", '{"hidden":"x","density":"huge"}', "{bad"]) {
+      localStorage.setItem("ket:grid:bad", raw);
+      expect(load("bad")).toEqual({});
+    }
+    localStorage.setItem("ket:grid:bad", "null");
+    render(<DataGrid id="bad" label="Things" columns={cols} rows={rows} rowKey={(r) => r.id} />);
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    localStorage.removeItem("ket:grid:bad");
+  });
+
+  it("does not claim empty when there are no rows and no loading, and can hide its controls", () => {
+    render(
+      <DataGrid
+        label="Things"
+        columns={cols}
+        rows={undefined}
+        rowKey={(r) => r.id}
+        empty="Nothing yet"
+        controls={false}
+      />,
+    );
+    expect(screen.queryByText("Nothing yet")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Compact rows" })).toBeNull();
+  });
+});
+
+describe("KpiCard", () => {
+  it("says the query failed instead of showing no previous period", () => {
+    render(<KpiCard label="Events" value={undefined} previous={undefined} error />);
+    expect(screen.getByText("Couldn't load")).toBeTruthy();
   });
 });
 
