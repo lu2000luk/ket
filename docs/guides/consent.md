@@ -40,7 +40,7 @@ render can fetch it with a `ket_sk_` key and `?region=DE` and pass it to the bro
 
 ## The browser SDK
 
-```ts
+```ts nocheck browser SDK fragment (init, host and the onChange body undeclared)
 const ket = init("ket_pk_…", { host, consent: { policyVersion: "2026-03", googleConsentMode: true } });
 await ket.consent.ready;            // the region's mode is known
 ket.consent.region;                 // "DE"
