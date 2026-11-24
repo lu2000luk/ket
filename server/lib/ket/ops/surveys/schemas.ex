@@ -1,0 +1,206 @@
+defmodule Ket.Ops.Surveys.Question do
+  @moduledoc false
+  require OpenApiSpex
+  alias Ket.Ops.FeedbackSettings.Option
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "SurveyQuestion",
+    type: :object,
+    properties: %{
+      id: %Schema{
+        type: :string,
+        pattern: "^[a-z][a-z0-9_]{0,31}$",
+        description: "unique in the survey"
+      },
+      type: %Schema{
+        type: :string,
+        enum: ~w(nps csat ces rating single_choice multi_choice open_text),
+        description: "nps 0..10, csat 1..5, ces 1..7, rating 1..scale"
+      },
+      prompt: %Schema{type: :string, minLength: 1, maxLength: 500},
+      required: %Schema{type: :boolean},
+      scale: %Schema{
+        type: :integer,
+        minimum: 2,
+        maximum: 10,
+        description: "rating only (default 5)"
+      },
+      low_label: %Schema{type: :string, maxLength: 60},
+      high_label: %Schema{type: :string, maxLength: 60},
+      choices: %Schema{
+        type: :array,
+        description: "single_choice / multi_choice: 2..20",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            value: %Schema{type: :string, pattern: "^[a-z][a-z0-9_]{0,31}$"},
+            label: %Schema{type: :string, minLength: 1, maxLength: 100}
+          },
+          required: [:value, :label]
+        }
+      },
+      sentiment_options: %Schema{
+        type: :array,
+        items: Option.schema(),
+        description: "rating / csat only: overrides the env's sentiment options for this question"
+      }
+    },
+    required: [:id, :type, :prompt]
+  })
+end
+
+defmodule Ket.Ops.Surveys.State do
+  @moduledoc false
+  require OpenApiSpex
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "SurveyState",
+    type: :object,
+    properties: %{
+      env_id: %Schema{type: :string},
+      survey_id: %Schema{type: :string},
+      status: %Schema{type: :string, enum: ~w(draft active paused completed)},
+      targeting: %Schema{
+        type: :object,
+        properties: %{
+          when: %Schema{
+            type: :string,
+            nullable: true,
+            description: "KEX boolean (flag targeting)"
+          },
+          percentage: %Schema{type: :number, minimum: 0, maximum: 100}
+        }
+      },
+      starts_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      ends_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      updated_at: %Schema{type: :string, format: :"date-time", nullable: true}
+    }
+  })
+
+  @doc false
+  def example(over \\ %{}),
+    do:
+      Map.merge(
+        %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          survey_id: "srv_01h455vb4pex5vsknk084sn02q",
+          status: "active",
+          targeting: %{"when" => ~s(user.props.plan == "pro"), "percentage" => 20},
+          starts_at: nil,
+          ends_at: nil,
+          updated_at: "2026-11-21T10:00:00.000000Z"
+        },
+        over
+      )
+end
+
+defmodule Ket.Ops.Surveys.Item do
+  @moduledoc false
+  require OpenApiSpex
+  alias Ket.Ops.Surveys.{Question, State}
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "Survey",
+    type: :object,
+    properties: %{
+      id: %Schema{type: :string, description: "`srv_` id"},
+      project_id: %Schema{type: :string},
+      key: %Schema{type: :string},
+      name: %Schema{type: :string},
+      description: %Schema{type: :string, nullable: true},
+      type: %Schema{type: :string, nullable: true, description: "the first question's type"},
+      questions: %Schema{type: :array, items: Question},
+      archived: %Schema{type: :boolean},
+      states: %Schema{
+        type: :array,
+        items: State,
+        description: "surveys.get only: the state in each environment"
+      },
+      inserted_at: %Schema{type: :string, format: :"date-time"},
+      updated_at: %Schema{type: :string, format: :"date-time"}
+    }
+  })
+
+  @doc false
+  def questions,
+    do: [
+      %{
+        "id" => "nps",
+        "type" => "nps",
+        "prompt" => "How likely are you to recommend us to a friend?",
+        "required" => true,
+        "low_label" => "Not likely",
+        "high_label" => "Very likely"
+      },
+      %{
+        "id" => "why",
+        "type" => "open_text",
+        "prompt" => "What is the main reason for your score?",
+        "required" => false
+      }
+    ]
+
+  @doc false
+  def example(over \\ %{}),
+    do:
+      Map.merge(
+        %{
+          id: "srv_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          key: "nps-q4",
+          name: "NPS Q4",
+          description: nil,
+          type: "nps",
+          questions: questions(),
+          archived: false,
+          inserted_at: "2026-11-21T10:00:00.000000Z",
+          updated_at: "2026-11-21T10:00:00.000000Z"
+        },
+        over
+      )
+end
+
+defmodule Ket.Ops.Surveys.Ref do
+  @moduledoc false
+  require OpenApiSpex
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "SurveyRef",
+    type: :object,
+    properties: %{
+      project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+      id: %Schema{type: :string, description: "`srv_` id or the survey key"}
+    },
+    required: [:project_id, :id],
+    additionalProperties: false
+  })
+end
+
+defmodule Ket.Ops.Surveys.Wire do
+  @moduledoc false
+  require OpenApiSpex
+  alias Ket.Ops.Surveys.Question
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "SurveyDelivery",
+    type: :object,
+    description: "what SDKs get from /f/v1/evaluate include surveys",
+    properties: %{
+      id: %Schema{type: :string},
+      key: %Schema{type: :string},
+      name: %Schema{type: :string},
+      description: %Schema{type: :string, nullable: true},
+      questions: %Schema{type: :array, items: Question},
+      feedback_config: %Schema{
+        type: :object,
+        additionalProperties: true,
+        description: "the widget config (GET /i/v1/feedback/config)"
+      }
+    }
+  })
+end

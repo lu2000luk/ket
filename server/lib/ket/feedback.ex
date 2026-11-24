@@ -9,8 +9,10 @@ defmodule Ket.Feedback do
   `feedback.submitted` hook and effects, mirrors, `$feedback`, the `feedback.created` webhook) and estimated
   feedback from the AI satisfaction estimator (`record_estimate/2`).
 
-  The widget (`@ket/js/feedback`) reads `config/1` from `GET /i/v1/feedback/config`. Surveys, AI triage and
-  clustering (#91) build on these tables.
+  The widget (`@ket/js/feedback`) reads `config/1` from `GET /i/v1/feedback/config`. #91: inbox search and filters
+  (`Ket.Feedback.Inbox.list/2`), surveys and NPS (`Ket.Feedback.Surveys`, served by `/f/v1/evaluate`), clusters
+  (`Ket.Feedback.Clusters`) and the data side of AI triage (`Ket.Feedback.Triage`); the model calls are
+  `Ket.AI.FeedbackTriage` (Ket.AI already depends on this context).
   """
   use Boundary,
     deps: [
@@ -18,6 +20,7 @@ defmodule Ket.Feedback do
       Ket.CH,
       Ket.Cluster,
       Ket.Error,
+      Ket.Flags,
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
@@ -26,10 +29,24 @@ defmodule Ket.Feedback do
       Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
+      Ket.UserKV,
       Ket.Vault,
       Ket.Webhooks
     ],
-    exports: [Entry, Inbox, Ingest, Sentiment, Settings, Store]
+    exports: [
+      Cluster,
+      Clusters,
+      Entry,
+      Inbox,
+      Ingest,
+      Sentiment,
+      Settings,
+      Store,
+      Survey,
+      SurveyState,
+      Surveys,
+      Triage
+    ]
 
   alias Ket.Feedback.{Entry, Inbox, Sentiment, Settings}
 

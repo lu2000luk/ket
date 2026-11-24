@@ -31,7 +31,7 @@ defmodule Ket.Authz do
 
   # 01 §4.5 resources plus `projects` and `keys` (07 §3.10), `issues` and `releases` (06 §7); later plans register
   # theirs with their Ops
-  @resources ~w(analytics insights cohorts sql events users computed crashes feedback flags experiments scripts
+  @resources ~w(analytics insights cohorts sql events users computed crashes feedback surveys flags experiments scripts
     config secrets connectors jobs ai pipelines messaging offers audiences alerts compliance audit members instance
     agent mcp projects keys artifacts issues releases)
   @actions ~w(read write delete deploy admin)

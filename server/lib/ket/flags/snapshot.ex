@@ -181,6 +181,28 @@ defmodule Ket.Flags.Snapshot do
 
   defp index_entry(f), do: {Map.get(f, :client_visible, false), Map.get(f, :server, false)}
 
+  @doc """
+  The evaluation context of `ctx` for targeting outside flags (surveys, 06 §3.5), built as for a `server`-locality
+  flag: `%{ctx, verified, proven}`. Opts as `evaluate_all/3`: `trusted` (default false), `user_token`, `request`,
+  `fill`.
+  """
+  @spec context(String.t(), map(), keyword()) :: %{
+          ctx: map(),
+          verified: boolean(),
+          proven: boolean()
+        }
+  def context(env_id, ctx, opts) do
+    # one pseudo flag of server locality, so a verified caller's user data is filled
+    context(
+      env_id,
+      %{"" => {false, true}},
+      [""],
+      ctx,
+      opts,
+      not Keyword.get(opts, :trusted, false)
+    )
+  end
+
   defp context(env_id, index, keys, ctx, opts, pk?) do
     {ctx, user} = split(ctx, pk?)
     app = str(user["appId"])

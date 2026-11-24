@@ -336,7 +336,7 @@ defmodule KetWeb.ApiSpec do
      ["application/json", "application/octet-stream"], "application/json",
      "Verified by the endpoint's scheme, then runs `webhooks.receive:<name>` (03 §6.2)."},
     {:post, "/f/v1/evaluate", "Evaluate flags", @json, "application/json",
-     "`{context, keys?, client_only?, exposures?}` → `{version, flags: {key: result}}` (05 §6.2)."},
+     "`{context, keys?, client_only?, exposures?, include?: [\"surveys\"]}` → `{version, flags: {key: result}, surveys?}` (05 §6.2, 06 §3.5)."},
     {:get, "/f/v1/rules", "Flag rules payload (local evaluation)", nil, "application/json",
      "Secret key; gzip, ETag / If-None-Match (05 §4.3)."},
     {:post, "/f/v1/exposures", "Record flag exposures", @json, "application/json",

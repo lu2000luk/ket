@@ -58,16 +58,19 @@ defmodule Ket.AI.Internal do
     finish(result, who, model, t0)
   end
 
-  @doc "The assistant text of a chat model `model` asked `user` under `system` (a classifier call)."
-  @spec classify(map(), map(), String.t(), String.t(), String.t(), pos_integer()) ::
+  @doc """
+  The assistant text of a chat model `model` asked `user` under `system` (a classifier call). `max_tokens` (default
+  64) bounds the answer; feedback triage (06 §3.4) asks for a JSON list and passes more.
+  """
+  @spec classify(map(), map(), String.t(), String.t(), String.t(), pos_integer(), pos_integer()) ::
           {:ok, String.t()} | {:error, Error.t()}
-  def classify(snap, who, model, system, user, timeout) do
+  def classify(snap, who, model, system, user, timeout, max_tokens \\ 64) do
     t0 = now_us()
 
     result =
       with {:ok, ts} <- Snapshot.resolve(snap, model, :sk),
            {:ok, t, format} <- pick(ts, :chat, [:oa_chat, :an_msg, :gm_gen, :oa_resp], snap),
-           body = chat_body(format, t.upstream_model, system, user),
+           body = chat_body(format, t.upstream_model, system, user, max_tokens),
            {:ok, resp} <- upstream(t, format, body, timeout) do
         {resp, t, format, text(format, resp)}
       end
@@ -107,39 +110,39 @@ defmodule Ket.AI.Internal do
          "#{t.provider.slug} (#{t.provider.api_type}) has no moderation endpoint; use a classifier chat model"
        )}
 
-  defp chat_body(:gm_gen, _model, system, user),
+  defp chat_body(:gm_gen, _model, system, user, max),
     do: %{
       "systemInstruction" => %{"parts" => [%{"text" => system}]},
       "contents" => [%{"role" => "user", "parts" => [%{"text" => user}]}],
-      "generationConfig" => %{"temperature" => 0, "maxOutputTokens" => 64}
+      "generationConfig" => %{"temperature" => 0, "maxOutputTokens" => max}
     }
 
-  defp chat_body(:an_msg, model, system, user),
+  defp chat_body(:an_msg, model, system, user, max),
     do: %{
       "model" => model,
       "system" => system,
       "messages" => [%{"role" => "user", "content" => user}],
-      "max_tokens" => 64,
+      "max_tokens" => max,
       "temperature" => 0
     }
 
-  defp chat_body(:oa_resp, model, system, user),
+  defp chat_body(:oa_resp, model, system, user, max),
     do: %{
       "model" => model,
       "instructions" => system,
       "input" => user,
-      "max_output_tokens" => 64,
+      "max_output_tokens" => max,
       "store" => false
     }
 
-  defp chat_body(_oa_chat, model, system, user),
+  defp chat_body(_oa_chat, model, system, user, max),
     do: %{
       "model" => model,
       "messages" => [
         %{"role" => "system", "content" => system},
         %{"role" => "user", "content" => user}
       ],
-      "max_tokens" => 64,
+      "max_tokens" => max,
       "temperature" => 0,
       "stream" => false
     }
