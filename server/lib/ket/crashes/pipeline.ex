@@ -14,7 +14,9 @@ defmodule Ket.Crashes.Pipeline do
        elixir), 3 for other fatal or unhandled ones, 2 for a handled `error`, 1 below; 5 is left to hooks and triage;
     5. the issue upsert, regression check and `$crash` event (`Ket.Crashes.IssueWriter`, coalesced, async);
     6. the row: `issue_id`, `fingerprint`, `priority` set, and the payload gains `issue_id` and `grouping`
-       (`version`, `fingerprint` hex, `components`) with the stack rules' `in_app` marks.
+       (`version`, `fingerprint` hex, `components`) with the stack rules' `in_app` marks;
+    7. when the env has `crash.*` hooks or alert rules, a report for `Ket.Crashes.Alerts` rides with the touch: the
+       `crash.report` hook and the alert rules run after the writer's commit (06 §2.9, §2.10, #88).
 
   Deterministic for a given rule set, so a replayed batch encodes to the same rows (the batcher's insert dedupe);
   the storm guard is the exception (a replay during a storm may route differently). A record that fails to process
@@ -27,7 +29,7 @@ defmodule Ket.Crashes.Pipeline do
   """
   require Logger
 
-  alias Ket.Crashes.{Grouping, IssueWriter}
+  alias Ket.Crashes.{Alerts, Grouping, IssueWriter}
   alias Ket.Crashes.Grouping.Rules
 
   @known :ket_crash_known
@@ -66,6 +68,16 @@ defmodule Ket.Crashes.Pipeline do
     {:ok, issue_bin} = Ket.ID.decode(issue_id, "iss")
     cols = rec.columns
 
+    payload =
+      Map.merge(g.event, %{
+        "issue_id" => issue_id,
+        "grouping" => %{
+          "version" => Grouping.version(),
+          "fingerprint" => hex,
+          "components" => g.components
+        }
+      })
+
     IssueWriter.seen(%{
       env_id: env_id,
       issue_id: issue_id,
@@ -78,18 +90,10 @@ defmodule Ket.Crashes.Pipeline do
       ts: cols.ts,
       release: cols.release,
       assignee: Rules.owner(rules, g.event),
-      event: crash_event(issue_id, g.event, cols)
+      event: crash_event(issue_id, g.event, cols),
+      report:
+        if(Alerts.wanted?(env_id), do: Alerts.report(env_id, issue_id, payload, cols, priority))
     })
-
-    payload =
-      Map.merge(g.event, %{
-        "issue_id" => issue_id,
-        "grouping" => %{
-          "version" => Grouping.version(),
-          "fingerprint" => hex,
-          "components" => g.components
-        }
-      })
 
     %{
       rec

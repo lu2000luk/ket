@@ -1,15 +1,16 @@
 defmodule Ket.Crashes.Janitor do
   @moduledoc """
   Edge role child (the spool is per node on local disk, so an Oban job on a `jobs` node could not see it): owns
-  the `Ket.Crashes.Settings` and `Ket.Crashes.Grouping.Rules` cache tables and clears an entry on their change
-  messages, the crash pipeline's known-issue and storm tables (`Ket.Crashes.Pipeline`), and runs
-  `Ket.Crashes.Spool.sweep/1` and `Ket.Crashes.Pipeline.sweep/0` at start and then every `interval_ms` (default
+  the `Ket.Crashes.Settings`, `Ket.Crashes.Grouping.Rules` and `Ket.Crashes.AlertRules` cache tables and clears an
+  entry on their change messages, the crash pipeline's known-issue and storm tables (`Ket.Crashes.Pipeline`) and the
+  alert counters (`Ket.Crashes.Alerts`), and runs `Ket.Crashes.Spool.sweep/1`, `Ket.Crashes.Pipeline.sweep/0` and
+  `Ket.Crashes.Alerts.sweep/0` at start and then every `interval_ms` (default
   10 min, `config :ket, Ket.Crashes.Janitor, interval_ms:`).
   """
   use GenServer
 
+  alias Ket.Crashes.{AlertRules, Alerts, Pipeline, Settings, Spool}
   alias Ket.Crashes.Grouping.Rules
-  alias Ket.Crashes.{Pipeline, Settings, Spool}
 
   @interval_ms 600_000
 
@@ -20,8 +21,11 @@ defmodule Ket.Crashes.Janitor do
     Settings.create()
     Rules.create()
     Pipeline.create()
+    AlertRules.create()
+    Alerts.create()
     :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Settings.topic())
     :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Rules.topic())
+    :ok = Phoenix.PubSub.subscribe(Ket.PubSub, AlertRules.topic())
     send(self(), :sweep)
     {:ok, nil}
   end
@@ -30,13 +34,21 @@ defmodule Ket.Crashes.Janitor do
   def handle_info(:sweep, state) do
     Spool.sweep()
     Pipeline.sweep()
+    Alerts.sweep()
     interval = Keyword.get(Application.get_env(:ket, __MODULE__, []), :interval_ms, @interval_ms)
     Process.send_after(self(), :sweep, interval)
     {:noreply, state}
   end
 
+  # the alert snapshot carries the crash.report invocation filter from the crash settings
   def handle_info({:crash_settings, env_id}, state) do
     Settings.invalidate(env_id)
+    AlertRules.invalidate(env_id)
+    {:noreply, state}
+  end
+
+  def handle_info({:crash_alert_rules, env_id}, state) do
+    AlertRules.invalidate(env_id)
     {:noreply, state}
   end
 

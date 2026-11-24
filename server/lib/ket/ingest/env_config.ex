@@ -43,6 +43,7 @@ defmodule Ket.Ingest.EnvConfig do
           bot_policy: :tag | :drop,
           clients: %{String.t() => <<_::128>>},
           key_clients: %{String.t() => <<_::128>>},
+          pk_clients: MapSet.t(<<_::128>>),
           device_types: MapSet.t(String.t()) | nil,
           blocked_events: MapSet.t(String.t()),
           event_allowlist: MapSet.t(String.t()) | nil,
@@ -64,6 +65,7 @@ defmodule Ket.Ingest.EnvConfig do
       bot_policy: :tag,
       clients: %{},
       key_clients: %{},
+      pk_clients: MapSet.new(),
       device_types: nil,
       blocked_events: MapSet.new(),
       event_allowlist: nil,
@@ -223,6 +225,20 @@ defmodule Ket.Ingest.EnvConfig do
     end
   end
 
+  # clients an unbound publishable key may claim: those whose platform has registry category `client` (06 §2.11)
+  defp pk_clients(project_id) do
+    public =
+      for r <- Ket.Tenancy.list_registries(project_id, :platform),
+          r.category == "client" and is_nil(r.archived_at),
+          into: MapSet.new(),
+          do: r.key
+
+    for c <- Ket.Tenancy.list_clients(project_id),
+        c.platform in public,
+        into: MapSet.new(),
+        do: bin(c.id)
+  end
+
   defp build(env) do
     s = settings(env.settings)
     strict? = s["strict_schema"]
@@ -233,6 +249,7 @@ defmodule Ket.Ingest.EnvConfig do
       bot_policy: String.to_existing_atom(s["bot_policy"]),
       clients: Map.new(Ket.Tenancy.list_clients(env.project_id), &{&1.slug, bin(&1.id)}),
       key_clients: Map.new(Ket.Keys.client_bindings(env.id), fn {k, c} -> {k, bin(c)} end),
+      pk_clients: pk_clients(env.project_id),
       device_types:
         for(
           r <- Ket.Tenancy.list_registries(env.project_id, :device_type),

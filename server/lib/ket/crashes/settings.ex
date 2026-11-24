@@ -48,6 +48,52 @@ defmodule Ket.Crashes.Settings do
     end)
   end
 
+  @filter_default %{
+    "min_level" => nil,
+    "new_or_regressed_only" => false,
+    "clients" => nil,
+    "max_per_issue_per_minute" => 60
+  }
+  @levels ~w(debug info warning error fatal)
+
+  @doc """
+  The `crash.report` invocation filter (06 §2.9.1) of an env's `settings` JSON (`"crashes"` → `"report_filter"`),
+  evaluated before any hook invocation: `min_level` (nil: every level), `new_or_regressed_only`, `clients` (nil:
+  every client; else slugs), `max_per_issue_per_minute` (default 60; 0 invokes nothing). Invalid stored values fall
+  back to the defaults.
+  """
+  @spec report_filter(map() | nil) :: map()
+  def report_filter(%{"crashes" => %{"report_filter" => %{} = f}}) do
+    case validate_report_filter(f) do
+      {:ok, v} -> v
+      {:error, _} -> @filter_default
+    end
+  end
+
+  def report_filter(_settings), do: @filter_default
+
+  @doc "Validates a report filter (string or atom keys, omitted keys default): `{:ok, filter}` or `{:error, msg}`."
+  @spec validate_report_filter(map()) :: {:ok, map()} | {:error, String.t()}
+  def validate_report_filter(f) do
+    f = Map.merge(@filter_default, Map.new(f, fn {k, v} -> {to_string(k), v} end))
+
+    case Enum.find(Map.keys(@filter_default), &(not filter_value?(&1, f[&1]))) do
+      nil -> {:ok, Map.take(f, Map.keys(@filter_default))}
+      "min_level" -> {:error, "min_level must be one of #{Enum.join(@levels, ", ")}"}
+      "new_or_regressed_only" -> {:error, "new_or_regressed_only must be a boolean"}
+      "clients" -> {:error, "clients must be a list of at most 100 client slugs"}
+      "max_per_issue_per_minute" -> {:error, "max_per_issue_per_minute must be 0..10000"}
+    end
+  end
+
+  defp filter_value?("min_level", v), do: is_nil(v) or v in @levels
+  defp filter_value?("new_or_regressed_only", v), do: is_boolean(v)
+  defp filter_value?("max_per_issue_per_minute", v), do: is_integer(v) and v in 0..10_000
+  defp filter_value?("clients", nil), do: true
+
+  defp filter_value?("clients", v),
+    do: is_list(v) and length(v) <= 100 and Enum.all?(v, &is_binary/1)
+
   @doc "The env's attachment limits, cached per node for 10 s. App DB unreachable: the defaults, cached for 2 s."
   @spec limits(String.t()) :: limits()
   def limits(env_id) do

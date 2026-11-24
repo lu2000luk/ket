@@ -481,6 +481,8 @@ Invocation filter (deployment-level config, evaluated in Elixir before invoking,
 - Issue priority = manual override if set (`issues.priority_override`), else `max(occurrence priority over the last 24 h)`. The IssueWriter keeps it in `issues.priority` with coalesced updates.
 - Alert rules can filter on `priority ≥ n` (§2.10).
 
+As built (Milestone E, #88): the call site is `Ket.Crashes.Alerts`, after the issue writer's commit (so `ctx.issue` is the stored row): the pipeline attaches a report to each grouped occurrence of an env with `crash.*` hooks or alert rules, the writer keeps at most 10 per issue and 256 per flush, and one task per flush runs, per occurrence in time order, the invocation filter, `crash.report` (sync, awaited) and its `.background`, plus `crash.issueCreated` / `crash.regressed` for the first occurrence of a created / regressed issue, then the alert rules. The ctx is built by `Ket.Crashes.Report` (`client`, `crash` incl. `fullContent` and attachment metadata, `issue` incl. `shortId`, `isNew`, `isRegression`, `newInRelease`, 24 h counts from ClickHouse, `user` as `HookUser`); `symbolicated` is `none` until #86 and `attachments[].read()` waits for #89. Effects: `crash.set_priority` raises `issues.priority` to at least the value (the override still wins in views) and is the occurrence priority the rules see; the occurrence row in ClickHouse keeps its default priority. `crash.add_tags` is recorded as a `tags` issue activity (issues have no tag column); `crash.assign` / `crash.ignore` go through `issues.update` as actor `script`. Both effect shapes are read: `v` (above) and the shim's named fields (`tags`, `member`, `until_ms`). The invocation filter is stored with the crash settings (`crash_settings.get/update` field `report_filter`). Elixir hooks get `Ket.Hooks.API.discord_webhook/4` (the `utils.discordWebhook` request built in Elixir); owner example 3 runs end to end in `test/ket/crashes/owner_example_3_test.exs`.
+
 ### 2.10 Alerting
 
 - Rules: `crash_alert_rules` (env-level, id prefix `alr_`). Compiled into snapshot kind `:crash_alerts`.
@@ -491,12 +493,16 @@ Invocation filter (deployment-level config, evaluated in Elixir before invoking,
 - Digest mode (v1): email digest of new issues per `WindowUnit` (hour, day, week, ...; 01 §4.9, default hour or day).
 - Scripts can alert on their own (`utils.discordWebhook` in `crash.report`). `skipAlerts()` lets a script fully replace built-in alerts for an occurrence.
 
+As built (Milestone E, #88): `Ket.Crashes.AlertRules` validates and caches the rules (10 s per node, cleared on change); `Ket.Crashes.Alerts` evaluates them per occurrence after the `crash.report` hooks; `Ket.Crashes.Jobs.Notify` sends one action per job; `Ket.Alerts.Channels` (new context `Ket.Alerts`) holds the channel senders. Deviations: (1) frequency / users / escalation counts are one ClickHouse query per env and flush over `crash_occurrences` (`Ket.Crashes.Occurrences.alert_counts/5`: `countIf` / `uniqIf` per window, ≤ 7 days), not shard counters: exact across nodes without `Ket.Shard` non-user keys or a bootstrap, approximate only for rows still in the batcher; windows are 60..86400 s. `issue_escalating` uses the issue's average hour over the last 7 days as the baseline (≥ 5 events in the last hour and ≥ 3× the baseline). (2) Actions are inline per rule, not channel ids (no shared channel registry exists yet): `discord {url | url_secret, mention?, attach?}`, `slack {url | url_secret}` or `{token_secret, channel}` (`chat.postMessage`; no file upload), `email {to}` (SMTP via `KET_SMTP_URL`, `smtp[s]://[user:pass@]host[:port][?from=]`, STARTTLS when offered, `Ket.Alerts.SMTP`), `webhook {url | url_secret, secret?}` (Standard Webhooks signature with the named secret), `pagerduty {routing_key_secret, severity?}` (`dedup_key` = the issue id; `resolve` sent when the issue is resolved), `msteams {url | url_secret}` (Adaptive Card message); `*_secret` name project secrets, resolved when the job runs. (3) The throttle is a per-node cache in front of the Oban uniqueness, keyed per action (`[:rule_id, :issue_id, :action]`), so a failed action retries alone. (4) Digest: a rule's `digest` (`hour | day | week`) turns its email actions into one mail per window of the issues created in it (`Ket.Crashes.Jobs.Digest`, hourly cron); its other actions still fire per alert. Channels are tested against local fakes (Bandit on port 0, an in-test SMTP server), never real services.
+
 ### 2.11 Clients registry
 
 - The `clients` table (01 §4.6) is the registry. Crash-specific use:
   - `ctx.client`, `ctx.clients(slug)`: the slug → id map is included in every invoke body (project clients are small; it lives in the env snapshot). No bridge call.
   - The client's `platform` picks the default symbolication kind and in-app heuristics. The issue list filters by client.
   - A key bound to a client forces `client` (a public key cannot claim to be `server`). An unbound `ket_sk_` may set any client slug of the project. An unbound `ket_pk_` may set only clients whose `platform` registry entry has category `client` (built-ins `web`, `ios`, `android`, `desktop`; project-defined platforms default to category `other`, 01 §4.8). This prevents a browser from spoofing the `server` client that the owner's example pages `@everyone` for.
+
+As built (Milestone E, #88): resolved in `Ket.Crashes.Ingest` from the env's ingest config (`Ket.Ingest.EnvConfig` gained `pk_clients`, the clients a publishable key may claim); the payload keeps the resolved slug (`client`, null when none) and the row its `client_id`. The `platform` cross-check of §2.2.2 is not enforced.
 
 ### 2.12 Storage
 
@@ -772,6 +778,8 @@ Every Op here is in the Op registry, so it is served by the secret-key app REST 
 | `grouping_rules.update` | `issues:admin` | production | `dry_run` returns the regroup preview |
 | `crashes.reprocess` | `issues:admin` | always | v1 |
 
+
+Added (Milestone E, #88): `crash_alert_rules.get` beside the listed `create/update/delete/list/test` (`test` has risk `egress`; `delete` is destructive), and `crash_settings.get/update` field `report_filter`.
 
 Added (Milestone E, #87): `issues.activities` (`issues:read`, paged), `issues.link` (`issues:write`, GitHub / Linear / Jira / other URLs, at most 20), `releases.deploys` (`releases:read`, env deploy markers), `grouping_rules.get` (`issues:read`), `ownership_rules.get` / `ownership_rules.update` (`issues:read` / `issues:admin`), and an `issue_id` filter on `crashes.list`. `issues.merge` has risk `destructive` (no unmerge). Not built here: `crash_alert_rules.*` (#88), `attachments.get` (#89), `artifacts.*` and `crashes.reprocess` (#86). `issue_stats_hourly` is not built: issue counts read `crash_occurrences` directly, whose sort key starts with `(env_id, issue_id)`.
 

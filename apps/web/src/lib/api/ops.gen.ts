@@ -201,7 +201,13 @@ export const OPS = {
   "connectors.update": ["PATCH", "/projects/{project_id}/connectors/{id}", "Rename an app-DB connector"],
   "consent_configs.get": ["GET", "/environments/{env_id}/consent-config", "Read an environment's consent config"],
   "consent_configs.update": ["PATCH", "/environments/{env_id}/consent-config", "Change an environment's consent config"],
-  "crash_settings.get": ["GET", "/environments/{env_id}/crash-settings", "Read an environment's crash attachment limits"],
+  "crash_alert_rules.create": ["POST", "/environments/{env_id}/crash-alert-rules", "Create a crash alert rule"],
+  "crash_alert_rules.delete": ["DELETE", "/environments/{env_id}/crash-alert-rules/{id}", "Delete a crash alert rule"],
+  "crash_alert_rules.get": ["GET", "/environments/{env_id}/crash-alert-rules/{id}", "Read a crash alert rule"],
+  "crash_alert_rules.list": ["GET", "/environments/{env_id}/crash-alert-rules", "List crash alert rules"],
+  "crash_alert_rules.test": ["POST", "/environments/{env_id}/crash-alert-rules/{id}/test", "Send a test notification through a crash alert rule"],
+  "crash_alert_rules.update": ["PATCH", "/environments/{env_id}/crash-alert-rules/{id}", "Change a crash alert rule"],
+  "crash_settings.get": ["GET", "/environments/{env_id}/crash-settings", "Read an environment's crash attachment limits and report filter"],
   "crash_settings.update": ["PATCH", "/environments/{env_id}/crash-settings", "Change an environment's crash attachment limits"],
   "crashes.get": ["GET", "/environments/{env_id}/crashes/{id}", "Read one crash occurrence"],
   "crashes.list": ["GET", "/environments/{env_id}/crashes", "List crash occurrences"],
@@ -526,4 +532,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","artifacts:read","artifacts:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;

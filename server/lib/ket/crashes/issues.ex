@@ -12,6 +12,7 @@ defmodule Ket.Crashes.Issues do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Crashes.{
+    Alerts,
     Grouping,
     Issue,
     IssueActivity,
@@ -261,6 +262,10 @@ defmodule Ket.Crashes.Issues do
 
     activities(issue.id, acts, actor, now)
     broadcast(issue)
+
+    if changes[:status] == "resolved",
+      do: Repo.after_commit(fn -> Alerts.resolved(issue.env_id, issue) end)
+
     audit = Map.new(changes, fn {k, v} -> {k, [Map.get(issue, k), v]} end)
     {:ok, Repo.get!(Issue, issue.id), audit}
   end

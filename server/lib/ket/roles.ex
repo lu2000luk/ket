@@ -78,6 +78,7 @@ defmodule Ket.Roles do
           Ket.Ingest.Warnings,
           Ket.Flags.StreamHub,
           Ket.Crashes.Janitor,
+          Ket.Crashes.Alerts,
           Ket.Crashes.IssueWriter
           | WAL.children(
               WalConsumer.budgeted(Application.get_env(:ket, :boot, [])),
