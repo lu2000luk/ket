@@ -605,6 +605,77 @@ defmodule Ket.KeysGrantsTest do
     end
   end
 
+  describe "self-service personal tokens (#146)" do
+    test "a member without keys:* manages its own pats only", c do
+      dev = member(c, "member", "developer")
+      other = member(c, "member", "developer")
+      exp = DateTime.utc_now() |> DateTime.add(86_400) |> DateTime.to_iso8601()
+      # a dashboard session: no org on the actor, `Ket.Ops` puts the target's
+      session = %{dev | org_id: nil}
+
+      create = fn actor, extra ->
+        Ops.run(
+          "keys.create",
+          actor,
+          Map.merge(
+            %{"org_id" => c.org.id, "kind" => "pat", "name" => "laptop", "expires_at" => exp},
+            extra
+          )
+        )
+      end
+
+      refute Authz.can?(dev, "keys:read", %{org_id: c.org.id})
+      assert {:ok, %{id: id, member_id: mid, token: "ket_pat_" <> _}} = create.(session, %{})
+      assert mid == dev.id
+      {:ok, %{id: theirs}} = create.(other, %{})
+
+      # the creator ceiling still applies, and only pats
+      assert {:error, %{code: :forbidden}} =
+               create.(dev, %{"grants" => [%{"perm" => "keys:write", "projects" => "*"}]})
+
+      assert {:error, %{code: :forbidden}} =
+               create.(dev, %{"kind" => "sat", "grants" => []})
+
+      assert {:ok, _} =
+               create.(dev, %{"grants" => [%{"perm" => "flags:write", "envs" => [c.stg]}]})
+
+      list = &Ops.run("keys.list", dev, Map.merge(%{"org_id" => c.org.id}, &1))
+      assert {:ok, %{keys: mine}} = list.(%{"kind" => "pat", "member_id" => dev.id})
+      assert length(mine) == 2 and Enum.all?(mine, &(&1.member_id == dev.id))
+      assert {:error, %{code: :forbidden}} = list.(%{"kind" => "pat", "member_id" => other.id})
+      assert {:error, %{code: :forbidden}} = list.(%{"member_id" => dev.id})
+      assert {:error, %{code: :forbidden}} = list.(%{})
+
+      on = &Ops.run(&1, dev, Map.merge(%{"org_id" => c.org.id, "key_id" => &2}, &3))
+
+      for {op, extra} <- [
+            {"keys.get", %{}},
+            {"keys.usage", %{}},
+            {"keys.audit", %{}},
+            {"keys.check", %{"op" => "flags.get"}},
+            {"keys.update", %{"name" => "renamed"}}
+          ] do
+        assert {:ok, _} = on.(op, id, extra), op
+        assert {:error, %{code: :forbidden}} = on.(op, theirs, extra), op
+      end
+
+      assert {:ok, %{id: new_id}} = on.("keys.rotate", id, %{})
+      assert {:error, %{code: :forbidden}} = on.("keys.revoke", theirs, %{})
+      assert {:ok, _} = on.("keys.revoke", new_id, %{})
+
+      # someone outside the org gets nothing
+      stranger = %Actor{kind: :member, id: Repo.insert!(%Member{email: "x@y.z"}).id, org_id: nil}
+
+      assert {:error, %{code: :forbidden}} =
+               Ops.run("keys.create", stranger, %{
+                 "org_id" => c.org.id,
+                 "kind" => "pat",
+                 "name" => "x",
+                 "expires_at" => exp
+               })
+    end
+  end
+
   describe "Ket.Keys.Grants" do
     test "globs" do
       g = &Grants.glob?(String.split(&1, "*"), &2)
