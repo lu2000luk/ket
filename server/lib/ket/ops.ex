@@ -535,6 +535,8 @@ defmodule Ket.Ops do
     Ket.Ops.Policies.Update,
     Ket.Ops.PrivacySettings.Get,
     Ket.Ops.PrivacySettings.Update,
+    Ket.Ops.RetentionPolicies.List,
+    Ket.Ops.RetentionPolicies.Update,
     Ket.Ops.Revenue.CustomersList,
     Ket.Ops.Revenue.CustomersMap,
     Ket.Ops.Revenue.Query,

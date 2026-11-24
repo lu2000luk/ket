@@ -48,6 +48,7 @@ defmodule Ket.AI.Snapshot do
     Window
   }
 
+  alias Ket.Compliance.Retention
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -217,7 +218,8 @@ defmodule Ket.AI.Snapshot do
     %{
       org_id: prj && prj.org_id,
       project_id: env && env.project_id,
-      retention_days: (env && env.retention_days) || 365,
+      # the ai_requests policy (06 §5.5.1): the TTL of the request rows
+      retention_days: (env && Retention.days(env, "ai_requests")) || 90,
       tz: if(prj && Window.valid_tz?(prj.timezone), do: prj.timezone, else: "UTC")
     }
   end

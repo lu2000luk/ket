@@ -26,8 +26,9 @@ defmodule Ket.UserKV do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.{Actor, Error, Shard}
+  alias Ket.{Actor, Error, Repo, Shard}
   alias Ket.Repo.Page
+  alias Ket.Shard.Store.DB
   alias Ket.UserKV.{State, Store}
 
   @max_key 200
@@ -271,4 +272,38 @@ defmodule Ket.UserKV do
     do: {:error, Error.new(:invalid_input, message, %{reason: reason})}
 
   defp now, do: System.system_time(:millisecond)
+
+  @doc """
+  Retention (06 §5.5.1 `user_kv` inactive days): deletes the User Store keys and the per-user shard state (hook
+  counters, idempotency replies) of `env_id`'s users with no write since `before`, `limit` shard rows per
+  transaction. Other shard keys (identity partitions, AI conversations) are kept. Returns the shard rows deleted.
+  """
+  @spec purge_inactive(String.t(), DateTime.t(), pos_integer()) :: non_neg_integer()
+  def purge_inactive(env_id, before, limit), do: purge_page(env_id, before, limit, nil, 0)
+
+  defp purge_page(env_id, before, limit, cursor, acc) do
+    rows = DB.stale(env_id, before, cursor, limit)
+    users = for {{_, s}, enc} <- rows, user_subject?(s), do: {s, enc}
+    kv = for {{:kv, user_id}, _} <- users, do: user_id
+
+    {:ok, n} =
+      Repo.transact_write(fn ->
+        if kv != [] do
+          Repo.delete_all(
+            from r in Store.Row,
+              where: r.env_id == ^env_id and r.user_id in ^kv and r.updated_at < ^before
+          )
+        end
+
+        {:ok, DB.delete_stale(env_id, Enum.map(users, &elem(&1, 1)), before)}
+      end)
+
+    if length(rows) == limit,
+      do: purge_page(env_id, before, limit, rows |> List.last() |> elem(1), acc + n),
+      else: acc + n
+  end
+
+  defp user_subject?({:kv, "usr_" <> _}), do: true
+  defp user_subject?("usr_" <> _), do: true
+  defp user_subject?(_), do: false
 end

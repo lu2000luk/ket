@@ -70,6 +70,7 @@ defmodule Ket.AI do
       Ket.CH,
       Ket.Cluster,
       Ket.Cohorts,
+      Ket.Compliance,
       Ket.Egress,
       Ket.Error,
       Ket.Feedback,

@@ -383,7 +383,9 @@ defmodule Ket.Ingest.Rows do
           policy_model: uint32(p["$policy_model"])
         }
 
-        [values(:flag_exposures, base, extra)]
+        # the flag_exposures policy (06 §5.5.1); WAL entries from before it carry only the events days
+        days = extra[:flag_retention_days] || extra[:retention_days] || @retention_days
+        [values(:flag_exposures, base, Map.put(extra, :retention_days, days))]
 
       _ ->
         []

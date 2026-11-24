@@ -456,6 +456,8 @@ export const OPS = {
   "releases.deploy": ["POST", "/environments/{env_id}/deploys", "Record a deploy of a release"],
   "releases.deploys": ["GET", "/environments/{env_id}/deploys", "List deploy markers"],
   "releases.list": ["GET", "/projects/{project_id}/releases", "List releases"],
+  "retention_policies.list": ["GET", "/environments/{env_id}/retention-policies", "List an environment's retention policies"],
+  "retention_policies.update": ["PUT", "/environments/{env_id}/retention-policies/{data_kind}", "Change how long an environment keeps a data kind"],
   "revenue_customers.list": ["GET", "/environments/{env_id}/revenue-customers", "List customer links"],
   "revenue_customers.map": ["POST", "/environments/{env_id}/revenue-customers", "Map a provider customer to a user"],
   "revenue_settings.get": ["GET", "/environments/{env_id}/revenue-settings", "Get the revenue settings"],

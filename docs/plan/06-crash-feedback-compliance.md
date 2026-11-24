@@ -1241,6 +1241,24 @@ Actions per class and context (env policy; defaults below):
 - **Shortening** a policy applies to new rows through TTL. For existing rows, `Ket.Compliance.Jobs.ApplyRetention` issues one lightweight `DELETE FROM ket.<t> WHERE env_id = {e:UUID} AND ts < {cutoff:DateTime64(3)}` per affected table (coalesced daily). It is the same path as DSR, so the same budget applies. **Lengthening** applies only to new rows; the UI states this ("existing data keeps its old expiry").
 - **Object storage**: the daily `Ket.Compliance.Jobs.PurgeObjects` selects expired keys from `object_refs` (`ts + retention_days < now()`) in batches of 1,000, deletes them (S3 `DeleteObjects` / FS unlink), and leaves the refs to expire by their own TTL (+7 d).
 - **App DB**: `Ket.Compliance.Jobs.PurgeAppData` deletes feedback, audit and DSR rows past retention in keyset batches of 1,000 per tx (≤ 50 ms).
+- **As built (Milestone E, #94)**: `Ket.Compliance.Retention` holds the kinds table above (Ops
+  `retention_policies.list/update`, `compliance:read` / `compliance:admin`, update `confirm: :always`; `days: null`
+  resets a kind). The effective days per kind are in the env snapshot (`Ket.Ingest.EnvConfig.retention`) and stamp
+  `retention_days` of events (+ sessions, heatmap points, per-user counts), flag exposures, crash occurrences and AI
+  request rows; CH migration `0094_retention.sql` adds `object_refs` (the `0063` design above) and TTLs on
+  `sessions` (`end_ts`) and `flag_exposures` (`day`). A shorter policy (or a shorter `environments.update`
+  `retention_days` without an `events` row) schedules `ApplyRetention` for that env and kind at the next 02:30 UTC
+  window, one pending job per env and kind (Oban unique), which reads the policy when it runs. `script_invocations`
+  keeps its fixed 30-day TTL, so its kind defaults to 30 (not 14) with max 30, enforced by the daily
+  `ApplyRetention` cron (02:31 UTC) for shorter policies. `PurgeObjects` (03:13 UTC) walks expired refs by keyset
+  and leaves the refs to their TTL; a shortened object kind deletes the objects and then their refs. `PurgeAppData`
+  (03:23 UTC) deletes audit entries per env (org-level entries and envs without a row use the default 365);
+  `user_kv` inactive days delete the User Store keys and per-user `shard_state` rows (hook counters, idempotency
+  replies; identity partitions are kept), `computed` inactive days tombstone per-user values (versions keep
+  increasing, no change notification). `ai_bodies` stays the AI setting `body_retention_days` (04 §12.3) and is not
+  a policy kind. Kinds whose stores do not exist yet (`sessions_release`, `debug_artifacts`, `deliveries`,
+  `consent_records`, `agent_transcripts`, app-DB `feedback`, `dsr_records`) are stored and listed; their writers
+  read `Retention.days/2` and add their tables to `Ket.Compliance.Retention.Stores`.
 - Legal hold (later): `legal_holds (env_id, scope: env|user|issue, subject, reason, until)` suspends DSR erase and retention purge for matching data. Every hold is audited.
 
 ### 5.6 DSAR pipeline

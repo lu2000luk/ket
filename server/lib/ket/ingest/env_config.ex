@@ -12,7 +12,8 @@ defmodule Ket.Ingest.EnvConfig do
       and a key's own rate limit (02 §6.3).
 
   Plus the privacy settings (`Ket.Compliance.Privacy`: `ip_mode`, which is `store_ip`, `geo_precision`, `ua_mode`,
-  06 §5.4.1), the compiled PII policy (`Ket.Compliance.PII.Policy`, 06 §5.4.2), `retention_days`, the project's client
+  06 §5.4.1), the compiled PII policy (`Ket.Compliance.PII.Policy`, 06 §5.4.2), `retention_days` (the `events`
+  policy) and `retention` (every kind's days, `Ket.Compliance.Retention`, 06 §5.5), the project's client
   slugs, the env's key -> client bindings, the project's live
   `device_type` registry keys (01 §4.8) and the env's PII hashing key: `HMAC-SHA256(secret_key_base,
   "ket:pii:v1" ‖ env uuid)`, derived on every node and stored nowhere (like `Ket.Query.Sql.Users`); rotating
@@ -28,6 +29,7 @@ defmodule Ket.Ingest.EnvConfig do
 
   alias Ket.Compliance.PII.Policy
   alias Ket.Compliance.Privacy
+  alias Ket.Compliance.Retention
   alias Ket.Error
 
   @table :ket_ingest_env_config
@@ -43,6 +45,7 @@ defmodule Ket.Ingest.EnvConfig do
 
   @type t :: %{
           retention_days: pos_integer(),
+          retention: %{String.t() => pos_integer() | nil},
           store_ip: :none | :full | :truncated,
           privacy: Ket.Compliance.Privacy.t(),
           pii_policy: Ket.Compliance.PII.Policy.t(),
@@ -67,6 +70,7 @@ defmodule Ket.Ingest.EnvConfig do
   def default,
     do: %{
       retention_days: 365,
+      retention: Retention.defaults(),
       store_ip: :none,
       privacy: Privacy.from_settings(%{}),
       pii_policy: Policy.default(),
@@ -251,9 +255,11 @@ defmodule Ket.Ingest.EnvConfig do
     s = settings(env.settings)
     strict? = s["strict_schema"]
     privacy = Privacy.from_settings(env.settings)
+    retention = Retention.effective(env)
 
     %{
-      retention_days: env.retention_days || 365,
+      retention_days: retention["events"],
+      retention: retention,
       store_ip: Privacy.store_ip(privacy),
       privacy: privacy,
       pii_policy: Policy.for_env(env),
