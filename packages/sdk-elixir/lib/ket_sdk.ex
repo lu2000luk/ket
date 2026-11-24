@@ -64,6 +64,8 @@ defmodule KetSdk do
   @doc """
   Queues an event: `%{event: "signup", user_id: "u_42", properties: %{plan: "pro"}}` plus the `t:ids/0` keys,
   `:set`, `:set_once` and `:unset`. At least one of `:user_id` (or `:distinct_id`) and `:anonymous_id`.
+  `:consent` is the user's recorded consent, `%{analytics: true, marketing: false}` (06 §5.3.3): sent as the event's
+  bitmask; without it the edge keeps analytics only.
   """
   @spec capture(name(), map() | keyword()) :: :ok
   def capture(name \\ __MODULE__, input) do
@@ -71,6 +73,49 @@ defmodule KetSdk do
       i = Map.new(input)
       extra = Map.take(i, [:set, :set_once, :unset])
       {i[:event], i, i[:properties], extra}
+    end)
+  end
+
+  @purposes [
+    analytics: 0x01,
+    marketing: 0x02,
+    personalization: 0x04,
+    replay: 0x08,
+    ai_logging: 0x10
+  ]
+
+  @doc """
+  `$consent`: records a user's decision (the proof row of `consent_records.list`, 06 §5.3.2), e.g. from your own
+  settings page: `%{user_id: "u_42", purposes: %{analytics: true, marketing: false}}` plus `:policy_version` and
+  `:source` (`"api"` by default). Pass the same purposes as `:consent` on later events.
+  """
+  @spec set_consent(name(), map() | keyword()) :: :ok
+  def set_consent(name \\ __MODULE__, input) do
+    KetSdk.Client.enqueue(name, fn ->
+      i = Map.new(input)
+      p = Map.new(i[:purposes] || %{}, fn {k, v} -> {to_string(k), v == true} end)
+
+      props =
+        %{
+          "purposes" =>
+            Map.new(@purposes, fn {k, _} ->
+              {Atom.to_string(k), if(p[Atom.to_string(k)], do: "granted", else: "denied")}
+            end),
+          "source" => i[:source] || "api"
+        }
+        |> then(&if(v = i[:policy_version], do: Map.put(&1, "policy_version", v), else: &1))
+
+      {"$consent", Map.put(i, :consent, p), props, %{}}
+    end)
+  end
+
+  @doc "The KPK bitmask of a recorded state: PRESENT plus the granted purposes (atom or string keys)."
+  @spec consent_bits(map()) :: non_neg_integer()
+  def consent_bits(purposes) do
+    p = Map.new(purposes, fn {k, v} -> {to_string(k), v == true} end)
+
+    Enum.reduce(@purposes, 0x4000, fn {k, bit}, b ->
+      if p[Atom.to_string(k)], do: Bitwise.bor(b, bit), else: b
     end)
   end
 

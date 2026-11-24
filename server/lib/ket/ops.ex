@@ -337,6 +337,7 @@ defmodule Ket.Ops do
     Ket.Ops.Surveys.SetState,
     Ket.Ops.Surveys.Update,
     Ket.Ops.ConsentConfigs.Update,
+    Ket.Ops.ConsentRecords.List,
     Ket.Ops.ElixirHooks.Create,
     Ket.Ops.ElixirHooks.Delete,
     Ket.Ops.ElixirHooks.Get,

@@ -18,7 +18,8 @@ defmodule Ket.Compliance.Consent do
      Cookieless (bit15 or mode) never grants marketing, personalization, replay or ai_logging; a `Sec-GPC: 1`
      request denies marketing. The stored `consent` is the enforced bits plus the sent PRESENT/cookieless flags.
   2. `$consent` (the proof record, `necessary`) is always kept, with its sent bits and ids but only the record
-     properties (`purposes`, `policy_version`, `banner_version`, `source`, `gpc`, `tcf`); its `set` is replaced by
+     properties (`purposes`, `policy_version`, `banner_version`, `source`, `gpc`, `tcf`) plus the `region` and
+     `mode` the edge applied (`Ket.Ingest.Rows` also writes it to `consent_records`); its `set` is replaced by
      `$marketing_opt_out` from the recorded choice (so a later grant clears the flag). Without `analytics` every
      other event is dropped (`$flag_exposure` included: its aggregate counters are not built yet), counted as
      `consent_dropped`.
@@ -36,7 +37,7 @@ defmodule Ket.Compliance.Consent do
   import Bitwise
   require Logger
 
-  alias Ket.Compliance.Cookieless
+  alias Ket.Compliance.{Banner, Cookieless}
 
   @analytics 0x0001
   @marketing 0x0002
@@ -68,7 +69,8 @@ defmodule Ket.Compliance.Consent do
   @type config :: %{
           mode: mode() | :auto,
           region_map: %{String.t() => mode()},
-          enforcement: :strict | :trust_sdk
+          enforcement: :strict | :trust_sdk,
+          banner: Banner.t()
         }
   @typedoc """
   The request facts: `region` from `Ket.Ingest.Region` (nil: unknown), `key_kind` `:pk | :sk`, `gpc` the
@@ -88,9 +90,15 @@ defmodule Ket.Compliance.Consent do
 
   def default_region_map, do: @default_region_map
 
-  @doc "The config of an env without one: `auto`, the default region map, strict."
+  @doc "The config of an env without one: `auto`, the default region map, strict, the default banner."
   @spec default() :: config()
-  def default, do: %{mode: :auto, region_map: @default_region_map, enforcement: :strict}
+  def default,
+    do: %{
+      mode: :auto,
+      region_map: @default_region_map,
+      enforcement: :strict,
+      banner: Banner.default()
+    }
 
   @doc "The config stored in an env's `settings` (unknown values fall back to the defaults)."
   @spec from_settings(map() | nil) :: config()
@@ -101,7 +109,8 @@ defmodule Ket.Compliance.Consent do
     %{
       mode: Map.get(@modes, c["mode"], :auto),
       region_map: Map.merge(@default_region_map, overrides),
-      enforcement: if(c["enforcement"] == "trust_sdk", do: :trust_sdk, else: :strict)
+      enforcement: if(c["enforcement"] == "trust_sdk", do: :trust_sdk, else: :strict),
+      banner: Banner.from_stored(c["banner"])
     }
   end
 
@@ -169,7 +178,8 @@ defmodule Ket.Compliance.Consent do
 
     cond do
       elem(ev, 0) == "$consent" ->
-        record(ev, flag?, bits)
+        stamp = %{"region" => meta[:region], "mode" => Atom.to_string(mode)}
+        record(ev, flag?, bits, :maps.filter(fn _, v -> v != nil end, stamp))
 
       band(bits, @analytics) == 0 ->
         {:drop, :consent_dropped}
@@ -217,10 +227,11 @@ defmodule Ket.Compliance.Consent do
   defp derived(:cookieless), do: @analytics
   defp derived(:server), do: @analytics
 
-  # the proof record keeps its ids and sent bits but only the record fields: the event name is client-chosen
-  defp record(ev, flag?, bits) do
+  # the proof record keeps its ids and sent bits but only the record fields, plus the region and mode the edge applied
+  # (`stamp`: the client cannot set them)
+  defp record(ev, flag?, bits, stamp) do
     set = if flag?, do: %{"$marketing_opt_out" => band(bits, @marketing) == 0}
-    props = elem(ev, 8) && encode(Map.take(decode(elem(ev, 8)), @record_fields))
+    props = ev |> elem(8) |> decode() |> Map.take(@record_fields) |> Map.merge(stamp) |> encode()
 
     ev
     |> put_elem(8, props)

@@ -1,5 +1,11 @@
 package dev.ket.server
 
+import dev.ket.wire.CONSENT_AI_LOGGING
+import dev.ket.wire.CONSENT_ANALYTICS
+import dev.ket.wire.CONSENT_MARKETING
+import dev.ket.wire.CONSENT_PERSONALIZATION
+import dev.ket.wire.CONSENT_PRESENT
+import dev.ket.wire.CONSENT_REPLAY
 import dev.ket.wire.ENVELOPE_CONTENT_TYPE
 import dev.ket.wire.EnvelopeItem
 import dev.ket.wire.KpkEvent
@@ -127,7 +133,25 @@ public class Capture(public val event: String) {
 
     /** A browser session id (canonical uuid) to join. */
     public var sessionId: String? = null
+
+    /**
+     * The user's recorded consent, purpose name (`analytics`, `marketing`, `personalization`, `replay`, `ai_logging`)
+     * to granted (06 §5.3.3): sent as the event's bitmask. Without it the edge keeps analytics only.
+     */
+    public var consent: Map<String, Boolean>? = null
 }
+
+/** 06 §5.3.1 purpose bits, by wire name. */
+private val PURPOSE_BITS = linkedMapOf(
+    "analytics" to CONSENT_ANALYTICS,
+    "marketing" to CONSENT_MARKETING,
+    "personalization" to CONSENT_PERSONALIZATION,
+    "replay" to CONSENT_REPLAY,
+    "ai_logging" to CONSENT_AI_LOGGING,
+)
+
+internal fun purposeBits(p: Map<String, Boolean>): Int =
+    PURPOSE_BITS.entries.fold(CONSENT_PRESENT) { b, (k, bit) -> if (p[k] == true) b or bit else b }
 
 /**
  * The stateless server client (02 §14.1, SDK_SPEC.md §4), authenticated with an env `ket_sk_` key: a memory
@@ -204,8 +228,28 @@ public class KetServer(private val key: String, options: KetServerOptions) : Clo
             setOnce = c.setOnce,
             unset = c.unset,
             groups = c.groups,
+            consent = c.consent?.let(::purposeBits) ?: 0,
         )
         enqueue(ev)
+    }
+
+    /**
+     * `$consent`: records [userId]'s decision (the proof row of `consent_records.list`, 06 §5.3.2), e.g. from your
+     * own settings page; pass the same purposes as [Capture.consent] on later events.
+     */
+    @JvmOverloads
+    public fun setConsent(userId: String, purposes: Map<String, Boolean>, source: String = "api", policyVersion: String? = null) {
+        capture(
+            Capture("\$consent").also {
+                it.userId = userId
+                it.consent = purposes
+                it.properties = buildMap {
+                    put("purposes", PURPOSE_BITS.keys.associateWith { k -> if (purposes[k] == true) "granted" else "denied" })
+                    policyVersion?.let { v -> put("policy_version", v) }
+                    put("source", source)
+                }
+            },
+        )
     }
 
     @JvmOverloads

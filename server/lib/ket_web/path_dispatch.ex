@@ -5,7 +5,8 @@ defmodule KetWeb.PathDispatch do
   `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
   (`KetWeb.Objects`) and presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
-  (`KetWeb.Session`), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
+  (`KetWeb.Session`), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
+  banner, 06 §5.3.5), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
   document) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
@@ -16,6 +17,8 @@ defmodule KetWeb.PathDispatch do
   alias KetWeb.{Edge.Router, Git, Objects, OpsRouter, Problem, Session, Uploads}
 
   @edge ~w(i f c ofrep)
+  # priv/static/r, built by packages/ui (`pnpm --filter @ket/ui registry`)
+  @registry ~w(consent-banner.json)
   @roles ~w(edge api ai)a
 
   @doc """
@@ -74,6 +77,9 @@ defmodule KetWeb.PathDispatch do
       when byte_size(repo) > 4 and binary_part(repo, byte_size(repo) - 4, 4) == ".git",
       do: serve(conn, roles, :api, fn -> Git.call(conn, org, repo, rest) end)
 
+  def call(%{path_info: ["r", name]} = conn, roles) when name in @registry,
+    do: serve(conn, roles, :api, fn -> registry(conn, name) end)
+
   def call(%{path_info: ["ai" | _]} = conn, roles),
     do: serve(conn, roles, :ai, fn -> KetWeb.AI.call(conn) end)
 
@@ -82,6 +88,16 @@ defmodule KetWeb.PathDispatch do
       serve(conn, roles, :api, fn ->
         Problem.send(conn, Error.new(:not_found, "no such route"))
       end)
+
+  # `name` is one of @registry, never a client path
+  # sobelow_skip ["Traversal.SendFile"]
+  defp registry(conn, name) do
+    conn
+    |> Plug.Conn.put_resp_content_type("application/json")
+    |> Plug.Conn.put_resp_header("access-control-allow-origin", "*")
+    |> Plug.Conn.put_resp_header("cache-control", "public, max-age=3600")
+    |> Plug.Conn.send_file(200, Application.app_dir(:ket, Path.join("priv/static/r", name)))
+  end
 
   defp serve(conn, roles, role, fun) do
     if role in roles,

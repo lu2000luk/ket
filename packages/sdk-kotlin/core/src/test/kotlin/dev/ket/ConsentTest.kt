@@ -25,8 +25,8 @@ class ConsentTest {
         k.flush()
         e.s.run()
         val evs = e.http.batches.single().events()
-        assertEquals(listOf("\$identify", "a", "\$opt_in"), evs.map { it["event"] })
-        assertEquals(List(3) { all.toDouble() }, evs.map { it["consent"] })
+        assertEquals(listOf("\$identify", "a", "\$consent", "\$opt_in"), evs.map { it["event"] })
+        assertEquals(List(4) { all.toDouble() }, evs.map { it["consent"] })
         assertFalse(k.hasOptedOut())
         assertTrue(e.prefs.m.values.any { "\"dec\":\"granted\"" in it })
     }
@@ -45,7 +45,12 @@ class ConsentTest {
         assertEquals(0, e.http.batches.size)
         assertEquals(0, e.store.count())
         assertTrue(k.hasOptedOut())
-        assertEquals(listOf("{\"dec\":\"denied\"}"), e.prefs.m.values.toList())
+        // only the decision is kept
+        val kept = e.prefs.m.values.single()
+        assertTrue(kept.startsWith("{\"dec\":\"denied\",\"cd\":{\"p\":{\"analytics\":false"), kept)
+        assertFalse("anon" in kept)
+        // the denial's proof record went out on its own
+        assertEquals(1, e.http.requests.count { it.url.endsWith("/i/v1/e") })
 
         val e2 = Env(e.store, e.prefs)
         val k2 = e2.ket(Env.cfg())
@@ -78,5 +83,69 @@ class ConsentTest {
         e.s.advance(60_000)
         assertEquals(0, e.store.count())
         assertEquals(0, e.http.requests.size)
+    }
+
+    @Test
+    fun `setConsent records per purpose, the bitmask follows, a marketing revoke keeps analytics`() {
+        val e = Env()
+        val k = e.ket(Env.cfg(wire = Wire.JSON, consent = ConsentMode.PENDING))
+        k.track("held")
+        k.setConsent(mapOf(Purpose.ANALYTICS to true), source = "settings", policyVersion = "3")
+        assertEquals(PurposeState.GRANTED, k.consent()[Purpose.ANALYTICS])
+        assertEquals(PurposeState.DENIED, k.consent()[Purpose.MARKETING])
+        val aid = k.anonymousId
+        k.setConsent(mapOf(Purpose.MARKETING to true))
+        k.setConsent(mapOf(Purpose.MARKETING to false))
+        k.track("b")
+        k.flush()
+        e.s.run()
+        val evs = e.http.batches.flatMap { it.events() }
+        assertEquals(listOf("held", "\$consent", "\$consent", "\$consent", "b"), evs.map { it["event"] })
+        assertEquals(
+            listOf(0x4001, 0x4001, 0x4003, 0x4001, 0x4001).map { it.toDouble() },
+            evs.map { it["consent"] },
+        )
+        @Suppress("UNCHECKED_CAST")
+        val props = evs[1]["properties"] as Map<String, Any?>
+        assertEquals("settings", props["source"])
+        assertEquals("3", props["policy_version"])
+        assertEquals(mapOf("analytics" to "granted", "marketing" to "denied", "personalization" to "denied",
+            "replay" to "denied", "ai_logging" to "denied"), props["purposes"])
+        assertEquals(aid, k.anonymousId)
+    }
+
+    @Test
+    fun `revoking analytics sends only the proof, wipes the identity, and listeners hear it`() {
+        val e = Env()
+        val k = e.ket(Env.cfg(wire = Wire.JSON))
+        val seen = ArrayList<PurposeState?>()
+        val off = k.onConsentChange { seen.add(it[Purpose.ANALYTICS]) }
+        k.grantAll()
+        k.identify("u1")
+        val aid = k.anonymousId
+        k.denyAll(source = "banner")
+        off()
+        k.grantAll()
+        k.track("x")
+        k.flush()
+        e.s.run()
+        assertEquals(listOf<PurposeState?>(PurposeState.GRANTED, PurposeState.DENIED), seen)
+        assertTrue(aid != k.anonymousId)
+        assertNull(k.appUserId)
+        val proof = e.http.requests.single { it.url.endsWith("/i/v1/e") }
+        assertTrue("\"source\":\"banner\"" in String(proof.body!!), String(proof.body!!))
+        assertEquals((0x4000).toDouble(), proof.json()["consent"])
+        assertFalse(e.http.batches.flatMap { it.events() }.any { it["app_user_id"] == "u1" })
+    }
+
+    @Test
+    fun `a stored per-purpose decision survives a restart`() {
+        val e = Env()
+        val k = e.ket(Env.cfg(wire = Wire.JSON))
+        k.setConsent(mapOf(Purpose.ANALYTICS to true, Purpose.PERSONALIZATION to true, Purpose.MARKETING to false))
+        e.s.run()
+        val k2 = Env(e.store, e.prefs).ket(Env.cfg(wire = Wire.JSON))
+        assertEquals(PurposeState.GRANTED, k2.consent()[Purpose.PERSONALIZATION])
+        assertEquals(PurposeState.DENIED, k2.consent()[Purpose.MARKETING])
     }
 }

@@ -57,6 +57,12 @@ export function mockEdge(handler: Handler = () => undefined) {
         JSON.stringify({ kpk_versions: [1], codecs: ["none", "deflate-raw", "gzip", "zstd"] }),
         { headers: JSONH },
       );
+    // auto consent resolves from the bootstrap: an opt_out region unless a test answers otherwise
+    if (r.path === "/f/v1/bootstrap")
+      return new Response(
+        JSON.stringify({ consent_region: "US-CA", consent_mode: "opt_out", gpc: false }),
+        { headers: JSONH },
+      );
     if (r.path === "/f/v1/evaluate")
       return new Response(JSON.stringify({ version: 1, flags: {} }), { headers: JSONH });
     return new Response(JSON.stringify({ accepted: 1, duplicate: false }), { headers: JSONH });
@@ -65,6 +71,8 @@ export function mockEdge(handler: Handler = () => undefined) {
   return {
     reqs,
     batches: () => reqs.filter((r) => r.path === "/i/v1/batch"),
+    /** `$consent` proof records sent while analytics was not granted (`/i/v1/e`). */
+    proofs: () => reqs.filter((r) => r.path === "/i/v1/e").map((r) => JSON.parse(r.body as string)),
     kpk: () =>
       reqs
         .filter((r) => r.path === "/i/v1/batch")

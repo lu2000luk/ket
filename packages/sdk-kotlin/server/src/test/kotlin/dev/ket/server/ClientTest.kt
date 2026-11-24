@@ -22,6 +22,27 @@ class ClientTest {
     }
 
     @Test
+    fun `setConsent records a decision and consent per event sets the bitmask`() {
+        val e = Env()
+        e.http.thenJson()
+        e.ket.setConsent("u_1", mapOf("analytics" to true, "marketing" to false), source = "settings", policyVersion = "3")
+        e.ket.capture(Capture("a").apply { userId = "u_1"; consent = mapOf("analytics" to true, "personalization" to true) })
+        e.ket.capture("u_1", "b")
+        e.ket.flush()
+        val evs = e.http.batches[1].events()
+        assertEquals(listOf("\$consent", "a", "b"), evs.map { it["event"] })
+        assertEquals(listOf(0x4001L, 0x4005L, 0L), evs.map { it.long("consent") })
+        @Suppress("UNCHECKED_CAST")
+        val props = evs[0]["properties"] as Map<String, Any?>
+        assertEquals("settings", props["source"])
+        assertEquals("3", props["policy_version"])
+        assertEquals(
+            mapOf("analytics" to "granted", "marketing" to "denied", "personalization" to "denied", "replay" to "denied", "ai_logging" to "denied"),
+            props["purposes"],
+        )
+    }
+
+    @Test
     fun `capture, identify, alias and group decode to the expected events`() {
         val e = Env()
         e.http.thenJson()

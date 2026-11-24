@@ -7,6 +7,7 @@ defmodule KetWeb do
       Ket.Accounts,
       Ket.Actor,
       Ket.Cluster,
+      Ket.Compliance,
       Ket.Computed,
       Ket.Config,
       Ket.Crashes,

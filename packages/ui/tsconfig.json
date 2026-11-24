@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "es2022",
-    "lib": ["es2022", "dom"],
+    "lib": ["es2022", "dom", "dom.iterable"],
     "module": "esnext",
     "moduleResolution": "bundler",
     "strict": true,
@@ -13,7 +13,9 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
-    "types": ["node"]
+    "types": ["node"],
+    // Tests and the registry item use @ket/js, which depends on @ket/ui: a path, not a package dependency.
+    "paths": { "@ket/js": ["../sdk-js/src/index.ts"] }
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", "registry", "vitest.config.ts"]
 }

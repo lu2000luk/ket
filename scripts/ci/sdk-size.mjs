@@ -55,6 +55,13 @@ const BUDGETS = [
     without: ["autocapture/url.ts"],
     budget: 4.5 * KB,
   },
+  // 06 §5.3.5 / C-P28: the lazy consent banner element of @ket/ui (type-only imports of @ket/js).
+  {
+    name: "+ consent banner (lazy, @ket/ui)",
+    entry: "../../ui/src/consent-banner/index.ts",
+    without: [],
+    budget: 8 * KB,
+  },
   // 04 §13.2: the @ket/js/ai subpath, outside the core budget.
   { name: "+ ai ($ai_interaction capture)", entry: "ai.ts", without: [], budget: 2 * KB },
   // 06 §3.1: `ket.feedback.send`/`config` (lazy), and the widget chunk (@ket/ui, lazy) without the screenshot

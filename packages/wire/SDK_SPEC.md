@@ -10,7 +10,7 @@ Names are camelCase in JS and idiomatic elsewhere.
 
 - `init(key, { host, … })`. `host` is required in every SDK: there is no default Ket domain (OD-75). One host serves `/i` (ingest), `/c` (computed data) and `/ai` (AI proxy).
 - Capture: `track`, `identify`, `alias`, `group`, `page` / `screen`, `setUserProperties`, `register` / `unregister` (super properties), `reset`.
-- Consent: `optIn`, `optOut`, `hasOptedOut`.
+- Consent: `optIn`, `optOut`, `hasOptedOut`, and per purpose (06 §5.3.2) `setConsent` / `consent.set(purposes, meta)`, `grantAll`, `denyAll`, the current state per purpose and a change listener. Every decision sends a `$consent` event (properties `purposes` {purpose: "granted" | "denied"}, `policy_version`, `banner_version`, `source`, `gpc`, `tcf`) even while analytics is denied (client SDKs then send it alone through `POST /i/v1/e`); revoking analytics deletes the stored identity, queue and session. Server SDKs take a per-event `consent` purposes map (sent as PRESENT plus the granted bits).
 - Lifecycle: `flush`, `shutdown`, `debug(true)`.
 - Other planes: `flags.*`, `computed.get`, `computed.subscribe`, `feedback.submit`, `ai.trackInteraction`, `captureException`.
 - `beforeSend(event) => event | null` runs last, for redaction. Property sanitizers run before the event is persisted.

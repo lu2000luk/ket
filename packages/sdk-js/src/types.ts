@@ -173,8 +173,11 @@ export interface KetOptions {
   host: string;
   persistence?: "indexeddb" | "localStorage" | "memory" | "none";
   cookieless?: boolean;
-  /** Default "auto"; see the README for how it resolves today. */
-  consent?: "auto" | "granted" | "pending" | "denied";
+  /**
+   * Consent (06 §5.3): `ConsentOptions`, or the legacy shorthand: "auto" (default, by region),
+   * "pending" (opt_in), "granted" / "denied" (the app decided, every purpose; never persisted).
+   */
+  consent?: "auto" | "granted" | "pending" | "denied" | ConsentOptions;
   /** Clear the marketing consent bit when the browser sends Global Privacy Control. Default true. */
   respectGpc?: boolean;
   /** Read by the autocapture plugin (stage 2); the core only passes it on. */
@@ -238,6 +241,11 @@ export interface KetOptions {
     /** Open the crash report dialog after each unhandled crash (opt-in). */
     crashDialog?: boolean;
   };
+  /**
+   * `forgetMe()` (06 §5.3.2): ask your backend to file the erasure request (`dsr.create` needs a
+   * `ket_sk_`); called before the local wipe.
+   */
+  onForgetMe?: (ids: { anonymousId: string; appUserId: string | null }) => void | Promise<void>;
 }
 
 /** `ket.feedback`: `send` and `config` (06 §3.1, §3.6) and the widget (a lazy chunk, `@ket/ui`). */
@@ -251,6 +259,83 @@ export interface KetFeedback extends FeedbackClient {
 export interface ReportDialogOptions extends Omit<OpenOptions, "mode"> {
   /** The crash's event id or `crs_…` id; default the last crash this page sent. */
   crashId?: string;
+}
+
+/** 06 §5.3.1, bits 0..4 of the consent bitmask. */
+export type Purpose = "analytics" | "marketing" | "personalization" | "replay" | "ai_logging";
+export type PurposeState = "granted" | "denied" | "pending";
+export type ConsentState = Record<Purpose, PurposeState>;
+export type ConsentMode = "opt_in" | "opt_out" | "cookieless";
+
+export interface ConsentOptions {
+  /** Default "auto": the mode of the visitor's region, from `GET /f/v1/bootstrap`. */
+  mode?: "auto" | ConsentMode;
+  /** Default true: marketing is denied while the browser sends Global Privacy Control. */
+  respectGPC?: boolean;
+  /** Default false: Do Not Track denies every purpose until the user decides. */
+  respectDNT?: boolean;
+  /** Read the IAB TCF v2 CMP (`__tcfapi`): purposes 1+8/9 → analytics, 1+7 → marketing, 1+10 → personalization. */
+  tcf?: boolean;
+  /** Mirror decisions to Google Consent Mode v2 (`gtag('consent', 'update', …)` or `dataLayer`). */
+  googleConsentMode?: boolean;
+  /** Where the decision itself is kept (strictly necessary). Default localStorage; memory when storage is off. */
+  persistence?: "localStorage" | "cookie" | "memory";
+  /** The privacy-policy version recorded with each decision; a decision for another version re-prompts. */
+  policyVersion?: string;
+  /** A decision older than this many days re-prompts. Default the banner config's, else 365. */
+  repromptDays?: number;
+  /** A server-rendered `/f/v1/bootstrap` answer (`@ket/next`): skips the request. */
+  bootstrap?: ConsentBootstrap;
+}
+
+export interface ConsentMeta {
+  source?: "banner" | "api" | "settings" | "tcf";
+  bannerVersion?: string;
+}
+
+/** The env's banner config (06 §5.3.5) as `/f/v1/bootstrap` returns it. */
+export interface BannerConfig {
+  layout: "bar" | "box" | "modal";
+  purposes: Purpose[];
+  texts: Record<string, Record<string, string>>;
+  default_locale: string;
+  links: Partial<Record<"privacy_policy" | "cookie_policy" | "imprint", string>>;
+  show_only_opt_in: boolean;
+  policy_version: string | null;
+  reprompt_days: number;
+  version: string;
+  /** False only under `show_only_opt_in` outside opt_in regions. */
+  show: boolean;
+}
+
+export interface ConsentBootstrap {
+  consent_region: string | null;
+  consent_mode: ConsentMode;
+  gpc?: boolean;
+  banner?: BannerConfig;
+}
+
+export interface KetConsent {
+  get(): ConsentState;
+  /** Records a decision (`$consent` proof record); unnamed purposes keep their granted/denied state. */
+  set(update: Partial<Record<Purpose, boolean>>, meta?: ConsentMeta): void;
+  grantAll(meta?: ConsentMeta): void;
+  denyAll(meta?: ConsentMeta): void;
+  /** Called after every change; returns unsubscribe. Also dispatched as `ket:consent` on window. */
+  onChange(cb: (s: ConsentState) => void): () => void;
+  /** Opens the banner's settings layer (`ket:consent-settings` on window) so withdrawing is as easy as giving. */
+  showSettings(): void;
+  /** From the bootstrap, e.g. "DE", "US-CA"; null when unknown or not resolved yet. */
+  readonly region: string | null;
+  /** The mode that applies; null until the region is resolved (auto). */
+  readonly mode: ConsentMode | null;
+  /** Resolves once the mode is known (bootstrap answered or failed). */
+  readonly ready: Promise<void>;
+  /** True while there is no valid decision and the banner should ask (re-prompt included). */
+  readonly needsPrompt: boolean;
+  readonly banner: BannerConfig | null;
+  /** The decision time (epoch ms), or null. */
+  readonly decidedAt: number | null;
 }
 
 export interface CaptureOptions {
@@ -288,7 +373,13 @@ export interface Ket {
   hasOptedOut(): boolean;
   /** True after `optIn()` (or with `consent: "granted"`). */
   hasOptedIn(): boolean;
-  readonly consent: "granted" | "pending" | "denied";
+  /** Per-purpose consent (06 §5.3.2). `ket.consent.get().analytics` is the old state string. */
+  readonly consent: KetConsent;
+  /**
+   * Local wipe (queue, identity, session, flags cache) after `onForgetMe` asked the backend to erase
+   * the user; the consent decision stays (it is strictly necessary).
+   */
+  forgetMe(): Promise<void>;
   /** Sends everything queued; resolves when the queue is empty or sending is blocked. */
   flush(): Promise<void>;
   /** Flushes, then stops timers and listeners. */

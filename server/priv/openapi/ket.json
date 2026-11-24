@@ -10754,6 +10754,103 @@
       },
       "ConsentConfig": {
         "properties": {
+          "banner": {
+            "properties": {
+              "default_locale": {
+                "maxLength": 35,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "layout": {
+                "enum": [
+                  "bar",
+                  "box",
+                  "modal"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "links": {
+                "additionalProperties": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "`privacy_policy`, `cookie_policy`, `imprint`: http(s) URLs",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "policy_version": {
+                "description": "privacy-policy version; a decision for another version re-prompts",
+                "maxLength": 64,
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "purposes": {
+                "description": "the purposes the settings layer lists",
+                "items": {
+                  "enum": [
+                    "analytics",
+                    "marketing",
+                    "personalization",
+                    "replay",
+                    "ai_logging"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "reprompt_days": {
+                "maximum": 3650,
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "show_only_opt_in": {
+                "description": "show the banner only where the applied mode is opt_in",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "texts": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "locale (`en`, `pt-BR`) → text key → string (at most 2000 bytes); keys: title, description, accept_all, reject_all, customize, save, close, settings, analytics, analytics_description, marketing, marketing_description, personalization, personalization_description, replay, replay_description, ai_logging, ai_logging_description",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "description": "derived from the config; recorded as banner_version",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "enforcement": {
             "enum": [
               "strict",
@@ -15290,6 +15387,29 @@
         "x-struct": "Elixir.Ket.Ops.SQL.Translate.Output",
         "x-validate": null
       },
+      "ConsentRecordsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentRecord"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConsentRecordsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ConsentRecords.List.Output",
+        "x-validate": null
+      },
       "UsersListOutput": {
         "properties": {
           "next": {
@@ -17279,6 +17399,136 @@
         "title": "Environment",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Environments.Create.Output",
+        "x-validate": null
+      },
+      "ConsentRecord": {
+        "properties": {
+          "anonymous_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "app_user_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "banner_version": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "consent": {
+            "description": "the enforced bitmask (06 §5.3.1)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "distinct_id": {
+            "description": "null without pii:read",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "gpc": {
+            "description": "the browser sent Global Privacy Control",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "granted": {
+            "description": "the purposes the enforced bitmask grants",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the $consent event id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "description": "the mode the edge applied",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy_version": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "purposes": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "purpose → granted | denied, as the SDK recorded them",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "received_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "region": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "session_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tcf": {
+            "description": "the IAB TCF string",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "description": "the derived user UUID",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConsentRecord",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ConsentRecords.List.Record",
         "x-validate": null
       },
       "SurveysListOutput": {
@@ -25989,6 +26239,153 @@
         "x-ket-permission": "pipelines:write",
         "x-ket-risk": "egress",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/consent-records": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's consent proof ledger, newest first (default 50, at most 200 per page; pass `next` as\n`after` for the next page): one record per consent decision an SDK or banner sent ($consent), kept 5 years.\nEach record: time, the user (distinct, anonymous and app user id, null without pii:read), the enforced\npurposes bitmask and the purposes it grants, the purpose states as recorded, privacy-policy and banner\nversions, the source (banner, api, settings, tcf), Global Privacy Control, the TCF string, and the region and\nmode the edge applied. Filters: from/to, user, source, region.\n",
+        "operationId": "consent_records.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "decision time >= from",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "decision time >= from",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "default 50",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the region the edge applied (DE, US-CA)",
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "description": "the region the edge applied (DE, US-CA)",
+              "maxLength": 16,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "banner, api, settings, tcf",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "banner, api, settings, tcf",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "decision time < to",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "decision time < to",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an app user id or anonymous id (needs pii:read to be useful)",
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "description": "an app user id or anonymous id (needs pii:read to be useful)",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecordsListOutput"
+                }
+              }
+            },
+            "description": "List consent decisions (proof of consent)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List consent decisions (proof of consent)",
+        "tags": [
+          "compliance"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "records"
+        },
+        "x-ket-permission": "compliance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}": {
@@ -63533,7 +63930,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how the edge enforces consent: `mode` (auto by region is the default; opt_in, opt_out, cookieless),\n`region_overrides` (region → mode entries that replace the defaults for auto, e.g. GB → opt_out) and\n`enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent). Omitted fields are kept.\nCookieless reduces but does not remove the need for consent; it never rewrites server-key (`ket_sk_`) events'\nidentities. Under auto, server-key events without a per-event `consent` get analytics only (no region is known\nfor a backend): send `consent` per event to grant marketing or personalization.\n",
+        "description": "Changes how the edge enforces consent: `mode` (auto by region is the default; opt_in, opt_out, cookieless),\n`region_overrides` (region → mode entries that replace the defaults for auto, e.g. GB → opt_out) and\n`enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent) and `banner` (the cookie\nbanner: layout, purposes, texts per locale, links, show_only_opt_in, policy_version, reprompt_days; replaced\nwhole). Omitted fields are kept.\nCookieless reduces but does not remove the need for consent; it never rewrites server-key (`ket_sk_`) events'\nidentities. Under auto, server-key events without a per-event `consent` get analytics only (no region is known\nfor a backend): send `consent` per event to grant marketing or personalization.\n",
         "operationId": "consent_configs.update",
         "parameters": [
           {
@@ -63555,6 +63952,98 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "banner": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "default_locale": {
+                        "maxLength": 35,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "layout": {
+                        "enum": [
+                          "bar",
+                          "box",
+                          "modal"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "links": {
+                        "additionalProperties": {
+                          "maxLength": 2048,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "`privacy_policy`, `cookie_policy`, `imprint`: http(s) URLs",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "policy_version": {
+                        "description": "privacy-policy version; a decision for another version re-prompts",
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "purposes": {
+                        "description": "the purposes the settings layer lists",
+                        "items": {
+                          "enum": [
+                            "analytics",
+                            "marketing",
+                            "personalization",
+                            "replay",
+                            "ai_logging"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "reprompt_days": {
+                        "maximum": 3650,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "show_only_opt_in": {
+                        "description": "show the banner only where the applied mode is opt_in",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "texts": {
+                        "additionalProperties": {
+                          "additionalProperties": {
+                            "maxLength": 2000,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "locale (`en`, `pt-BR`) → text key → string (at most 2000 bytes); keys: title, description, accept_all, reject_all, customize, save, close, settings, analytics, analytics_description, marketing, marketing_description, personalization, personalization_description, replay, replay_description, ai_logging, ai_logging_description",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "enforcement": {
                     "enum": [
                       "strict",

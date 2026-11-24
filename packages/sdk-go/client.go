@@ -228,6 +228,48 @@ type Capture struct {
 	// SessionID is a browser session id (canonical uuid) to join, e.g. forwarded by the app.
 	SessionID string
 	Groups    map[string]string
+	// Consent is the user's recorded consent, purpose ("analytics", "marketing", "personalization", "replay",
+	// "ai_logging") to granted (06 §5.3.3), sent as the event's bitmask. Without it the edge keeps analytics only.
+	Consent map[string]bool
+}
+
+// SetConsent records a user's consent decision ($consent, the proof row of consent_records.list, 06 §5.3.2), e.g.
+// from your own settings page; pass the same purposes as Capture.Consent on later events.
+type SetConsent struct {
+	DistinctID  string
+	AnonymousID string
+	Purposes    map[string]bool
+	// PolicyVersion is your privacy-policy version; Source is "api" (default), "settings" or "banner".
+	PolicyVersion string
+	Source        string
+	Timestamp     time.Time
+	UUID          string
+}
+
+// purposes in bit order (06 §5.3.1)
+var purposes = []struct {
+	name string
+	bit  uint16
+}{
+	{"analytics", wire.ConsentAnalytics},
+	{"marketing", wire.ConsentMarketing},
+	{"personalization", wire.ConsentPersonalization},
+	{"replay", wire.ConsentReplay},
+	{"ai_logging", wire.ConsentAILogging},
+}
+
+// ConsentBits is the bitmask of a recorded state: PRESENT plus the granted purposes; nil is 0 (no recorded state).
+func ConsentBits(p map[string]bool) uint16 {
+	if p == nil {
+		return 0
+	}
+	b := wire.ConsentPresent
+	for _, x := range purposes {
+		if p[x.name] {
+			b |= x.bit
+		}
+	}
+	return b
 }
 
 // Identify links AnonymousID (if given) to the app user DistinctID, with person properties ($identify).
@@ -286,7 +328,34 @@ func (c *Client) Capture(e Capture) {
 	c.enqueue(Event{
 		Event: e.Event, TS: c.ts(e.Timestamp), UUID: e.UUID, AnonymousID: e.AnonymousID, AppUserID: e.DistinctID,
 		SessionID: e.SessionID, Properties: wire.SortedProps(e.Properties), Set: optProps(e.Set),
-		SetOnce: optProps(e.SetOnce), Unset: e.Unset, Groups: groups,
+		SetOnce: optProps(e.SetOnce), Unset: e.Unset, Groups: groups, Consent: ConsentBits(e.Consent),
+	})
+}
+
+// SetConsent queues a $consent proof record.
+func (c *Client) SetConsent(e SetConsent) {
+	states := map[string]any{}
+	for _, x := range purposes {
+		states[x.name] = "denied"
+		if e.Purposes[x.name] {
+			states[x.name] = "granted"
+		}
+	}
+	src := e.Source
+	if src == "" {
+		src = "api"
+	}
+	props := map[string]any{"purposes": states, "source": src}
+	if e.PolicyVersion != "" {
+		props["policy_version"] = e.PolicyVersion
+	}
+	p := e.Purposes
+	if p == nil {
+		p = map[string]bool{}
+	}
+	c.enqueue(Event{
+		Event: "$consent", TS: c.ts(e.Timestamp), UUID: e.UUID, AnonymousID: e.AnonymousID, AppUserID: e.DistinctID,
+		Properties: wire.SortedProps(props), Consent: ConsentBits(p),
 	})
 }
 

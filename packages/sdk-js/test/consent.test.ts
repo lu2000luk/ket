@@ -60,7 +60,7 @@ describe("pending: memory only until optIn", () => {
     ket.optIn();
     await ket.flush();
     const [d] = edge.kpk();
-    expect(d.events.map((e) => e.event)).toEqual(["a", "b", "$opt_in"]);
+    expect(d.events.map((e) => e.event)).toEqual(["a", "b", "$consent", "$opt_in"]);
     expect(d.events.every((e) => e.consent === ALL)).toBe(true);
     expect(ket.hasOptedOut()).toBe(false);
   });
@@ -72,7 +72,9 @@ describe("pending: memory only until optIn", () => {
     ket.optOut();
     ket.optIn();
     await ket.flush();
-    expect(edge.kpk()[0].events.map((e) => e.event)).toEqual(["$opt_in"]);
+    expect(edge.kpk()[0].events.map((e) => e.event)).toEqual(["$consent", "$opt_in"]);
+    // the denial's proof record went on its own while analytics was denied
+    expect(edge.proofs().map((e) => e.properties.purposes.analytics)).toEqual(["denied"]);
   });
 
   test("holds at most 100 events, for 30 s", async () => {
@@ -87,7 +89,7 @@ describe("pending: memory only until optIn", () => {
     await tick();
     const names = edge.kpk().flatMap((d) => d.events.map((e) => e.event));
     // The 100 retained events are older than 30 s at the decision and are discarded.
-    expect(names).toEqual(["late", "$opt_in"]);
+    expect(names).toEqual(["late", "$consent", "$opt_in"]);
   });
 
   test("a hundred held events are kept when the decision is quick", async () => {
@@ -126,7 +128,7 @@ describe("optOut / optIn", () => {
     // The anonymous id is gone from storage: only the decision remains.
     expect(
       JSON.parse(localStorage.getItem(keys().find((k) => k.endsWith(":s")) as string) as string),
-    ).toEqual({ dec: "denied" });
+    ).toMatchObject({ cd: { p: { analytics: false } } });
 
     b.optIn();
     b.track("back");
@@ -157,7 +159,9 @@ describe("across tabs", () => {
     a.track("after");
     await a.flush();
     expect(edge.batches().length).toBe(sent);
-    expect(JSON.parse(localStorage.getItem(psKey) as string)).toEqual({ dec: "denied" });
+    expect(JSON.parse(localStorage.getItem(psKey) as string)).toEqual({
+      cd: { p: expect.objectContaining({ analytics: false }), at: -1 },
+    });
   });
 
   test("a save() also adopts a denial another tab stored, without the storage event", async () => {
@@ -170,7 +174,9 @@ describe("across tabs", () => {
     localStorage.setItem(psKey, JSON.stringify({ dec: "denied" }));
     a.identify("u_1");
     expect(a.hasOptedOut()).toBe(true);
-    expect(JSON.parse(localStorage.getItem(psKey) as string)).toEqual({ dec: "denied" });
+    expect(JSON.parse(localStorage.getItem(psKey) as string)).toEqual({
+      cd: { p: expect.objectContaining({ analytics: false }), at: -1 },
+    });
   });
 
   test("optOut expires the session cookie and removes the flags cache", async () => {
