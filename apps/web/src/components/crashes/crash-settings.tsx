@@ -81,7 +81,7 @@ function FilterForm({
   }
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
-      <div className="flex flex-wrap items-end gap-4">
+      <div className="flex flex-wrap items-start gap-4">
         <Field>
           <FieldLabel>{t("crash_settings.min_level")}</FieldLabel>
           <Choice
@@ -104,7 +104,7 @@ function FilterForm({
           />
           <FieldDescription>{t("crash_settings.clients_help")}</FieldDescription>
         </Field>
-        <Field className="w-48">
+        <Field className="w-72">
           <FieldLabel>{t("crash_settings.max_per_minute")}</FieldLabel>
           <Input
             type="number"

@@ -116,6 +116,6 @@ export const crashes = {
   "crash_settings.subtitle":
     "Attachment limits, the crash.report filter, grouping rules and the edge spool of this environment.",
   "nav.crashes": "Crashes",
-  "nav.crash_settings": "Crash settings",
+  "nav.crash_settings": "Crash reporting",
   "nav.reliability": "Reliability",
 } as const;

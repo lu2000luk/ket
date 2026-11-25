@@ -479,9 +479,9 @@ describe("feedback clusters", () => {
     const table = await findByRole("table", { name: "Clusters" });
     expect(callOf(a, "feedback_clusters.list")).toMatchObject({ status: "open" });
     expect(
-      (await within(table).findByRole("link", { name: "Coupons ignored at checkout" })).getAttribute(
-        "href",
-      ),
+      (
+        await within(table).findByRole("link", { name: "Coupons ignored at checkout" })
+      ).getAttribute("href"),
     ).toBe(`${BASE}/feedback?cluster_id=fcl_1`);
     await user.click(
       within(table).getByRole("button", { name: "Edit Coupons ignored at checkout" }),
@@ -757,7 +757,7 @@ describe("feedback on other pages", () => {
         "feedback.list": () => ({ feedback: [fb("fbk_9")], next: null }),
       },
     });
-    const { findByRole, user } = renderRoute(`${BASE}/crashes/c1`, { api: a });
+    const { findByRole } = renderRoute(`${BASE}/crashes/c1`, { api: a });
     const table = await findByRole("table", { name: "Feedback on this crash" });
     expect(await within(table).findByRole("link", { name: "Coupon broken fbk_9" })).toBeTruthy();
     expect(callOf(a as ReturnType<typeof api>, "feedback.list")).toMatchObject({ crash_id: "c1" });

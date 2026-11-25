@@ -130,9 +130,11 @@ function Alerts() {
         <span className="flex min-w-0 flex-col py-1.5">
           <span className="truncate font-medium">{r.name}</span>
           <span className="truncate font-normal text-meta text-muted-foreground">
-            {r.filters.length > 0
-              ? t("alerts.n_filters", { n: r.filters.length })
-              : t("alerts.no_filters")}
+            {r.filters.length === 1
+              ? t("alerts.one_filter")
+              : r.filters.length > 0
+                ? t("alerts.n_filters", { n: r.filters.length })
+                : t("alerts.no_filters")}
           </span>
         </span>
       ),
@@ -140,7 +142,7 @@ function Alerts() {
     {
       id: "conditions",
       header: t("alerts.conditions"),
-      className: "max-w-72 whitespace-normal",
+      className: "lg:min-w-56 max-w-80 whitespace-normal",
       cell: (r) => conditionSummary(r),
     },
     {

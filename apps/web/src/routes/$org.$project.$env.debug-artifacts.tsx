@@ -289,7 +289,7 @@ function Uploads() {
         />
       ),
     },
-    { id: "type", header: t("artifacts.type"), cell: (u) => u.type },
+    { id: "type", header: t("artifacts.type"), className: "max-lg:hidden", cell: (u) => u.type },
     {
       id: "release",
       header: t("crashes.release"),
@@ -297,7 +297,13 @@ function Uploads() {
         <span className="text-mono">{[u.release, u.dist].filter(Boolean).join(" · ") || "—"}</span>
       ),
     },
-    { id: "size", header: t("crashes.size"), numeric: true, cell: (u) => formatSize(u.size_bytes) },
+    {
+      id: "size",
+      header: t("crashes.size"),
+      numeric: true,
+      className: "max-lg:hidden",
+      cell: (u) => formatSize(u.size_bytes),
+    },
     {
       id: "count",
       header: t("artifacts.artifacts"),
@@ -319,7 +325,7 @@ function Uploads() {
     },
     {
       id: "uploaded",
-      header: t("artifacts.uploaded"),
+      header: t("artifacts.uploaded_col"),
       className: "whitespace-nowrap",
       cell: (u) => <Ago iso={u.inserted_at} />,
     },
@@ -497,6 +503,7 @@ function Artifacts() {
     {
       id: "features",
       header: t("artifacts.features"),
+      className: "max-lg:hidden",
       cell: (a) => <span className="text-meta text-muted-foreground">{a.features.join(", ")}</span>,
     },
     {

@@ -29,7 +29,7 @@ import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/settings/crashes")({
-  head: () => ({ meta: [{ title: `${t("crashes.settings")} · Ket` }] }),
+  head: () => ({ meta: [{ title: `${t("nav.crash_settings")} · Ket` }] }),
   component: CrashSettingsPage,
 });
 
@@ -39,7 +39,7 @@ function CrashSettingsPage() {
   if (!can(project, "crashes:read")) return <NoAccess />;
   return (
     <SettingsPage
-      title={t("crashes.settings")}
+      title={t("nav.crash_settings")}
       description={t("crash_settings.subtitle")}
       actions={
         can(project, "alerts:read") && (

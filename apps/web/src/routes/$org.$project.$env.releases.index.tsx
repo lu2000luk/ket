@@ -214,6 +214,7 @@ function ReleaseTable({ search }: { search: ReleaseSearch }) {
       id: "cfu",
       header: t("releases.crash_free_users"),
       numeric: true,
+      className: "max-lg:hidden",
       cell: (r) =>
         health.isPending ? (
           pending
@@ -251,7 +252,7 @@ function ReleaseTable({ search }: { search: ReleaseSearch }) {
     {
       id: "first_seen",
       header: t("releases.first_seen"),
-      className: "whitespace-nowrap",
+      className: "whitespace-nowrap max-lg:hidden",
       cell: (r) => <Ago iso={r.first_seen_at} />,
     },
     {

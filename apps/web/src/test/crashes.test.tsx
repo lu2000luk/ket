@@ -286,7 +286,7 @@ describe("crash detail", () => {
   });
 
   it("lists breadcrumbs, context and attachments", async () => {
-    const { findByRole, user } = renderRoute(`${BASE}/crashes/c1`, { api: api() });
+    const { findByRole } = renderRoute(`${BASE}/crashes/c1`, { api: api() });
     const crumbs = await findByRole("table", { name: "Breadcrumbs" });
     expect(within(crumbs).getByText("GET /api/cart 500")).toBeTruthy();
     const tags = await findByRole("table", { name: "Tags" });
@@ -305,7 +305,7 @@ describe("crash detail", () => {
         extra: { token: "x".repeat(500) },
       },
     };
-    const { findByRole, findByText, user } = renderRoute(`${BASE}/crashes/c1`, {
+    const { findByRole, findByText } = renderRoute(`${BASE}/crashes/c1`, {
       api: api({ "crashes.get": () => bad }),
     });
     expect(await findByText("far future")).toBeTruthy();

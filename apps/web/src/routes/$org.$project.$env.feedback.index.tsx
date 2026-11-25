@@ -333,6 +333,7 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
     {
       id: "kind",
       header: t("fb.kind"),
+      className: "max-lg:hidden",
       cell: (r) => (
         <span className="flex items-center gap-2">
           {r.kind}
@@ -346,6 +347,7 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
     {
       id: "assignee",
       header: t("fb.assignee"),
+      className: "max-lg:hidden",
       cell: (r) =>
         r.assignee_member_id ? (
           memberName(members.get(r.assignee_member_id), r.assignee_member_id)

@@ -501,7 +501,7 @@ describe("occurrence view", () => {
   });
 
   it("shows the events before the crash and the flags at crash time", async () => {
-    const { findByRole, user } = renderRoute(`${BASE}/crashes/c1`, { api: api() });
+    const { findByRole } = renderRoute(`${BASE}/crashes/c1`, { api: api() });
     const before = await findByRole("table", { name: "Before the crash" });
     expect(within(before).getByText("checkout_started")).toBeTruthy();
     const flags = await findByRole("table", { name: "Flags at crash time" });
@@ -575,9 +575,9 @@ describe("releases (08 §2.5 /releases)", () => {
     const a = rapi();
     const { findByRole } = renderRoute(`${BASE}/releases`, { api: a });
     const table = await findByRole("table", { name: "Releases" });
-    expect((await within(table).findByRole("link", { name: "web@1.4.3" })).getAttribute("href")).toBe(
-      `${BASE}/releases/web%401.4.3`,
-    );
+    expect(
+      (await within(table).findByRole("link", { name: "web@1.4.3" })).getAttribute("href"),
+    ).toBe(`${BASE}/releases/web%401.4.3`);
     expect(await within(table).findByText("≈ 99 %")).toBeTruthy();
     expect(within(table).getByText("≈ 98.8 %")).toBeTruthy();
     expect(within(table).getByText("1,200")).toBeTruthy();

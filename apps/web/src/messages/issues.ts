@@ -299,6 +299,7 @@ export const issuesEn = {
     "Upload one file here; CI uploads with `ket sourcemaps upload` or `ket debug-files upload`. Processing starts when the bytes arrive.",
   "artifacts.upload_go": "Upload",
   "artifacts.uploaded": "{name} uploaded and queued",
+  "artifacts.uploaded_col": "Uploaded",
   "artifacts.uploads": "Uploads",
   "artifacts.version": "Version",
 
@@ -377,6 +378,7 @@ export const issuesEn = {
   "alerts.mention_here": "@here",
   "alerts.mention_none": "No mention",
   "alerts.n_filters": "{n} filters",
+  "alerts.one_filter": "1 filter",
   "alerts.name": "Name",
   "alerts.new": "New alert rule",
   "alerts.no_filters": "Every crash of the environment.",

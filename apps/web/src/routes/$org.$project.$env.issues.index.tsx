@@ -292,6 +292,7 @@ function IssueTable({ search }: { search: IssueSearch }) {
         t("issues.issue")
       ),
       label: t("issues.issue"),
+      className: "min-w-60",
       title: (r) => r.title,
       cell: (r) => (
         <span className="flex min-w-0 items-start gap-3 py-1.5">
@@ -331,7 +332,7 @@ function IssueTable({ search }: { search: IssueSearch }) {
       id: "trend",
       header: t(trendPeriod === "14d" ? "issues.period_14d" : "issues.period_24h"),
       label: t("issues.trend"),
-      className: "w-28",
+      className: "w-28 max-lg:hidden",
       cell: (r) => {
         const c = counts.get(r.id);
         if (!c) return <Skeleton className="h-6 w-24" />;
@@ -366,7 +367,7 @@ function IssueTable({ search }: { search: IssueSearch }) {
     {
       id: "first_seen",
       header: t("issues.first_seen"),
-      className: "whitespace-nowrap",
+      className: "whitespace-nowrap max-lg:hidden",
       cell: (r) => (
         <span className="flex flex-col">
           <Ago iso={r.first_seen_at} />

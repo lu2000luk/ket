@@ -287,7 +287,7 @@ function QuestionCard({ q, r }: { q: Question | undefined; r: QuestionResult }) 
       description={`${t(`fb.qtype_${r.type}` as MessageKey)} · ${t("fb.answered", { n: formatNumber(r.answered) })}`}
     >
       <Panel className="flex flex-col gap-4 p-4">
-        <div className="flex flex-wrap gap-8">
+        <div className="flex flex-wrap gap-8 empty:hidden">
           {r.type === "nps" && (
             <>
               <Stat label={t("fb.nps")} value={num(r.nps)} />
@@ -299,6 +299,9 @@ function QuestionCard({ q, r }: { q: Question | undefined; r: QuestionResult }) 
           {r.type === "csat" && <Stat label={t("fb.csat")} value={`${num(r.csat)} %`} />}
           {r.average !== undefined && <Stat label={t("fb.average")} value={num(r.average, 2)} />}
         </div>
+        {r.type === "open_text" && (
+          <p className="text-muted-foreground text-sm">{t("fb.open_text_hint")}</p>
+        )}
         {r.type === "nps" && r.answered > 0 && <NpsBar r={r} />}
         {rows.length > 0 && r.type !== "open_text" && (
           <ChartFrame
