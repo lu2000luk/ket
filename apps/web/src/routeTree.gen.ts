@@ -67,6 +67,10 @@ import { Route as OrgProjectEnvDeployRequestsRequestIdRouteImport } from './rout
 import { Route as OrgProjectEnvEventsExploreRouteImport } from './routes/$org.$project.$env.events.explore'
 import { Route as OrgProjectEnvEventsLiveRouteImport } from './routes/$org.$project.$env.events.live'
 import { Route as OrgProjectEnvEventsWarningsRouteImport } from './routes/$org.$project.$env.events.warnings'
+import { Route as OrgProjectEnvExperimentsIndexRouteImport } from './routes/$org.$project.$env.experiments.index'
+import { Route as OrgProjectEnvExperimentsExperimentIdRouteImport } from './routes/$org.$project.$env.experiments.$experimentId'
+import { Route as OrgProjectEnvExperimentsMetricsRouteImport } from './routes/$org.$project.$env.experiments.metrics'
+import { Route as OrgProjectEnvExperimentsNewRouteImport } from './routes/$org.$project.$env.experiments.new'
 import { Route as OrgProjectEnvExportsIndexRouteImport } from './routes/$org.$project.$env.exports.index'
 import { Route as OrgProjectEnvExportsDestinationIdRouteImport } from './routes/$org.$project.$env.exports.$destinationId'
 import { Route as OrgProjectEnvFeedbackIndexRouteImport } from './routes/$org.$project.$env.feedback.index'
@@ -101,10 +105,14 @@ import { Route as OrgProjectEnvComplianceRequestsIndexRouteImport } from './rout
 import { Route as OrgProjectEnvComplianceRequestsRequestIdRouteImport } from './routes/$org.$project.$env.compliance.requests.$requestId'
 import { Route as OrgProjectEnvEventsDefinitionsIndexRouteImport } from './routes/$org.$project.$env.events.definitions.index'
 import { Route as OrgProjectEnvEventsDefinitionsNameRouteImport } from './routes/$org.$project.$env.events.definitions.$name'
+import { Route as OrgProjectEnvExperimentsExperimentIdIndexRouteImport } from './routes/$org.$project.$env.experiments.$experimentId.index'
+import { Route as OrgProjectEnvExperimentsExperimentIdSetupRouteImport } from './routes/$org.$project.$env.experiments.$experimentId.setup'
 import { Route as OrgProjectEnvFlagsFlagKeyIndexRouteImport } from './routes/$org.$project.$env.flags.$flagKey.index'
+import { Route as OrgProjectEnvFlagsFlagKeyApprovalsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.approvals'
 import { Route as OrgProjectEnvFlagsFlagKeyEnvironmentsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.environments'
 import { Route as OrgProjectEnvFlagsFlagKeyExplainRouteImport } from './routes/$org.$project.$env.flags.$flagKey.explain'
 import { Route as OrgProjectEnvFlagsFlagKeyHistoryRouteImport } from './routes/$org.$project.$env.flags.$flagKey.history'
+import { Route as OrgProjectEnvFlagsFlagKeyOverridesRouteImport } from './routes/$org.$project.$env.flags.$flagKey.overrides'
 import { Route as OrgProjectEnvFlagsFlagKeySettingsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.settings'
 import { Route as OrgProjectEnvFlagsFlagKeyUsageRouteImport } from './routes/$org.$project.$env.flags.$flagKey.usage'
 import { Route as OrgProjectEnvFlagsFlagKeyVariantsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.variants'
@@ -428,6 +436,30 @@ const OrgProjectEnvEventsWarningsRoute =
     path: '/events/warnings',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvExperimentsIndexRoute =
+  OrgProjectEnvExperimentsIndexRouteImport.update({
+    id: '/experiments/',
+    path: '/experiments/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvExperimentsExperimentIdRoute =
+  OrgProjectEnvExperimentsExperimentIdRouteImport.update({
+    id: '/experiments/$experimentId',
+    path: '/experiments/$experimentId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvExperimentsMetricsRoute =
+  OrgProjectEnvExperimentsMetricsRouteImport.update({
+    id: '/experiments/metrics',
+    path: '/experiments/metrics',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvExperimentsNewRoute =
+  OrgProjectEnvExperimentsNewRouteImport.update({
+    id: '/experiments/new',
+    path: '/experiments/new',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvExportsIndexRoute =
   OrgProjectEnvExportsIndexRouteImport.update({
     id: '/exports/',
@@ -630,10 +662,28 @@ const OrgProjectEnvEventsDefinitionsNameRoute =
     path: '/events/definitions/$name',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvExperimentsExperimentIdIndexRoute =
+  OrgProjectEnvExperimentsExperimentIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => OrgProjectEnvExperimentsExperimentIdRoute,
+  } as any)
+const OrgProjectEnvExperimentsExperimentIdSetupRoute =
+  OrgProjectEnvExperimentsExperimentIdSetupRouteImport.update({
+    id: '/setup',
+    path: '/setup',
+    getParentRoute: () => OrgProjectEnvExperimentsExperimentIdRoute,
+  } as any)
 const OrgProjectEnvFlagsFlagKeyIndexRoute =
   OrgProjectEnvFlagsFlagKeyIndexRouteImport.update({
     id: '/',
     path: '/',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyApprovalsRoute =
+  OrgProjectEnvFlagsFlagKeyApprovalsRouteImport.update({
+    id: '/approvals',
+    path: '/approvals',
     getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
   } as any)
 const OrgProjectEnvFlagsFlagKeyEnvironmentsRoute =
@@ -652,6 +702,12 @@ const OrgProjectEnvFlagsFlagKeyHistoryRoute =
   OrgProjectEnvFlagsFlagKeyHistoryRouteImport.update({
     id: '/history',
     path: '/history',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyOverridesRoute =
+  OrgProjectEnvFlagsFlagKeyOverridesRouteImport.update({
+    id: '/overrides',
+    path: '/overrides',
     getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
   } as any)
 const OrgProjectEnvFlagsFlagKeySettingsRoute =
@@ -794,6 +850,9 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
   '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
+  '/$org/$project/$env/experiments/$experimentId': typeof OrgProjectEnvExperimentsExperimentIdRouteWithChildren
+  '/$org/$project/$env/experiments/metrics': typeof OrgProjectEnvExperimentsMetricsRoute
+  '/$org/$project/$env/experiments/new': typeof OrgProjectEnvExperimentsNewRoute
   '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
   '/$org/$project/$env/feedback/$feedbackId': typeof OrgProjectEnvFeedbackFeedbackIdRoute
   '/$org/$project/$env/feedback/clusters': typeof OrgProjectEnvFeedbackClustersRoute
@@ -817,6 +876,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
+  '/$org/$project/$env/experiments/': typeof OrgProjectEnvExperimentsIndexRoute
   '/$org/$project/$env/exports/': typeof OrgProjectEnvExportsIndexRoute
   '/$org/$project/$env/feedback/': typeof OrgProjectEnvFeedbackIndexRoute
   '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
@@ -830,9 +890,12 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
+  '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
+  '/$org/$project/$env/flags/$flagKey/approvals': typeof OrgProjectEnvFlagsFlagKeyApprovalsRoute
   '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
   '/$org/$project/$env/flags/$flagKey/explain': typeof OrgProjectEnvFlagsFlagKeyExplainRoute
   '/$org/$project/$env/flags/$flagKey/history': typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  '/$org/$project/$env/flags/$flagKey/overrides': typeof OrgProjectEnvFlagsFlagKeyOverridesRoute
   '/$org/$project/$env/flags/$flagKey/settings': typeof OrgProjectEnvFlagsFlagKeySettingsRoute
   '/$org/$project/$env/flags/$flagKey/usage': typeof OrgProjectEnvFlagsFlagKeyUsageRoute
   '/$org/$project/$env/flags/$flagKey/variants': typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
@@ -843,6 +906,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
+  '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
   '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
   '/$org/$project/$env/issues/$issueId/': typeof OrgProjectEnvIssuesIssueIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
@@ -901,6 +965,8 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
   '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
+  '/$org/$project/$env/experiments/metrics': typeof OrgProjectEnvExperimentsMetricsRoute
+  '/$org/$project/$env/experiments/new': typeof OrgProjectEnvExperimentsNewRoute
   '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
   '/$org/$project/$env/feedback/$feedbackId': typeof OrgProjectEnvFeedbackFeedbackIdRoute
   '/$org/$project/$env/feedback/clusters': typeof OrgProjectEnvFeedbackClustersRoute
@@ -922,6 +988,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/connectors': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/crashes': typeof OrgProjectEnvCrashesIndexRoute
   '/$org/$project/$env/deploy-requests': typeof OrgProjectEnvDeployRequestsIndexRoute
+  '/$org/$project/$env/experiments': typeof OrgProjectEnvExperimentsIndexRoute
   '/$org/$project/$env/exports': typeof OrgProjectEnvExportsIndexRoute
   '/$org/$project/$env/feedback': typeof OrgProjectEnvFeedbackIndexRoute
   '/$org/$project/$env/flags': typeof OrgProjectEnvFlagsIndexRoute
@@ -935,9 +1002,12 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/webhooks': typeof OrgProjectEnvWebhooksIndexRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
+  '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
+  '/$org/$project/$env/flags/$flagKey/approvals': typeof OrgProjectEnvFlagsFlagKeyApprovalsRoute
   '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
   '/$org/$project/$env/flags/$flagKey/explain': typeof OrgProjectEnvFlagsFlagKeyExplainRoute
   '/$org/$project/$env/flags/$flagKey/history': typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  '/$org/$project/$env/flags/$flagKey/overrides': typeof OrgProjectEnvFlagsFlagKeyOverridesRoute
   '/$org/$project/$env/flags/$flagKey/settings': typeof OrgProjectEnvFlagsFlagKeySettingsRoute
   '/$org/$project/$env/flags/$flagKey/usage': typeof OrgProjectEnvFlagsFlagKeyUsageRoute
   '/$org/$project/$env/flags/$flagKey/variants': typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
@@ -948,6 +1018,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   '/$org/$project/$env/compliance/requests': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions': typeof OrgProjectEnvEventsDefinitionsIndexRoute
+  '/$org/$project/$env/experiments/$experimentId': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
   '/$org/$project/$env/issues/$issueId': typeof OrgProjectEnvIssuesIssueIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdIndexRoute
@@ -1012,6 +1083,9 @@ export interface FileRoutesById {
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
   '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
+  '/$org/$project/$env/experiments/$experimentId': typeof OrgProjectEnvExperimentsExperimentIdRouteWithChildren
+  '/$org/$project/$env/experiments/metrics': typeof OrgProjectEnvExperimentsMetricsRoute
+  '/$org/$project/$env/experiments/new': typeof OrgProjectEnvExperimentsNewRoute
   '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
   '/$org/$project/$env/feedback/$feedbackId': typeof OrgProjectEnvFeedbackFeedbackIdRoute
   '/$org/$project/$env/feedback/clusters': typeof OrgProjectEnvFeedbackClustersRoute
@@ -1035,6 +1109,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
+  '/$org/$project/$env/experiments/': typeof OrgProjectEnvExperimentsIndexRoute
   '/$org/$project/$env/exports/': typeof OrgProjectEnvExportsIndexRoute
   '/$org/$project/$env/feedback/': typeof OrgProjectEnvFeedbackIndexRoute
   '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
@@ -1048,9 +1123,12 @@ export interface FileRoutesById {
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
+  '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
+  '/$org/$project/$env/flags/$flagKey/approvals': typeof OrgProjectEnvFlagsFlagKeyApprovalsRoute
   '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
   '/$org/$project/$env/flags/$flagKey/explain': typeof OrgProjectEnvFlagsFlagKeyExplainRoute
   '/$org/$project/$env/flags/$flagKey/history': typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  '/$org/$project/$env/flags/$flagKey/overrides': typeof OrgProjectEnvFlagsFlagKeyOverridesRoute
   '/$org/$project/$env/flags/$flagKey/settings': typeof OrgProjectEnvFlagsFlagKeySettingsRoute
   '/$org/$project/$env/flags/$flagKey/usage': typeof OrgProjectEnvFlagsFlagKeyUsageRoute
   '/$org/$project/$env/flags/$flagKey/variants': typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
@@ -1061,6 +1139,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
+  '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
   '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
   '/$org/$project/$env/issues/$issueId/': typeof OrgProjectEnvIssuesIssueIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
@@ -1126,6 +1205,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
     | '/$org/$project/$env/events/warnings'
+    | '/$org/$project/$env/experiments/$experimentId'
+    | '/$org/$project/$env/experiments/metrics'
+    | '/$org/$project/$env/experiments/new'
     | '/$org/$project/$env/exports/$destinationId'
     | '/$org/$project/$env/feedback/$feedbackId'
     | '/$org/$project/$env/feedback/clusters'
@@ -1149,6 +1231,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/connectors/'
     | '/$org/$project/$env/crashes/'
     | '/$org/$project/$env/deploy-requests/'
+    | '/$org/$project/$env/experiments/'
     | '/$org/$project/$env/exports/'
     | '/$org/$project/$env/feedback/'
     | '/$org/$project/$env/flags/'
@@ -1162,9 +1245,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/webhooks/'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
+    | '/$org/$project/$env/experiments/$experimentId/setup'
+    | '/$org/$project/$env/flags/$flagKey/approvals'
     | '/$org/$project/$env/flags/$flagKey/environments'
     | '/$org/$project/$env/flags/$flagKey/explain'
     | '/$org/$project/$env/flags/$flagKey/history'
+    | '/$org/$project/$env/flags/$flagKey/overrides'
     | '/$org/$project/$env/flags/$flagKey/settings'
     | '/$org/$project/$env/flags/$flagKey/usage'
     | '/$org/$project/$env/flags/$flagKey/variants'
@@ -1175,6 +1261,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
+    | '/$org/$project/$env/experiments/$experimentId/'
     | '/$org/$project/$env/flags/$flagKey/'
     | '/$org/$project/$env/issues/$issueId/'
     | '/$org/$project/$env/scripts/$scriptId/'
@@ -1233,6 +1320,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
     | '/$org/$project/$env/events/warnings'
+    | '/$org/$project/$env/experiments/metrics'
+    | '/$org/$project/$env/experiments/new'
     | '/$org/$project/$env/exports/$destinationId'
     | '/$org/$project/$env/feedback/$feedbackId'
     | '/$org/$project/$env/feedback/clusters'
@@ -1254,6 +1343,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/connectors'
     | '/$org/$project/$env/crashes'
     | '/$org/$project/$env/deploy-requests'
+    | '/$org/$project/$env/experiments'
     | '/$org/$project/$env/exports'
     | '/$org/$project/$env/feedback'
     | '/$org/$project/$env/flags'
@@ -1267,9 +1357,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/webhooks'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
+    | '/$org/$project/$env/experiments/$experimentId/setup'
+    | '/$org/$project/$env/flags/$flagKey/approvals'
     | '/$org/$project/$env/flags/$flagKey/environments'
     | '/$org/$project/$env/flags/$flagKey/explain'
     | '/$org/$project/$env/flags/$flagKey/history'
+    | '/$org/$project/$env/flags/$flagKey/overrides'
     | '/$org/$project/$env/flags/$flagKey/settings'
     | '/$org/$project/$env/flags/$flagKey/usage'
     | '/$org/$project/$env/flags/$flagKey/variants'
@@ -1280,6 +1373,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
     | '/$org/$project/$env/compliance/requests'
     | '/$org/$project/$env/events/definitions'
+    | '/$org/$project/$env/experiments/$experimentId'
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/issues/$issueId'
     | '/$org/$project/$env/scripts/$scriptId'
@@ -1343,6 +1437,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
     | '/$org/$project/$env/events/warnings'
+    | '/$org/$project/$env/experiments/$experimentId'
+    | '/$org/$project/$env/experiments/metrics'
+    | '/$org/$project/$env/experiments/new'
     | '/$org/$project/$env/exports/$destinationId'
     | '/$org/$project/$env/feedback/$feedbackId'
     | '/$org/$project/$env/feedback/clusters'
@@ -1366,6 +1463,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/connectors/'
     | '/$org/$project/$env/crashes/'
     | '/$org/$project/$env/deploy-requests/'
+    | '/$org/$project/$env/experiments/'
     | '/$org/$project/$env/exports/'
     | '/$org/$project/$env/feedback/'
     | '/$org/$project/$env/flags/'
@@ -1379,9 +1477,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/webhooks/'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
+    | '/$org/$project/$env/experiments/$experimentId/setup'
+    | '/$org/$project/$env/flags/$flagKey/approvals'
     | '/$org/$project/$env/flags/$flagKey/environments'
     | '/$org/$project/$env/flags/$flagKey/explain'
     | '/$org/$project/$env/flags/$flagKey/history'
+    | '/$org/$project/$env/flags/$flagKey/overrides'
     | '/$org/$project/$env/flags/$flagKey/settings'
     | '/$org/$project/$env/flags/$flagKey/usage'
     | '/$org/$project/$env/flags/$flagKey/variants'
@@ -1392,6 +1493,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
+    | '/$org/$project/$env/experiments/$experimentId/'
     | '/$org/$project/$env/flags/$flagKey/'
     | '/$org/$project/$env/issues/$issueId/'
     | '/$org/$project/$env/scripts/$scriptId/'
@@ -1819,6 +1921,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvEventsWarningsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/experiments/': {
+      id: '/$org/$project/$env/experiments/'
+      path: '/experiments'
+      fullPath: '/$org/$project/$env/experiments/'
+      preLoaderRoute: typeof OrgProjectEnvExperimentsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/experiments/$experimentId': {
+      id: '/$org/$project/$env/experiments/$experimentId'
+      path: '/experiments/$experimentId'
+      fullPath: '/$org/$project/$env/experiments/$experimentId'
+      preLoaderRoute: typeof OrgProjectEnvExperimentsExperimentIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/experiments/metrics': {
+      id: '/$org/$project/$env/experiments/metrics'
+      path: '/experiments/metrics'
+      fullPath: '/$org/$project/$env/experiments/metrics'
+      preLoaderRoute: typeof OrgProjectEnvExperimentsMetricsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/experiments/new': {
+      id: '/$org/$project/$env/experiments/new'
+      path: '/experiments/new'
+      fullPath: '/$org/$project/$env/experiments/new'
+      preLoaderRoute: typeof OrgProjectEnvExperimentsNewRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/exports/': {
       id: '/$org/$project/$env/exports/'
       path: '/exports'
@@ -2057,11 +2187,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvEventsDefinitionsNameRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/experiments/$experimentId/': {
+      id: '/$org/$project/$env/experiments/$experimentId/'
+      path: '/'
+      fullPath: '/$org/$project/$env/experiments/$experimentId/'
+      preLoaderRoute: typeof OrgProjectEnvExperimentsExperimentIdIndexRouteImport
+      parentRoute: typeof OrgProjectEnvExperimentsExperimentIdRoute
+    }
+    '/$org/$project/$env/experiments/$experimentId/setup': {
+      id: '/$org/$project/$env/experiments/$experimentId/setup'
+      path: '/setup'
+      fullPath: '/$org/$project/$env/experiments/$experimentId/setup'
+      preLoaderRoute: typeof OrgProjectEnvExperimentsExperimentIdSetupRouteImport
+      parentRoute: typeof OrgProjectEnvExperimentsExperimentIdRoute
+    }
     '/$org/$project/$env/flags/$flagKey/': {
       id: '/$org/$project/$env/flags/$flagKey/'
       path: '/'
       fullPath: '/$org/$project/$env/flags/$flagKey/'
       preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyIndexRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/approvals': {
+      id: '/$org/$project/$env/flags/$flagKey/approvals'
+      path: '/approvals'
+      fullPath: '/$org/$project/$env/flags/$flagKey/approvals'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyApprovalsRouteImport
       parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
     }
     '/$org/$project/$env/flags/$flagKey/environments': {
@@ -2083,6 +2234,13 @@ declare module '@tanstack/react-router' {
       path: '/history'
       fullPath: '/$org/$project/$env/flags/$flagKey/history'
       preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyHistoryRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/overrides': {
+      id: '/$org/$project/$env/flags/$flagKey/overrides'
+      path: '/overrides'
+      fullPath: '/$org/$project/$env/flags/$flagKey/overrides'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyOverridesRouteImport
       parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
     }
     '/$org/$project/$env/flags/$flagKey/settings': {
@@ -2186,10 +2344,30 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface OrgProjectEnvExperimentsExperimentIdRouteChildren {
+  OrgProjectEnvExperimentsExperimentIdSetupRoute: typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
+  OrgProjectEnvExperimentsExperimentIdIndexRoute: typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
+}
+
+const OrgProjectEnvExperimentsExperimentIdRouteChildren: OrgProjectEnvExperimentsExperimentIdRouteChildren =
+  {
+    OrgProjectEnvExperimentsExperimentIdSetupRoute:
+      OrgProjectEnvExperimentsExperimentIdSetupRoute,
+    OrgProjectEnvExperimentsExperimentIdIndexRoute:
+      OrgProjectEnvExperimentsExperimentIdIndexRoute,
+  }
+
+const OrgProjectEnvExperimentsExperimentIdRouteWithChildren =
+  OrgProjectEnvExperimentsExperimentIdRoute._addFileChildren(
+    OrgProjectEnvExperimentsExperimentIdRouteChildren,
+  )
+
 interface OrgProjectEnvFlagsFlagKeyRouteChildren {
+  OrgProjectEnvFlagsFlagKeyApprovalsRoute: typeof OrgProjectEnvFlagsFlagKeyApprovalsRoute
   OrgProjectEnvFlagsFlagKeyEnvironmentsRoute: typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
   OrgProjectEnvFlagsFlagKeyExplainRoute: typeof OrgProjectEnvFlagsFlagKeyExplainRoute
   OrgProjectEnvFlagsFlagKeyHistoryRoute: typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  OrgProjectEnvFlagsFlagKeyOverridesRoute: typeof OrgProjectEnvFlagsFlagKeyOverridesRoute
   OrgProjectEnvFlagsFlagKeySettingsRoute: typeof OrgProjectEnvFlagsFlagKeySettingsRoute
   OrgProjectEnvFlagsFlagKeyUsageRoute: typeof OrgProjectEnvFlagsFlagKeyUsageRoute
   OrgProjectEnvFlagsFlagKeyVariantsRoute: typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
@@ -2198,12 +2376,16 @@ interface OrgProjectEnvFlagsFlagKeyRouteChildren {
 
 const OrgProjectEnvFlagsFlagKeyRouteChildren: OrgProjectEnvFlagsFlagKeyRouteChildren =
   {
+    OrgProjectEnvFlagsFlagKeyApprovalsRoute:
+      OrgProjectEnvFlagsFlagKeyApprovalsRoute,
     OrgProjectEnvFlagsFlagKeyEnvironmentsRoute:
       OrgProjectEnvFlagsFlagKeyEnvironmentsRoute,
     OrgProjectEnvFlagsFlagKeyExplainRoute:
       OrgProjectEnvFlagsFlagKeyExplainRoute,
     OrgProjectEnvFlagsFlagKeyHistoryRoute:
       OrgProjectEnvFlagsFlagKeyHistoryRoute,
+    OrgProjectEnvFlagsFlagKeyOverridesRoute:
+      OrgProjectEnvFlagsFlagKeyOverridesRoute,
     OrgProjectEnvFlagsFlagKeySettingsRoute:
       OrgProjectEnvFlagsFlagKeySettingsRoute,
     OrgProjectEnvFlagsFlagKeyUsageRoute: OrgProjectEnvFlagsFlagKeyUsageRoute,
@@ -2271,6 +2453,9 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvEventsExploreRoute: typeof OrgProjectEnvEventsExploreRoute
   OrgProjectEnvEventsLiveRoute: typeof OrgProjectEnvEventsLiveRoute
   OrgProjectEnvEventsWarningsRoute: typeof OrgProjectEnvEventsWarningsRoute
+  OrgProjectEnvExperimentsExperimentIdRoute: typeof OrgProjectEnvExperimentsExperimentIdRouteWithChildren
+  OrgProjectEnvExperimentsMetricsRoute: typeof OrgProjectEnvExperimentsMetricsRoute
+  OrgProjectEnvExperimentsNewRoute: typeof OrgProjectEnvExperimentsNewRoute
   OrgProjectEnvExportsDestinationIdRoute: typeof OrgProjectEnvExportsDestinationIdRoute
   OrgProjectEnvFeedbackFeedbackIdRoute: typeof OrgProjectEnvFeedbackFeedbackIdRoute
   OrgProjectEnvFeedbackClustersRoute: typeof OrgProjectEnvFeedbackClustersRoute
@@ -2294,6 +2479,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvConnectorsIndexRoute: typeof OrgProjectEnvConnectorsIndexRoute
   OrgProjectEnvCrashesIndexRoute: typeof OrgProjectEnvCrashesIndexRoute
   OrgProjectEnvDeployRequestsIndexRoute: typeof OrgProjectEnvDeployRequestsIndexRoute
+  OrgProjectEnvExperimentsIndexRoute: typeof OrgProjectEnvExperimentsIndexRoute
   OrgProjectEnvExportsIndexRoute: typeof OrgProjectEnvExportsIndexRoute
   OrgProjectEnvFeedbackIndexRoute: typeof OrgProjectEnvFeedbackIndexRoute
   OrgProjectEnvFlagsIndexRoute: typeof OrgProjectEnvFlagsIndexRoute
@@ -2347,6 +2533,10 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvEventsExploreRoute: OrgProjectEnvEventsExploreRoute,
   OrgProjectEnvEventsLiveRoute: OrgProjectEnvEventsLiveRoute,
   OrgProjectEnvEventsWarningsRoute: OrgProjectEnvEventsWarningsRoute,
+  OrgProjectEnvExperimentsExperimentIdRoute:
+    OrgProjectEnvExperimentsExperimentIdRouteWithChildren,
+  OrgProjectEnvExperimentsMetricsRoute: OrgProjectEnvExperimentsMetricsRoute,
+  OrgProjectEnvExperimentsNewRoute: OrgProjectEnvExperimentsNewRoute,
   OrgProjectEnvExportsDestinationIdRoute:
     OrgProjectEnvExportsDestinationIdRoute,
   OrgProjectEnvFeedbackFeedbackIdRoute: OrgProjectEnvFeedbackFeedbackIdRoute,
@@ -2372,6 +2562,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvConnectorsIndexRoute: OrgProjectEnvConnectorsIndexRoute,
   OrgProjectEnvCrashesIndexRoute: OrgProjectEnvCrashesIndexRoute,
   OrgProjectEnvDeployRequestsIndexRoute: OrgProjectEnvDeployRequestsIndexRoute,
+  OrgProjectEnvExperimentsIndexRoute: OrgProjectEnvExperimentsIndexRoute,
   OrgProjectEnvExportsIndexRoute: OrgProjectEnvExportsIndexRoute,
   OrgProjectEnvFeedbackIndexRoute: OrgProjectEnvFeedbackIndexRoute,
   OrgProjectEnvFlagsIndexRoute: OrgProjectEnvFlagsIndexRoute,

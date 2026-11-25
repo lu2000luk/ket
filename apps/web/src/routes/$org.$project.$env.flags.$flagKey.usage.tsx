@@ -1,33 +1,19 @@
-// Where the flag is used: exposures in this env (`flags.exposures`), code references uploaded by `ket flags scan`
-// (`flags.code_refs`, 05 §7.2) and how app code reads it.
+// Where the flag is used: exposures in this env (`flags.exposures`) as KPIs and a chart, code references uploaded by
+// `ket flags scan` (`flags.code_refs`, 05 §7.2) and how app code reads it.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { Choice } from "@/components/flags/choice";
-import { ExposureChart, type ExposureRow } from "@/components/flags/exposure-chart";
+import { columns, ExposureChart, type ExposureRow } from "@/components/flags/exposure-chart";
 import { useFlag } from "@/components/flags/use-flag";
-import { QueryError } from "@/components/states";
+import { KpiCard, KpiStrip } from "@/components/kpi";
+import { Panel, Section } from "@/components/page";
+import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardDescription,
-  CardHeader,
-  CardPanel,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useApi, useOpQuery } from "@/lib/api";
 import { type EnvFlag, sdkSnippet } from "@/lib/flags";
-import { formatDateTime, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/usage")({
   component: Usage,
@@ -72,107 +58,158 @@ function Usage() {
   const snippet = sdkSnippet(f);
   const allRefs = refs.data?.pages.flatMap((p) => p.refs) ?? [];
 
+  const series = exposures.data?.series ?? [];
+  const totals = new Map<string, number>();
+  for (const r of series) totals.set(r.variant, (totals.get(r.variant) ?? 0) + r.exposures);
+  const top = [...totals].sort((a, b) => b[1] - a[1])[0];
+  const refColumns: Column<CodeRef>[] = [
+    {
+      id: "location",
+      header: t("flags.location"),
+      title: (r) => `${r.path}:${r.line}`,
+      cell: (r) => (
+        <span className="truncate text-mono">
+          {r.path}:{r.line}
+        </span>
+      ),
+    },
+    {
+      id: "repo",
+      header: t("flags.repo"),
+      title: (r) => r.repo,
+      cell: (r) => <span className="truncate text-mono text-muted-foreground">{r.repo}</span>,
+    },
+    {
+      id: "branch",
+      header: t("flags.branch"),
+      cell: (r) => <span className="text-mono">{r.branch}</span>,
+    },
+    {
+      id: "commit",
+      header: t("flags.commit"),
+      cell: (r) => <code className="text-mono">{r.commit_sha.slice(0, 12)}</code>,
+    },
+    {
+      id: "uploaded",
+      header: t("flags.uploaded"),
+      cell: (r) => (
+        <time dateTime={r.uploaded_at} title={formatDateTime(r.uploaded_at)}>
+          {formatAgo(r.uploaded_at)}
+        </time>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("flags.exposures_in", { env: env.name })}</CardTitle>
-          <CardDescription>
-            {f.track_exposures ? t("flags.exposures_help") : t("flags.exposures_off")}
-          </CardDescription>
-          <CardAction>
-            <Choice
-              label={t("flags.range")}
-              value={days}
-              options={RANGES.map((d) => [d, t("flags.last_days", { n: d })])}
-              onChange={setDays}
-            />
-          </CardAction>
-        </CardHeader>
-        <CardPanel>
-          {exposures.isError ? (
-            <QueryError error={exposures.error} retry={() => exposures.refetch()} />
-          ) : exposures.isPending ? (
-            <Skeleton className="h-60 w-full" />
-          ) : (
-            <ExposureChart rows={exposures.data.series} />
+    <div className="flex min-w-0 flex-col gap-8">
+      <KpiStrip label={t("flags.usage_kpis")}>
+        <KpiCard
+          compare={false}
+          label={t("flags.kpi_exposures", { n: days })}
+          value={
+            exposures.isError
+              ? null
+              : exposures.isPending
+                ? undefined
+                : series.reduce((a, r) => a + r.exposures, 0)
+          }
+          loading={exposures.isPending}
+          error={exposures.isError}
+          series={columns(series).days.map((d) =>
+            series.filter((r) => r.day === d).reduce((a, r) => a + r.exposures, 0),
           )}
-        </CardPanel>
-      </Card>
+        />
+        <KpiCard
+          compare={false}
+          label={t("flags.kpi_top_variant")}
+          value={top ? top[1] : exposures.isPending ? undefined : 0}
+          loading={exposures.isPending}
+          error={exposures.isError}
+          footer={top ? <code className="text-mono">{top[0]}</code> : undefined}
+        />
+        <KpiCard
+          compare={false}
+          label={t("flags.code_refs")}
+          value={refs.isError ? null : refs.isPending ? undefined : allRefs.length}
+          loading={refs.isPending}
+          error={refs.isError}
+        />
+      </KpiStrip>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("flags.code_refs")}</CardTitle>
-          <CardDescription>{t("flags.code_refs_help")}</CardDescription>
-        </CardHeader>
-        <CardPanel className="flex flex-col gap-3">
+      <Panel className="p-4">
+        {exposures.isError ? (
+          <QueryError error={exposures.error} retry={() => exposures.refetch()} className="" />
+        ) : exposures.isPending ? (
+          <ChartSkeleton height={240} />
+        ) : (
+          <ExposureChart
+            rows={series}
+            title={t("flags.exposures_in", { env: env.name })}
+            description={f.track_exposures ? t("flags.exposures_help") : t("flags.exposures_off")}
+            actions={
+              <Choice
+                label={t("flags.range")}
+                value={days}
+                options={RANGES.map((d) => [d, t("flags.last_days", { n: d })])}
+                onChange={setDays}
+              />
+            }
+          />
+        )}
+      </Panel>
+
+      <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Section title={t("flags.code_refs")} description={t("flags.code_refs_help")}>
           {refs.isError ? (
-            <QueryError error={refs.error} retry={() => refs.refetch()} />
-          ) : refs.isPending ? (
-            <Skeleton className="h-24 w-full" />
-          ) : allRefs.length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("flags.no_code_refs")}</p>
+            <QueryError error={refs.error} retry={() => refs.refetch()} className="" />
           ) : (
-            <Table aria-label={t("flags.code_refs")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("flags.repo")}</TableHead>
-                  <TableHead>{t("flags.branch")}</TableHead>
-                  <TableHead>{t("flags.location")}</TableHead>
-                  <TableHead>{t("flags.commit")}</TableHead>
-                  <TableHead>{t("flags.uploaded")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {allRefs.map((r) => (
-                  <TableRow key={`${r.repo}|${r.branch}|${r.path}|${r.line}`}>
-                    <TableCell className="font-mono text-xs">{r.repo}</TableCell>
-                    <TableCell className="font-mono text-xs">{r.branch}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {r.path}:{r.line}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{r.commit_sha.slice(0, 12)}</TableCell>
-                    <TableCell className="text-xs">{formatDateTime(r.uploaded_at)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataGrid
+              id="flag-code-refs"
+              label={t("flags.code_refs")}
+              columns={refColumns}
+              rows={refs.isPending ? undefined : allRefs}
+              rowKey={(r) => `${r.repo}|${r.branch}|${r.path}|${r.line}`}
+              loading={refs.isPending}
+              controls={false}
+              empty={
+                <EmptyState
+                  title={t("flags.no_code_refs")}
+                  description={t("flags.scan_hint")}
+                  action={<code className="text-mono">ket flags scan --repo . --branch main</code>}
+                />
+              }
+              footer={
+                refs.hasNextPage && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={refs.isFetchingNextPage}
+                    onClick={() => refs.fetchNextPage()}
+                  >
+                    {t("flags.load_more")}
+                  </Button>
+                )
+              }
+            />
           )}
-          {refs.hasNextPage && (
-            <div>
-              <Button
-                size="sm"
-                variant="outline"
-                loading={refs.isFetchingNextPage}
-                onClick={() => refs.fetchNextPage()}
-              >
-                {t("flags.load_more")}
-              </Button>
-            </div>
-          )}
-          <p className="text-muted-foreground text-xs">
-            {t("flags.scan_hint")}{" "}
-            <code className="font-mono">ket flags scan --repo . --branch main</code>
-          </p>
-        </CardPanel>
-      </Card>
+        </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("flags.snippet")}</CardTitle>
-          <CardDescription>{t("flags.snippet_help")}</CardDescription>
-        </CardHeader>
-        <CardPanel className="flex flex-col gap-2">
-          <span className="font-medium text-xs">{t("flags.snippet_js")}</span>
-          <pre className="overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
-            {snippet.js}
-          </pre>
-          <span className="font-medium text-xs">{t("flags.snippet_react")}</span>
-          <pre className="overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
-            {snippet.react}
-          </pre>
-        </CardPanel>
-      </Card>
+        <Section title={t("flags.snippet")} description={t("flags.snippet_help")}>
+          <Panel className="flex flex-col divide-y">
+            {(
+              [
+                ["flags.snippet_js", snippet.js],
+                ["flags.snippet_react", snippet.react],
+              ] as const
+            ).map(([label, code]) => (
+              <div key={label} className="flex min-w-0 flex-col gap-2 p-4">
+                <span className="text-micro text-muted-foreground uppercase">{t(label)}</span>
+                <pre className="overflow-auto rounded-lg bg-muted p-3 text-mono">{code}</pre>
+              </div>
+            ))}
+          </Panel>
+        </Section>
+      </div>
     </div>
   );
 }

@@ -1,9 +1,11 @@
 // Flag definition settings (project level, 05 §2.1, §7.2): name, description, lifecycle, owner, expiry, tags, client
 // visibility; renaming the key; archive (served unchanged for 30 days, OD-49) and restore.
+
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Choice } from "@/components/flags/choice";
 import { useFlag } from "@/components/flags/use-flag";
+import { Section } from "@/components/page";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -14,7 +16,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -96,13 +97,10 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
   ].filter(Boolean) as string[];
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("flags.details")}</CardTitle>
-        </CardHeader>
-        <CardPanel>
-          <fieldset disabled={!canWrite} className="grid max-w-2xl gap-4">
+    <div className="flex max-w-[640px] flex-col gap-8">
+      <Section title={t("flags.details")} bordered>
+        <div className="p-4">
+          <fieldset disabled={!canWrite} className="grid gap-4">
             <Field>
               <FieldLabel>{t("flags.name")}</FieldLabel>
               <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
@@ -210,16 +208,12 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
               </Button>
             </div>
           </fieldset>
-        </CardPanel>
-      </Card>
+        </div>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("flags.rename")}</CardTitle>
-          <CardDescription>{t("flags.rename_help")}</CardDescription>
-        </CardHeader>
-        <CardPanel>
-          <fieldset disabled={!canWrite} className="flex max-w-2xl flex-col gap-2">
+      <Section title={t("flags.rename")} description={t("flags.rename_help")} bordered>
+        <div className="p-4">
+          <fieldset disabled={!canWrite} className="flex flex-col gap-2">
             <div className="flex gap-2">
               <Input
                 aria-label={t("flags.new_key")}
@@ -246,19 +240,19 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
               </p>
             )}
           </fieldset>
-        </CardPanel>
-      </Card>
+        </div>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{f.archived_at ? t("flags.restore") : t("flags.archive")}</CardTitle>
-          <CardDescription>
-            {f.archived_at
-              ? t("flags.restore_help", { at: formatDateTime(f.archived_at) })
-              : t("flags.archive_help")}
-          </CardDescription>
-        </CardHeader>
-        <CardPanel>
+      <Section
+        title={f.archived_at ? t("flags.restore") : t("flags.archive")}
+        description={
+          f.archived_at
+            ? t("flags.restore_help", { at: formatDateTime(f.archived_at) })
+            : t("flags.archive_help")
+        }
+        bordered
+      >
+        <div className="p-4">
           {f.archived_at ? (
             <Button
               variant="outline"
@@ -277,8 +271,8 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
               {t("flags.archive")}
             </Button>
           )}
-        </CardPanel>
-      </Card>
+        </div>
+      </Section>
 
       <AlertDialog open={archive} onOpenChange={setArchive}>
         <AlertDialogPopup>

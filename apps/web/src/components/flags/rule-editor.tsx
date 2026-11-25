@@ -1,9 +1,7 @@
 // `<RuleEditor>` (08 §2.1): ordered targeting rules, each a KEX condition and what it serves; first match wins.
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { Badge } from "@/components/ui/badge";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { describeServe, type Rule, ruleServe, withServe } from "@/lib/flags";
 import { t } from "@/lib/i18n";
@@ -43,6 +41,7 @@ export function RuleEditor({
   compiled,
   onChange,
   onValidity,
+  marker,
 }: {
   projectId: string;
   rules: Rule[];
@@ -51,6 +50,8 @@ export function RuleEditor({
   compiled: Record<string, Rule>;
   onChange: (rules: Rule[]) => void;
   onValidity: (id: string, ok: boolean) => void;
+  /** badges after a rule's title: its experiment, its rollout plan */
+  marker?: (ruleId: string) => ReactNode;
 }) {
   const rows = useRowFocus<HTMLOListElement>(rules.length);
   const set = (i: number, r: Rule) => onChange(rules.map((x, j) => (j === i ? r : x)));
@@ -62,89 +63,101 @@ export function RuleEditor({
 
   return (
     <div className="flex flex-col gap-3">
-      {rules.length === 0 && <p className="text-muted-foreground text-sm">{t("flags.no_rules")}</p>}
-      <ol ref={rows.list} className="flex flex-col gap-3" aria-label={t("flags.rules")}>
+      {rules.length === 0 && (
+        <p className="rounded-xl border border-dashed px-4 py-6 text-center text-meta text-muted-foreground">
+          {t("flags.no_rules")}
+        </p>
+      )}
+      <ol
+        ref={rows.list}
+        className={rules.length ? "flex flex-col divide-y rounded-xl border bg-card" : "hidden"}
+        aria-label={t("flags.rules")}
+      >
         {rules.map((r, i) => {
           const label = t("flags.rule_n", { n: i + 1 });
           const id = r.id ?? `#${i}`;
           return (
-            <li key={id}>
-              <Card>
-                <CardHeader className="flex flex-row items-center gap-2">
-                  <CardTitle className="text-sm">{label}</CardTitle>
-                  <Badge variant="outline" className="font-mono">
-                    {id}
-                  </Badge>
-                  <LocalityBadge
-                    locality={compiled[id]?.expr === r.expr ? compiled[id]?.locality : undefined}
-                  />
-                  <span className="truncate text-muted-foreground text-xs">
-                    {describeServe(ruleServe(r))}
-                  </span>
-                  <div className="ms-auto flex gap-1">
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("flags.rule_up", { label })}
-                      disabled={i === 0}
-                      onClick={() => move(i, -1)}
-                    >
-                      <ArrowUp aria-hidden />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("flags.rule_down", { label })}
-                      disabled={i === rules.length - 1}
-                      onClick={() => move(i, 1)}
-                    >
-                      <ArrowDown aria-hidden />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("flags.rule_remove", { label })}
-                      onClick={() => {
-                        onValidity(id, true);
-                        rows.focus("add");
-                        onChange(rules.filter((_, j) => j !== i));
-                      }}
-                    >
-                      <Trash2 aria-hidden />
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardPanel className="flex flex-col gap-4">
-                  <Input
-                    aria-label={t("flags.rule_name_of", { label })}
-                    placeholder={t("flags.rule_name")}
-                    value={r.name ?? ""}
-                    onChange={(e) => {
-                      const { name: _n, ...rest } = r;
-                      set(i, e.target.value ? { ...rest, name: e.target.value } : rest);
+            <li key={id} className="flex min-w-0 flex-col gap-4 p-4">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-muted text-micro text-muted-foreground tabular-nums">
+                  {i + 1}
+                </span>
+                <h3 className="font-semibold text-body">{label}</h3>
+                <code className="text-mono text-muted-foreground">{id}</code>
+                <LocalityBadge
+                  locality={compiled[id]?.expr === r.expr ? compiled[id]?.locality : undefined}
+                />
+                {marker?.(id)}
+                <span className="min-w-0 truncate text-meta text-muted-foreground">
+                  {describeServe(ruleServe(r))}
+                </span>
+                <div className="ms-auto flex gap-1">
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t("flags.rule_up", { label })}
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    <ArrowUp aria-hidden />
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t("flags.rule_down", { label })}
+                    disabled={i === rules.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown aria-hidden />
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t("flags.rule_remove", { label })}
+                    onClick={() => {
+                      onValidity(id, true);
+                      rows.focus("add");
+                      onChange(rules.filter((_, j) => j !== i));
                     }}
+                  >
+                    <Trash2 aria-hidden />
+                  </Button>
+                </div>
+              </div>
+              <Input
+                aria-label={t("flags.rule_name_of", { label })}
+                placeholder={t("flags.rule_name")}
+                value={r.name ?? ""}
+                onChange={(e) => {
+                  const { name: _n, ...rest } = r;
+                  set(i, e.target.value ? { ...rest, name: e.target.value } : rest);
+                }}
+              />
+              <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-micro text-muted-foreground uppercase">
+                    {t("flags.rule_if")}
+                  </span>
+                  <KexInput
+                    projectId={projectId}
+                    label={t("flags.condition_of", { label })}
+                    value={r.expr ?? ""}
+                    onChange={(expr) => set(i, { ...r, expr })}
+                    onValidity={(ok) => onValidity(id, ok)}
                   />
-                  <div className="flex flex-col gap-1">
-                    <span className="font-medium text-sm">{t("flags.rule_if")}</span>
-                    <KexInput
-                      projectId={projectId}
-                      label={t("flags.condition_of", { label })}
-                      value={r.expr ?? ""}
-                      onChange={(expr) => set(i, { ...r, expr })}
-                      onValidity={(ok) => onValidity(id, ok)}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <span className="font-medium text-sm">{t("flags.rule_then")}</span>
-                    <ServeEditor
-                      label={label}
-                      variants={variants}
-                      value={ruleServe(r)}
-                      onChange={(s) => set(i, withServe(r, s))}
-                    />
-                  </div>
-                </CardPanel>
-              </Card>
+                </div>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-micro text-muted-foreground uppercase">
+                    {t("flags.rule_then")}
+                  </span>
+                  <ServeEditor
+                    label={label}
+                    variants={variants}
+                    value={ruleServe(r)}
+                    onChange={(s) => set(i, withServe(r, s))}
+                  />
+                </div>
+              </div>
             </li>
           );
         })}

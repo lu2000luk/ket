@@ -1,10 +1,12 @@
 // Variants and payloads (project level, every env): keys, typed values, names; enum members; for json flags (remote
 // config, 05 §9) the optional JSON Schema every variant value must satisfy. Saved with `flags.update_definition`.
+
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useFlag } from "@/components/flags/use-flag";
 import { JsonInput, ValueInput } from "@/components/flags/value-input";
+import { Section } from "@/components/page";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -15,7 +17,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -82,15 +83,15 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
   const submit = () => (removed.length ? setConfirm(true) : save.mutate(input));
 
   return (
-    <fieldset disabled={!canWrite} className="flex min-w-0 flex-col gap-4">
+    <fieldset disabled={!canWrite} className="flex min-w-0 flex-col gap-8">
       <legend className="sr-only">{t("flags.tab_variants")}</legend>
       {f.value_type === "enum" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("flags.enum_members")}</CardTitle>
-            <CardDescription>{t("flags.enum_members_help")}</CardDescription>
-          </CardHeader>
-          <CardPanel>
+        <Section
+          title={t("flags.enum_members")}
+          description={t("flags.enum_members_help")}
+          bordered
+        >
+          <div className="p-4">
             <Textarea
               aria-label={t("flags.enum_members")}
               className="font-mono"
@@ -98,16 +99,16 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
               value={members}
               onChange={(e) => setMembers(e.target.value)}
             />
-          </CardPanel>
-        </Card>
+          </div>
+        </Section>
       )}
       {f.value_type === "json" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("flags.value_schema")}</CardTitle>
-            <CardDescription>{t("flags.value_schema_help")}</CardDescription>
-          </CardHeader>
-          <CardPanel className="flex flex-col gap-3">
+        <Section
+          title={t("flags.value_schema")}
+          description={t("flags.value_schema_help")}
+          bordered
+        >
+          <div className="p-4 flex flex-col gap-3">
             <Label className="flex items-center gap-2">
               <Switch checked={schemaOn} onCheckedChange={setSchemaOn} />
               {t("flags.value_schema_on")}
@@ -123,23 +124,24 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
             {!schemaOn && f.value_schema !== null && (
               <p className="text-muted-foreground text-sm">{t("flags.value_schema_kept")}</p>
             )}
-          </CardPanel>
-        </Card>
+          </div>
+        </Section>
       )}
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("flags.variants")}</CardTitle>
-          <CardDescription>{t("flags.variants_help")}</CardDescription>
-        </CardHeader>
-        <CardPanel className="flex flex-col gap-3">
-          <ol className="flex flex-col gap-3" aria-label={t("flags.variants")}>
+      <Section title={t("flags.variants")} description={t("flags.variants_help")} bordered>
+        <div className="flex flex-col">
+          <ol className="flex flex-col divide-y" aria-label={t("flags.variants")}>
             {variants.map((v, i) => {
               const label = t("flags.variant_n", { n: i + 1 });
               return (
                 <li
                   key={ids[i]}
-                  className="grid min-w-0 grid-cols-1 items-start sm:grid-cols-[12rem_minmax(0,1fr)_auto] gap-3 rounded-lg border p-3"
+                  className="grid min-w-0 grid-cols-1 items-start gap-3 p-4 sm:grid-cols-[1.5rem_12rem_minmax(0,1fr)_auto]"
                 >
+                  <span
+                    aria-hidden
+                    className="mt-2 hidden size-3 rounded-sm sm:block"
+                    style={{ background: `var(--chart-${(i % 10) + 1})` }}
+                  />
                   <div className="flex flex-col gap-2">
                     <Input
                       aria-label={t("flags.variant_key_of", { label })}
@@ -186,7 +188,7 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
               );
             })}
           </ol>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 border-t p-4">
             <Button
               variant="outline"
               disabled={variants.length >= 20}
@@ -228,12 +230,12 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
             </Button>
           </div>
           {save.isError && (
-            <p role="alert" className="text-destructive-foreground text-sm">
+            <p role="alert" className="px-4 pb-4 text-destructive-foreground text-sm">
               {errorMessage(save.error)}
             </p>
           )}
-        </CardPanel>
-      </Card>
+        </div>
+      </Section>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogPopup>
           <AlertDialogHeader>

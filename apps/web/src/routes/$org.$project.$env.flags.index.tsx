@@ -1,12 +1,16 @@
 // Flags list (08 §2.5 `/flags`): the project's flags with their state in every env (matrix), the kill switch for
-// this env, search, archived flags, remote config (json flags, 05 §9) and the stale report (05 §7.2).
+// this env, URL-synced filter chips (type, state, lifecycle status), search and archived flags; remote config (json
+// flags, 05 §9), the env's gradual rollouts (05 §5.1) and scheduled changes (05 §5.3), and the stale report (05 §7.2).
 
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
 import { Choice } from "@/components/flags/choice";
+import { type RolloutPlan, RolloutProgress } from "@/components/flags/rollouts";
+import { describePatch, type ScheduledChange } from "@/components/flags/scheduled";
 import { useToggle } from "@/components/flags/use-flag";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
@@ -35,16 +39,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
@@ -56,16 +51,28 @@ import {
   VALUE_TYPES,
   type ValueType,
 } from "@/lib/flags";
-import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 
-type View = "all" | "config" | "stale";
-const VIEWS: View[] = ["all", "config", "stale"];
+type View = "all" | "config" | "rollouts" | "scheduled" | "stale";
+const VIEWS: View[] = ["all", "config", "rollouts", "scheduled", "stale"];
+
+interface ListSearch {
+  view?: View;
+  type?: string;
+  state?: string;
+  status?: string;
+}
 
 export const Route = createFileRoute("/$org/$project/$env/flags/")({
-  validateSearch: (s: Record<string, unknown>): { view?: View } =>
-    VIEWS.includes(s.view as View) && s.view !== "all" ? { view: s.view as View } : {},
+  validateSearch: (s: Record<string, unknown>): ListSearch => {
+    const out: ListSearch = {};
+    if (VIEWS.includes(s.view as View) && s.view !== "all") out.view = s.view as View;
+    for (const k of ["type", "state", "status"] as const)
+      if (typeof s[k] === "string" && s[k] !== "") out[k] = s[k] as string;
+    return out;
+  },
   component: FlagsPage,
 });
 
@@ -84,6 +91,7 @@ interface Stale {
 const STATUSES = ["new", "active", "launched", "inactive", "expired", "stale"] as const;
 const statusVariant = (s: string) =>
   s === "stale" || s === "expired" ? "warning" : s === "launched" ? "success" : "secondary";
+const statusTone = (s: string) => toneFromVariant(s === "archived" ? "warning" : statusVariant(s));
 
 function FlagsPage() {
   const { project } = Route.useRouteContext();
@@ -98,36 +106,52 @@ function FlagsPage() {
         description={t("flags.subtitle")}
         actions={
           can(project, "flags:write") && (
-            <Button className="ms-auto" onClick={() => setCreate(true)}>
+            <Button onClick={() => setCreate(true)}>
               <Plus aria-hidden />
               {t("flags.new")}
             </Button>
           )
         }
       />
-      <Tabs
-        value={view}
-        onValueChange={(v) =>
-          void navigate({ to: ".", search: v === "all" ? {} : { view: v as View } })
-        }
-      >
-        <TabsList aria-label={t("flags.views")}>
-          <TabsTab value="all">{t("flags.view_all")}</TabsTab>
-          <TabsTab value="config">{t("flags.view_config")}</TabsTab>
-          <TabsTab value="stale">{t("flags.view_stale")}</TabsTab>
-        </TabsList>
-      </Tabs>
-      {view === "stale" ? <StaleReport /> : <FlagList configOnly={view === "config"} />}
+      <div className="flex min-w-0 flex-col gap-4">
+        <Tabs
+          value={view}
+          onValueChange={(v) =>
+            void navigate({ to: ".", search: v === "all" ? {} : { view: v as View } })
+          }
+        >
+          <TabsList aria-label={t("flags.views")} className="max-w-full overflow-x-auto">
+            {VIEWS.map((v) => (
+              <TabsTab key={v} value={v}>
+                {t(`flags.view_${v}` as MessageKey)}
+              </TabsTab>
+            ))}
+          </TabsList>
+        </Tabs>
+        {view === "stale" ? (
+          <StaleReport />
+        ) : view === "rollouts" ? (
+          <EnvRollouts />
+        ) : view === "scheduled" ? (
+          <EnvScheduled />
+        ) : (
+          <FlagList configOnly={view === "config"} onCreate={() => setCreate(true)} />
+        )}
+      </div>
       <CreateDialog open={create} onOpenChange={setCreate} />
     </Page>
   );
 }
 
-function FlagList({ configOnly }: { configOnly: boolean }) {
+function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () => void }) {
   const { org, project, env } = Route.useRouteContext();
   const api = useApi();
+  const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
+  const [type] = useUrlFilter("type");
+  const [state] = useUrlFilter("state");
+  const [lifecycle] = useUrlFilter("status");
   const toggle = useToggle(env.id);
   const canWrite = can(project, "flags:write");
   const input = { env_id: env.id, limit: 200, ...(archived ? { archived: true } : {}) };
@@ -154,19 +178,51 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
   const status = new Map((stale.data?.flags ?? []).map((s) => [s.key, s.status]));
 
   const needle = search.trim().toLowerCase();
-  const flags = (list.data?.pages.flatMap((p) => p.flags) ?? []).filter(
+  const base = `/${org.slug}/${project.slug}/${env.slug}/flags`;
+  const statusOf = (f: EnvFlag) => (f.archived_at ? "archived" : status.get(f.key));
+  const all = list.data?.pages.flatMap((p) => p.flags) ?? [];
+  const flags = all.filter(
     (f) =>
       (!configOnly || f.value_type === "json") &&
+      (!type || f.value_type === type) &&
+      (!state || f.enabled === (state === "on")) &&
+      (!lifecycle || statusOf(f) === lifecycle) &&
       (needle === "" ||
         f.key.includes(needle) ||
         f.name?.toLowerCase().includes(needle) ||
         f.tags?.some((x) => x.toLowerCase().includes(needle))),
   );
-  const base = `/${org.slug}/${project.slug}/${env.slug}/flags`;
-  const statusOf = (f: EnvFlag) => (f.archived_at ? "archived" : status.get(f.key));
+  const filtered = needle !== "" || !!type || !!state || !!lifecycle;
   const onOff = (on: boolean) => (
     <StatusBadge tone={on ? "success" : "neutral"} label={on ? t("flags.on") : t("flags.off")} />
   );
+  const filters: FilterDef[] = [
+    ...(configOnly
+      ? []
+      : [
+          {
+            key: "type",
+            label: t("flags.type"),
+            options: VALUE_TYPES.map((v) => ({
+              value: v,
+              label: t(`flags.type_${v}` as MessageKey),
+            })),
+          },
+        ]),
+    {
+      key: "state",
+      label: t("flags.state_in", { env: env.name }),
+      options: [
+        { value: "on", label: t("flags.on") },
+        { value: "off", label: t("flags.off") },
+      ],
+    },
+    {
+      key: "status",
+      label: t("flags.status"),
+      options: STATUSES.map((s) => ({ value: s, label: t(`flags.status_${s}` as MessageKey) })),
+    },
+  ];
 
   const columns: Column<EnvFlag>[] = [
     {
@@ -179,7 +235,7 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
           className="flex min-w-0 flex-col outline-none hover:underline focus-visible:underline"
         >
           <span className="truncate font-medium">{f.name || f.key}</span>
-          <span className="truncate font-mono text-muted-foreground text-xs" title={f.key}>
+          <span className="truncate text-mono text-muted-foreground" title={f.key}>
             {f.key}
           </span>
         </Link>
@@ -188,7 +244,11 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
     {
       id: "type",
       header: t("flags.type"),
-      cell: (f) => <Badge variant="outline">{t(`flags.type_${f.value_type}` as MessageKey)}</Badge>,
+      cell: (f) => (
+        <span className="text-muted-foreground">
+          {t(`flags.type_${f.value_type}` as MessageKey)}
+        </span>
+      ),
     },
     // columns no row has a value for are left out
     ...(flags.some(statusOf)
@@ -200,7 +260,7 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
               const st = statusOf(f);
               return st ? (
                 <StatusBadge
-                  tone={toneFromVariant(st === "archived" ? "warning" : statusVariant(st))}
+                  tone={statusTone(st)}
                   label={t(
                     `flags.${st === "archived" ? "archived" : `status_${st}`}` as MessageKey,
                   )}
@@ -217,12 +277,16 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
       cell: (f) => {
         const pending = toggle.isPending && toggle.variables?.key === f.key;
         return (
-          <Switch
-            aria-label={t("flags.toggle_in", { key: f.key, env: env.name })}
-            checked={pending ? !!toggle.variables?.enabled : f.enabled}
-            disabled={!canWrite || !!f.archived_at || pending}
-            onCheckedChange={(enabled) => toggle.mutate({ env_id: env.id, key: f.key, enabled })}
-          />
+          // the switch must not open the row
+          // biome-ignore lint/a11y/noStaticElementInteractions: stops the row's click only
+          <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <Switch
+              aria-label={t("flags.toggle_in", { key: f.key, env: env.name })}
+              checked={pending ? !!toggle.variables?.enabled : f.enabled}
+              disabled={!canWrite || !!f.archived_at || pending}
+              onCheckedChange={(enabled) => toggle.mutate({ env_id: env.id, key: f.key, enabled })}
+            />
+          </span>
         );
       },
     },
@@ -242,7 +306,7 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
             cell: (f: EnvFlag) => (
               <div className="flex max-w-60 flex-wrap gap-1">
                 {f.tags?.map((x) => (
-                  <Badge key={x} variant="secondary" className="max-w-40" title={x}>
+                  <Badge key={x} variant="outline" className="max-w-40" title={x}>
                     <span className="truncate">{x}</span>
                   </Badge>
                 ))}
@@ -251,47 +315,72 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
           },
         ]
       : []),
+    {
+      id: "updated",
+      header: t("flags.updated"),
+      defaultHidden: true,
+      cell: (f) =>
+        f.updated_at ? (
+          <time dateTime={f.updated_at} title={formatDateTime(f.updated_at)}>
+            {formatAgo(f.updated_at)}
+          </time>
+        ) : (
+          "—"
+        ),
+    },
   ];
 
-  return (
-    <div className="flex flex-col gap-3">
-      {list.isError ? (
-        <QueryError error={list.error} retry={() => list.refetch()} />
-      ) : (
-        <DataGrid
-          id="flags"
-          label={configOnly ? t("flags.view_config") : t("flags.title")}
-          columns={columns}
-          rows={list.isPending ? undefined : flags}
-          rowKey={(f) => f.key}
-          loading={list.isPending}
-          toolbar={
-            <>
-              <Input
-                type="search"
-                aria-label={t("flags.search")}
-                placeholder={t("flags.search")}
-                className="max-w-sm"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <Label className="flex items-center gap-2">
-                <Switch checked={archived} onCheckedChange={setArchived} />
-                {t("flags.show_archived")}
-              </Label>
-            </>
+  return list.isError ? (
+    <QueryError error={list.error} retry={() => list.refetch()} className="" />
+  ) : (
+    <DataGrid
+      id="flags"
+      label={configOnly ? t("flags.view_config") : t("flags.title")}
+      columns={columns}
+      rows={list.isPending ? undefined : flags}
+      rowKey={(f) => f.key}
+      loading={list.isPending}
+      onOpen={(f) => void navigate({ href: `${base}/${encodeURIComponent(f.key)}` })}
+      toolbar={
+        <FilterBar filters={filters}>
+          <Input
+            type="search"
+            size="sm"
+            aria-label={t("flags.search")}
+            placeholder={t("flags.search")}
+            className="w-56 max-w-full"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <Label className="flex items-center gap-2 font-normal text-meta text-muted-foreground">
+            <Switch checked={archived} onCheckedChange={setArchived} />
+            {t("flags.show_archived")}
+          </Label>
+        </FilterBar>
+      }
+      empty={
+        <EmptyState
+          variant={filtered ? "no-results" : "first-run"}
+          title={
+            configOnly
+              ? t("flags.no_configs")
+              : filtered
+                ? t("flags.none_match_title")
+                : t("flags.none")
           }
-          empty={
-            <EmptyState
-              variant={needle ? "no-results" : "first-run"}
-              title={configOnly ? t("flags.no_configs") : t("flags.none")}
-              description={needle ? t("flags.none_match") : t("flags.none_body")}
-            />
+          description={filtered ? t("flags.none_match") : t("flags.none_body")}
+          action={
+            !filtered && canWrite ? (
+              <Button variant="outline" onClick={onCreate}>
+                <Plus aria-hidden />
+                {t("flags.new")}
+              </Button>
+            ) : undefined
           }
         />
-      )}
-      {list.hasNextPage && (
-        <div>
+      }
+      footer={
+        list.hasNextPage && (
           <Button
             variant="outline"
             size="sm"
@@ -300,9 +389,218 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
           >
             {t("flags.load_more")}
           </Button>
-        </div>
-      )}
-    </div>
+        )
+      }
+    />
+  );
+}
+
+function EnvRollouts() {
+  const { org, project, env } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const q = useOpQuery<{ plans: RolloutPlan[] }>("flags.list_rollout_plans", {
+    env_id: env.id,
+    limit: 100,
+  });
+  const base = `/${org.slug}/${project.slug}/${env.slug}/flags`;
+  const tone = {
+    active: "info",
+    paused: "warning",
+    halted: "error",
+    completed: "success",
+    cancelled: "neutral",
+  } as const;
+  const columns: Column<RolloutPlan>[] = [
+    {
+      id: "flag",
+      header: t("flags.flag"),
+      title: (p) => p.key,
+      cell: (p) => (
+        <Link
+          to={`${base}/${encodeURIComponent(p.key)}` as "/"}
+          className="truncate font-medium text-mono outline-none hover:underline focus-visible:underline"
+        >
+          {p.key}
+        </Link>
+      ),
+    },
+    {
+      id: "rule",
+      header: t("flags.rollout_rule"),
+      cell: (p) => (
+        <span className="text-mono text-muted-foreground">
+          {p.rule_id === "$default" ? t("flags.default_rule") : p.rule_id}
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: t("flags.status"),
+      cell: (p) => (
+        <StatusBadge tone={tone[p.status]} label={t(`flags.plan_${p.status}` as MessageKey)} />
+      ),
+    },
+    {
+      id: "progress",
+      header: t("flags.rollout_progress"),
+      cell: (p) => <RolloutProgress plan={p} className="w-48" />,
+    },
+    {
+      id: "next",
+      header: t("flags.rollout_next"),
+      cell: (p) =>
+        p.status === "active" && p.next_at ? (
+          <time dateTime={p.next_at} title={formatDateTime(p.next_at)}>
+            {formatAgo(p.next_at)}
+          </time>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: "guards",
+      header: t("flags.guards"),
+      numeric: true,
+      cell: (p) => p.guards.length,
+    },
+  ];
+  return q.isError ? (
+    <QueryError error={q.error} retry={() => q.refetch()} className="" />
+  ) : (
+    <DataGrid
+      id="flag-rollouts"
+      label={t("flags.view_rollouts")}
+      columns={columns}
+      rows={q.isPending ? undefined : q.data.plans}
+      rowKey={(p) => p.id}
+      loading={q.isPending}
+      onOpen={(p) => void navigate({ href: `${base}/${encodeURIComponent(p.key)}` })}
+      empty={
+        <EmptyState
+          title={t("flags.rollouts_none_env")}
+          description={t("flags.rollouts_none_body")}
+        />
+      }
+    />
+  );
+}
+
+function EnvScheduled() {
+  const { org, project, env } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const [status, setStatus] = useState<"pending" | "all">("pending");
+  const q = useOpQuery<{ scheduled_changes: ScheduledChange[] }>("flags.list_scheduled_changes", {
+    env_id: env.id,
+    limit: 100,
+    ...(status === "pending" ? { status: "pending" } : {}),
+  });
+  const cancel = useOpMutation("flags.cancel_scheduled_change", {
+    onSuccess: () => toast.success(t("flags.sched_cancel_done")),
+    onError: (e) => toast.error(e),
+  });
+  const canWrite = can(project, "flags:write");
+  const base = `/${org.slug}/${project.slug}/${env.slug}/flags`;
+  const columns: Column<ScheduledChange>[] = [
+    {
+      id: "when",
+      header: t("flags.sched_when"),
+      cell: (c) => (
+        <time dateTime={c.run_at} title={formatDateTime(c.run_at)} className="tabular-nums">
+          {formatDateTime(c.run_at)}
+        </time>
+      ),
+    },
+    {
+      id: "flag",
+      header: t("flags.flag"),
+      title: (c) => c.key,
+      cell: (c) => (
+        <Link
+          to={`${base}/${encodeURIComponent(c.key)}` as "/"}
+          className="truncate text-mono outline-none hover:underline focus-visible:underline"
+        >
+          {c.key}
+        </Link>
+      ),
+    },
+    {
+      id: "what",
+      header: t("flags.sched_what"),
+      title: (c) => describePatch(c.patch),
+      cell: (c) => describePatch(c.patch),
+    },
+    {
+      id: "status",
+      header: t("flags.status"),
+      cell: (c) => (
+        <StatusBadge status={c.status} label={t(`flags.sched_${c.status}` as MessageKey)} />
+      ),
+    },
+    {
+      id: "comment",
+      header: t("flags.comment"),
+      title: (c) => c.comment ?? c.error ?? undefined,
+      cell: (c) => (
+        <span
+          className={
+            c.error ? "truncate text-destructive-foreground" : "truncate text-muted-foreground"
+          }
+        >
+          {c.error ?? c.comment ?? ""}
+        </span>
+      ),
+    },
+    ...(canWrite
+      ? [
+          {
+            id: "actions",
+            header: <span className="sr-only">{t("flags.actions")}</span>,
+            hideable: false,
+            cell: (c: ScheduledChange) =>
+              c.status === "pending" ? (
+                <div className="flex justify-end">
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-label={t("flags.sched_cancel_of", {
+                      what: `${c.key}: ${describePatch(c.patch)}`,
+                    })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      cancel.mutate({ env_id: env.id, id: c.id });
+                    }}
+                  >
+                    {t("flags.sched_cancel")}
+                  </Button>
+                </div>
+              ) : null,
+          },
+        ]
+      : []),
+  ];
+  return q.isError ? (
+    <QueryError error={q.error} retry={() => q.refetch()} className="" />
+  ) : (
+    <DataGrid
+      id="flag-scheduled"
+      label={t("flags.view_scheduled")}
+      columns={columns}
+      rows={q.isPending ? undefined : q.data.scheduled_changes}
+      rowKey={(c) => c.id}
+      loading={q.isPending}
+      onOpen={(c) => void navigate({ href: `${base}/${encodeURIComponent(c.key)}` })}
+      toolbar={
+        <Tabs value={status} onValueChange={(v) => setStatus(v as "pending" | "all")}>
+          <TabsList aria-label={t("flags.sched_filter")}>
+            <TabsTab value="pending">{t("flags.sched_upcoming")}</TabsTab>
+            <TabsTab value="all">{t("flags.sched_all")}</TabsTab>
+          </TabsList>
+        </Tabs>
+      }
+      empty={
+        <EmptyState title={t("flags.sched_none_env")} description={t("flags.sched_none_body")} />
+      }
+    />
   );
 }
 
@@ -322,91 +620,121 @@ function StaleReport() {
   });
   const base = `/${org.slug}/${project.slug}/${env.slug}/flags`;
   const canWrite = can(project, "flags:write");
+  const columns: Column<Stale>[] = [
+    {
+      id: "flag",
+      header: t("flags.flag"),
+      title: (s) => s.key,
+      cell: (s) => (
+        <Link
+          to={`${base}/${encodeURIComponent(s.key)}/usage` as "/"}
+          className="truncate text-mono outline-none hover:underline focus-visible:underline"
+        >
+          {s.key}
+        </Link>
+      ),
+    },
+    {
+      id: "status",
+      header: t("flags.status"),
+      cell: (s) => (
+        <span className="flex items-center gap-2">
+          <StatusBadge
+            tone={statusTone(s.status)}
+            label={t(`flags.status_${s.status}` as MessageKey)}
+          />
+          {s.no_data && (
+            <span className="text-meta text-muted-foreground">{t("flags.no_data")}</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "lifecycle",
+      header: t("flags.lifecycle"),
+      cell: (s) => (
+        <span className="text-muted-foreground">{t(`flags.${s.lifecycle}` as MessageKey)}</span>
+      ),
+    },
+    {
+      id: "exposures",
+      header: t("flags.exposures_30d"),
+      numeric: true,
+      cell: (s) => formatNumber(s.exposures_30d),
+    },
+    {
+      id: "dominant",
+      header: t("flags.dominant"),
+      cell: (s) => <span className="text-mono">{s.dominant_variant ?? "—"}</span>,
+    },
+    {
+      id: "last",
+      header: t("flags.last_change"),
+      cell: (s) => (
+        <time dateTime={s.last_change_at} title={formatDateTime(s.last_change_at)}>
+          {formatAgo(s.last_change_at)}
+        </time>
+      ),
+    },
+    { id: "refs", header: t("flags.code_refs"), numeric: true, cell: (s) => s.code_refs },
+    {
+      id: "actions",
+      header: <span className="sr-only">{t("flags.actions")}</span>,
+      hideable: false,
+      cell: (s) => (
+        <div className="flex items-center justify-end gap-2">
+          {s.safe_to_archive && <StatusBadge tone="success" label={t("flags.safe_to_archive")} />}
+          {canWrite && (
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label={t("flags.archive_key", { key: s.key })}
+              onClick={() => setArchive(s.key)}
+            >
+              {t("flags.archive")}
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <p className="text-muted-foreground text-sm">{t("flags.stale_help")}</p>
-        <Choice
-          label={t("flags.status_filter")}
-          className="ms-auto max-w-48"
-          value={filter}
-          options={[
-            ["all", t("flags.status_all")],
-            ...STATUSES.map((s): [(typeof STATUSES)[number], string] => [
-              s,
-              t(`flags.status_${s}` as MessageKey),
-            ]),
-          ]}
-          onChange={setFilter}
-        />
-      </div>
+    <>
       {q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : q.isPending ? (
-        <Skeleton className="h-48 w-full" />
-      ) : q.data.flags.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("flags.stale_none")}</p>
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
-        <Table aria-label={t("flags.view_stale")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("flags.flag")}</TableHead>
-              <TableHead>{t("flags.status")}</TableHead>
-              <TableHead>{t("flags.lifecycle")}</TableHead>
-              <TableHead className="text-end">{t("flags.exposures_30d")}</TableHead>
-              <TableHead>{t("flags.dominant")}</TableHead>
-              <TableHead>{t("flags.last_change")}</TableHead>
-              <TableHead className="text-end">{t("flags.code_refs")}</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {q.data.flags.map((s) => (
-              <TableRow key={s.key}>
-                <TableCell>
-                  <Link
-                    to={`${base}/${encodeURIComponent(s.key)}/usage` as "/"}
-                    className="font-mono hover:underline"
-                  >
-                    {s.key}
-                  </Link>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={statusVariant(s.status)}>
-                    {t(`flags.status_${s.status}` as MessageKey)}
-                  </Badge>
-                  {s.no_data && (
-                    <span className="ms-2 text-muted-foreground text-xs">{t("flags.no_data")}</span>
-                  )}
-                </TableCell>
-                <TableCell>{t(`flags.${s.lifecycle}` as MessageKey)}</TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {formatNumber(s.exposures_30d)}
-                </TableCell>
-                <TableCell className="font-mono">{s.dominant_variant ?? "—"}</TableCell>
-                <TableCell className="text-xs">{formatDateTime(s.last_change_at)}</TableCell>
-                <TableCell className="text-end tabular-nums">{s.code_refs}</TableCell>
-                <TableCell>
-                  {s.safe_to_archive && (
-                    <Badge variant="success">{t("flags.safe_to_archive")}</Badge>
-                  )}
-                  {canWrite && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="ms-2"
-                      aria-label={t("flags.archive_key", { key: s.key })}
-                      onClick={() => setArchive(s.key)}
-                    >
-                      {t("flags.archive")}
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataGrid
+          id="flag-stale"
+          label={t("flags.view_stale")}
+          columns={columns}
+          rows={q.isPending ? undefined : q.data.flags}
+          rowKey={(s) => s.key}
+          loading={q.isPending}
+          toolbar={
+            <>
+              <p className="min-w-0 flex-1 text-meta text-muted-foreground">
+                {t("flags.stale_help")}
+              </p>
+              <Choice
+                label={t("flags.status_filter")}
+                className="w-44"
+                value={filter}
+                options={[
+                  ["all", t("flags.status_all")],
+                  ...STATUSES.map((s): [(typeof STATUSES)[number], string] => [
+                    s,
+                    t(`flags.status_${s}` as MessageKey),
+                  ]),
+                ]}
+                onChange={setFilter}
+              />
+            </>
+          }
+          empty={
+            <EmptyState title={t("flags.stale_none")} description={t("flags.stale_none_body")} />
+          }
+        />
       )}
       <AlertDialog open={archive !== null} onOpenChange={(o) => !o && setArchive(null)}>
         <AlertDialogPopup>
@@ -433,7 +761,7 @@ function StaleReport() {
           </AlertDialogFooter>
         </AlertDialogPopup>
       </AlertDialog>
-    </div>
+    </>
   );
 }
 

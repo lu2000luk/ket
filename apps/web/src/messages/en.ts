@@ -5,6 +5,7 @@ import { dsEn } from "./ds";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
 import { feedbackEn } from "./feedback";
+import { flagsF } from "./flags-f";
 import { gitBrowser } from "./git";
 import { insightsEn } from "./insights";
 import { issuesEn } from "./issues";
@@ -17,6 +18,7 @@ export const en = {
   ...dsEn,
   ...enSettings,
   ...feedbackEn,
+  ...flagsF,
   ...gitBrowser,
   ...insightsEn,
   ...issuesEn,

@@ -20,6 +20,7 @@ import {
   FileLock2,
   Fingerprint,
   Flag,
+  FlaskConical,
   FolderGit2,
   GitBranch,
   GitPullRequest,
@@ -99,6 +100,12 @@ export const NAV: NavGroup[] = [
     label: "nav.flags_group",
     items: [
       { to: "/flags", label: "nav.flags", icon: Flag, perm: "flags:read", key: "f" },
+      {
+        to: "/experiments",
+        label: "nav.experiments",
+        icon: FlaskConical,
+        perm: "experiments:read",
+      },
       { to: "/behavior", label: "nav.behavior", icon: Brain, perm: "experiments:read" },
     ],
   },

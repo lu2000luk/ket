@@ -1,6 +1,6 @@
 // The flag of the current `/flags/$flagKey` route, from the query cache its loader filled (08 §2.6).
 import { useQueryClient } from "@tanstack/react-query";
-import { useOpMutation, useOpQuery } from "@/lib/api";
+import { ApiError, useOpMutation, useOpQuery } from "@/lib/api";
 import type { EnvFlag } from "@/lib/flags";
 import { t } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
@@ -29,3 +29,7 @@ export function useToggle(envId: string) {
     },
   });
 }
+
+/** A protected env stored the call as an approval request instead of running it (409 `approval_required`). */
+export const isApprovalRequired = (e: unknown) =>
+  e instanceof ApiError && e.code === "approval_required";
