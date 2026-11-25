@@ -11,6 +11,8 @@ defmodule Ket.Analytics.Schema do
   lines, `;` at a line end); `analytics_schema_test.exs` checks it against `Ket.Ingest.Rows` and the DSR headers.
   """
 
+  alias Ket.Analytics.Schema.Parser
+
   @dir Path.expand("../../../priv/ch/migrations", __DIR__)
   @files @dir |> Path.join("*.sql") |> Path.wildcard() |> Enum.sort()
   for f <- @files, do: @external_resource(f)
@@ -35,7 +37,7 @@ defmodule Ket.Analytics.Schema do
           dsr: {:subject, [String.t()], String.t() | nil} | {:exempt, String.t()} | nil
         }
 
-  {tables, rollups, order} = Ket.Analytics.Schema.Parser.parse(@files)
+  {tables, rollups, order} = Parser.parse(@files)
   @tables tables
   @rollups rollups
   @order Enum.reverse(order)

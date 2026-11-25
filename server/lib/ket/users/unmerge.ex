@@ -138,7 +138,10 @@ defmodule Ket.Users.Unmerge do
     Ket.Analytics.query!(
       {"ALTER TABLE #{ch.db}.events UPDATE user_id = toUUID('#{from}') WHERE env_id = toUUID('#{env}') " <>
          "AND distinct_id = #{Conn.lit(did)} AND (app_user_id != '') = #{app} AND user_id != toUUID('#{from}')",
-       %{}}, conn: ch.conn, settings: [mutations_sync: 0])
+       %{}},
+      conn: ch.conn,
+      settings: [mutations_sync: 0]
+    )
 
     # the restored events change insight results again (the squash path calls this without `invalidate/2`)
     Identity.overrides_changed(env)

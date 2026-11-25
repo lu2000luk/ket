@@ -3,6 +3,7 @@ defmodule Ket.Query.StickinessLifecycleCompileTest do
   use ExUnit.Case, async: true
 
   alias Ket.Query
+  alias Ket.Test.Golden
 
   @env "00000000-0000-0000-0000-0000000000e1"
   @opts [env_id: @env, now: ~U[2026-04-10 12:00:00Z]]
@@ -20,7 +21,7 @@ defmodule Ket.Query.StickinessLifecycleCompileTest do
 
   defp compile!(kind, over) do
     {:ok, [c] = all} = Query.compile(ast(kind, over), @opts)
-    Ket.Test.Golden.check!("stickiness_lifecycle", {ast(kind, over), @opts}, all)
+    Golden.check!("stickiness_lifecycle", {ast(kind, over), @opts}, all)
     c
   end
 

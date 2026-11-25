@@ -3,6 +3,7 @@ defmodule Ket.CH.CanonFnTest do
   # Never touches the server-global default `ket_canon` (other installs on the dev ClickHouse use it).
   use ExUnit.Case, async: false
 
+  alias Ket.Analytics.CH, as: AnalyticsCH
   alias Ket.Query
   alias Ket.Query.Executor
 
@@ -81,10 +82,10 @@ defmodule Ket.CH.CanonFnTest do
     a = "ket_canon_#{ctx.db}"
     b = "ket_canon_#{ctx.db}_b"
 
-    assert Ket.Analytics.CH.migrate(url, nil, canon_fn: a) != []
+    assert AnalyticsCH.migrate(url, nil, canon_fn: a) != []
     refute exists?(ctx.conn, b)
 
-    assert Ket.Analytics.CH.migrate(url, nil, canon_fn: b) == []
+    assert AnalyticsCH.migrate(url, nil, canon_fn: b) == []
     assert exists?(ctx.conn, b)
     assert exists?(ctx.conn, a)
   end

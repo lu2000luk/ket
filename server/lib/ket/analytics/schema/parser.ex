@@ -10,6 +10,8 @@ defmodule Ket.Analytics.Schema.Parser do
   @alter ~r/\AALTER\s+TABLE\s+\{database\}\.(\w+)\s*(?:\{on_cluster\})?\s*(.*)\z/s
 
   @doc false
+  # run at compile time over the compiled-in priv/ch/migrations files; no request input reaches `files`
+  # sobelow_skip ["Traversal.FileModule"]
   def parse(files) do
     Enum.reduce(files, {%{}, [], []}, fn file, acc ->
       [v, _] = file |> Path.basename(".sql") |> String.split("_", parts: 2)
@@ -170,20 +172,22 @@ defmodule Ket.Analytics.Schema.Parser do
   defp clauses(tail) do
     tail
     |> String.split(~r/\r?\n/)
-    |> Enum.reduce([], fn line, acc ->
-      case Regex.run(@clauses, line, return: :index) do
-        [{0, len}, {ks, kl}] ->
-          key = line |> binary_part(ks, kl) |> String.replace(~r/\s*=$/, "")
-          [{key, [binary_part(line, len, byte_size(line) - len)]} | acc]
-
-        _ ->
-          case acc do
-            [{k, v} | rest] -> [{k, [v, "\n", line]} | rest]
-            [] -> acc
-          end
-      end
-    end)
+    |> Enum.reduce([], &clause_line/2)
     |> Map.new(fn {k, v} -> {k, v |> IO.iodata_to_binary() |> String.trim()} end)
+  end
+
+  defp clause_line(line, acc) do
+    case {Regex.run(@clauses, line, return: :index), acc} do
+      {[{0, len}, {ks, kl}], _} ->
+        key = line |> binary_part(ks, kl) |> String.replace(~r/\s*=$/, "")
+        [{key, [binary_part(line, len, byte_size(line) - len)]} | acc]
+
+      {nil, [{k, v} | rest]} ->
+        [{k, [v, "\n", line]} | rest]
+
+      {nil, []} ->
+        acc
+    end
   end
 
   defp engine(nil), do: {nil, nil}

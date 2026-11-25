@@ -4,6 +4,7 @@ defmodule Ket.Query.FunnelsCompileTest do
   use ExUnit.Case, async: true
 
   alias Ket.Query
+  alias Ket.Test.Golden
 
   @env "00000000-0000-0000-0000-0000000000e1"
   @opts [env_id: @env, now: ~U[2026-04-10 12:00:00Z]]
@@ -21,7 +22,7 @@ defmodule Ket.Query.FunnelsCompileTest do
 
   defp compile!(over \\ %{}) do
     {:ok, [c | _] = all} = Query.compile(ast(over), @opts)
-    Ket.Test.Golden.check!("funnels", {ast(over), @opts}, all)
+    Golden.check!("funnels", {ast(over), @opts}, all)
     c
   end
 

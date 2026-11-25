@@ -4,8 +4,8 @@ defmodule Ket.PipelinesExtraTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Pipelines, QueryFixture, Storage, Tenancy}
-  alias Ket.Pipelines.{AdhocExport, Destination, Export, Run, Sign}
   alias Ket.Analytics.CH.Editor, as: Users
+  alias Ket.Pipelines.{AdhocExport, Destination, Export, Run, Sign}
   alias Ket.Tenancy.{Member, Membership}
 
   @moduletag :tmp_dir

@@ -7,6 +7,7 @@ defmodule Ket.AnalyticsTest do
   alias Ket.Analytics.{Capabilities, Error, Result}
   alias Ket.Analytics.CH
   alias Ket.Analytics.Dialect.CH, as: D
+  alias Ket.Query.Executor
 
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
 
@@ -65,9 +66,9 @@ defmodule Ket.AnalyticsTest do
       e = CH.error(%Ch.Error{code: 241, message: "boom"})
       assert %Error{kind: :memory, code: 241, message: "boom"} = e
       assert Exception.message(e) == "boom"
-      assert Ket.Query.Executor.map_error(e).code == :query_limit
+      assert Executor.map_error(e).code == :query_limit
 
-      assert Ket.Query.Executor.map_error(%Error{kind: :failed, code: 60}).details == %{
+      assert Executor.map_error(%Error{kind: :failed, code: 60}).details == %{
                ch_code: 60
              }
 

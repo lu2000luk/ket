@@ -171,7 +171,10 @@ defmodule Ket.Insights do
 
     case Ket.Analytics.query(
            {"WITH #{with_sql} SELECT toUnixTimestamp(from_fill), toUnixTimestamp(from_ts)",
-            params.map}, conn: conn, settings: [readonly: 2]) do
+            params.map},
+           conn: conn,
+           settings: [readonly: 2]
+         ) do
       {:ok, %{rows: [[ts, ts]]}} -> {:ok, ts}
       {:ok, %{rows: [[_, _]]}} -> :full
       other -> {:error, Error.ch_unavailable(__MODULE__, other)}

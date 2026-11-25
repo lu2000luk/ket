@@ -103,7 +103,7 @@ defmodule Ket.Config do
     {:ch_url, "KET_CH_URL", :url, {:analytics_db, :clickhouse}},
     {:ch_read_url, "KET_CH_READ_URL", :url, false},
     {:ch_cluster, "KET_CH_CLUSTER", :string, false},
-    # the server-global canonical-id function (Ket.Analytics.CH.Migrator `:canon_fn`): distinct per install sharing a ClickHouse
+    # the server-global canonical-id function (the ClickHouse migrator's `:canon_fn`): distinct per install sharing one
     {:ch_canon_fn, "KET_CH_CANON_FN", :ch_ident, false},
     # override the userinfo of KET_CH_URL(S), so a password needs no URL escaping
     {:ch_user, "KET_CH_USER", :string, false},
@@ -334,13 +334,8 @@ defmodule Ket.Config do
   defp parse_vars(env, prod?) do
     Enum.reduce_while(@vars, {:ok, []}, fn {key, var, type, required}, {:ok, acc} ->
       case env |> Map.get(var, "") |> String.trim() do
-        "" when prod? and required != false ->
-          if required?(required, env),
-            do: {:halt, {:error, "#{var}: required in production, but it is not set"}},
-            else: {:cont, {:ok, acc}}
-
         "" ->
-          {:cont, {:ok, acc}}
+          missing(var, prod? and required?(required, env), acc)
 
         raw ->
           handle_parsed(parse(type, raw), key, var, raw, type, acc)
@@ -361,7 +356,12 @@ defmodule Ket.Config do
     {:halt, {:error, "#{var}: expected #{expected}, got #{inspect(raw)}"}}
   end
 
-  defp required?(true, _env), do: true
+  defp missing(var, true, _acc),
+    do: {:halt, {:error, "#{var}: required in production, but it is not set"}}
+
+  defp missing(_var, false, acc), do: {:cont, {:ok, acc}}
+
+  defp required?(required, _env) when is_boolean(required), do: required
 
   # required only with that analytics backend (KET_CH_URL with clickhouse)
   defp required?({:analytics_db, db}, env),

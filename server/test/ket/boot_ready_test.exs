@@ -2,6 +2,7 @@ defmodule Ket.BootReadyTest do
   use ExUnit.Case, async: false
 
   alias Ecto.Adapters.SQL.Sandbox
+  alias Ket.Analytics.CH, as: AnalyticsCH
   alias Ket.Repo
 
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
@@ -87,7 +88,7 @@ defmodule Ket.BootReadyTest do
            )
 
     # its own canonical-id function: the default `ket_canon` is server-global and would point at this dropped db
-    Ket.Analytics.CH.migrate(url, nil, canon_fn: "ket_canon_#{db}")
+    AnalyticsCH.migrate(url, nil, canon_fn: "ket_canon_#{db}")
     assert Ket.Boot.migrated?(boot)
   end
 

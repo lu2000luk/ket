@@ -16,6 +16,7 @@ defmodule Ket.Analytics.CH.Editor do
   """
   require Logger
 
+  alias Ket.Analytics.CH
   alias Ket.Analytics.CH.Migrator
   alias Ket.Error
 
@@ -67,7 +68,7 @@ defmodule Ket.Analytics.CH.Editor do
     do: :global.trans({key, self()}, fn -> run_setup(opts, key, vars, creds) end)
 
   defp run_setup(opts, key, vars, creds) do
-    conn = Ket.Analytics.CH.conn(Keyword.get(opts, :conn, :write))
+    conn = CH.conn(Keyword.get(opts, :conn, :write))
 
     with :ok <- exec(conn, @shared, Map.take(vars, ["on_cluster"])),
          :ok <- drop_stale(conn, vars["env_hex"], opts[:cluster]),
@@ -81,7 +82,7 @@ defmodule Ket.Analytics.CH.Editor do
   @spec drop(String.t(), keyword) :: :ok | {:error, Error.t()}
   def drop(env, opts) do
     with {:ok, env, hex, db} <- names(env, opts) do
-      conn = Ket.Analytics.CH.conn(Keyword.get(opts, :conn, :write))
+      conn = CH.conn(Keyword.get(opts, :conn, :write))
       :persistent_term.erase({__MODULE__, db, env})
       c = cluster_vars(db, opts[:cluster])
       tables = if opts[:cluster], do: @tables ++ ["events_dist"], else: @tables
