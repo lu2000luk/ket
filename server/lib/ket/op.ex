@@ -93,6 +93,13 @@ defmodule Ket.Op do
               doc:
                 "nil or `%{since: Date.t(), sunset: Date.t() | nil}`: `Deprecation`/`Sunset` headers (08 §3.2)"
             ],
+            inert: [
+              type: :boolean,
+              default: false,
+              doc:
+                "a project write that changes nothing an environment runs (an empty script, an immutable version " <>
+                  "that runs only once deployed): models need no production confirmation for it (07 §4.7, §5.9)"
+            ],
             approval: [
               type: :boolean,
               default: false,

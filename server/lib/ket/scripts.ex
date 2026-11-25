@@ -106,6 +106,7 @@ defmodule Ket.Scripts do
       Scratch,
       Script,
       Store,
+      TestCases,
       Version
     ]
 

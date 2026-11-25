@@ -68,7 +68,9 @@ defmodule Ket.Error do
     # a model name with an unknown variant suffix (04 §25.1)
     invalid_model_variant: 400,
     # a video job's output is neither stored nor still at the provider (04 §24.4)
-    output_expired: 410
+    output_expired: 410,
+    # an agent guard (07 §5.9): the step the call needs first has not happened in this run
+    precondition_failed: 412
   }
 
   @spec new(atom(), String.t(), map()) :: t()

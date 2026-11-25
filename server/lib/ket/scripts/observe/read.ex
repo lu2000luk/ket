@@ -244,6 +244,27 @@ defmodule Ket.Scripts.Observe.Read do
     end
   end
 
+  @doc """
+  Up to `n` stored `name` events of `env_id` since `since` (epoch ms) as uuids, a sample spread over the window
+  (ordered by a hash of the uuid, so the same data gives the same sample), for `scripts.test_cases` (07 §5.9).
+  """
+  @spec sample_events(String.t(), String.t(), integer(), pos_integer(), keyword()) ::
+          {:ok, [String.t()]} | {:error, Error.t()}
+  def sample_events(env_id, name, since, n, opts \\ []) do
+    with {:ok, env} <- uuid(env_id, "env"),
+         {:ok, db} <- database(opts) do
+      sql = """
+      SELECT toString(uuid) FROM #{db}.events
+      WHERE env_id = {env:UUID} AND event = {name:String} AND ts >= fromUnixTimestamp64Milli({since:Int64})
+      ORDER BY cityHash64(uuid) LIMIT {n:UInt32}
+      """
+
+      with {:ok, rows} <-
+             query(opts, sql, %{"env" => env, "name" => name, "since" => since, "n" => n}),
+           do: {:ok, Enum.map(rows, &hd/1)}
+    end
+  end
+
   defp event_uuid("evt_" <> rest = id) do
     case Ket.ID.decode(id, "evt") do
       {:ok, bin} -> Ecto.UUID.load(bin)
