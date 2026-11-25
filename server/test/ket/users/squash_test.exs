@@ -1,6 +1,6 @@
 defmodule Ket.Users.Jobs.SquashTest do
   # The 02 §8.4 squash on a fresh ClickHouse database migrated with the real migrations (Ket.QueryFixture).
-  use ExUnit.Case, async: true
+  use Ket.AnalyticsCase, async: true
 
   alias Ket.QueryFixture, as: F
   alias Ket.Users.Jobs.Squash

@@ -1,7 +1,7 @@
 defmodule Ket.EventsTest do
   # 02 §13: event and property definitions (Ops, authz, audit), what they change at the edge, discovery from a real
   # ClickHouse database and `events.volume`. Shares the edge tables and the node's boot config: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, IngestWALMemory, Keys, Ops, Repo, Tenancy}
   alias Ket.Events.Jobs.Discover

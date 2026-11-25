@@ -7,7 +7,7 @@ defmodule Ket.FeedbackSurveysTriageTest do
   # proxy calls against bench/mock-provider (labels mapped to the configured sentiment options, spam, bag-of-words
   # embeddings, clusters, the ClickHouse embedding mirror, recluster) on a fresh ClickHouse database. Shares the
   # edge ETS tables, the in-memory WAL, the AI snapshot and app env: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
   import Plug.Conn

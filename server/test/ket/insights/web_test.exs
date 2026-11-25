@@ -3,7 +3,7 @@ defmodule Ket.Insights.WebTest do
   # (the MVs fill `sessions` and `web_hourly`), every tile checked against hand-computed numbers.
   # Times are UTC; Europe/Rome is UTC+1 in March 2026 before the 29th, so the range 2026-03-10..11 (Rome)
   # is 03-09 23:00 .. 03-11 23:00 UTC, and the previous period is 03-08..09 (Rome).
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -144,10 +144,11 @@ defmodule Ket.Insights.WebTest do
         over
       )
 
-    Insights.web(
-      q,
+    q
+    |> Insights.web(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
     )
+    |> parity(q)
   end
 
   defp run!(fx, over \\ %{}, opts \\ [prefer: :raw]) do

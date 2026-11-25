@@ -2,7 +2,7 @@ defmodule Ket.Crashes.DashboardOpsTest do
   # The read Ops the crash dashboard added (#103): issues.trends and issues.tags against a real ClickHouse,
   # issues.list first_release and artifacts.list_uploads. The issue writer, boot ch_url and storage root are
   # node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Crashes.{Grouping, IssueWriter}

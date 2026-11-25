@@ -2,7 +2,7 @@ defmodule Ket.Compliance.ConsentRecordsTest do
   # #92: the banner config, the SDK bootstrap per region, consent transitions per region and the proof ledger
   # (`$consent` → consent_records → `consent_records.list`) against a real ClickHouse. The consent config cache, the
   # key cache and the boot env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Bitwise
   import Plug.Conn

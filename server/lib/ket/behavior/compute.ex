@@ -375,7 +375,7 @@ defmodule Ket.Behavior.Compute do
     ORDER BY cityHash64(u), u LIMIT {limit:UInt64}
     """
 
-    with {:ok, %{data: data}} <-
+    with {:ok, %{rows: data}} <-
            query(ctx, sql, Map.put(params, "limit", limit), format: "RowBinary", decode: false) do
       bin = IO.iodata_to_binary(data)
       {:ok, bin, div(byte_size(bin), 4 * dims)}

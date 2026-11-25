@@ -3,7 +3,7 @@ defmodule Ket.Crashes.AttachmentsTest do
   # signs a download link, the retention prune, and crashes.context (breadcrumbs, events before the crash, flags
   # at crash time joined to flag versions, AI links) against a real ClickHouse. The app env (storage root,
   # :ingest wal_dir, boot ch_url) is node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Storage, Tenancy}
   alias Ket.Audit.Entry

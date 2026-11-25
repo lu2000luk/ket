@@ -1,6 +1,6 @@
 defmodule Ket.Users.LinksTest do
   # OD-31 linked environments: the link Op's rules, and read-only, isolated reads of the linked env's users.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Ops, Tenancy, UserKV}
   alias Ket.QueryFixture, as: F

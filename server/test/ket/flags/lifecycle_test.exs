@@ -1,6 +1,6 @@
 defmodule Ket.Flags.LifecycleTest do
   # 05 §7.2: flags.stale_report over real ClickHouse flag_exposures, and flags.upload_code_refs.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Ops, Tenancy}
   alias Ket.Flags.{EnvState, Flag, Lifecycle, Payload, Snapshot, Store}

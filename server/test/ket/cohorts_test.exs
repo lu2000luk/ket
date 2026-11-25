@@ -1,7 +1,7 @@
 defmodule Ket.CohortsTest do
   # Cohort definitions (app DB, through the Ops), materialization into a fresh ClickHouse database migrated with the
   # real migrations, and the cohort filter in trends and funnels. Oban and the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Cohorts, Insights, Ops, Tenancy}
   alias Ket.Cohorts.Jobs.Materialize

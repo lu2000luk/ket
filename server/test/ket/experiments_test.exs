@@ -4,7 +4,7 @@ defmodule Ket.ExperimentsTest do
   # against a fresh ClickHouse database migrated with the real migrations: the sufficient statistics of every
   # metric kind are checked against values computed by hand from the fixture. Oban and the app env are node-global:
   # not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Experiments, Ops, Tenancy}
   alias Ket.Experiments.{Experiment, SQL}

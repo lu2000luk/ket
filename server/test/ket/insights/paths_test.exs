@@ -1,7 +1,7 @@
 defmodule Ket.Insights.PathsTest do
   # Executes compiled paths on ClickHouse (own migrated database, `readonly = 2` read pool) and checks the
   # exact per-level nodes and edges, hand-computed from the sessions below.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -66,10 +66,11 @@ defmodule Ket.Insights.PathsTest do
       )
 
     {:ok, r} =
-      Insights.run(
-        ast,
+      ast
+      |> Insights.run(
         [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
       )
+      |> parity(ast)
 
     r
   end

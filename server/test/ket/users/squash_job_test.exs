@@ -1,6 +1,6 @@
 defmodule Ket.Users.Jobs.SquashJobTest do
   # The Oban side of the squash: uniqueness, the crontab entry, perform/1 reading `config :ket, Ket.Users`.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.QueryFixture, as: F
   alias Ket.Users.Jobs.Squash

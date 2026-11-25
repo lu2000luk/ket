@@ -20,6 +20,7 @@ defmodule Ket.Analytics do
   alias Ket.Analytics.{Capabilities, Error, Result}
 
   @backends %{clickhouse: Ket.Analytics.CH, doris: Ket.Analytics.Doris}
+  @override :ket_analytics_backend
 
   @doc "The backend names `KET_ANALYTICS_DB` accepts (each later backend issue adds its own)."
   @spec names() :: [atom]
@@ -29,6 +30,57 @@ defmodule Ket.Analytics do
   @spec backend(keyword) :: module
   # read per call (an ETS lookup), so tests and `ket migrate` can point a node at another backend
   def backend(boot \\ boot()), do: Map.fetch!(@backends, boot[:analytics_db] || :clickhouse)
+
+  @doc """
+  Runs `fun` with `name` as this process's backend: every call here that does not take a boot config (the
+  dialect, queries, writes) uses it, the node's `KET_ANALYTICS_DB` stays as it is. The shared analytics suite
+  and the per-dialect golden SQL (11 §8) use it; `ket migrate` reads one backend while writing another.
+  """
+  @spec with_backend(atom, (-> result)) :: result when result: var
+  def with_backend(name, fun) do
+    prev = put_backend(name)
+
+    try do
+      fun.()
+    after
+      put_backend(prev)
+    end
+  end
+
+  @doc "Sets (`nil` clears) this process's backend override of `with_backend/2`; returns the previous one."
+  @spec put_backend(atom | nil) :: atom | nil
+  def put_backend(nil), do: Process.delete(@override)
+
+  def put_backend(name) do
+    unless Map.has_key?(@backends, name),
+      do: raise(ArgumentError, "unknown analytics backend #{inspect(name)}: #{inspect(names())}")
+
+    Process.put(@override, name)
+  end
+
+  @doc """
+  Wraps `fun` so it runs under this process's backend override wherever it is called (a hot refresh, a watchdog
+  spawned without `$callers`). Processes started with `$callers` (`Task`) inherit the override anyway.
+  """
+  @spec bind((-> result)) :: (-> result) when result: var
+  def bind(fun) do
+    case override() do
+      nil -> fun
+      name -> fn -> with_backend(name, fun) end
+    end
+  end
+
+  # this process's override, else the nearest `$callers` ancestor's (Task processes)
+  defp override do
+    Process.get(@override) || Enum.find_value(Process.get(:"$callers", []), &caller_override/1)
+  end
+
+  defp caller_override(pid) do
+    case :erlang.process_info(pid, {:dictionary, @override}) do
+      {{:dictionary, @override}, name} when is_atom(name) and name != :undefined -> name
+      _ -> nil
+    end
+  end
 
   @doc "The active backend's name: `:clickhouse`, `:duckdb` or `:doris`."
   @spec name() :: atom
@@ -174,5 +226,12 @@ defmodule Ket.Analytics do
   @spec editor_check(String.t(), String.t()) :: :ok | {:error, term}
   def editor_check(sql, env_id), do: backend().editor_check(sql, env_id)
 
-  defp boot, do: Application.get_env(:ket, :boot, [])
+  defp boot do
+    boot = Application.get_env(:ket, :boot, [])
+
+    case override() do
+      nil -> boot
+      name -> Keyword.put(boot, :analytics_db, name)
+    end
+  end
 end

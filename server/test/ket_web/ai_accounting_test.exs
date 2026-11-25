@@ -6,7 +6,7 @@ defmodule KetWeb.AIAccountingTest do
   # (rows, live counters, the rollup), GET /ai/v1/models/{model}/endpoints and /ai/v1/generation against
   # OpenRouter's shapes (handwritten golden fixtures in bench/fixtures/ai), and the ai_endpoints.list /
   # ai_status.get Ops with breaker incidents. Shares the key cache, the AI snapshot, health and spend: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
   alias Ket.AI.{Aliases, Catalog, Cost, Providers, Spend, Usage}

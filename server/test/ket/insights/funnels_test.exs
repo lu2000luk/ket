@@ -1,7 +1,7 @@
 defmodule Ket.Insights.FunnelsTest do
   # Executes compiled funnels on ClickHouse (a fresh, uniquely named database migrated with the real
   # migrations, read through a `readonly = 2` pool) and checks exact per-step user counts.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -152,7 +152,7 @@ defmodule Ket.Insights.FunnelsTest do
       )
 
     opts = [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
-    Insights.run(ast, opts)
+    ast |> Insights.run(opts) |> parity(ast)
   end
 
   defp run!(fx, over, opts \\ []) do

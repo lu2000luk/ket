@@ -2,7 +2,7 @@ defmodule Ket.Scripts.ReplayTest do
   # scripts.test and replay (03 §14.4) through the real dispatcher, Runtime.invoke, bridge and test bridge mode,
   # against a stand-in workerd that calls the bridge like the host does. Captures land in a real ClickHouse and a
   # tmp storage root. Node-global state (writer, registry, boot ch_url, storage root): not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.QueryFixture, as: F
