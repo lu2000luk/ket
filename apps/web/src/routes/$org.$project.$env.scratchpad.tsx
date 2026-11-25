@@ -1,7 +1,8 @@
 // `/scratchpad` (08 §13, 03 §22): run a script once as yourself; `?kind=user&id=usr_…` starts it with that page
 // entity as the run's context ("Open in scratchpad").
 import { createFileRoute } from "@tanstack/react-router";
-import { PageHeader } from "@/components/data/parts";
+import { Page, PageHeader } from "@/components/page";
+import { StatusBadge } from "@/components/status-badge";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { NoAccess } from "@/components/states";
 import { t } from "@/lib/i18n";
@@ -19,8 +20,20 @@ function ScratchpadPage() {
   if (!can(project, SCRATCH_PERMISSION)) return <NoAccess />;
   const ctx = search.kind && search.id ? (search as ScratchContext) : undefined;
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <PageHeader title={t("scratch.title")} description={t("scratch.description")} />
+    <Page>
+      <PageHeader
+        title={t("scratch.title")}
+        description={t("scratch.description")}
+        meta={
+          <>
+            <StatusBadge
+              tone={env.kind === "production" ? "error" : env.kind === "staging" ? "warning" : "info"}
+              label={t("scratch.runs_in", { env: env.name })}
+            />
+            <span>{t("scratch.runs_as")}</span>
+          </>
+        }
+      />
       {/* a new context remounts with its prefilled line */}
       <Scratchpad
         key={`${env.id}:${ctx?.kind ?? ""}:${ctx?.id ?? ""}`}
@@ -29,6 +42,6 @@ function ScratchpadPage() {
         env={env}
         initialContext={ctx}
       />
-    </div>
+    </Page>
   );
 }

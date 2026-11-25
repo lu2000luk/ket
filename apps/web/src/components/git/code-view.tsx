@@ -79,7 +79,7 @@ export function CodeView({
                 key={i}
                 id={`L${n}`}
                 className={cn(
-                  on && "bg-amber-100/70 dark:bg-amber-400/15",
+                  on && "bg-warning/15",
                   gutter && g !== null && n > 1 && "border-t",
                 )}
               >

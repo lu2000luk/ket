@@ -1,10 +1,13 @@
-// /scripts/$scriptId layout (08 §2.5): the script's header, live state in this env, and its sub-pages (editor,
-// versions, deployments, invocations).
-import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
+// /scripts/$scriptId layout (08 §2.5): one header for every sub-page (breadcrumb, name, what runs in this env,
+// pause / resume and delete) and the link tabs (editor, versions, deployments, invocations).
+import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
+import { MoreHorizontal, Pause, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Page, StatusBadge, useBase } from "@/components/scripts/parts";
+import { Page, PageHeader } from "@/components/page";
+import { Mono, useBase } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -14,23 +17,19 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpMutation } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { bpToPercent } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/scripts/$scriptId")({
   component: ScriptLayout,
 });
-
-const TABS = [
-  { to: "", label: "scripts.tab_editor" },
-  { to: "/versions", label: "scripts.tab_versions" },
-  { to: "/deployments", label: "scripts.tab_deployments" },
-  { to: "/invocations", label: "scripts.tab_invocations" },
-] as const;
 
 function ScriptLayout() {
   const { project, env } = Route.useRouteContext();
@@ -55,79 +54,122 @@ function ScriptLayout() {
     onError: (e) => toast.error(e),
   });
 
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  if (q.isError)
+    return (
+      <Page>
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      </Page>
+    );
   const s = q.data;
   const live = s?.live?.find((d) => d.env_id === env.id && d.track !== "canary");
+  const canary = s?.live?.find((d) => d.env_id === env.id && d.track === "canary");
   const href = `${base}/scripts/${scriptId}`;
+  const writable = can(project, "scripts:write");
 
   return (
-    <div className="flex h-full flex-col">
-      <Page className="gap-3 pb-0">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="break-words text-title">
-              {s ? s.name : <Skeleton className="h-8 w-48" />}
-            </h1>
-            <p className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-              <code className="break-all">{s?.slug}</code>
-              <span>{s?.runtime}</span>
+    <Page className="min-h-full">
+      <PageHeader
+        breadcrumb={[
+          { label: t("scripts.title"), href: `${base}/scripts` },
+          { label: s?.name ?? scriptId },
+        ]}
+        title={s ? s.name : <Skeleton className="h-7 w-48" />}
+        description={s?.description ?? undefined}
+        meta={
+          s && (
+            <>
+              <Mono className="text-muted-foreground">{s.slug}</Mono>
+              <Badge variant="outline">{s.runtime === "elixir" ? "Elixir" : "JS"}</Badge>
               {live ? (
-                <>
-                  <StatusBadge status={live.status} />
-                  <code className="break-all text-xs">{live.version_id}</code>
-                </>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <StatusBadge
+                    status={live.status === "active" ? "live" : live.status}
+                    label={
+                      live.status === "active"
+                        ? t("scripts.live_env", { env: env.name })
+                        : undefined
+                    }
+                  />
+                  <Mono>{live.version_id}</Mono>
+                </span>
               ) : (
-                <span>{t("scripts.not_deployed_in", { env: env.name })}</span>
+                <StatusBadge
+                  tone="neutral"
+                  label={t("scripts.not_deployed_in", { env: env.name })}
+                />
               )}
-            </p>
-          </div>
-          {s && can(project, "scripts:deploy") && (
-            <div className="flex gap-2">
-              {live?.status === "paused" ? (
-                <Button
-                  variant="outline"
-                  loading={resume.isPending}
-                  onClick={() => resume.mutate({ env_id: env.id, script_id: s.id })}
-                >
-                  {t("scripts.resume")}
-                </Button>
-              ) : live ? (
-                <Button
-                  variant="outline"
-                  loading={pause.isPending}
-                  onClick={() => pause.mutate({ env_id: env.id, script_id: s.id })}
-                >
-                  {t("scripts.pause")}
-                </Button>
-              ) : null}
-              {can(project, "scripts:write") && (
-                <Button variant="destructive-outline" onClick={() => setDeleting(true)}>
-                  {t("scripts.delete")}
-                </Button>
+              {canary && (
+                <StatusBadge
+                  status="canary"
+                  label={t("scripts.canary_at", { percent: bpToPercent(canary.rollout_bp) })}
+                />
               )}
-            </div>
-          )}
-        </div>
-        <nav aria-label={t("scripts.sections")} className="flex gap-1 overflow-x-auto border-b">
-          {TABS.map((tab) => (
-            <Link
-              key={tab.to}
-              to={`${href}${tab.to}` as "/"}
-              activeOptions={{ exact: tab.to === "", includeSearch: false }}
-              className="-mb-px shrink-0 whitespace-nowrap border-transparent border-b-2 px-3 py-2 text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:border-primary data-[status=active]:text-foreground"
-            >
-              {t(tab.label)}
-            </Link>
-          ))}
-        </nav>
-      </Page>
-      <div className="min-h-0 flex-1">
+            </>
+          )
+        }
+        actions={
+          s &&
+          (can(project, "scripts:deploy") || writable) && (
+            <>
+              {can(project, "scripts:deploy") &&
+                (live?.status === "paused" ? (
+                  <Button
+                    variant="outline"
+                    loading={resume.isPending}
+                    onClick={() => resume.mutate({ env_id: env.id, script_id: s.id })}
+                  >
+                    <Play aria-hidden />
+                    {t("scripts.resume")}
+                  </Button>
+                ) : live ? (
+                  <Button
+                    variant="outline"
+                    loading={pause.isPending}
+                    onClick={() => pause.mutate({ env_id: env.id, script_id: s.id })}
+                  >
+                    <Pause aria-hidden />
+                    {t("scripts.pause")}
+                  </Button>
+                ) : null)}
+              {writable && (
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={t("scripts.more")}
+                        title={t("scripts.more")}
+                      />
+                    }
+                  >
+                    <MoreHorizontal aria-hidden />
+                  </MenuTrigger>
+                  <MenuPopup align="end">
+                    <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
+                      <Trash2 aria-hidden />
+                      {t("scripts.delete")}
+                    </MenuItem>
+                  </MenuPopup>
+                </Menu>
+              )}
+            </>
+          )
+        }
+        tabs={[
+          { label: t("scripts.tab_editor"), href, exact: true },
+          { label: t("scripts.tab_versions"), href: `${href}/versions` },
+          { label: t("scripts.tab_deployments"), href: `${href}/deployments` },
+          { label: t("scripts.tab_invocations"), href: `${href}/invocations` },
+        ]}
+      />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Outlet />
       </div>
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>
+            <AlertDialogTitle className="break-words">
               {t("scripts.delete_title", { name: s?.name ?? "" })}
             </AlertDialogTitle>
             <AlertDialogDescription>{t("scripts.delete_body")}</AlertDialogDescription>
@@ -146,6 +188,6 @@ function ScriptLayout() {
           </AlertDialogFooter>
         </AlertDialogPopup>
       </AlertDialog>
-    </div>
+    </Page>
   );
 }

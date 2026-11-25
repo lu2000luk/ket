@@ -34,7 +34,7 @@ export const scratchpad = {
   "scratch.milestones": "Run milestones",
   "scratch.no_calls": "No bridge calls.",
   "scratch.no_permission":
-    "Running scratches needs the scripts:test permission in this environment.",
+    "Running scratches needs the scripts:write permission in this environment.",
   "scratch.no_result": "No result yet.",
   "scratch.open_in": "Open in scratchpad",
   "scratch.open_event_in": "Open event in scratchpad",
@@ -71,4 +71,7 @@ export const scratchpad = {
   "scratch.writes_on": "Writes allowed in {env} for this run, audited as you.",
   "scratch.writes_on_production":
     "Writes allowed in {env} (production) for this run: you confirm before it starts.",
+  "scratch.run_hint": "runs it",
+  "scratch.runs_as": "with your permissions",
+  "scratch.runs_in": "Runs in {env}",
 } as const;

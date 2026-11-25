@@ -4,7 +4,8 @@
 import { waitFor, within } from "@testing-library/react";
 import type { ChangeEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { CodeEditorProps } from "@/components/scripts/editor-loader";
+import { ketTheme } from "@/components/editor/theme";
+import type { CodeEditorProps, DiffEditorProps } from "@/components/scripts/editor-loader";
 import { ApiError, type OpInput } from "@/lib/api";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
@@ -17,6 +18,12 @@ vi.mock("@/components/scripts/code-editor", () => ({
       readOnly={p.readOnly}
       onChange={(e: ChangeEvent<HTMLTextAreaElement>) => p.onChange?.(e.target.value)}
     />
+  ),
+  DiffEditor: (p: DiffEditorProps) => (
+    <section aria-label={p.label}>
+      <pre data-side="original">{p.original}</pre>
+      <pre data-side="modified">{p.modified}</pre>
+    </section>
   ),
 }));
 
@@ -486,14 +493,20 @@ describe("review fixes (#101)", () => {
     await waitFor(() => expect(commit).toMatchObject({ parent: "d".repeat(40) }));
   });
 
-  it("asks before deleting a file and rejects a path that already exists", async () => {
+  it("deletes a file with an undo and rejects a path that already exists", async () => {
     const { findByRole, getByRole, getByLabelText, findByText, queryByRole, user } = renderRoute(
       "/acme/app/production/scripts/hello",
       { api: api() },
     );
+    // a deletion only changes the working copy: no confirmation, an Undo toast instead
     await user.click(await findByRole("button", { name: "Delete script.json" }));
+    await waitFor(() => expect(queryByRole("button", { name: "script.json" })).toBeNull());
     expect(await findByText(/Save commits the deletion/)).toBeTruthy();
-    await user.click(getByRole("button", { name: "Delete" }));
+    expect(getByRole("button", { name: "Save (1)" })).toHaveProperty("disabled", false);
+    await user.click(await findByRole("button", { name: "Undo" }));
+    expect(await findByRole("button", { name: "script.json" })).toBeTruthy();
+    expect(getByRole("button", { name: "Save (0)" })).toHaveProperty("disabled", true);
+    await user.click(getByRole("button", { name: "Delete script.json" }));
     await waitFor(() => expect(queryByRole("button", { name: "script.json" })).toBeNull());
     await user.click(getByRole("button", { name: "New file" }));
     await user.type(getByLabelText("File path"), "index.ts");
@@ -586,5 +599,135 @@ describe("review fixes (#101)", () => {
     await user.click(getByRole("switch", { name: "Replayable only" }));
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ captured: true }));
     expect(calls.at(-1)?.after).toBeUndefined();
+  });
+});
+
+describe("scripts list filters", () => {
+  const listApi = () =>
+    api({
+      "scripts.list": () => ({
+        scripts: [
+          SCRIPT,
+          { ...SCRIPT, id: "scr_2", slug: "nightly", name: "Nightly digest", runtime: "elixir" },
+        ],
+        next: null,
+      }),
+      "script_deployments.list": (i) => ({
+        deployments:
+          i.status === "active"
+            ? [{ script_id: "scr_1", status: "active", version_id: "scv_1", track: "stable" }]
+            : [],
+        next: null,
+      }),
+      "script_handlers.list": () => ({ version: 1, hooks: [] }),
+    });
+
+  it("filters by status and runtime from the URL, and says when nothing matches", async () => {
+    const { findByRole, findByText, queryByRole } = renderRoute(
+      "/acme/app/production/scripts?state=not_deployed",
+      { api: listApi() },
+    );
+    expect(await findByRole("link", { name: "Nightly digest" })).toBeTruthy();
+    expect(queryByRole("link", { name: "Hello" })).toBeNull();
+    expect(await findByText("Status:")).toBeTruthy();
+  });
+
+  it("says when no script matches the filters", async () => {
+    const { findByText } = renderRoute("/acme/app/production/scripts?state=paused&runtime=js", {
+      api: listApi(),
+    });
+    expect(await findByText("No scripts match")).toBeTruthy();
+  });
+
+  it("searches names and slugs", async () => {
+    const { findByRole, getByRole, queryByRole, user } = renderRoute(
+      "/acme/app/production/scripts",
+      { api: listApi() },
+    );
+    expect(await findByRole("link", { name: "Hello" })).toBeTruthy();
+    await user.type(getByRole("searchbox", { name: "Search scripts" }), "night");
+    await waitFor(() => expect(queryByRole("link", { name: "Hello" })).toBeNull());
+    expect(getByRole("link", { name: "Nightly digest" })).toBeTruthy();
+  });
+});
+
+describe("version page", () => {
+  const V = (n: number, id: string) => ({
+    id,
+    number: n,
+    status: "ready",
+    message: `v${n} message`,
+    manifest: { hooks: [{ id: "crash.report" }], capabilities: { kv: "write" } },
+    deps: {},
+    diagnostics: [],
+  });
+  const versionApi = (files: OpInput[]) =>
+    api({
+      "script_versions.get": (i) => ({
+        ...(i.id === "scv_2" ? V(2, "scv_2") : V(1, "scv_1")),
+        hooks: [{ hook_id: "crash.report", durable: false, timeout_ms: 50, priority: 100 }],
+      }),
+      "script_versions.list": () => ({ versions: [V(2, "scv_2"), V(1, "scv_1")], next: null }),
+      "script_versions.diff": () => ({
+        from: "scv_1",
+        to: "scv_2",
+        files: [{ path: "index.ts", status: "changed", patch: "-old line\n+new line" }],
+        package_json_changed: false,
+        hooks: { added: [], removed: [] },
+        capabilities: { escalation: ["kv: write"], removed: [] },
+        deps: [],
+      }),
+      "script_versions.files": (i) => {
+        files.push(i);
+        return {
+          id: i.id,
+          files: { "index.ts": i.id === "scv_2" ? "new line" : "old line" },
+          package_json: null,
+        };
+      },
+    });
+
+  it("compares with the previous version side by side, from both versions' sources", async () => {
+    const calls: OpInput[] = [];
+    const { findByRole, findByText } = renderRoute(
+      "/acme/app/production/scripts/hello/versions/scv_2",
+      { api: versionApi(calls) },
+    );
+    expect(await findByText("Changes since v1")).toBeTruthy();
+    expect(await findByText("kv: write")).toBeTruthy();
+    const diff = await findByRole("region", { name: "Diff of index.ts" });
+    expect(within(diff).getByText("old line")).toBeTruthy();
+    expect(within(diff).getByText("new line")).toBeTruthy();
+    expect(calls.map((c) => c.id).sort()).toEqual(["scv_1", "scv_2"]);
+    expect(await findByRole("table", { name: "Hooks" })).toBeTruthy();
+  });
+
+  it("shows unified patches without fetching the sources", async () => {
+    const calls: OpInput[] = [];
+    const { findByText, getByRole, user, router } = renderRoute(
+      "/acme/app/production/scripts/hello/versions/scv_2?view=unified",
+      { api: versionApi(calls) },
+    );
+    expect(await findByText("+new line")).toBeTruthy();
+    expect(calls).toEqual([]);
+    await user.click(getByRole("tab", { name: "Side by side" }));
+    await waitFor(() => expect(router.state.location.search).not.toHaveProperty("view"));
+  });
+});
+
+describe("Monaco token theme", () => {
+  it("takes its colors from the design tokens and falls back for non-hex values", () => {
+    document.documentElement.style.setProperty("--card", "#123456");
+    document.documentElement.style.setProperty("--brand", "color-mix(in srgb, red, blue)");
+    try {
+      const theme = ketTheme(false);
+      expect(theme.base).toBe("vs");
+      expect(theme.colors["editor.background"]).toBe("#123456");
+      expect(theme.colors["editorCursor.foreground"]).toBe("#5b5bd6");
+      expect(ketTheme(true).base).toBe("vs-dark");
+    } finally {
+      document.documentElement.style.removeProperty("--card");
+      document.documentElement.style.removeProperty("--brand");
+    }
   });
 });

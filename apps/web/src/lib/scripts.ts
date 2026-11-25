@@ -48,7 +48,8 @@ export function starterFiles(
     };
   return {
     "script.json": `${JSON.stringify({ name, runtime: "js" }, null, 2)}\n`,
-    "index.ts": `hooks.on("events.trigger:signup", async (ctx) => {\n  ctx.log.info("signed up", { user: ctx.user?.id ?? null });\n});\n`,
+    // assignment-style registration (03 §8: there are no onX(fn) functions)
+    "index.ts": `// runs on every "signup" event (hook id events.trigger:signup)\nevents.event("signup").trigger = async (ctx) => {\n  ctx.log.info("signed up", { user: ctx.user?.id ?? null });\n};\n`,
   };
 }
 
