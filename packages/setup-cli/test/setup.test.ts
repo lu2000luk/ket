@@ -7,14 +7,25 @@ import { fileURLToPath } from "node:url";
 import { render } from "../scripts/gen-env.ts";
 import { parseArgs, run } from "../src/cli.ts";
 import type { Docker, RunOpts } from "../src/docker.ts";
-import { apply, checkDocker, checkImage, install, preflight } from "../src/install.ts";
+import {
+  apply,
+  checkDocker,
+  checkImage,
+  cleanupCommands,
+  install,
+  preflight,
+  redacted,
+} from "../src/install.ts";
 import {
   type AnalyticsKind,
   type Answers,
   type AppDbKind,
   defaultAnalytics,
+  validAbsPath,
+  validHttpUrl,
   validKeyBase,
   validKeyring,
+  validVolume,
 } from "../src/model.ts";
 import { ketEnv, planInstall } from "../src/plan.ts";
 import { type AskCtx, ask, halfMemory, summary } from "../src/questions.ts";
@@ -117,7 +128,8 @@ test("plan: every analytics × app-DB combination, managed and existing", () => 
     assert.deepEqual(containers, want, where);
     const secretFiles = docker.filter((s) => s.input !== undefined && s.args[0] === "run").length;
     assert.equal(secretFiles, Object.keys(a.secrets).length, where);
-    assert.equal(steps[steps.length - 1].kind, "ready");
+    const last = steps[steps.length - 1];
+    assert.ok(last.kind === "healthy" && last.container === "ket", where);
     // the network comes first, Ket last before the readiness wait
     assert.deepEqual(docker[0].args.slice(0, 2), ["network", "create"]);
     const env = ketEnv(a);
@@ -463,10 +475,10 @@ test("preflight refuses an existing install; apply runs steps and waits for heal
 
   let polls = 0;
   const run = fakeDocker((args) => {
-    if (args[0] === "inspect") return { out: ++polls < 3 ? "starting\n" : "healthy\n" };
+    if (args[0] === "inspect")
+      return { out: ++polls < 3 ? "running 0 starting\n" : "running 0 healthy\n" };
     return {};
   });
-  let ready = 0;
   await apply(run.docker, makeUi(memTerm([])), steps, {
     image: a.image,
     setupVersion: "1",
@@ -474,13 +486,12 @@ test("preflight refuses an existing install; apply runs steps and waits for heal
     yes: true,
     expert: false,
     pollMs: 0,
-    fetchReady: async () => ++ready > 1,
   });
-  assert.equal(polls, 3);
-  assert.equal(ready, 2);
+  // ClickHouse: two starting polls then healthy; Ket: healthy at once
+  assert.equal(polls, 4);
   const inputs = run.calls.filter((c) => c.opts?.input !== undefined).length;
   assert.equal(inputs, 3);
-  const bad = fakeDocker((args) => (args[0] === "inspect" ? { out: "unhealthy" } : {}));
+  const bad = fakeDocker((args) => (args[0] === "inspect" ? { out: "running 0 unhealthy" } : {}));
   await assert.rejects(
     apply(bad.docker, makeUi(memTerm([])), steps, {
       image: "",
@@ -519,7 +530,7 @@ test("install creates the owner account through docker exec with the password on
     if (args[0] === "info") return { out: "{}" };
     if (["network", "volume", "container"].includes(args[0]) && ["inspect"].includes(args[1]))
       return { code: 1 };
-    if (args[0] === "inspect") return { out: "healthy" };
+    if (args[0] === "inspect") return { out: "running 0 healthy" };
     return {};
   });
   const lines = [
@@ -547,7 +558,6 @@ test("install creates the owner account through docker exec with the password on
     yes: false,
     expert: false,
     pollMs: 0,
-    fetchReady: async () => true,
   });
   assert.equal(code, 0);
   const exec = f.calls.find((c) => c.args[0] === "exec");
@@ -582,4 +592,84 @@ test("the expert catalog is generated from deploy/compose/.env.example", () => {
   const example = readFileSync(join(here, "../../../deploy/compose/.env.example"), "utf8");
   const catalog = readFileSync(join(here, "../src/env-catalog.ts"), "utf8");
   assert.equal(catalog, render(example), "run node scripts/gen-env.ts");
+});
+
+test("apply fails fast on a crash-looping container and prints how to remove the partial install", async () => {
+  const a = answers("clickhouse", true, "sqlite", false);
+  const steps = planInstall(a, "1");
+  let inspects = 0;
+  const f = fakeDocker((args) => {
+    if (args[0] === "inspect")
+      return { out: ++inspects < 2 ? "restarting 1 starting" : "restarting 2 starting" };
+    if (args[0] === "logs") return { err: "boom: bad keyring" };
+    return {};
+  });
+  const t = memTerm([]);
+  await assert.rejects(
+    apply(f.docker, makeUi(t), steps, {
+      image: "",
+      setupVersion: "1",
+      dryRun: false,
+      yes: true,
+      expert: false,
+      pollMs: 0,
+    }),
+    /ket-clickhouse keeps exiting \(restarting, 2 restarts\).*\n.*boom: bad keyring/s,
+  );
+  assert.equal(inspects, 2);
+  const out = t.output();
+  assert.match(out, /docker rm -f ket-clickhouse/);
+  assert.match(out, /docker volume rm ket-secrets/);
+  assert.match(out, /docker network rm ket\n/);
+  assert.ok(!out.includes("docker rm -f ket\n"), "Ket was never started");
+  // a failed docker run: its container is listed first
+  const failing = fakeDocker((args) =>
+    args[0] === "run" && args[1] === "-d" ? { code: 125, err: "port is already allocated" } : {},
+  );
+  const t2 = memTerm([]);
+  await assert.rejects(
+    apply(failing.docker, makeUi(t2), steps, {
+      image: "",
+      setupVersion: "1",
+      dryRun: false,
+      yes: true,
+      expert: false,
+      pollMs: 0,
+    }),
+    /port is already allocated/,
+  );
+  assert.match(t2.output(), /Nothing was rolled back[^\n]*\n {2}docker rm -f ket-clickhouse\n/);
+  assert.deepEqual(cleanupCommands([]), []);
+});
+
+test("errors of a step with stdin never show the secret", () => {
+  const sql =
+    "SET PASSWORD FOR 'root' = PASSWORD('s3cr3tdoris');\nCREATE DATABASE IF NOT EXISTS ket;\n";
+  const err =
+    "ERROR 1064 (42000): near 'SET PASSWORD FOR 'root' = PASSWORD('s3cr3tdoris')' at line 1\nmore";
+  const r = redacted(err, sql);
+  assert.ok(!r.includes("s3cr3tdoris"), r);
+  assert.match(r, /^ERROR 1064/);
+  assert.ok(!r.includes("more"));
+  assert.equal(redacted("plain\nsecond", undefined), "plain");
+});
+
+test("validators: URL without query, bind path without commas, upper-case volume names", () => {
+  assert.equal(validHttpUrl("http://ch:8123"), null);
+  assert.equal(validHttpUrl("http://ch:8123/base"), null);
+  assert.notEqual(validHttpUrl("http://ch:8123/?x=1"), null);
+  assert.notEqual(validHttpUrl("http://ch:8123/#a"), null);
+  assert.equal(validAbsPath("/srv/ket"), null);
+  assert.notEqual(validAbsPath("/data,readonly=false"), null);
+  assert.equal(validVolume("MyData_1.v"), null);
+  assert.notEqual(validVolume("-bad"), null);
+});
+
+test("tui: a piped password is read hidden and keeps its spaces", async () => {
+  const t = memTerm(["  pass word  ", "  name  "]);
+  const ui = makeUi(t);
+  assert.equal(await ui.password("pw"), "  pass word  ");
+  assert.equal(await ui.text("name"), "name");
+  assert.equal(t.hidden(), 1);
+  assert.ok(!t.output().includes("pass word"));
 });

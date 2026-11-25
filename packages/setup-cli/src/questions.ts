@@ -23,6 +23,7 @@ import {
   validName,
   validPort,
   validSubnet,
+  validVolume,
 } from "./model.ts";
 import { genKeyBase, genKeyring, genLibsqlAuth, genPassword } from "./secrets.ts";
 import type { Choice, Ui } from "./tui.ts";
@@ -295,7 +296,7 @@ async function askStorage(ctx: AskCtx, name: string): Promise<Storage> {
     "volume",
   );
   if (kind === "existing") {
-    const source = await ui.text("Volume name", { validate: validName });
+    const source = await ui.text("Volume name", { validate: validVolume });
     return { kind, source };
   }
   if (kind === "bind") {
