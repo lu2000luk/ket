@@ -185,6 +185,7 @@ export function CommonOptions({ q, set, vocab }: { q: InsightQuery; set: Patch; 
             />
             <NumberField
               label={t("breakdown.limit")}
+              placeholder={t("insights.auto")}
               value={bd?.limit}
               min={1}
               max={100}
@@ -218,6 +219,7 @@ export function CommonOptions({ q, set, vocab }: { q: InsightQuery; set: Patch; 
           </ToggleRow>
           <NumberField
             label={t("insights.sampling")}
+            placeholder="1.0"
             value={q.sampling}
             min={0.01}
             max={0.99}
@@ -266,6 +268,7 @@ export function TrendsOptions({ q, set }: { q: InsightQuery; set: Patch }) {
         />
         <NumberField
           label={t("trends.smoothing")}
+          placeholder="1"
           value={q.trends?.smoothing}
           min={1}
           max={30}

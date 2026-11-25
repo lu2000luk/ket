@@ -162,7 +162,7 @@ function SqlPage() {
 }
 
 function SqlWorkspace() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const api = useApi();
@@ -221,7 +221,15 @@ function SqlWorkspace() {
   );
   const loaded = insightQ.data;
   useEffect(() => {
-    if (!loaded || !search.insight || loaded.id !== search.insight || !isSqlInsight(loaded)) return;
+    if (!loaded || !search.insight || loaded.id !== search.insight) return;
+    // a builder (AST) insight linked here opens in the builder instead of leaving the editor unchanged
+    if (!isSqlInsight(loaded)) {
+      void navigate({
+        href: `/${org.slug}/${project.slug}/${env.slug}/insights/${encodeURIComponent(loaded.id)}`,
+        replace: true,
+      });
+      return;
+    }
     const q = loaded.query;
     setCurrent(loaded);
     setText(q.query);
@@ -232,7 +240,7 @@ function SqlWorkspace() {
     const v = q.viz?.type === "line" || q.viz?.type === "bar" ? q.viz : { type: "table" as const };
     setViz(v);
     setResultTab(v.type === "table" ? "table" : "chart");
-  }, [loaded, search.insight, setText]);
+  }, [loaded, search.insight, setText, navigate, org.slug, project.slug, env.slug]);
 
   const paramDefs = useMemo(() => queryParams(query), [query]);
   const usedVars = useMemo(
