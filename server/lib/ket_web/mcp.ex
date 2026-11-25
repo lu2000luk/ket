@@ -6,6 +6,7 @@ defmodule KetWeb.MCP do
 
   Per request:
 
+  0. A present `Origin` must name this host or one of `config :ket, KetWeb.MCP, origins: [...]` (else `403`).
   1. `x-request-id` in/out; query `toolsets` (`core` default, `all`, or a comma list), `read_only=1`,
      `profile=docs` (the docs MCP, OD-71; forced on a node with `KET_MCP_PROFILE=docs-only`).
   2. `authorization: Bearer ket_pat_… | ket_sat_… | ket_mcp_…` (`Ket.Keys.authenticate/3` on the `mcp` surface):
@@ -37,7 +38,8 @@ defmodule KetWeb.MCP do
     conn = fetch_query_params(conn)
     ctx = options(conn.query_params)
 
-    with {:ok, actor, conn} <- authenticate(conn, ctx, rid),
+    with :ok <- origin(conn),
+         {:ok, actor, conn} <- authenticate(conn, ctx, rid),
          {:ok, conn} <- limit(conn, actor),
          {:ok, msg, conn} <- read_json(conn),
          {:ok, era, version} <- negotiate(msg, conn),
@@ -67,6 +69,21 @@ defmodule KetWeb.MCP do
     conn
     |> put_resp_header("allow", "POST")
     |> send_json(405, MCP.error_reply(nil, -32_600, "only POST: this server has no GET stream"))
+  end
+
+  # Streamable HTTP: a present `Origin` must be this host or listed in `config :ket, KetWeb.MCP, origins: [...]`
+  defp origin(conn) do
+    case header(conn, "origin") do
+      nil ->
+        :ok
+
+      o ->
+        allowed = Keyword.get(Application.get_env(:ket, __MODULE__, []), :origins, [])
+
+        if URI.parse(o).host == conn.host or o in allowed,
+          do: :ok,
+          else: {:http, conn, 403, MCP.error_reply(nil, -32_600, "origin not allowed")}
+    end
   end
 
   defp options(q) do

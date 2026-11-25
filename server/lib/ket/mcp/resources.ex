@@ -124,7 +124,7 @@ defmodule Ket.MCP.Resources do
     do: {:ok, [text(uri, "text/markdown", Ket.Docs.llms_txt())]}
 
   def read("ket://docs/" <> path = uri, _ctx) do
-    case Ket.Docs.read(URI.decode(path)) do
+    case Ket.Docs.read(decode(path)) do
       {:ok, md} -> {:ok, [text(uri, "text/markdown", md)]}
       {:error, :not_found} -> not_found(uri)
     end
@@ -159,8 +159,15 @@ defmodule Ket.MCP.Resources do
 
     case Regex.named_captures(~r/\A#{re}\z/, uri) do
       nil -> nil
-      vars -> {t, Map.new(vars, fn {k, v} -> {k, URI.decode(v)} end)}
+      vars -> {t, Map.new(vars, fn {k, v} -> {k, decode(v)} end)}
     end
+  end
+
+  # a malformed escape (`%zz`) stays as sent, so it reads as not found instead of raising
+  defp decode(s) do
+    URI.decode(s)
+  rescue
+    ArgumentError -> s
   end
 
   defp run(t, vars, uri, ctx) do

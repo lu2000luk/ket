@@ -226,7 +226,7 @@ defmodule Ket.Scripts.Deployments do
         details = %{capabilities: diff, permission: "scripts:grant"}
 
         cond do
-          actor.kind in [:agent, :mcp] ->
+          Ket.Actor.model?(actor) ->
             {:error,
              Error.new(
                :confirmation_required,

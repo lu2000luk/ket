@@ -12,6 +12,8 @@ COPY server/config config
 RUN mix deps.get --only prod && mix deps.compile
 COPY server/lib lib
 COPY server/priv priv
+# the bundled docs for /docs, /llms.txt and the docs MCP (R-4, 07 §7); docs/plan is in .dockerignore
+COPY docs priv/docs
 COPY server/native native
 # workerd config template and host worker are compiled into Ket.Scripts.Runtime.Proc
 COPY runtime/capnp /src/runtime/capnp
@@ -20,7 +22,7 @@ COPY runtime/host /src/runtime/host
 COPY packages/script-types /src/packages/script-types
 # the custom AI provider script templates (04 §4.4, #84) are compiled into Ket.AI.Templates
 COPY templates/ai-providers /src/templates/ai-providers
-RUN mix release --path /out
+RUN mix release --path /out && ls /out/lib/ket-*/priv/docs/guides/*.md > /dev/null
 # ket-symbolizer, the crash symbolication sidecar of jobs nodes (06 §2.5), from its pinned Cargo.lock
 COPY native/symbolizer /src/native/symbolizer
 RUN cd /src/native/symbolizer && cargo build --release --locked && cp target/release/ket-symbolizer /usr/local/bin/ket-symbolizer

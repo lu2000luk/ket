@@ -337,6 +337,49 @@ defmodule Ket.MCPTest do
       assert r["isError"] and r["structuredContent"]["code"] == "confirmation_required"
     end
 
+    test "a PAT on /mcp is a model in the Ops' own guards too (07 §4.10, OD-70)", c do
+      call = fn name, args, extra ->
+        result(
+          c,
+          "tools/call",
+          %{"name" => name, "arguments" => args},
+          Map.put(extra, :toolsets, :all)
+        )
+      end
+
+      query = %{
+        "env_id" => c.env.id,
+        "id" => "con_x",
+        "kind_op" => "sql.query",
+        "access" => "write"
+      }
+
+      for extra <- [%{}, %{read_only: true}] do
+        r = call.("connectors_query", query, extra)
+        assert r["isError"] and r["structuredContent"]["code"] == "forbidden"
+        assert r["structuredContent"]["message"] =~ "read-only"
+      end
+
+      r =
+        call.(
+          "environments_identity_update",
+          %{"env_id" => c.env.id, "require_verified_identity" => false},
+          %{}
+        )
+
+      assert r["isError"] and r["structuredContent"]["code"] == "confirmation_required"
+
+      r =
+        call.(
+          "incoming_webhooks_create",
+          %{"env_id" => c.env.id, "name" => "s", "scheme" => "standard_webhooks"},
+          %{}
+        )
+
+      refute r["isError"]
+      refute Map.has_key?(r["structuredContent"], "secret")
+    end
+
     test "meta-tools: ops_search, ops_describe, ops_call", c do
       r =
         result(c, "tools/call", %{
@@ -443,6 +486,12 @@ defmodule Ket.MCPTest do
 
       assert %{"code" => -32_602} =
                error(c, "resources/read", %{"uri" => "ket://docs/../mix.exs"})
+
+      # malformed escapes are not found, not a crash
+      assert %{"code" => -32_602} = error(c, "resources/read", %{"uri" => "ket://docs/%zz"})
+
+      assert %{"code" => -32_602} =
+               error(c, "resources/read", %{"uri" => "ket://env/%zz/flags"})
     end
 
     test "completion of ids and docs paths", c do
@@ -457,6 +506,7 @@ defmodule Ket.MCPTest do
       assert done.("project_id", "ap") == [c.prj.id]
       assert "guides/connectors.md" in done.("path", "connect")
       assert done.("other", "") == []
+      assert done.("env_id", %{"x" => 1}) == [c.env.id]
     end
   end
 
