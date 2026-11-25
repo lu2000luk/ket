@@ -37,10 +37,39 @@ screen answers "what matters here" in one glance: one title, one primary action,
 
 ## Layout
 
-- **Shell:** sidebar (org/project switcher at top, env as a colored pill, ≤ 2 nav levels, collapsible to a rail,
-  counts where useful), top bar 48 with breadcrumb (Org / Project / Env / Page), page actions on the right, Cmd+K
-  everywhere. Responsive: holds at 1280, 1024 and 768; the sidebar becomes a drawer below `md`; no horizontal page
-  scroll at 375 (tables scroll inside their container).
+- **Shell:** sidebar (rules below), top bar 48 with breadcrumb (Org / Project / Env / Page), page actions and the
+  "pin this page" button on the right, Cmd+K everywhere. Responsive: holds at 1280, 1024 and 768; the sidebar becomes
+  a drawer below `md`; no horizontal page scroll at 375 (tables scroll inside their container).
+- **Sidebar** (Linear/PostHog-like; `components/shell/sidebar.tsx`, nav data in `lib/nav.ts`):
+  - *Surface:* one tone dimmer than content (`bg-sidebar`), a hairline right border, no other dividers (none between
+    items, header or footer); grouping comes from spacing on the 4px scale.
+  - *Top:* the org/project switcher (org initial tile, project name, org name as meta, chevron) opens a searchable
+    list of every org's projects; the env is a small pill with its colored dot; a Search button showing `⌘/Ctrl K`;
+    a `+` quick-create menu (new insight, SQL query, scratchpad, run an Op).
+  - *Nav:* Overview, then **Pinned** (only when something is pinned), then the sections of `lib/nav.ts`. Section
+    headers are sentence case, 12px medium, muted, with a small chevron; a click (or ArrowRight/ArrowLeft on the
+    header) collapses/expands. The state is stored per member (`ket:nav:sections:<member>`, every storage access in
+    try/catch); sections may start collapsed (`defaultOpen`), but the section holding the current page always opens.
+  - *Items:* 16px monochrome line icon + label, 28px rows, quiet hover (`sidebar-accent/60`), active = filled neutral
+    background + medium weight + full-strength text (no accent bar, no colored icons), optional right-aligned count
+    (`NavLink count`). One nested level at most (`children`), indented to the label, no icon, no guide lines. The
+    current item is the longest matching path, so a nested item is current without its parent.
+  - *Pins:* a hover pin button on every item and the top bar's pin button for any page (saved insight, flag, …);
+    pins are stored per member and project as paths below the env (`ket:nav:pins:<member>:<project>`), so they follow
+    an env switch.
+  - *Bottom:* Help and docs menu (documentation, keyboard shortcuts, what's new, version, source code for AGPL §13),
+    the member row (avatar, name; menu with account, shortcuts, theme, sign out), a light/dark toggle and the rail
+    toggle.
+  - *Rail:* `[` or the footer button collapses to a 56px icon rail (`ket:panel:sidebar`); items keep their names as
+    accessible labels and show tooltips on the right (with their `G` shortcut); each section becomes one icon that
+    opens a flyout menu of its items. Below `md` the full sidebar is a left drawer.
+  - *Keyboard:* Tab reaches every row; ArrowUp/ArrowDown/Home/End move between visible rows (collapsed rows are
+    skipped), Enter opens; `:focus-visible` rings are inset in the sidebar (rows are full-bleed).
+  - *Motion:* section collapse animates grid rows + opacity in 180ms `ease-out` (the one sanctioned layout transition:
+    a small subtree), chevron rotation 120ms; no motion on keyboard toggles or with reduced motion.
+  - *Data:* the env nav comes only from `lib/nav.ts` (sections, items, perms, `g` keys, children); area pages add
+    their item there and the layout, rail, palette, shortcut sheet and breadcrumb follow. Org and account pages
+    pass their own `NavGroup`/`NavLink` children.
 - **Page contract:** every route renders `<Page>` with `<PageHeader title description? actions? tabs?>` and then
   sections. Content max width 1200 for reading pages (settings, forms ≤ 640); data pages (tables, charts, editors) use
   the full width.
@@ -100,9 +129,10 @@ The contrast targets are checked per token in the comments above `:root` and `.d
   draws horizontal gridlines only and the previous period dashed (`compare`); `palette.ts` is the fixed order.
 - `components/ui/sheet.tsx`: `Sheet` / `SheetPopup` (`side="right" | "left" | "bottom"`) for drawers and sheets;
   `lib/toast.ts` `toast.undo(title, onUndo)` for reversible actions.
-- Shell (`components/shell/app-shell.tsx`): sidebar with the org/project switcher and env pill, rail with `[`,
-  drawer below `md`, top bar with the breadcrumb; `<TopBarActions>` portals page actions into the top bar;
-  `NavGroup` / `NavLink` for custom sidebars.
+- Shell (`components/shell/app-shell.tsx`, `sidebar.tsx`): the sidebar per "Sidebar" above, top bar with the
+  breadcrumb; `<TopBarActions>` portals page actions into the top bar; `NavGroup` (collapsible, `id`,
+  `defaultOpen`, `active`) / `NavLink` (`current`, `nested`, `count`, `pin`) for custom sidebars; `lib/sidebar.ts`
+  holds the stored section and pin state.
 
 ## Screenshot harness
 

@@ -55,6 +55,10 @@ for (const shot of SHOTS) {
         // reduced motion: no enter animations caught half-way; the theme follows the OS setting ("system")
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         await mock(page, shot);
+        if (shot.storage)
+          await page.addInitScript((entries) => {
+            for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
+          }, shot.storage);
         await page.goto(shot.route);
         await (shot.waitFor
           ? page.getByText(shot.waitFor).first()

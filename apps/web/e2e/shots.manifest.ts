@@ -16,6 +16,8 @@ export interface Shot {
   me?: unknown;
   /** waits for this text before the screenshot (default: the page's h1) */
   waitFor?: string;
+  /** localStorage entries set before the app loads (sidebar pins, rail, collapsed sections) */
+  storage?: Record<string, string>;
 }
 
 const env = (slug: string, kind: string) => ({
@@ -190,6 +192,26 @@ export const SHOTS: Shot[] = [
     name: "overview-error",
     route: "/acme/app/production",
     ops: { "issues.list": empty("issues"), "audit.list": empty("entries") },
+  },
+  {
+    // pins, a nested item in a section that starts collapsed (it opens for the current page)
+    area: "shell",
+    name: "sidebar-pins-nested",
+    route: "/acme/app/production/deploy-requests",
+    storage: {
+      "ket:nav:pins:mem_1:prj_app": JSON.stringify([
+        { path: "/flags", label: "Flags" },
+        { path: "/insights/ins_1", label: "Weekly signups by plan and country" },
+      ]),
+      "ket:nav:sections:mem_1": JSON.stringify({ analytics: false }),
+    },
+  },
+  {
+    area: "shell",
+    name: "sidebar-rail",
+    route: "/acme/app/production/flags",
+    storage: { "ket:panel:sidebar": "rail" },
+    ops: { "flags.list": { flags: [], next: null } },
   },
   { area: "shell", name: "org", route: "/acme" },
   { area: "shell", name: "account-profile", route: "/account/profile" },
