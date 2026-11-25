@@ -179,27 +179,12 @@ defmodule Ket.CLI.Doctor do
       not File.exists?(Path.join(root, "cgroup.controllers")) ->
         {"cgroups", :warn, "no cgroup v2 at #{root}: set #{Enum.join(modes, " and ")}=nocgroup"}
 
-      delegated?(root, self_cgroup) ->
+      Ket.Config.cgroup_delegated?(root, self_cgroup || "") ->
         {"cgroups", :ok, "cgroup v2 subtree is writable"}
 
       true ->
         {"cgroups", :warn,
          "this process cannot write its cgroup subtree: delegate it or set #{Enum.join(modes, " and ")}=nocgroup"}
-    end
-  end
-
-  defp delegated?(root, self_cgroup) do
-    case Regex.run(~r/^0::(\S+)$/m, self_cgroup || "") do
-      [_, path] ->
-        file = Path.join([root, String.trim_leading(path, "/"), "cgroup.subtree_control"])
-
-        match?(
-          {:ok, %File.Stat{access: access}} when access in [:write, :read_write],
-          File.stat(file)
-        )
-
-      _ ->
-        false
     end
   end
 
@@ -259,7 +244,6 @@ defmodule Ket.CLI.Doctor do
 
   defp where(:clickhouse, boot), do: ", cluster #{boot[:ch_cluster] || "none"}"
   defp where(:duckdb, boot), do: ", file #{boot[:duckdb_path]}"
-  defp where(_, _boot), do: ""
 
   defp major(version) do
     case Integer.parse(version) do
@@ -270,7 +254,7 @@ defmodule Ket.CLI.Doctor do
 
   @doc false
   @spec skew_check(non_neg_integer, pos_integer, String.t()) :: check
-  def skew_check(ms, threshold, label \ "ClickHouse") do
+  def skew_check(ms, threshold, label \\ "ClickHouse") do
     cond do
       ms > threshold ->
         {"clock skew", :error, "#{ms} ms against #{label} (over #{threshold} ms): fix NTP"}

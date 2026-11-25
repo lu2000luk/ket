@@ -71,7 +71,8 @@ defmodule Ket.Analytics.DuckDB do
       %{rows: [[version, now]]} =
         Conn.exec!(conn, "SELECT version(), epoch_ms(current_timestamp::TIMESTAMP)")
 
-      {:ok, %{version: String.trim_leading(version, "v"), now: DateTime.from_unix!(now, :millisecond)}}
+      {:ok,
+       %{version: String.trim_leading(version, "v"), now: DateTime.from_unix!(now, :millisecond)}}
     end)
   rescue
     e -> {:error, Exception.message(e)}
@@ -84,8 +85,10 @@ defmodule Ket.Analytics.DuckDB do
   @spec selftest(String.t()) :: :ok
   # dir is the operator's temp dir; the scratch name is random
   # sobelow_skip ["Traversal.FileModule"]
-  def selftest(dir \ System.tmp_dir!()) do
-    scratch = Path.join(dir, "ket-selftest-" <> Base.encode16(:crypto.strong_rand_bytes(5), case: :lower))
+  def selftest(dir \\ System.tmp_dir!()) do
+    scratch =
+      Path.join(dir, "ket-selftest-" <> Base.encode16(:crypto.strong_rand_bytes(5), case: :lower))
+
     {:ok, {_db, conn} = h} = Owner.open(path: Path.join(scratch, "selftest.duckdb"))
 
     try do

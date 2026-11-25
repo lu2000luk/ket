@@ -51,7 +51,9 @@ defmodule Ket.Analytics.DuckDB.Backup do
 
       {:error, %{message: m} = e} ->
         cond do
-          not (m =~ "other transactions") -> raise e
+          not (m =~ "other transactions") ->
+            raise e
+
           retries > 0 ->
             Process.sleep(2_000)
             checkpoint!(conn, retries - 1)
