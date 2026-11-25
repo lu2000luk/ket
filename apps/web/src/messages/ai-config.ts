@@ -7,7 +7,6 @@ export const aiConfigEn = {
   "nav.ai_routing": "Routing",
   "nav.ai_guardrails": "Guardrails",
   "nav.ai_keys": "Keys & budgets",
-  "nav.ai_budgets": "Budgets & limits",
   "nav.ai_search": "Search providers",
   "nav.ai_settings": "AI settings",
 
@@ -282,6 +281,7 @@ export const aiConfigEn = {
   "ai.saved_mapping": "Targets saved",
   "ai.unmapped_hint": "Not mapped here yet",
   "ai.n_targets": "{n} targets",
+  "ai.one_target": "1 target",
 
   // catalog
   "ai.catalog_subtitle":

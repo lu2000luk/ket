@@ -21,7 +21,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { NAV, NAV_ITEMS } from "@/lib/nav";
+import { NAV, NAV_ITEMS, navPaths } from "@/lib/nav";
 import { contextFromPath } from "@/lib/scratchpad";
 import { can, instanceQuery, type Me, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -74,10 +74,12 @@ export function pageLabel(pathname: string, base: string | null): string | null 
   if (!base || !pathname.startsWith(base)) return null;
   const rest = pathname.slice(base.length) || "/";
   if (rest === "/") return t("nav.overview");
-  const hit = NAV_ITEMS.filter((i) => rest === i.to || rest.startsWith(`${i.to}/`)).sort(
-    (a, b) => b.to.length - a.to.length,
-  )[0];
-  return hit ? t(hit.label) : null;
+  const hits = NAV_ITEMS.flatMap((i) =>
+    navPaths(i)
+      .filter((to) => rest === to || rest.startsWith(`${to}/`))
+      .map((to) => ({ to, label: i.label })),
+  ).sort((a, b) => b.to.length - a.to.length);
+  return hits[0] ? t(hits[0].label) : null;
 }
 
 export function AppShell({
@@ -303,7 +305,12 @@ function EnvNav({ base, project }: { base: string; project: MeProject }) {
         return (
           <NavGroup key={g.label} label={t(g.label)}>
             {items.map((i) => (
-              <NavLink key={i.to} href={base + i.to} icon={<i.icon aria-hidden />}>
+              <NavLink
+                key={i.to}
+                href={base + i.to}
+                also={i.also?.map((p) => base + p)}
+                icon={<i.icon aria-hidden />}
+              >
                 {t(i.label)}
               </NavLink>
             ))}
@@ -332,14 +339,19 @@ export function NavLink({
   href,
   icon,
   exact,
+  also,
   children,
 }: {
   href: string;
   icon?: ReactNode;
   exact?: boolean;
+  /** other hrefs under which this link shows as active */
+  also?: string[];
   children: ReactNode;
 }) {
   const rail = useContext(RailContext);
+  const { pathname } = useLocation();
+  const alsoActive = also?.some((h) => pathname === h || pathname.startsWith(`${h}/`));
   // the splat route matches every href below the env; the router picks a more specific route when one exists
   return (
     <Link
@@ -349,6 +361,7 @@ export function NavLink({
       className={cn(
         "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-body outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring [&_svg]:size-4 [&_svg]:shrink-0",
         "data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground",
+        alsoActive && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
         rail && "justify-center px-0",
       )}
     >

@@ -111,7 +111,7 @@ function Budgets() {
               return (
                 <li
                   key={b.id}
-                  className="grid gap-x-6 gap-y-2 border-b px-4 py-3 last:border-b-0 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] md:items-center"
+                  className="grid gap-x-6 gap-y-2 border-b px-4 py-3 last:border-b-0 lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] lg:items-center"
                 >
                   <button
                     type="button"
@@ -173,7 +173,7 @@ function Budgets() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 md:justify-end">
+                  <div className="flex items-center gap-2 lg:justify-end">
                     {s?.exceeded && <StatusBadge tone="error" label={t("ai.exceeded")} />}
                     <Badge variant="outline">{t(`ai.mode_${b.mode}`)}</Badge>
                     <Badge

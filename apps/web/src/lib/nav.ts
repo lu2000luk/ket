@@ -22,7 +22,6 @@ import {
   Fingerprint,
   Flag,
   FolderGit2,
-  Gauge,
   GitBranch,
   GitPullRequest,
   Globe,
@@ -72,7 +71,12 @@ export interface NavItem {
   perm: string;
   /** `g` + key jumps here (shortcut sheet) */
   key?: string;
+  /** other paths below the env that belong to this item (tabs of one area): breadcrumb and active state */
+  also?: string[];
 }
+
+/** The item's own path and its `also` paths. */
+export const navPaths = (i: NavItem) => [i.to, ...(i.also ?? [])];
 
 export interface NavGroup {
   label: MessageKey;
@@ -114,11 +118,23 @@ export const NAV: NavGroup[] = [
     label: "nav.ai",
     items: [
       { to: "/ai/providers", label: "nav.ai_providers", icon: Server, perm: "ai:read" },
-      { to: "/ai/models", label: "nav.ai_models", icon: Bot, perm: "ai:read", key: "m" },
+      {
+        to: "/ai/models",
+        label: "nav.ai_models",
+        icon: Bot,
+        perm: "ai:read",
+        key: "m",
+        also: ["/ai/catalog", "/ai/presets"],
+      },
       { to: "/ai/routing", label: "nav.ai_routing", icon: Route, perm: "ai:read" },
       { to: "/ai/guardrails", label: "nav.ai_guardrails", icon: ShieldHalf, perm: "ai:read" },
-      { to: "/ai/keys", label: "nav.ai_keys", icon: KeySquare, perm: "keys:read" },
-      { to: "/ai/budgets", label: "nav.ai_budgets", icon: Gauge, perm: "ai:read" },
+      {
+        to: "/ai/keys",
+        label: "nav.ai_keys",
+        icon: KeySquare,
+        perm: "keys:read",
+        also: ["/ai/budgets"],
+      },
       { to: "/ai/search-providers", label: "nav.ai_search", icon: SearchCode, perm: "ai:read" },
       { to: "/ai/settings", label: "nav.ai_settings", icon: SlidersVertical, perm: "ai:read" },
     ],

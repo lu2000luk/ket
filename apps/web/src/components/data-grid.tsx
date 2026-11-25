@@ -309,7 +309,7 @@ export function DataGrid<T>({
                             ? "whitespace-nowrap text-end tabular-nums"
                             : j === 0
                               ? // the name column takes the free width and truncates inside it
-                                "w-full max-w-0 truncate font-medium"
+                                "w-full min-w-40 max-w-0 truncate font-medium"
                               : "max-w-80 truncate",
                           c.className,
                         )}

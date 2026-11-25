@@ -2,14 +2,21 @@
 // guardrails, virtual keys, budgets and AI settings, plus the lib/ai helpers they share.
 import { waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ApiError, type OpInput, type OpName } from "@/lib/api";
+import { pageLabel } from "@/components/shell/app-shell";
 import { dollarsToMicros, intOrNull, kexPosition, move, splitVariant } from "@/lib/ai";
+import { ApiError, type OpInput, type OpName } from "@/lib/api";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 
 const PERMS = ["ai:read", "ai:write", "ai:admin", "keys:read", "keys:write", "secrets:read"];
 const admin = me({
-  orgs: [org("acme", [project("app", [env("production", "production"), env("staging", "staging")], PERMS)], "owner")],
+  orgs: [
+    org(
+      "acme",
+      [project("app", [env("production", "production"), env("staging", "staging")], PERMS)],
+      "owner",
+    ),
+  ],
 });
 const BASE = "/acme/app/production/ai";
 
@@ -36,7 +43,17 @@ const provider = (over: Record<string, unknown> = {}) => ({
   disabled_in: null,
   overridden_by: null,
   has_key: true,
-  key: { secret_name: "k", values: [{ env_id: "env_production", fingerprint: "sk-…a1b2", version: 1, updated_at: "2026-11-01T00:00:00Z" }] },
+  key: {
+    secret_name: "k",
+    values: [
+      {
+        env_id: "env_production",
+        fingerprint: "sk-…a1b2",
+        version: 1,
+        updated_at: "2026-11-01T00:00:00Z",
+      },
+    ],
+  },
   created_at: "2026-11-01T00:00:00Z",
   updated_at: "2026-11-01T00:00:00Z",
   ...over,
@@ -44,7 +61,15 @@ const provider = (over: Record<string, unknown> = {}) => ({
 const status = {
   status: "operational",
   providers: [
-    { provider_id: "prv_1", slug: "openrouter", api_type: "openrouter", status: "degraded", usable: true, unusable_reason: null, targets: [] },
+    {
+      provider_id: "prv_1",
+      slug: "openrouter",
+      api_type: "openrouter",
+      status: "degraded",
+      usable: true,
+      unusable_reason: null,
+      targets: [],
+    },
   ],
 };
 
@@ -61,13 +86,21 @@ describe("lib/ai helpers", () => {
     expect(kexPosition({ line: 2, col: 7 })).toBe("2:7");
     expect(kexPosition({})).toBeNull();
   });
+
+  it("names the catalog and presets tabs after Models in the breadcrumb", () => {
+    expect(pageLabel(`${BASE}/catalog`, "/acme/app/production")).toBe("Models");
+    expect(pageLabel(`${BASE}/presets/prs_1`, "/acme/app/production")).toBe("Models");
+  });
 });
 
 describe("/ai/providers", () => {
   it("lists providers with health and turns an org provider off only in this env", async () => {
     const a = api({
       "ai_providers.list": () => ({
-        providers: [provider(), provider({ id: "prv_2", slug: "shared", name: "Shared", owner: "org", project_id: null })],
+        providers: [
+          provider(),
+          provider({ id: "prv_2", slug: "shared", name: "Shared", owner: "org", project_id: null }),
+        ],
         next: null,
       }),
       "ai_status.get": () => status,
@@ -75,8 +108,8 @@ describe("/ai/providers", () => {
     });
     const { findByRole, getByRole, user } = renderRoute(`${BASE}/providers`, { api: a });
     const table = await findByRole("table", { name: "Providers" });
-    expect(within(table).getByText("Degraded")).toBeTruthy();
-    expect(within(table).getByText("sk-…a1b2")).toBeTruthy();
+    expect(await within(table).findByText("Degraded")).toBeTruthy();
+    expect(within(table).getAllByText("sk-…a1b2")).toHaveLength(2);
     await user.click(getByRole("switch", { name: "Use Shared in Production" }));
     await waitFor(() => expect(sent(a, "ai_providers.update")).toHaveLength(1));
     expect(sent(a, "ai_providers.update")[0]).toEqual({
@@ -102,7 +135,7 @@ describe("/ai/providers", () => {
     await user.type(within(sheet).getByLabelText(/^Name/), "Groq");
     await user.type(within(sheet).getByLabelText("Slug"), "groq");
     await user.type(within(sheet).getByLabelText("Base URL"), "https://api.groq.com/openai/v1");
-    await user.type(within(sheet).getByLabelText(/^API key/), "gsk_secret");
+    await user.type(within(sheet).getByLabelText(/^API key/, { selector: "input" }), "gsk_secret");
     await user.click(within(sheet).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(sent(a, "ai_providers.create")).toHaveLength(1));
     expect(sent(a, "ai_providers.create")[0]).toMatchObject({
@@ -131,7 +164,14 @@ const alias = {
   mappings: [
     {
       env_id: "env_production",
-      targets: [{ provider_id: "prv_1", upstream_model: "anthropic/claude-sonnet-4.5", priority: 0, weight: 1 }],
+      targets: [
+        {
+          provider_id: "prv_1",
+          upstream_model: "anthropic/claude-sonnet-4.5",
+          priority: 0,
+          weight: 1,
+        },
+      ],
       strategy: "priority_weighted",
       sticky: true,
       on_client_abort: "cancel",
@@ -150,7 +190,11 @@ describe("/ai/models/$alias", () => {
       "ai_aliases.get": () => alias,
       "ai_providers.list": () => ({ providers: [provider()], next: null }),
       "ai_status.get": () => status,
-      "ai_aliases.set_targets": () => ({ alias: "smart", mapping: alias.mappings[0], warnings: [] }),
+      "ai_aliases.set_targets": () => ({
+        alias: "smart",
+        mapping: alias.mappings[0],
+        warnings: [],
+      }),
     });
     const { findByLabelText, getByRole, user } = renderRoute(`${BASE}/models/smart`, { api: a });
     const model = await findByLabelText("Model of target 1");
@@ -162,7 +206,9 @@ describe("/ai/models/$alias", () => {
     expect(sent(a, "ai_aliases.set_targets")[0]).toMatchObject({
       env_id: "env_production",
       alias: "smart",
-      targets: [{ provider_id: "prv_1", upstream_model: "openai/gpt-5-mini", priority: 0, weight: 10 }],
+      targets: [
+        { provider_id: "prv_1", upstream_model: "openai/gpt-5-mini", priority: 0, weight: 10 },
+      ],
       strategy: "priority_weighted",
       sticky: true,
       on_client_abort: "cancel",
@@ -187,7 +233,13 @@ describe("/ai/catalog", () => {
             direct_access: false,
             on_client_abort: "cancel",
             effective_from: null,
-            data: { kind: "chat", name: "GPT-5 mini", context_window: 400000, price_input: 250000, price_output: 2000000 },
+            data: {
+              kind: "chat",
+              name: "GPT-5 mini",
+              context_window: 400000,
+              price_input: 250000,
+              price_output: 2000000,
+            },
           },
         ],
         next: null,
@@ -196,9 +248,11 @@ describe("/ai/catalog", () => {
     });
     const { findByRole, user } = renderRoute(`${BASE}/catalog`, { api: a });
     const table = await findByRole("table", { name: "Catalog" });
-    expect(within(table).getByText("$0.2500")).toBeTruthy();
+    expect(await within(table).findByText("$0.25")).toBeTruthy();
     expect(within(table).getByText("400K")).toBeTruthy();
-    await user.click(within(table).getByRole("switch", { name: "Direct access to openrouter/openai/gpt-5-mini" }));
+    await user.click(
+      within(table).getByRole("switch", { name: "Direct access to openrouter/openai/gpt-5-mini" }),
+    );
     await waitFor(() =>
       expect(sent(a, "ai_direct_models.set")[0]).toEqual({
         env_id: "env_production",
@@ -214,6 +268,7 @@ const rule = (id: string, name: string) => ({
   id,
   name,
   when: "request.stream",
+  // biome-ignore lint/suspicious/noThenProperty: the routing rule field is named `then`
   then: { route: "fast" },
   enabled: true,
   position: 0,
@@ -223,13 +278,19 @@ const rule = (id: string, name: string) => ({
 describe("/ai/routing", () => {
   it("reorders rules with the arrow buttons", async () => {
     const a = api({
-      "ai_routing_rules.list": () => ({ rules: [rule("rtr_1", "First"), rule("rtr_2", "Second")], next: null }),
+      "ai_routing_rules.list": () => ({
+        rules: [rule("rtr_1", "First"), rule("rtr_2", "Second")],
+        next: null,
+      }),
       "ai_routing_rules.reorder": () => ({ rules: [] }),
     });
     const { findByRole, user } = renderRoute(`${BASE}/routing`, { api: a });
     await user.click(await findByRole("button", { name: "Move First down" }));
     await waitFor(() =>
-      expect(sent(a, "ai_routing_rules.reorder")[0]).toEqual({ env_id: "env_production", ids: ["rtr_2", "rtr_1"] }),
+      expect(sent(a, "ai_routing_rules.reorder")[0]).toEqual({
+        env_id: "env_production",
+        ids: ["rtr_2", "rtr_1"],
+      }),
     );
   });
 
@@ -237,7 +298,11 @@ describe("/ai/routing", () => {
     const a = api({
       "ai_routing_rules.list": () => ({ rules: [], next: null }),
       "ai_routing_rules.create": () => {
-        throw new ApiError(400, "invalid_input", "when: 1:9: unknown variable reqest", { field: "when", line: 1, col: 9 });
+        throw new ApiError(400, "invalid_input", "when: 1:9: unknown variable reqest", {
+          field: "when",
+          line: 1,
+          col: 9,
+        });
       },
     });
     const { findAllByRole, findByRole, user } = renderRoute(`${BASE}/routing`, { api: a });
@@ -251,6 +316,7 @@ describe("/ai/routing", () => {
     expect(sent(a, "ai_routing_rules.create")[0]).toMatchObject({
       name: "Big",
       when: "reqest.x > 1",
+      // biome-ignore lint/suspicious/noThenProperty: the routing rule field is named `then`
       then: { route: "smart" },
       enabled: true,
     });
@@ -263,13 +329,15 @@ describe("/ai/guardrails", () => {
       "ai_guardrails.list": () => ({ guardrails: [], next: null }),
       "ai_guardrails.create": (i) => ({ ...i, id: "grd_1" }),
     });
-    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/guardrails`, { api: a });
+    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/guardrails`, {
+      api: a,
+    });
     await user.click((await findAllByRole("button", { name: "New guardrail" }))[0]);
     const sheet = await findByRole("dialog");
     await user.type(within(sheet).getByLabelText("Name"), "No secrets");
     await user.click(within(sheet).getByRole("combobox", { name: "Kind" }));
     await user.click(await findByText("Pattern deny"));
-    await user.type(within(sheet).getByLabelText(/^Patterns/), "sk-[a-z]+");
+    await user.type(within(sheet).getByLabelText(/^Patterns/), "sk-[[a-z]+");
     await user.click(within(sheet).getByRole("switch", { name: "Case insensitive" }));
     await user.click(within(sheet).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(sent(a, "ai_guardrails.create")).toHaveLength(1));
@@ -336,7 +404,6 @@ describe("/ai/keys", () => {
     });
     const { findByText, findByRole, user } = renderRoute(`${BASE}/keys`, { api: a });
     await user.click(await findByText("iOS app"));
-    await user.dblClick(await findByText("iOS app"));
     const sheet = await findByRole("dialog");
     await user.click(within(sheet).getByRole("button", { name: "Revoke" }));
     const confirm = await findByRole("alertdialog");
@@ -344,7 +411,12 @@ describe("/ai/keys", () => {
     expect(go.hasAttribute("disabled")).toBe(true);
     await user.type(within(confirm).getByLabelText("Type iOS app to confirm"), "iOS app");
     await user.click(go);
-    await waitFor(() => expect(sent(a, "ai_virtual_keys.revoke")[0]).toEqual({ env_id: "env_production", id: "vk_1" }));
+    await waitFor(() =>
+      expect(sent(a, "ai_virtual_keys.revoke")[0]).toEqual({
+        env_id: "env_production",
+        id: "vk_1",
+      }),
+    );
   });
 });
 
@@ -378,7 +450,9 @@ describe("/ai/budgets", () => {
       "ai_budgets.create": (i) => ({ ...budget, ...i, id: "bud_2" }),
     });
     const { findByRole, findByText, user } = renderRoute(`${BASE}/budgets`, { api: a });
-    expect((await findByRole("progressbar", { name: "Monthly used" })).getAttribute("aria-valuenow")).toBe("64");
+    expect(
+      (await findByRole("progressbar", { name: "Monthly used" })).getAttribute("aria-valuenow"),
+    ).toBe("64");
     expect(await findByText(/64%/)).toBeTruthy();
     await user.click(await findByRole("button", { name: "New budget" }));
     const sheet = await findByRole("dialog");
@@ -416,10 +490,17 @@ describe("/ai/settings", () => {
     };
     const a = api({
       "ai_settings.get": () => settings,
-      "ai_satisfaction.get_settings": () => ({ env_id: "env_production", enabled: false, judge_sample: 0.05, confidence_threshold: 0.6 }),
+      "ai_satisfaction.get_settings": () => ({
+        env_id: "env_production",
+        enabled: false,
+        judge_sample: 0.05,
+        confidence_threshold: 0.6,
+      }),
       "ai_settings.update": (i) => ({ ...settings, ...i }),
     });
-    const { findByRole, getByRole, getByLabelText, user } = renderRoute(`${BASE}/settings`, { api: a });
+    const { findByRole, getByRole, getByLabelText, user } = renderRoute(`${BASE}/settings`, {
+      api: a,
+    });
     await user.click(await findByRole("button", { name: "Full" }));
     await user.click(getByRole("switch", { name: "Store generated media" }));
     await user.clear(getByLabelText(/^File retention/));

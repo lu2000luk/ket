@@ -237,10 +237,10 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
             <thead className="text-micro text-muted-foreground">
               <tr className="h-8 border-b">
                 <th className="w-10 px-3 text-start font-medium">#</th>
-                <th className="w-44 px-2 text-start font-medium">{t("ai.provider")}</th>
+                <th className="w-32 px-2 text-start font-medium">{t("ai.provider")}</th>
                 <th className="px-2 text-start font-medium">{t("ai.upstream_model")}</th>
-                <th className="w-20 px-2 text-end font-medium">{t("ai.priority")}</th>
-                <th className="w-20 px-2 text-end font-medium">{t("ai.weight")}</th>
+                <th className="w-16 px-2 text-end font-medium">{t("ai.priority")}</th>
+                <th className="w-16 px-2 text-end font-medium">{t("ai.weight")}</th>
                 <th className="w-28 px-2 text-start font-medium">{t("ai.health")}</th>
                 <th className="w-10 px-2" />
               </tr>
@@ -538,9 +538,16 @@ function AliasSidebar({ alias: a }: { alias: Alias }) {
               [
                 t("ai.default_params"),
                 Object.keys(a.default_params).length ? (
-                  <pre key="params" className="overflow-x-auto font-mono text-xs">
-                    {JSON.stringify(a.default_params, null, 2)}
-                  </pre>
+                  <dl key="params" className="flex flex-col gap-0.5 font-mono text-xs">
+                    {Object.entries(a.default_params).map(([k, v]) => (
+                      <div key={k} className="flex min-w-0 gap-1">
+                        <dt className="text-muted-foreground">{k}</dt>
+                        <dd className="min-w-0 truncate" title={JSON.stringify(v)}>
+                          {JSON.stringify(v)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
                 ) : null,
               ],
             ]}
@@ -566,7 +573,12 @@ function AliasSidebar({ alias: a }: { alias: Alias }) {
                   {e.name}
                 </Link>
                 {m?.targets.length ? (
-                  <StatusBadge tone="success" label={t("ai.n_targets", { n: m.targets.length })} />
+                  <StatusBadge
+                    tone="success"
+                    label={t(m.targets.length === 1 ? "ai.one_target" : "ai.n_targets", {
+                      n: m.targets.length,
+                    })}
+                  />
                 ) : (
                   <StatusBadge tone="neutral" label={t("ai.unmapped")} />
                 )}

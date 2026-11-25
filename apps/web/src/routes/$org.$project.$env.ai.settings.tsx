@@ -38,11 +38,11 @@ function SettingsPage() {
       />
       {s.isError ? (
         <QueryError error={s.error} retry={() => s.refetch()} className="" />
-      ) : s.isPending ? (
+      ) : s.isPending || sat.isPending ? (
         <PageSkeleton />
       ) : (
         <SettingsForm
-          key={JSON.stringify(s.data)}
+          key={JSON.stringify([s.data, sat.data])}
           settings={s.data}
           satisfaction={sat.data}
           satError={sat.error}
@@ -191,7 +191,7 @@ function SettingsForm({
             invalid={errors.retention}
             hint={t("ai.body_retention_hint")}
             disabled={!admin}
-            className="max-w-48"
+            className="max-w-80"
           />
           <div className="flex flex-col gap-2">
             <span className="font-medium text-sm">{t("ai.redact_patterns")}</span>
@@ -276,7 +276,7 @@ function SettingsForm({
             invalid={errors.drain}
             hint={t("ai.drain_max_hint")}
             disabled={!admin}
-            className="max-w-48"
+            className="max-w-80"
           />
         </div>
       </Section>

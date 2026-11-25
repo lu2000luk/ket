@@ -141,18 +141,18 @@ function CatalogPage() {
       header: t("ai.capabilities"),
       className: "max-w-72",
       cell: (m) => (
-        <div className="flex flex-wrap gap-1">
-          {(m.data.capabilities ?? []).slice(0, 4).map((c) => (
+        <div className="flex items-center gap-1">
+          {(m.data.capabilities ?? []).slice(0, 2).map((c) => (
             <Badge key={c} variant="secondary" className="font-mono">
               {c}
             </Badge>
           ))}
-          {(m.data.capabilities?.length ?? 0) > 4 && (
+          {(m.data.capabilities?.length ?? 0) > 2 && (
             <span
               className="text-muted-foreground text-xs"
-              title={m.data.capabilities?.slice(4).join(", ")}
+              title={m.data.capabilities?.slice(2).join(", ")}
             >
-              +{(m.data.capabilities?.length ?? 0) - 4}
+              +{(m.data.capabilities?.length ?? 0) - 2}
             </span>
           )}
         </div>
