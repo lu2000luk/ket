@@ -14,7 +14,9 @@ defmodule Ket.Ops.Members.Rules do
     touches_owner = old_role == "owner" or new_role == "owner"
 
     if touches_owner and actor_role(actor, org_id) != "owner",
-      do: {:error, Ket.Error.new(:forbidden, "only an owner can give, change or remove the owner role")},
+      do:
+        {:error,
+         Ket.Error.new(:forbidden, "only an owner can give, change or remove the owner role")},
       else: :ok
   end
 
@@ -52,11 +54,16 @@ defmodule Ket.Ops.Members.Update do
       properties: %{
         org_id: %Schema{type: :string, description: "Org id (`org_...`)"},
         member_id: %Schema{type: :string, description: "Member id (`mem_...`)"},
-        role: %Schema{type: :string, enum: ~w(owner admin member viewer), description: "new org role"},
+        role: %Schema{
+          type: :string,
+          enum: ~w(owner admin member viewer),
+          description: "new org role"
+        },
         grants: %Schema{
           type: :array,
           maxItems: 500,
-          description: "replaces every project role of the member in this org; [] removes them all",
+          description:
+            "replaces every project role of the member in this org; [] removes them all",
           items: %Schema{
             type: :object,
             properties: %{
@@ -96,7 +103,10 @@ defmodule Ket.Ops.Members.Update do
           role: "member",
           grants: [%{project_id: "prj_01h455vb4pex5vsknk084sn02q", role: "analyst"}]
         },
-        output: Member.example(%{grants: [%{project_id: "prj_01h455vb4pex5vsknk084sn02q", role: "analyst"}]}),
+        output:
+          Member.example(%{
+            grants: [%{project_id: "prj_01h455vb4pex5vsknk084sn02q", role: "analyst"}]
+          }),
         note: "make a member an analyst of one project"
       }
     ]
@@ -131,7 +141,9 @@ defmodule Ket.Ops.Members.Update do
 
     if Enum.all?(Map.keys(grants), &MapSet.member?(ours, &1)),
       do: :ok,
-      else: {:error, Ket.Error.new(:invalid_input, "a grant names a project outside this organization")}
+      else:
+        {:error,
+         Ket.Error.new(:invalid_input, "a grant names a project outside this organization")}
   end
 
   defp changes(old, new) do

@@ -249,7 +249,11 @@ defmodule Ket.Tenancy do
   @doc "How many members of `org_id` hold the `owner` role."
   @spec owner_count(String.t()) :: non_neg_integer()
   def owner_count(org_id),
-    do: Repo.aggregate(from(m in Membership, where: m.org_id == ^org_id and m.role == "owner"), :count)
+    do:
+      Repo.aggregate(
+        from(m in Membership, where: m.org_id == ^org_id and m.role == "owner"),
+        :count
+      )
 
   @doc """
   Sets a member's org role and/or replaces its project roles in `org_id` (`grants`: `%{project_id => role}`, only
@@ -277,10 +281,16 @@ defmodule Ket.Tenancy do
 
   defp set_grants(org_id, member_id, grants) do
     project_ids = Repo.all(from(p in Project, where: p.org_id == ^org_id, select: p.id))
-    Repo.delete_all(from(g in ProjectGrant, where: g.member_id == ^member_id and g.project_id in ^project_ids))
+
+    Repo.delete_all(
+      from(g in ProjectGrant, where: g.member_id == ^member_id and g.project_id in ^project_ids)
+    )
 
     Enum.reduce_while(grants, :ok, fn {project_id, role}, :ok ->
-      cs = ProjectGrant.changeset(%ProjectGrant{project_id: project_id, member_id: member_id}, %{role: role})
+      cs =
+        ProjectGrant.changeset(%ProjectGrant{project_id: project_id, member_id: member_id}, %{
+          role: role
+        })
 
       case Repo.insert(cs) do
         {:ok, _} -> {:cont, :ok}
@@ -293,7 +303,11 @@ defmodule Ket.Tenancy do
   @spec remove_membership(String.t(), String.t()) :: :ok
   def remove_membership(org_id, member_id) do
     :ok = set_grants(org_id, member_id, %{})
-    Repo.delete_all(from(m in Membership, where: m.org_id == ^org_id and m.member_id == ^member_id))
+
+    Repo.delete_all(
+      from(m in Membership, where: m.org_id == ^org_id and m.member_id == ^member_id)
+    )
+
     :ok
   end
 

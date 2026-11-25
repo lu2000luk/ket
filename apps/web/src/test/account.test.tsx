@@ -38,7 +38,7 @@ describe("/account", () => {
     });
     const { findByRole, user } = renderRoute("/account/security", { api });
     const table = await findByRole("table", { name: "Sessions" });
-    expect(within(table).getByText("This session")).toBeTruthy();
+    expect(await within(table).findByText("This session")).toBeTruthy();
     expect(within(table).queryByRole("button", { name: "Sign out session Firefox" })).toBeNull();
     await user.click(within(table).getByRole("button", { name: "Sign out session Safari" }));
     await waitFor(() => expect(within(table).queryByText("Safari")).toBeNull());

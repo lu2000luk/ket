@@ -170,12 +170,13 @@ export function Health({ orgId }: { orgId: string }) {
           <>
             <Panel className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div className="flex flex-col gap-1">
-                <span className="flex items-center gap-2 text-section">
-                  <Status
-                    status={h.ready ? "ok" : "failed"}
-                    label={t(h.ready ? "admin.ready" : "admin.not_ready")}
+                <h2 className="flex items-center gap-2 text-section">
+                  <span
+                    aria-hidden
+                    className={h.ready ? "size-2 rounded-full bg-success" : "size-2 rounded-full bg-destructive"}
                   />
-                </span>
+                  {t(h.ready ? "admin.ready" : "admin.not_ready")}
+                </h2>
                 <span className="text-meta text-muted-foreground">
                   {failing
                     ? t("admin.checks_failing", { n: failing, total: checks.length })

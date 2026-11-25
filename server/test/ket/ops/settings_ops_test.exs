@@ -136,6 +136,90 @@ defmodule Ket.Ops.SettingsOpsTest do
     assert g == %{project_id: c.p.id, role: "developer"}
   end
 
+  test "members.update: admins change roles and project grants; only owners touch the owner role",
+       c do
+    owner = org_member(c, "owner", "o@b.c")
+    admin = org_member(c, "admin", "a@b.c")
+    %{id: dev_id} = dev = project_member(c, "developer")
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("members.update", dev, %{
+               "org_id" => c.org.id,
+               "member_id" => admin.id,
+               "role" => "viewer"
+             })
+
+    assert {:ok, %{role: "viewer", grants: [%{role: "analyst"}]}} =
+             Ops.run("members.update", admin, %{
+               "org_id" => c.org.id,
+               "member_id" => dev_id,
+               "role" => "viewer",
+               "grants" => [%{"project_id" => c.p.id, "role" => "analyst"}]
+             })
+
+    assert %Entry{op: "members.update", changes: %{"role" => ["member", "viewer"]}} =
+             Repo.get_by(Entry, op: "members.update")
+
+    # an admin cannot make or unmake owners; an owner can
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("members.update", admin, %{
+               "org_id" => c.org.id,
+               "member_id" => dev_id,
+               "role" => "owner"
+             })
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("members.update", admin, %{
+               "org_id" => c.org.id,
+               "member_id" => owner.id,
+               "role" => "member"
+             })
+
+    # the last owner stays an owner
+    assert {:error, %{code: :conflict}} =
+             Ops.run("members.update", owner, %{
+               "org_id" => c.org.id,
+               "member_id" => owner.id,
+               "role" => "admin"
+             })
+
+    # a grant on another org's project is refused
+    {:ok, other} = Tenancy.create_org(%{slug: "other", name: "Other"})
+    {:ok, op} = Tenancy.create_project(%{org_id: other.id, slug: "x", name: "X"})
+
+    assert {:error, %{code: :invalid_input}} =
+             Ops.run("members.update", admin, %{
+               "org_id" => c.org.id,
+               "member_id" => dev_id,
+               "grants" => [%{"project_id" => op.id, "role" => "viewer"}]
+             })
+
+    assert {:error, %{code: :not_found}} =
+             Ops.run("members.update", admin, %{
+               "org_id" => c.org.id,
+               "member_id" => "mem_01h455vb4pex5vsknk084sn02q"
+             })
+  end
+
+  test "members.remove: drops the membership and project roles, keeps the last owner", c do
+    owner = org_member(c, "owner")
+    admin = org_member(c, "admin")
+    %{id: dev_id} = project_member(c, "developer")
+
+    assert {:ok, %{member_id: ^dev_id, removed: true}} =
+             Ops.run("members.remove", admin, %{"org_id" => c.org.id, "member_id" => dev_id})
+
+    refute Repo.get_by(Membership, org_id: c.org.id, member_id: dev_id)
+    refute Repo.get_by(ProjectGrant, project_id: c.p.id, member_id: dev_id)
+    assert Repo.get(Member, dev_id)
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("members.remove", admin, %{"org_id" => c.org.id, "member_id" => owner.id})
+
+    assert {:error, %{code: :conflict}} =
+             Ops.run("members.remove", owner, %{"org_id" => c.org.id, "member_id" => owner.id})
+  end
+
   test "admin.health and admin.config: instance admins only; config is redacted and audited", c do
     admin = org_member(c, "owner")
     dev = project_member(c, "project_admin")

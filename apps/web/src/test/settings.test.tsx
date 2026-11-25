@@ -187,10 +187,12 @@ describe("project and environment settings", () => {
     });
     const { findByRole } = renderRoute("/acme/app/production/settings/environments", { api: a });
     const table = await findByRole("table", { name: "Environments" });
-    expect(within(table).getByRole("link", { name: "Staging" }).getAttribute("href")).toBe(
-      "/acme/app/production/settings/environments/env_staging",
-    );
-    expect(within(table).getByText("30 days")).toBeTruthy();
+    expect(
+      (await within(table).findByRole("link", { name: "Staging" })).getAttribute("href"),
+    ).toBe("/acme/app/production/settings/environments/env_staging");
+    // retention is a numeric column with the unit in its header
+    expect(within(table).getByRole("columnheader", { name: /days/ })).toBeTruthy();
+    expect(within(table).getByText("30")).toBeTruthy();
     // the identity link shows the linked environment's name
     expect(within(table).getAllByText("Production").length).toBeGreaterThan(1);
   });
@@ -230,7 +232,7 @@ describe("project and environment settings", () => {
     );
     const protection = (
       await findByText("Changes that wait for a second member before they apply.")
-    ).closest("[data-slot=card]") as HTMLElement;
+    ).closest("section") as HTMLElement;
     await user.click(within(protection).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(opCalls(a, "environments.protection_update")).toEqual([
@@ -295,12 +297,16 @@ describe("webhooks", () => {
       api: a,
     });
     expect(
-      within(await findByRole("table", { name: "Outgoing" }))
-        .getByRole("link", { name: "https://example.com/hook" })
-        .getAttribute("href"),
+      (
+        await within(await findByRole("table", { name: "Outgoing" })).findByRole("link", {
+          name: "https://example.com/hook",
+        })
+      ).getAttribute("href"),
     ).toBe("/acme/app/production/webhooks/whk_1");
     expect(
-      within(await findByRole("table", { name: "Incoming" })).getByRole("link", { name: "Stripe" }),
+      await within(await findByRole("table", { name: "Incoming" })).findByRole("link", {
+        name: "Stripe",
+      }),
     ).toBeTruthy();
 
     await user.click(await findByRole("button", { name: "Add endpoint" }));
@@ -339,7 +345,7 @@ describe("webhooks", () => {
     });
     const { findByRole, user } = renderRoute("/acme/app/production/webhooks/whk_1", { api: a });
     const log = await findByRole("table", { name: "Delivery log" });
-    expect(within(log).getByText("failed")).toBeTruthy();
+    expect(await within(log).findByText("failed")).toBeTruthy();
     await user.click(within(log).getByRole("button", { name: "Redeliver wdl_1" }));
     await waitFor(() =>
       expect(opCalls(a, "webhooks.redeliver")).toEqual([
@@ -383,7 +389,7 @@ describe("exports", () => {
       api: a,
     });
     const table = await findByRole("table", { name: "Destinations" });
-    expect(within(table).getByText("Paused")).toBeTruthy();
+    expect(await within(table).findByText("Paused")).toBeTruthy();
     await user.type(await findByLabelText("SQL"), "SELECT 1");
     await user.click(await findByRole("button", { name: "Run export" }));
     await waitFor(() =>
@@ -391,6 +397,81 @@ describe("exports", () => {
         { env_id: "env_production", format: "csv", source: { kind: "sql", query: "SELECT 1" } },
       ]),
     );
+  });
+});
+
+describe("members", () => {
+  const grace = {
+    id: "mem_2",
+    email: "grace@example.com",
+    name: "Grace Hopper",
+    role: "member",
+    disabled: false,
+    grants: [{ project_id: "prj_app", role: "analyst" }],
+    created_at: "2026-10-01T00:00:00Z",
+  };
+
+  it("filters members, edits org and project roles in a sheet and removes a member", async () => {
+    const a = api(
+      adminMe(ADMIN, ["members:read", "members:write", "members:delete", "projects:read"]),
+      {
+        "members.list": () => ({
+          members: [
+            { ...grace, id: "mem_1", email: "ada@example.com", name: "Ada", role: "owner", grants: [] },
+            grace,
+          ],
+          next: null,
+        }),
+        "members.update": (i) => ({ ...grace, role: i.role ?? grace.role }),
+        "members.remove": (i) => ({ member_id: i.member_id, removed: true }),
+      },
+    );
+    const { findByRole, user } = renderRoute("/acme/settings/members", { api: a });
+    const table = await findByRole("table", { name: "Members" });
+    expect(await within(table).findByText("APP · Analyst")).toBeTruthy();
+
+    // the search narrows the rows (URL-synced)
+    await user.type(await findByRole("textbox", { name: "Search members" }), "grace");
+    await waitFor(() => expect(within(table).queryByText("Ada")).toBeNull());
+
+    await user.click(await findByRole("button", { name: "Actions for Grace Hopper" }));
+    await user.click(await findByRole("menuitem", { name: "Edit roles" }));
+    const sheet = await findByRole("dialog");
+    await user.click(within(sheet).getByRole("combobox", { name: "Org role" }));
+    await user.click(await findByRole("option", { name: "Admin" }));
+    await user.click(within(sheet).getByRole("combobox", { name: "Role in APP" }));
+    await user.click(await findByRole("option", { name: "Developer" }));
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(opCalls(a, "members.update")).toEqual([
+        {
+          org_id: "org_acme",
+          member_id: "mem_2",
+          role: "admin",
+          grants: [{ project_id: "prj_app", role: "developer" }],
+        },
+      ]),
+    );
+
+    await user.click(await findByRole("button", { name: "Actions for Grace Hopper" }));
+    await user.click(await findByRole("menuitem", { name: "Remove from organization" }));
+    await user.click(
+      within(await findByRole("alertdialog")).getByRole("button", {
+        name: "Remove from organization",
+      }),
+    );
+    await waitFor(() =>
+      expect(opCalls(a, "members.remove")).toEqual([{ org_id: "org_acme", member_id: "mem_2" }]),
+    );
+  });
+
+  it("shows no row actions without members:write", async () => {
+    const a = api(adminMe(ADMIN, ["members:read"]), {
+      "members.list": () => ({ members: [grace], next: null }),
+    });
+    const { findByRole, queryByRole } = renderRoute("/acme/settings/members", { api: a });
+    expect(await within(await findByRole("table", { name: "Members" })).findByText("Grace Hopper"));
+    expect(queryByRole("button", { name: "Actions for Grace Hopper" })).toBeNull();
   });
 });
 
@@ -429,8 +510,8 @@ describe("org settings", () => {
 
     const m = renderRoute("/acme/settings/members", { api: a });
     const table = await m.findByRole("table", { name: "Members" });
-    expect(within(table).getByText("Owner")).toBeTruthy();
-    expect(within(table).getByText("APP: Developer")).toBeTruthy();
+    expect(await within(table).findByText("Owner")).toBeTruthy();
+    expect(within(table).getByText("APP · Developer")).toBeTruthy();
   });
 
   it("a slug rename lands on the renamed org's page, not a 404", async () => {
@@ -500,7 +581,7 @@ describe("instance admin", () => {
     const r1 = renderRoute("/admin", { api: a });
     expect(await r1.findByText("0.1.0")).toBeTruthy();
     expect(
-      within(await r1.findByRole("table", { name: "Cluster" })).getByText("ket@n1"),
+      within(await r1.findByRole("table", { name: "Cluster" })).getByText(/ket@n1/),
     ).toBeTruthy();
     r1.unmount();
 

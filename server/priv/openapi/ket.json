@@ -54848,7 +54848,7 @@
     "/api/v1/orgs/{org_id}/members/{member_id}": {
       "delete": {
         "callbacks": {},
-        "description": "Removes the member's org membership and its project roles in this organization; the member's account and its\r\nother organizations stay. Its personal access tokens for this org stop working because the member no longer has\r\nroles here. Only an owner removes an owner, and the organization always keeps one owner. Needs org owner or\r\nadmin.\r\n",
+        "description": "Removes the member's org membership and its project roles in this organization; the member's account and its\nother organizations stay. Its personal access tokens for this org stop working because the member no longer has\nroles here. Only an owner removes an owner, and the organization always keeps one owner. Needs org owner or\nadmin.\n",
         "operationId": "members.remove",
         "parameters": [
           {
@@ -54909,7 +54909,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets the member's org role (owner, admin, member, viewer) and/or replaces its project roles (project_admin,\r\ndeveloper, analyst, viewer) in this organization's projects. Only an owner gives, changes or removes the owner\r\nrole, and the organization always keeps one owner. Needs org owner or admin. Audited with the old and new roles.\r\n",
+        "description": "Sets the member's org role (owner, admin, member, viewer) and/or replaces its project roles (project_admin,\ndeveloper, analyst, viewer) in this organization's projects. Only an owner gives, changes or removes the owner\nrole, and the organization always keeps one owner. Needs org owner or admin. Audited with the old and new roles.\n",
         "operationId": "members.update",
         "parameters": [
           {
@@ -75895,7 +75895,7 @@
     "/api/v1/orgs/{org_id}/members": {
       "get": {
         "callbacks": {},
-        "description": "The organization's members with their org role (owner, admin, member, viewer) and their project roles\r\n(project_admin, developer, analyst, viewer). Disabled members are listed with `disabled: true`. Needs org owner\r\nor admin. Paged with `limit`/`after`.\r\n",
+        "description": "The organization's members with their org role (owner, admin, member, viewer) and their project roles\n(project_admin, developer, analyst, viewer). Disabled members are listed with `disabled: true`. Needs org owner\nor admin. Paged with `limit`/`after`.\n",
         "operationId": "members.list",
         "parameters": [
           {

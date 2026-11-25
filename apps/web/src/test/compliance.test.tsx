@@ -268,7 +268,7 @@ describe("data requests", () => {
       api: a,
     });
     const table = await findByRole("table", { name: "Data requests" });
-    expect(within(table).getByText("masked")).toBeTruthy();
+    expect(await within(table).findByText("masked")).toBeTruthy();
     await user.click(await findByRole("button", { name: "New request" }));
     const dialog = await findByRole("dialog");
     await user.type(within(dialog).getByRole("textbox", { name: "Subject" }), "u_42");
@@ -349,7 +349,7 @@ describe("consent records", () => {
     });
     const { findByRole, queryByRole } = renderRoute(`${base}/compliance/consent`, { api: a });
     const table = await findByRole("table", { name: "Consent records" });
-    expect(within(table).getByText("masked")).toBeTruthy();
+    expect(await within(table).findByText("masked")).toBeTruthy();
     expect(within(table).getByText("analytics")).toBeTruthy();
     expect(within(table).getByText("GPC")).toBeTruthy();
     expect(queryByRole("textbox", { name: "User" })).toBeNull();
@@ -468,7 +468,7 @@ describe("audit log", () => {
     );
     const { findByRole, findByText, user } = renderRoute("/acme/settings/audit", { api: a });
     const log = await findByRole("table", { name: "Log" });
-    expect(within(log).getByText("read:dsr.download")).toBeTruthy();
+    expect(await within(log).findByText("read:dsr.download")).toBeTruthy();
     expect(within(log).getByText("APP / Production")).toBeTruthy();
     await user.type(await findByRole("textbox", { name: "Op" }), "flags.*");
     await user.click(await findByRole("button", { name: "Apply" }));
@@ -480,6 +480,7 @@ describe("audit log", () => {
       }),
     );
     await user.click(await findByRole("button", { name: "Export" }));
+    await user.click(await findByRole("menuitem", { name: "Export as CSV" }));
     await waitFor(() => expect(created).toEqual(["id,op\r\naud_1,x\r\n"]));
     expect(calls(a, "audit.export")).toEqual([
       { org_id: "org_acme", op: "flags.*", format: "csv", limit: 10_000, after: undefined },
@@ -529,7 +530,8 @@ describe("audit log", () => {
         },
       ]),
     );
-    await user.click(await findByRole("button", { name: "Delete SIEM" }));
+    await user.click(await findByRole("button", { name: "More actions for SIEM" }));
+    await user.click(await findByRole("menuitem", { name: "Delete SIEM" }));
     await user.click(
       within(await findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
     );

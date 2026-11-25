@@ -288,7 +288,9 @@ export function DataGrid<T>({
                   tabIndex={i === Math.max(focus, 0) ? 0 : -1}
                   onFocus={() => setFocus(i)}
                   onClick={(e) => {
-                    // clicks on links and buttons inside a row do their own thing
+                    // clicks on links and buttons inside a row do their own thing; clicks in a portal opened from
+                    // the row (a menu, a dialog) bubble here through React but are not row clicks
+                    if (!e.currentTarget.contains(e.target as Node)) return;
                     if ((e.target as HTMLElement).closest("a, button, input, label")) return;
                     onOpen?.(row);
                   }}

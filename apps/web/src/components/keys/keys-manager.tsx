@@ -3,7 +3,7 @@
 // allowed" checks. Everything goes through the keys.* Ops.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Copy, KeyRound, MoreHorizontal, Plus, TriangleAlert } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Panel } from "@/components/page";
@@ -110,6 +110,7 @@ function Choice<T extends string>({
   disabled?: boolean;
 }) {
   const cards = options.some((o) => o[3]);
+  const id = useId();
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 font-medium text-body">{label}</legend>
@@ -129,10 +130,15 @@ function Choice<T extends string>({
               className="flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 font-normal hover:bg-muted/60 has-data-checked:border-brand has-data-checked:bg-brand-subtle"
             >
               <span className="flex items-center gap-2 font-medium text-body">
-                <Radio value={v} disabled={off} />
+                <Radio value={v} disabled={off} aria-describedby={help ? `${id}-${v}` : undefined} />
                 {text}
               </span>
-              {help && <span className="text-meta text-muted-foreground">{help}</span>}
+              {help && (
+                // described, not part of the radio's name
+                <span id={`${id}-${v}`} aria-hidden className="text-meta text-muted-foreground">
+                  {help}
+                </span>
+              )}
             </Label>
           ) : (
             <Label key={v} className="flex items-center gap-2">

@@ -46,6 +46,7 @@ end
 
 defmodule Ket.Ops.Members.List do
   @moduledoc "Op `members.list` (08 §2.5 `/:org/settings/members`)."
+  alias Ket.Ops.Members.Member
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
 
@@ -101,7 +102,7 @@ defmodule Ket.Ops.Members.List do
       %{
         input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
         output: %{
-          members: [Ket.Ops.Members.Member.example()],
+          members: [Member.example()],
           next: nil
         },
         note: "one developer"
