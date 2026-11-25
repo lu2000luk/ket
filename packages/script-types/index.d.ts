@@ -1126,8 +1126,9 @@ declare global {
 
   // ───────── Globals ─────────
   function hook<C, R>(options: Ket.HookOptions<C>, handler: Ket.Handler<C, R>): Ket.HookDef<C, R>;
-  /** Declare what this script may do. Evaluated at manifest extraction; new capabilities need approval on deploy. */
-  function capabilities(caps: Ket.Capabilities): void;
+  /** Declare what this script may do. Evaluated at manifest extraction; new capabilities need approval on deploy.
+   *  `"all"` requests every capability at its widest level, including ones later Ket versions add (R-26). */
+  function capabilities(caps: Ket.Capabilities | "all"): void;
   const events: Ket.EventsApi;
   const users: Ket.UsersApi;
   const sessions: Ket.SessionsApi;
