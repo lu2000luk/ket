@@ -3,3 +3,7 @@ packages:
   - packages/*
   - runtime/*
   - runtime/spikes/*
+
+# scriptc (packages/setup-cli) installs its native compiler in postinstall
+onlyBuiltDependencies:
+  - scriptc

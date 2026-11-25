@@ -1,0 +1,21 @@
+`@ket/setup-cli` builds `ket-setup`, the host-side installer of plan 11 §12: one native binary (scriptc), zero
+runtime dependencies, Docker as the only thing it touches.
+
+- `src/term.ts` raw keys on a TTY, lines otherwise; `src/tui.ts` the consola-like kit (select with arrows and
+  type-to-filter, confirm, text, masked password, spinners, ✔ ✖ ⚠ ℹ lines, numbered prompts without a TTY,
+  `NO_COLOR`).
+- `src/install.ts` steps 1–5 of §12.3: Docker checks, ghcr.io login (token on stdin), pull, questions
+  (`src/questions.ts`), the Docker plan (`src/plan.ts`, pure), apply with health waits, the first owner account.
+- `src/env-catalog.ts` (expert mode) is generated from `deploy/compose/.env.example`: `pnpm --filter
+  @ket/setup-cli gen`; a test fails when it is stale.
+
+Commands (from this directory):
+
+- `pnpm test` (node:test with a fake docker), `pnpm typecheck`, `pnpm coverage` (scriptc's static check).
+- `pnpm dev -- --dry-run` runs the source under Node.
+- `pnpm compile` builds `dist/ket-setup` for this machine; it needs zig 0.15.2 on PATH (`mise install` here,
+  `mise.toml` pins it; zig 0.14 links broken Windows binaries). Other targets: `SCRIPTC_TARGET`
+  (`x86_64-linux-gnu`, `aarch64-linux-gnu.2.36`, `aarch64-macos`) plus the matching `@scriptc/runtime-*` package
+  or `SCRIPTC_RUNTIME_PACK`.
+- The image repository defaults to `ghcr.io/lu2000luk/ket` (`src/model.ts`); `--image` or `KET_SETUP_IMAGE`
+  overrides it, `--version <tag>` picks the tag (default: the CLI's own version).

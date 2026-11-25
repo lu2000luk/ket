@@ -1,0 +1,271 @@
+// Answers → the ordered Docker steps of 11 §12.3 step 5. Pure: the same answers give the same commands (tests
+// compare them per analytics × app-DB combination); secrets appear only in `input`, never in `args`.
+import { type Answers, IMAGES, names, SECRETS_MOUNT, subnetPrefix } from "./model.ts";
+
+export type Step =
+  | { kind: "docker"; label: string; args: string[]; input?: string }
+  | { kind: "healthy"; label: string; container: string }
+  | { kind: "ready"; label: string; url: string };
+
+const tcpProbe = (port: number, path: string): string =>
+  `exec 3<>/dev/tcp/127.0.0.1/${port} && printf 'GET ${path} HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '`;
+
+export function labels(a: Answers, setupVersion: string): string[] {
+  return ["--label", `io.ket.install=${a.name}`, "--label", `io.ket.setup-version=${setupVersion}`];
+}
+
+/** Non-secret environment of the Ket container. */
+export function ketEnv(a: Answers): Record<string, string> {
+  const n = names(a.name);
+  const an = a.analytics;
+  const env: Record<string, string> = {
+    KET_PUBLIC_URL: a.publicUrl,
+    KET_SECRETS_DIR: SECRETS_MOUNT,
+    KET_AUTO_MIGRATE: "true",
+    KET_ANALYTICS_DB: an.kind,
+  };
+  if (an.kind === "clickhouse") {
+    env.KET_CH_URL = an.managed
+      ? `http://${n.clickhouse}:8123/ket`
+      : `${an.url.replace(/\/+$/, "")}/${an.database}`;
+    env.KET_CH_USER = an.user;
+    if (an.cluster !== "") env.KET_CH_CLUSTER = an.cluster;
+  } else if (an.kind === "doris") {
+    const host = an.managed ? `${subnetPrefix(an.subnet)}10` : an.host;
+    env.KET_DORIS_URL = `mysql://${host}:${an.queryPort}/${an.database}`;
+    env.KET_DORIS_HTTP_URL = `http://${host}:${an.httpPort}`;
+    env.KET_DORIS_USER = an.user;
+    env.KET_DORIS_REPLICATION = String(an.replication);
+  }
+  // the image defaults KET_CH_URL for compose; blank it so another backend boots without the warning
+  if (an.kind !== "clickhouse") env.KET_CH_URL = "";
+  return { ...env, ...a.env };
+}
+
+const envArgs = (env: Record<string, string>): string[] =>
+  Object.keys(env)
+    .sort()
+    .flatMap((k) => ["-e", `${k}=${env[k]}`]);
+
+const health = (cmd: string): string[] => [
+  "--health-cmd",
+  cmd,
+  "--health-interval",
+  "5s",
+  "--health-timeout",
+  "5s",
+  "--health-retries",
+  "120",
+];
+
+export function planInstall(a: Answers, setupVersion: string): Step[] {
+  const n = names(a.name);
+  const lb = labels(a, setupVersion);
+  const an = a.analytics;
+  const steps: Step[] = [];
+  const docker = (label: string, args: string[], input?: string): void => {
+    steps.push(
+      input === undefined
+        ? { kind: "docker", label, args }
+        : { kind: "docker", label, args, input },
+    );
+  };
+  const ro = ["-v", `${n.secrets}:${SECRETS_MOUNT}:ro`];
+  const common = (name: string): string[] => [
+    "run",
+    "-d",
+    "--name",
+    name,
+    "--network",
+    n.network,
+    "--restart",
+    "unless-stopped",
+    ...lb,
+  ];
+  const publish = (host: number, container: number): string[] =>
+    a.publishDb ? ["-p", `127.0.0.1:${host}:${container}`] : [];
+  const dorisManaged = an.kind === "doris" && an.managed;
+  const prefix = subnetPrefix(an.subnet);
+
+  // network
+  const subnet = dorisManaged ? ["--subnet", an.subnet, "--ip-range", `${prefix}128/25`] : [];
+  docker(`Network ${n.network}`, [
+    "network",
+    "create",
+    "--driver",
+    "bridge",
+    ...subnet,
+    ...lb,
+    n.network,
+  ]);
+
+  // volumes
+  const volumes = [n.secrets];
+  if (a.storage.kind === "volume") volumes.unshift(a.storage.source);
+  if (an.managed && an.kind === "clickhouse") volumes.push(n.clickhouse);
+  if (dorisManaged) volumes.push(n.dorisFe, n.dorisBe);
+  if (a.appDb.managed && a.appDb.kind === "postgres") volumes.push(n.postgres);
+  if (a.appDb.managed && a.appDb.kind === "turso") volumes.push(n.libsql);
+  for (const v of volumes) docker(`Volume ${v}`, ["volume", "create", ...lb, v]);
+
+  // secrets: one throwaway container per file, value on stdin; root writes, the image's `ket` user owns it
+  for (const file of Object.keys(a.secrets).sort()) {
+    docker(
+      `Secret ${file}`,
+      [
+        "run",
+        "--rm",
+        "-i",
+        "--network",
+        "none",
+        "--user",
+        "0:0",
+        "-v",
+        `${n.secrets}:/s`,
+        "--entrypoint",
+        "sh",
+        a.image,
+        "-c",
+        `umask 077 && cat > /s/${file} && chown ket /s/${file}`,
+      ],
+      a.secrets[file].value,
+    );
+  }
+
+  // analytics
+  if (an.kind === "clickhouse" && an.managed) {
+    docker(`ClickHouse ${n.clickhouse}`, [
+      ...common(n.clickhouse),
+      "-v",
+      `${n.clickhouse}:/var/lib/clickhouse`,
+      ...ro,
+      "-e",
+      "CLICKHOUSE_DB=ket",
+      "-e",
+      "CLICKHOUSE_USER=ket",
+      "-e",
+      `CLICKHOUSE_PASSWORD_FILE=${SECRETS_MOUNT}/KET_CH_PASSWORD`,
+      "-e",
+      "CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1",
+      "--ulimit",
+      "nofile=262144:262144",
+      "--memory",
+      an.memory,
+      ...publish(8123, 8123),
+      ...health(`bash -c "${tcpProbe(8123, "/ping")}"`),
+      IMAGES.clickhouse,
+    ]);
+    steps.push({
+      kind: "healthy",
+      label: `ClickHouse ${n.clickhouse} healthy`,
+      container: n.clickhouse,
+    });
+  }
+  if (dorisManaged) {
+    const fe = `fe1:${prefix}10:9010`;
+    docker(`Doris FE ${n.dorisFe}`, [
+      ...common(n.dorisFe),
+      "--ip",
+      `${prefix}10`,
+      "-v",
+      `${n.dorisFe}:/opt/apache-doris/fe/doris-meta`,
+      "-e",
+      `FE_SERVERS=${fe}`,
+      "-e",
+      "FE_ID=1",
+      ...publish(9030, 9030),
+      ...publish(8030, 8030),
+      ...health("curl -sf http://127.0.0.1:8030/api/bootstrap"),
+      IMAGES.dorisFe,
+    ]);
+    docker(`Doris BE ${n.dorisBe}`, [
+      ...common(n.dorisBe),
+      "--ip",
+      `${prefix}11`,
+      "-v",
+      `${n.dorisBe}:/opt/apache-doris/be/storage`,
+      "-e",
+      `FE_SERVERS=${fe}`,
+      "-e",
+      `BE_ADDR=${prefix}11:9050`,
+      ...health("curl -sf http://127.0.0.1:8040/api/health"),
+      IMAGES.dorisBe,
+    ]);
+    steps.push({ kind: "healthy", label: `Doris FE ${n.dorisFe} healthy`, container: n.dorisFe });
+    steps.push({ kind: "healthy", label: `Doris BE ${n.dorisBe} healthy`, container: n.dorisBe });
+    // the images start with a password-less root; set the generated one (SQL on stdin, not argv)
+    docker(
+      "Doris root password and database",
+      ["exec", "-i", n.dorisBe, "mysql", "-h", `${prefix}10`, "-P", "9030", "-uroot"],
+      `SET PASSWORD FOR 'root' = PASSWORD('${a.secrets.KET_DORIS_PASSWORD?.value ?? ""}');\nCREATE DATABASE IF NOT EXISTS ${an.database};\n`,
+    );
+  }
+
+  // app DB
+  if (a.appDb.managed && a.appDb.kind === "postgres") {
+    docker(`Postgres ${n.postgres}`, [
+      ...common(n.postgres),
+      "-v",
+      `${n.postgres}:/var/lib/postgresql/data`,
+      ...ro,
+      "-e",
+      "POSTGRES_USER=ket",
+      "-e",
+      "POSTGRES_DB=ket",
+      "-e",
+      `POSTGRES_PASSWORD_FILE=${SECRETS_MOUNT}/postgres-password`,
+      ...publish(5432, 5432),
+      ...health("pg_isready -U ket -d ket"),
+      IMAGES.postgres,
+    ]);
+    steps.push({ kind: "healthy", label: `Postgres ${n.postgres} healthy`, container: n.postgres });
+  }
+  if (a.appDb.managed && a.appDb.kind === "turso") {
+    docker(`libSQL server ${n.libsql}`, [
+      ...common(n.libsql),
+      "-v",
+      `${n.libsql}:/var/lib/sqld`,
+      ...ro,
+      "-e",
+      "SQLD_NODE=primary",
+      "-e",
+      `SQLD_AUTH_JWT_KEY_FILE=${SECRETS_MOUNT}/libsql-jwt-key.pem`,
+      ...publish(8081, 8080),
+      ...health(`bash -c "${tcpProbe(8080, "/health")}"`),
+      IMAGES.libsql,
+    ]);
+    steps.push({
+      kind: "healthy",
+      label: `libSQL server ${n.libsql} healthy`,
+      container: n.libsql,
+    });
+  }
+
+  // Ket
+  const data =
+    a.storage.kind === "bind"
+      ? ["--mount", `type=bind,source=${a.storage.source},target=/var/lib/ket`]
+      : ["-v", `${a.storage.source}:/var/lib/ket`];
+  docker(`Ket ${n.ket}`, [
+    ...common(n.ket),
+    ...data,
+    ...ro,
+    ...envArgs(ketEnv(a)),
+    "--add-host",
+    "host.docker.internal:host-gateway",
+    "--ulimit",
+    "nofile=65536:65536",
+    "-p",
+    `${a.publicPort}:8080`,
+    "-p",
+    `${a.adminBind}:${a.adminPort}:9090`,
+    ...health(`bash -c "${tcpProbe(9090, "/_health/ready")}"`),
+    a.image,
+  ]);
+  steps.push({
+    kind: "ready",
+    label: `Ket ready on the admin port ${a.adminPort}`,
+    url: `http://127.0.0.1:${a.adminPort}/_health/ready`,
+  });
+  return steps;
+}
