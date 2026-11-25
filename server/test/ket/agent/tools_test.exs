@@ -49,4 +49,47 @@ defmodule Ket.Agent.ToolsTest do
             [%{"id" => "", "text" => ""}, %{"id" => "2", "text" => "go", "status" => "todo"}]} =
              Tools.execute(ctx(:ask, %{"agent_plan" => :local}), "agent_plan", %{"items" => items})
   end
+
+  @result ~s({"columns":[{"name":"week"},{"name":"n"}],"rows":[["2026-10-05","120"],["2026-10-12",4.5]]})
+
+  defp render(blocks),
+    do:
+      Tools.execute(ctx(:ask, %{"ui_render" => :local}, %{"res_1" => @result}), "ui_render", %{
+        "blocks" => blocks
+      })
+
+  describe "ui_render (07 §5.11, #156)" do
+    test "renders catalog blocks that name a stored result and keeps only their fields" do
+      assert {:done, %{"ok" => true, "blocks" => [chart, stat, md]}} =
+               render([
+                 %{"type" => "chart", "resultRef" => "res_1", "y" => ["n"], "extra" => "x"},
+                 %{"type" => "stat", "label" => "Week 1", "value" => 120, "resultRef" => "res_1"},
+                 %{"type" => "markdown", "text" => "**ok**"}
+               ])
+
+      assert chart == %{"type" => "chart", "resultRef" => "res_1", "viz" => "line", "y" => ["n"]}
+      assert %{"value" => 120, "resultRef" => "res_1"} = stat
+      assert md == %{"type" => "markdown", "text" => "**ok**"}
+    end
+
+    test "refuses a block without a stored result or a stat number not in the result" do
+      assert {:done, %{"ok" => false, "content" => c1}} =
+               render([%{"type" => "table", "resultRef" => "res_2"}])
+
+      assert c1 =~ "no stored result"
+
+      assert {:done, %{"ok" => false, "content" => c2}} =
+               render([
+                 %{"type" => "stat", "label" => "avg", "value" => 62.25, "resultRef" => "res_1"}
+               ])
+
+      assert c2 =~ "does not appear in the result"
+
+      assert {:done, %{"ok" => false}} =
+               render([%{"type" => "chart", "resultRef" => "res_1", "viz" => "3d"}])
+
+      assert {:done, %{"ok" => false}} = render([%{"type" => "iframe", "src" => "x"}])
+      assert {:done, %{"ok" => false}} = render([])
+    end
+  end
 end

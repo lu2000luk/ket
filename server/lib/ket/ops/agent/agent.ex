@@ -711,6 +711,94 @@ defmodule Ket.Ops.Agent.EventsList do
   end
 end
 
+defmodule Ket.Ops.Agent.ResultsGet do
+  @moduledoc "Op `agent.results_get` (07 §5.11): a stored tool result of a run, the values its UiBlocks draw."
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AgentResultsGetInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        run_id: %Schema{type: :string, description: "`agr_...`"},
+        ref: %Schema{
+          type: :string,
+          pattern: "^res_[0-9]{1,6}$",
+          description: "the result handle (`res_<n>`) a block's resultRef or a tool.result names"
+        }
+      },
+      required: [:env_id, :run_id, :ref],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AgentResultsGetOutput",
+      type: :object,
+      properties: %{
+        run_id: %Schema{type: :string},
+        ref: %Schema{type: :string},
+        result: %Schema{
+          type: :object,
+          additionalProperties: true,
+          description:
+            "the tool's full output (sql.query, insights.query, insights.transforms.test, ...)"
+        },
+        size: %Schema{type: :integer, description: "bytes of the stored JSON"}
+      },
+      required: [:run_id, :ref, :result, :size]
+    })
+  end
+
+  use Ket.Op,
+    name: "agent.results_get",
+    summary: "Read a stored result of an agent run",
+    description: """
+    The full output of one tool call of a run, by its result handle (res_<n>): the values a chart, table or stat
+    block with that resultRef draws (07 §5.11), so a block's numbers always come from the server, never from text
+    the model wrote. sql_query, insights_query and insights_transforms_test results are always stored; other
+    results only when larger than 16 000 characters. Same visibility as agent.events_list.
+    """,
+    permission: "agent:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id/agent/runs/:run_id/results/:ref"},
+    risk: :read,
+    toolset: :agent,
+    exposure: [:rest, :mcp],
+    examples: [
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          run_id: "agr_01h455vb4pex5vsknk084sn02q",
+          ref: "res_1"
+        },
+        output: %{
+          run_id: "agr_01h455vb4pex5vsknk084sn02q",
+          ref: "res_1",
+          result: %{
+            columns: [%{name: "week", type: "Date"}, %{name: "median_days", type: "Float64"}],
+            rows: [["2026-03-02", 4.5]]
+          },
+          size: 96
+        },
+        note: "the rows a table block draws"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts), do: Ket.Agent.result(actor, opts[:target], input.run_id, input.ref)
+end
+
 defmodule Ket.Ops.Agent.SettingsGet do
   @moduledoc "Op `agent.settings_get` (07 §5.2, Settings → Agent)."
   alias Ket.Ops.Agent.Schemas

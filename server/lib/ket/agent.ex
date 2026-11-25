@@ -173,6 +173,20 @@ defmodule Ket.Agent do
          do: {:ok, {run, Store.events(run.id, after_seq, limit)}}
   end
 
+  @doc "A stored result of a run (07 §5.11 `GET …/results/:ref`): the values a UiBlock's `resultRef` draws."
+  @spec result(Actor.t(), map(), String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def result(actor, target, run_id, ref) do
+    with {:ok, run} <- visible(actor, target, run_id) do
+      case Map.fetch(Store.results(run.id), ref) do
+        {:ok, text} ->
+          {:ok, %{run_id: run.id, ref: ref, result: Jason.decode!(text), size: byte_size(text)}}
+
+        :error ->
+          {:error, Error.new(:not_found, "no stored result #{inspect(ref)} in this run")}
+      end
+    end
+  end
+
   # -- settings (Settings → Agent, 07 §5.2) ---------------------------------------------------------------------------
 
   @doc """

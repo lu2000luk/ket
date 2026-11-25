@@ -6440,6 +6440,43 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.Source",
         "x-validate": null
       },
+      "AgentResultsGetOutput": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "the tool's full output (sql.query, insights.query, insights.transforms.test, ...)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "size": {
+            "description": "bytes of the stored JSON",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "run_id",
+          "ref",
+          "result",
+          "size"
+        ],
+        "title": "AgentResultsGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Agent.ResultsGet.Output",
+        "x-validate": null
+      },
       "ProjectsListOutput": {
         "properties": {
           "next": {
@@ -73867,7 +73904,7 @@
     "/api/v1/environments/{env_id}/insights/ask": {
       "post": {
         "callbacks": {},
-        "description": "Turns a natural-language question into an insight query (the fast path of the Insights Ask box): one Fast model\ncall through Ket's AI proxy (ket.agent.fast, origin ket_agent) with the project's schema digest, names checked\nagainst the event and property catalog (a close unknown name is substituted and listed in substitutions,\notherwise one repair round trip), then the spec runs as insights.query (run: false skips it). The spec is\neditable query-builder state; save it with insights.create. When the question needs SQL or clarification\n(confidence below 0.6, needs_clarification, or still invalid) it escalates to an ask-mode agent run (run_id,\nstatus escalated; needs agent:read; escalate: false returns the attempt instead).\n",
+        "description": "Turns a natural-language question into an insight query (the fast path of the Insights Ask box): one Fast model\ncall through Ket's AI proxy (ket.agent.fast, origin ket_agent) with the project's schema digest, names checked\nagainst the event and property catalog (a close unknown name is substituted and listed in substitutions,\notherwise one repair round trip), then the spec runs as insights.query (run: false skips it). The spec is\neditable query-builder state; save it with insights.create. When the question needs SQL or clarification\n(confidence below 0.6, needs_clarification, or still invalid) it escalates to a Smart agent run (run_id, status\nescalated; needs agent:read) that writes KetQL and, when needed, a transform, draws the answer from result refs\nand offers save, add-to-dashboard and schedule-report as proposals (propose mode with agent:write, else read-only\nask mode). escalate: false, or run: false without escalate: true, returns the attempt instead. Needs events:read too (the catalog goes to the model); at most 30 questions a minute per member;\nevery call is audited (it spends model money).\n",
         "operationId": "insights.ask",
         "parameters": [
           {
@@ -73890,7 +73927,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "escalate": {
-                    "description": "start an ask-mode agent run when the fast path cannot answer (default true)",
+                    "description": "start an ask-mode agent run when the fast path cannot answer (default: the value of run)",
                     "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
@@ -82943,6 +82980,82 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/agent/runs/{run_id}/results/{ref}": {
+      "get": {
+        "callbacks": {},
+        "description": "The full output of one tool call of a run, by its result handle (res_<n>): the values a chart, table or stat\nblock with that resultRef draws (07 §5.11), so a block's numbers always come from the server, never from text\nthe model wrote. sql_query, insights_query and insights_transforms_test results are always stored; other\nresults only when larger than 16 000 characters. Same visibility as agent.events_list.\n",
+        "operationId": "agent.results_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`agr_...`",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`agr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the result handle (`res_<n>`) a block's resultRef or a tool.result names",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "the result handle (`res_<n>`) a block's resultRef or a tool.result names",
+              "pattern": "^res_[0-9]{1,6}$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentResultsGetOutput"
+                }
+              }
+            },
+            "description": "Read a stored result of an agent run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a stored result of an agent run",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "agent:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },

@@ -90,9 +90,10 @@ defmodule Ket.Ops.Insights.Ask do
     against the event and property catalog (a close unknown name is substituted and listed in substitutions,
     otherwise one repair round trip), then the spec runs as insights.query (run: false skips it). The spec is
     editable query-builder state; save it with insights.create. When the question needs SQL or clarification
-    (confidence below 0.6, needs_clarification, or still invalid) it escalates to an ask-mode agent run (run_id,
-    status escalated; needs agent:read; escalate: false, or run: false without escalate: true, returns the attempt
-    instead). Needs events:read too (the catalog goes to the model); at most 30 questions a minute per member;
+    (confidence below 0.6, needs_clarification, or still invalid) it escalates to a Smart agent run (run_id, status
+    escalated; needs agent:read) that writes KetQL and, when needed, a transform, draws the answer from result refs
+    and offers save, add-to-dashboard and schedule-report as proposals (propose mode with agent:write, else read-only
+    ask mode). escalate: false, or run: false without escalate: true, returns the attempt instead. Needs events:read too (the catalog goes to the model); at most 30 questions a minute per member;
     every call is audited (it spends model money).
     """,
     permission: "insights:read",

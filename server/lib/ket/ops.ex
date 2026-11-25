@@ -189,6 +189,7 @@ defmodule Ket.Ops do
     Ket.Ops.Admin.Health,
     Ket.Ops.Agent.EventsList,
     Ket.Ops.Agent.MessagesSend,
+    Ket.Ops.Agent.ResultsGet,
     Ket.Ops.Agent.RunsCancel,
     Ket.Ops.Agent.RunsCreate,
     Ket.Ops.Agent.RunsGet,

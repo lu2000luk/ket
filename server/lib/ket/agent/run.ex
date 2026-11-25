@@ -353,10 +353,15 @@ defmodule Ket.Agent.Run do
 
     payload =
       r
-      |> Map.take(["ok", "content", "summary", "ms", "result_ref", "stored", "code"])
+      |> Map.take(["ok", "content", "summary", "ms", "result_ref", "stored", "code", "blocks"])
       |> Map.merge(%{"call_id" => id, "turn" => n})
 
-    {%{state | results: results}, [{"tool.result", payload}],
+    # 07 §5.11: a renderer's result and ui_render draw blocks under the tool card
+    blocks =
+      for b <- r["blocks"] || [],
+          do: {"ui.block", %{"block" => b, "call_id" => id, "turn" => n}}
+
+    {%{state | results: results}, [{"tool.result", payload} | blocks],
      %{"role" => "tool", "tool_call_id" => id, "content" => r["content"]}}
   end
 

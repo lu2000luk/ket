@@ -20,7 +20,10 @@ defmodule Ket.Agent.Tools do
   A pending call waits for the member (the run goes `awaiting_approval`); a call the model makes with
   `dry_run: true` on an Op that supports it always runs. `ops_call` is judged by the Op it calls. A result over
   16 000 characters is stored as a result handle (`res_<n>`) and the model gets its start plus the ref.
-  Op results reach the model wrapped in `<untrusted source="<op>">` (07 §5.14).
+  Op results reach the model wrapped in `<untrusted source="<op>">` (07 §5.14). The renderer tools (`sql_query`,
+  `insights_query`, `insights_transforms_test`) always store their result as a handle and draw it as a UiBlock;
+  `ui_render` shows model-composed blocks, each checked against the run's stored results (07 §5.11; the §5.10 SQL
+  and transform path: values come from result refs, never from model-written numbers).
 
   `Ket.Ops` and its catalog are called at runtime (`Module.concat`), as the scripts bridge does: the Ops boundary
   depends on this one for the `agent.*` Ops.
@@ -30,6 +33,13 @@ defmodule Ket.Agent.Tools do
   @inline_max 16_000
   @digest_chars 4_000
   @page_max 16_000
+  @max_blocks 10
+  @max_markdown 8_000
+  # read tools whose result is always stored as a result handle and drawn as a block (07 §5.11 `renderer`)
+  @renderers ~w(sql.query insights.query insights.transforms.test)
+  @vizes ~w(line bar area funnel retention pie number)
+  @units ~w(count percent usd_micros ms)
+  @entity_kinds ~w(flag insight dashboard issue script user experiment)
 
   @local [
     %{
@@ -82,6 +92,46 @@ defmodule Ket.Agent.Tools do
           "limit" => %{"type" => "integer", "minimum" => 1, "maximum" => @page_max}
         },
         "required" => ["ref"]
+      }
+    },
+    %{
+      "name" => "ui_render",
+      "description" =>
+        "Show blocks to the member (07 §5.11): chart, table, stat, markdown, entity, script_test. A chart, table, stat or script_test reads its values from a stored result (resultRef res_<n> of sql_query, insights_query or insights_transforms_test in this run), never from numbers you write; a stat's value must appear in that result.",
+      "parameters" => %{
+        "type" => "object",
+        "properties" => %{
+          "blocks" => %{
+            "type" => "array",
+            "minItems" => 1,
+            "maxItems" => @max_blocks,
+            "items" => %{
+              "type" => "object",
+              "properties" => %{
+                "type" => %{
+                  "type" => "string",
+                  "enum" => ~w(chart table stat markdown entity script_test)
+                },
+                "resultRef" => %{"type" => "string"},
+                "viz" => %{"type" => "string", "enum" => @vizes},
+                "x" => %{"type" => "string"},
+                "y" => %{"type" => "array", "items" => %{"type" => "string"}},
+                "breakdown" => %{"type" => "string"},
+                "title" => %{"type" => "string"},
+                "columns" => %{"type" => "array", "items" => %{"type" => "string"}},
+                "label" => %{"type" => "string"},
+                "value" => %{"type" => "number"},
+                "unit" => %{"type" => "string", "enum" => @units},
+                "deltaPct" => %{"type" => "number"},
+                "text" => %{"type" => "string"},
+                "kind" => %{"type" => "string", "enum" => @entity_kinds},
+                "id" => %{"type" => "string"}
+              },
+              "required" => ["type"]
+            }
+          }
+        },
+        "required" => ["blocks"]
       }
     }
   ]
@@ -200,7 +250,212 @@ defmodule Ket.Agent.Tools do
     end
   end
 
+  defp local(ctx, "ui_render", %{"blocks" => [_ | _] = blocks})
+       when length(blocks) <= @max_blocks do
+    checked =
+      blocks |> Enum.with_index(1) |> Enum.map(fn {b, i} -> {i, block(b, ctx.results)} end)
+
+    case for({i, {:error, why}} <- checked, do: "block #{i}: #{why}") do
+      [] ->
+        clean = for {_, {:ok, b}} <- checked, do: b
+        n = length(clean)
+
+        {:done,
+         %{
+           "ok" => true,
+           "content" => "rendered #{n} block(s) for the member",
+           "summary" => "rendered #{n} block(s)",
+           "ms" => 0,
+           "blocks" => clean
+         }}
+
+      errors ->
+        refused(:invalid_input, "nothing rendered: " <> Enum.join(errors, "; "))
+    end
+  end
+
   defp local(_ctx, name, _args), do: refused(:invalid_input, "#{name}: invalid arguments")
+
+  # -- UI blocks (07 §5.11) -----------------------------------------------------------------------------------------
+
+  @doc """
+  Checks one model-written UiBlock against the run's stored results (`%{ref => text}`): `{:ok, block}` with only
+  the catalog's fields, or `{:error, why}`. Values stay server-held: a data block must name a stored `resultRef`,
+  and a stat's `value` (and `deltaPct`) must be a number of that result (07 §5.10 grounding).
+  """
+  @spec block(term(), %{String.t() => String.t()}) :: {:ok, map()} | {:error, String.t()}
+  def block(%{"type" => "chart"} = b, results) do
+    viz = b["viz"] || "line"
+
+    with {:ok, ref} <- ref(b, results),
+         :ok <- one_of(viz, @vizes, "viz"),
+         {:ok, y} <- strings(b["y"] || [], "y") do
+      {:ok,
+       %{"type" => "chart", "resultRef" => ref, "viz" => viz, "y" => y}
+       |> put_string(b, "x")
+       |> put_string(b, "breakdown")
+       |> put_string(b, "title")}
+    end
+  end
+
+  def block(%{"type" => "table"} = b, results) do
+    with {:ok, ref} <- ref(b, results), {:ok, cols} <- strings(b["columns"] || [], "columns") do
+      base = %{"type" => "table", "resultRef" => ref}
+      base = if cols == [], do: base, else: Map.put(base, "columns", cols)
+      {:ok, put_string(base, b, "title")}
+    end
+  end
+
+  def block(%{"type" => "stat", "label" => label, "value" => v} = b, results)
+      when is_binary(label) and is_number(v) do
+    with {:ok, ref} <- ref(b, results),
+         :ok <- one_of(b["unit"] || "count", @units, "unit"),
+         :ok <- grounded(v, results[ref], "value"),
+         :ok <- grounded_delta(b["deltaPct"], results[ref]) do
+      {:ok,
+       %{
+         "type" => "stat",
+         "resultRef" => ref,
+         "label" => String.slice(label, 0, 200),
+         "value" => v
+       }
+       |> put_value(b, "unit")
+       |> put_value(b, "deltaPct")}
+    end
+  end
+
+  def block(%{"type" => "stat"}, _results),
+    do: {:error, "a stat needs a label and a numeric value"}
+
+  def block(%{"type" => "markdown", "text" => t}, _results)
+      when is_binary(t) and byte_size(t) <= @max_markdown,
+      do: {:ok, %{"type" => "markdown", "text" => t}}
+
+  def block(%{"type" => "markdown"}, _results),
+    do: {:error, "markdown needs a text of at most #{@max_markdown} bytes"}
+
+  def block(%{"type" => "entity", "kind" => k, "id" => id}, _results)
+      when k in @entity_kinds and is_binary(id) and byte_size(id) <= 128,
+      do: {:ok, %{"type" => "entity", "kind" => k, "id" => id}}
+
+  def block(%{"type" => "entity"}, _results),
+    do: {:error, "an entity needs a kind (#{Enum.join(@entity_kinds, ", ")}) and an id"}
+
+  def block(%{"type" => "script_test"} = b, results) do
+    with {:ok, ref} <- ref(b, results), do: {:ok, %{"type" => "script_test", "resultRef" => ref}}
+  end
+
+  def block(_b, _results),
+    do: {:error, "type must be chart, table, stat, markdown, entity or script_test"}
+
+  defp ref(%{"resultRef" => ref}, results) when is_binary(ref) do
+    if Map.has_key?(results, ref),
+      do: {:ok, ref},
+      else: {:error, "no stored result #{inspect(String.slice(ref, 0, 40))} in this run"}
+  end
+
+  defp ref(_b, _results), do: {:error, "needs a resultRef (res_<n>) of a stored result"}
+
+  defp one_of(v, allowed, field) do
+    if v in allowed,
+      do: :ok,
+      else: {:error, "#{field} must be one of #{Enum.join(allowed, ", ")}"}
+  end
+
+  defp strings(list, field) when is_list(list) and length(list) <= 50 do
+    if Enum.all?(list, &(is_binary(&1) and byte_size(&1) <= 200)),
+      do: {:ok, list},
+      else: {:error, "#{field} must be a list of names"}
+  end
+
+  defp strings(_list, field), do: {:error, "#{field} must be a list of at most 50 names"}
+
+  defp put_string(block, b, key) do
+    case b[key] do
+      v when is_binary(v) and v != "" -> Map.put(block, key, String.slice(v, 0, 200))
+      _ -> block
+    end
+  end
+
+  defp put_value(block, b, key) do
+    case b[key] do
+      nil -> block
+      v -> Map.put(block, key, v)
+    end
+  end
+
+  defp grounded_delta(nil, _text), do: :ok
+  defp grounded_delta(d, text) when is_number(d), do: grounded(d, text, "deltaPct")
+  defp grounded_delta(_d, _text), do: {:error, "deltaPct must be a number"}
+
+  defp grounded(v, text, field) do
+    if Enum.any?(numbers(text), &same?(&1, v)),
+      do: :ok,
+      else:
+        {:error,
+         "#{field} #{v} does not appear in the result: take it from the result, never compute it"}
+  end
+
+  defp same?(n, v), do: n == v or Float.round(n * 1.0, 2) == Float.round(v * 1.0, 2)
+
+  # every number of a stored result; ClickHouse encodes 64-bit integers as strings
+  defp numbers(text) when is_binary(text) do
+    case Jason.decode(text) do
+      {:ok, term} -> term |> collect([]) |> Enum.uniq()
+      _ -> []
+    end
+  end
+
+  defp numbers(_text), do: []
+
+  defp collect(n, acc) when is_number(n), do: [n | acc]
+  defp collect(%{} = m, acc), do: Enum.reduce(Map.values(m), acc, &collect/2)
+  defp collect(l, acc) when is_list(l), do: Enum.reduce(l, acc, &collect/2)
+
+  defp collect(s, acc) when is_binary(s) and byte_size(s) <= 40 do
+    case Float.parse(s) do
+      {n, ""} -> [n | acc]
+      _ -> acc
+    end
+  end
+
+  defp collect(_v, acc), do: acc
+
+  # the block a renderer tool's result is drawn as (07 §5.11: `query_insight` emits a chart)
+  defp auto_blocks("sql.query", %{"columns" => [_ | _]}, ref),
+    do: [%{"type" => "table", "resultRef" => ref}]
+
+  defp auto_blocks("insights.query", %{"kind" => kind} = out, ref) do
+    y = for %{"label" => l} <- List.wrap(out["series"]), is_binary(l), do: l
+    [%{"type" => "chart", "resultRef" => ref, "viz" => viz(kind), "y" => Enum.take(y, 50)}]
+  end
+
+  # a transform returns `{blocks}` whose resultRefs point at its own output, or `{columns, rows}` (02 §10.9)
+  defp auto_blocks("insights.transforms.test", out, ref) do
+    output = if is_map(out["output"]), do: out["output"], else: out
+    own = %{ref => Jason.encode!(output)}
+
+    case output do
+      %{"blocks" => [_ | _] = blocks} ->
+        for b <- Enum.take(blocks, @max_blocks),
+            is_map(b),
+            {:ok, clean} <- [block(Map.put(b, "resultRef", ref), own)],
+            do: clean
+
+      %{"columns" => [_ | _]} ->
+        [%{"type" => "table", "resultRef" => ref}]
+
+      _ ->
+        []
+    end
+  end
+
+  defp auto_blocks(_op, _out, _ref), do: []
+
+  defp viz("trends"), do: "line"
+  defp viz("funnel"), do: "funnel"
+  defp viz("retention"), do: "retention"
+  defp viz(_kind), do: "bar"
 
   # model input: a map or list here must not crash the run process
   defp scalar(v) when is_binary(v) or is_number(v) or is_boolean(v), do: to_string(v)
@@ -264,7 +519,7 @@ defmodule Ket.Agent.Tools do
   def run_op(ctx, op, args) do
     args = defaults(op, ctx, args)
     t0 = System.monotonic_time(:millisecond)
-    result = ops().run(op.name, ctx.actor, args, [])
+    result = replayed(op) || ops().run(op.name, ctx.actor, args, [])
     ms = System.monotonic_time(:millisecond) - t0
 
     case result do
@@ -278,6 +533,17 @@ defmodule Ket.Agent.Tools do
         {:done, Map.put(error_result(Error.new(:internal, "the tool failed")), "ms", ms)}
     end
   end
+
+  # agent evals (07 §6) replay recorded results of read Ops that need ClickHouse: `config :ket, Ket.Agent.Tools,
+  # replay: %{"sql.query" => output}`; never set outside tests, and never for an Op that changes something
+  defp replayed(%{risk: :read, name: name}) do
+    case Application.get_env(:ket, __MODULE__, [])[:replay] do
+      %{^name => out} -> {:ok, out}
+      _ -> nil
+    end
+  end
+
+  defp replayed(_op), do: nil
 
   # the run's org, project and environment are the defaults of tools that take them (07 §5.1)
   defp defaults(op, ctx, args) do
@@ -296,30 +562,46 @@ defmodule Ket.Agent.Tools do
   end
 
   defp stored(ctx, op, out, ms) do
-    text = out |> catalog().json() |> Jason.encode!()
+    json = catalog().json(out)
+    text = Jason.encode!(json)
     size = String.length(text)
     summary = "#{op.name}: ok"
+    render = op.name in @renderers
+    ref = "res_#{ctx.next_ref}"
+    blocks = if render, do: auto_blocks(op.name, json, ref), else: []
 
-    if size > @inline_max do
-      ref = "res_#{ctx.next_ref}"
+    cond do
+      size > @inline_max ->
+        content =
+          untrusted(op.name, String.slice(text, 0, @digest_chars)) <>
+            "\n[truncated: #{size} characters; stored as #{ref}, read more with result_get]"
 
-      content =
-        untrusted(op.name, String.slice(text, 0, @digest_chars)) <>
-          "\n[truncated: #{size} characters; stored as #{ref}, read more with result_get]"
+        {:done, handle(content, summary, ms, ref, text, blocks)}
 
-      {:done,
-       %{
-         "ok" => true,
-         "content" => content,
-         "summary" => summary,
-         "ms" => ms,
-         "result_ref" => ref,
-         "stored" => text
-       }}
-    else
-      {:done,
-       %{"ok" => true, "content" => untrusted(op.name, text), "summary" => summary, "ms" => ms}}
+      render ->
+        content =
+          untrusted(op.name, text) <>
+            "\n[stored as #{ref}: show it with ui_render, resultRef #{ref}]"
+
+        {:done, handle(content, summary, ms, ref, text, blocks)}
+
+      true ->
+        {:done,
+         %{"ok" => true, "content" => untrusted(op.name, text), "summary" => summary, "ms" => ms}}
     end
+  end
+
+  defp handle(content, summary, ms, ref, text, blocks) do
+    r = %{
+      "ok" => true,
+      "content" => content,
+      "summary" => summary,
+      "ms" => ms,
+      "result_ref" => ref,
+      "stored" => text
+    }
+
+    if blocks == [], do: r, else: Map.put(r, "blocks", blocks)
   end
 
   # `<` only occurs inside JSON strings here, so < keeps the JSON valid and the data cannot close the block
