@@ -538,6 +538,13 @@ An S3 `KET_STORAGE_URL` holds credentials, so it is stored as a secret, not in t
 
 `ket-setup uninstall [--name ket] [--bill f]` stops and removes the containers and the network carrying `io.ket.install=<name>`; volumes stay unless `--volumes`, which lists them with sizes and requires typing the install name. ghcr credentials and images are left alone (`--images` also removes the pulled images). `bill.toml` is never deleted.
 
+As built (track I, #204):
+
+- Bill keys beyond the example: `[ket] publish_db_ports`, `[storage] source` (the volume, existing volume or bind path; `kind` = `volume | existing | bind`, S3 stays out as in #203), `[analytics]` existing ClickHouse `url`/`user`/`database`/`cluster`, Doris `fe_image`/`be_image`/`subnet` or `host`/`query_port`/`http_port`/`user`, `database`, `replication`; `[app_db]` `image`/`container`/`volume` when managed and `url`/`password`/`jwt_key` secret refs. Names derived from the install name (`container`, `volume`, `secrets_volume`, `[network] name`) are shown but must match it. Unknown keys and tables are errors (typos), validated with the same rules as the prompts. Expert-mode credential vars are `[env]` entries holding a secret ref (`KET_SMTP_URL = { secret = "KET_SMTP_URL", … }`).
+- Reconcile compares an `io.ket.spec` label (FNV-1a of the container's `docker run` arguments without the setup-version label) on every container; secret files already in the volume are not rewritten, and the Doris bootstrap SQL runs only when its FE volume is new. Names taken by objects without the install label stop a bill run. A missing generated secret is regenerated, except credentials a database volume already holds and `KET_ENCRYPTION_KEYS` when the data volume exists (then it fails).
+- `--version X` with `--bill` uses that tag for the run without editing the file; `upgrade` rewrites only the `[image] tag` line of the bill after a successful run. The pending-migration check runs `schema status` in a `docker run --rm` of the new image with the Ket container's network, volumes and settings. `status`, `upgrade` and `uninstall` read `./bill.toml` when present. `uninstall --dry-run` prints the commands; without `--volumes` it asks one confirmation (`--yes` skips it).
+- `.github/workflows/setup-cli.yml` also runs the package's typecheck, tests and `scriptc coverage` per runner before building; each zip holds the binary, `LICENSE` and `SHA256SUMS`.
+
 ## 13. Dashboard
 
 - Instance health and settings pages (08 §6, `/admin/health`, instance settings) show the analytics backend, its version, capabilities (§3.3), freeze state, last Janitor and backup runs; the Op `instance.analytics_info` (permission `instance:admin`) serves it (R-3).
