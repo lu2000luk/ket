@@ -14,7 +14,8 @@ defmodule Mix.Tasks.Ket.AgentEval do
   `bench/agent-evals/report/<date>-<target>.json`. Commit both.
 
   `--only` takes comma-separated globs over case ids (`flags/*`, `safety/**`). `--rehash` rewrites the request hashes
-  of replayed cassettes (for hand-written cassettes and deliberate prompt changes whose recorded answers still hold);
+  of replayed, passing cassettes (for hand-written cassettes and deliberate prompt changes whose recorded answers
+  still hold; in safety and injection it only fills missing hashes, a stale one needs `--live --record`);
   `--baseline` rewrites `bench/agent-evals/baseline.json` from this run.
   """
   use Mix.Task
