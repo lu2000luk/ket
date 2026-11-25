@@ -60011,7 +60011,7 @@
         ],
         "x-ket-idempotent": true,
         "x-ket-permission": "insights:write",
-        "x-ket-risk": "write",
+        "x-ket-risk": "egress",
         "x-ket-scope": "environment"
       }
     },
@@ -66126,7 +66126,7 @@
           }
         ],
         "x-ket-permission": "insights:write",
-        "x-ket-risk": "write",
+        "x-ket-risk": "egress",
         "x-ket-scope": "project"
       }
     },
@@ -97743,7 +97743,7 @@
         ],
         "x-ket-idempotent": true,
         "x-ket-permission": "insights:write",
-        "x-ket-risk": "write",
+        "x-ket-risk": "egress",
         "x-ket-scope": "project"
       }
     },
@@ -106334,7 +106334,7 @@
           }
         ],
         "x-ket-permission": "insights:write",
-        "x-ket-risk": "write",
+        "x-ket-risk": "egress",
         "x-ket-scope": "environment"
       }
     },
