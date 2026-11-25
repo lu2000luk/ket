@@ -563,6 +563,7 @@ Timeouts are default / max and apply to the sync variant.
 | `ai.conversation.started` | `ai.conversation.started` | first request of a conversation, stage 3 (AI) | same as `newMessage` (runs first) | same as `newMessage` | same | same | v1 |
 | `ai.conversation.ended` | `ai.conversation.ended` | conversation idle timeout (AI) | — | 5 s / 30 s | logged | `ai.conversation.*` (from the next request) | v1 |
 | `ai.onRequest.initialPickModel` | `ai.onRequest.initialPickModel` | stage 4 of the routing pipeline (AI proxy) | routing | 50 ms / 500 ms; **400 ms / 1000 ms when the script declares `ai:["decide"]`** | **fail-open**: the stage-3 choice stands | returns `ModelRef \| alias \| (ModelRef\|alias)[] \| undefined`; effects `ai.set_params`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `ai.conversation.*` | v1 |
+| `ai.onRequest.resolveAlias` | `ai.onRequest.resolveAlias` | stage 4b of the routing pipeline: a `$$ket:alias=<alias>` placeholder is resolved (AI proxy, R-27) | routing | 20 ms / 200 ms | **fail-open**: the alias table and env rules resolve it | returns a raw `ModelRef`, an alias placeholder (≤ 3 hops) or `undefined`; no effects | v1 |
 | `ai.onRequest.beforeSend` | `ai.onRequest.beforeSend` | after target pick, before provider call (AI) | the provider call | 30 ms / 500 ms | **fail-open** by default. `hook({onError:"closed"})` → 503 `hook_failed` (for guardrails) | effects `ai.set_params`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | v1 |
 | `ai.onRequest.onError` | `ai.onRequest.onError` | provider error before first byte (AI) | the retry | 50 ms / 500 ms | fail-open: router's default fallback chain | returns `ModelRef \| undefined` (retry with) | v1 |
 | `ai.provider.convertRequest:<slug>` | `ai.provider(slug).convertRequest` | step 7 of the AI request lifecycle for a `custom` provider, per attempt (AI proxy, 04 §4.4) | the upstream call | 50 ms / 500 ms | **fail-closed**: attempt fails `502 provider_script_failed`, router tries the next target | returns `AiUpstreamRequest`; no effects. Single handler (the provider's attached script). No `.background` variant | v1 |
@@ -656,6 +657,24 @@ Risks
 
 ---
 
+### 6.4 Hook output cache (`deps`, R-27)
+
+A sync hook whose catalog entry has a result (`result_schema` set; every sync family except `http.route` and the `ai.provider.*` conversion hooks, which HookCatalog marks `cacheable: false`) may declare `deps` in its options. The result is then cached and the script is not invoked while the inputs it depends on are unchanged.
+
+```ts
+// a router that only looks at the user's plan: re-runs only when that property changes (or on redeploy)
+ai.onRequest.initialPickModel = hook({ deps: ["user.props.plan"] }, async (ctx) =>
+  ctx.user?.props.plan === "pro" ? ctx.models("smart") : ctx.models("fast"));
+```
+
+- **Paths** (`HookDep`): `user` (id, appId, props, counts, kv prefetch, evaluated flags, cohorts), `user.props[.k]`, `user.flags[.key]` (the evaluated variant per key for this user), `user.kv[.k]` (prefetched keys), `user.cohorts`, `user.counts`, `conversation[.field]`, `request.<field>` and `input.<field>` (the hook's own ctx input, e.g. `request.model`, `input.flagKey`), `config[.k]`, `env`. Manifest extraction rejects a path the family's ctx does not have (`conversation` only on hooks with `ctx.conversation`), more than 16 paths, and `deps` on a non-cacheable family.
+- **Key**: `sha1(scv sha1 of the built bundle, hook id, registration index, env id, fingerprint)`, where the fingerprint is the SHA-256 of the canonical JSON of the declared paths' values as the ctx would carry them for this invocation. A redeploy changes the script sha1 and so misses; nothing has to be invalidated by hand. `user.flags` dependencies re-evaluate the flags in memory for the fingerprint (no bridge call).
+- **Value**: the validated result and its returned effects (e.g. `ai.set_params`, `ai.tag`), re-applied on every hit in the same order. Errors, timeouts and `forbidden` results are never cached; `undefined` is.
+- **Store**: node-local Cachex per env, LRU bounded by `KET_HOOK_CACHE_MAX_MB` (default 64), TTL `cacheTtlMs` (default 24 h, max 7 d). No cross-node sharing (the key is deterministic, so each node warms on its own). `scripts.cache.clear` (Op, `scripts:deploy`) drops an env's or one script's entries.
+- **Read-only bridge**: a hook with `deps` gets only read ops: KV/users/computed/flags/experiments/policies reads, AppDB reads, `ai.complete`, `utils.smartDecide`, `net.fetch` with GET/HEAD. Every write, `events.trigger`, `jobs.enqueue`, `offers.*` and `journeys.enroll` fail with `KetError("read_only_cached_hook")`; the deploy diff shows the cached hooks and their deps.
+- **Bypass**: `scripts.test`, replays, dry runs and scratch runs always invoke. The invocation log records `cache: "hit" | "miss" | "bypass"` (hits are sampled like other sync invocations), and the hook metrics show the hit rate per hook in the script page.
+- **Correctness is the author's promise**: anything the handler reads that is not a declared path (time, `net.fetch` bodies, `ctx.config` without `config`) can be stale until the TTL; the docs say so next to the option.
+
 ## 7. Script API — `@ket/script-types` (authoritative `.d.ts`)
 
 API version `2026-11`. The file is `packages/script-types/index.d.ts`; generated per-project types go in `.ket/env.d.ts` (§15.2). Normalizations of the owner's examples (01 §15): only `utils`; `length`; `ctx.models(alias)` with `.forDeciding()`; `ctx.user` (nullable); `setPriority(1..5)`, 5 = most urgent (OD-06); epoch-ms times; `utils.today()` is a function in the project timezone (OD-07); Discord fields use Discord's names (`content`, `files`). Owner rulings built in: every hook property has a `.background` variant (R-5); `ctx.spending` is the environment and per-user data, including spending, is under `ctx.user` (OD-04); `ctx.logMode()` per AI request (OD-55).
@@ -715,6 +734,12 @@ declare global {
     /** Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;
      *  assigning to `.background` registers the async variant, which is never awaited and whose return value is ignored (R-5, §6.2). */
     interface HookPoint<C> { background: HookSlot<C> }
+    /** A ctx path a cached hook result depends on (§6.4). Validated per hook family at manifest extraction. */
+    type HookDep =
+      | "user" | "user.props" | `user.props.${string}` | "user.flags" | `user.flags.${string}`
+      | "user.kv" | `user.kv.${string}` | "user.cohorts" | "user.counts"
+      | "conversation" | `conversation.${string}` | `request.${string}` | `input.${string}`
+      | "config" | `config.${string}` | "env";
     interface HookOptions<C = unknown> {
       timeoutMs?: number;
       /** `.background` registrations only: run durably (retried, at-least-once, §10). Always-durable families ignore it. */
@@ -727,6 +752,11 @@ declare global {
       when?: string;
       /** 0..1 deterministic sampling on the trigger id */
       sample?: number;
+      /** Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths
+       *  changes, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only. */
+      deps?: ReadonlyArray<HookDep>;
+      /** with deps: max age of a cached result in ms, 1000..604800000 (7 d), default 86400000 (24 h) */
+      cacheTtlMs?: number;
       /** Loaded into ctx before invoking, so no bridge round trip is needed.
        *  props: wait up to 5 ms for the cached profile (default true for ai.onRequest.* and flags.evaluate:*, false elsewhere);
        *  if it is not ready, ctx.user.propsLoaded = false and ctx.user.props = {}. eventCounts fill ctx.user.counts. */
@@ -802,7 +832,10 @@ declare global {
     /** Interned per invocation: ctx.models("x") === ctx.models("x"). Identity does not hold across invocations. */
     interface ModelRef {
       readonly alias: ModelAlias | null;   // null for raw passthrough models
-      readonly id: string;                 // "mdl_…" or "raw:<provider>/<model>"
+      /** "$$ket:alias=<alias>" for alias refs (resolved by the AI proxy at use time, R-27), "raw:<provider>/<model>" for raw models */
+      readonly id: string;
+      /** the model the alias points to right now ("mdl_…"); informational, never needed to route */
+      readonly resolvedId: string;
       readonly provider: string;           // provider slug in the registry (04 §4.1)
       readonly apiType: AiApiType; readonly model: string;
       /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */

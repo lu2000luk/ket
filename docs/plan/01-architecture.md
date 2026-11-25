@@ -1228,6 +1228,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_SCRIPTS_MAX_INFLIGHT` / `KET_SCRIPTS_MAX_ISOLATES_PER_PROC` / `KET_SCRIPTS_SANDBOX_PROCS` | 256 / 128 / 1 | 03 §3 |
 | `KET_SCRIPTS_ALLOW_HTTP` | `false` | allow plain `http://` egress from scripts (03 §5.5) |
 | `KET_SCRIPTS_WAL_HOOK_MAX_BYTES` / `KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` | 2 GiB / 3600 | hook WAL consumer budget (D16) |
+| `KET_HOOK_CACHE_MAX_MB` | 64 | node-local cache of hook results with `deps` (03 §6.4, R-27) |
 | `KET_PLUGINS_ENABLED` / `KET_PLUGINS_DIR` | `true` / — | Elixir hook modules loaded dynamically by admins (OD-08, 03 §13); `false` turns the feature off |
 | `KET_TSC_BIN` / `KET_ESBUILD_BIN` | bundled (`/opt/tsc/lib/tsc`, `esbuild` on `PATH`; elsewhere `tsc` / `esbuild` on `PATH`) | script build (03 §9.2); without tsc the advisory type-check is skipped with an info diagnostic |
 | `KET_ESM_URL` | `https://esm.sh` | npm imports of script builds (03 §9.2 step 2, OD-76); a self-hosted esm.sh for air-gapped installs |

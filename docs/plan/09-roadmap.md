@@ -215,7 +215,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 
 ## I · Analytics backends & install
 
-R-25, plan 11. #191 first; then DuckDB (#193–#195), Doris (#196–#198), the command surface (#199) and the dashboard (#205) in parallel; migrate, binaries and setup CLI after their dependencies; #207 verifies the whole track once.
+R-25, plan 11. #191 first; then DuckDB (#193–#195), Doris (#196–#198), the command surface (#199) and the dashboard (#205) in parallel; the hook output cache (#209, then late-bound aliases #210) is independent of the analytics work (R-27); migrate, binaries and setup CLI after their dependencies; #207 verifies the whole track once.
 
 | # | Issue | Area | Priority | Done when | Depends on |
 |---|---|---|---|---|---|
@@ -235,7 +235,9 @@ R-25, plan 11. #191 first; then DuckDB (#193–#195), Doris (#196–#198), the c
 | 204 | Setup CLI: `bill.toml` writer and parser, `--bill` unattended install, reconcile and upgrade, status, uninstall; manual workflow for Windows x64, Linux x64/arm64, macOS arm64 | infra | High | A bill re-creates an identical install unattended; a tag change upgrades only the Ket container; uninstall removes only labeled containers and the network, volumes only with `--volumes`; `setup-cli.yml` uploads the four zips (11 §12.4–§12.6). | 203 |
 | 205 | Dashboard: analytics backend in health and instance settings, freeze control, SQL editor dialect (Monaco mode, toggle, schema types, `needs_rewrite` banner) | dashboard | Medium | Pages render each backend's info and capabilities and the editor switches dialect against the mocked API; screenshot review per `apps/web/DESIGN.md` (11 §13). | 191, 98 |
 | 206 | Docs: choosing a backend, DuckDB single container, Doris setup and "tested by fakes" note, `ket migrate`, binaries, setup CLI and bill reference | docs | Medium | Markdown docs present in the repo and linked from the self-hosting index; docs CI green. | 200, 201, 202, 204 |
-| 207 | Track I verification: full matrix once | analytics | High | ClickHouse suite unchanged and green, DuckDB real suite green, Doris goldens and fakes green, `smoke-duckdb` single-container job green, migrate matrix green, both workflows produce artifacts (11 §8). | 194, 195, 197, 198, 200, 201, 202, 204, 205 |
+| 209 | Hook output cache: `deps` and `cacheTtlMs` hook options, dep fingerprints, cache key with the script version sha1, read-only bridge for cached hooks, `scripts.cache.clear`, hit/miss in invocation logs, metrics and the script page | scripts | High | A `deps: ["user.flags.<key>"]` router is invoked once per distinct flag value and again after a redeploy, a dep change or the TTL; writes and `events.trigger` fail with `read_only_cached_hook`; invalid paths and non-cacheable families are rejected at manifest extraction; tests/replays bypass; the hit rate shows in the dashboard (03 §6.4, R-27). | 52, 76 |
+| 210 | Late-bound model aliases: `$$ket:alias=<alias>` ModelRef ids and `resolvedId`, stage 4b in the AI proxy, the optional `ai.onRequest.resolveAlias` sync hook (catalog, `.d.ts`, dispatch), placeholders in conversation `setModel` and script `ai.complete` | ai-proxy | High | Retargeting an alias changes the model of a cached routing result without a redeploy; `resolveAlias` can pick a raw model or chain to another alias (loop → `alias_loop`); an unknown alias fails with `unknown_model`; `route_trace` shows stage 4b; existing routing tests stay green (04 §7.3b, R-27). | 75, 76, 209 |
+| 207 | Track I verification: full matrix once | analytics | High | ClickHouse suite unchanged and green, DuckDB real suite green, Doris goldens and fakes green, `smoke-duckdb` single-container job green, migrate matrix green, both workflows produce artifacts (11 §8). | 194, 195, 197, 198, 200, 201, 202, 204, 205, 209, 210 |
 
 ## Later
 

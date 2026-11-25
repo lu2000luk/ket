@@ -52,6 +52,12 @@ declare global {
     /** Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;
      *  assigning to `.background` registers the async variant, which is never awaited and whose return value is ignored (R-5, §6.2). */
     interface HookPoint<C> { background: HookSlot<C> }
+    /** A ctx path a cached hook result depends on (§6.4). Validated per hook family at manifest extraction. */
+    type HookDep =
+      | "user" | "user.props" | `user.props.${string}` | "user.flags" | `user.flags.${string}`
+      | "user.kv" | `user.kv.${string}` | "user.cohorts" | "user.counts"
+      | "conversation" | `conversation.${string}` | `request.${string}` | `input.${string}`
+      | "config" | `config.${string}` | "env";
     interface HookOptions<C = unknown> {
       timeoutMs?: number;
       /** `.background` registrations only: run durably (retried, at-least-once, §10). Always-durable families ignore it. */
@@ -64,6 +70,11 @@ declare global {
       when?: string;
       /** 0..1 deterministic sampling on the trigger id */
       sample?: number;
+      /** Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths
+       *  changes, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only. */
+      deps?: ReadonlyArray<HookDep>;
+      /** with deps: max age of a cached result in ms, 1000..604800000 (7 d), default 86400000 (24 h) */
+      cacheTtlMs?: number;
       /** Loaded into ctx before invoking, so no bridge round trip is needed.
        *  props: wait up to 5 ms for the cached profile (default true for ai.onRequest.* and flags.evaluate:*, false elsewhere);
        *  if it is not ready, ctx.user.propsLoaded = false and ctx.user.props = {}. eventCounts fill ctx.user.counts. */
@@ -139,7 +150,10 @@ declare global {
     /** Interned per invocation: ctx.models("x") === ctx.models("x"). Identity does not hold across invocations. */
     interface ModelRef {
       readonly alias: ModelAlias | null;   // null for raw passthrough models
-      readonly id: string;                 // "mdl_…" or "raw:<provider>/<model>"
+      /** "$$ket:alias=<alias>" for alias refs (resolved by the AI proxy at use time, R-27), "raw:<provider>/<model>" for raw models */
+      readonly id: string;
+      /** the model the alias points to right now ("mdl_…"); informational, never needed to route */
+      readonly resolvedId: string;
       readonly provider: string;           // provider slug in the registry (04 §4.1)
       readonly apiType: AiApiType; readonly model: string;
       /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */

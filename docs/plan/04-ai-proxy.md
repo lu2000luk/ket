@@ -558,6 +558,8 @@ requested model ─▶ (1) resolve: alias | direct | ket.auto (pin, §8.4) | pro
                    (3b) conversation override (setModel / effort)   → replaces alias/params unless request used `ket-route`
                 ─▶ (4) hook ai.onRequest.initialPickModel (sync)     → may return ModelRef | ModelRef[] (fallback chain) | void
                        └─ may call utils.smartDecide → decision model
+                ─▶ (4b) resolve placeholders: every `$$ket:alias=<alias>` from (4), from cached hook results (03 §6.4) or from a
+                       script `ai.complete` call → hook ai.onRequest.resolveAlias (sync, optional) → else alias table + env rules
                 ─▶ (5) targets(alias) → filter: capabilities ⊇ request needs, context ≥ est tokens×1.1,
                        data policy (zdr/no-train), budget-allowed, key allowlist, breaker != open
                 ─▶ (6) order: priority tiers → sticky pick (if eligible) → weighted/score pick → remaining as fallbacks
@@ -585,6 +587,12 @@ Every stage appends to `route_trace` (a list of `{stage, decision, us}`). It is 
 - The return value is a ModelRef, a ModelRef array (fallback chain), or `undefined` (keep the current choice).
 - Effects returned (`ai.set_params`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `ai.conversation.*`) are applied in order after the return value.
 - Deadline: the hook's `timeoutMs` (default 50 ms, max 500 ms; **default 400 ms, max 1000 ms when the script declares `capabilities({ai:["decide"]})`**, set at manifest extraction, 03 §6.2; the deploy diff shows the TTFT cost). On timeout or error the hook fails open (the choice from stage 3 stands), the row records `hook_status=timeout|error`, and the circuit breaker opens after 5 consecutive failures for 30 s.
+
+### 7.3b Late-bound aliases and `ai.onRequest.resolveAlias` (R-27)
+
+- `ctx.models("<alias>")` returns a ModelRef whose `id` is `$$ket:alias=<alias>`; scripts may also return that string. Hook results, cached hook results (03 §6.4), conversation `setModel` values and script `ai.complete` calls keep the placeholder; only stage 4b turns it into a target. Retargeting an alias in the dashboard therefore applies at once, even to cached routing decisions.
+- Stage 4b first invokes the optional sync hook `ai.onRequest.resolveAlias` (ctx: `alias`, the request summary, `ctx.user`, `ctx.conversation`; returns a raw ModelRef, another alias placeholder (at most 3 hops, then `alias_loop`) or `undefined`; default 20 ms, max 200 ms, fail-open; cacheable with `deps`). Without a result the alias table and the env routing rules of §7.2 resolve it.
+- An unknown alias in a placeholder fails the request with `unknown_model` (the same as a requested unknown alias); `route_trace` records stage `4b` with the alias, the hook result and the resolved model.
 
 ### 7.4 Sync-hook latency accounting
 
