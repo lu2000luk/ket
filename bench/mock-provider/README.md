@@ -15,5 +15,8 @@ no dependency beyond Plug and Bandit and never calls a real provider (OD-72).
 - Load scenarios run it standalone on the load machine: `elixir bench/mock-provider/run.exs --port 19400`, then
   `bench/k6/ai_proxy_mock.js` and `bench/k6/ai_stream_mock.js` (see `bench/k6/README.md`).
 
+- The agent eval suite (07 §6, `server/test/agent_eval/`) replays `bench/agent-evals/cassettes/<case>.jsonl` with the
+  `x-mock-cassette` header, one recorded answer per turn (see `bench/agent-evals/README.md`).
+
 Knobs come from `x-mock-<name>` headers (put them in the provider's static `headers`) or from `;name=value` suffixes
 on the model id, e.g. `mock/gpt;chunks=20;chunk_ms=100;ttft=200`. The module doc lists them.

@@ -172,6 +172,7 @@ defmodule Ket.Ops.Scripts.Create do
     risk: :write,
     toolset: :scripts,
     core: true,
+    inert: true,
     examples: [
       %{
         input: %{project_id: Schemas.ids().prj, slug: "welcome-mail", name: "Welcome mail"},

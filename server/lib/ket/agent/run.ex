@@ -57,6 +57,7 @@ defmodule Ket.Agent.Run do
       index: index,
       messages: messages,
       results: results,
+      evidence: Store.evidence(run.id),
       task: nil,
       repeats: %{},
       segment_ms: now_ms()
@@ -366,6 +367,7 @@ defmodule Ket.Agent.Run do
       index: st.index,
       production: st.env == nil or st.env.kind == :production,
       results: st.results,
+      evidence: st.evidence,
       next_ref: map_size(st.results) + 1,
       call_id: call_id
     }
@@ -412,13 +414,14 @@ defmodule Ket.Agent.Run do
   defp result(state, id, n, r) do
     {ref, stored} = {r["result_ref"], r["stored"]}
     results = if ref, do: Map.put(state.results, ref, stored), else: state.results
+    evidence = Enum.into(r["evidence"] || [], state.evidence)
 
     payload =
       r
-      |> Map.take(["ok", "content", "summary", "ms", "result_ref", "stored", "code"])
+      |> Map.take(["ok", "content", "summary", "ms", "result_ref", "stored", "code", "evidence"])
       |> Map.merge(%{"call_id" => id, "turn" => n})
 
-    {%{state | results: results}, [{"tool.result", payload}],
+    {%{state | results: results, evidence: evidence}, [{"tool.result", payload}],
      %{"role" => "tool", "tool_call_id" => id, "content" => r["content"]}}
   end
 

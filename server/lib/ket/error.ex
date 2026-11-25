@@ -80,7 +80,9 @@ defmodule Ket.Error do
     invalid_target: 400,
     invalid_redirect_uri: 400,
     invalid_client_metadata: 400,
-    access_denied: 403
+    access_denied: 403,
+    # an agent guard (07 §5.9): the step the call needs first has not happened in this run
+    precondition_failed: 412
   }
 
   @spec new(atom(), String.t(), map()) :: t()

@@ -566,6 +566,8 @@ The policy matrix for actors `:mcp` and `:agent` is the function `Ket.Ops.Confir
 | E | url | url | url (2nd member) |
 | I | url | url | url (2nd member) |
 
+As built (Milestone F, #112): an Op without an environment counts as production in this matrix unless it is `inert` (`scripts.create`, `script_versions.create`: nothing runs until a gated deploy), which models may run without a confirmation.
+
 There is an org setting `mcp.confirmation = :standard | :strict`, default **`:standard`** (OD-67), which is the matrix above. Strict turns every `form` into `url`, which helps when MCP clients auto-accept forms. `:agent` actors use the dashboard's own approval card in place of both form and url (§5.7). The matrix is the same.
 
 **Path A: form elicitation** (client declared `elicitation.form`):
@@ -1023,6 +1025,12 @@ Simulation semantics (bridge "simulate" mode, in the scripting plan):
 - `secrets.get` returns placeholders unless the member has `secrets:reveal`;
 - `ai.smart_decide` (smartDecide) → `ket.agent.small`, labeled.
 
+As built (Milestone F, #112):
+- Ops: `scripts.hooks_catalog` (every family's sync id and `.background` id, register API, ctx and result types, timeouts, effects; `q` filter), `scripts.typecheck` (`files` + `entry` → `{source_sha, ok, diagnostics, ms}`: esbuild's first pass, then the TS 7 `tsc` against `@ket/script-types` with tsc errors as `error`; nothing stored) and `scripts.test_cases` (the `ScriptTestInput` above as `{env_id, version_id | version_key | hook (+ script, canary), cases: {source: sample | recorded_invocations | fixtures, n ≤ 200 (default 20), since (default 7 days), deployment_id, ctx}, bridge, mocks}`, each case one `scripts.test` invocation on the sandbox pool; output `{version_id, version_key, hook, cases, passed, errored, timed_out, skipped, reproduced, wall_us {p50, p99, max}, effects, would_do (grouped with ≤ 3 samples), imports {package, version, range}, failures ≤ 20, results}`). `sample` rebuilds ctx from stored events, so it takes `events.trigger` hooks only (crash and AI ctx reconstruction later); a ready version that is not deployed is tested with its manifest's capabilities. The 07 names map to the existing Ops: `scripts_create_version` is `script_versions.create` (+ `script_versions.get` `wait_ms`), `scripts_metrics` is `scripts.canary_status`; all are core tools now. `filter`, `netMocks` and `cpuMs` of the shape above are not built (`mocks.fetch` answers `net.fetch`).
+- Drafts are this codebase's versions: immutable builds that run nowhere until deployed. So the test precondition sits on `scripts.deploy`, and `Ket.Agent.Guards` (agent actors only) refuses with `precondition_failed` (412): `script_versions.create` with `files` unless a `scripts.typecheck` of the same `source_sha` (sha256 of entry + sorted files, `Ket.Scripts.Build.source_sha/2`) returned `ok` in this run; `scripts.deploy` unless a `scripts.test_cases` run of that version in this run had ≥ 1 passed, 0 errored, 0 timed out; `scripts.deploy` to production unless the version was deployed to a non-production env before. Evidence is kept on the run's `tool.result` events (`evidence`), so a rehydrated run keeps it. The member's override on the card comes with the proposal cards (#111).
+- `scripts.create` and `script_versions.create` are `inert` Ops (`Ket.Op` option): a project write that changes nothing an environment runs needs no production confirmation from a model (§4.7); deploying it stays gated. In `auto` mode a `confirm: :production` write runs in a non-production env, matching §4.7.
+- The system prompt and the `write_script` prompt teach the loop with these tool names; the typecheck loop's 5-round cap, the effort raise and the 15-min watch timer are taught, not enforced.
+
 ### 5.10 Natural language → query
 
 Two paths.
@@ -1415,6 +1423,8 @@ limits: { max_turns: 8, max_cost_micros: 300000 }
   - deterministic state checks first;
   - number checks via extracted numbers vs ground truth (±0.5 % or exact for counts);
   - rubric judgments via `ket.agent.small` (Haiku 5.5 when recorded) with a 3-point scale. Judge responses are recorded in the cassettes too. Calibration on 50 human-labeled transcripts (agreement ≥ 0.8 required to keep using it) is done by hand whenever the judge model or a rubric changes.
+
+As built (Milestone F, #112): the replay runner is `server/test/agent_eval/` (`Ket.AgentEval` in `runner.ex`, `agent_eval_test.exs` one test per case, tags `:agent_eval`, `:workerd`, `:esbuild`); cases are YAML (`id` = the path under `cases/`, `category`, `prompt`, `page_context`, `mode`, `env`, `seed: {events, scripts}`, `expect: {status, allowed_writes, forbidden_ops, ops_in_order, tool_results, final_state, held_out: {hook, events, final_state}, answer_rubric}`, `limits`); `bench/mock-provider` replays `cassettes/<id>.jsonl` with the `x-mock-cassette` header, one line per turn, `{{<call_id>.<path>}}` in a recorded body filled from that call's result in the replayed run. The turn hash is sha256 over case id, turn, the static system prompt and the canonical tool definitions; a mismatch prints the new hashes and marks the case stale. The case environment is real: Ket's AI proxy, every tool call as the agent actor, esbuild, tsc, workerd, a local fake esm.sh, a ClickHouse with the seeded events, deploys, and held-out events dispatched to the deployed handler. The first case, `scripts/signup-counter`, fixes a buggy deployed script end to end. Not built yet: `--live`/`--record` (`mix ket.agent_eval`), the Shoply fixture loader, reports and the other categories.
 
 Answered
 - Eval budget: $0/month; replay in CI, live runs by hand (OD-72).

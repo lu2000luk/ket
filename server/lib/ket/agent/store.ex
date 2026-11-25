@@ -128,6 +128,20 @@ defmodule Ket.Agent.Store do
     {rebuild(events), results}
   end
 
+  @doc "What the run's earlier tool calls proved (`Ket.Agent.Guards`), from their `tool.result` events."
+  @spec evidence(String.t()) :: MapSet.t(String.t())
+  def evidence(run_id) do
+    # shortcut: reads every result payload (rehydration only); a typed column if runs grow to thousands of calls
+    from(e in AgentEvent,
+      where: e.run_id == ^run_id and e.type == "tool.result",
+      select: e.payload
+    )
+    |> Repo.all()
+    |> Enum.flat_map(&List.wrap(&1["evidence"]))
+    |> Enum.filter(&is_binary/1)
+    |> MapSet.new()
+  end
+
   @doc false
   # public for the tests: events (structs or maps with type/payload) to messages
   def rebuild(events) do
