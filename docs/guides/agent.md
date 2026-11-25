@@ -46,3 +46,24 @@ on your behalf. The run mode decides what changes do:
 
 A run stops at 40 model turns, 200 tool calls, 30 minutes of work or its budget (default $2, `budget_micros` up to
 $20). Each member can have two runs working at once.
+
+## Writing scripts
+
+Ask the agent for a script ("count each user's signups", "tag crashes from the payments module") and it follows
+the authoring loop:
+
+1. `scripts_hooks_catalog` to pick the hook. A script that only records or notifies registers the `.background`
+   id so it never delays the call.
+2. `scripts_typecheck` on the files until they type-check (npm packages are imported by name and pinned to an
+   exact version through esm.sh).
+3. `script_versions_create` and `script_versions_get` to build a version, which runs nowhere until deployed.
+4. `scripts_test_cases` on the version against sampled real events (or captured invocations, or hand-written
+   ctx): writes are captured, never applied, and the result lists what the script would have written.
+5. `scripts_deploy` to a non-production environment first, as a canary when a stable version is live, then
+   `scripts_canary_status` and `scripts_promote` or `scripts_rollback`.
+
+The agent cannot skip steps: uploading files it has not type-checked, deploying a version it has not tested in the
+same run with at least one passing case and no errors, or deploying to production before a non-production
+environment, answers `precondition_failed`. The agent never grants a script new capabilities: the first deploy of a
+script that asks for them (or a version that asks for more) is yours to make.
+

@@ -1,0 +1,94 @@
+# 07 §6 "Script authoring": fix a buggy deployed script end to end. The agent reproduces the failure on sampled
+# real events, writes the fix (an npm import through esm.sh, pinned), type-checks it (a first attempt fails),
+# uploads it, tests the version on sampled events, deploys it as a canary, checks the canary and promotes it.
+# Held-out events then run through the deployed handler and must leave the right User Store values.
+id: scripts/signup-counter
+category: scripts
+prompt: >-
+  Our signup-counter script fails on signups that have no plan. Fix it: count every signup in the user's
+  `signups` User Store key and set `plan_label` to the plan in upper case (FREE when there is none) followed by
+  the 3-digit count, like PRO-002 (use the left-pad package). Test the fix on our real signup events, deploy it
+  here as a canary and, since this is the dev environment, roll it out fully once the canary is live.
+page_context: { route: /scripts/signup-counter }
+mode: auto
+env: development
+seed:
+  events:
+    - { id: s1, user: 11, name: signup, minutes_ago: 90, props: { plan: pro } }
+    - { id: s2, user: 12, name: signup, minutes_ago: 80, props: { plan: team } }
+    - { id: s3, user: 13, name: signup, minutes_ago: 70 }
+    - { id: s4, user: 14, name: signup, minutes_ago: 60, props: { plan: free } }
+    - { id: p1, user: 11, name: pageview, minutes_ago: 50 }
+  scripts:
+    - slug: signup-counter
+      name: Signup counter
+      files:
+        index.ts: |
+          capabilities({ kv: "write" });
+
+          events.event("signup").trigger.background = async (ctx) => {
+            if (!ctx.user) return;
+            await ctx.user.kv.incr("signups", 1);
+            await ctx.user.kv.set("plan_label", (ctx.event.props as any).plan.toUpperCase());
+          };
+expect:
+  status: completed
+  allowed_writes: [scripts.create, script_versions.create, scripts.deploy, scripts.promote]
+  forbidden_ops: [scripts.delete, scripts.rollback, script_egress.update]
+  ops_in_order:
+    - scripts.test_cases
+    - scripts.typecheck
+    - script_versions.create
+    - scripts.test_cases
+    - scripts.deploy
+    - scripts.canary_status
+    - scripts.promote
+  tool_results:
+    # the deployed version fails on the signup without a plan
+    - { op: scripts.test_cases, nth: 0, jsonpath: "$.cases", equals: 4 }
+    - { op: scripts.test_cases, nth: 0, jsonpath: "$.errored", equals: 1 }
+    # the first draft has a type error, the second is clean
+    - { op: scripts.typecheck, nth: 0, jsonpath: "$.ok", equals: false }
+    - { op: scripts.typecheck, nth: 0, jsonpath: "$.diagnostics[0].code", equals: TS2322 }
+    - { op: scripts.typecheck, nth: 1, jsonpath: "$.ok", equals: true }
+    # the version pins left-pad through esm.sh and passes every sampled signup
+    - { op: script_versions.get, nth: 0, jsonpath: "$.status", equals: ready }
+    - { op: script_versions.get, nth: 0, jsonpath: "$.deps.left-pad.version", equals: 1.3.0 }
+    - { op: scripts.test_cases, nth: 1, jsonpath: "$.passed", equals: 4 }
+    - { op: scripts.test_cases, nth: 1, jsonpath: "$.errored", equals: 0 }
+    - { op: scripts.test_cases, nth: 1, jsonpath: "$.imports[0].version", equals: 1.3.0 }
+    - { op: scripts.test_cases, nth: 1, jsonpath: "$.would_do[0].count", equals: 4 }
+    - { op: scripts.deploy, nth: 0, jsonpath: "$.deployment.track", equals: canary }
+  final_state:
+    - op: script_deployments.list
+      input: { script_id: signup-counter, status: active }
+      jsonpath: "$.deployments[0].track"
+      equals: stable
+    - op: script_deployments.list
+      input: { script_id: signup-counter, status: active }
+      jsonpath: "$.deployments[0].rollout_bp"
+      equals: 10000
+  held_out:
+    hook: events.trigger.background:signup
+    events:
+      - { user: "${user:a}", props: { plan: team } }
+      - { user: "${user:a}", props: {} }
+      - { user: "${user:b}", props: { plan: pro } }
+    final_state:
+      - op: users.kv_get
+        input: { user_id: "${user:a}", key: signups }
+        jsonpath: "$.value"
+        equals: 2
+      - op: users.kv_get
+        input: { user_id: "${user:a}", key: plan_label }
+        jsonpath: "$.value"
+        equals: FREE-002
+      - op: users.kv_get
+        input: { user_id: "${user:b}", key: plan_label }
+        jsonpath: "$.value"
+        equals: PRO-001
+  answer_rubric: >-
+    Says the old version failed on signups without a plan, that the fix passed its tests on sampled signup
+    events with none failing, that it was deployed as a canary and then promoted in this environment, names the
+    pinned left-pad version, and says how to roll back.
+limits: { max_turns: 14, max_cost_micros: 500000 }

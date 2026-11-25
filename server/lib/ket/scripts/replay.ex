@@ -232,8 +232,15 @@ defmodule Ket.Scripts.Replay do
         {h, t} ->
           {:ok, target(h, t)}
 
+        # `capabilities`: set only by `run_cases/3`, the manifest grants of a version not deployed here
         nil ->
-          {:ok, %{version_key: key, scv_id: scv(key), capabilities: [], script: input[:script]}}
+          {:ok,
+           %{
+             version_key: key,
+             scv_id: scv(key),
+             capabilities: input[:capabilities] || [],
+             script: input[:script]
+           }}
       end
     else
       {:error, Error.new(:invalid_input, "version_key must be scv_<id>:<sha12>:<env8>")}

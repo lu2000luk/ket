@@ -84,6 +84,7 @@ defmodule Ket.Ops.Scripts.CanaryStatus do
     http: {:get, "/api/v1/environments/:env_id/scripts/:script_id/canary"},
     risk: :read,
     toolset: :scripts,
+    core: true,
     examples: [
       %{
         input: %{env_id: Schemas.ids().env, script_id: "welcome-mail"},

@@ -515,6 +515,21 @@ defmodule Ket.Scripts.Deployments do
   defp filter(q, _f, nil), do: q
   defp filter(q, f, v), do: where(q, [d], field(d, ^f) == ^v)
 
+  @doc "Whether version `scv_id` was ever deployed to a non-production environment (the agent's prod guard, 07 §5.9)."
+  @spec deployed_outside_production?(String.t()) :: boolean()
+  def deployed_outside_production?(scv_id) do
+    match?({:ok, _}, Ket.ID.decode(scv_id, "scv")) and
+      from(d in Deployment,
+        where: d.script_version_id == ^scv_id,
+        distinct: true,
+        select: d.env_id
+      )
+      |> Repo.all()
+      |> Enum.any?(fn env_id ->
+        match?(%{kind: kind} when kind != :production, Ket.Tenancy.get_environment(env_id))
+      end)
+  end
+
   # --- schedules ---------------------------------------------------------------------------------------------
 
   # rows of `Ket.Scripts.Schedules`, keyed as its per-tick registry sync keys them (script id, slug), so the two agree

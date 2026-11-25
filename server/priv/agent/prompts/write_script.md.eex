@@ -7,7 +7,9 @@ arg goal!: What the script should do
 ---
 Write a Ket script on hook `<%= args["hook"] %>` for environment `<%= args["env_id"] %>` that does this: <%= args["goal"] %>
 
-1. Read the hook's contract: `docs_read` on `reference/hooks.md`, and `docs_script_api` for every `utils.*` API you use (the full API is the `ket://script-types/index.d.ts` resource).
-2. Write the smallest script that does the job, typed against `@ket/script-types`. Handle missing properties; never log secrets or personal data.
-3. Create it as a draft (`scripts_create` or `scripts_update`) and test it (`scripts_test`) with cases built from sampled real events; fix it until every case passes.
-4. Only then deploy it to a small canary (`scripts_deploy`), and report what it does, the test results and how to roll back (`scripts_rollback`).
+1. Read the hook's contract: `scripts_hooks_catalog` (sync and `.background` ids, ctx type), `docs_read` on `reference/hooks.md`, and `docs_script_api` for every API you use (the full API is the `ket://script-types/index.d.ts` resource). If the script only records, notifies or calls out, register the `.background` id.
+2. Write the smallest script that does the job, typed against `@ket/script-types`, with `capabilities({...})` for what it touches. Handle missing properties; never log secrets or personal data. Import npm packages by name and pin each to an exact version in package_json dependencies (esm.sh resolves and pins them).
+3. `scripts_typecheck` the files and fix them until `ok` (at most 5 rounds, then ask me).
+4. Create the script (`scripts_create`), upload the same files with `script_versions_create` and wait for the build with `script_versions_get` (wait_ms).
+5. Test the version with `scripts_test_cases` on sampled real events (`cases: {source: "sample"}`; recorded invocations or fixtures for hooks without events) and fix it until at least one case passes and none errors.
+6. Only then deploy it with `scripts_deploy` in a non-production environment first, as a small canary (`track: "canary"`, rollout_bp 500) when a stable version is live, and report what it does, the test results, the pinned imports and how to roll back (`scripts_rollback`). Watch the canary with `scripts_canary_status` and propose `scripts_promote` or `scripts_rollback`.

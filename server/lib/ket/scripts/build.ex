@@ -106,6 +106,52 @@ defmodule Ket.Scripts.Build do
   defp invalid(msg), do: {:error, Error.new(:invalid_input, msg)}
 
   @doc """
+  The `source_sha` of an upload (07 §5.9): hex sha256 over the entry and the sorted `path => text` pairs, so the
+  same files give the same sha whatever their order. The agent guards compare typecheck and version uploads by it.
+  """
+  @spec source_sha(map(), String.t() | nil) :: String.t()
+  def source_sha(files, entry) when is_map(files) do
+    pairs = files |> Enum.sort() |> Enum.map(fn {p, t} -> [p, t] end)
+
+    Base.encode16(:crypto.hash(:sha256, Jason.encode!([entry || "index.ts" | pairs])),
+      case: :lower
+    )
+  end
+
+  @doc """
+  Type-checks an upload without building it (Op `scripts.typecheck`, 07 §5.9 step 3): esbuild's first pass (syntax,
+  imports inside the upload, the npm specifiers) then the TS 7 `tsc --noEmit` against `@ket/script-types`, npm
+  packages typed `any` as in the build. tsc errors are `error` diagnostics. Returns `{:ok, diagnostics}`.
+  """
+  @spec check(map(), String.t()) :: {:ok, [map()]} | {:error, Error.t()}
+  # dir is a random private dir under System.tmp_dir!/0; paths passed validate_files/2
+  # sobelow_skip ["Traversal.FileModule"]
+  def check(files, entry) do
+    with :ok <- validate_files(files, entry) do
+      dir =
+        Path.join(
+          System.tmp_dir!(),
+          "ket-check-" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
+        )
+
+      try do
+        for {p, text} <- files do
+          path = Path.join([dir, "src", p])
+          File.mkdir_p!(Path.dirname(path))
+          File.write!(path, text)
+        end
+
+        case pass1(dir, "src/" <> entry) do
+          {:ok, specs, d1} -> {:ok, d1 ++ typecheck(dir, specs, true)}
+          {:error, diags} -> {:ok, diags}
+        end
+      after
+        File.rm_rf(dir)
+      end
+    end
+  end
+
+  @doc """
   Starts the build of `version` (status `building`) under the build supervisor and returns once the task is
   registered, so `await/2` on this node sees it. `input`: `files`, `entry`, `package_json`, `lock`, `update_deps`,
   `require_typecheck`.

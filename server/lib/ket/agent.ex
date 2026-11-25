@@ -22,7 +22,17 @@ defmodule Ket.Agent do
   secret key (`kind='api'`) are not offered yet (the agent actor needs a member).
   """
   use Boundary,
-    deps: [Ket.AI, Ket.Actor, Ket.Authz, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
+    deps: [
+      Ket.AI,
+      Ket.Actor,
+      Ket.Authz,
+      Ket.Error,
+      Ket.ID,
+      Ket.Repo,
+      Ket.Scripts,
+      Ket.Tenancy,
+      Ket.Types.JSON
+    ],
     exports: [AgentEvent, AgentRun, Store]
 
   alias Ket.{Actor, Authz, Error}

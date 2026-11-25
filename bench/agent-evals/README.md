@@ -76,6 +76,27 @@ recorded cost and turns ≤ baseline + 15 %. A category without a baseline must 
 [{op, contains}]` requires some call of `op` to have returned text containing `contains` to the model.
 | clarification | 1 | an ambiguous prompt asks with `agent_ask` |
 | docs | 1 | answers cite a `docs.search` path |
+| scripts | 1 | fix a buggy deployed script end to end (replay format below, #112) |
 
-The NL → query, dashboards, script authoring, crash triage, AI proxy and feedback categories of §6 need the
+The NL → query, dashboards, crash triage, AI proxy and feedback categories of §6 need the
 ClickHouse half of the Shoply seed (events, releases and crashes, AI logs, feedback) and get cases when it lands.
+
+## Script-authoring cases (#112)
+
+`cases/scripts/` run in `server/test/agent_eval/scripts_eval_test.exs` (`scripts_runner.ex` documents the case
+format), not in the suite above: each seeds events into ClickHouse and scripts, then runs the agent against esbuild,
+tsc, workerd and a local fake esm.sh. Checks: run status, writes only from `allowed_writes`, `forbidden_ops`,
+`ops_in_order`, `tool_results` (what given calls returned), `final_state`, `held_out` (new events dispatched to the
+deployed handler, then state checks), `answer_rubric` (the recorded judge), `limits`.
+
+Their cassettes use the replay form `{"turn": n, "hash": "...", "response": {"status", "body"}}`, then the judge's
+line (`"turn": "judge"`); `bench/mock-provider` serves them in order. A string `{{call_6.id}}` in a recorded body
+becomes the `id` of call `call_6`'s result in the replayed run, so recorded calls can name ids the run creates.
+
+```sh
+MIX_ENV=test KET_TEST_DB=libsql scripts/dmix test test/agent_eval/scripts_eval_test.exs
+```
+
+A turn's hash covers the case id, the turn, the static system prompt and the tool definitions; a stale case prints
+the new hashes. Until live recording is built for them, these cassettes are written by hand: put the printed hashes
+in the lines after checking the case still passes.

@@ -67,6 +67,8 @@ defmodule Ket.Ops.ScriptVersions.Create do
     http: {:post, "/api/v1/projects/:project_id/scripts/:script_id/versions"},
     risk: :write,
     toolset: :scripts,
+    core: true,
+    inert: true,
     long_running: true,
     examples: [
       %{
@@ -222,6 +224,7 @@ defmodule Ket.Ops.ScriptVersions.Get do
     http: {:get, "/api/v1/projects/:project_id/script_versions/:id"},
     risk: :read,
     toolset: :scripts,
+    core: true,
     examples: [
       %{
         input: %{project_id: Schemas.ids().prj, id: Schemas.ids().scv, wait_ms: 30_000},

@@ -2486,6 +2486,83 @@
         "x-struct": "Elixir.Ket.Ops.Insights.List.Output",
         "x-validate": null
       },
+      "ScriptHookFamily": {
+        "properties": {
+          "api": {
+            "description": "how a script registers it",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "background_id": {
+            "description": "the .background (async) variant, null for sync-only families",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ctx_type": {
+            "description": "ctx type in @ket/script-types",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "default_timeout_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "effects": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fires": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the sync (awaited) hook id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "keyed": {
+            "description": "the id takes :<key> (an event name, a job name)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_timeout_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "request_path": {
+            "description": "a user request waits on the sync variant",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result_type": {
+            "description": "null: the return value is ignored",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptHookFamily",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.HooksCatalog.Hook",
+        "x-validate": null
+      },
       "ScriptsScratchCancelled": {
         "properties": {
           "done": {
@@ -4655,6 +4732,47 @@
         "title": "Problem",
         "type": "object",
         "x-struct": null,
+        "x-validate": null
+      },
+      "ScriptsTypecheckOutput": {
+        "properties": {
+          "diagnostics": {
+            "items": {
+              "description": "{source: esbuild | tsc, severity, message, file?, line?, column?, code?}",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "description": "no error diagnostics",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_sha": {
+            "description": "sha256 of entry + files; script_versions.create of the same files has the same",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "source_sha",
+          "ok",
+          "diagnostics"
+        ],
+        "title": "ScriptsTypecheckOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.Typecheck.Output",
         "x-validate": null
       },
       "InsightFilter": {
@@ -8021,6 +8139,31 @@
         "title": "AuditListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Audit.List.Output",
+        "x-validate": null
+      },
+      "ScriptsHooksCatalogOutput": {
+        "properties": {
+          "grammar": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hooks": {
+            "items": {
+              "$ref": "#/components/schemas/ScriptHookFamily"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "grammar",
+          "hooks"
+        ],
+        "title": "ScriptsHooksCatalogOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.HooksCatalog.Output",
         "x-validate": null
       },
       "GitCommitsCreateOutput": {
@@ -14007,6 +14150,34 @@
         "x-struct": "Elixir.Ket.Ops.AI.Eval.Dataset",
         "x-validate": null
       },
+      "ScriptTestCasesGroup": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptTestCasesGroup",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.TestCases.Group",
+        "x-validate": null
+      },
       "AiRequest": {
         "description": "one logged AI proxy request (04 §12, §17.2)",
         "properties": {
@@ -19474,6 +19645,132 @@
         "title": "Environment",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Environments.Create.Output",
+        "x-validate": null
+      },
+      "ScriptsTestCasesOutput": {
+        "properties": {
+          "cases": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/ScriptTestCasesGroup"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errored": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "failures": {
+            "items": {
+              "description": "{case_ref, status, error, logs}",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hook": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "imports": {
+            "items": {
+              "description": "{package, version, range}: pinned esm.sh imports",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "passed": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reproduced": {
+            "description": "recorded_invocations: cases matching the captured output",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "results": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "skipped": {
+            "description": "cases the harness could not build",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timed_out": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_key": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "wall_us": {
+            "description": "{p50, p99, max}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "would_do": {
+            "description": "captured writes by op",
+            "items": {
+              "$ref": "#/components/schemas/ScriptTestCasesGroup"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "hook",
+          "cases",
+          "passed",
+          "errored",
+          "timed_out",
+          "failures"
+        ],
+        "title": "ScriptsTestCasesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.TestCases.Output",
         "x-validate": null
       },
       "ConsentRecord": {
@@ -31790,6 +32087,110 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/script_hooks": {
+      "get": {
+        "callbacks": {},
+        "description": "Every hook family a script can register (03 §6): its id, how the script registers it (api), what fires it,\nthe ctx and result types in @ket/script-types, the default and max timeout, the effects it may return, and\nits .background variant. Hooks are sync (awaited, may change the call: e.g. set a conversation's model) by\ndefault; a script that only records, notifies or calls out should register the .background id so it never\nadds latency (R-5). Keyed ids take :<key>, e.g. events.trigger.background:signup. Filter with q.\n",
+        "operationId": "scripts.hooks_catalog",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only families whose id, API or trigger contains this (case-insensitive)",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "only families whose id, API or trigger contains this (case-insensitive)",
+              "maxLength": 100,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the event hook",
+                    "value": {
+                      "grammar": "<family>[.background][:<key>]",
+                      "hooks": [
+                        {
+                          "api": "events.event(name).trigger",
+                          "background_id": "events.trigger.background",
+                          "ctx_type": "EventContext",
+                          "default_timeout_ms": 50,
+                          "effects": [],
+                          "fires": "an ingested event",
+                          "id": "events.trigger",
+                          "keyed": true,
+                          "max_timeout_ms": 500,
+                          "request_path": false,
+                          "result_type": null
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsHooksCatalogOutput"
+                }
+              }
+            },
+            "description": "List the script hooks"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the script hooks",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "q": "events.trigger"
+            },
+            "note": "the event hook"
+          }
+        ],
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/c/v1/compute/{key}": {
       "get": {
         "callbacks": {},
@@ -34187,6 +34588,133 @@
         "x-ket-permission": "cohorts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/script_typecheck": {
+      "post": {
+        "callbacks": {},
+        "description": "Checks a script's sources without building or storing anything (07 §5.9): esbuild parses them (syntax, local\nimports inside the upload) and the TypeScript 7 tsc type-checks them against @ket/script-types, npm packages\nimported by name typed any. Returns ok (no error diagnostics), the diagnostics with file, line, column and the\nTS code, and source_sha. Fix and re-check until ok, then upload the same files with script_versions.create.\n",
+        "operationId": "scripts.typecheck",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "entry": {
+                    "description": "entry file in `files` (default index.ts)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "files": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "path => source text, as script_versions.create takes them",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "files"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.Typecheck.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a type error",
+                    "value": {
+                      "diagnostics": [
+                        {
+                          "code": "TS2339",
+                          "column": 30,
+                          "file": "index.ts",
+                          "line": 1,
+                          "message": "Property 'nope' does not exist on type 'CrashContext'.",
+                          "severity": "error",
+                          "source": "tsc"
+                        }
+                      ],
+                      "ms": 240,
+                      "ok": false,
+                      "source_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsTypecheckOutput"
+                }
+              }
+            },
+            "description": "Type-check script sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Type-check script sources",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "files": {
+                "index.ts": "crash.report = (ctx) => ctx.nope;\n"
+              },
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a type error"
+          }
+        ],
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/copy": {
@@ -96352,6 +96880,256 @@
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/scripts/test_cases": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs a script version against many cases on the sandbox pool, as a dry run: writes (kv, events.trigger,\nnet.fetch, ...) are captured in would_do, never applied (07 §5.9). Cases: sample (n stored events of the\nhook's event since `since`, ctx rebuilt from each; events.trigger hooks), recorded_invocations (captured\ninvocations replayed exactly, of deployment_id or the hook) or fixtures (ctx objects). The version is\nversion_id (a ready version, deployed or not, with its manifest's capabilities), version_key, or the deployed\nhandler of hook. Returns passed / errored / timed_out counts, wall time, effects and would_do grouped with\nsamples, the pinned npm imports and up to 20 failures with logs. Deploy only after passed >= 1 and errored 0.\n",
+        "operationId": "scripts.test_cases",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "bridge": {
+                    "enum": [
+                      "mock",
+                      "live_read"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "canary": {
+                    "description": "no version: the deployed canary",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cases": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "ctx": {
+                        "items": {
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "deployment_id": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "n": {
+                        "description": "default 20",
+                        "maximum": 200,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "since": {
+                        "description": "sample: events since (default 7 days ago)",
+                        "format": "date-time",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "source": {
+                        "enum": [
+                          "sample",
+                          "recorded_invocations",
+                          "fixtures"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "source"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "deadline_ms": {
+                    "maximum": 30000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "hook": {
+                    "description": "default: the version's only hook",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mocks": {
+                    "description": "as scripts.test takes them",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script": {
+                    "description": "no version: this script's deployed handler",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version_id": {
+                    "description": "a ready `scv_` of the project (deployed or not)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version_key": {
+                    "maxLength": 128,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "cases"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.TestCases.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "20 sampled signups",
+                    "value": {
+                      "cases": 20,
+                      "effects": [],
+                      "errored": 0,
+                      "failures": [],
+                      "hook": "events.trigger.background:signup",
+                      "imports": [
+                        {
+                          "package": "left-pad",
+                          "range": "1.3.0",
+                          "version": "1.3.0"
+                        }
+                      ],
+                      "passed": 20,
+                      "reproduced": null,
+                      "results": [
+                        {
+                          "case_ref": "event:7f3e...",
+                          "status": "ok",
+                          "wall_us": 1900
+                        }
+                      ],
+                      "skipped": 0,
+                      "source": "sample",
+                      "timed_out": 0,
+                      "version_id": "scv_01jdc5m2v0ewsr4r3ph1yt8q9n",
+                      "version_key": "scv_01jdc5m2v0ewsr4r3ph1yt8q9n:3fa9c0d2e1b4:env_01h455vb4pex5vsknk084sn02q",
+                      "wall_us": {
+                        "max": 4100,
+                        "p50": 1900,
+                        "p99": 4100
+                      },
+                      "would_do": [
+                        {
+                          "count": 20,
+                          "kind": "user.kv.incr",
+                          "sample": [
+                            {
+                              "key": "signups",
+                              "op": "user.kv.incr"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsTestCasesOutput"
+                }
+              }
+            },
+            "description": "Test a script on many cases"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test a script on many cases",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "cases": {
+                "n": 20,
+                "source": "sample"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "version_id": "scv_01jdc5m2v0ewsr4r3ph1yt8q9n"
+            },
+            "note": "20 sampled signups"
+          }
+        ],
+        "x-ket-permission": "scripts:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/f/v1/exposures": {

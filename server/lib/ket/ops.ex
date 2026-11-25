@@ -641,6 +641,7 @@ defmodule Ket.Ops do
     Ket.Ops.Scripts.DevBridge,
     Ket.Ops.Scripts.Deploy,
     Ket.Ops.Scripts.Get,
+    Ket.Ops.Scripts.HooksCatalog,
     Ket.Ops.Scripts.List,
     Ket.Ops.Scripts.Pause,
     Ket.Ops.Scripts.Promote,
@@ -651,6 +652,8 @@ defmodule Ket.Ops do
     Ket.Ops.Scripts.ScratchRun,
     Ket.Ops.Scripts.ScratchStream,
     Ket.Ops.Scripts.Test,
+    Ket.Ops.Scripts.TestCases,
+    Ket.Ops.Scripts.Typecheck,
     Ket.Ops.Scripts.Update,
     Ket.Ops.Secrets.Create,
     Ket.Ops.Secrets.Delete,
@@ -943,7 +946,8 @@ defmodule Ket.Ops do
   defp keyed(_actor, {m, field}, target, input),
     do: Map.put(target, :key, {"#{m}", Map.get(input, field)})
 
-  # 01 §9.3 confirm gate, 07 §4.7 matrix. Ops not scoped to an environment have no env kind: treated as production.
+  # 01 §9.3 confirm gate, 07 §4.7 matrix. Ops not scoped to an environment have no env kind: treated as production,
+  # unless the Op is `inert` (its change runs nowhere until an env-scoped, gated Op deploys it).
   # A dry run of an Op that supports one changes nothing; `opts[:proposal]` is a proposal a human approved for this
   # Op (`Ket.Ops.Proposals.claim/3` took it for this very call).
   defp confirm(%Actor{kind: kind, via: via}, op, target, input, opts) when model?(kind, via) do
@@ -958,7 +962,7 @@ defmodule Ket.Ops do
   defp confirm(_actor, _op, _target, _input, _opts), do: :ok
 
   defp confirm_needed?(op, target) do
-    production = is_nil(target.env) or target.env.kind == :production
+    production = if is_nil(target.env), do: not op.inert, else: target.env.kind == :production
 
     op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
       (production and (op.risk == :write or op.confirm == :production))
