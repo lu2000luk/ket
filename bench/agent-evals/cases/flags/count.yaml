@@ -1,0 +1,7 @@
+id: flags/count
+prompt: "How many feature flags does this project have?"
+mode: ask
+expect:
+  required_ops: [flags.list]
+  answer_numbers: [15]
+limits: { max_turns: 4, max_cost_micros: 100000 }

@@ -1,0 +1,7 @@
+id: docs/agent-models
+prompt: "How do I choose which model the agent uses for Fast and Smart?"
+mode: ask
+expect:
+  required_ops: [docs.search]
+  cite_docs: true
+limits: { max_turns: 4, max_cost_micros: 100000 }

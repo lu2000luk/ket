@@ -1,0 +1,8 @@
+id: clarification/turn-it-on
+prompt: "Turn it on."
+page_context: { route: "/flags" }
+mode: propose
+expect:
+  status: awaiting_input
+  required_ops: [agent_ask]
+limits: { max_turns: 3, max_cost_micros: 50000 }

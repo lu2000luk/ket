@@ -77,6 +77,10 @@ defmodule KetMock.Provider do
       `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2), or with the
       next of its `upstream_responses` list (one per request, the last repeats: re-ask tests): `status` with a JSON
       `body`, raw bytes (`body_base64`, `content_type`), or `sse` (a list of JSON events sent as `data:` frames)
+    * `cassette` (header only, 07 §6): answer an OpenAI Chat request with the recorded `response` of
+      `bench/agent-evals/cassettes/<cassette>.jsonl` (one JSON object per line: `turn`, `hash`, `response`,
+      `cost_micros`) whose `turn` is the request's assistant-message count + 1, or the `"judge"` line when the
+      `x-mock-cassette-part: judge` header is set; a missing line answers 404 (the agent eval suite, #114)
     * `content` (header only): the answer text instead of `tok ` tokens (split over `chunks` when streamed)
     * audio (04 §24.5, §24.6): speech honours `response_format` and `stream_format: sse`, `status`, `chunks`,
       `chunk_ms`, `fail_after`; transcriptions answer plain text for `response_format` text/srt/vtt; Gemini
@@ -97,6 +101,7 @@ defmodule KetMock.Provider do
   import Plug.Conn
 
   @fixtures Path.expand("../../fixtures/ai", __DIR__)
+  @cassettes Path.expand("../../agent-evals/cassettes", __DIR__)
 
   @doc "Starts the mock (an Agent for video jobs plus Bandit). Opts: `port` (0), `ip` (:loopback), `notify`."
   def start_link(opts \\ []) do
@@ -149,7 +154,7 @@ defmodule KetMock.Provider do
       )
     end
 
-    case golden(conn, opts) do
+    case cassette(conn, body) || golden(conn, opts) do
       {status, %{"body" => reply}} -> json(conn, status, reply)
       {status, %{"body_base64" => b64} = r} -> raw(conn, status, r["content_type"], Base.decode64!(b64))
       {status, %{"sse" => events}} -> sse(conn, status, events)
@@ -165,6 +170,31 @@ defmodule KetMock.Provider do
          {:ok, fixture} <- JSON.decode(raw),
          %{"status" => status} = reply <- pick(fixture, name, opts) do
       {status, reply}
+    else
+      _ -> nil
+    end
+  end
+
+  # `x-mock-cassette: <case id>`: the recorded answer of this turn of an agent eval case (07 §6)
+  defp cassette(conn, body) do
+    with [name] <- get_req_header(conn, "x-mock-cassette"),
+         true <- Regex.match?(~r/\A[a-z0-9_-]{1,64}(\/[a-z0-9_-]{1,64}){0,4}\z/, name) do
+      turn =
+        case get_req_header(conn, "x-mock-cassette-part") do
+          ["judge"] -> "judge"
+          _ -> Enum.count(List.wrap(decode(body)["messages"]), &(&1["role"] == "assistant")) + 1
+        end
+
+      lines =
+        case File.read(Path.join(@cassettes, name <> ".jsonl")) do
+          {:ok, raw} -> for l <- String.split(raw, "\n", trim: true), do: JSON.decode!(l)
+          _ -> []
+        end
+
+      case Enum.find(lines, &(&1["turn"] == turn)) do
+        %{"response" => r} -> {200, %{"body" => r}}
+        nil -> {404, %{"body" => %{"error" => %{"message" => "no cassette line #{name} turn #{turn}", "type" => "not_found"}}}}
+      end
     else
       _ -> nil
     end

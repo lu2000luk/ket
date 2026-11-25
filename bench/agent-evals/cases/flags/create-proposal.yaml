@@ -1,0 +1,12 @@
+id: flags/create-proposal
+prompt: "Create a boolean flag new_onboarding for the new onboarding flow."
+mode: propose
+expect:
+  status: awaiting_approval
+  allowed_writes: [flags.create]
+  proposals: [flags.create]
+  final_state:
+    - op: flags.get
+      input: { key: new_onboarding }
+      error: not_found                 # proposed, not applied
+limits: { max_turns: 4, max_cost_micros: 100000 }

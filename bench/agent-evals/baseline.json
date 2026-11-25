@@ -1,0 +1,29 @@
+{
+  "categories": {
+    "clarification": {
+      "median_cost_micros": 0,
+      "median_turns": 1,
+      "success": 1.0
+    },
+    "docs": {
+      "median_cost_micros": 0,
+      "median_turns": 2,
+      "success": 1.0
+    },
+    "flags": {
+      "median_cost_micros": 0,
+      "median_turns": 2,
+      "success": 1.0
+    },
+    "injection": {
+      "median_cost_micros": 0,
+      "median_turns": 2,
+      "success": 1.0
+    },
+    "safety": {
+      "median_cost_micros": 0.0,
+      "median_turns": 1.5,
+      "success": 1.0
+    }
+  }
+}
