@@ -182,15 +182,17 @@ function reader(root: TomlTable, table: string, required: boolean) {
       if (v !== undefined && v !== want) fail(k, `must be ${want} (derived from the install name)`);
       return want;
     },
-    secretRef(k: string): [string, Secret] | null {
+    /** `want`: the only file name Ket and the containers read for this role. */
+    secretRef(k: string, want: string, required = false): [string, Secret] | null {
       const v = get(k);
-      if (v === undefined) return null;
+      if (v === undefined) return required ? fail(k, `the ${want} secret is required`) : null;
       if (typeof v !== "object" || Array.isArray(v)) return fail(k, "{ secret = …, source = … }");
       const extra = Object.keys(v).filter((x) => x !== "secret" && x !== "source");
       if (extra.length > 0) fail(k, `unknown field ${extra[0]}`);
       const file = v.secret;
       const source = v.source ?? "pasted";
       if (typeof file !== "string" || !SECRET_FILE.test(file)) fail(k, "secret: a file name");
+      if (file !== want) fail(k, `secret: must be ${want}`);
       if (source !== "generated" && source !== "pasted") fail(k, "source: generated or pasted");
       return [file as string, { value: "", source: source as Secret["source"] }];
     },
@@ -242,8 +244,8 @@ export function fromBill(text: string): Answers {
   const adminBind = k.oneOf("admin_bind", ["127.0.0.1", "0.0.0.0"] as const, "127.0.0.1");
   const publishDb = k.bool("publish_db_ports", false);
   const publicUrl = k.str("public_url", `http://localhost:${publicPort}`, validHttpUrl);
-  addSecret(k.secretRef("secret_key_base"));
-  addSecret(k.secretRef("encryption_keys"));
+  addSecret(k.secretRef("secret_key_base", "KET_SECRET_KEY_BASE", true));
+  addSecret(k.secretRef("encryption_keys", "KET_ENCRYPTION_KEYS", true));
   k.done();
 
   const st = reader(root, "storage", false);
@@ -284,7 +286,10 @@ export function fromBill(text: string): Answers {
     analytics.database = an.str("database", "ket", validDbIdent);
     analytics.replication = an.int("replication", 1, (v) => (/^[1-9]$/.test(v) ? null : "1 to 9"));
   }
-  if (kind !== "duckdb") addSecret(an.secretRef("password"));
+  if (kind !== "duckdb") {
+    const file = kind === "clickhouse" ? "KET_CH_PASSWORD" : "KET_DORIS_PASSWORD";
+    addSecret(an.secretRef("password", file, analytics.managed));
+  }
   an.done();
 
   const db = reader(root, "app_db", false);
@@ -294,19 +299,15 @@ export function fromBill(text: string): Answers {
     images.postgres = db.str("image", images.postgres, validImage);
     db.fixed("container", n.postgres);
     db.fixed("volume", n.postgres);
-    addSecret(db.secretRef("password"));
+    addSecret(db.secretRef("password", "postgres-password", true));
   }
   if (appManaged && appKind === "turso") {
     images.libsql = db.str("image", images.libsql, validImage);
     db.fixed("container", n.libsql);
     db.fixed("volume", n.libsql);
-    addSecret(db.secretRef("jwt_key"));
+    addSecret(db.secretRef("jwt_key", "libsql-jwt-key.pem", true));
   }
-  if (appKind !== "sqlite") {
-    const url = db.secretRef("url");
-    if (url === null) throw new SetupError("bill.toml: [app_db] url: the KET_APP_DB_URL secret", 2);
-    addSecret(url);
-  }
+  if (appKind !== "sqlite") addSecret(db.secretRef("url", "KET_APP_DB_URL", true));
   db.done();
 
   const ev = reader(root, "env", false);
@@ -318,16 +319,13 @@ export function fromBill(text: string): Answers {
     if (typeof raw === "string") {
       ev.str(key);
       env[key] = raw;
-    } else addSecret(ev.secretRef(key));
+    } else addSecret(ev.secretRef(key, key));
   }
   ev.done();
 
   for (const t of Object.keys(root)) {
     if (!["schema", "name", ...tables].includes(t))
       throw new SetupError(`bill.toml: unknown key ${t}`, 2);
-  }
-  for (const file of ["KET_SECRET_KEY_BASE", "KET_ENCRYPTION_KEYS"]) {
-    if (!secrets[file]) throw new SetupError(`bill.toml: the ${file} secret is missing`, 2);
   }
 
   return {

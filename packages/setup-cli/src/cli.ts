@@ -145,7 +145,7 @@ export async function run(
       return await upgrade(docker, ui, {
         ...opts,
         billPath: billPath ?? here,
-        tag: args.tag ?? VERSION,
+        tag: args.tag,
       });
     }
     const path = billPath ?? (io.exists(here) ? here : null);
