@@ -105,9 +105,18 @@ defmodule Ket.Ops.Reports.Runner do
   @spec run(ReportRun.t(), keyword()) :: {:ok, ReportRun.t()} | {:error, Error.t()}
   def run(%ReportRun{} = run, opts \\ []) do
     case Reports.get(run.env_id, run.report_id) do
-      {:ok, report} -> run_report(run, report, opts)
+      {:ok, report} -> safe_report(run, report, opts)
       {:error, e} -> fail(run, e.message)
     end
+  end
+
+  # the job is not retried: a crash outside a tile still finishes the run as failed, never `running` forever
+  defp safe_report(run, report, opts) do
+    run_report(run, report, opts)
+  rescue
+    e ->
+      Logger.warning("report run #{run.id} crashed: #{inspect(e.__struct__)}")
+      fail(run, "the run failed unexpectedly")
   end
 
   defp run_report(run, report, opts) do

@@ -336,7 +336,8 @@ defmodule Ket.Ops.Reports.Create do
     input: Input,
     output: Report,
     http: {:post, "/api/v1/environments/:env_id/reports"},
-    risk: :write,
+    # a report sends its results to its delivery list on its own: data egress
+    risk: :egress,
     toolset: :insights,
     undo: {:inverse, "reports.delete"},
     examples: [
@@ -415,7 +416,8 @@ defmodule Ket.Ops.Reports.Update do
     input: Input,
     output: Report,
     http: {:patch, "/api/v1/environments/:env_id/reports/:id"},
-    risk: :write,
+    # a report sends its results to its delivery list on its own: data egress
+    risk: :egress,
     toolset: :insights,
     idempotent: true,
     examples: [
@@ -954,7 +956,22 @@ defmodule Ket.Ops.Reports.Runs.Shared do
   def run(_actor, input, opts) do
     with {:ok, run} <- shared(opts[:target].env_id, input.token),
          {:ok, doc} <- Runner.frozen(run),
-         do: {:ok, %{run: Map.take(run, @run_fields), frozen: doc}}
+         do: {:ok, %{run: Map.take(run, @run_fields), frozen: public(doc)}}
+  end
+
+  @doc false
+  # the public answer names no source ids and no raw tile errors (query text, table and column names)
+  def public(nil), do: nil
+
+  def public(doc) do
+    tiles =
+      for t <- doc["tiles"] || [], t = Map.delete(t, "insight_id") do
+        if t["error"],
+          do: Map.put(t, "error", %{"code" => "failed", "message" => "this tile failed to run"}),
+          else: t
+      end
+
+    doc |> Map.delete("source") |> Map.put("tiles", tiles)
   end
 
   defp shared(env_id, token) do
