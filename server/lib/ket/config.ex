@@ -233,14 +233,23 @@ defmodule Ket.Config do
         |> Enum.filter(
           &(secret_name?(&1) and blank?(env[&1]) and File.regular?(Path.join(dir, &1)))
         )
-        |> Enum.reduce(env, fn name, acc ->
-          Map.put(acc, name, dir |> Path.join(name) |> File.read!() |> strip_newline())
-        end)
-        |> then(&{:ok, &1})
+        |> Enum.reduce_while({:ok, env}, &read_secret(dir, &1, &2))
 
       {:error, reason} ->
         {:error,
          "KET_SECRETS_DIR: #{inspect(dir)} is not readable (#{:file.format_error(reason)})"}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read_secret(dir, name, {:ok, acc}) do
+    case File.read(Path.join(dir, name)) do
+      {:ok, v} ->
+        {:cont, {:ok, Map.put(acc, name, strip_newline(v))}}
+
+      {:error, reason} ->
+        {:halt,
+         {:error, "KET_SECRETS_DIR: #{name} is not readable (#{:file.format_error(reason)})"}}
     end
   end
 

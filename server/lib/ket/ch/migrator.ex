@@ -105,6 +105,13 @@ defmodule Ket.CH.Migrator do
         do: version
   end
 
+  @doc "Every migration version shipped in `path` (default `priv/ch/migrations`), ascending."
+  @spec versions(Path.t() | nil) :: [pos_integer]
+  def versions(path \\ nil) do
+    for {version, _, _} <- migrations(path || Application.app_dir(:ket, "priv/ch/migrations")),
+        do: version
+  end
+
   defp pending_migrations(conn, db, path) do
     applied =
       conn
