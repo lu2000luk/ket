@@ -84,3 +84,31 @@ defmodule Ket.Ops.Digests.Settings do
   @doc false
   def view(s), do: %{enabled: s["enabled"], channels: s["channels"]}
 end
+
+defmodule Ket.Ops.Digests.Reach do
+  @moduledoc false
+  # Project-wide insight data (digest fact sheets of every production env) and project-wide settings (notify,
+  # channels) need the permission on every env of the project: an env-restricted key or grant passes project-scope
+  # authz (authz.ex: a project resource is in reach of one of its envs) but must not read or redirect the others.
+
+  alias Ket.Error
+
+  @spec check(Ket.Actor.t(), String.t(), map()) :: :ok | {:error, Error.t()}
+  def check(actor, perm, target) do
+    reach_all? =
+      target.project_id
+      |> Ket.Tenancy.list_environments()
+      |> Enum.all?(
+        &Ket.Authz.can?(actor, perm, %{
+          org_id: target.org_id,
+          project_id: target.project_id,
+          env_id: &1.id
+        })
+      )
+
+    if reach_all?,
+      do: :ok,
+      else:
+        {:error, Error.new(:forbidden, "#{perm} on every environment of the project is required")}
+  end
+end

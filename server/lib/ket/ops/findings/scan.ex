@@ -50,7 +50,8 @@ defmodule Ket.Ops.Findings.Scan do
     input: Input,
     output: Output,
     http: {:post, "/api/v1/environments/:env_id/findings/scan"},
-    risk: :write,
+    # sends finding notifications to the project's channels
+    risk: :egress,
     toolset: :insights,
     examples: [
       %{
@@ -67,8 +68,12 @@ defmodule Ket.Ops.Findings.Scan do
   @impl true
   def run(_actor, input, opts) do
     case opts[:scanned] || scan(input, opts) do
-      {:ok, found} -> {:ok, %{findings: Enum.map(found, &Findings.view/1)}, :unchanged}
-      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
+      {:ok, found} ->
+        {:ok, %{findings: Enum.map(found, &Findings.view/1)},
+         %{findings: Enum.map(found, & &1.id)}}
+
+      {:error, e} ->
+        {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   end
 

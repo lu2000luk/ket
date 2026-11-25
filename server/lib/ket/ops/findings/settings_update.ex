@@ -2,6 +2,7 @@ defmodule Ket.Ops.Findings.SettingsUpdate do
   @moduledoc "Op `findings.settings_update` (07 §8.2, OD-69): turn anomaly detection or notifications on or off."
 
   alias Ket.Agent.Findings
+  alias Ket.Ops.Digests.Reach
   alias Ket.Ops.Findings.Settings
   alias OpenApiSpex.Schema
 
@@ -49,7 +50,9 @@ defmodule Ket.Ops.Findings.SettingsUpdate do
     input: Input,
     output: Settings,
     http: {:patch, "/api/v1/environments/:env_id/findings-settings"},
-    risk: :write,
+    # channels are egress targets (and may hold webhook URLs): a model never sets them
+    risk: :egress,
+    sensitive_inputs: [:channels],
     toolset: :insights,
     idempotent: true,
     examples: [
@@ -61,7 +64,7 @@ defmodule Ket.Ops.Findings.SettingsUpdate do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     patch =
       input
       |> Ket.Op.params()
@@ -71,11 +74,19 @@ defmodule Ket.Ops.Findings.SettingsUpdate do
     env = Ket.Tenancy.get_environment(opts[:target].env_id)
     project = Ket.Tenancy.get_project(env.project_id)
 
-    with {:ok, {old, new}} <- Findings.update_settings(project, env, patch) do
+    with :ok <- project_reach(actor, patch, opts[:target]),
+         {:ok, {old, new}} <- Findings.update_settings(project, env, patch) do
       changes =
         for k <- Map.keys(patch), into: %{}, do: {k, [old[to_string(k)], new[to_string(k)]]}
 
       {:ok, Settings.view(new), %{findings_settings: changes}}
     end
+  end
+
+  # notify, min_severity and channels are project-wide
+  defp project_reach(actor, patch, target) do
+    if Enum.any?([:notify, :min_severity, :channels], &Map.has_key?(patch, &1)),
+      do: Reach.check(actor, "insights:write", target),
+      else: :ok
   end
 end

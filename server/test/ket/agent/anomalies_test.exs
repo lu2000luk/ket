@@ -39,6 +39,48 @@ defmodule Ket.Agent.AnomaliesTest do
     %{fx: fx, prj: prj, env: env, ch_env: Ecto.UUID.load!(raw), admin: admin}
   end
 
+  defmodule Hook do
+    @moduledoc false
+    import Plug.Conn
+
+    def init(opts), do: opts
+
+    def call(conn, _opts) do
+      send(Application.get_env(:ket, :anomalies_test_pid), {:http, conn.request_path})
+      send_resp(conn, if(conn.request_path == "/fail", do: 500, else: 204), "")
+    end
+  end
+
+  defp hook_base do
+    bandit = start_supervised!({Bandit, plug: Hook, port: 0, ip: :loopback, startup_log: false})
+    {:ok, {_, port}} = ThousandIsland.listener_info(bandit)
+    Application.put_env(:ket, :anomalies_test_pid, self())
+    prev = Application.get_env(:ket, Ket.Alerts)
+    Application.put_env(:ket, Ket.Alerts, allow_hosts: ["127.0.0.1"])
+
+    on_exit(fn ->
+      if prev,
+        do: Application.put_env(:ket, Ket.Alerts, prev),
+        else: Application.delete_env(:ket, Ket.Alerts)
+    end)
+
+    "http://127.0.0.1:#{port}"
+  end
+
+  defp attrs(event, severity) do
+    %{
+      family: :event_volume,
+      metric: %{"event" => event},
+      window_start: ~U[2026-11-23 09:00:00.000000Z],
+      window_end: ~U[2026-11-23 10:00:00.000000Z],
+      observed: 400.0,
+      baseline: 100.0,
+      score: 20.0,
+      severity: severity,
+      facts: %{}
+    }
+  end
+
   defp burst(c, event, at, n, opts \\ []) do
     Ch.query!(
       c.fx.w,
@@ -169,7 +211,8 @@ defmodule Ket.Agent.AnomaliesTest do
                "channels" => [%{"type" => "email", "to" => ["team@example.com"]}]
              })
 
-    assert {:ok, %{findings: [%{family: :event_volume, notified_at: %DateTime{}}]}} =
+    # email needs KET_SMTP_URL: no channel took it, so the finding is not marked notified
+    assert {:ok, %{findings: [%{family: :event_volume, notified_at: nil}]}} =
              Ops.run("findings.scan", c.admin, %{"env_id" => c.env.id},
                conn: c.fx.r,
                database: c.fx.db,
@@ -262,5 +305,82 @@ defmodule Ket.Agent.AnomaliesTest do
 
     assert %{"unmatched" => ["37", "13%"]} =
              Digests.validate("37 new users, down 13% from 1204", facts)
+  end
+
+  test "notifications: failed channels do not stamp notified_at; an escalation within 24 h notifies",
+       c do
+    base = hook_base()
+
+    set = fn url ->
+      {:ok, _} =
+        Ops.run("findings.settings_update", c.admin, %{
+          "env_id" => c.env.id,
+          "notify" => true,
+          "channels" => [%{"type" => "webhook", "url" => base <> url}]
+        })
+    end
+
+    set.("/fail")
+    assert {:ok, %{notified_at: nil}} = Findings.record(c.env, attrs("a", :critical))
+    assert_receive {:http, "/fail"}
+
+    set.("/hook")
+    # below min_severity (warning): nothing sent
+    assert {:ok, %{notified_at: nil} = f} = Findings.record(c.env, attrs("b", :info))
+    refute_received {:http, _}
+
+    # the re-fire escalates to critical: the channels hear about it
+    assert {:ok, %{id: id, severity: :critical, notified_at: %DateTime{}}} =
+             Findings.record(c.env, attrs("b", :critical))
+
+    assert id == f.id
+    assert_receive {:http, "/hook"}
+
+    # a re-fire at the same severity does not notify again
+    assert {:ok, _} = Findings.record(c.env, attrs("b", :critical))
+    refute_received {:http, _}
+  end
+
+  test "young series (fewer than 4 non-empty baseline weeks) are not scored", c do
+    ws = div(DateTime.to_unix(@now), 3600) * 3600 - 3600
+    for k <- 1..2, do: burst(c, "fresh", ws - k * @week, 100)
+    burst(c, "fresh", ws, 400)
+    assert {:ok, []} = scan(c)
+  end
+
+  test "an env-restricted actor cannot read digests or change project-wide settings", c do
+    {:ok, stg} =
+      Tenancy.create_environment(%{
+        project_id: c.prj.id,
+        slug: "stg",
+        name: "Staging",
+        kind: :staging
+      })
+
+    stg_only = %{c.admin | env_ids: [stg.id]}
+
+    for {op, input} <- [
+          {"digests.list", %{"project_id" => c.prj.id}},
+          {"digests.settings_get", %{"project_id" => c.prj.id}},
+          {"digests.settings_update", %{"project_id" => c.prj.id, "enabled" => false}},
+          {"findings.settings_update", %{"env_id" => stg.id, "notify" => true}}
+        ] do
+      assert {:error, %Ket.Error{code: :forbidden}} = Ops.run(op, stg_only, input), op
+    end
+
+    # its own env's detection toggle stays in reach
+    assert {:ok, %{anomalies_enabled: false}} =
+             Ops.run("findings.settings_update", stg_only, %{
+               "env_id" => stg.id,
+               "anomalies_enabled" => false
+             })
+  end
+
+  test "validator tokens with more than 15 decimals do not crash" do
+    assert %{"unmatched" => []} =
+             Digests.validate("Total shows 0.30000000000000004", %{"t" => 0.30000000000000004})
+
+    assert %{"unmatched" => ["0.1234567890123456"]} =
+             Digests.validate("x 0.1234567890123456", %{})
   end
 end

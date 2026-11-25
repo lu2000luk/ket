@@ -2,7 +2,7 @@ defmodule Ket.Ops.Digests.Generate do
   @moduledoc "Op `digests.generate` (07 §8.3, prompt `weekly_review`): build a digest now."
 
   alias Ket.Agent.Digests
-  alias Ket.Ops.Digests.Item
+  alias Ket.Ops.Digests.{Item, Reach}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -44,7 +44,8 @@ defmodule Ket.Ops.Digests.Generate do
     input: Input,
     output: Item,
     http: {:post, "/api/v1/projects/:project_id/digests"},
-    risk: :write,
+    # deliver: true sends the fact sheet to the channels
+    risk: :egress,
     toolset: :insights,
     examples: [
       %{
@@ -56,20 +57,23 @@ defmodule Ket.Ops.Digests.Generate do
 
   # ClickHouse, model and channel calls run outside the write transaction
   @impl true
-  def prepare(_actor, input, opts), do: {:ok, Keyword.put(opts, :digest, generate(input, opts))}
+  def prepare(actor, input, opts),
+    do: {:ok, Keyword.put(opts, :digest, generate(actor, input, opts))}
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, d} <- opts[:digest] || generate(input, opts), do: {:ok, Digests.view(d)}
+  def run(actor, input, opts) do
+    with {:ok, d} <- opts[:digest] || generate(actor, input, opts), do: {:ok, Digests.view(d)}
   end
 
-  defp generate(input, opts) do
+  defp generate(actor, input, opts) do
     project = Ket.Tenancy.get_project(opts[:target].project_id)
 
-    Digests.generate(
-      project,
-      Keyword.take(opts, [:conn, :database]) ++
-        [period_end: input.period_end, deliver: input.deliver == true]
-    )
+    with :ok <- Reach.check(actor, "insights:write", opts[:target]) do
+      Digests.generate(
+        project,
+        Keyword.take(opts, [:conn, :database]) ++
+          [period_end: input.period_end, deliver: input.deliver == true]
+      )
+    end
   end
 end
