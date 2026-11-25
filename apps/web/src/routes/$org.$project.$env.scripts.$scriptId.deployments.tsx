@@ -135,10 +135,7 @@ function Deployments() {
             title={t("deployments.empty", { env: env.name })}
             description={t("deployments.empty_body")}
             action={
-              <Button
-                variant="outline"
-                render={<Link to={`${base}/scripts/${scriptId}` as "/"} />}
-              >
+              <Button variant="outline" render={<Link to={`${base}/scripts/${scriptId}` as "/"} />}>
                 {t("deployments.open_editor")}
               </Button>
             }
@@ -314,7 +311,11 @@ function Canary({ scriptId, deploy }: { scriptId: string; deploy: boolean }) {
   }
   const worse = (k: "err" | "p99_us") =>
     !!c?.canary && !!c?.stable && Number(c.canary[k] ?? 0) > Number(c.stable[k] ?? 0) * 1.1;
-  const metrics: { label: string; value: (s: NonNullable<typeof c>["stable"]) => string; bad?: boolean }[] = [
+  const metrics: {
+    label: string;
+    value: (s: NonNullable<typeof c>["stable"]) => string;
+    bad?: boolean;
+  }[] = [
     { label: t("canary.invocations"), value: (s) => formatNumber(s?.n ?? 0) },
     { label: t("canary.errors"), value: (s) => formatNumber(s?.errors ?? 0) },
     {
@@ -337,6 +338,7 @@ function Canary({ scriptId, deploy }: { scriptId: string; deploy: boolean }) {
       </PanelHead>
       <div className="flex flex-col gap-4 px-4 py-3">
         <div className="flex flex-col gap-1.5">
+          {/* biome-ignore lint/a11y/useSemanticElements: a native <meter> cannot take the token colors across browsers */}
           <div
             role="meter"
             aria-label={t("canary.share")}

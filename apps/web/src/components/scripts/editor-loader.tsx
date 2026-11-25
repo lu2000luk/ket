@@ -14,6 +14,8 @@ export interface CodeEditorProps {
   readOnly?: boolean;
   /** `.ket/env.d.ts` of the project (script_types.generate) */
   typesOverlay?: string;
+  /** `node_modules/<pkg>/…` declaration files of the pinned npm imports (script_versions.npm_types) */
+  npmTypes?: Record<string, string>;
   diagnostics?: Diagnostic[];
   label: string;
   /** every file of the working copy (path → text), so imports between them resolve */

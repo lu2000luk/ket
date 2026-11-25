@@ -92,7 +92,7 @@ export function ketTheme(dark: boolean): Monaco.editor.IStandaloneThemeData {
       "scrollbarSlider.background": `${strong}99`,
       "scrollbarSlider.hoverBackground": strong,
       "scrollbarSlider.activeBackground": faint,
-      "focusBorder": brand,
+      focusBorder: brand,
       "input.background": bg,
       "input.border": border,
       "diffEditor.insertedTextBackground": `${ok}33`,

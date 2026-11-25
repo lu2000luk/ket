@@ -176,6 +176,71 @@ defmodule Ket.Scripts.DepsTest do
     assert m3 =~ "more than 500 dependency files"
   end
 
+  test "types/2: a lock's declaration files under node_modules, imports rewritten, cached", %{
+    base: base
+  } do
+    FakeEsm.put("/nanoid@5.1.6/index.d.ts", ~s|/// <reference path="./ref.d.ts" />
+export { nanoid } from "./nanoid.js";
+export type { Size } from "/size-types@1.0.0/index.d.ts";
+|)
+
+    FakeEsm.put(
+      "/nanoid@5.1.6/nanoid.d.ts",
+      "export declare function nanoid(size?: number): string;
+"
+    )
+
+    FakeEsm.put("/nanoid@5.1.6/ref.d.ts", "declare const NANOID_REF: 1;
+")
+    FakeEsm.put("/size-types@1.0.0/index.d.ts", "export type Size = number;
+")
+
+    lock = %{
+      "nanoid" => %{"version" => "5.1.6", "types" => base <> "/nanoid@5.1.6/index.d.ts"},
+      "left-pad" => %{"version" => "1.3.0", "types" => nil}
+    }
+
+    r = Deps.types(lock, base: base)
+    refute r.truncated
+
+    assert r.packages == [
+             %{name: "left-pad", version: "1.3.0", typed: false},
+             %{name: "nanoid", version: "5.1.6", typed: true}
+           ]
+
+    assert Map.keys(r.files) |> Enum.sort() == [
+             "node_modules/nanoid/index.d.ts",
+             "node_modules/nanoid/nanoid.d.ts",
+             "node_modules/nanoid/package.json",
+             "node_modules/nanoid/ref.d.ts",
+             "node_modules/size-types/index.d.ts"
+           ]
+
+    index = r.files["node_modules/nanoid/index.d.ts"]
+    assert index =~ ~s|from "./nanoid.js"|
+    assert index =~ ~s|from "size-types/index"|
+
+    assert Jason.decode!(r.files["node_modules/nanoid/package.json"]) == %{
+             "name" => "nanoid",
+             "types" => "index.d.ts"
+           }
+
+    # exact-version files come from the cache the second time
+    before = FakeEsm.hits("/nanoid@5.1.6/nanoid.d.ts")
+    assert Deps.types(lock, base: base).files == r.files
+    assert FakeEsm.hits("/nanoid@5.1.6/nanoid.d.ts") == before
+  end
+
+  test "types/2: a missing declaration file leaves the package untyped", %{base: base} do
+    r =
+      Deps.types(%{"ghost" => %{"version" => "1.0.0", "types" => "/ghost@1.0.0/index.d.ts"}},
+        base: base
+      )
+
+    assert r.packages == [%{name: "ghost", version: "1.0.0", typed: false}]
+    assert r.files == %{}
+  end
+
   test "split/1" do
     assert Deps.split("react") == {:ok, {"react", ""}}
     assert Deps.split("react/jsx-runtime") == {:ok, {"react", "/jsx-runtime"}}

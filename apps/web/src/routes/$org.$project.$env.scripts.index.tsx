@@ -5,7 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FileCode2, GitBranch, Plus, Search, Settings2, SquareTerminal } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { type FilterDef, FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
 import { Page, PageHeader, Section } from "@/components/page";
 import { Ago, EnvLink, Mono, useBase } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
@@ -126,7 +126,10 @@ function ScriptsPage() {
     {
       key: "origin",
       label: t("scripts.origin"),
-      options: ["dashboard", "cli", "agent", "template", "git"].map((v) => ({ value: v, label: v })),
+      options: ["dashboard", "cli", "agent", "template", "git"].map((v) => ({
+        value: v,
+        label: v,
+      })),
     },
   ];
 
@@ -396,7 +399,13 @@ const lines = (s: string) =>
     .filter(Boolean);
 
 /** Script settings (a sheet: they are rarely changed and would crowd the list). */
-function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function SettingsSheet({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const { project, env } = Route.useRouteContext();
   const settings = useOpQuery<Out<"script_settings.get">>(
     "script_settings.get",

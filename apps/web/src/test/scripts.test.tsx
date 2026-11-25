@@ -39,6 +39,7 @@ const PERMS = [
   "connectors:read",
   "connectors:write",
   "jobs:read",
+  "flags:read",
 ];
 const ME = me({
   orgs: [
@@ -191,6 +192,48 @@ describe("script editor", () => {
     expect(await findByRole("button", { name: /^Save \(2\)/ })).toBeTruthy();
     expect(((await findByLabelText("Editor: index.ts")) as HTMLTextAreaElement).value).toContain(
       "events.trigger:signup",
+    );
+  });
+
+  it("previews which branch flags route a free branch", async () => {
+    const flag = (key: string, scope: string[], value: unknown, enabled = true) => ({
+      key,
+      name: key,
+      value_type: "branch",
+      enabled,
+      branch_scope: scope,
+      variants: [
+        { key: "off", value: null },
+        { key: "beta", value },
+      ],
+    });
+    const flags = [
+      flag("checkout-v2", ["hel*"], "main"),
+      flag("other-script", ["billing"], "main"),
+      flag(
+        "per-script",
+        ["*#events.*"],
+        { base: "env/production", scripts: { hello: "main" } },
+        false,
+      ),
+      flag("elsewhere", ["*"], "feature/x"),
+    ];
+    const { findByTestId } = renderRoute("/acme/app/production/scripts/hello?branch=main", {
+      api: api({ "flags.list": () => ({ flags, next: null }) }),
+    });
+    const note = await findByTestId("branch-routing");
+    await waitFor(() => expect(note.textContent).toContain("checkout-v2"));
+    expect(note.textContent).toContain("per-script (beta, off)");
+    expect(note.textContent).not.toContain("other-script");
+    expect(note.textContent).not.toContain("elsewhere");
+  });
+
+  it("says when no branch flag routes a free branch", async () => {
+    const { findByTestId } = renderRoute("/acme/app/production/scripts/hello?branch=main", {
+      api: api({ "flags.list": () => ({ flags: [], next: null }) }),
+    });
+    expect((await findByTestId("branch-routing")).textContent).toContain(
+      "No branch flag routes this branch in Production.",
     );
   });
 

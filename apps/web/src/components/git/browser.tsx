@@ -18,11 +18,11 @@ import {
   Rocket,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Panel } from "@/components/page";
 import { useBase, useScope } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Panel } from "@/components/page";
 import {
   Empty,
   EmptyDescription,
@@ -178,7 +178,10 @@ export function RepoBrowser({ search }: { search: GitSearch }) {
         <nav aria-label={t("repo.breadcrumb")} className="min-w-0 flex-1">
           <Breadcrumb refName={ref} path={path} view={view} />
         </nav>
-        <nav aria-label={t("repo.title")} className="flex h-7 items-center gap-0.5 rounded-lg bg-muted p-0.5">
+        <nav
+          aria-label={t("repo.title")}
+          className="flex h-7 items-center gap-0.5 rounded-lg bg-muted p-0.5"
+        >
           <TabLink on={codeTab === "code"} search={{ ref }} icon={<Code2 aria-hidden />}>
             {t("repo.code")}
           </TabLink>
@@ -1126,17 +1129,10 @@ function Hunk({ hunk }: { hunk: NonNullable<DiffFile["hunks"]>[number] }) {
           <tr
             // biome-ignore lint/suspicious/noArrayIndexKey: hunk lines are positional
             key={i}
-            className={cn(
-              k === "+" && "bg-success/10",
-              k === "-" && "bg-destructive/10",
-            )}
+            className={cn(k === "+" && "bg-success/10", k === "-" && "bg-destructive/10")}
           >
-            <td className="w-1 select-none px-2 text-right text-gray-600 tabular-nums">
-              {row[0]}
-            </td>
-            <td className="w-1 select-none px-2 text-right text-gray-600 tabular-nums">
-              {row[1]}
-            </td>
+            <td className="w-1 select-none px-2 text-right text-gray-600 tabular-nums">{row[0]}</td>
+            <td className="w-1 select-none px-2 text-right text-gray-600 tabular-nums">{row[1]}</td>
             <td className="whitespace-pre pr-4">
               <span aria-hidden className="inline-block w-4 select-none text-muted-foreground">
                 {k === " " ? "" : k === "-" ? "−" : k}

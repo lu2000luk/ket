@@ -2,9 +2,9 @@
 // entity as the run's context ("Open in scratchpad").
 import { createFileRoute } from "@tanstack/react-router";
 import { Page, PageHeader } from "@/components/page";
-import { StatusBadge } from "@/components/status-badge";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { NoAccess } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { t } from "@/lib/i18n";
 import { parseContext, SCRATCH_PERMISSION, type ScratchContext } from "@/lib/scratchpad";
 import { can } from "@/lib/session";
@@ -27,7 +27,9 @@ function ScratchpadPage() {
         meta={
           <>
             <StatusBadge
-              tone={env.kind === "production" ? "error" : env.kind === "staging" ? "warning" : "info"}
+              tone={
+                env.kind === "production" ? "error" : env.kind === "staging" ? "warning" : "info"
+              }
               label={t("scratch.runs_in", { env: env.name })}
             />
             <span>{t("scratch.runs_as")}</span>

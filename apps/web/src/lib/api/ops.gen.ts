@@ -520,6 +520,7 @@ export const OPS = {
   "script_versions.files": ["GET", "/projects/{project_id}/script_versions/{id}/files", "Get a script version's sources"],
   "script_versions.get": ["GET", "/projects/{project_id}/script_versions/{id}", "Get a script version"],
   "script_versions.list": ["GET", "/projects/{project_id}/scripts/{script_id}/versions", "List a script's versions"],
+  "script_versions.npm_types": ["GET", "/projects/{project_id}/script_versions/{id}/npm_types", "Get the npm types of a script version"],
   "scripts.canary_status": ["GET", "/environments/{env_id}/scripts/{script_id}/canary", "Compare a canary with stable"],
   "scripts.create": ["POST", "/projects/{project_id}/scripts", "Create a script"],
   "scripts.delete": ["DELETE", "/projects/{project_id}/scripts/{id}", "Delete a script"],

@@ -17787,6 +17787,71 @@
         "x-struct": "Elixir.Ket.Ops.Groups.Get.Output",
         "x-validate": null
       },
+      "ScriptVersionsNpmTypesOutput": {
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "`node_modules/<pkg>/<path>` → declaration text (plus each package's package.json)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "packages": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "typed": {
+                  "description": "false: no types were found or fetched",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "the 300 file / 8 MB / 30 s cap was hit",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "files",
+          "packages",
+          "truncated"
+        ],
+        "title": "ScriptVersionsNpmTypesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptVersions.NpmTypes.Output",
+        "x-validate": null
+      },
       "FlagsDiffOutput": {
         "properties": {
           "changes": {
@@ -29381,6 +29446,69 @@
           "cursor": "next",
           "items": "commits"
         },
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/script_versions/{id}/npm_types": {
+      "get": {
+        "callbacks": {},
+        "description": "The TypeScript declaration files of a version's pinned npm imports (its deps lock), laid out under\r\nnode_modules/<pkg>/ so an editor can type-check `import x from \"pkg\"` against the exact versions the bundle\r\nuses. Fetched from esm.sh (KET_ESM_URL) on first use and cached; packages without published types come back\r\nwith typed false. Capped at 300 files and 8 MB (truncated true).\r\n",
+        "operationId": "script_versions.npm_types",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersionsNpmTypesOutput"
+                }
+              }
+            },
+            "description": "Get the npm types of a script version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the npm types of a script version",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
         "x-ket-permission": "scripts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
@@ -61493,7 +61621,7 @@
     "/api/v1/projects/{project_id}/script_versions/{from}/diff/{to}": {
       "get": {
         "callbacks": {},
-        "description": "What changed between two versions of one script: files added, removed or changed with a unified diff, whether\npackage.json changed, hooks added and removed, the capability escalation a deploy would need scripts:grant for\n(and capabilities dropped), and npm packages whose pinned version changed.\n",
+        "description": "What changed between two versions of one script: files added, removed or changed with a unified diff, whether\r\npackage.json changed, hooks added and removed, the capability escalation a deploy would need scripts:grant for\r\n(and capabilities dropped), and npm packages whose pinned version changed.\r\n",
         "operationId": "script_versions.diff",
         "parameters": [
           {
@@ -72021,7 +72149,7 @@
     "/api/v1/projects/{project_id}/scripts/{script_id}/versions": {
       "get": {
         "callbacks": {},
-        "description": "The versions of a script, newest first (`limit` per page, default 50; pass `next` as `after`), optionally only\none status. Each has its manifest, pinned deps and build diagnostics.\n",
+        "description": "The versions of a script, newest first (`limit` per page, default 50; pass `next` as `after`), optionally only\r\none status. Each has its manifest, pinned deps and build diagnostics.\r\n",
         "operationId": "script_versions.list",
         "parameters": [
           {
@@ -72127,7 +72255,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Uploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir\nscript's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.\n",
+        "description": "Uploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\r\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\r\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\r\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\r\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir\r\nscript's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.\r\n",
         "operationId": "script_versions.create",
         "parameters": [
           {
@@ -82329,7 +82457,7 @@
     "/api/v1/projects/{project_id}/script_versions/{id}": {
       "get": {
         "callbacks": {},
-        "description": "One version with its status, manifest, pinned deps, diagnostics and the hooks it registers. With wait_ms a\nbuilding version is awaited up to that long (at most 60 s), so a caller can create then wait in two calls.\nType-check diagnostics may be attached shortly after ready.\n",
+        "description": "One version with its status, manifest, pinned deps, diagnostics and the hooks it registers. With wait_ms a\r\nbuilding version is awaited up to that long (at most 60 s), so a caller can create then wait in two calls.\r\nType-check diagnostics may be attached shortly after ready.\r\n",
         "operationId": "script_versions.get",
         "parameters": [
           {
@@ -85405,7 +85533,7 @@
     "/api/v1/projects/{project_id}/script_versions/{id}/files": {
       "get": {
         "callbacks": {},
-        "description": "The source files of one built version exactly as they were built (paths relative to the script directory) and\nits package.json. Use it to read or compare old code side by side; script_versions.diff gives unified patches.\nA version whose sources are no longer in storage answers unavailable.\n",
+        "description": "The source files of one built version exactly as they were built (paths relative to the script directory) and\r\nits package.json. Use it to read or compare old code side by side; script_versions.diff gives unified patches.\r\nA version whose sources are no longer in storage answers unavailable.\r\n",
         "operationId": "script_versions.files",
         "parameters": [
           {

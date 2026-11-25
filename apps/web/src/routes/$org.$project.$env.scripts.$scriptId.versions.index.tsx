@@ -78,9 +78,7 @@ function Versions() {
           >
             v{v.number}
           </EnvLink>
-          {live?.version_id === v.id && (
-            <StatusBadge status="live" label={t("versions.live")} />
-          )}
+          {live?.version_id === v.id && <StatusBadge status="live" label={t("versions.live")} />}
           {canary?.version_id === v.id && <StatusBadge status="canary" />}
           <span className="min-w-0 truncate font-normal text-muted-foreground">{v.message}</span>
         </span>

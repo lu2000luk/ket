@@ -442,3 +442,92 @@ defmodule Ket.Ops.ScriptVersions.Files do
   @impl true
   def run(_actor, input, opts), do: Store.version_files(opts[:target].project_id, input.id)
 end
+
+defmodule Ket.Ops.ScriptVersions.NpmTypes do
+  @moduledoc "Op `script_versions.npm_types` (08 §2.4, Added Milestone F): editor types of the pinned imports."
+  alias Ket.Ops.Scripts.Schemas
+  alias Ket.Scripts.Store
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(
+      Schemas.project_input(
+        "ScriptVersionsNpmTypesInput",
+        %{id: %Schema{type: :string, description: "`scv_` id"}},
+        [:id]
+      )
+    )
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "ScriptVersionsNpmTypesOutput",
+      type: :object,
+      required: [:id, :files, :packages, :truncated],
+      properties: %{
+        id: %Schema{type: :string},
+        files: %Schema{
+          type: :object,
+          additionalProperties: %Schema{type: :string},
+          description:
+            "`node_modules/<pkg>/<path>` → declaration text (plus each package's package.json)"
+        },
+        packages: %Schema{
+          type: :array,
+          items: %Schema{
+            type: :object,
+            properties: %{
+              name: %Schema{type: :string},
+              version: %Schema{type: :string, nullable: true},
+              typed: %Schema{type: :boolean, description: "false: no types were found or fetched"}
+            }
+          }
+        },
+        truncated: %Schema{type: :boolean, description: "the 300 file / 8 MB / 30 s cap was hit"}
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "script_versions.npm_types",
+    summary: "Get the npm types of a script version",
+    description: """
+    The TypeScript declaration files of a version's pinned npm imports (its deps lock), laid out under
+    node_modules/<pkg>/ so an editor can type-check `import x from "pkg"` against the exact versions the bundle
+    uses. Fetched from esm.sh (KET_ESM_URL) on first use and cached; packages without published types come back
+    with typed false. Capped at 300 files and 8 MB (truncated true).
+    """,
+    permission: "scripts:read",
+    scope: :project,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/projects/:project_id/script_versions/:id/npm_types"},
+    risk: :read,
+    toolset: :scripts,
+    examples: [
+      %{
+        input: %{project_id: Schemas.ids().prj, id: Schemas.ids().scv},
+        output: %{
+          id: Schemas.ids().scv,
+          files: %{
+            "node_modules/nanoid/index.d.ts" =>
+              "export declare function nanoid(size?: number): string;
+",
+            "node_modules/nanoid/package.json" => ~s({"name":"nanoid","types":"index.d.ts"})
+          },
+          packages: [%{name: "nanoid", version: "5.1.6", typed: true}],
+          truncated: false
+        },
+        note: "one typed package"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts), do: Store.version_npm_types(opts[:target].project_id, input.id)
+end

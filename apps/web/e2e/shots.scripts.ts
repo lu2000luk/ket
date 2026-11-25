@@ -25,12 +25,47 @@ const SCRIPTS = [
 
 const deployments = (input: Record<string, unknown>) => {
   const all = [
-    { script_id: "scr_1", track: "stable", status: "active", version_id: "scv_01hw3k9x7d2", rollout_bp: 10_000 },
-    { script_id: "scr_1", track: "canary", status: "active", version_id: "scv_01hw3m2p4q8", rollout_bp: 2500 },
-    { script_id: "scr_2", track: "stable", status: "active", version_id: "scv_01hv8r1z0c5", rollout_bp: 10_000 },
-    { script_id: "scr_3", track: "stable", status: "paused", version_id: "scv_01hs2a7b9e1", rollout_bp: 10_000 },
-    { script_id: "scr_4", track: "stable", status: "active", version_id: "scv_01hq0n5w3t6", rollout_bp: 10_000 },
-  ].map((d, i) => ({ id: `dpl_${i}`, env_id: "env_production", created_at: ago(60 * (i + 1)), ...d }));
+    {
+      script_id: "scr_1",
+      track: "stable",
+      status: "active",
+      version_id: "scv_01hw3k9x7d2",
+      rollout_bp: 10_000,
+    },
+    {
+      script_id: "scr_1",
+      track: "canary",
+      status: "active",
+      version_id: "scv_01hw3m2p4q8",
+      rollout_bp: 2500,
+    },
+    {
+      script_id: "scr_2",
+      track: "stable",
+      status: "active",
+      version_id: "scv_01hv8r1z0c5",
+      rollout_bp: 10_000,
+    },
+    {
+      script_id: "scr_3",
+      track: "stable",
+      status: "paused",
+      version_id: "scv_01hs2a7b9e1",
+      rollout_bp: 10_000,
+    },
+    {
+      script_id: "scr_4",
+      track: "stable",
+      status: "active",
+      version_id: "scv_01hq0n5w3t6",
+      rollout_bp: 10_000,
+    },
+  ].map((d, i) => ({
+    id: `dpl_${i}`,
+    env_id: "env_production",
+    created_at: ago(60 * (i + 1)),
+    ...d,
+  }));
   return {
     deployments: all.filter(
       (d) =>
@@ -57,10 +92,22 @@ const listOps: Record<string, Fixture> = {
   "script_handlers.list": {
     version: 42,
     hooks: [
-      { hook: "events.trigger:signup", handlers: [{ script: "welcome-email", priority: 100, stable: {}, canary: {} }] },
-      { hook: "crash.report", handlers: [{ script: "crash-triage", priority: 10, stable: {} }, { script: "feedback-router", priority: 50, stable: {} }] },
+      {
+        hook: "events.trigger:signup",
+        handlers: [{ script: "welcome-email", priority: 100, stable: {}, canary: {} }],
+      },
+      {
+        hook: "crash.report",
+        handlers: [
+          { script: "crash-triage", priority: 10, stable: {} },
+          { script: "feedback-router", priority: 50, stable: {} },
+        ],
+      },
       { hook: "revenue.event", handlers: [{ script: "stripe-sync", priority: 100, stable: {} }] },
-      { hook: "feedback.submitted", handlers: [{ script: "feedback-router", priority: 100, stable: {} }] },
+      {
+        hook: "feedback.submitted",
+        handlers: [{ script: "feedback-router", priority: 100, stable: {} }],
+      },
     ],
   },
 };
@@ -74,19 +121,32 @@ const SCRIPT = {
   origin: "dashboard",
   updated_at: ago(18),
   live: [
-    { env_id: "env_production", track: "stable", status: "active", version_id: "scv_01hw3k9x7d2", rollout_bp: 10_000 },
-    { env_id: "env_production", track: "canary", status: "active", version_id: "scv_01hw3m2p4q8", rollout_bp: 2500 },
+    {
+      env_id: "env_production",
+      track: "stable",
+      status: "active",
+      version_id: "scv_01hw3k9x7d2",
+      rollout_bp: 10_000,
+    },
+    {
+      env_id: "env_production",
+      track: "canary",
+      status: "active",
+      version_id: "scv_01hw3m2p4q8",
+      rollout_bp: 2500,
+    },
   ],
 };
 
-const INDEX_TS = `import { render } from "./lib/template";
+const INDEX_TS = `import { nanoid } from "nanoid";
+import { render } from "./lib/template";
 
 // onboarding mail for every completed signup (hook id events.trigger:signup)
 events.event("signup").trigger = async (ctx) => {
   const userId = ctx.user?.id;
   if (!userId) return;
   const html = render("welcome", { name: String(userId), plan: "free" });
-  ctx.log.info("sending welcome mail", { user: userId, bytes: html.length });
+  ctx.log.info("sending welcome mail", { user: userId, id: nanoid(), bytes: html.length });
 };
 `;
 const TEMPLATE_TS = `export function render(name: string, vars: Record<string, string>): string {
@@ -125,6 +185,35 @@ const scriptOps: Record<string, Fixture> = {
     content: FILES[String(i.sha).replace(/^blob_/, "")] ?? "",
   }),
   "script_types.generate": { api_version: "2026-11", env_d_ts: "", counts: {} },
+  "script_versions.list": {
+    versions: [{ id: "scv_01hw3m2p4q8", number: 4, status: "ready" }],
+    next: null,
+  },
+  "script_versions.npm_types": {
+    id: "scv_01hw3m2p4q8",
+    files: {
+      "node_modules/nanoid/index.d.ts": "export declare function nanoid(size?: number): string;\n",
+      "node_modules/nanoid/package.json": '{"name":"nanoid","types":"index.d.ts"}',
+    },
+    packages: [{ name: "nanoid", version: "5.1.6", typed: true }],
+    truncated: false,
+  },
+  "flags.list": {
+    flags: [
+      {
+        key: "welcome-v2",
+        name: "Welcome v2",
+        value_type: "branch",
+        enabled: true,
+        branch_scope: ["welcome-*"],
+        variants: [
+          { key: "off", value: null },
+          { key: "beta", value: "feature/plan-aware-welcome" },
+        ],
+      },
+    ],
+    next: null,
+  },
 };
 
 const VERSIONS = [
@@ -329,7 +418,19 @@ export const SCRIPT_SHOTS: Shot[] = [
     ops: scriptOps,
     waitFor: "index.ts",
   },
-  { area: "scripts", name: "versions", route: route("/scripts/welcome-email/versions"), ops: versionOps },
+  {
+    area: "scripts",
+    name: "editor-branch",
+    route: route("/scripts/welcome-email?branch=feature/plan-aware-welcome"),
+    ops: scriptOps,
+    waitFor: "index.ts",
+  },
+  {
+    area: "scripts",
+    name: "versions",
+    route: route("/scripts/welcome-email/versions"),
+    ops: versionOps,
+  },
   {
     area: "scripts",
     name: "version-diff",
@@ -342,7 +443,12 @@ export const SCRIPT_SHOTS: Shot[] = [
     route: route(`/scripts/welcome-email/versions/${VERSIONS[0][1]}?view=unified`),
     ops: versionOps,
   },
-  { area: "scripts", name: "deployments", route: route("/scripts/welcome-email/deployments"), ops: deployOps },
+  {
+    area: "scripts",
+    name: "deployments",
+    route: route("/scripts/welcome-email/deployments"),
+    ops: deployOps,
+  },
   {
     area: "scripts",
     name: "invocations",

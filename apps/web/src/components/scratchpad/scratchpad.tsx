@@ -3,7 +3,7 @@
 // Nothing is stored server side but an audit row; recent scratches stay in this browser (per env).
 // Used by the `/scratchpad` page and the command-palette overlay, so it takes its scope as props.
 import { useNavigate } from "@tanstack/react-router";
-import { Braces, Play, Square, X } from "lucide-react";
+import { Braces, Play, Square, Timer, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CodeEditor } from "@/components/scripts/editor-loader";
 import { ConfirmDialog, JsonField, parseJson } from "@/components/scripts/parts";
@@ -333,7 +333,7 @@ export function Scratchpad({
             value={lang}
             onValueChange={(v) => setLang(v === "js" ? "js" : "ts")}
           >
-            <SelectTrigger size="sm" aria-label={t("scratch.lang")} className="w-32">
+            <SelectTrigger size="sm" aria-label={t("scratch.lang")} className="w-28">
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>
@@ -341,8 +341,13 @@ export function Scratchpad({
               <SelectItem value="js">JavaScript</SelectItem>
             </SelectPopup>
           </Select>
-          <label className="flex items-center gap-1.5 text-meta text-muted-foreground">
-            {t("scratch.timeout")}
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: the Input renders the control inside the label */}
+          <label
+            className="flex items-center gap-1.5 text-meta text-muted-foreground"
+            title={t("scratch.timeout")}
+          >
+            <Timer aria-hidden className="size-3.5" />
+            <span className="sr-only">{t("scratch.timeout")}</span>
             <Input
               size="sm"
               type="number"
@@ -365,13 +370,11 @@ export function Scratchpad({
             />
             {t("scratch.allow_writes")}
           </label>
-          <span className="ms-auto hidden items-center gap-1 text-meta text-muted-foreground md:flex">
-            <Kbd>{isMac() ? "⌘" : "Ctrl"}</Kbd>
-            <Kbd>Enter</Kbd>
-          </span>
+          {/* the Run shortcut is in its title and the empty output state, not here: the toolbar stays one row */}
           <Button
             size="sm"
             variant="ghost"
+            className="ms-auto"
             onClick={() => setPromoting(true)}
             disabled={!can(project, "scripts:write") || !source.trim()}
           >

@@ -6,11 +6,11 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CircleAlert, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { Panel, Section } from "@/components/page";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
 import { DiffEditor } from "@/components/scripts/editor-loader";
 import { Fact, Facts, Mono, When } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
-import { Panel, Section } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -171,7 +171,11 @@ function VersionPage() {
             </Section>
           )}
           {previous && previous !== versionId ? (
-            <Diff from={previous} to={versionId} fromLabel={against ? `v${against.number}` : previous} />
+            <Diff
+              from={previous}
+              to={versionId}
+              fromLabel={against ? `v${against.number}` : previous}
+            />
           ) : (
             <Section title={t("versions.changes")}>
               <EmptyState title={t("versions.first")} description={t("versions.first_body")} />
@@ -182,7 +186,10 @@ function VersionPage() {
               <p className="text-body text-muted-foreground">{t("versions.no_hooks")}</p>
             ) : (
               <Panel className="overflow-x-auto">
-                <table className="w-full border-collapse text-body" aria-label={t("versions.hooks")}>
+                <table
+                  className="w-full border-collapse text-body"
+                  aria-label={t("versions.hooks")}
+                >
                   <thead>
                     <tr className="bg-muted text-micro text-muted-foreground">
                       <th className="h-8 px-3 text-start font-medium">{t("invocations.hook")}</th>

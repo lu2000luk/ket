@@ -104,100 +104,115 @@ export function TestPanel({
         </h2>
       </div>
       <div className="@container min-h-0 flex-1 overflow-auto">
-      <div className="grid gap-4 p-3 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @3xl:gap-6 @3xl:p-4">
-      <div className="flex min-w-0 flex-col gap-4">
-      <Tabs value={mode} onValueChange={(v) => setMode(v === "replay" ? "replay" : "fixture")}>
-        <TabsList className="w-full">
-          <TabsTab value="fixture">{t("test.fixture_tab")}</TabsTab>
-          <TabsTab value="replay">{t("test.replay_tab")}</TabsTab>
-        </TabsList>
-        <div className="mt-3 flex flex-col gap-3">
-          <ChoiceField
-            label={t("test.code")}
-            value={code}
-            onChange={(v) => setCode(v === "deployed" ? "deployed" : "editor")}
-            choices={[
-              { value: "editor", label: t("test.code_editor") },
-              { value: "deployed", label: t("test.code_deployed", { env: env.name }) },
-            ]}
-          />
-          <Field className="w-full">
-            <FieldLabel>{t("test.hook")}</FieldLabel>
-            <Autocomplete items={hooks} value={hook} onValueChange={setHook}>
-              <AutocompleteInput aria-label={t("test.hook")} placeholder="events.trigger:signup" />
-              <AutocompletePopup>
-                <AutocompleteList>
-                  {(h: string) => (
-                    <AutocompleteItem key={h} value={h}>
-                      {h}
-                    </AutocompleteItem>
-                  )}
-                </AutocompleteList>
-              </AutocompletePopup>
-            </Autocomplete>
-          </Field>
-          <ChoiceField
-            label={t("test.bridge")}
-            value={bridge}
-            onChange={(v) => setBridge(v === "live_read" ? "live_read" : "mock")}
-            choices={[
-              { value: "mock", label: t("test.bridge_mock") },
-              { value: "live_read", label: t("test.bridge_live") },
-            ]}
-          />
-        </div>
-        <TabsPanel value="fixture" className="mt-3 flex flex-col gap-3">
-          <JsonField label={t("test.fixture")} value={fixture} onChange={setFixture} rows={8} />
-        </TabsPanel>
-        <TabsPanel value="replay" className="mt-3 flex flex-col gap-3">
-          <Field className="w-full">
-            <FieldLabel>{t("test.inv_id")}</FieldLabel>
-            <Input value={invId} onChange={(e) => setInvId(e.target.value)} placeholder="inv_…" />
-          </Field>
-          <Field className="w-full">
-            <FieldLabel>{t("test.event_id")}</FieldLabel>
-            <Input
-              value={eventId}
-              onChange={(e) => setEventId(e.target.value)}
-              disabled={!!invId}
+        <div className="grid gap-4 p-3 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @3xl:gap-6 @3xl:p-4">
+          <div className="flex min-w-0 flex-col gap-4">
+            <Tabs
+              value={mode}
+              onValueChange={(v) => setMode(v === "replay" ? "replay" : "fixture")}
+            >
+              <TabsList className="w-full">
+                <TabsTab value="fixture">{t("test.fixture_tab")}</TabsTab>
+                <TabsTab value="replay">{t("test.replay_tab")}</TabsTab>
+              </TabsList>
+              <div className="mt-3 flex flex-col gap-3">
+                <ChoiceField
+                  label={t("test.code")}
+                  value={code}
+                  onChange={(v) => setCode(v === "deployed" ? "deployed" : "editor")}
+                  choices={[
+                    { value: "editor", label: t("test.code_editor") },
+                    { value: "deployed", label: t("test.code_deployed", { env: env.name }) },
+                  ]}
+                />
+                <Field className="w-full">
+                  <FieldLabel>{t("test.hook")}</FieldLabel>
+                  <Autocomplete items={hooks} value={hook} onValueChange={setHook}>
+                    <AutocompleteInput
+                      aria-label={t("test.hook")}
+                      placeholder="events.trigger:signup"
+                    />
+                    <AutocompletePopup>
+                      <AutocompleteList>
+                        {(h: string) => (
+                          <AutocompleteItem key={h} value={h}>
+                            {h}
+                          </AutocompleteItem>
+                        )}
+                      </AutocompleteList>
+                    </AutocompletePopup>
+                  </Autocomplete>
+                </Field>
+                <ChoiceField
+                  label={t("test.bridge")}
+                  value={bridge}
+                  onChange={(v) => setBridge(v === "live_read" ? "live_read" : "mock")}
+                  choices={[
+                    { value: "mock", label: t("test.bridge_mock") },
+                    { value: "live_read", label: t("test.bridge_live") },
+                  ]}
+                />
+              </div>
+              <TabsPanel value="fixture" className="mt-3 flex flex-col gap-3">
+                <JsonField
+                  label={t("test.fixture")}
+                  value={fixture}
+                  onChange={setFixture}
+                  rows={8}
+                />
+              </TabsPanel>
+              <TabsPanel value="replay" className="mt-3 flex flex-col gap-3">
+                <Field className="w-full">
+                  <FieldLabel>{t("test.inv_id")}</FieldLabel>
+                  <Input
+                    value={invId}
+                    onChange={(e) => setInvId(e.target.value)}
+                    placeholder="inv_…"
+                  />
+                </Field>
+                <Field className="w-full">
+                  <FieldLabel>{t("test.event_id")}</FieldLabel>
+                  <Input
+                    value={eventId}
+                    onChange={(e) => setEventId(e.target.value)}
+                    disabled={!!invId}
+                  />
+                </Field>
+              </TabsPanel>
+            </Tabs>
+            <JsonField
+              label={t("test.mocks")}
+              value={mocks}
+              onChange={setMocks}
+              rows={3}
+              description={t("test.mocks_body")}
             />
-          </Field>
-        </TabsPanel>
-      </Tabs>
-      <JsonField
-        label={t("test.mocks")}
-        value={mocks}
-        onChange={setMocks}
-        rows={3}
-        description={t("test.mocks_body")}
-      />
-      <Button
-        variant="outline"
-        className="w-full"
-        onClick={() => void run()}
-        loading={busy}
-        disabled={!canRun || (mode === "replay" && !invId && !eventId)}
-      >
-        {t("test.run")}
-      </Button>
-      </div>
-      <div className="flex min-w-0 flex-col gap-4 @3xl:border-s @3xl:ps-6">
-      {error && (
-        <p role="alert" className="break-words text-destructive-foreground text-meta">
-          {error}
-        </p>
-      )}
-      {result ? (
-        <TestResult result={result} />
-      ) : (
-        !error && (
-          <p className="flex min-h-24 items-center justify-center rounded-xl border border-dashed px-4 py-6 text-center text-meta text-muted-foreground">
-            {t("test.empty")}
-          </p>
-        )
-      )}
-      </div>
-      </div>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => void run()}
+              loading={busy}
+              disabled={!canRun || (mode === "replay" && !invId && !eventId)}
+            >
+              {t("test.run")}
+            </Button>
+          </div>
+          <div className="flex min-w-0 flex-col gap-4 @3xl:border-s @3xl:ps-6">
+            {error && (
+              <p role="alert" className="break-words text-destructive-foreground text-meta">
+                {error}
+              </p>
+            )}
+            {result ? (
+              <TestResult result={result} />
+            ) : (
+              !error && (
+                <p className="flex min-h-24 items-center justify-center rounded-xl border border-dashed px-4 py-6 text-center text-meta text-muted-foreground">
+                  {t("test.empty")}
+                </p>
+              )
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -235,7 +250,11 @@ export function TestResult({ result }: { result: Result }) {
                   v ? "text-success-foreground" : "text-destructive-foreground",
                 )}
               >
-                {v ? <Check aria-hidden className="size-3" /> : <X aria-hidden className="size-3" />}
+                {v ? (
+                  <Check aria-hidden className="size-3" />
+                ) : (
+                  <X aria-hidden className="size-3" />
+                )}
                 {k}
                 <span className="sr-only">{v ? t("test.match_yes") : t("test.match_no")}</span>
               </li>
@@ -282,7 +301,9 @@ export function TestResult({ result }: { result: Result }) {
 
 /** Bridge spans as a waterfall: offset and duration relative to the slowest end. */
 export function Spans({ spans }: { spans: Record<string, unknown>[] }) {
-  const rows = spans.map((s) => ({
+  const rows = spans.map((s, n) => ({
+    // spans have no id: their position is the key
+    n,
     op: String(s.op ?? ""),
     start: Number(s.start_offset_us ?? 0),
     dur: Number(s.dur_us ?? 0),
@@ -295,10 +316,9 @@ export function Spans({ spans }: { spans: Record<string, unknown>[] }) {
         {t("test.spans")}
       </h3>
       <ol className="flex flex-col gap-1">
-        {rows.map((r, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: spans have no id
+        {rows.map((r) => (
           <li
-            key={i}
+            key={r.n}
             className="grid grid-cols-[minmax(0,9rem)_1fr_4.5rem] items-center gap-2 text-meta"
           >
             <span className="truncate font-mono text-mono" title={r.op}>

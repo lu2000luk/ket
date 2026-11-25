@@ -166,7 +166,9 @@ describe("/scratchpad", () => {
     expect(await findByText("working")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(cancelled).toEqual({ env_id: "env_staging", run_id: "scr_run_1" }));
-    expect(await findByText("Cancelled", { selector: "[data-slot=status-badge] span" })).toBeTruthy();
+    expect(
+      await findByText("Cancelled", { selector: "[data-slot=status-badge] span" }),
+    ).toBeTruthy();
     expect(getByRole("button", { name: "Run" })).toBeTruthy();
   });
 
@@ -373,7 +375,7 @@ describe("/scratchpad review fixes", () => {
     await findByRole("textbox", { name: "Scratch source" }, SLOW);
     await user.click(getByRole("button", { name: "Run" }));
     const badge = await findByText("Failed", { selector: "[data-slot=status-badge] span" });
-    expect(badge.parentElement?.textContent).toContain("timeout");
+    expect(badge.closest("[aria-live]")?.textContent).toContain("timeout");
     await user.click(getByRole("tab", { name: "Result" }));
     expect(await findByText(/Truncated at 1 MiB/)).toBeTruthy();
   });

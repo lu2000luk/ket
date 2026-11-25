@@ -2,7 +2,7 @@
 // `scripts/<slug>/` on the picked branch (`?branch=`, default `env/<env>`), Save = a commit to that branch,
 // Deploy = a build plus `scripts.deploy` (a commit on `env/<env>`), and the test panel (fixture or replay).
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import {
   CircleAlert,
   FileCode2,
@@ -11,6 +11,7 @@ import {
   Info,
   Rocket,
   Save,
+  Split,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -46,6 +47,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type Api, ApiError, invalidateOp, useApi, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import {
+  branchRoutes,
   buildVersion,
   type Diagnostic,
   envBranch,
@@ -173,6 +175,28 @@ function EditorPage() {
     // a moved head refetches the files without blanking the tree and editor
     placeholderData: keepPreviousData,
   });
+  // a free branch only runs where a branch flag routes it (R-15): preview which flags of this env do
+  const free = !isEnvBranch(branch);
+  const [lastBuild, setLastBuild] = useState<ScriptVersion | undefined>();
+  const lastBuildId = lastBuild?.status === "ready" ? lastBuild.id : undefined;
+  const flags = useOpQuery<Out<"flags.list">>(
+    "flags.list",
+    { env_id: env.id, limit: 200 },
+    { enabled: free && can(project, "flags:read") },
+  );
+  const routes = free && slug ? branchRoutes(flags.data?.flags ?? [], slug, branch) : [];
+  // the npm types of the newest build (its deps lock is what the next build reuses)
+  const latest = useOpQuery<Out<"script_versions.list">>(
+    "script_versions.list",
+    { project_id: project.id, script_id: script.data?.id ?? "", status: "ready", limit: 1 },
+    { enabled: !!script.data?.id && !lastBuildId },
+  );
+  const typedVersion = lastBuildId ?? latest.data?.versions?.[0]?.id;
+  const npmTypes = useOpQuery<Out<"script_versions.npm_types">>(
+    "script_versions.npm_types",
+    { project_id: project.id, id: typedVersion ?? "" },
+    { enabled: !!typedVersion, staleTime: Number.POSITIVE_INFINITY },
+  );
   const types = useOpQuery<Out<"script_types.generate">>("script_types.generate", {
     project_id: project.id,
     env_id: env.id,
@@ -183,7 +207,6 @@ function EditorPage() {
   const [deleted, setDeleted] = useState<string[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
-  const [lastBuild, setLastBuild] = useState<ScriptVersion | undefined>();
   const [saving, setSaving] = useState(false);
   const [deploying, setDeploying] = useState(false);
   const [newFile, setNewFile] = useState<string | null>(null);
@@ -302,10 +325,14 @@ function EditorPage() {
     const wasEdited = p in edits;
     setDeleted((d) => [...d, p]);
     setEdits(({ [p]: _, ...rest }) => rest);
-    toast.undo(t("editor.file_deleted", { path: p }), () => {
-      setDeleted((d) => d.filter((x) => x !== p));
-      if (wasEdited) setEdits((x) => ({ ...x, [p]: content }));
-    }, t("editor.delete_file_body", { branch }));
+    toast.undo(
+      t("editor.file_deleted", { path: p }),
+      () => {
+        setDeleted((d) => d.filter((x) => x !== p));
+        if (wasEdited) setEdits((x) => ({ ...x, [p]: content }));
+      },
+      t("editor.delete_file_body", { branch }),
+    );
   }
 
   function addFile(e: FormEvent) {
@@ -319,7 +346,8 @@ function EditorPage() {
   }
 
   if (script.isError) return null;
-  if (refs.isError) return <QueryError error={refs.error} retry={() => refs.refetch()} className="" />;
+  if (refs.isError)
+    return <QueryError error={refs.error} retry={() => refs.refetch()} className="" />;
   if (loaded.isError)
     return <QueryError error={loaded.error} retry={() => loaded.refetch()} className="" />;
 
@@ -368,6 +396,45 @@ function EditorPage() {
             <Info aria-hidden className="size-3.5 shrink-0" />
             <span className="min-w-0">{t("editor.env_branch_short", { env: env.name })}</span>
             <span className="sr-only">{t("editor.env_branch_note", { branch })}</span>
+          </span>
+        )}
+        {free && flags.isSuccess && (
+          <span
+            className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground"
+            data-testid="branch-routing"
+          >
+            <Split aria-hidden className="size-3.5 shrink-0" />
+            {routes.length === 0 ? (
+              <span className="min-w-0">
+                {t("editor.not_routed", { env: env.name })}{" "}
+                <Link
+                  to={`${base}/flags` as "/"}
+                  className="text-foreground underline-offset-2 hover:underline"
+                >
+                  {t("editor.branch_flags")}
+                </Link>
+              </span>
+            ) : (
+              <span className="min-w-0">
+                {t("editor.routed_by", { env: env.name })}{" "}
+                {routes.map((r, i) => (
+                  <span key={r.key}>
+                    {i > 0 && ", "}
+                    <Link
+                      to={`${base}/flags/${encodeURIComponent(r.key)}` as "/"}
+                      className="font-mono text-foreground underline-offset-2 hover:underline"
+                    >
+                      {r.key}
+                    </Link>
+                    <span className="text-gray-600">
+                      {" "}
+                      ({r.variants.join(", ")}
+                      {r.enabled ? "" : `, ${t("editor.flag_off")}`})
+                    </span>
+                  </span>
+                ))}
+              </span>
+            )}
           </span>
         )}
         <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
@@ -431,244 +498,245 @@ function EditorPage() {
           <AlertDescription>{t("editor.new_on_branch", { branch })}</AlertDescription>
         </Alert>
       )}
-      <div className="grid min-w-0 flex-1 grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
-      <div className="grid min-h-[560px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-[calc(100dvh-17rem)] lg:grid-cols-[13rem_minmax(0,1fr)]">
-        <section
-          aria-label={t("editor.files")}
-          className="flex max-h-56 min-w-0 flex-col border-b bg-muted lg:max-h-none lg:border-e lg:border-b-0"
-        >
-          <div className="flex h-9 shrink-0 items-center justify-between border-b ps-3 pe-1.5">
-            <h2 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
-              {t("editor.files")}
-            </h2>
-            {writable && (
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={t("editor.new_file")}
-                title={t("editor.new_file")}
-                onClick={() => setNewFile("")}
-              >
-                <FilePlus aria-hidden />
-              </Button>
-            )}
-          </div>
-          {!loaded.data ? (
-            <div className="flex flex-col gap-2 p-3" aria-busy="true">
-              <Skeleton className="h-3.5 w-3/4" />
-              <Skeleton className="h-3.5 w-1/2" />
-              <Skeleton className="h-3.5 w-2/3" />
-            </div>
-          ) : (
-            <ul className="flex min-h-0 flex-1 flex-col overflow-auto p-1.5">
-              {paths.map((p) => {
-                const depth = p.split("/").length - 1;
-                const name = p.split("/").at(-1);
-                return (
-                  <li key={p} className="group relative flex items-center">
-                    <button
-                      type="button"
-                      aria-current={p === current ? "true" : undefined}
-                      onClick={() => setActive(p)}
-                      title={p}
-                      className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md pe-7 text-start font-mono text-mono text-muted-foreground outline-none hover:bg-gray-300 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-gray-400 aria-[current=true]:text-foreground"
-                      style={{ paddingInlineStart: `${0.5 + depth * 0.75}rem` }}
-                    >
-                      <FileCode2 aria-hidden className="size-3.5 shrink-0 opacity-70" />
-                      <span className="truncate">
-                        {depth > 0 && (
-                          <span className="text-gray-600">{p.slice(0, -(name?.length ?? 0))}</span>
-                        )}
-                        {name}
-                      </span>
-                      {changed.includes(p) && (
-                        <>
-                          <span
-                            aria-hidden
-                            className="ms-auto size-1.5 shrink-0 rounded-full bg-warning"
-                          />
-                          <span className="sr-only">{t("editor.modified")}</span>
-                        </>
-                      )}
-                    </button>
-                    {writable && (
-                      <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={t("editor.delete_file", { path: p })}
-                        title={t("editor.delete_file", { path: p })}
-                        className="absolute end-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
-                        onClick={() => deleteFile(p)}
-                      >
-                        <Trash2 aria-hidden />
-                      </Button>
-                    )}
-                  </li>
-                );
-              })}
-              {[...loaded.data.binary, ...loaded.data.large].map((p) => (
-                <li
-                  key={p}
-                  className="flex h-7 items-center gap-1.5 truncate px-2 font-mono text-gray-600 text-mono"
-                  title={p}
+      <div className="grid min-w-0 grid-cols-1 content-start gap-4 2xl:flex-1 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="grid min-h-[560px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-[min(calc(100dvh-17rem),46rem)] 2xl:h-[calc(100dvh-17rem)] lg:grid-cols-[13rem_minmax(0,1fr)]">
+          <section
+            aria-label={t("editor.files")}
+            className="flex max-h-56 min-w-0 flex-col border-b bg-muted lg:max-h-none lg:border-e lg:border-b-0"
+          >
+            <div className="flex h-9 shrink-0 items-center justify-between border-b ps-3 pe-1.5">
+              <h2 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
+                {t("editor.files")}
+              </h2>
+              {writable && (
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={t("editor.new_file")}
+                  title={t("editor.new_file")}
+                  onClick={() => setNewFile("")}
                 >
-                  <span className="truncate">{p}</span>
-                  <span className="shrink-0 text-micro">
-                    {loaded.data?.binary.includes(p) ? t("editor.binary") : t("editor.too_large")}
-                  </span>
-                </li>
-              ))}
-              {paths.length + loaded.data.binary.length + loaded.data.large.length === 0 && (
-                <li className="px-2 py-1 text-meta text-muted-foreground">
-                  {t("editor.no_files")}
-                </li>
+                  <FilePlus aria-hidden />
+                </Button>
               )}
-            </ul>
-          )}
-          {(refs.data?.next ?? null) !== null && (
-            <p className="border-t px-3 py-2 text-meta text-muted-foreground">
-              {t("editor.branches_truncated")}
-            </p>
-          )}
-        </section>
-        <section
-          aria-label={t("editor.code")}
-          className="flex min-h-[480px] min-w-0 flex-col lg:min-h-0"
-        >
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-meta">
-            {current !== undefined ? (
-              <>
-                <span className="truncate font-mono text-foreground" title={`${dir}/${current}`}>
-                  {current}
-                </span>
-                {changed.includes(current) && (
-                  <span className="text-warning-foreground">{t("editor.modified")}</span>
-                )}
-                {!writable && (
-                  <span className="text-muted-foreground">{t("editor.read_only")}</span>
-                )}
-                <span className="ms-auto hidden items-center gap-1 text-muted-foreground sm:flex">
-                  <Kbd>Ctrl</Kbd>
-                  <Kbd>S</Kbd>
-                  {t("editor.save_hint")}
-                </span>
-              </>
-            ) : (
-              <span className="text-muted-foreground">{t("editor.code")}</span>
-            )}
-          </div>
-          <div className="min-h-0 flex-1">
-            {current !== undefined ? (
-              <CodeEditor
-                root={`${dir}@${branch}`}
-                path={current}
-                value={files[current] ?? ""}
-                onChange={(v) => setEdits((x) => ({ ...x, [current]: v }))}
-                onSave={() => void save()}
-                readOnly={!writable}
-                typesOverlay={types.data?.env_d_ts}
-                diagnostics={diagnostics}
-                files={files}
-                label={t("editor.code_label", { path: current })}
-              />
-            ) : loaded.data ? (
-              <div className="flex h-full items-center justify-center p-6 text-center text-body text-muted-foreground">
-                {t("editor.no_file_open")}
+            </div>
+            {!loaded.data ? (
+              <div className="flex flex-col gap-2 p-3" aria-busy="true">
+                <Skeleton className="h-3.5 w-3/4" />
+                <Skeleton className="h-3.5 w-1/2" />
+                <Skeleton className="h-3.5 w-2/3" />
               </div>
             ) : (
-              <Skeleton className="h-full w-full rounded-none" />
-            )}
-          </div>
-          {diagnostics.length > 0 && (
-            <div className="flex max-h-40 shrink-0 flex-col border-t">
-              <h3 className="flex h-8 shrink-0 items-center gap-2 px-3 font-medium text-micro text-muted-foreground uppercase tracking-wide">
-                {t("editor.diagnostics")}
-                <span className="rounded-sm bg-muted px-1 tabular-nums">
-                  {formatNumber(diagnostics.length)}
-                </span>
-              </h3>
-              <ul aria-label={t("editor.diagnostics")} className="overflow-auto pb-1">
-                {diagnostics.map((d, i) => (
-                  <li
-                    // biome-ignore lint/suspicious/noArrayIndexKey: diagnostics have no id
-                    key={i}
-                  >
-                    <button
-                      type="button"
-                      className="flex w-full min-w-0 items-start gap-2 px-3 py-1 text-start font-mono text-mono outline-none hover:bg-muted focus-visible:bg-muted"
-                      onClick={() => d.file && setActive(d.file)}
-                    >
-                      {d.severity === "warning" ? (
-                        <TriangleAlert
-                          aria-label={t("editor.warning")}
-                          className="mt-0.5 size-3.5 shrink-0 text-warning-foreground"
-                        />
-                      ) : (
-                        <CircleAlert
-                          aria-label={t("editor.error")}
-                          className="mt-0.5 size-3.5 shrink-0 text-destructive-foreground"
-                        />
+              <ul className="flex min-h-0 flex-1 flex-col overflow-auto p-1.5">
+                {paths.map((p) => {
+                  const depth = p.split("/").length - 1;
+                  const name = p.split("/").at(-1);
+                  return (
+                    <li key={p} className="group relative flex items-center">
+                      <button
+                        type="button"
+                        aria-current={p === current ? "true" : undefined}
+                        onClick={() => setActive(p)}
+                        title={p}
+                        className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md pe-7 text-start font-mono text-mono text-muted-foreground outline-none hover:bg-gray-300 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-gray-400 aria-[current=true]:text-foreground"
+                        style={{ paddingInlineStart: `${0.5 + depth * 0.75}rem` }}
+                      >
+                        <FileCode2 aria-hidden className="size-3.5 shrink-0 opacity-70" />
+                        <span className="truncate">
+                          {depth > 0 && (
+                            <span className="text-gray-600">
+                              {p.slice(0, -(name?.length ?? 0))}
+                            </span>
+                          )}
+                          {name}
+                        </span>
+                        {changed.includes(p) && (
+                          <>
+                            <span
+                              aria-hidden
+                              className="ms-auto size-1.5 shrink-0 rounded-full bg-warning"
+                            />
+                            <span className="sr-only">{t("editor.modified")}</span>
+                          </>
+                        )}
+                      </button>
+                      {writable && (
+                        <Button
+                          size="icon-xs"
+                          variant="ghost"
+                          aria-label={t("editor.delete_file", { path: p })}
+                          title={t("editor.delete_file", { path: p })}
+                          className="absolute end-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
+                          onClick={() => deleteFile(p)}
+                        >
+                          <Trash2 aria-hidden />
+                        </Button>
                       )}
-                      <span className="min-w-0 break-all">
-                        <span className="text-muted-foreground">
-                          {d.file ?? ""}
-                          {d.line ? `:${d.line}:${d.column ?? 1}` : ""} [{d.source}]
-                        </span>{" "}
-                        {d.message}
-                      </span>
-                    </button>
+                    </li>
+                  );
+                })}
+                {[...loaded.data.binary, ...loaded.data.large].map((p) => (
+                  <li
+                    key={p}
+                    className="flex h-7 items-center gap-1.5 truncate px-2 font-mono text-gray-600 text-mono"
+                    title={p}
+                  >
+                    <span className="truncate">{p}</span>
+                    <span className="shrink-0 text-micro">
+                      {loaded.data?.binary.includes(p) ? t("editor.binary") : t("editor.too_large")}
+                    </span>
                   </li>
                 ))}
-              </ul>
-            </div>
-          )}
-          <div
-            className="flex h-7 shrink-0 items-center gap-3 border-t bg-muted px-3 text-meta text-muted-foreground"
-            role="status"
-          >
-            {lastBuild ? (
-              <span
-                className={cn(
-                  "flex min-w-0 items-center gap-1.5 truncate",
-                  lastBuild.status === "failed" && "text-destructive-foreground",
+                {paths.length + loaded.data.binary.length + loaded.data.large.length === 0 && (
+                  <li className="px-2 py-1 text-meta text-muted-foreground">
+                    {t("editor.no_files")}
+                  </li>
                 )}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    lastBuild.status === "ready"
-                      ? "bg-success"
-                      : lastBuild.status === "failed"
-                        ? "bg-destructive"
-                        : "bg-info",
+              </ul>
+            )}
+            {(refs.data?.next ?? null) !== null && (
+              <p className="border-t px-3 py-2 text-meta text-muted-foreground">
+                {t("editor.branches_truncated")}
+              </p>
+            )}
+          </section>
+          <section
+            aria-label={t("editor.code")}
+            className="flex min-h-[480px] min-w-0 flex-col lg:min-h-0"
+          >
+            <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-meta">
+              {current !== undefined ? (
+                <>
+                  <span className="truncate font-mono text-foreground" title={`${dir}/${current}`}>
+                    {current}
+                  </span>
+                  {changed.includes(current) && (
+                    <span className="text-warning-foreground">{t("editor.modified")}</span>
                   )}
+                  {!writable && (
+                    <span className="text-muted-foreground">{t("editor.read_only")}</span>
+                  )}
+                  <span className="ms-auto hidden items-center gap-1 text-muted-foreground sm:flex">
+                    <Kbd>Ctrl</Kbd>
+                    <Kbd>S</Kbd>
+                    {t("editor.save_hint")}
+                  </span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">{t("editor.code")}</span>
+              )}
+            </div>
+            <div className="min-h-0 flex-1">
+              {current !== undefined ? (
+                <CodeEditor
+                  root={`${dir}@${branch}`}
+                  path={current}
+                  value={files[current] ?? ""}
+                  onChange={(v) => setEdits((x) => ({ ...x, [current]: v }))}
+                  onSave={() => void save()}
+                  readOnly={!writable}
+                  typesOverlay={types.data?.env_d_ts}
+                  npmTypes={npmTypes.data?.files}
+                  diagnostics={diagnostics}
+                  files={files}
+                  label={t("editor.code_label", { path: current })}
                 />
-                <span className="truncate">
-                  {t("editor.last_build", {
-                    id: lastBuild.id ?? "",
-                    status: lastBuild.status ?? "",
-                    ms: lastBuild.build_ms ?? 0,
-                  })}
+              ) : loaded.data ? (
+                <div className="flex h-full items-center justify-center p-6 text-center text-body text-muted-foreground">
+                  {t("editor.no_file_open")}
+                </div>
+              ) : (
+                <Skeleton className="h-full w-full rounded-none" />
+              )}
+            </div>
+            {diagnostics.length > 0 && (
+              <div className="flex max-h-40 shrink-0 flex-col border-t">
+                <h3 className="flex h-8 shrink-0 items-center gap-2 px-3 font-medium text-micro text-muted-foreground uppercase tracking-wide">
+                  {t("editor.diagnostics")}
+                  <span className="rounded-sm bg-muted px-1 tabular-nums">
+                    {formatNumber(diagnostics.length)}
+                  </span>
+                </h3>
+                <ul aria-label={t("editor.diagnostics")} className="overflow-auto pb-1">
+                  {diagnostics.map((d, i) => (
+                    <li
+                      // biome-ignore lint/suspicious/noArrayIndexKey: diagnostics have no id
+                      key={i}
+                    >
+                      <button
+                        type="button"
+                        className="flex w-full min-w-0 items-start gap-2 px-3 py-1 text-start font-mono text-mono outline-none hover:bg-muted focus-visible:bg-muted"
+                        onClick={() => d.file && setActive(d.file)}
+                      >
+                        {d.severity === "warning" ? (
+                          <TriangleAlert
+                            aria-label={t("editor.warning")}
+                            className="mt-0.5 size-3.5 shrink-0 text-warning-foreground"
+                          />
+                        ) : (
+                          <CircleAlert
+                            aria-label={t("editor.error")}
+                            className="mt-0.5 size-3.5 shrink-0 text-destructive-foreground"
+                          />
+                        )}
+                        <span className="min-w-0 break-all">
+                          <span className="text-muted-foreground">
+                            {d.file ?? ""}
+                            {d.line ? `:${d.line}:${d.column ?? 1}` : ""} [{d.source}]
+                          </span>{" "}
+                          {d.message}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div
+              className="flex h-7 shrink-0 items-center gap-3 border-t bg-muted px-3 text-meta text-muted-foreground"
+              role="status"
+            >
+              {lastBuild ? (
+                <span
+                  className={cn(
+                    "flex min-w-0 items-center gap-1.5 truncate",
+                    lastBuild.status === "failed" && "text-destructive-foreground",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full",
+                      lastBuild.status === "ready"
+                        ? "bg-success"
+                        : lastBuild.status === "failed"
+                          ? "bg-destructive"
+                          : "bg-info",
+                    )}
+                  />
+                  <span className="truncate">
+                    {t("editor.last_build", {
+                      id: lastBuild.id ?? "",
+                      status: lastBuild.status ?? "",
+                      ms: lastBuild.build_ms ?? 0,
+                    })}
+                  </span>
                 </span>
+              ) : (
+                <span>{t("editor.not_built")}</span>
+              )}
+              {errors > 0 && (
+                <span className="text-destructive-foreground tabular-nums">
+                  {t("editor.errors", { n: errors })}
+                </span>
+              )}
+              <span className="ms-auto shrink-0 tabular-nums">
+                {pending > 0 ? t("editor.unsaved", { n: pending }) : t("editor.clean")}
               </span>
-            ) : (
-              <span>{t("editor.not_built")}</span>
-            )}
-            {errors > 0 && (
-              <span className="text-destructive-foreground tabular-nums">
-                {t("editor.errors", { n: errors })}
-              </span>
-            )}
-            <span className="ms-auto shrink-0 tabular-nums">
-              {pending > 0 ? t("editor.unsaved", { n: pending }) : t("editor.clean")}
-            </span>
-            {current && (
-              <span className="hidden shrink-0 sm:inline">{languageOf(current)}</span>
-            )}
-          </div>
-        </section>
-      </div>
+              {current && <span className="hidden shrink-0 sm:inline">{languageOf(current)}</span>}
+            </div>
+          </section>
+        </div>
         {script.data && (
           <div className="min-w-0 overflow-hidden rounded-xl border bg-card 2xl:h-[calc(100dvh-17rem)] 2xl:min-h-[560px]">
             <TestPanel script={script.data} build={build} lastBuild={lastBuild} />

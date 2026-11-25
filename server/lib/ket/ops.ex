@@ -611,6 +611,7 @@ defmodule Ket.Ops do
     Ket.Ops.ScriptVersions.Files,
     Ket.Ops.ScriptVersions.Get,
     Ket.Ops.ScriptVersions.List,
+    Ket.Ops.ScriptVersions.NpmTypes,
     Ket.Ops.Scripts.CanaryStatus,
     Ket.Ops.Scripts.Create,
     Ket.Ops.Scripts.Delete,

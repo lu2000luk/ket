@@ -5,7 +5,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { History, Radio, Search } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { type FilterDef, FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
 import { Ago, Json, LogLines, Mono, StatusBadge } from "@/components/scripts/parts";
 import { Spans, TestResult } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";

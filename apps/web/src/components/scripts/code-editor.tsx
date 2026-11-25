@@ -35,12 +35,24 @@ for (const d of [ts.typescriptDefaults, ts.javascriptDefaults]) {
 }
 ts.typescriptDefaults.addExtraLib(ketTypes, "file:///node_modules/@ket/script-types/index.d.ts");
 ts.javascriptDefaults.addExtraLib(ketTypes, "file:///node_modules/@ket/script-types/index.d.ts");
-// shortcut: URL and npm: imports type as `any` (no TS2307 squiggles on code that builds); serve the `.d.ts` of the
-// script's pinned imports (08 §2.4) when the script-types endpoint lands
+// URL and npm: imports type as `any` (no TS2307 squiggles on code that builds); bare npm imports get the `.d.ts` of
+// the pinned versions from script_versions.npm_types (setNpmTypes)
 const REMOTE_MODULES =
   'declare module "https://*";\ndeclare module "http://*";\ndeclare module "npm:*";\n';
 ts.typescriptDefaults.addExtraLib(REMOTE_MODULES, "file:///node_modules/@ket/remote-modules.d.ts");
 ts.javascriptDefaults.addExtraLib(REMOTE_MODULES, "file:///node_modules/@ket/remote-modules.d.ts");
+
+// the runtime has console.* (workerd; a scratch run streams it), and a scratch source is a function body, so a
+// top-level `return` (TS1108) is fine there; a script that does it gets the server build's diagnostic instead
+const RUNTIME_GLOBALS = `declare var console: {
+  log(...a: unknown[]): void; info(...a: unknown[]): void; warn(...a: unknown[]): void;
+  error(...a: unknown[]): void; debug(...a: unknown[]): void;
+};
+`;
+for (const d of [ts.typescriptDefaults, ts.javascriptDefaults]) {
+  d.addExtraLib(RUNTIME_GLOBALS, "file:///node_modules/@ket/runtime-globals.d.ts");
+  d.setDiagnosticsOptions({ ...d.getDiagnosticsOptions(), diagnosticCodesToIgnore: [1108] });
+}
 
 let overlay: monaco.IDisposable[] = [];
 /** The project overlay (`.ket/env.d.ts` from script_types.generate): typed config keys, models, connectors. */
@@ -52,6 +64,16 @@ function setOverlay(text: string | undefined) {
         ts.javascriptDefaults.addExtraLib(text, "file:///.ket/env.d.ts"),
       ]
     : [];
+}
+
+let npm: monaco.IDisposable[] = [];
+/** The declaration files of the script's pinned npm imports, under `file:///node_modules/` (08 §2.4). */
+function setNpmTypes(files: Record<string, string> | undefined) {
+  for (const d of npm) d.dispose();
+  npm = Object.entries(files ?? {}).flatMap(([p, text]) => [
+    ts.typescriptDefaults.addExtraLib(text, `file:///${p}`),
+    ts.javascriptDefaults.addExtraLib(text, `file:///${p}`),
+  ]);
 }
 
 const uriOf = (root: string, path: string) => monaco.Uri.parse(`file:///${root}/${path}`);
@@ -79,6 +101,7 @@ export default function CodeEditor({
   onChange,
   readOnly,
   typesOverlay,
+  npmTypes,
   diagnostics,
   label,
   onSave,
@@ -112,6 +135,7 @@ export default function CodeEditor({
   }, [label]);
 
   useEffect(() => setOverlay(typesOverlay), [typesOverlay]);
+  useEffect(() => setNpmTypes(npmTypes), [npmTypes]);
 
   // models of a root (script dir @ branch) go when the editor leaves it, so a long session does not pile them up
   useEffect(
@@ -122,17 +146,7 @@ export default function CodeEditor({
     [root],
   );
 
-  useEffect(() => {
-    const ed = editor.current;
-    if (!ed) return;
-    const m = modelFor(root, path, value);
-    if (ed.getModel() !== m) ed.setModel(m);
-    else if (m.getValue() !== value) m.setValue(value);
-  }, [root, path, value]);
-
-  useEffect(() => editor.current?.updateOptions({ readOnly: !!readOnly }), [readOnly]);
-
-  // the other files of the working copy as models too, so relative imports between them resolve and type-check;
+  // (declared before the open file's effect so its first type check sees them) the other files of the working copy as models too, so relative imports between them resolve and type-check;
   // a file gone from the working copy loses its model
   useEffect(() => {
     if (!files) return;
@@ -143,6 +157,16 @@ export default function CodeEditor({
       if (p !== path && !(p in files)) m.dispose();
     }
   }, [root, path, files]);
+
+  useEffect(() => {
+    const ed = editor.current;
+    if (!ed) return;
+    const m = modelFor(root, path, value);
+    if (ed.getModel() !== m) ed.setModel(m);
+    else if (m.getValue() !== value) m.setValue(value);
+  }, [root, path, value]);
+
+  useEffect(() => editor.current?.updateOptions({ readOnly: !!readOnly }), [readOnly]);
 
   // server diagnostics (bundle errors, forbidden imports) as markers on their files
   useEffect(() => {
