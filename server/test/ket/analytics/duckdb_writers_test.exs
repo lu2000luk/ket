@@ -192,7 +192,10 @@ defmodule Ket.Analytics.DuckDBWritersTest do
            ]
 
     # a content token: a retry after a timeout that did commit is dropped, not counted twice
-    assert q(ctx.duck, "SELECT count(*) FROM ket_insert_tokens WHERE token LIKE '%:ai_requests:%'") ==
+    assert q(
+             ctx.duck,
+             "SELECT count(*) FROM ket_insert_tokens WHERE token LIKE '%:ai_requests:%'"
+           ) ==
              [[1]]
   end
 

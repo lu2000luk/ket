@@ -89,6 +89,7 @@ defmodule Ket.Analytics.Dialect.CH do
   def merge(:uniq, col), do: "uniqMerge(#{col})"
   def merge(:arg_min, col), do: "argMinMerge(#{col})"
   def merge(:arg_max, col), do: "argMaxMerge(#{col})"
+  def merge(:arg_max_if, col), do: "argMaxIfMerge(#{col})"
   def merge(:sum, col), do: "sumMerge(#{col})"
   def merge(:count, col), do: "countMerge(#{col})"
 
@@ -183,4 +184,63 @@ defmodule Ket.Analytics.Dialect.CH do
 
   @impl true
   def explain_estimate(sql), do: "EXPLAIN ESTIMATE #{sql}"
+
+  # ---- stores (#195): the text the DSR, retention, squash and export SQL had before ----
+
+  @impl true
+  def str(x), do: "toString(#{x})"
+
+  @impl true
+  def now64, do: "now64(3)"
+
+  @impl true
+  def from_unix_s(x), do: "toDateTime(#{x}, 'UTC')"
+
+  @impl true
+  def to_datetime(x), do: "toDateTime(#{x}, 'UTC')"
+
+  @impl true
+  def to_unix_ms(x), do: "toUnixTimestamp64Milli(#{x})"
+
+  @impl true
+  def time_ms(x), do: "toUnixTimestamp64Milli(toDateTime64(#{x}, 3, 'UTC'))"
+
+  @impl true
+  def add_days(x, days), do: "#{x} + toIntervalDay(#{days})"
+
+  @impl true
+  def lower(x), do: "lowerUTF8(#{x})"
+
+  @impl true
+  def to_float(x), do: "toFloat64(#{x})"
+
+  @impl true
+  def position(haystack, needle), do: "position(#{haystack}, #{needle})"
+
+  @impl true
+  def in_list(x, list), do: "#{x} IN #{list}"
+
+  @impl true
+  def lookup(x, from, to) do
+    at = "indexOf(#{from}, #{x})"
+    "if(#{at} > 0, arrayElement(#{to}, #{at}), #{x})"
+  end
+
+  @impl true
+  def list_concat(a, b), do: "arrayConcat(#{a}, #{b})"
+
+  @impl true
+  def json_array_field(col, key, field),
+    do:
+      "arrayMap(x -> JSONExtractString(x, #{lit(field)}), JSONExtractArrayRaw(#{col}, #{lit(key)}))"
+
+  @impl true
+  def json_row(cols),
+    do: "formatRowNoNewline('JSONEachRow', #{Enum.map_join(cols, ", ", &quote_ident/1)})"
+
+  @impl true
+  def star_except(cols), do: "* EXCEPT (#{Enum.join(cols, ", ")})"
+
+  @impl true
+  def tuple_gt(lhs, rhs), do: "(#{Enum.join(lhs, ", ")}) > (#{Enum.join(rhs, ", ")})"
 end

@@ -22,10 +22,15 @@ defmodule Ket.Pipelines.Export do
   later (an edge or batcher stuck behind the WAL for longer) is in no file, and aggregate tables are windowed by
   event time, so an offline batch flushed hours late does not re-export its merged user, session or exposure row.
   Re-run such windows with `exports.backfill` (`rerun: true`).
+
+  A backend that writes export files on the Ket node instead (`Ket.Analytics.copies_exports?/0`, DuckDB; 11 §4.4)
+  runs the same steps through `Ket.Pipelines.Export.Local`: its SELECTs, `COPY` to a file, Ket uploads it. Filters,
+  column selection and stats are built with the active dialect, so ClickHouse runs the statements it always did.
   shortcut: no ingest watermark gates the window yet; hold windows on the batchers' checkpoints when one exists.
   """
 
   alias Ket.Pipelines.{Destination, Sign}
+  alias Ket.Pipelines.Export.Local
 
   @ident ~r/\A[A-Za-z_][A-Za-z0-9_]{0,62}\z/
 
@@ -134,7 +139,11 @@ defmodule Ket.Pipelines.Export do
     with :ok <- ident(ctx.database),
          :ok <- ident(ctx.canon_fn),
          {:ok, src} <- source(ctx.database, table, ctx[:cluster]) do
-      {inner, watermark} = query(table, src, ctx.canon_fn)
+      {inner, watermark} =
+        if local?(),
+          do: Local.query(table, src, ctx.canon_fn),
+          else: query(table, src, ctx.canon_fn)
+
       dir = dir(dest, table, run)
       file = "#{run.id}-0.#{ext(dest)}"
       qid = &"#{run.id}-#{table}-#{&1}"
@@ -153,15 +162,7 @@ defmodule Ket.Pipelines.Export do
            {:ok, stats} <-
              stats(ctx.conn, filtered, watermark, params, out_cols, qid.("stats"), lim.()),
            :ok <-
-             write(
-               ctx.conn,
-               sink(dest, join(dir, file), format(dest)),
-               select,
-               params,
-               stats,
-               dest,
-               {qid.("data"), lim.()}
-             ),
+             write(ctx.conn, {dir, file}, select, params, stats, dest, {qid.("data"), lim.()}),
            manifest = manifest(table, run, stats, select, [file], dest, out_cols),
            :ok <-
              write_manifest(ctx.conn, dest, join(dir, "_manifest.json"), manifest, qid, lim.()) do
@@ -192,6 +193,12 @@ defmodule Ket.Pipelines.Export do
     s = (deadline - System.monotonic_time(:millisecond)) |> div(1000) |> min(3_600) |> max(1)
     {s, s * 1000 + 100_000}
   end
+
+  # exports written as local files by the database and uploaded by Ket (DuckDB)
+  defp local?, do: Ket.Analytics.copies_exports?()
+
+  # reads on a local-file backend stay off its writer (`:batch` is a writer pool there)
+  defp read_opts(opts), do: if(local?(), do: [{:read_only, true} | opts], else: opts)
 
   defp ident(v),
     do: if(is_binary(v) and v =~ @ident, do: :ok, else: {:error, :invalid_identifier})
@@ -292,13 +299,16 @@ defmodule Ket.Pipelines.Export do
   # one filter as SQL with its parameter; only fixed SQL and the checked column name are interpolated
   defp condition(col, kind, op, value, name) when op in ~w(in not_in) do
     with {:ok, expr, type, values} <- typed(col, kind, value) do
-      sql_op = if op == "in", do: "IN", else: "NOT IN"
-      {:ok, "#{expr} #{sql_op} {#{name}:Array(#{type})}", %{name => values}}
+      in_list = Ket.Analytics.dialect().in_list(expr, "{#{name}:Array(#{type})}")
+      {:ok, if(op == "in", do: in_list, else: "NOT (#{in_list})"), %{name => values}}
     end
   end
 
-  defp condition(col, _kind, "contains", value, name),
-    do: {:ok, "position(toString(`#{col}`), {#{name}:String}) > 0", %{name => to_string(value)}}
+  defp condition(col, _kind, "contains", value, name) do
+    d = Ket.Analytics.dialect()
+    pos = d.position(d.str(d.quote_ident(col)), "{#{name}:String}")
+    {:ok, "#{pos} > 0", %{name => to_string(value)}}
+  end
 
   defp condition(col, kind, op, value, name) do
     with {:ok, expr, type, v} <- typed(col, kind, value) do
@@ -313,23 +323,25 @@ defmodule Ket.Pipelines.Export do
   end
 
   # a value that is not a number / time fails the run as a setting error, never a silent 0
-  defp typed(col, :number, value),
-    do: convert(col, value, &num/1, "a number", {"toFloat64(`#{col}`)", "Float64"})
+  defp typed(col, kind, value), do: typed(col, kind, value, Ket.Analytics.dialect())
 
-  defp typed(col, :time, value),
+  defp typed(col, :number, value, d),
+    do: convert(col, value, &num/1, "a number", {d.to_float(d.quote_ident(col)), "Float64"})
+
+  defp typed(col, :time, value, d),
     do:
       convert(
         col,
         value,
         &time/1,
         "an RFC 3339 time, a date or epoch milliseconds",
-        {"toUnixTimestamp64Milli(toDateTime64(`#{col}`, 3, 'UTC'))", "Int64"}
+        {d.time_ms(d.quote_ident(col)), "Int64"}
       )
 
-  defp typed(col, {:integer, type}, value),
-    do: convert(col, value, &int(&1, type), "an integer of #{type}", {"`#{col}`", type})
+  defp typed(col, {:integer, type}, value, d),
+    do: convert(col, value, &int(&1, type), "an integer of #{type}", {d.quote_ident(col), type})
 
-  defp typed(col, :string, value), do: {:ok, "toString(`#{col}`)", "String", str(value)}
+  defp typed(col, :string, value, d), do: {:ok, d.str(d.quote_ident(col)), "String", str(value)}
 
   defp convert(col, value, fun, what, {expr, type}) do
     converted = value |> List.wrap() |> Enum.map(fun)
@@ -402,16 +414,21 @@ defmodule Ket.Pipelines.Export do
   # shortcut: the stats scan reads the window a second time; take written_rows from the insert summary and
   # min/max from the minmax index when exports of large windows get slow
   defp stats(conn, select, watermark, params, out_cols, qid, {max_s, timeout}) do
+    d = Ket.Analytics.dialect()
+
     sql = """
-    SELECT count(), toUnixTimestamp64Milli(min(#{watermark})), toUnixTimestamp64Milli(max(#{watermark}))
+    SELECT count(), #{d.to_unix_ms("min(#{watermark})")}, #{d.to_unix_ms("max(#{watermark})")}
     FROM (#{select})
     """
 
-    case Ket.Analytics.query({sql, params},
-           conn: conn,
-           settings: [query_id: qid] ++ settings(nil, max_s),
-           timeout: timeout,
-           multipart: true
+    case Ket.Analytics.query(
+           {sql, params},
+           read_opts(
+             conn: conn,
+             settings: [query_id: qid] ++ settings(nil, max_s),
+             timeout: timeout,
+             multipart: true
+           )
          ) do
       {:ok, %{rows: [[n, min, max]]}} ->
         hash = out_cols |> Enum.map(fn {n, t} -> [n, " ", t, "\n"] end) |> sha256()
@@ -426,6 +443,14 @@ defmodule Ket.Pipelines.Export do
 
   # the result columns of the inner SELECT, as ClickHouse types them
   defp describe(conn, select, params, qid) do
+    if local?(),
+      do: Local.describe(conn, select, params),
+      else: ch_describe(conn, select, params, qid)
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  defp ch_describe(conn, select, params, qid) do
     case Ket.Analytics.query({"DESCRIBE TABLE (#{select})", params},
            conn: conn,
            settings: [query_id: qid] ++ settings(nil),
@@ -458,16 +483,22 @@ defmodule Ket.Pipelines.Export do
 
       true ->
         jsonl? = dest.format == :jsonl
-
-        exprs =
-          Enum.map_join(cols, ", ", fn
-            {n, "JSON" <> _} when jsonl? -> "`#{n}`"
-            {n, "JSON" <> _} -> "toJSONString(`#{n}`) AS `#{n}`"
-            {n, t} when t in ["UUID", "Nullable(UUID)"] -> "toString(`#{n}`) AS `#{n}`"
-            {n, _} -> "`#{n}`"
-          end)
+        d = Ket.Analytics.dialect()
+        json_text = if local?(), do: &d.str/1, else: &"toJSONString(#{&1})"
+        exprs = Enum.map_join(cols, ", ", &column_expr(&1, d, jsonl?, json_text))
 
         {:ok, "SELECT #{exprs} FROM (#{inner})", cols}
+    end
+  end
+
+  defp column_expr({n, t}, d, jsonl?, json_text) do
+    q = d.quote_ident(n)
+
+    case t do
+      "JSON" <> _ when jsonl? -> q
+      "JSON" <> _ -> "#{json_text.(q)} AS #{q}"
+      t when t in ["UUID", "Nullable(UUID)"] -> "#{d.str(q)} AS #{q}"
+      _ -> q
     end
   end
 
@@ -476,8 +507,12 @@ defmodule Ket.Pipelines.Export do
   # an empty window writes only its manifest
   defp write(_conn, _sink, _select, _params, %{rows: 0}, _dest, _qid), do: :ok
 
-  defp write(conn, {sink, sink_params}, select, params, _stats, dest, {qid, {max_s, timeout}}),
-    do:
+  defp write(conn, {dir, file}, select, params, _stats, dest, {qid, {max_s, timeout}}) do
+    if local?() do
+      Local.write(dest, join(dir, file), {select, params}, conn, timeout)
+    else
+      {sink, sink_params} = sink(dest, join(dir, file), format(dest))
+
       exec(
         conn,
         "INSERT INTO FUNCTION #{sink} #{select}",
@@ -486,10 +521,18 @@ defmodule Ket.Pipelines.Export do
         qid,
         timeout
       )
+    end
+  end
 
   defp write_manifest(_conn, %{kind: :http}, _path, _manifest, _qid, _lim), do: :ok
 
   defp write_manifest(conn, dest, path, manifest, qid, {max_s, timeout}) do
+    if local?(),
+      do: Local.upload(dest, path, Jason.encode!(manifest), timeout),
+      else: ch_manifest(conn, dest, path, manifest, qid, {max_s, timeout})
+  end
+
+  defp ch_manifest(conn, dest, path, manifest, qid, {max_s, timeout}) do
     {sink, sink_params} = sink(dest, path, "RawBLOB")
     sql = "INSERT INTO FUNCTION #{sink} SELECT {manifest:String}"
 
@@ -578,9 +621,11 @@ defmodule Ket.Pipelines.Export do
   @doc false
   # `https://<account>.blob.core.windows.net/<container>[/prefix]` split for azureBlobStorage
   def azure(url) do
-    %URI{scheme: scheme, host: host, path: path} = URI.parse(url)
+    %URI{path: path} = uri = URI.parse(url)
     [container | rest] = path |> String.trim("/") |> String.split("/")
-    %{account_url: "#{scheme}://#{host}", container: container, prefix: Enum.join(rest, "/")}
+    # a non-default port stays (an emulator such as Azurite)
+    account = URI.to_string(%URI{uri | path: nil, query: nil, fragment: nil, userinfo: nil})
+    %{account_url: account, container: container, prefix: Enum.join(rest, "/")}
   end
 
   # Basic credentials in the URL userinfo (url() sends them as Authorization: Basic)
@@ -627,40 +672,18 @@ defmodule Ket.Pipelines.Export do
   @doc """
   Writes a tiny probe object (`<prefix>/_ket_probe/<random>.json`; for `http` one JSONEachRow line POSTed to the
   URL) through ClickHouse, then removes it where Ket can: S3/GCS (SigV4 DELETE) and Azure (Shared Key DELETE)
-  through `Ket.Egress`. ClickHouse cannot delete files, so a `file` probe stays (`removed: false`).
+  through `Ket.Egress`. ClickHouse cannot delete files, so a `file` probe stays (`removed: false`); on a
+  local-file backend (DuckDB) Ket uploads the probe itself (`Ket.Pipelines.Export.Local.upload/4`) and removes a
+  `file` probe too.
   """
   @spec probe(map(), map()) :: map()
   def probe(dest, ctx) do
     t0 = System.monotonic_time(:millisecond)
     path = "_ket_probe/" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower) <> ".json"
-    qid = "probe-" <> Path.basename(path, ".json")
 
     body = Jason.encode!(%{ket_probe: true, destination_id: dest.id, at: DateTime.utc_now()})
 
-    write =
-      case dest.kind do
-        :http ->
-          {sink, p} = sink(dest, path, "JSONEachRow")
-
-          exec(
-            ctx.conn,
-            "INSERT INTO FUNCTION #{sink} SELECT 1 AS ket_probe",
-            p,
-            settings(dest),
-            qid
-          )
-
-        _ ->
-          {sink, p} = sink(dest, path, "RawBLOB")
-
-          exec(
-            ctx.conn,
-            "INSERT INTO FUNCTION #{sink} SELECT {probe:String}",
-            Map.put(p, "probe", body),
-            settings(dest),
-            qid
-          )
-      end
+    write = if local?(), do: Local.upload(dest, path, body), else: ch_probe(dest, path, body, ctx)
 
     result =
       case write do
@@ -675,6 +698,28 @@ defmodule Ket.Pipelines.Export do
     Map.put(result, :latency_ms, System.monotonic_time(:millisecond) - t0)
   end
 
+  defp ch_probe(dest, path, body, ctx) do
+    qid = "probe-" <> Path.basename(path, ".json")
+
+    case dest.kind do
+      :http ->
+        {sink, p} = sink(dest, path, "JSONEachRow")
+
+        exec(
+          ctx.conn,
+          "INSERT INTO FUNCTION #{sink} SELECT 1 AS ket_probe",
+          p,
+          settings(dest),
+          qid
+        )
+
+      _ ->
+        {sink, p} = sink(dest, path, "RawBLOB")
+        sql = "INSERT INTO FUNCTION #{sink} SELECT {probe:String}"
+        exec(ctx.conn, sql, Map.put(p, "probe", body), settings(dest), qid)
+    end
+  end
+
   defp probe_path(%{kind: :http}, _path), do: nil
   defp probe_path(_d, path), do: path
 
@@ -685,9 +730,15 @@ defmodule Ket.Pipelines.Export do
   end
 
   defp remove(%{kind: :azure} = d, path) do
-    %{account_url: base, container: c, prefix: prefix} = azure(d.url)
-    url = Enum.join([base, c | Enum.reject([prefix, path], &(&1 == ""))], "/")
+    url = Local.azure_url(d, path)
     delete(url, Sign.azure("DELETE", url, %{account: d.access_key_id, key: d.secret_access_key}))
+  end
+
+  # a local-file backend wrote the probe itself (`Ket.Pipelines.Export.Local`), so it can remove it; the path is
+  # the destination's checked relative path under the install's root
+  # sobelow_skip ["Traversal.FileModule"]
+  defp remove(%{kind: :file} = d, path) do
+    if local?(), do: {File.rm(Local.file_path(d, path)) == :ok, nil}, else: {false, nil}
   end
 
   defp remove(_d, _path), do: {false, nil}

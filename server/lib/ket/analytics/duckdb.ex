@@ -12,6 +12,10 @@ defmodule Ket.Analytics.DuckDB do
     * Deletes run in slices of `:chunk` rows (default 100k), one writer call each, so a large TTL delete
       interleaves with ingest instead of holding the writer.
     * TTLs are `Ket.Analytics.Janitor` deletes; backups are file copies (`Ket.Analytics.DuckDB.Backup`).
+    * A DELETE marks its table in `ket_purge_pending`; `purge_physical/2` of such a table rewrites it
+      (`Ket.Analytics.DuckDB.Compact`, #195), so erased rows leave the file.
+    * Exports are `COPY (select) TO <file>` (`export/4`, `Ket.Analytics.DuckDB.Export`); the caller uploads the
+      file (no `httpfs`: a query never downloads an extension).
 
   `conn:` takes the pool atoms (the node's owner) or an owner's name or pid (tests start their own).
   """
@@ -19,7 +23,18 @@ defmodule Ket.Analytics.DuckDB do
 
   alias Ket.Analytics.{Capabilities, Error, Result, Schema}
   alias Ket.Analytics.Dialect.DuckDB, as: Dialect
-  alias Ket.Analytics.DuckDB.{Backup, Conn, Layout, Migrator, Owner, Values, Writer}
+
+  alias Ket.Analytics.DuckDB.{
+    Backup,
+    Compact,
+    Conn,
+    Export,
+    Layout,
+    Migrator,
+    Owner,
+    Values,
+    Writer
+  }
 
   @schema "ket"
   @pools [:read, :write, :batch]
@@ -169,17 +184,46 @@ defmodule Ket.Analytics.DuckDB do
 
   @impl true
   def delete(table, {where, params}, opts) do
-    t = Writer.q(Writer.bare(table))
+    name = Writer.bare(table)
+    t = Writer.q(name)
     limit = Integer.to_string(Keyword.get(opts, :chunk, 100_000))
     sub = ["SELECT rowid FROM ", t, " WHERE ", where, " LIMIT ", limit]
     {sql, params} = Dialect.render(["DELETE FROM ", t, " WHERE rowid IN (", sub, ")"], params)
-    delete_chunks(sql, params, opts)
+    delete_chunks(name, sql, params, opts)
   end
 
-  # until a slice deletes nothing; DuckDB's DELETE returns the count
-  defp delete_chunks(sql, params, opts) do
-    case write(opts, &Conn.query(&1, sql, params, :write)) do
-      {:ok, %Result{rows: [[n]]}} when is_integer(n) and n > 0 -> delete_chunks(sql, params, opts)
+  # until a slice deletes nothing; DuckDB's DELETE returns the count. A slice that removed rows marks the table
+  # for the physical purge's rewrite in the same writer call.
+  defp delete_chunks(name, sql, params, opts) do
+    fun = fn conn ->
+      with {:ok, %Result{rows: [[n]]}} = ok when is_integer(n) and n > 0 <-
+             Conn.query(conn, sql, params, :write),
+           :ok <- mark_pending(conn, name),
+           do: ok
+    end
+
+    case write(opts, fun) do
+      {:ok, %Result{rows: [[n]]}} when is_integer(n) and n > 0 ->
+        delete_chunks(name, sql, params, opts)
+
+      {:ok, _} ->
+        :ok
+
+      error ->
+        error
+    end
+  end
+
+  @pending "ket_purge_pending"
+
+  defp mark_pending(_conn, @pending), do: :ok
+  defp mark_pending(_conn, "ket_insert_tokens"), do: :ok
+
+  defp mark_pending(conn, name) do
+    sql =
+      "INSERT INTO #{@pending} VALUES ($1, CAST(now() AS TIMESTAMP)) ON CONFLICT (table_name) DO NOTHING"
+
+    case Conn.query(conn, sql, [name], :write) do
       {:ok, _} -> :ok
       error -> error
     end
@@ -192,10 +236,18 @@ defmodule Ket.Analytics.DuckDB do
     write(opts, &ok(Conn.query(&1, sql, params, :write)))
   end
 
-  # deleted rows are reclaimed at a checkpoint; the table rewrite of 11 §4.4 arrives with #195. An open read
-  # transaction refuses a plain CHECKPOINT: the rows are already gone, DuckDB reclaims at its next one.
+  # `:all` (the Janitor, hourly): a CHECKPOINT, which drops row groups whose rows are all deleted. A table (the
+  # weekly physical purge, 06 §5.6.3): rewritten when a DELETE marked it (`Compact`), so the erased rows leave the
+  # file's blocks. An open read transaction refuses a CHECKPOINT: the rows are already invisible and DuckDB
+  # reclaims them at its next one.
   @impl true
-  def purge_physical(_table, opts) do
+  def purge_physical(:all, opts), do: checkpoint(opts)
+
+  def purge_physical(table, opts) do
+    with {:ok, _} <- write(opts, &Compact.run(&1, Writer.bare(table))), do: checkpoint(opts)
+  end
+
+  defp checkpoint(opts) do
     case write(opts, &Conn.query(&1, "CHECKPOINT", [], :write)) do
       {:ok, _} -> :ok
       {:error, %Error{message: m} = e} -> if m =~ "other transactions", do: :ok, else: {:error, e}
@@ -225,9 +277,12 @@ defmodule Ket.Analytics.DuckDB do
 
   # ---- reads ----
 
+  # `inline: true`: parameters as literals, for statements DuckDB cannot prepare (`DESCRIBE`)
   @impl true
   def query({sql, params}, opts) do
-    {sql, params} = Dialect.render(sql, params)
+    {sql, params} =
+      if opts[:inline], do: {Dialect.inline(sql, params), %{}}, else: Dialect.render(sql, params)
+
     run(opts, &Conn.query(&1, sql, params, :read))
   end
 
@@ -356,6 +411,11 @@ defmodule Ket.Analytics.DuckDB do
   end
 
   defp canonical(t), do: t
+
+  # `COPY (select) TO <file>` on a read connection (11 §4.4, `Ket.Analytics.DuckDB.Export`)
+  @impl true
+  def export(stmt, path, format, opts),
+    do: run(Keyword.put(opts, :read_only, true), &Export.copy(&1, stmt, path, format))
 
   # a backup copy of the database file (`Ket.Analytics.DuckDB.Backup`)
   @impl true
