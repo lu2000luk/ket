@@ -27,7 +27,11 @@ export function DetailLayout({
       )}
     >
       <div className="flex min-w-0 flex-col gap-8">{children}</div>
-      <aside aria-label={asideLabel} className="flex min-w-0 flex-col gap-6 lg:border-s lg:ps-6">
+      {/* below lg the facts/triage come first, so the controls are not under the whole event */}
+      <aside
+        aria-label={asideLabel}
+        className="order-first flex min-w-0 flex-col gap-6 lg:order-none lg:border-s lg:ps-6"
+      >
         {aside}
       </aside>
     </div>

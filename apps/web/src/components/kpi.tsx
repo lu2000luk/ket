@@ -100,6 +100,9 @@ export function KpiCard({
           <Skeleton className="h-3 w-16" />
         ) : error ? (
           <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
+        ) : previous === undefined ? (
+          // no comparison on this page: a "No previous period" on every tile is noise
+          <span />
         ) : (
           <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
         )}
