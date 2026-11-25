@@ -130,7 +130,14 @@ export function generate(specText) {
       risk: op["x-ket-risk"] ?? null,
       confirm: op["x-ket-confirm"] ?? null,
       dryRun: op["x-ket-dry-run"] === true,
+      idempotent: op["x-ket-idempotent"] === true,
+      longRunning: op["x-ket-long-running"] === true,
+      sensitive: op["x-ket-sensitive"] === true,
+      secretOutput: op["x-ket-secret-output"] === true,
+      approval: op["x-ket-approval"] === true,
       deprecated: op.deprecated === true,
+      sunset: op["x-ket-sunset"] ?? null,
+      errors: op["x-ket-errors"] ?? [],
     };
     table.push(`  ${JSON.stringify(op.operationId)}: ${JSON.stringify(route)},\n`);
   }
@@ -168,7 +175,20 @@ export interface Route {
   readonly risk: string | null;
   readonly confirm: string | null;
   readonly dryRun: boolean;
+  /** a retry with the same input applies nothing twice */
+  readonly idempotent: boolean;
+  readonly longRunning: boolean;
+  /** sudo mode: a dashboard session gets \`403 reauth_required\` unless it re-entered its password lately */
+  readonly sensitive: boolean;
+  /** the output holds a secret shown once: an \`Idempotency-Key\` retry is a \`conflict\` */
+  readonly secretOutput: boolean;
+  /** may wait for a second member's approval (\`409 approval_required\`) */
+  readonly approval: boolean;
   readonly deprecated: boolean;
+  /** the sunset date (\`YYYY-MM-DD\`) of a deprecated Op */
+  readonly sunset: string | null;
+  /** the \`Ket.Error\` codes the Op can answer */
+  readonly errors: readonly string[];
 }
 
 /** The route of every Op. */

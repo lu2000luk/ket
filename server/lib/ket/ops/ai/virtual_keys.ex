@@ -323,6 +323,7 @@ defmodule Ket.Ops.AI.VirtualKeys.Create do
     output: Output,
     http: {:post, "/api/v1/environments/:env_id/ai/virtual-keys"},
     risk: :write,
+    sensitive: true,
     toolset: :ai,
     undo: {:inverse, "ai_virtual_keys.revoke"},
     examples: [

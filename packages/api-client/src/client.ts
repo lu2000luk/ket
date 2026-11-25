@@ -41,6 +41,73 @@ export interface ClientOptions {
   retry?: { attempts?: number; baseMs?: number };
   /** called after every answer (also errors), e.g. for logging request ids */
   onResponse?: (event: ResponseEvent) => void;
+  /**
+   * An Op call answered `403 reauth_required` (sudo mode for `sensitive` Ops, dashboard sessions only): re-enter
+   * the password (`POST /api/v1/session/reauth`) and resolve true to retry the call once.
+   */
+  onReauthRequired?: (error: KetApiError) => boolean | Promise<boolean>;
+}
+
+/** One environment of `/api/v1/me`. */
+export interface MeEnvironment {
+  id: string;
+  slug: string;
+  name: string;
+  kind: string;
+}
+
+/** `GET /api/v1/me`: the calling member, what it can open, and the realtime socket token. */
+export interface Me {
+  member: { id: string; email: string; name: string | null };
+  orgs: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    role: string;
+    permissions: string[];
+    projects: Array<{
+      id: string;
+      slug: string;
+      name: string;
+      timezone?: string;
+      role: string | null;
+      permissions: string[];
+      environments: MeEnvironment[];
+    }>;
+  }>;
+  /** 1 h token for `/socket`; fetch `/me` again for a fresh one */
+  socket_token: string;
+  features: Record<string, unknown>;
+  /** dashboard session only: send as `x-ket-csrf` */
+  csrf_token?: string;
+  session?: { id: string; expires_at: string; sudo_until: string | null };
+  /** member token only: the key that called */
+  credential?: { key_id: string; kind: string };
+}
+
+/** `GET /api/v1/instance` (public). */
+export interface Instance {
+  version: string;
+  auth_methods: string[];
+  setup_required: boolean;
+  source_url: string | null;
+}
+
+/** One Op of `GET /api/v1/ops` (public): what a UI needs to gate buttons and fill a command palette. */
+export interface CatalogEntry {
+  name: string;
+  summary: string;
+  permission: string;
+  scope: "org" | "project" | "environment";
+  risk: string;
+  confirm: string;
+  dry_run: boolean;
+  sensitive: boolean;
+  toolset: string;
+  method: string;
+  /** `/api/v1/...` with `:param` segments */
+  path: string;
+  deprecated: boolean;
 }
 
 export interface ResponseEvent {
@@ -185,7 +252,15 @@ export class Client {
     opts: CallOptions = {},
   ): Promise<CallResult<OpOutput<N>>> {
     const req = buildRequest(name, input as Record<string, unknown>);
-    const res = await this.send(name, req.method, req.path, req.body, opts, "application/json");
+    let res: Response;
+    try {
+      res = await this.send(name, req.method, req.path, req.body, opts, "application/json");
+    } catch (e) {
+      const reauth = this.options.onReauthRequired;
+      if (!(isKetApiError(e) && e.code === "reauth_required" && reauth && (await reauth(e))))
+        throw e;
+      res = await this.send(name, req.method, req.path, req.body, opts, "application/json");
+    }
     return {
       data: (await readJson(res)) as OpOutput<N>,
       status: res.status,
@@ -224,6 +299,38 @@ export class Client {
             }),
           },
     ) as BatchResults<C>;
+  }
+
+  /** `GET /api/v1/me` with the session cookie or a member token (`ket_pat_`). */
+  async me(opts: CallOptions = {}): Promise<Me> {
+    const res = await this.send("api.me", "GET", "/api/v1/me", undefined, opts, "application/json");
+    return (await readJson(res)) as Me;
+  }
+
+  /** `GET /api/v1/instance`: version, sign-in methods, `setup_required`, the AGPL source link. */
+  async instance(opts: CallOptions = {}): Promise<Instance> {
+    const res = await this.send(
+      "api.instance",
+      "GET",
+      "/api/v1/instance",
+      undefined,
+      opts,
+      "application/json",
+    );
+    return (await readJson(res)) as Instance;
+  }
+
+  /** `GET /api/v1/ops`: every Op of the server with its permission, scope, risk and sudo facts. */
+  async catalog(opts: CallOptions = {}): Promise<CatalogEntry[]> {
+    const res = await this.send(
+      "api.ops",
+      "GET",
+      "/api/v1/ops",
+      undefined,
+      opts,
+      "application/json",
+    );
+    return ((await readJson(res)) as { items: CatalogEntry[] }).items;
   }
 
   /** The pages of a list Op, following `next` until the last page. */

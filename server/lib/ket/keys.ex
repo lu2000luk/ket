@@ -184,6 +184,47 @@ defmodule Ket.Keys do
 
   def count_call(_actor, _op, _ip, _ok?), do: :ok
 
+  @doc """
+  Marks a call of deprecated Op `op` on the calling key (08 §3.2): `api_keys.last_deprecated_call_at` /
+  `last_deprecated_op`, coalesced by the 60 s flush of `Ket.Keys.Cache`. Actors without a key (sessions) are skipped.
+  """
+  @spec note_deprecated(Ket.Actor.t(), String.t()) :: :ok | :error
+  def note_deprecated(%Ket.Actor{key_id: id}, op) when is_binary(id),
+    do: Cache.note_deprecated(id, op)
+
+  def note_deprecated(_actor, _op), do: :ok
+
+  @socket_salt "ket socket token v1"
+  @socket_ttl_s 3600
+
+  @doc """
+  A 1 h token for the realtime socket (`/socket`, 08 §2.7), signed with `KET_SECRET_KEY_BASE`. `claims` names the
+  credential (`%{"s" => session_id}`, `%{"k" => key_id}` or `%{"m" => member_id}`); the socket re-checks it on
+  connect, so a revoked key or ended session stops working there too. `{token, expires_at}`.
+  """
+  @spec socket_token(map()) :: {String.t(), DateTime.t()}
+  def socket_token(claims) when is_map(claims) do
+    now = System.system_time(:second)
+
+    {Plug.Crypto.sign(socket_secret(), @socket_salt, claims, signed_at: now),
+     DateTime.from_unix!(now + @socket_ttl_s)}
+  end
+
+  @doc "The claims of a live socket token, or `:error` (forged, expired, malformed)."
+  @spec verify_socket_token(term()) :: {:ok, map()} | :error
+  def verify_socket_token(token) when is_binary(token) do
+    case Plug.Crypto.verify(socket_secret(), @socket_salt, token, max_age: @socket_ttl_s) do
+      {:ok, claims} when is_map(claims) -> {:ok, claims}
+      _ -> :error
+    end
+  end
+
+  def verify_socket_token(_token), do: :error
+
+  # shortcut: dev and test installs without KET_SECRET_KEY_BASE share a fixed secret (boot requires it in prod)
+  defp socket_secret,
+    do: Application.get_env(:ket, :boot, [])[:secret_key_base] || "ket-dev-socket-token-secret"
+
   @usage_rows 100_000
 
   @doc """

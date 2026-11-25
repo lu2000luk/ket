@@ -49,6 +49,26 @@ function key(over: Partial<ApiKey> = {}): ApiKey {
 const TOKEN = "ket_sat_9kLmxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 
 describe("/:org/settings/api-keys", () => {
+  it("flags a key that still calls a deprecated Op (08 §3.2)", async () => {
+    const api = mockApi({
+      requests: signedIn(owner),
+      ops: {
+        "keys.list": () => ({
+          keys: [
+            key({
+              last_deprecated_op: "flags.old_list",
+              last_deprecated_call_at: "2026-11-21T09:00:00Z",
+            }),
+          ],
+          next: null,
+        }),
+      },
+    });
+    const { findByRole } = renderRoute("/acme/settings/api-keys", { api });
+    const table = await findByRole("table", { name: "API keys" });
+    expect(within(table).getByText("Calls deprecated flags.old_list")).toBeTruthy();
+  });
+
   it("lists keys with grants, restrictions, expiry and the exceeds-creator warning", async () => {
     const api = mockApi({
       requests: signedIn(owner),

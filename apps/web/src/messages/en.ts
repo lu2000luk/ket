@@ -542,6 +542,9 @@ export const en = {
   "keys.never_expires": "never expires",
   "keys.never_help": "A key that never expires keeps working until it is revoked.",
   "keys.never_used": "Never used",
+  "keys.deprecated_call": "Calls deprecated {op}",
+  "keys.deprecated_help":
+    "Last called the deprecated Op {op} at {at}; move it to the replacement before the sunset date.",
   "keys.new_key": "New API key",
   "keys.new_key_body": "The token is shown once, right after it is created.",
   "keys.new_token": "New token",

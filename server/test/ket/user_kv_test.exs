@@ -429,6 +429,35 @@ defmodule Ket.UserKVTest do
       assert ops == %{"users.kv_delete" => 1, "users.kv_set" => 4}
     end
 
+    test "users.kv_incr: the app-API form of user.kv.incr (#106 parity)", c do
+      run = fn actor, extra ->
+        Ops.run(
+          "users.kv_incr",
+          actor,
+          Map.merge(%{"env_id" => c.op_env, "user_id" => c.user}, extra)
+        )
+      end
+
+      assert {:ok, %{key: "n", value: 1, version: v1}} = run.(c.admin, %{"key" => "n"})
+
+      assert {:ok, %{value: 6, version: v2}} =
+               run.(c.admin, %{"key" => "n", "by" => 5, "idem" => "x"})
+
+      assert v2 > v1
+      # the same idempotency key adds nothing twice
+      assert {:ok, %{value: 6}} = run.(c.admin, %{"key" => "n", "by" => 5, "idem" => "x"})
+      assert {:ok, %{value: 4}} = run.(c.admin, %{"key" => "n", "by" => -2})
+      assert {:error, %Error{code: :forbidden}} = run.(c.viewer, %{"key" => "n"})
+      assert {:error, %Error{}} = run.(c.admin, %{"key" => "$flags.x"})
+
+      assert {:ok, %{value: 4}} =
+               Ops.run("users.kv_get", c.viewer, %{
+                 "env_id" => c.op_env,
+                 "user_id" => c.user,
+                 "key" => "n"
+               })
+    end
+
     test "script actors cannot reach reserved keys through the Ops either", c do
       # scripts have no Ops permission yet (Authz grants them nothing): forbidden before the key check
       assert {:error, %Error{code: :forbidden}} =

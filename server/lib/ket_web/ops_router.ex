@@ -23,16 +23,20 @@ defmodule KetWeb.OpsRouter do
      with `secret_output` (or a batch calling one) keeps no body, its retry is a `conflict`.
   6. `Ket.Ops.run/4` (cast, authz, confirm gate, audit with ip and user agent), then `200` with the output as
      JSON, or RFC 9457 problem+json (`KetWeb.Problem`) for a `%Ket.Error{}`. A deprecated Op (`deprecated:` in
-     `use Ket.Op`) adds `Deprecation`, `Sunset` and `Link` headers and counts `ket_api_deprecated_calls_total`.
+     `use Ket.Op`) adds `Deprecation`, `Sunset` and `Link` headers, counts `ket_api_deprecated_calls_total` and
+     marks the calling key (`api_keys.last_deprecated_call_at` / `last_deprecated_op`, `Ket.Keys.note_deprecated/2`).
 
-  Routes besides the Ops: `GET /api/v1/openapi.json` (the committed document, public, ETag), `POST /api/v1/batch`
+  Routes besides the Ops: `GET /api/v1/openapi.json` (the committed document, public, ETag), `GET /api/v1/ops` (the
+  Op catalog for UI gating and the command palette: name, summary, permission, scope, risk, confirm, dry_run,
+  sensitive, method and path; public like the document), `POST /api/v1/batch`
   (≤ 50 `{name, input}` calls, each authorized and audited on its own, non-atomic, results in order, one
   rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`, and `scripts.scratch_stream` through
   `KetWeb.ScratchStream` when the request accepts `text/event-stream`.
 
   Dashboard calls authenticate with the `ket_session` cookie instead (`KetWeb.Session.rest_actor/1`; `x-ket-csrf` on
-  every non-GET): the member acts in the org of the resource each call names. `keys.create`/`keys.rotate` need sudo
-  mode (`403 reauth_required`, 08 §2.8).
+  every non-GET): the member acts in the org of the resource each call names. Ops declared `sensitive: true`
+  (`keys.create`, `keys.rotate`, `secrets.reveal`, `ai_virtual_keys.create`) need sudo mode for a session
+  (`403 reauth_required`, 08 §2.8); API credentials are not asked.
   """
   @behaviour Plug
 
@@ -124,6 +128,10 @@ defmodule KetWeb.OpsRouter do
        when m in ["GET", "HEAD"],
        do: openapi(conn)
 
+  defp route(%{method: m, path_info: ["api", "v1", "ops"]} = conn, _rid)
+       when m in ["GET", "HEAD"],
+       do: catalog(conn)
+
   defp route(%{method: "POST", path_info: ["api", "v1", "batch"]} = conn, rid),
     do: serve(conn, rid, &batch_cost/1, &batch_mode/3)
 
@@ -158,7 +166,7 @@ defmodule KetWeb.OpsRouter do
     conn = deprecation(conn, op)
     mode = if op.secret_output, do: :secret, else: :store
 
-    case sudo(conn, name) do
+    case sudo(conn, op) do
       :ok -> serve(conn, rid, fn _ -> 1 end, &{run_op(&1, &2, &3, op, path_params), mode})
       {:error, e} -> Problem.send(conn, e)
     end
@@ -228,12 +236,9 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
-  # 08 §2.8 sudo mode: a browser session issues credentials only within 10 minutes of re-entering its password;
-  # API credentials are not asked (they need keys:write themselves)
-  # shortcut: a fixed list until Ops carry a `sensitive` flag (08 §2.8 names secrets reveal, role changes, ...)
-  @sudo_ops ~w(keys.create keys.rotate)
-
-  defp sudo(conn, name) when name in @sudo_ops do
+  # 08 §2.8 sudo mode: a browser session runs `sensitive` Ops only within 10 minutes of re-entering its password;
+  # API credentials are not asked (they need the Op's permission themselves)
+  defp sudo(conn, %{sensitive: true}) do
     with [] <- get_req_header(conn, "authorization"),
          {:ok, _token, session} <- session(conn),
          false <- Accounts.sudo?(session) do
@@ -243,7 +248,7 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
-  defp sudo(_conn, _name), do: :ok
+  defp sudo(_conn, _op), do: :ok
 
   defp client_ip(conn),
     do:
@@ -430,6 +435,7 @@ defmodule KetWeb.OpsRouter do
         end
 
       input = Map.merge(base, path)
+      note_deprecated(op, actor)
       Ops.run(op.name, Session.in_org(actor, input), input, audit_opts(conn))
     end
   end
@@ -497,6 +503,15 @@ defmodule KetWeb.OpsRouter do
   defp count_deprecated(op),
     do: :telemetry.execute([:ket, :api, :deprecated_call], %{count: 1}, %{op: op.name})
 
+  defp deprecated_call(op, actor) do
+    count_deprecated(op)
+    note_deprecated(op, actor)
+  end
+
+  # 08 §3.2: the calling key's `last_deprecated_call_at` / `last_deprecated_op`
+  defp note_deprecated(%{deprecated: nil}, _actor), do: :ok
+  defp note_deprecated(op, actor), do: Keys.note_deprecated(actor, op.name)
+
   @doc false
   def http_date(%Date{} = d),
     do: d |> DateTime.new!(~T[00:00:00]) |> Calendar.strftime("%a, %d %b %Y %H:%M:%S GMT")
@@ -556,7 +571,7 @@ defmodule KetWeb.OpsRouter do
   defp batch_item(%{"name" => name} = call, actor, rid, opts) when is_binary(name) do
     case {Map.get(call, "input", %{}), Map.keys(call) -- ["name", "input"]} do
       {%{} = input, []} ->
-        with {:ok, op} <- Ops.fetch(name), do: count_deprecated(op)
+        with {:ok, op} <- Ops.fetch(name), do: deprecated_call(op, actor)
 
         case Ops.run(name, Session.in_org(actor, input), input, opts) do
           {:ok, output} -> %{ok: true, output: output}
@@ -572,6 +587,42 @@ defmodule KetWeb.OpsRouter do
     do: failed(Error.new(:invalid_input, "each call is {name, input}"), rid)
 
   defp failed(e, rid), do: %{ok: false, error: Problem.body(e, rid)}
+
+  # --- the Op catalog ------------------------------------------------------------------------------------------
+
+  @catalog Jason.encode!(%{
+             items:
+               for op <- Ops.all() do
+                 {method, path} = op.http
+
+                 %{
+                   name: op.name,
+                   summary: op.summary,
+                   permission: op.permission,
+                   scope: op.scope,
+                   risk: op.risk,
+                   confirm: op.confirm,
+                   dry_run: op.dry_run,
+                   sensitive: op.sensitive,
+                   toolset: op.toolset,
+                   method: method |> Atom.to_string() |> String.upcase(),
+                   path: path,
+                   deprecated: op.deprecated != nil
+                 }
+               end
+           })
+
+  @doc false
+  def catalog_json, do: @catalog
+
+  # a compile-time constant of the Op registry
+  # sobelow_skip ["XSS.SendResp"]
+  defp catalog(conn) do
+    conn
+    |> put_resp_header("cache-control", "public, max-age=300")
+    |> put_resp_content_type("application/json")
+    |> send_resp(200, @catalog)
+  end
 
   # --- the OpenAPI document --------------------------------------------------------------------------------------
 
