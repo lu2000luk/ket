@@ -863,8 +863,10 @@ defmodule Ket.Ops do
 
   # OD-26: without pii:read, a pii_output Op masks the values of PII-tagged keys (read fresh: a new tag applies now)
   defp pii_mask(%{pii_output: true}, actor, target) do
-    if target.project_id && not Ket.Authz.can?(actor, "pii:read", target),
-      do: target.project_id |> Ket.Events.pii_properties() |> Map.keys() |> MapSet.new()
+    # 07 §5.14 control 4: the agent always sees PII masked until org setting `agent.allow_pii_read` exists
+    if target.project_id &&
+         (actor.kind == :agent or not Ket.Authz.can?(actor, "pii:read", target)),
+       do: target.project_id |> Ket.Events.pii_properties() |> Map.keys() |> MapSet.new()
   end
 
   defp pii_mask(_op, _actor, _target), do: nil
