@@ -2,6 +2,7 @@ defmodule Ket.Query.TrendsCompileTest do
   # Structural asserts on the compiled statement: tenant scoping, bound params, injection safety, planner
   # choice, limits. No ClickHouse needed.
   use ExUnit.Case, async: true
+  @moduletag :golden
 
   alias Ket.Query
   alias Ket.Test.Golden
@@ -22,8 +23,11 @@ defmodule Ket.Query.TrendsCompileTest do
   end
 
   defp compile!(over, opts \\ []) do
-    {:ok, [c | _] = all} = Query.compile(ast(over), @opts ++ opts)
-    Golden.check!("trends", {ast(over), @opts ++ opts}, all)
+    {:ok, [c | _]} =
+      Golden.check!("trends", {ast(over), @opts ++ opts}, fn ->
+        Query.compile(ast(over), @opts ++ opts)
+      end)
+
     c
   end
 

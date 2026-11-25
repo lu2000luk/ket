@@ -1,6 +1,7 @@
 defmodule Ket.Query.PathsCompileTest do
   # Structural asserts on the compiled paths statement and its validation. No ClickHouse needed.
   use ExUnit.Case, async: true
+  @moduletag :golden
 
   alias Ket.Query
   alias Ket.Test.Golden
@@ -13,8 +14,9 @@ defmodule Ket.Query.PathsCompileTest do
   end
 
   defp compile!(over \\ %{}) do
-    {:ok, [c] = all} = Query.compile(ast(over), @opts)
-    Golden.check!("paths", {ast(over), @opts}, all)
+    {:ok, [c]} =
+      Golden.check!("paths", {ast(over), @opts}, fn -> Query.compile(ast(over), @opts) end)
+
     c
   end
 

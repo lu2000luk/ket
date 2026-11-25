@@ -1,6 +1,7 @@
 defmodule Ket.Query.RetentionCompileTest do
   # Structural asserts on the compiled retention statement and its validation. No ClickHouse needed.
   use ExUnit.Case, async: true
+  @moduletag :golden
 
   alias Ket.Query
   alias Ket.Test.Golden
@@ -21,8 +22,9 @@ defmodule Ket.Query.RetentionCompileTest do
   end
 
   defp compile!(over \\ %{}) do
-    {:ok, [c] = all} = Query.compile(ast(over), @opts)
-    Golden.check!("retention", {ast(over), @opts}, all)
+    {:ok, [c]} =
+      Golden.check!("retention", {ast(over), @opts}, fn -> Query.compile(ast(over), @opts) end)
+
     c
   end
 
