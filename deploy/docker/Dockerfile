@@ -49,5 +49,11 @@ USER ket
 # the image runs as non-root, which cannot delegate a cgroup subtree (workerd, ket-symbolizer); see README
 # "Resource limits for scripts"
 ENV LANG=C.UTF-8 KET_WORKERD_MODE=nocgroup KET_SYMBOLIZER_MODE=nocgroup KET_TSC_BIN=/opt/tsc/lib/tsc
+# container defaults so `docker run` needs only KET_SECRET_KEY_BASE and the ClickHouse credentials: the app DB is the
+# embedded libSQL file and ClickHouse is the compose service name; never default a secret
+ENV KET_PUBLIC_URL=http://localhost:8080 KET_APP_DB_URL=file:/var/lib/ket/app.db KET_CH_URL=http://clickhouse:8123/ket
+# public listener (KET_HTTP_PORT) and admin/health port (KET_ADMIN_PORT); app DB, WAL, objects and GeoIP live in the volume
+EXPOSE 8080 9090
+VOLUME /var/lib/ket
 ENTRYPOINT ["/opt/ket/bin/ket"]
 CMD ["start"]

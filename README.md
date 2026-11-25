@@ -34,6 +34,14 @@ docker compose down -v                  # stop and wipe all data (ket-data, ch-d
 
 The admin port is published to loopback only (`127.0.0.1:9090`). Migrations run on boot (`KET_AUTO_MIGRATE=true`).
 
+Without compose, the image runs as is: it exposes 8080 (public) and 9090 (admin/health), keeps its data in the volume `/var/lib/ket`, and defaults `KET_PUBLIC_URL=http://localhost:8080`, `KET_APP_DB_URL=file:/var/lib/ket/app.db` and `KET_CH_URL=http://clickhouse:8123/ket`. Only the secret and the ClickHouse credentials are required:
+
+```sh
+docker run -d -p 8080:8080 -p 127.0.0.1:9090:9090 -v ket-data:/var/lib/ket \
+  -e KET_SECRET_KEY_BASE="$(openssl rand -base64 64 | tr -d '\n')" \
+  -e KET_CH_URL=http://<clickhouse-host>:8123/ket -e KET_CH_USER=ket -e KET_CH_PASSWORD=<password> ket:local
+```
+
 ### Resource limits for scripts
 
 The image runs as the non-root user `ket`, which cannot create cgroups, so it defaults to `KET_WORKERD_MODE=nocgroup`: workerd processes run without memory/CPU/pids limits (the watchdog still kills runaways). To enforce limits, set `KET_WORKERD_MODE=process` and run the container as root with a private cgroup namespace and `SYS_ADMIN` (`docker run --user root --cgroupns=private --cap-add SYS_ADMIN ...`), or give the container a delegated cgroup v2 subtree. If delegation fails, Ket logs a warning and runs without limits.
