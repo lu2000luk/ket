@@ -1658,6 +1658,8 @@ Added (Milestone B, #99): an AST insight (trends, funnel, …) may carry `viz` t
 
 **Tiles and views**: dashboard tiles gain `type`: `insight` (today), `text` (markdown), `stat`, `view` (an SQL insight whose transform returns `blocks`: a script-defined layout of charts, tables and stats). Dashboard-level variables apply to every tile. Arbitrary HTML/JS components are not rendered in the dashboard origin (it holds the member session); sandboxed iframe components are later.
 
+As built (Milestone F, OXU-325): `Ket.Insights.Dashboards` (`dashboards`, `dsh_` ids, project level) stores a name, description, ordered `tiles` (≤ 50; `id`, `type`, `insight_id`, `text` ≤ 10 000 chars, `title`, `w` 1–12 twelfths, `h` 1–8 rows, `viz`) and `variables` (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`). Ops: `dashboards.list` (paged), `get`, `create`, `update`, `delete`, `add_tile` (optional `index`; ids generated when absent), `remove_tile`, `layout_update` (order and sizes of the existing tiles), `variables_update`. Tiles referencing another project's insight are rejected; a tile whose insight was deleted stays and shows "Missing insight". Until transforms run, a `view` tile shows its SQL insight's untransformed result.
+
 **Reports** (`Ket.Insights.Reports`, Oban cron in the project timezone, R-12 windows): a scheduled snapshot of a dashboard or a list of insights.
 
 ```sql

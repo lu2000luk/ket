@@ -55,7 +55,8 @@ export function InsightPickerDialog({
     try {
       await onPick({
         insight: chosen,
-        type: as === "insight" && chosen.query.kind === "sql" && chosen.query.transform ? "view" : as,
+        type:
+          as === "insight" && chosen.query.kind === "sql" && chosen.query.transform ? "view" : as,
       });
       close();
     } finally {
@@ -98,6 +99,7 @@ export function InsightPickerDialog({
                 </p>
               ) : (
                 rows.map((i) => (
+                  // biome-ignore lint/a11y/useSemanticElements: a rich row (name, age, kind) acting as one radio of the list
                   <button
                     key={i.id}
                     type="button"

@@ -18,6 +18,8 @@ import { DataTable } from "@/components/charts/chart-frame";
 import { toColumns } from "@/components/charts/data";
 import { fmtNumber, fmtRatio } from "@/components/charts/format";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
+import type { Range } from "@/components/filter-bar";
+import { renderMarkdown } from "@/components/git/highlight";
 import { KindLabel } from "@/components/insights/kinds";
 import { ResultView, type Viz } from "@/components/insights/result-view";
 import { formatKpi, KpiCard } from "@/components/kpi";
@@ -37,7 +39,6 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
-import { renderMarkdown } from "@/components/git/highlight";
 import { useOpQuery } from "@/lib/api";
 import {
   type DashboardVariables,
@@ -48,7 +49,6 @@ import {
   withVariables,
 } from "@/lib/dashboards";
 import { type MessageKey, t } from "@/lib/i18n";
-import type { Range } from "@/components/filter-bar";
 import type {
   FunnelResult,
   InsightQuery,
@@ -158,12 +158,20 @@ export function DashboardTile({
         data-tile={tile.id}
       >
         <div className="absolute end-2 top-2 z-10">{menu}</div>
-        {tile.type === "text" ? <div className="min-h-0 flex-1 overflow-auto p-4 pe-12">{body}</div> : body}
+        {tile.type === "text" ? (
+          <div className="min-h-0 flex-1 overflow-auto p-4 pe-12">{body}</div>
+        ) : (
+          body
+        )}
       </Panel>
     );
 
   return (
-    <Panel className={cn("flex min-w-0 flex-col overflow-hidden", span)} style={style} data-tile={tile.id}>
+    <Panel
+      className={cn("flex min-w-0 flex-col overflow-hidden", span)}
+      style={style}
+      data-tile={tile.id}
+    >
       <header className="flex h-11 shrink-0 items-center gap-2 ps-4 pe-2">
         {title && (
           <h2 className="min-w-0 truncate text-section" title={title}>
@@ -301,25 +309,39 @@ function AstTileBody({
   const { viz: saved, ...ast } = insight.query as InsightQuery & { viz?: Viz };
   const viz = { ...saved, ...(tile.viz as Viz | undefined) };
   const stat = tile.type === "stat";
+  const filtersKey = JSON.stringify(ctx.variables.filters ?? []);
+  // the saved query is identified by the insight's version, the dashboard filters by their JSON
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   const sent = useMemo(() => {
-    const q = withVariables(ast as InsightQuery, ctx.range, ctx.variables.interval);
+    const q = withVariables(
+      ast as InsightQuery,
+      ctx.range,
+      ctx.variables.interval,
+      ctx.variables.filters,
+    );
     return stat && q.kind === "trends" ? { ...q, compare: "previous_period" as const } : q;
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the saved query is identified by the insight's version
-  }, [insight.id, insight.updated_at, ctx.range, ctx.variables.interval, stat]);
+  }, [insight.id, insight.updated_at, ctx.range, ctx.variables.interval, filtersKey, stat]);
   const result = useInsightQuery(ctx.envId, sent);
   useTick(tick, result.refresh);
 
   if (result.isError)
-    return (
-      <QueryError error={result.error} retry={() => void result.refetch()} className="m-4" />
+    return <QueryError error={result.error} retry={() => void result.refetch()} className="m-4" />;
+  if (!result.data)
+    return stat ? (
+      <StatValue label={tileLabel(tile, insight)} loading />
+    ) : (
+      <ChartSkeleton height={Math.max(height - 8, 40)} />
     );
-  if (!result.data) return stat ? <StatValue label={tileLabel(tile, insight)} loading /> : <ChartSkeleton height={Math.max(height - 8, 40)} />;
   const r = result.data;
   if (stat) return <AstStat label={tileLabel(tile, insight)} result={r} />;
   return (
     <div className={cn(result.isFetching && "opacity-60")}>
       {r.kind === "trends" && viz.type !== "number" && viz.type !== "table" ? (
-        <TrendsChart result={r} mode={(viz.type ?? "line") as TimeSeriesMode} height={height - 36} />
+        <TrendsChart
+          result={r}
+          mode={(viz.type ?? "line") as TimeSeriesMode}
+          height={height - 36}
+        />
       ) : r.kind === "funnel" && r.results?.length ? (
         <FunnelSteps result={r} />
       ) : (
@@ -377,7 +399,9 @@ function TrendsChart({
     [shown],
   );
   if (!cols.xs.length)
-    return <p className="py-8 text-center text-muted-foreground text-sm">{t("insights.no_data")}</p>;
+    return (
+      <p className="py-8 text-center text-muted-foreground text-sm">{t("insights.no_data")}</p>
+    );
   return (
     <TimeSeries
       cols={cols}
@@ -539,8 +563,7 @@ function Markdown({ text }: { text: string }): ReactNode {
       live = false;
     };
   }, [text]);
-  if (!text.trim())
-    return <p className="text-muted-foreground text-sm">{t("dash.text_empty")}</p>;
+  if (!text.trim()) return <p className="text-muted-foreground text-sm">{t("dash.text_empty")}</p>;
   if (html === null) return <p className="whitespace-pre-wrap text-body">{text}</p>;
   return (
     <div
@@ -550,4 +573,3 @@ function Markdown({ text }: { text: string }): ReactNode {
     />
   );
 }
-

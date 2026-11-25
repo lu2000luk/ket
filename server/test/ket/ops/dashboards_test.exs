@@ -116,7 +116,10 @@ defmodule Ket.Ops.DashboardsTest do
     {:ok, %{id: id}} =
       run(c, "dashboards.create", %{
         "name" => "D",
-        "tiles" => [%{"id" => "a", "insight_id" => c.ins}, %{"id" => "b", "text" => "x", "type" => "text"}]
+        "tiles" => [
+          %{"id" => "a", "insight_id" => c.ins},
+          %{"id" => "b", "text" => "x", "type" => "text"}
+        ]
       })
 
     {:ok, _} = run(c, "insights.delete", %{"id" => c.ins})

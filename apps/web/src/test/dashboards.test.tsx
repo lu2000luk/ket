@@ -1,6 +1,6 @@
 // Dashboards against a mocked API client (owner ruling): the list (create, open), the tile grid (each tile type,
 // add, remove with undo, refresh all) and the dashboard variables (range in the URL, saved as the default).
-import { configure, waitFor, within } from "@testing-library/react";
+import { configure, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { OpName } from "@/lib/api";
 import { move, sizeOf, sqlVariables, withVariables } from "@/lib/dashboards";
@@ -122,7 +122,9 @@ describe("dashboards list", () => {
     const dlg = await r.findByRole("dialog");
     await r.user.type(within(dlg).getByRole("textbox", { name: "Name" }), "Launch");
     await r.user.click(within(dlg).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(r.router.state.location.pathname).toBe(`${BASE}/dashboards/dsh_new`));
+    await waitFor(() =>
+      expect(r.router.state.location.pathname).toBe(`${BASE}/dashboards/dsh_new`),
+    );
     expect(api.calls.find((c) => c.name === "dashboards.create")?.input).toEqual({
       project_id: "prj_app",
       name: "Launch",
@@ -153,7 +155,11 @@ describe("a dashboard", () => {
     expect(q.compare).toBe("previous_period");
     const run = api.calls.find((c) => c.name === "insights.run")?.input as Record<string, unknown>;
     expect(run.id).toBe("ins_plans");
-    expect(Object.keys(run.variables as object).sort()).toEqual(["date_from", "date_to", "interval"]);
+    expect(Object.keys(run.variables as object).sort()).toEqual([
+      "date_from",
+      "date_to",
+      "interval",
+    ]);
   });
 
   it("adds an insight as a number and removes a tile with undo", async () => {
@@ -195,10 +201,12 @@ describe("a dashboard", () => {
     );
     await r.user.click(await r.findByRole("button", { name: "Undo" }));
     await waitFor(() =>
-      expect(api.calls.filter((c) => c.name === "dashboards.add_tile").at(-1)?.input).toMatchObject({
-        tile: { id: "t_text", type: "text" },
-        index: 0,
-      }),
+      expect(api.calls.filter((c) => c.name === "dashboards.add_tile").at(-1)?.input).toMatchObject(
+        {
+          tile: { id: "t_text", type: "text" },
+          index: 0,
+        },
+      ),
     );
   });
 
@@ -222,6 +230,37 @@ describe("a dashboard", () => {
         project_id: "prj_app",
         id: "dsh_1",
         variables: { range: "7d" },
+      }),
+    );
+  });
+});
+
+describe("dashboard filters", () => {
+  it("adds the dashboard's filters to every tile and saves them", async () => {
+    const api = apiWith({
+      "dashboards.get": () => dashboard([TILES[0], TILES[1]]),
+      "dashboards.variables_update": (input) => dashboard([TILES[0]], input.variables as never),
+    });
+    const r = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
+    await r.findByRole("cell", { name: "pro" });
+    await r.user.click(r.getByRole("button", { name: "Filters" }));
+    await r.user.click(await r.findByRole("button", { name: "Add filter" }));
+    fireEvent.change(r.getByRole("combobox", { name: "Property" }), { target: { value: "plan" } });
+    fireEvent.change(r.getByRole("textbox", { name: "Value" }), { target: { value: "pro" } });
+    const f = { scope: "event", prop: "plan", op: "eq", value: "pro" };
+    await waitFor(() => {
+      const q = api.calls.filter((c) => c.name === "insights.query").at(-1)?.input;
+      expect((q as { filters?: unknown[] }).filters).toEqual([f]);
+    });
+    await waitFor(() => {
+      const run = api.calls.filter((c) => c.name === "insights.run").at(-1)?.input;
+      expect((run as { variables: { filters?: unknown[] } }).variables.filters).toEqual([f]);
+    });
+    await r.user.keyboard("{Escape}");
+    await r.user.click(await r.findByRole("button", { name: "Save as default" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "dashboards.variables_update")?.input).toMatchObject({
+        variables: { range: "30d", filters: [f] },
       }),
     );
   });

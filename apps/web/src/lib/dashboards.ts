@@ -1,7 +1,7 @@
 // Saved dashboards (`dsh_`, `dashboards.*`, 02 §10.9): tiles in layout order on a 12-column grid, and dashboard
 // variables every tile gets (the time range and interval; SQL tiles also their declared params).
 import { isRange, type Range, rangeBounds } from "@/components/filter-bar";
-import type { InsightQuery, Interval } from "@/lib/insights/types";
+import type { InsightFilter, InsightQuery, Interval } from "@/lib/insights/types";
 
 export type TileType = "insight" | "stat" | "text" | "view";
 
@@ -23,7 +23,7 @@ export interface DashboardVariables {
   date_from?: string;
   date_to?: string;
   interval?: Interval;
-  filters?: unknown[];
+  filters?: InsightFilter[];
   params?: Record<string, unknown>;
 }
 
@@ -56,11 +56,24 @@ export function sizeOf(tile: Pick<Tile, "w">): Size {
 /** The dashboard's saved range, or 7 days. */
 export const savedRange = (v: DashboardVariables): Range => (isRange(v.range) ? v.range : "7d");
 
-/** An AST insight run under the dashboard's range and interval (the range's bucket when none is set). */
-export function withVariables(q: InsightQuery, range: Range, interval?: Interval): InsightQuery {
+/** The filters of a list that are filled in (a half-written filter row is not applied yet). */
+export const readyFilters = (fs: InsightFilter[] | undefined): InsightFilter[] =>
+  (fs ?? []).filter((f) => (f.scope === "cohort" ? !!f.value : !!f.prop));
+
+/**
+ * An AST insight run under the dashboard's range and interval (the range's bucket when none is set), with the
+ * dashboard's filters added to its own.
+ */
+export function withVariables(
+  q: InsightQuery,
+  range: Range,
+  interval?: Interval,
+  filters?: InsightFilter[],
+): InsightQuery {
   const next: InsightQuery = { ...q, date_range: { from: `-${range}` } };
   if (q.kind !== "paths" && q.kind !== "funnel_correlation")
     next.interval = interval ?? rangeBounds(range).interval;
+  if (filters?.length) next.filters = [...(q.filters ?? []), ...filters];
   return next;
 }
 

@@ -2,7 +2,8 @@
 export const dashboardsEn = {
   "dash.add": "Add",
   "dash.add_insight": "Add insight",
-  "dash.add_insight_body": "Pick a saved insight. It runs with this dashboard's time range and interval.",
+  "dash.add_insight_body":
+    "Pick a saved insight. It runs with this dashboard's time range and interval.",
   "dash.add_insight_ellipsis": "Insight…",
   "dash.add_text": "Add text",
   "dash.add_text_ellipsis": "Text…",
@@ -23,6 +24,10 @@ export const dashboardsEn = {
   "dash.deleted": "Dashboard deleted",
   "dash.edit_text": "Edit text",
   "dash.empty": "No dashboards yet",
+  "dash.filter": "filter",
+  "dash.filters": "Filters",
+  "dash.filters_body":
+    "Every tile gets these filters on top of its own; SQL tiles get them as {filters}. Save as default keeps them.",
   "dash.funnel_summary": "{rate} overall conversion · {users} users completed",
   "dash.empty_body":
     "A dashboard puts saved insights, key numbers and notes on one page that shares a time range.",
@@ -70,7 +75,8 @@ export const dashboardsEn = {
   "dash.tiles": "Tiles",
   "dash.updated_ago": "Updated {ago}",
   "dash.variables_label": "Time range {range}, interval {interval}",
-  "dash.view_no_transform": "A view tile shows its transform's layout; this query has none, so here is its table.",
+  "dash.view_no_transform":
+    "A view tile shows its transform's layout; this query has none, so here is its table.",
   "dash.view_untransformed":
     "Transform {name} has not run (transforms need a deployed transform script), so this is the untransformed result.",
   "insights.actions_for": "Actions for {name}",
@@ -87,6 +93,8 @@ export const dashboardsEn = {
   "insights.search_placeholder": "Search by name",
   "insights.view_col": "View",
   "sql.failed_short": "Failed",
+  "sql.filters": "Filters",
+  "sql.run_options": "More run options",
   "sql.more_actions": "More query actions",
   "sql.subtitle":
     "Query the environment's events, users and sessions in KetQL or ClickHouse SQL, then save the query as an insight.",

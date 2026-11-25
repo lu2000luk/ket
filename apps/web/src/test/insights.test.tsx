@@ -257,9 +257,11 @@ describe("saved insights", () => {
     });
     const { findByRole, user, queryByRole } = renderRoute(`${BASE}/insights`, { api });
     const table = await findByRole("table", { name: "Insights" });
-    expect(within(table).getByRole("link", { name: /^Signups/ }).getAttribute("href")).toBe(
-      `${BASE}/insights/ins_9`,
-    );
+    expect(
+      within(table)
+        .getByRole("link", { name: /^Signups/ })
+        .getAttribute("href"),
+    ).toBe(`${BASE}/insights/ins_9`);
     // a SQL insight opens in the SQL editor
     expect(within(table).getByRole("link", { name: /^Raw/ }).getAttribute("href")).toBe(
       `${BASE}/sql?insight=ins_2`,

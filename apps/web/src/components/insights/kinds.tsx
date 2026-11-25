@@ -26,8 +26,7 @@ const ICON: Record<string, LucideIcon> = {
 };
 
 export const kindIcon = (kind: string): LucideIcon => ICON[kind] ?? ChartNoAxesColumn;
-export const kindLabel = (kind: string) =>
-  ICON[kind] ? t(`kind.${kind}` as MessageKey) : kind;
+export const kindLabel = (kind: string) => (ICON[kind] ? t(`kind.${kind}` as MessageKey) : kind);
 
 /** The kind as an icon and its name, muted (a table cell, a tile's meta line). */
 export function KindLabel({ kind, className }: { kind: string; className?: string }) {

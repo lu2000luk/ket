@@ -5,8 +5,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Ellipsis, LayoutDashboard, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { type Column, DataGrid } from "@/components/data-grid";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { areaTabs, insightHref, NewInsightMenu } from "@/components/insights/area";
 import { ConfirmDialog } from "@/components/insights/dialogs";
@@ -160,9 +160,7 @@ function InsightsList() {
         title={t("insights.title")}
         description={t("insights.subtitle")}
         tabs={areaTabs(base)}
-        actions={
-          canWrite && <NewInsightMenu base={base} canSql={can(project, "sql:read")} />
-        }
+        actions={canWrite && <NewInsightMenu base={base} canSql={can(project, "sql:read")} />}
       />
 
       {list.isError ? (
@@ -208,9 +206,7 @@ function InsightsList() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() =>
-                      void navigate({ to: ".", search: {} as never, replace: true })
-                    }
+                    onClick={() => void navigate({ to: ".", search: {} as never, replace: true })}
                   >
                     {t("filter.clear_all")}
                   </Button>

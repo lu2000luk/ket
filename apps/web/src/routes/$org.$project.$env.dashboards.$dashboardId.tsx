@@ -8,6 +8,7 @@ import {
   BarChart3,
   ChevronDown,
   Ellipsis,
+  ListFilter,
   Pencil,
   Plus,
   RefreshCw,
@@ -21,8 +22,11 @@ import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/da
 import { isRange, RANGES, type Range, useRange } from "@/components/filter-bar";
 import { insightHref } from "@/components/insights/area";
 import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
+import { FilterList } from "@/components/insights/filters";
+import { useVocab } from "@/components/insights/vocab";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
@@ -35,12 +39,14 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { opQuery, useOpMutation, useOpQuery } from "@/lib/api";
 import {
   type Dashboard,
   type DashboardVariables,
   layoutOf,
   move,
+  readyFilters,
   SIZES,
   savedRange,
   sqlVariables,
@@ -48,7 +54,7 @@ import {
 } from "@/lib/dashboards";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { INTERVALS } from "@/lib/insights/ast";
-import type { Interval, SavedInsight } from "@/lib/insights/types";
+import type { InsightFilter, Interval, SavedInsight } from "@/lib/insights/types";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -87,6 +93,8 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
   const canWrite = can(project, "insights:write");
   const [range, setRange] = useRange(savedRange(d.variables));
   const interval = search.interval ?? d.variables.interval;
+  const [filterRows, setFilters] = useState<InsightFilter[]>(() => d.variables.filters ?? []);
+  const filters = readyFilters(filterRows);
   const [refreshedAt, setRefreshedAt] = useState(() => Date.now());
   const [refresh, setRefresh] = useState(0);
   const [dialog, setDialog] = useState<
@@ -156,12 +164,14 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     envId: env.id,
     timeZone: project.timezone,
     range,
-    variables: { ...d.variables, ...(interval ? { interval } : {}) },
-    sqlVariables: sqlVariables(range, { ...d.variables, interval }, refreshedAt),
+    variables: { ...d.variables, ...(interval ? { interval } : {}), filters },
+    sqlVariables: sqlVariables(range, { ...d.variables, interval, filters }, refreshedAt),
     refresh,
   };
   const dirty =
-    range !== savedRange(d.variables) || (interval ?? null) !== (d.variables.interval ?? null);
+    range !== savedRange(d.variables) ||
+    (interval ?? null) !== (d.variables.interval ?? null) ||
+    JSON.stringify(filters) !== JSON.stringify(readyFilters(d.variables.filters));
   const setInterval = (v: Interval | undefined) =>
     void navigate({
       to: ".",
@@ -185,6 +195,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         }
         actions={
           <>
+            <DashboardFilters rows={filterRows} applied={filters.length} onChange={setFilters} />
             <VariablesMenu
               range={range}
               interval={interval}
@@ -201,7 +212,12 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                     project_id: project.id,
                     id: d.id,
                     // an unset interval is left out of the JSON: the saved default goes back to auto
-                    variables: { ...d.variables, range, interval } satisfies DashboardVariables,
+                    variables: {
+                      ...d.variables,
+                      range,
+                      interval,
+                      filters: filters.length ? filters : undefined,
+                    } satisfies DashboardVariables,
                   })
                 }
               >
@@ -320,7 +336,11 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         onClose={() => setDialog(null)}
         onPick={({ insight, type }) =>
           addTile
-            .mutateAsync({ project_id: project.id, id: d.id, tile: { type, insight_id: insight.id } })
+            .mutateAsync({
+              project_id: project.id,
+              id: d.id,
+              tile: { type, insight_id: insight.id },
+            })
             .catch((e) => {
               toast.error(e);
               throw e;
@@ -371,6 +391,53 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
       />
     </Page>
   );
+}
+
+/** Dashboard filters: added to every AST tile's own filters and bound as `{filters}` in SQL tiles. */
+function DashboardFilters({
+  rows,
+  applied,
+  onChange,
+}: {
+  rows: InsightFilter[];
+  applied: number;
+  onChange: (f: InsightFilter[]) => void;
+}) {
+  const { project, env } = Route.useRouteContext();
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button variant="outline" />}>
+        <ListFilter aria-hidden />
+        {t("dash.filters")}
+        {applied > 0 && (
+          <Badge variant="secondary" className="tabular-nums">
+            {applied}
+          </Badge>
+        )}
+      </PopoverTrigger>
+      <PopoverPopup align="end" className="w-[min(36rem,calc(100vw-2rem))]">
+        <PopoverTitle>{t("dash.filters")}</PopoverTitle>
+        <p className="mt-1 mb-3 text-meta text-muted-foreground">{t("dash.filters_body")}</p>
+        <DashboardFilterList rows={rows} onChange={onChange} project={project} env={env} />
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+// the vocabulary loads once the popover opens (the popup mounts its children lazily)
+function DashboardFilterList({
+  rows,
+  onChange,
+  project,
+  env,
+}: {
+  rows: InsightFilter[];
+  onChange: (f: InsightFilter[]) => void;
+  project: Parameters<typeof useVocab>[0];
+  env: Parameters<typeof useVocab>[1];
+}) {
+  const vocab = useVocab(project, env);
+  return <FilterList label={t("dash.filter")} filters={rows} vocab={vocab} onChange={onChange} />;
 }
 
 function VariablesMenu({
@@ -457,4 +524,3 @@ function AddTileMenu({ onPick }: { onPick: (d: "insight" | "text") => void }) {
     </Menu>
   );
 }
-

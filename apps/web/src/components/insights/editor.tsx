@@ -220,7 +220,11 @@ export function InsightEditor({
               <Menu>
                 <MenuTrigger
                   render={
-                    <Button variant="ghost" size="icon-sm" aria-label={t("insights.more_actions")} />
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("insights.more_actions")}
+                    />
                   }
                 >
                   <Ellipsis aria-hidden />

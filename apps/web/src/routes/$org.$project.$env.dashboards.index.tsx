@@ -252,7 +252,12 @@ function DashboardsList() {
         onClose={() => setDialog(null)}
         onSave={async ({ name, description }) => {
           if (dialog?.kind === "rename" && dialog.d) {
-            await update.mutateAsync({ project_id: project.id, id: dialog.d.id, name, description });
+            await update.mutateAsync({
+              project_id: project.id,
+              id: dialog.d.id,
+              name,
+              description,
+            });
             setDialog(null);
             return;
           }

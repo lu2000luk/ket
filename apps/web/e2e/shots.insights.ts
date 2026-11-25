@@ -335,8 +335,18 @@ export const insightShots = (me: unknown): Shot[] => [
     route: `${BASE}/insights/new?kind=trends`,
     ops: insightsOps,
   },
-  { area: "insights", name: "saved-funnel", route: `${BASE}/insights/ins_funnel`, ops: insightsOps },
-  { area: "insights", name: "saved-trends", route: `${BASE}/insights/ins_signups`, ops: insightsOps },
+  {
+    area: "insights",
+    name: "saved-funnel",
+    route: `${BASE}/insights/ins_funnel`,
+    ops: insightsOps,
+  },
+  {
+    area: "insights",
+    name: "saved-trends",
+    route: `${BASE}/insights/ins_signups`,
+    ops: insightsOps,
+  },
   { area: "insights", name: "dashboards", route: `${BASE}/dashboards`, ops: insightsOps },
   { area: "insights", name: "dashboards-empty", route: `${BASE}/dashboards`, ops: empty },
   {

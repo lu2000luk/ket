@@ -8,6 +8,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+  ChevronDown,
   CircleAlert,
   Code,
   Download,
@@ -16,13 +17,16 @@ import {
   Gauge,
   LayoutDashboard,
   Play,
+  RefreshCw,
   Save,
   Square,
   Trash2,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
+import { FilterList } from "@/components/insights/filters";
 import { KindLabel } from "@/components/insights/kinds";
+import { useVocab } from "@/components/insights/vocab";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { isMac } from "@/components/shell/hotkeys";
 import { HistoryList, SavedList, SchemaBrowser } from "@/components/sql/panels";
@@ -593,7 +597,7 @@ function SqlWorkspace() {
                   ))}
                 </SelectPopup>
               </Select>
-              <span className="hidden text-meta text-muted-foreground xl:inline">
+              <span className="hidden text-meta text-muted-foreground 2xl:inline">
                 {t("sql.tab_hint", { keys: isMac() ? "Ctrl+Shift+M" : "Ctrl+M" })}
               </span>
               <div className="ms-auto flex flex-wrap items-center gap-1">
@@ -639,14 +643,6 @@ function SqlWorkspace() {
                     <MenuItem onClick={() => doDownload("json")}>{t("sql.download_json")}</MenuItem>
                   </MenuPopup>
                 </Menu>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void runQuery(true)}
-                  disabled={running || !query.trim()}
-                >
-                  {t("sql.run_fresh")}
-                </Button>
                 {running ? (
                   <Button variant="destructive" size="sm" onClick={() => void cancel()}>
                     <Square aria-hidden />
@@ -659,6 +655,26 @@ function SqlWorkspace() {
                     <Kbd className="ms-1">{isMac() ? "⌘ ↵" : "Ctrl ↵"}</Kbd>
                   </Button>
                 )}
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="icon-sm"
+                        aria-label={t("sql.run_options")}
+                        disabled={running || !query.trim()}
+                      />
+                    }
+                  >
+                    <ChevronDown aria-hidden />
+                  </MenuTrigger>
+                  <MenuPopup align="end">
+                    <MenuItem onClick={() => void runQuery(true)}>
+                      <RefreshCw aria-hidden />
+                      {t("sql.run_fresh")}
+                    </MenuItem>
+                  </MenuPopup>
+                </Menu>
               </div>
             </div>
 
@@ -739,6 +755,12 @@ function SqlWorkspace() {
                       </SelectPopup>
                     </Select>
                   </Field>
+                )}
+                {usedVars.includes("filters") && (
+                  <SqlFilters
+                    value={variables.filters}
+                    onChange={(filters) => setVariables((s) => ({ ...s, filters }))}
+                  />
                 )}
               </fieldset>
             )}
@@ -872,6 +894,24 @@ function SqlWorkspace() {
   );
 }
 
+/** The `{filters}` variable: the insight filter builder (vocabulary loaded only when the query uses it). */
+function SqlFilters({
+  value,
+  onChange,
+}: {
+  value: Variables["filters"];
+  onChange: (f: NonNullable<Variables["filters"]>) => void;
+}) {
+  const { project, env } = Route.useRouteContext();
+  const vocab = useVocab(project, env);
+  return (
+    <div className="flex w-full flex-col gap-1">
+      <span className="font-medium text-sm">{t("sql.filters")}</span>
+      <FilterList label={t("sql.filters")} filters={value} vocab={vocab} onChange={onChange} />
+    </div>
+  );
+}
+
 function ResultNote({ text }: { text: string }) {
   return (
     <div className="flex h-full min-h-32 items-center justify-center rounded-lg border border-dashed px-6 text-center text-muted-foreground text-sm">
@@ -924,8 +964,7 @@ function RunStatus({ run }: { run: RunState }) {
         {t("sql.cancelled")}
       </p>
     );
-  if (run.status === "error")
-    return <StatusBadge tone="error" label={t("sql.failed_short")} />;
+  if (run.status === "error") return <StatusBadge tone="error" label={t("sql.failed_short")} />;
   if (run.status === "done") {
     const m = run.result.meta;
     return (

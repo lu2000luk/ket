@@ -91,7 +91,12 @@ defmodule Ket.Insights.Dashboards do
   @spec page(String.t(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
   def page(project_id, opts),
     do:
-      Repo.Page.query(live(project_id), [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+      Repo.Page.query(
+        live(project_id),
+        [desc: :inserted_at, desc: :id],
+        opts[:limit],
+        opts[:after]
+      )
 
   @doc "Appends a tile (or puts it at `index`); its id is generated when it has none."
   @spec add_tile(String.t(), String.t(), map, non_neg_integer() | nil) ::
@@ -147,25 +152,29 @@ defmodule Ket.Insights.Dashboards do
     if length(tiles) > @max_tiles do
       bad("a dashboard has at most #{@max_tiles} tiles")
     else
-      taken = Map.new(current, &{&1["id"], &1})
-
-      tiles
-      |> stringify()
-      |> Enum.reduce_while({:ok, [], MapSet.new()}, fn t, {:ok, acc, seen} ->
-        case tile(project_id, t, taken, seen) do
-          {:ok, t} -> {:cont, {:ok, [t | acc], MapSet.put(seen, t["id"])}}
-          err -> {:halt, err}
-        end
-      end)
-      |> case do
-        {:ok, tiles, _} -> {:ok, %{attrs | tiles: Enum.reverse(tiles)}}
-        err -> err
-      end
+      with {:ok, tiles} <-
+             each_tile(project_id, stringify(tiles), Map.new(current, &{&1["id"], &1})),
+           do: {:ok, %{attrs | tiles: tiles}}
     end
   end
 
   defp checked_tiles(_project_id, %{tiles: _}, _current), do: bad("tiles is a list")
+
   defp checked_tiles(_project_id, attrs, _current), do: {:ok, attrs}
+
+  defp each_tile(project_id, tiles, taken) do
+    tiles
+    |> Enum.reduce_while({:ok, [], MapSet.new()}, fn t, {:ok, acc, seen} ->
+      case tile(project_id, t, taken, seen) do
+        {:ok, t} -> {:cont, {:ok, [t | acc], MapSet.put(seen, t["id"])}}
+        err -> {:halt, err}
+      end
+    end)
+    |> case do
+      {:ok, tiles, _} -> {:ok, Enum.reverse(tiles)}
+      err -> err
+    end
+  end
 
   defp tile(project_id, t, taken, seen) when is_map(t) do
     t =
@@ -194,6 +203,13 @@ defmodule Ket.Insights.Dashboards do
       not (is_binary(t["id"]) and Regex.match?(~r/\A[A-Za-z0-9_-]{1,32}\z/, t["id"])) ->
         bad("a tile id is 1 to 32 letters, digits, - or _")
 
+      true ->
+        tile_fields(t)
+    end
+  end
+
+  defp tile_fields(t) do
+    cond do
       not span?(t["w"], 12) or not span?(t["h"], 8) ->
         bad("tile w is 1..12 and h is 1..8")
 
@@ -225,9 +241,10 @@ defmodule Ket.Insights.Dashboards do
   end
 
   defp target(_project_id, %{"type" => "text"} = t) do
-    if is_binary(t["text"]) and byte_size(t["text"]) <= @max_text and not Map.has_key?(t, "insight_id"),
-      do: :ok,
-      else: bad("a text tile has text (markdown, at most #{@max_text} bytes) and no insight_id")
+    if is_binary(t["text"]) and byte_size(t["text"]) <= @max_text and
+         not Map.has_key?(t, "insight_id"),
+       do: :ok,
+       else: bad("a text tile has text (markdown, at most #{@max_text} bytes) and no insight_id")
   end
 
   defp target(project_id, t) do
@@ -281,6 +298,17 @@ defmodule Ket.Insights.Dashboards do
       byte_size(Jason.encode!(vars)) > @max_json ->
         bad("dashboard variables are at most #{@max_json} bytes")
 
+      true ->
+        with :ok <- variable_values(vars),
+             do: {:ok, %{attrs | variables: Map.reject(vars, fn {_, v} -> is_nil(v) end)}}
+    end
+  end
+
+  defp checked_variables(%{variables: _}), do: bad("variables is an object")
+  defp checked_variables(attrs), do: {:ok, attrs}
+
+  defp variable_values(vars) do
+    cond do
       Enum.any?(~w(range date_from date_to), &(not optional_string?(vars[&1], 40))) ->
         bad("range, date_from and date_to are strings")
 
@@ -294,12 +322,9 @@ defmodule Ket.Insights.Dashboards do
         bad("params is an object")
 
       true ->
-        {:ok, %{attrs | variables: Map.reject(vars, fn {_, v} -> is_nil(v) end)}}
+        :ok
     end
   end
-
-  defp checked_variables(%{variables: _}), do: bad("variables is an object")
-  defp checked_variables(attrs), do: {:ok, attrs}
 
   defp stringify(v), do: v |> Jason.encode!() |> Jason.decode!()
 

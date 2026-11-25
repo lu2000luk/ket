@@ -382,6 +382,23 @@ describe("SQL editor", () => {
     });
   });
 
+  it("binds the {filters} variable from the filter builder", async () => {
+    const api = setup({
+      "events.list_definitions": () => ({ definitions: [] }),
+      "events.list_properties": () => ({ properties: [{ key: "plan" }] }),
+    });
+    const r = renderRoute(PATH, { api });
+    type(await editor(r), "SELECT count() FROM events WHERE {filters}");
+    await r.user.click(await r.findByRole("button", { name: "Add Filters" }));
+    fireEvent.change(r.getByRole("combobox", { name: "Property" }), { target: { value: "plan" } });
+    fireEvent.change(r.getByRole("textbox", { name: "Value" }), { target: { value: "pro" } });
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.findByRole("table");
+    expect(api.calls.find((c) => c.name === "sql.query")?.input).toMatchObject({
+      variables: { filters: [{ scope: "event", prop: "plan", op: "eq", value: "pro" }] },
+    });
+  });
+
   it("schema browser inserts columns and sample values", async () => {
     const api = setup({
       "sql.column_values": () => ({ values: [{ value: "$pageview", count: 5400 }] }),
