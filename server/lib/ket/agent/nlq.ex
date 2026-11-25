@@ -14,7 +14,7 @@ defmodule Ket.Agent.NLQ do
   4. The spec runs through `insights.query` as the caller (cached), unless `run: false`.
   5. `confidence < 0.6`, `needs_clarification`, or errors after the repair → escalation: an `ask`-mode Smart
      agent run seeded with the attempt (07 §5.10 agent path, then `sql_query` for what InsightSpec cannot
-     express), when the caller may start runs (`agent:read`) and `escalate` is not false.
+     express), when the caller may start runs (`agent:read`) and `escalate` is true (its default is `run`).
   """
   alias Ket.{Actor, Authz, Error}
   alias Ket.AI.AgentCall
@@ -25,7 +25,11 @@ defmodule Ket.Agent.NLQ do
   @sub_similarity 0.8
   @digest_top 200
   @max_question 2_000
+  @max_page_context 4_096
+  @max_name 64
   @digest_ttl_ms 10 * 60_000
+  # Fast calls per member per minute (each ask is 1-2 model calls)
+  @per_minute 30
 
   @system """
   You turn a product analytics question into one Ket insight query (InsightSpec JSON). Answer with one JSON object
@@ -47,24 +51,52 @@ defmodule Ket.Agent.NLQ do
   """
 
   @doc """
-  Answers `attrs` (`question` required; `page_context`, `run` (default true), `escalate` (default true)) in
-  `target`'s environment as `actor`. `opts` go to the `insights.query` call (tests pass `:executor`).
+  Answers `attrs` (`question` required; `page_context`, `run` (default true), `escalate` (default: `run`)) in
+  `target`'s environment as `actor`. `opts` go to the `insights.query` call (tests pass `:executor`). The catalog
+  goes to the model and back in candidates, so the caller needs `events:read` too.
   """
   @spec ask(Actor.t(), map(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def ask(actor, target, attrs, opts \\ []) do
     question = String.slice(attrs[:question] || "", 0, @max_question)
 
-    if String.trim(question) == "" do
-      {:error, Error.new(:invalid_input, "question is empty")}
-    else
-      known = known(target)
-      digest = digest(target, known)
-      messages = prompt(question, attrs[:page_context], digest)
+    cond do
+      String.trim(question) == "" ->
+        {:error, Error.new(:invalid_input, "question is empty")}
 
-      with {:ok, first, cost1} <- call(actor, target, messages) do
-        {attempt, cost} = check_and_repair(actor, target, known, messages, first, cost1)
-        finish(actor, target, attrs, question, Map.put(attempt, :cost_micros, cost), opts)
-      end
+      not Authz.can?(actor, "events:read", target) ->
+        {:error, Error.new(:forbidden, "insights.ask reads the event catalog: needs events:read")}
+
+      true ->
+        with :ok <- throttle(actor), do: answer(actor, target, attrs, question, opts)
+    end
+  end
+
+  defp answer(actor, target, attrs, question, opts) do
+    known = known(target)
+    digest = digest(target, known)
+    messages = prompt(question, attrs[:page_context], digest)
+
+    with {:ok, first, cost1} <- call(actor, target, messages) do
+      {attempt, cost} = check_and_repair(actor, target, known, messages, first, cost1)
+      finish(actor, target, attrs, question, Map.put(attempt, :cost_micros, cost), opts)
+    end
+  end
+
+  # per node, fixed one-minute window per member
+  defp throttle(actor) do
+    key = {:nlq_rate, actor.on_behalf_of || actor.id, div(System.system_time(:second), 60)}
+
+    case Cachex.incr(Ket.Agent.cache(), key, 1, default: 0) do
+      {:ok, n} when n > @per_minute ->
+        {:error,
+         Error.new(:rate_limited, "more than #{@per_minute} questions a minute; wait a moment")}
+
+      {:ok, 1} ->
+        Cachex.expire(Ket.Agent.cache(), key, 120_000)
+        :ok
+
+      _ ->
+        :ok
     end
   end
 
@@ -73,7 +105,7 @@ defmodule Ket.Agent.NLQ do
   defp prompt(question, page_context, digest) do
     ctx =
       case page_context do
-        %{} = c when map_size(c) > 0 -> "\nPage context: " <> Jason.encode!(c)
+        %{} = c when map_size(c) > 0 -> "\nPage context: " <> page_context(c)
         _ -> ""
       end
 
@@ -81,6 +113,15 @@ defmodule Ket.Agent.NLQ do
       %{"role" => "system", "content" => @system <> "\nSchema digest: " <> Jason.encode!(digest)},
       %{"role" => "user", "content" => "Question: " <> question <> ctx}
     ]
+  end
+
+  # shortcut: an oversized context is cut, not summarized
+  defp page_context(c) do
+    encoded = Jason.encode!(c)
+
+    if byte_size(encoded) > @max_page_context,
+      do: String.slice(encoded, 0, @max_page_context) <> "…(cut)",
+      else: encoded
   end
 
   defp call(actor, target, messages) do
@@ -223,6 +264,8 @@ defmodule Ket.Agent.NLQ do
       |> update_list("series", known, &check_series/3)
       |> then(fn {s, acc} -> update_list_acc(s, "filters", known, acc, &check_filter/3) end)
       |> then(fn {s, acc} -> update_map(s, "breakdown", known, acc, &check_filter/3) end)
+      |> then(fn {s, acc} -> update_map(s, "funnel", known, acc, &check_funnel/3) end)
+      |> then(fn {s, acc} -> update_map(s, "correlation", known, acc, &check_correlation/3) end)
 
     {spec, Enum.reverse(acc.subs), Enum.reverse(acc.errors)}
   end
@@ -268,6 +311,24 @@ defmodule Ket.Agent.NLQ do
     do: resolve(f, "prop", :property, known, acc)
 
   defp check_filter(f, _known, acc), do: {f, acc}
+
+  defp check_funnel(f, known, acc) do
+    update_list_acc(f, "exclusions", known, acc, fn
+      %{"event" => e} = x, known, acc when is_binary(e) -> resolve(x, "event", :event, known, acc)
+      x, _known, acc -> {x, acc}
+    end)
+  end
+
+  defp check_correlation(c, known, acc) do
+    update_list_acc(c, "exclude_events", known, acc, fn
+      e, known, acc when is_binary(e) ->
+        {%{"e" => e2}, acc} = resolve(%{"e" => e}, "e", :event, known, acc)
+        {e2, acc}
+
+      e, _known, acc ->
+        {e, acc}
+    end)
+  end
 
   defp resolve(item, key, kind, known, acc) do
     name = item[key]
@@ -315,6 +376,9 @@ defmodule Ket.Agent.NLQ do
   @doc false
   # the nearest 3 known names (`%{name => volume}`) and whether the best one is a safe substitute (07 §5.10)
   def nearest(name, names) do
+    # a model-emitted name is cut before ranking: the distance is O(n·m) against up to 1000 names
+    name = String.slice(name, 0, @max_name)
+
     ranked =
       names
       |> Enum.map(fn {n, vol} -> {n, similarity(name, n), vol} end)
@@ -479,7 +543,7 @@ defmodule Ket.Agent.NLQ do
 
     out = Map.put(out, :escalation, reason)
 
-    if attrs[:escalate] != false and Authz.can?(actor, "agent:read", target) do
+    if escalate?(attrs) and Authz.can?(actor, "agent:read", target) do
       case Ket.Agent.start_run(actor, target, %{
              message: seed(out),
              page_context: attrs[:page_context],
@@ -497,6 +561,10 @@ defmodule Ket.Agent.NLQ do
       {:ok, %{out | status: status(out)}}
     end
   end
+
+  # a preview (`run: false`) starts no agent run unless it asks for one
+  defp escalate?(%{escalate: e}) when is_boolean(e), do: e
+  defp escalate?(attrs), do: attrs[:run] != false
 
   defp status(%{needs_clarification: q}) when is_binary(q), do: "needs_clarification"
   defp status(%{errors: [_ | _]}), do: "failed"

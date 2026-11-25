@@ -21,7 +21,7 @@ defmodule Ket.Ops.Insights.Ask do
         escalate: %Schema{
           type: :boolean,
           description:
-            "start an ask-mode agent run when the fast path cannot answer (default true)"
+            "start an ask-mode agent run when the fast path cannot answer (default: the value of run)"
         }
       },
       required: [:env_id, :question],
@@ -91,7 +91,9 @@ defmodule Ket.Ops.Insights.Ask do
     otherwise one repair round trip), then the spec runs as insights.query (run: false skips it). The spec is
     editable query-builder state; save it with insights.create. When the question needs SQL or clarification
     (confidence below 0.6, needs_clarification, or still invalid) it escalates to an ask-mode agent run (run_id,
-    status escalated; needs agent:read; escalate: false returns the attempt instead).
+    status escalated; needs agent:read; escalate: false, or run: false without escalate: true, returns the attempt
+    instead). Needs events:read too (the catalog goes to the model); at most 30 questions a minute per member;
+    every call is audited (it spends model money).
     """,
     permission: "insights:read",
     scope: :environment,
@@ -99,6 +101,8 @@ defmodule Ket.Ops.Insights.Ask do
     output: Output,
     http: {:post, "/api/v1/environments/:env_id/insights/ask"},
     risk: :read,
+    # a read that spends Fast-model money and may start a run: audited (read:insights.ask)
+    audit_read: true,
     toolset: :insights,
     exposure: [:rest, :mcp],
     examples: [

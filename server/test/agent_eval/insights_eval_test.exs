@@ -8,7 +8,7 @@ defmodule Ket.AgentEval.InsightsTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
-  alias Ket.Agent.{NLQ, Store}
+  alias Ket.Agent.{Explain, NLQ, Store}
   alias Ket.AI.Providers
   alias Ket.Events.{EventDefinition, PropertyDefinition}
   alias Ket.Tenancy.{Member, Membership}
@@ -197,5 +197,53 @@ defmodule Ket.AgentEval.InsightsTest do
     assert run.mode == :ask and run.model_mode == :smart
     [%{payload: %{"text" => text}} | _] = Store.events(run_id, 0, 10)
     assert text =~ "median number of days" and text =~ "sql_query" and text =~ "low_confidence"
+  end
+
+  test "insights.ask needs events:read: the catalog goes to the model and back in candidates",
+       c do
+    kase = Jason.decode!(File.read!(Path.join(@cases, "nlq_daily_signups.json")))
+    setup_case(c, kase)
+    scoped = %{c.admin | scopes: ["insights:read"]}
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("insights.ask", scoped, Map.put(kase["input"], "env_id", c.env.id))
+
+    assert model_calls() == 0
+  end
+
+  test "a preview (run: false) and a caller without agent:read start no agent run", c do
+    kase = Jason.decode!(File.read!(Path.join(@cases, "nlq_outside_insightspec_escalates.json")))
+    setup_case(c, kase)
+    input = Map.put(kase["input"], "env_id", c.env.id)
+
+    assert {:ok, %{status: "low_confidence", run_id: nil}} =
+             Ops.run("insights.ask", c.admin, Map.put(input, "run", false))
+
+    no_agent = %{c.admin | scopes: ["insights:read", "events:read"]}
+
+    assert {:ok, %{status: "low_confidence", run_id: nil, escalation: "low_confidence"}} =
+             Ops.run("insights.ask", no_agent, input)
+  end
+
+  test "number validator: a numeric breakdown value does not blank digits in the narrative" do
+    facts =
+      Explain.facts(%{
+        "series" => [%{"label" => "a", "breakdown_value" => "1", "data" => [5, 1234]}]
+      })
+
+    assert Explain.unmatched("Rose from 5 to 1,234.", facts) == []
+    assert Explain.unmatched("Rose to 100.", facts) == ["100"]
+  end
+
+  test "a non-scalar label or breakdown value in a caller-supplied result does not crash" do
+    facts =
+      Explain.facts(%{"series" => [%{"label" => %{}, "breakdown_value" => [1], "data" => [1]}]})
+
+    assert [%{"label" => "{}", "breakdown_value" => "[1]"}] = facts["series"]
+  end
+
+  test "nearest ranks a very long model-emitted name without blowing up" do
+    long = String.duplicate("x", 8_000)
+    assert {:unknown, [_]} = NLQ.nearest(long, %{"signup" => 1})
   end
 end

@@ -38,9 +38,7 @@ defmodule Ket.Agent.Explain do
     with {:ok, result} <- result(actor, target, attrs, opts) do
       facts = facts(result, releases(actor, target))
 
-      key =
-        {:explain, target.env_id, attrs[:insight_id] || :erlang.phash2(attrs[:query]),
-         :erlang.phash2(facts)}
+      key = {:explain, target.env_id, attrs[:insight_id] || hash(attrs[:query]), hash(facts)}
 
       case attrs[:refresh] != true && Cachex.get(Ket.Agent.cache(), key) do
         {:ok, %{} = hit} -> {:ok, %{hit | cached: true}}
@@ -48,6 +46,9 @@ defmodule Ket.Agent.Explain do
       end
     end
   end
+
+  # a collision-resistant key: a crafted `result` must not land on another member's cached chart
+  defp hash(term), do: :crypto.hash(:sha256, :erlang.term_to_binary(term))
 
   defp fresh(actor, target, facts, key) do
     with {:ok, out} <- narrate(actor, target, facts) do
@@ -116,7 +117,7 @@ defmodule Ket.Agent.Explain do
 
     base =
       if s["breakdown_value"] != nil,
-        do: Map.put(base, "breakdown_value", to_string(s["breakdown_value"])),
+        do: Map.put(base, "breakdown_value", scalar(s["breakdown_value"])),
         else: base
 
     data = for v <- List.wrap(s["data"]), is_number(v), do: v
@@ -128,7 +129,11 @@ defmodule Ket.Agent.Explain do
     end
   end
 
-  defp label(s), do: to_string(s["label"] || s["event"] || "series")
+  defp label(s), do: scalar(s["label"] || s["event"] || "series")
+
+  # `result` is caller-supplied JSON: a map or list label is encoded, not a crash
+  defp scalar(v) when is_binary(v) or is_number(v) or is_boolean(v), do: to_string(v)
+  defp scalar(v), do: Jason.encode!(v)
 
   defp scalars(s) do
     for {k, v} <- s, is_number(v), into: %{}, do: {k, round_num(v)}
@@ -281,6 +286,12 @@ defmodule Ket.Agent.Explain do
   # the narrative's number tokens that match no fact-sheet value (07 §8.3)
   def unmatched(text, facts) do
     {nums, strings} = leaves(facts, {[], []})
+
+    # a purely numeric string (a breakdown value "1") is a fact value, not text to strip: stripping it would blank
+    # those digits everywhere in the narrative
+    {numeric, strings} = Enum.split_with(strings, &Regex.match?(~r/\A-?\d[\d,]*(?:\.\d+)?\z/, &1))
+    nums = Enum.map(numeric, &(&1 |> String.replace(",", "") |> Float.parse() |> elem(0))) ++ nums
+
     # the sheet's own strings (dates, labels, versions) are not numbers to check
     cleaned =
       strings
