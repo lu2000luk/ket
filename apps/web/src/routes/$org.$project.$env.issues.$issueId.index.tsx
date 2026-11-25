@@ -17,8 +17,8 @@ import {
 import { OccurrenceView } from "@/components/crashes/occurrence-view";
 import { Choice } from "@/components/data/parts";
 import { TimeChart } from "@/components/data/time-chart";
+import { MemberAvatar } from "@/components/member-avatar";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
-import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -49,7 +49,7 @@ import {
   title,
 } from "@/lib/crashes";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
-import { can } from "@/lib/session";
+import { can, type MeOrg } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/issues/$issueId/")({
@@ -173,7 +173,7 @@ function IssueView() {
             <Tags />
           </TabsPanel>
           <TabsPanel value="activity" className="pt-4">
-            <ActivityLog writable={writable} names={names} meId={me.member.id} />
+            <ActivityLog writable={writable} names={names} meId={me.member.id} org={org} />
           </TabsPanel>
         </Tabs>
         <aside className="flex flex-col gap-4" aria-label={t("issues.details")}>
@@ -492,10 +492,12 @@ function ActivityLog({
   writable,
   names,
   meId,
+  org,
 }: {
   writable: boolean;
   names: Map<string, string>;
   meId: string;
+  org: MeOrg;
 }) {
   const api = useApi();
   const { env } = Route.useRouteContext();
@@ -536,7 +538,7 @@ function ActivityLog({
             <li key={a.id} className="flex flex-col gap-0.5 border-s-2 ps-3">
               <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
                 {a.actor_kind === "member" && a.actor_id && (
-                  <PersonAvatar name={names.get(a.actor_id)} id={a.actor_id} size={16} />
+                  <MemberAvatar org={org} id={a.actor_id} />
                 )}
                 {a.actor_kind === "member" && a.actor_id
                   ? assigneeLabel(a.actor_id, meId, names)

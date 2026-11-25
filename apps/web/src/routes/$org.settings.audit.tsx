@@ -8,6 +8,7 @@ import { Download, Plus, ShieldCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { StateBadge } from "@/components/compliance/parts";
 import { Choice, LoadMore } from "@/components/data/parts";
+import { MemberAvatar } from "@/components/member-avatar";
 import {
   ConfirmButton,
   Loaded,
@@ -18,7 +19,6 @@ import {
   when,
 } from "@/components/settings/kit";
 import { NoAccess, QueryError } from "@/components/states";
-import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -180,7 +180,7 @@ function Log({ filters }: { filters: AuditFilters }) {
                     <span className="block text-muted-foreground text-xs">{e.actor_kind}</span>
                     <span className="flex items-center gap-1.5">
                       {e.actor_kind === "member" && e.actor_id && (
-                        <PersonAvatar id={e.actor_id} size={16} />
+                        <MemberAvatar org={org} id={e.actor_id} />
                       )}
                       <span className="font-mono text-xs">{e.actor_id}</span>
                     </span>

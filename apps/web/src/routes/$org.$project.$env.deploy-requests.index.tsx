@@ -2,6 +2,7 @@
 // remotes, branch routing), and the decided ones.
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { MemberAvatar } from "@/components/member-avatar";
 import {
   ChoiceField,
   EnvLink,
@@ -11,7 +12,6 @@ import {
   When,
 } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
-import { PersonAvatar } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/$org/$project/$env/deploy-requests/")({
 const STATUSES = ["pending", "applied", "rejected", "superseded", "failed"] as const;
 
 function DeployRequests() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const [status, setStatus] = useState("pending");
   const q = useOpQuery<Out<"deploy_requests.list">>(
     "deploy_requests.list",
@@ -97,7 +97,7 @@ function DeployRequests() {
                 </TableCell>
                 <TableCell className="text-xs">
                   <span className="flex items-center gap-1.5">
-                    {r.created_by && <PersonAvatar id={r.created_by} size={16} />}
+                    <MemberAvatar org={org} id={r.created_by} />
                     {r.created_by}
                   </span>
                 </TableCell>

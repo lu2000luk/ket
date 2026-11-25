@@ -187,7 +187,9 @@ this density).
 - **Avatars and entity icons:** an uploaded image wins; otherwise a generated DiceBear "glass" icon, rendered locally
   (`lib/identicon.ts`: `createAvatar(glass, { seed })` → data URI, style module lazy-loaded, LRU per seed and size;
   never the DiceBear HTTP API). Seeds are trimmed and lowercased: people by display name, else email, else id
-  (`personSeed`); orgs and projects by name. People are circles (`PersonAvatar`, `AvatarFallback seed`), orgs and
+  (`personSeed`), so one person has one icon everywhere: where only a member id is known use `MemberAvatar`
+  (`components/member-avatar.tsx`), which reads the name and email from the cached `members.list` and seeds by the id
+  only for deleted members (or when members are not readable); orgs and projects by name. People are circles (`PersonAvatar`, `AvatarFallback seed`), orgs and
   projects 6px-radius squares (`EntityAvatar shape="square"`). Sizes 16 (inline in tables, logs, lists), 20 (list
   rows), 24 (sidebar, switcher, headers), 32 (profile); a 1px inset outline at black/white 10 % keeps the edge on both
   themes, no shadow. Initials are only the accessible text (and show until the style loads). No letter tiles.
