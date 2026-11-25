@@ -93,7 +93,7 @@ defmodule Ket.Ops.Attachments.Get do
     target = opts[:target]
 
     # 06 §7: agents read attachments only with an explicit pii:read grant
-    if actor.kind in [:agent, :mcp] and not Ket.Authz.can?(actor, "pii:read", target) do
+    if Ket.Actor.model?(actor) and not Ket.Authz.can?(actor, "pii:read", target) do
       {:error, Error.new(:forbidden, "attachments.get needs pii:read for agents")}
     else
       conn = Keyword.take(opts, [:conn]) ++ [database: Query.database()]

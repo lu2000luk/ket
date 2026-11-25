@@ -790,7 +790,7 @@ defmodule Ket.Scripts.GitDeploy do
         {:request, "the pusher lacks scripts:deploy on #{env.slug}"}
 
       cap_diff != %{} and
-          (actor.kind in [:agent, :mcp] or not Authz.can?(actor, "scripts:grant", res)) ->
+          (Ket.Actor.model?(actor) or not Authz.can?(actor, "scripts:grant", res)) ->
         {:request,
          "new capabilities need scripts:grant: " <>
            Enum.map_join(cap_diff, "; ", fn {s, caps} -> "#{s}: #{Enum.join(caps, ", ")}" end)}
