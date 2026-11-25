@@ -4,12 +4,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Database } from "lucide-react";
 import { useState } from "react";
 import { fmtCompact, fmtRatio } from "@/components/charts/format";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpMutation, useOpQuery } from "@/lib/api";
-import { formatDateTime, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import type { QueryMeta } from "@/lib/insights/types";
 import { toast } from "@/lib/toast";
 import { ConfirmDialog } from "./dialogs";
@@ -17,16 +17,19 @@ import { ConfirmDialog } from "./dialogs";
 export function CacheInfo({ meta }: { meta: QueryMeta }) {
   return (
     <ul
-      className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs"
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground tabular-nums"
       aria-label={t("cache.info")}
     >
       <li>
-        <Badge variant={meta.cached ? "info" : "outline"}>
-          {meta.cached ? t("cache.cached") : t("cache.fresh")}
-        </Badge>
+        <StatusBadge
+          tone={meta.cached ? "info" : "neutral"}
+          label={meta.cached ? t("cache.cached") : t("cache.fresh")}
+        />
       </li>
       {meta.computed_at && (
-        <li>{t("cache.computed_at", { at: formatDateTime(meta.computed_at) })}</li>
+        <li title={formatDateTime(meta.computed_at)}>
+          {t("cache.computed_at", { at: formatAgo(meta.computed_at) })}
+        </li>
       )}
       {meta.query_ms != null && <li>{t("cache.query_ms", { ms: fmtCompact(meta.query_ms) })}</li>}
       {meta.rows_read != null && (
@@ -35,9 +38,10 @@ export function CacheInfo({ meta }: { meta: QueryMeta }) {
       {meta.rollup && <li>{t("cache.rollup", { name: meta.rollup })}</li>}
       {(meta.sampled != null || meta.auto_sampled) && (
         <li>
-          <Badge variant="warning">
-            {t("cache.sampled", { fraction: fmtRatio(meta.sampled ?? 0.1) })}
-          </Badge>
+          <StatusBadge
+            tone="warning"
+            label={t("cache.sampled", { fraction: fmtRatio(meta.sampled ?? 0.1) })}
+          />
         </li>
       )}
     </ul>

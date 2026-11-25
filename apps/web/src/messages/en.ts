@@ -1,6 +1,7 @@
 // English UI strings (08 §2.11). Keys are stable message ids; `{name}` placeholders are filled by `t()`.
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
+import { dashboardsEn } from "./dashboards";
 import { dsEn } from "./ds";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
@@ -14,6 +15,7 @@ import { scripts } from "./scripts";
 export const en = {
   ...compliance,
   ...crashes,
+  ...dashboardsEn,
   ...dsEn,
   ...enSettings,
   ...feedbackEn,
@@ -645,6 +647,7 @@ export const en = {
   "nav.groups": "Groups",
   "nav.hooks": "Hooks",
   "nav.ingest": "Ingestion",
+  "nav.dashboards": "Dashboards",
   "nav.insights": "Insights",
   "nav.jobs": "Jobs",
   "nav.live": "Live events",

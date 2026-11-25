@@ -1,0 +1,278 @@
+// `/dashboards` (08 §2.5, 02 §10.9): the project's dashboards in one table (name, tiles, updated), search in the
+// URL, row opens the grid; "New dashboard" names one and opens it; the row menu renames, duplicates or deletes.
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Copy, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { areaTabs } from "@/components/insights/area";
+import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
+import { Page, PageHeader } from "@/components/page";
+import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { useApi, useOpMutation } from "@/lib/api";
+import type { Dashboard } from "@/lib/dashboards";
+import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
+import { can } from "@/lib/session";
+import { toast } from "@/lib/toast";
+
+export const Route = createFileRoute("/$org/$project/$env/dashboards/")({
+  validateSearch: (s: Record<string, unknown>): { search?: string } =>
+    typeof s.search === "string" && s.search ? { search: s.search } : {},
+  component: DashboardsList,
+});
+
+function DashboardsList() {
+  const { org, project, env } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const api = useApi();
+  const [search, setSearch] = useUrlFilter("search");
+  const [dialog, setDialog] = useState<{ kind: "new" | "rename"; d?: Dashboard } | null>(null);
+  const [deleting, setDeleting] = useState<Dashboard | null>(null);
+  const base = `/${org.slug}/${project.slug}/${env.slug}`;
+  const canRead = can(project, "insights:read");
+  const canWrite = can(project, "insights:write");
+  const input = { project_id: project.id, limit: 100 };
+  const list = useInfiniteQuery({
+    queryKey: ["dashboards.list", input, "pages"],
+    enabled: canRead,
+    queryFn: ({ pageParam, signal }) =>
+      api.op<{ dashboards: Dashboard[]; next: string | null }>(
+        "dashboards.list",
+        { ...input, ...(pageParam ? { after: pageParam } : {}) },
+        { signal },
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (p) => p.next,
+  });
+  const create = useOpMutation<Dashboard>("dashboards.create");
+  const update = useOpMutation<Dashboard>("dashboards.update", {
+    onSuccess: () => toast.success(t("dash.saved")),
+  });
+  const del = useOpMutation("dashboards.delete", {
+    onSuccess: () => {
+      setDeleting(null);
+      toast.success(t("dash.deleted"));
+    },
+    onError: (e) => toast.error(e),
+  });
+
+  if (!canRead) return <NoAccess />;
+  const open = (d: Dashboard) => void navigate({ href: `${base}/dashboards/${d.id}` });
+  const needle = (search ?? "").trim().toLowerCase();
+  const rows = (list.data?.pages.flatMap((p) => p.dashboards) ?? []).filter(
+    (d) =>
+      !needle ||
+      d.name.toLowerCase().includes(needle) ||
+      d.description?.toLowerCase().includes(needle),
+  );
+
+  const columns: Column<Dashboard>[] = [
+    {
+      id: "name",
+      header: t("dash.name"),
+      title: (d) => d.description ?? d.name,
+      cell: (d) => (
+        <Link
+          to={`${base}/dashboards/${d.id}` as "/"}
+          className="flex min-w-0 flex-col outline-none hover:underline focus-visible:underline"
+        >
+          <span className="truncate font-medium">{d.name}</span>
+          {d.description && (
+            <span className="truncate text-meta text-muted-foreground">{d.description}</span>
+          )}
+        </Link>
+      ),
+    },
+    {
+      id: "tiles",
+      header: t("dash.tiles"),
+      numeric: true,
+      className: "w-24",
+      cell: (d) => formatNumber(d.tiles.length),
+    },
+    {
+      id: "updated",
+      header: t("insights.updated"),
+      className: "w-36",
+      cell: (d) => (
+        <time
+          dateTime={d.updated_at}
+          title={formatDateTime(d.updated_at)}
+          className="text-muted-foreground tabular-nums"
+        >
+          {formatAgo(d.updated_at)}
+        </time>
+      ),
+    },
+    ...(canWrite
+      ? [
+          {
+            id: "actions",
+            header: <span className="sr-only">{t("insights.actions")}</span>,
+            label: t("insights.actions"),
+            hideable: false,
+            className: "w-12 text-end",
+            cell: (d: Dashboard) => (
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("insights.actions_for", { name: d.name })}
+                    />
+                  }
+                >
+                  <Ellipsis aria-hidden />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem onClick={() => setDialog({ kind: "rename", d })}>
+                    <Pencil aria-hidden />
+                    {t("dash.rename")}
+                  </MenuItem>
+                  <MenuItem
+                    onClick={() =>
+                      create.mutate(
+                        {
+                          project_id: project.id,
+                          name: t("insights.copy_of", { name: d.name }),
+                          ...(d.description ? { description: d.description } : {}),
+                          tiles: d.tiles,
+                          variables: d.variables,
+                        },
+                        {
+                          onSuccess: (c) =>
+                            toast.success(t("insights.duplicated", { name: c.name })),
+                          onError: (e) => toast.error(e),
+                        },
+                      )
+                    }
+                  >
+                    <Copy aria-hidden />
+                    {t("insights.duplicate")}
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem variant="destructive" onClick={() => setDeleting(d)}>
+                    <Trash2 aria-hidden />
+                    {t("dash.delete")}
+                  </MenuItem>
+                </MenuPopup>
+              </Menu>
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  const newButton = (variant: "default" | "outline") => (
+    <Button variant={variant} onClick={() => setDialog({ kind: "new" })}>
+      <Plus aria-hidden />
+      {t("dash.new")}
+    </Button>
+  );
+
+  return (
+    <Page>
+      <PageHeader
+        title={t("nav.dashboards")}
+        description={t("dash.subtitle")}
+        tabs={areaTabs(base)}
+        actions={canWrite && newButton("default")}
+      />
+      {list.isError ? (
+        <QueryError error={list.error} retry={() => list.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="dashboards"
+          label={t("nav.dashboards")}
+          columns={columns}
+          rows={list.isPending ? undefined : rows}
+          rowKey={(d) => d.id}
+          loading={list.isPending}
+          onOpen={open}
+          toolbar={
+            <FilterBar className="flex-1" filters={[]}>
+              <Input
+                type="search"
+                size="sm"
+                aria-label={t("insights.search")}
+                placeholder={t("dash.search_placeholder")}
+                className="w-64 max-w-full"
+                value={search ?? ""}
+                onChange={(e) => setSearch(e.target.value || undefined)}
+              />
+            </FilterBar>
+          }
+          empty={
+            needle ? (
+              <EmptyState
+                variant="no-results"
+                title={t("dash.none_match")}
+                description={t("insights.none_match_body")}
+                action={
+                  <Button variant="outline" size="sm" onClick={() => setSearch(undefined)}>
+                    {t("filter.clear_all")}
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                title={t("dash.empty")}
+                description={t("dash.empty_body")}
+                action={canWrite && newButton("outline")}
+              />
+            )
+          }
+          footer={
+            list.hasNextPage && (
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={list.isFetchingNextPage}
+                  onClick={() => list.fetchNextPage()}
+                >
+                  {t("flags.load_more")}
+                </Button>
+              </div>
+            )
+          }
+        />
+      )}
+
+      <SaveDialog
+        open={!!dialog}
+        title={dialog?.kind === "rename" ? t("dash.rename") : t("dash.new")}
+        name={dialog?.d?.name ?? ""}
+        description={dialog?.d?.description ?? ""}
+        onClose={() => setDialog(null)}
+        onSave={async ({ name, description }) => {
+          if (dialog?.kind === "rename" && dialog.d) {
+            await update.mutateAsync({ project_id: project.id, id: dialog.d.id, name, description });
+            setDialog(null);
+            return;
+          }
+          const d = await create.mutateAsync({
+            project_id: project.id,
+            name,
+            ...(description ? { description } : {}),
+          });
+          setDialog(null);
+          open(d);
+        }}
+      />
+      <ConfirmDialog
+        open={!!deleting}
+        title={t("dash.delete_title", { name: deleting?.name ?? "" })}
+        body={t("dash.delete_body")}
+        action={t("dash.delete")}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && del.mutate({ project_id: project.id, id: deleting.id })}
+      />
+    </Page>
+  );
+}

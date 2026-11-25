@@ -1,18 +1,37 @@
-// SQL editor (08 §2.5 `/sql`, 02 §10.7, §10.9): KetQL or raw ClickHouse over the env's `ket_sql` views with schema
+// SQL editor (08 §2.5 `/sql`, 02 §10.7, §10.9), laid out as a workbench: the schema / saved / history panel on the
+// left, the editor panel (dialect, estimate, translate, download, run) and the result panel (table, chart, SQL, run
+// facts) on the right. KetQL or raw ClickHouse over the env's `ket_sql` views with schema
 // browser and completion (sql.schema, sql.column_values), estimate, async run with progress and cancel
 // (sql.query async → sql.query_result / sql.query_cancel), translated SQL, history, CSV/JSON download, typed
 // `{name:Type}` params and KetQL variables, table or chart, and saved SQL insights / views (insights.*).
 // `?insight=ins_…` opens a saved one, so the insights list can link here.
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CircleAlert, Download, Gauge, Play, Save, Square, Trash2 } from "lucide-react";
+import {
+  CircleAlert,
+  Code,
+  Download,
+  Ellipsis,
+  FilePlus2,
+  Gauge,
+  LayoutDashboard,
+  Play,
+  Save,
+  Square,
+  Trash2,
+} from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
+import { KindLabel } from "@/components/insights/kinds";
+import { Page, PageHeader, Panel } from "@/components/page";
 import { isMac } from "@/components/shell/hotkeys";
 import { HistoryList, SavedList, SchemaBrowser } from "@/components/sql/panels";
 import { ResultsTable } from "@/components/sql/results-table";
 import { SaveDialog, type SaveValues } from "@/components/sql/save-dialog";
+import { SqlChart } from "@/components/sql/sql-chart";
 import type { EditorHandle } from "@/components/sql/sql-editor";
 import { NoAccess } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -30,7 +49,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -43,7 +62,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
-import { formatNumber, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
+import type { SavedInsight } from "@/lib/insights/types";
 import { can } from "@/lib/session";
 import {
   type Dialect,
@@ -65,9 +85,8 @@ import {
 } from "@/lib/sql";
 import { errorMessage, toast } from "@/lib/toast";
 
-// Monaco and uPlot stay lazy chunks loaded by this route only (08 §2.4, §2.2)
+// Monaco stays a lazy chunk loaded by this route only (08 §2.4)
 const SqlEditor = lazy(() => import("@/components/sql/sql-editor"));
-const ResultChart = lazy(() => import("@/components/sql/result-chart"));
 
 /** Async run knobs: the first answer waits `waitMs` server side, then the handle is polled every `pollMs`. */
 export const sqlTiming = { waitMs: 2000, pollMs: 500 };
@@ -161,6 +180,7 @@ function SqlWorkspace() {
   );
   const [saveOpen, setSaveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<string>("schema");
   const [resultTab, setResultTab] = useState<string>("table");
 
@@ -446,310 +466,365 @@ function SqlWorkspace() {
   const chartViz =
     viz.type === "table" && result ? defaultViz(result.columns) : viz.type !== "table" ? viz : null;
 
+  const hasInputs = paramDefs.length > 0 || usedVars.length > 0;
+  const iconAction = "text-muted-foreground";
+
   return (
-    <div className="flex min-h-0 flex-col gap-4 p-6 lg:flex-row">
-      <aside className="flex w-full shrink-0 flex-col gap-2 lg:w-72" aria-label={t("sql.side")}>
-        <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-          <TabsList className="w-full">
-            <TabsTab value="schema">{t("sql.schema")}</TabsTab>
-            <TabsTab value="saved">{t("sql.saved")}</TabsTab>
-            <TabsTab value="history">{t("sql.history")}</TabsTab>
-          </TabsList>
-          <TabsPanel value="schema">
-            <SchemaBrowser
-              schema={schemaQ.data}
-              error={schemaQ.error ?? undefined}
-              retry={() => schemaQ.refetch()}
-              envId={envId}
-              onInsert={(text) => editor.current?.insert(text)}
-            />
-          </TabsPanel>
-          <TabsPanel value="saved">
-            {can(project, "insights:read") ? (
-              <SavedList projectId={project.id} current={current?.id} onOpen={openSaved} />
-            ) : (
-              <NoAccess />
-            )}
-          </TabsPanel>
-          <TabsPanel value="history">
-            <HistoryList envId={envId} onOpen={openRun} />
-          </TabsPanel>
-        </Tabs>
-      </aside>
-
-      <section className="flex min-w-0 flex-1 flex-col gap-3" aria-labelledby="sql-title">
-        <header className="flex flex-wrap items-center gap-2">
-          <h1 id="sql-title" className="me-auto min-w-0 break-words text-title">
-            {current ? current.name : t("sql.title")}
-            {current?.view_name && (
-              <Badge variant="outline" className="ms-2 align-middle font-mono">
-                {t("sql.view_badge", { name: current.view_name })}
-              </Badge>
-            )}
-          </h1>
-          <Select
-            items={DIALECTS}
-            value={dialect}
-            onValueChange={(v) => setDialect(v === "clickhouse" ? "clickhouse" : "ketql")}
-          >
-            <SelectTrigger aria-label={t("sql.dialect")} className="w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectPopup>
-              {DIALECTS.map((d) => (
-                <SelectItem key={d.value} value={d.value}>
-                  {d.label}
-                </SelectItem>
-              ))}
-            </SelectPopup>
-          </Select>
-          <Button variant="outline" onClick={newQuery}>
-            {t("sql.new")}
-          </Button>
-          {canWrite && (
-            <Button variant="outline" onClick={() => setSaveOpen(true)} disabled={!query.trim()}>
-              <Save aria-hidden />
-              {current ? t("sql.save") : t("sql.save_ellipsis")}
+    <Page>
+      <PageHeader
+        title={current ? current.name : t("sql.title")}
+        description={current?.description || (current ? undefined : t("sql.subtitle"))}
+        meta={
+          current && (
+            <>
+              <KindLabel kind="sql" />
+              {current.view_name && (
+                <Badge variant="outline" className="font-mono">
+                  {t("sql.view_badge", { name: current.view_name })}
+                </Badge>
+              )}
+              <time dateTime={current.updated_at} title={formatDateTime(current.updated_at)}>
+                {t("dash.updated_ago", { ago: formatAgo(current.updated_at) })}
+              </time>
+            </>
+          )
+        }
+        actions={
+          <>
+            <Button variant="ghost" onClick={newQuery}>
+              <FilePlus2 aria-hidden />
+              {t("sql.new")}
             </Button>
-          )}
-          {canWrite && current && (
-            <Button variant="destructive-outline" onClick={() => setDeleteOpen(true)}>
-              <Trash2 aria-hidden />
-              {t("sql.delete")}
-            </Button>
-          )}
-        </header>
-        {search.insight && insightQ.isError && (
-          <Alert variant="error">
-            <CircleAlert aria-hidden />
-            <AlertTitle>{t("sql.open_failed")}</AlertTitle>
-            <AlertDescription>{errorMessage(insightQ.error)}</AlertDescription>
-          </Alert>
-        )}
-        {loaded && search.insight === loaded.id && !isSqlInsight(loaded) && (
-          <Alert variant="warning">
-            <CircleAlert aria-hidden />
-            <AlertTitle>{t("sql.not_sql")}</AlertTitle>
-          </Alert>
-        )}
-        {current?.description && (
-          <p className="text-muted-foreground text-sm">{current.description}</p>
-        )}
-
-        <div className="h-72 overflow-hidden rounded-md border">
-          <Suspense fallback={<Skeleton className="h-full w-full" />}>
-            <SqlEditor
-              value={query}
-              onChange={setQuery}
-              // a second Ctrl/Cmd+Enter while running is a no-op, not a second ClickHouse query
-              onRun={() => {
-                if (!running) void runQuery();
-              }}
-              schema={schemaQ.data}
-              error={marker}
-              label={t("sql.editor")}
-              onReady={(h) => {
-                editor.current = h;
-              }}
-            />
-          </Suspense>
-        </div>
-        <p className="-mt-1 text-muted-foreground text-xs">
-          {t("sql.tab_hint", { keys: isMac() ? "Ctrl+Shift+M" : "Ctrl+M" })}
-        </p>
-
-        {(paramDefs.length > 0 || usedVars.length > 0) && (
-          <fieldset className="flex flex-wrap items-end gap-3 rounded-md border p-3">
-            <legend className="px-1 text-muted-foreground text-sm">{t("sql.inputs")}</legend>
-            {paramDefs.map((p) => (
-              <Field key={p.name} className="w-48 min-w-0">
-                <FieldLabel className="min-w-0 flex-wrap">
-                  <span className="break-all font-mono">{p.name}</span>
-                  <span className="break-all text-muted-foreground text-xs">{p.type}</span>
-                </FieldLabel>
-                <Input
-                  size="sm"
-                  value={params[p.name] ?? ""}
-                  onChange={(e) => setParams((s) => ({ ...s, [p.name]: e.target.value }))}
-                />
-              </Field>
-            ))}
-            {usedVars.includes("date_from") && (
-              <Field className="w-44">
-                <FieldLabel>{t("sql.date_from")}</FieldLabel>
-                <Input
-                  size="sm"
-                  type="date"
-                  value={variables.date_from ?? ""}
-                  onChange={(e) => setVariables((s) => ({ ...s, date_from: e.target.value }))}
-                />
-              </Field>
+            {canWrite && (
+              <Button variant="outline" onClick={() => setSaveOpen(true)} disabled={!query.trim()}>
+                <Save aria-hidden />
+                {current ? t("sql.save") : t("sql.save_ellipsis")}
+              </Button>
             )}
-            {usedVars.includes("date_to") && (
-              <Field className="w-44">
-                <FieldLabel>{t("sql.date_to")}</FieldLabel>
-                <Input
-                  size="sm"
-                  type="date"
-                  value={variables.date_to ?? ""}
-                  onChange={(e) => setVariables((s) => ({ ...s, date_to: e.target.value }))}
-                />
-              </Field>
-            )}
-            {usedVars.includes("interval") && (
-              <Field className="w-36">
-                <FieldLabel>{t("sql.interval")}</FieldLabel>
-                <Select
-                  items={INTERVALS.map((i) => ({ value: i, label: intervalLabel(i) }))}
-                  value={variables.interval ?? "day"}
-                  onValueChange={(v) => setVariables((s) => ({ ...s, interval: String(v) }))}
+            {canWrite && current && (
+              <Menu>
+                <MenuTrigger
+                  render={<Button variant="ghost" size="icon" aria-label={t("sql.more_actions")} />}
                 >
-                  <SelectTrigger size="sm" aria-label={t("sql.interval")}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {INTERVALS.map((i) => (
-                      <SelectItem key={i} value={i}>
-                        {intervalLabel(i)}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
-              </Field>
+                  <Ellipsis aria-hidden />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem onClick={() => setAdding(true)}>
+                    <LayoutDashboard aria-hidden />
+                    {t("dash.add_to_ellipsis")}
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
+                    <Trash2 aria-hidden />
+                    {t("sql.delete")}
+                  </MenuItem>
+                </MenuPopup>
+              </Menu>
             )}
-          </fieldset>
-        )}
+          </>
+        }
+      />
+      {search.insight && insightQ.isError && (
+        <Alert variant="error">
+          <CircleAlert aria-hidden />
+          <AlertTitle>{t("sql.open_failed")}</AlertTitle>
+          <AlertDescription>{errorMessage(insightQ.error)}</AlertDescription>
+        </Alert>
+      )}
+      {loaded && search.insight === loaded.id && !isSqlInsight(loaded) && (
+        <Alert variant="warning">
+          <CircleAlert aria-hidden />
+          <AlertTitle>{t("sql.not_sql")}</AlertTitle>
+        </Alert>
+      )}
 
-        <div
-          className="flex flex-wrap items-center gap-2"
-          role="toolbar"
-          aria-label={t("sql.actions")}
-        >
-          {running ? (
-            <Button variant="destructive" onClick={() => void cancel()}>
-              <Square aria-hidden />
-              {t("sql.cancel")}
-            </Button>
-          ) : (
-            <Button onClick={() => void runQuery()} disabled={!query.trim()}>
-              <Play aria-hidden />
-              {t("sql.run")}
-              <Kbd className="ms-1">{isMac() ? "⌘ ↵" : "Ctrl ↵"}</Kbd>
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            onClick={() => void runQuery(true)}
-            disabled={running || !query.trim()}
-          >
-            {t("sql.run_fresh")}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={doEstimate}
-            disabled={!query.trim()}
-            loading={aux.busy === "estimate"}
-          >
-            <Gauge aria-hidden />
-            {t("sql.estimate")}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={doTranslate}
-            disabled={!query.trim()}
-            loading={aux.busy === "translate"}
-          >
-            {t("sql.translate")}
-          </Button>
-          <Menu>
-            <MenuTrigger
-              render={
+      <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <aside aria-label={t("sql.side")} className="min-w-0 lg:sticky lg:top-0">
+          <Panel className="flex flex-col">
+            <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
+              <TabsList variant="underline" className="w-full border-b px-2">
+                <TabsTab value="schema">{t("sql.schema")}</TabsTab>
+                <TabsTab value="saved">{t("sql.saved")}</TabsTab>
+                <TabsTab value="history">{t("sql.history")}</TabsTab>
+              </TabsList>
+              <TabsPanel value="schema" className="p-3">
+                <SchemaBrowser
+                  schema={schemaQ.data}
+                  error={schemaQ.error ?? undefined}
+                  retry={() => schemaQ.refetch()}
+                  envId={envId}
+                  onInsert={(text) => editor.current?.insert(text)}
+                />
+              </TabsPanel>
+              <TabsPanel value="saved" className="p-3">
+                {can(project, "insights:read") ? (
+                  <SavedList projectId={project.id} current={current?.id} onOpen={openSaved} />
+                ) : (
+                  <NoAccess />
+                )}
+              </TabsPanel>
+              <TabsPanel value="history" className="p-3">
+                <HistoryList envId={envId} onOpen={openRun} />
+              </TabsPanel>
+            </Tabs>
+          </Panel>
+        </aside>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <Panel className="flex flex-col overflow-hidden">
+            <div
+              className="flex min-h-12 flex-wrap items-center gap-2 border-b px-3 py-2"
+              role="toolbar"
+              aria-label={t("sql.actions")}
+            >
+              <Select
+                items={DIALECTS}
+                value={dialect}
+                onValueChange={(v) => setDialect(v === "clickhouse" ? "clickhouse" : "ketql")}
+              >
+                <SelectTrigger size="sm" aria-label={t("sql.dialect")} className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectPopup>
+                  {DIALECTS.map((d) => (
+                    <SelectItem key={d.value} value={d.value}>
+                      {d.label}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+              <span className="hidden text-meta text-muted-foreground xl:inline">
+                {t("sql.tab_hint", { keys: isMac() ? "Ctrl+Shift+M" : "Ctrl+M" })}
+              </span>
+              <div className="ms-auto flex flex-wrap items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={iconAction}
+                  onClick={doEstimate}
+                  disabled={!query.trim()}
+                  loading={aux.busy === "estimate"}
+                >
+                  <Gauge aria-hidden />
+                  {t("sql.estimate")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={iconAction}
+                  onClick={doTranslate}
+                  disabled={!query.trim()}
+                  loading={aux.busy === "translate"}
+                >
+                  <Code aria-hidden />
+                  {t("sql.translate")}
+                </Button>
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className={iconAction}
+                        disabled={!query.trim()}
+                        loading={aux.busy === "download"}
+                      />
+                    }
+                  >
+                    <Download aria-hidden />
+                    {t("sql.download")}
+                  </MenuTrigger>
+                  <MenuPopup align="end">
+                    <MenuItem onClick={() => doDownload("csv")}>{t("sql.download_csv")}</MenuItem>
+                    <MenuItem onClick={() => doDownload("json")}>{t("sql.download_json")}</MenuItem>
+                  </MenuPopup>
+                </Menu>
                 <Button
                   variant="outline"
-                  disabled={!query.trim()}
-                  loading={aux.busy === "download"}
-                />
-              }
-            >
-              <Download aria-hidden />
-              {t("sql.download")}
-            </MenuTrigger>
-            <MenuPopup>
-              <MenuItem onClick={() => doDownload("csv")}>{t("sql.download_csv")}</MenuItem>
-              <MenuItem onClick={() => doDownload("json")}>{t("sql.download_json")}</MenuItem>
-            </MenuPopup>
-          </Menu>
-          {estimate && (
-            <span className="text-muted-foreground text-sm" role="status">
-              {t("sql.estimate_result", {
-                rows: formatNumber(estimate.rows),
-                marks: formatNumber(estimate.marks),
-                parts: formatNumber(estimate.parts),
-              })}
-            </span>
-          )}
-        </div>
-        {aux.error != null && (
-          <p role="alert" className="text-destructive-foreground text-sm">
-            {errorMessage(aux.error)}
-          </p>
-        )}
-
-        <RunStatus run={run} />
-
-        <Tabs value={resultTab} onValueChange={(v) => setResultTab(String(v))}>
-          <TabsList>
-            <TabsTab value="table">{t("sql.tab_table")}</TabsTab>
-            <TabsTab value="chart">{t("sql.tab_chart")}</TabsTab>
-            <TabsTab value="sql">{t("sql.tab_sql")}</TabsTab>
-          </TabsList>
-          <TabsPanel value="table" className="h-[28rem]">
-            {result ? (
-              result.columns.length === 0 ? (
-                <p className="text-muted-foreground text-sm">{t("sql.no_columns")}</p>
-              ) : result.rows.length === 0 ? (
-                <p className="text-muted-foreground text-sm">{t("sql.no_rows")}</p>
-              ) : (
-                <ResultsTable result={result} label={t("sql.results")} />
-              )
-            ) : (
-              <p className="text-muted-foreground text-sm">{t("sql.run_hint")}</p>
-            )}
-          </TabsPanel>
-          <TabsPanel value="chart">
-            {result ? (
-              <ChartPanel result={result} viz={viz} setViz={setViz} chartViz={chartViz} />
-            ) : (
-              <p className="text-muted-foreground text-sm">{t("sql.run_hint")}</p>
-            )}
-          </TabsPanel>
-          <TabsPanel value="sql">
-            {translated ? (
-              <div className="flex flex-col gap-2">
-                <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs">
-                  {translated.sql}
-                </pre>
-                <p className="text-muted-foreground text-sm">
-                  {t("sql.referenced_views", {
-                    views: translated.referenced_views.join(", ") || "—",
-                  })}
-                </p>
-                {Object.keys(translated.params).length > 0 && (
-                  <pre className="overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
-                    {JSON.stringify(translated.params, null, 2)}
-                  </pre>
+                  size="sm"
+                  onClick={() => void runQuery(true)}
+                  disabled={running || !query.trim()}
+                >
+                  {t("sql.run_fresh")}
+                </Button>
+                {running ? (
+                  <Button variant="destructive" size="sm" onClick={() => void cancel()}>
+                    <Square aria-hidden />
+                    {t("sql.cancel")}
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => void runQuery()} disabled={!query.trim()}>
+                    <Play aria-hidden />
+                    {t("sql.run")}
+                    <Kbd className="ms-1">{isMac() ? "⌘ ↵" : "Ctrl ↵"}</Kbd>
+                  </Button>
                 )}
               </div>
-            ) : result?.sql ? (
-              <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs">
-                {result.sql}
-              </pre>
-            ) : (
-              <p className="text-muted-foreground text-sm">{t("sql.translate_hint")}</p>
+            </div>
+
+            <div className="h-80">
+              <Suspense fallback={<Skeleton className="h-full w-full rounded-none" />}>
+                <SqlEditor
+                  value={query}
+                  onChange={setQuery}
+                  // a second Ctrl/Cmd+Enter while running is a no-op, not a second ClickHouse query
+                  onRun={() => {
+                    if (!running) void runQuery();
+                  }}
+                  schema={schemaQ.data}
+                  error={marker}
+                  label={t("sql.editor")}
+                  onReady={(h) => {
+                    editor.current = h;
+                  }}
+                />
+              </Suspense>
+            </div>
+
+            {hasInputs && (
+              <fieldset className="flex flex-wrap items-end gap-3 border-t bg-muted/40 px-3 py-3">
+                <legend className="sr-only">{t("sql.inputs")}</legend>
+                {paramDefs.map((p) => (
+                  <Field key={p.name} className="w-48 min-w-0">
+                    <FieldLabel className="min-w-0 flex-wrap">
+                      <span className="break-all font-mono">{p.name}</span>
+                      <span className="break-all text-muted-foreground text-xs">{p.type}</span>
+                    </FieldLabel>
+                    <Input
+                      size="sm"
+                      value={params[p.name] ?? ""}
+                      onChange={(e) => setParams((s) => ({ ...s, [p.name]: e.target.value }))}
+                    />
+                  </Field>
+                ))}
+                {usedVars.includes("date_from") && (
+                  <Field className="w-44">
+                    <FieldLabel>{t("sql.date_from")}</FieldLabel>
+                    <Input
+                      size="sm"
+                      type="date"
+                      value={variables.date_from ?? ""}
+                      onChange={(e) => setVariables((s) => ({ ...s, date_from: e.target.value }))}
+                    />
+                  </Field>
+                )}
+                {usedVars.includes("date_to") && (
+                  <Field className="w-44">
+                    <FieldLabel>{t("sql.date_to")}</FieldLabel>
+                    <Input
+                      size="sm"
+                      type="date"
+                      value={variables.date_to ?? ""}
+                      onChange={(e) => setVariables((s) => ({ ...s, date_to: e.target.value }))}
+                    />
+                  </Field>
+                )}
+                {usedVars.includes("interval") && (
+                  <Field className="w-36">
+                    <FieldLabel>{t("sql.interval")}</FieldLabel>
+                    <Select
+                      items={INTERVALS.map((i) => ({ value: i, label: intervalLabel(i) }))}
+                      value={variables.interval ?? "day"}
+                      onValueChange={(v) => setVariables((s) => ({ ...s, interval: String(v) }))}
+                    >
+                      <SelectTrigger size="sm" aria-label={t("sql.interval")}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectPopup>
+                        {INTERVALS.map((i) => (
+                          <SelectItem key={i} value={i}>
+                            {intervalLabel(i)}
+                          </SelectItem>
+                        ))}
+                      </SelectPopup>
+                    </Select>
+                  </Field>
+                )}
+              </fieldset>
             )}
-          </TabsPanel>
-        </Tabs>
-      </section>
+            {(estimate || aux.error != null) && (
+              <div className="flex flex-wrap items-center gap-3 border-t px-3 py-2 text-meta">
+                {estimate && (
+                  <span className="text-muted-foreground tabular-nums" role="status">
+                    {t("sql.estimate_result", {
+                      rows: formatNumber(estimate.rows),
+                      marks: formatNumber(estimate.marks),
+                      parts: formatNumber(estimate.parts),
+                    })}
+                  </span>
+                )}
+                {aux.error != null && (
+                  <p role="alert" className="text-destructive-foreground">
+                    {errorMessage(aux.error)}
+                  </p>
+                )}
+              </div>
+            )}
+          </Panel>
+
+          <Panel className="flex flex-col">
+            <Tabs value={resultTab} onValueChange={(v) => setResultTab(String(v))}>
+              <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 border-b ps-2 pe-4">
+                <TabsList variant="underline">
+                  <TabsTab value="table">{t("sql.tab_table")}</TabsTab>
+                  <TabsTab value="chart">{t("sql.tab_chart")}</TabsTab>
+                  <TabsTab value="sql">{t("sql.tab_sql")}</TabsTab>
+                </TabsList>
+                <div className="ms-auto min-w-0">
+                  <RunStatus run={run} />
+                </div>
+              </div>
+              <TabsPanel value="table" className="h-[28rem] p-3">
+                {run.status === "error" ? (
+                  <RunError error={run.error} />
+                ) : result ? (
+                  result.columns.length === 0 ? (
+                    <ResultNote text={t("sql.no_columns")} />
+                  ) : result.rows.length === 0 ? (
+                    <ResultNote text={t("sql.no_rows")} />
+                  ) : (
+                    <ResultsTable result={result} label={t("sql.results")} />
+                  )
+                ) : (
+                  <ResultNote text={running ? t("sql.running") : t("sql.run_hint")} />
+                )}
+              </TabsPanel>
+              <TabsPanel value="chart" className="p-3">
+                {result ? (
+                  <ChartPanel result={result} viz={viz} setViz={setViz} chartViz={chartViz} />
+                ) : (
+                  <ResultNote text={t("sql.run_hint")} />
+                )}
+              </TabsPanel>
+              <TabsPanel value="sql" className="p-3">
+                {translated ? (
+                  <div className="flex flex-col gap-2">
+                    <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
+                      {translated.sql}
+                    </pre>
+                    <p className="text-meta text-muted-foreground">
+                      {t("sql.referenced_views", {
+                        views: translated.referenced_views.join(", ") || "—",
+                      })}
+                    </p>
+                    {Object.keys(translated.params).length > 0 && (
+                      <pre className="overflow-auto rounded-lg border bg-muted p-3 font-mono text-mono">
+                        {JSON.stringify(translated.params, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                ) : result?.sql ? (
+                  <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
+                    {result.sql}
+                  </pre>
+                ) : (
+                  <ResultNote text={t("sql.translate_hint")} />
+                )}
+              </TabsPanel>
+            </Tabs>
+          </Panel>
+        </div>
+      </div>
 
       <SaveDialog
         open={saveOpen}
@@ -788,7 +863,35 @@ function SqlWorkspace() {
           </AlertDialogFooter>
         </AlertDialogPopup>
       </AlertDialog>
+      <AddToDashboardDialog
+        insight={adding && current ? (current as unknown as SavedInsight) : null}
+        projectId={project.id}
+        onClose={() => setAdding(false)}
+      />
+    </Page>
+  );
+}
+
+function ResultNote({ text }: { text: string }) {
+  return (
+    <div className="flex h-full min-h-32 items-center justify-center rounded-lg border border-dashed px-6 text-center text-muted-foreground text-sm">
+      {text}
     </div>
+  );
+}
+
+function RunError({ error }: { error: unknown }) {
+  return (
+    <Alert variant="error">
+      <CircleAlert aria-hidden />
+      <AlertTitle>{t("sql.failed")}</AlertTitle>
+      <AlertDescription>
+        <p className="whitespace-pre-wrap font-mono text-mono">{errorMessage(error)}</p>
+        {error instanceof ApiError && error.code === "invalid_input" && (
+          <p className="text-sm">{t("sql.raw_hint")}</p>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -797,13 +900,13 @@ function RunStatus({ run }: { run: RunState }) {
     const p = run.progress;
     const pct = p?.fraction != null ? Math.round(p.fraction * 100) : null;
     return (
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 text-meta">
         <Spinner aria-hidden />
         {/* announced once; the row counts beside it change on every poll and would chatter */}
         <span className="sr-only" role="status">
           {t("sql.running")}
         </span>
-        <span className="text-sm" aria-hidden>
+        <span className="tabular-nums" aria-hidden>
           {p?.read_rows != null
             ? t("sql.progress", {
                 rows: formatNumber(p.read_rows),
@@ -811,47 +914,39 @@ function RunStatus({ run }: { run: RunState }) {
               })
             : t("sql.running")}
         </span>
-        {pct != null && <Progress value={pct} className="w-48" aria-label={t("sql.running")} />}
+        {pct != null && <Progress value={pct} className="w-32" aria-label={t("sql.running")} />}
       </div>
     );
   }
   if (run.status === "cancelled")
     return (
-      <p className="text-muted-foreground text-sm" role="status">
+      <p className="text-meta text-muted-foreground" role="status">
         {t("sql.cancelled")}
       </p>
     );
   if (run.status === "error")
-    return (
-      <Alert variant="error">
-        <CircleAlert aria-hidden />
-        <AlertTitle>{t("sql.failed")}</AlertTitle>
-        <AlertDescription>
-          <p className="whitespace-pre-wrap font-mono text-xs">{errorMessage(run.error)}</p>
-          {run.error instanceof ApiError && run.error.code === "invalid_input" && (
-            <p className="text-sm">{t("sql.raw_hint")}</p>
-          )}
-        </AlertDescription>
-      </Alert>
-    );
+    return <StatusBadge tone="error" label={t("sql.failed_short")} />;
   if (run.status === "done") {
     const m = run.result.meta;
     return (
       <p
-        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground tabular-nums"
         role="status"
       >
-        <span>{t("sql.n_rows", { n: formatNumber(run.result.rows.length) })}</span>
+        <span className="font-medium text-foreground">
+          {t("sql.n_rows", { n: formatNumber(run.result.rows.length) })}
+        </span>
         {m.query_ms != null && <span>{m.query_ms} ms</span>}
         {m.rows_read != null && <span>{t("sql.rows_read", { n: formatNumber(m.rows_read) })}</span>}
         {m.bytes_read != null && (
           <span>{t("sql.bytes_read", { n: formatNumber(m.bytes_read) })}</span>
         )}
-        {m.cached && <Badge variant="secondary">{t("sql.cached")}</Badge>}
+        {m.cached && <StatusBadge tone="info" label={t("sql.cached")} />}
         {m.truncated && (
-          <Badge variant="warning">
-            {t("sql.truncated", { n: formatNumber(m.row_limit ?? run.result.rows.length) })}
-          </Badge>
+          <StatusBadge
+            tone="warning"
+            label={t("sql.truncated", { n: formatNumber(m.row_limit ?? run.result.rows.length) })}
+          />
         )}
       </p>
     );
@@ -940,15 +1035,13 @@ function ChartPanel({
         )}
       </div>
       {active?.x && active.y && active.y.length > 0 ? (
-        <Suspense fallback={<Skeleton className="h-[300px] w-full" />}>
-          <ResultChart
-            result={result}
-            viz={active}
-            label={t("sql.chart_label", { y: active.y.join(", "), x: active.x })}
-          />
-        </Suspense>
+        <SqlChart
+          result={result}
+          viz={active}
+          label={t("sql.chart_label", { y: active.y.join(", "), x: active.x })}
+        />
       ) : (
-        <p className="text-muted-foreground text-sm">{t("sql.chart_hint")}</p>
+        <ResultNote text={t("sql.chart_hint")} />
       )}
     </div>
   );

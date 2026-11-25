@@ -1,11 +1,13 @@
 import { defineConfig } from "@playwright/test";
 
 // Correctness checks (S-UI2, S-UI3), not timing, and the screenshot harness (shots.spec.ts, DESIGN.md "Process").
-// Needs `pnpm --filter web build` first. `pnpm e2e` runs the checks, `pnpm shots` the screenshots.
+// Needs `pnpm --filter web build` first. `pnpm e2e` runs the checks, `pnpm shots` the screenshots. `PORT` picks
+// another port for the static server (parallel worktrees must not reuse each other's server).
+const port = Number(process.env.PORT ?? 19402);
 export default defineConfig({
   testDir: ".",
   workers: 4,
-  use: { channel: "chrome", baseURL: "http://127.0.0.1:19402" },
+  use: { channel: "chrome", baseURL: `http://127.0.0.1:${port}` },
   projects: [
     // one file, so one worker: the checks run in order
     { name: "e2e", testMatch: "*.spec.ts", testIgnore: "shots.spec.ts" },
@@ -14,7 +16,7 @@ export default defineConfig({
   webServer: {
     command: "node e2e/serve.mjs",
     cwd: "..",
-    url: "http://127.0.0.1:19402",
+    url: `http://127.0.0.1:${port}`,
     reuseExistingServer: true,
   },
 });

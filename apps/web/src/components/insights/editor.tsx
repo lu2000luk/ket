@@ -1,19 +1,50 @@
-// The insight builder (08 §2.5 `/insights/new`, `/insights/$insightId`): kind tabs, series and options on the left,
-// the result on the right. Edits re-run the query after a short pause; a long query shows its progress and can be
-// cancelled; the toolbar has refresh (skip the cache), cache info, chart type, save / save as, save as cohort.
+// The insight builder (08 §2.5 `/insights/new`, `/insights/$insightId`): a settings panel on the left (kind, series
+// or steps, the kind's options, range, breakdown, filters) and the result panel on the right (cache facts, chart
+// type, cache stats, refresh). Edits re-run the query after a short pause; a long query shows its progress and can
+// be cancelled. The header has Save (the one primary action), Add to dashboard, Save as new and Delete.
 
 import { useNavigate } from "@tanstack/react-router";
-import { CircleAlert, Play, RefreshCw, Save, Trash2, X } from "lucide-react";
+import {
+  AreaChart,
+  ChartColumn,
+  ChartColumnStacked,
+  ChartLine,
+  ChevronDown,
+  CircleAlert,
+  CircleDashed,
+  Copy,
+  Ellipsis,
+  Hash,
+  LayoutDashboard,
+  type LucideIcon,
+  Play,
+  RefreshCw,
+  Save,
+  Table2,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
+import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
+import { Page, PageHeader, Panel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
+import { ChartSkeleton, EmptyState } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
 import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { ApiError, useOpMutation } from "@/lib/api";
-import { type MessageKey, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { autoInterval, KINDS, normalize, problems, switchKind } from "@/lib/insights/ast";
 import type { CorrelationRow, InsightKind, InsightQuery, SavedInsight } from "@/lib/insights/types";
 import { useInsightQuery } from "@/lib/insights/use-insight-query";
@@ -21,7 +52,7 @@ import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 import { CacheInfo, CacheMenu } from "./cache";
 import { CohortDialog, ConfirmDialog, SaveDialog } from "./dialogs";
-import { ChoiceField } from "./fields";
+import { kindIcon, kindLabel } from "./kinds";
 import {
   CommonOptions,
   CorrelationOptionsPanel,
@@ -36,6 +67,14 @@ import { SeriesEditor } from "./series";
 import { useVocab } from "./vocab";
 
 const VIZ: NonNullable<Viz["type"]>[] = ["line", "area", "bar", "stacked", "number", "table"];
+const VIZ_ICON: Record<NonNullable<Viz["type"]>, LucideIcon> = {
+  line: ChartLine,
+  area: AreaChart,
+  bar: ChartColumn,
+  stacked: ChartColumnStacked,
+  number: Hash,
+  table: Table2,
+};
 const DEBOUNCE_MS = 300;
 
 export function InsightEditor({
@@ -63,7 +102,8 @@ export function InsightEditor({
   const [run, setRun] = useState<InsightQuery>(initial);
   const [dialog, setDialog] = useState<"save" | "save_as" | "delete" | null>(null);
   const [cohort, setCohort] = useState<CohortChoice[] | null>(null);
-  const main = useRef<HTMLDivElement>(null);
+  const [adding, setAdding] = useState(false);
+  const main = useRef<HTMLElement>(null);
   const canWrite = can(project, "insights:write");
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
 
@@ -149,179 +189,236 @@ export function InsightEditor({
   const showSeries = q.kind !== "paths" || !!q.paths?.funnel_step;
   const meta = result.data?.meta;
   const progress = result.progress;
+  const KindIcon = kindIcon(q.kind);
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-title">{saved?.name ?? t("insights.new")}</h1>
-          {saved?.description && (
-            <p className="text-muted-foreground text-sm">{saved.description}</p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {saved && <OpenInScratchpad kind="insight" id={saved.id} />}
-          <CacheMenu envId={env.id} canClear={canWrite} />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={result.refresh}
-            disabled={issues.length > 0 || result.isFetching}
-          >
-            <RefreshCw aria-hidden />
-            {t("insights.refresh")}
-          </Button>
-          {canWrite && (
-            <>
-              {saved && (
-                <Button variant="outline" size="sm" onClick={() => setDialog("save_as")}>
-                  {t("insights.save_as")}
-                </Button>
-              )}
+    <Page>
+      <PageHeader
+        breadcrumb={[
+          { label: t("insights.title"), href: `${base}/insights` },
+          { label: saved?.name ?? t("insights.new") },
+        ]}
+        title={saved?.name ?? t("insights.new")}
+        description={saved?.description ?? undefined}
+        meta={
+          saved && (
+            <time dateTime={saved.updated_at} title={formatDateTime(saved.updated_at)}>
+              {t("dash.updated_ago", { ago: formatAgo(saved.updated_at) })}
+            </time>
+          )
+        }
+        actions={
+          <>
+            {saved && <OpenInScratchpad kind="insight" id={saved.id} />}
+            {saved && canWrite && (
+              <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+                <LayoutDashboard aria-hidden />
+                {t("dash.add_to")}
+              </Button>
+            )}
+            {canWrite && saved && (
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button variant="ghost" size="icon-sm" aria-label={t("insights.more_actions")} />
+                  }
+                >
+                  <Ellipsis aria-hidden />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem onClick={() => setDialog("save_as")}>
+                    <Copy aria-hidden />
+                    {t("insights.save_as")}
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
+                    <Trash2 aria-hidden />
+                    {t("insights.delete")}
+                  </MenuItem>
+                </MenuPopup>
+              </Menu>
+            )}
+            {canWrite && (
               <Button size="sm" onClick={() => setDialog("save")}>
                 <Save aria-hidden />
                 {t("common.save")}
               </Button>
-              {saved && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("insights.delete")}
-                  onClick={() => setDialog("delete")}
+            )}
+          </>
+        }
+      />
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
+        <aside aria-label={t("insights.builder")} className="min-w-0 lg:sticky lg:top-0">
+          <Panel className="flex flex-col">
+            <div className="flex flex-col gap-1 border-b p-4">
+              <span className="text-meta text-muted-foreground">{t("insights.kind")}</span>
+              <Menu>
+                <MenuTrigger
+                  render={<Button variant="outline" className="w-full justify-start" />}
+                  aria-label={t("insights.kind_pick", { kind: kindLabel(q.kind) })}
                 >
-                  <Trash2 aria-hidden />
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-      </header>
-
-      <Tabs value={q.kind} onValueChange={(k) => setQ((cur) => switchKind(cur, k as InsightKind))}>
-        <TabsList aria-label={t("insights.kind")}>
-          {KINDS.map((k) => (
-            <TabsTab key={k} value={k}>
-              {t(`kind.${k}` as MessageKey)}
-            </TabsTab>
-          ))}
-        </TabsList>
-      </Tabs>
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)]">
-        <aside className="flex flex-col gap-5" aria-label={t("insights.builder")}>
-          {showSeries && (
-            <Section
-              title={t(
-                q.kind === "funnel" || q.kind === "funnel_correlation" || q.kind === "paths"
-                  ? "insights.section.steps"
-                  : "insights.section.series",
-              )}
-            >
-              <SeriesEditor
-                kind={q.kind}
-                series={q.series ?? []}
-                vocab={vocab}
-                onChange={(series) => set({ series })}
-              />
-            </Section>
-          )}
-          {kindPanel()}
-          <CommonOptions q={q} set={set} vocab={vocab} />
+                  <KindIcon aria-hidden />
+                  {kindLabel(q.kind)}
+                  <ChevronDown aria-hidden className="ms-auto opacity-70" />
+                </MenuTrigger>
+                <MenuPopup align="start" className="min-w-(--anchor-width)">
+                  <MenuRadioGroup
+                    value={q.kind}
+                    onValueChange={(k: string) => setQ((cur) => switchKind(cur, k as InsightKind))}
+                  >
+                    {KINDS.map((k) => {
+                      const Icon = kindIcon(k);
+                      return (
+                        <MenuRadioItem key={k} value={k}>
+                          <Icon aria-hidden className="size-4 text-muted-foreground" />
+                          {kindLabel(k)}
+                        </MenuRadioItem>
+                      );
+                    })}
+                  </MenuRadioGroup>
+                </MenuPopup>
+              </Menu>
+            </div>
+            {showSeries && (
+              <Section
+                title={t(
+                  q.kind === "funnel" || q.kind === "funnel_correlation" || q.kind === "paths"
+                    ? "insights.section.steps"
+                    : "insights.section.series",
+                )}
+              >
+                <SeriesEditor
+                  kind={q.kind}
+                  series={q.series ?? []}
+                  vocab={vocab}
+                  onChange={(series) => set({ series })}
+                />
+              </Section>
+            )}
+            {kindPanel()}
+            <CommonOptions q={q} set={set} vocab={vocab} />
+          </Panel>
         </aside>
 
-        <main
+        <section
           ref={main}
-          className="flex min-w-0 flex-col gap-3"
           aria-label={t("insights.result")}
           aria-busy={result.isFetching}
+          className="min-w-0"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {meta ? <CacheInfo meta={meta} /> : <span />}
-            {q.kind === "trends" && (
-              <ChoiceField
-                label={t("insights.chart_type")}
-                value={viz.type ?? "line"}
-                options={VIZ.map((v) => ({ value: v, label: t(`viz.${v}` as MessageKey) }))}
-                onChange={(type) => setViz({ ...viz, type })}
-                className="w-32"
-              />
-            )}
-          </div>
-
-          {issues.length > 0 && (
-            <Alert variant="info">
-              <CircleAlert aria-hidden />
-              <AlertTitle>{t("insights.incomplete")}</AlertTitle>
-              <AlertDescription>
-                <ul className="list-disc ps-4">
-                  {issues.map((p) => (
-                    <li key={p}>{t(p as MessageKey)}</li>
-                  ))}
-                </ul>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {progress && (
-            <div className="flex items-center gap-3 rounded-lg border p-3" role="status">
-              <Progress
-                className="flex-1"
-                value={progress.fraction != null ? Math.round(progress.fraction * 100) : null}
-                aria-label={t("insights.progress")}
-              />
-              <span className="text-muted-foreground text-xs tabular-nums">
-                {t("insights.progress_text", {
-                  rows: fmtCompact(progress.read_rows ?? 0),
-                  pct: fmtRatio(progress.fraction ?? null),
-                  elapsed: fmtDuration((progress.elapsed_ms ?? 0) / 1000),
-                })}
-              </span>
-              <Button variant="outline" size="sm" onClick={result.cancel}>
-                <X aria-hidden />
-                {t("insights.cancel")}
-              </Button>
-            </div>
-          )}
-
-          {result.cancelled && !result.data && (
-            <Alert variant="warning">
-              <AlertTitle>{t("insights.cancelled")}</AlertTitle>
-              <AlertDescription>
+          <Panel className="flex flex-col">
+            <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2">
+              {meta ? (
+                <CacheInfo meta={meta} />
+              ) : (
+                <span className="text-meta text-muted-foreground">{t("insights.result")}</span>
+              )}
+              <div className="ms-auto flex flex-wrap items-center gap-2">
+                {q.kind === "trends" && (
+                  <SegmentedControl size="sm" aria-label={t("insights.chart_type")}>
+                    {VIZ.map((v) => {
+                      const Icon = VIZ_ICON[v];
+                      const on = (viz.type ?? "line") === v;
+                      return (
+                        <SegmentedControlItem
+                          key={v}
+                          aria-pressed={on}
+                          data-pressed={on ? "" : undefined}
+                          aria-label={t(`viz.${v}` as MessageKey)}
+                          title={t(`viz.${v}` as MessageKey)}
+                          onClick={() => setViz({ ...viz, type: v })}
+                        >
+                          <Icon aria-hidden />
+                        </SegmentedControlItem>
+                      );
+                    })}
+                  </SegmentedControl>
+                )}
+                <CacheMenu envId={env.id} canClear={canWrite} />
                 <Button
+                  variant="ghost"
                   size="sm"
-                  variant="outline"
-                  className="mt-2"
-                  onClick={() => void result.refetch()}
+                  onClick={result.refresh}
+                  disabled={issues.length > 0 || result.isFetching}
                 >
-                  <Play aria-hidden />
-                  {t("insights.run_again")}
+                  <RefreshCw aria-hidden />
+                  {t("insights.refresh")}
                 </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {result.isError && (
-            <QueryProblem error={result.error} retry={() => void result.refetch()} />
-          )}
-
-          {issues.length === 0 && result.isPending && !progress && !result.cancelled && (
-            <div role="status" aria-label={t("state.loading")}>
-              <Skeleton className="h-72 w-full" />
+              </div>
             </div>
-          )}
 
-          {result.data && (
-            <div className={result.isFetching ? "opacity-60 transition-opacity" : undefined}>
-              <ResultView
-                result={result.data}
-                viz={viz}
-                timeZone={(result.data as { timezone?: string }).timezone ?? project.timezone}
-                onCohort={can(project, "cohorts:write") ? setCohort : undefined}
-                onExclude={q.kind === "funnel_correlation" ? onExclude : undefined}
-              />
+            <div className="flex min-w-0 flex-col gap-3 p-4">
+              {issues.length > 0 && (
+                <div
+                  className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-12 text-center"
+                  role="status"
+                >
+                  <CircleDashed aria-hidden className="size-5 text-muted-foreground" />
+                  <p className="text-section">{t("insights.incomplete")}</p>
+                  <ul className="flex flex-col gap-1 text-body text-muted-foreground">
+                    {issues.map((p) => (
+                      <li key={p}>{t(p as MessageKey)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {progress && (
+                <div className="flex items-center gap-3 rounded-lg border p-3" role="status">
+                  <Progress
+                    className="flex-1"
+                    value={progress.fraction != null ? Math.round(progress.fraction * 100) : null}
+                    aria-label={t("insights.progress")}
+                  />
+                  <span className="text-meta text-muted-foreground tabular-nums">
+                    {t("insights.progress_text", {
+                      rows: fmtCompact(progress.read_rows ?? 0),
+                      pct: fmtRatio(progress.fraction ?? null),
+                      elapsed: fmtDuration((progress.elapsed_ms ?? 0) / 1000),
+                    })}
+                  </span>
+                  <Button variant="outline" size="sm" onClick={result.cancel}>
+                    <X aria-hidden />
+                    {t("insights.cancel")}
+                  </Button>
+                </div>
+              )}
+
+              {result.cancelled && !result.data && (
+                <EmptyState
+                  title={t("insights.cancelled")}
+                  action={
+                    <Button size="sm" variant="outline" onClick={() => void result.refetch()}>
+                      <Play aria-hidden />
+                      {t("insights.run_again")}
+                    </Button>
+                  }
+                />
+              )}
+
+              {result.isError && (
+                <QueryProblem error={result.error} retry={() => void result.refetch()} />
+              )}
+
+              {issues.length === 0 && result.isPending && !progress && !result.cancelled && (
+                <ChartSkeleton height={320} />
+              )}
+
+              {result.data && (
+                <div className={result.isFetching ? "opacity-60" : undefined}>
+                  <ResultView
+                    result={result.data}
+                    viz={viz}
+                    timeZone={(result.data as { timezone?: string }).timezone ?? project.timezone}
+                    onCohort={can(project, "cohorts:write") ? setCohort : undefined}
+                    onExclude={q.kind === "funnel_correlation" ? onExclude : undefined}
+                  />
+                </div>
+              )}
             </div>
-          )}
-        </main>
+          </Panel>
+        </section>
       </div>
 
       <SaveDialog
@@ -372,7 +469,12 @@ export function InsightEditor({
           toCohort.mutateAsync({ env_id: env.id, name, query: normalize(sent), select })
         }
       />
-    </div>
+      <AddToDashboardDialog
+        insight={adding && saved ? saved : null}
+        projectId={project.id}
+        onClose={() => setAdding(false)}
+      />
+    </Page>
   );
 }
 

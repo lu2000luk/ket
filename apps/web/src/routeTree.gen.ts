@@ -62,6 +62,8 @@ import { Route as OrgProjectEnvConnectorsIndexRouteImport } from './routes/$org.
 import { Route as OrgProjectEnvConnectorsConnectorIdRouteImport } from './routes/$org.$project.$env.connectors.$connectorId'
 import { Route as OrgProjectEnvCrashesIndexRouteImport } from './routes/$org.$project.$env.crashes.index'
 import { Route as OrgProjectEnvCrashesCrashIdRouteImport } from './routes/$org.$project.$env.crashes.$crashId'
+import { Route as OrgProjectEnvDashboardsIndexRouteImport } from './routes/$org.$project.$env.dashboards.index'
+import { Route as OrgProjectEnvDashboardsDashboardIdRouteImport } from './routes/$org.$project.$env.dashboards.$dashboardId'
 import { Route as OrgProjectEnvDeployRequestsIndexRouteImport } from './routes/$org.$project.$env.deploy-requests.index'
 import { Route as OrgProjectEnvDeployRequestsRequestIdRouteImport } from './routes/$org.$project.$env.deploy-requests.$requestId'
 import { Route as OrgProjectEnvEventsExploreRouteImport } from './routes/$org.$project.$env.events.explore'
@@ -397,6 +399,18 @@ const OrgProjectEnvCrashesCrashIdRoute =
   OrgProjectEnvCrashesCrashIdRouteImport.update({
     id: '/crashes/$crashId',
     path: '/crashes/$crashId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvDashboardsIndexRoute =
+  OrgProjectEnvDashboardsIndexRouteImport.update({
+    id: '/dashboards/',
+    path: '/dashboards/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvDashboardsDashboardIdRoute =
+  OrgProjectEnvDashboardsDashboardIdRouteImport.update({
+    id: '/dashboards/$dashboardId',
+    path: '/dashboards/$dashboardId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvDeployRequestsIndexRoute =
@@ -790,6 +804,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/compliance/retention': typeof OrgProjectEnvComplianceRetentionRoute
   '/$org/$project/$env/connectors/$connectorId': typeof OrgProjectEnvConnectorsConnectorIdRoute
   '/$org/$project/$env/crashes/$crashId': typeof OrgProjectEnvCrashesCrashIdRoute
+  '/$org/$project/$env/dashboards/$dashboardId': typeof OrgProjectEnvDashboardsDashboardIdRoute
   '/$org/$project/$env/deploy-requests/$requestId': typeof OrgProjectEnvDeployRequestsRequestIdRoute
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
@@ -816,6 +831,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
+  '/$org/$project/$env/dashboards/': typeof OrgProjectEnvDashboardsIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
   '/$org/$project/$env/exports/': typeof OrgProjectEnvExportsIndexRoute
   '/$org/$project/$env/feedback/': typeof OrgProjectEnvFeedbackIndexRoute
@@ -897,6 +913,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/compliance/retention': typeof OrgProjectEnvComplianceRetentionRoute
   '/$org/$project/$env/connectors/$connectorId': typeof OrgProjectEnvConnectorsConnectorIdRoute
   '/$org/$project/$env/crashes/$crashId': typeof OrgProjectEnvCrashesCrashIdRoute
+  '/$org/$project/$env/dashboards/$dashboardId': typeof OrgProjectEnvDashboardsDashboardIdRoute
   '/$org/$project/$env/deploy-requests/$requestId': typeof OrgProjectEnvDeployRequestsRequestIdRoute
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
@@ -921,6 +938,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/cohorts': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/crashes': typeof OrgProjectEnvCrashesIndexRoute
+  '/$org/$project/$env/dashboards': typeof OrgProjectEnvDashboardsIndexRoute
   '/$org/$project/$env/deploy-requests': typeof OrgProjectEnvDeployRequestsIndexRoute
   '/$org/$project/$env/exports': typeof OrgProjectEnvExportsIndexRoute
   '/$org/$project/$env/feedback': typeof OrgProjectEnvFeedbackIndexRoute
@@ -1008,6 +1026,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/compliance/retention': typeof OrgProjectEnvComplianceRetentionRoute
   '/$org/$project/$env/connectors/$connectorId': typeof OrgProjectEnvConnectorsConnectorIdRoute
   '/$org/$project/$env/crashes/$crashId': typeof OrgProjectEnvCrashesCrashIdRoute
+  '/$org/$project/$env/dashboards/$dashboardId': typeof OrgProjectEnvDashboardsDashboardIdRoute
   '/$org/$project/$env/deploy-requests/$requestId': typeof OrgProjectEnvDeployRequestsRequestIdRoute
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
@@ -1034,6 +1053,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
+  '/$org/$project/$env/dashboards/': typeof OrgProjectEnvDashboardsIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
   '/$org/$project/$env/exports/': typeof OrgProjectEnvExportsIndexRoute
   '/$org/$project/$env/feedback/': typeof OrgProjectEnvFeedbackIndexRoute
@@ -1122,6 +1142,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/compliance/retention'
     | '/$org/$project/$env/connectors/$connectorId'
     | '/$org/$project/$env/crashes/$crashId'
+    | '/$org/$project/$env/dashboards/$dashboardId'
     | '/$org/$project/$env/deploy-requests/$requestId'
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
@@ -1148,6 +1169,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/cohorts/'
     | '/$org/$project/$env/connectors/'
     | '/$org/$project/$env/crashes/'
+    | '/$org/$project/$env/dashboards/'
     | '/$org/$project/$env/deploy-requests/'
     | '/$org/$project/$env/exports/'
     | '/$org/$project/$env/feedback/'
@@ -1229,6 +1251,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/compliance/retention'
     | '/$org/$project/$env/connectors/$connectorId'
     | '/$org/$project/$env/crashes/$crashId'
+    | '/$org/$project/$env/dashboards/$dashboardId'
     | '/$org/$project/$env/deploy-requests/$requestId'
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
@@ -1253,6 +1276,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/cohorts'
     | '/$org/$project/$env/connectors'
     | '/$org/$project/$env/crashes'
+    | '/$org/$project/$env/dashboards'
     | '/$org/$project/$env/deploy-requests'
     | '/$org/$project/$env/exports'
     | '/$org/$project/$env/feedback'
@@ -1339,6 +1363,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/compliance/retention'
     | '/$org/$project/$env/connectors/$connectorId'
     | '/$org/$project/$env/crashes/$crashId'
+    | '/$org/$project/$env/dashboards/$dashboardId'
     | '/$org/$project/$env/deploy-requests/$requestId'
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
@@ -1365,6 +1390,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/cohorts/'
     | '/$org/$project/$env/connectors/'
     | '/$org/$project/$env/crashes/'
+    | '/$org/$project/$env/dashboards/'
     | '/$org/$project/$env/deploy-requests/'
     | '/$org/$project/$env/exports/'
     | '/$org/$project/$env/feedback/'
@@ -1782,6 +1808,20 @@ declare module '@tanstack/react-router' {
       path: '/crashes/$crashId'
       fullPath: '/$org/$project/$env/crashes/$crashId'
       preLoaderRoute: typeof OrgProjectEnvCrashesCrashIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/dashboards/': {
+      id: '/$org/$project/$env/dashboards/'
+      path: '/dashboards'
+      fullPath: '/$org/$project/$env/dashboards/'
+      preLoaderRoute: typeof OrgProjectEnvDashboardsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/dashboards/$dashboardId': {
+      id: '/$org/$project/$env/dashboards/$dashboardId'
+      path: '/dashboards/$dashboardId'
+      fullPath: '/$org/$project/$env/dashboards/$dashboardId'
+      preLoaderRoute: typeof OrgProjectEnvDashboardsDashboardIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/deploy-requests/': {
@@ -2267,6 +2307,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvComplianceRetentionRoute: typeof OrgProjectEnvComplianceRetentionRoute
   OrgProjectEnvConnectorsConnectorIdRoute: typeof OrgProjectEnvConnectorsConnectorIdRoute
   OrgProjectEnvCrashesCrashIdRoute: typeof OrgProjectEnvCrashesCrashIdRoute
+  OrgProjectEnvDashboardsDashboardIdRoute: typeof OrgProjectEnvDashboardsDashboardIdRoute
   OrgProjectEnvDeployRequestsRequestIdRoute: typeof OrgProjectEnvDeployRequestsRequestIdRoute
   OrgProjectEnvEventsExploreRoute: typeof OrgProjectEnvEventsExploreRoute
   OrgProjectEnvEventsLiveRoute: typeof OrgProjectEnvEventsLiveRoute
@@ -2293,6 +2334,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvCohortsIndexRoute: typeof OrgProjectEnvCohortsIndexRoute
   OrgProjectEnvConnectorsIndexRoute: typeof OrgProjectEnvConnectorsIndexRoute
   OrgProjectEnvCrashesIndexRoute: typeof OrgProjectEnvCrashesIndexRoute
+  OrgProjectEnvDashboardsIndexRoute: typeof OrgProjectEnvDashboardsIndexRoute
   OrgProjectEnvDeployRequestsIndexRoute: typeof OrgProjectEnvDeployRequestsIndexRoute
   OrgProjectEnvExportsIndexRoute: typeof OrgProjectEnvExportsIndexRoute
   OrgProjectEnvFeedbackIndexRoute: typeof OrgProjectEnvFeedbackIndexRoute
@@ -2342,6 +2384,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvConnectorsConnectorIdRoute:
     OrgProjectEnvConnectorsConnectorIdRoute,
   OrgProjectEnvCrashesCrashIdRoute: OrgProjectEnvCrashesCrashIdRoute,
+  OrgProjectEnvDashboardsDashboardIdRoute:
+    OrgProjectEnvDashboardsDashboardIdRoute,
   OrgProjectEnvDeployRequestsRequestIdRoute:
     OrgProjectEnvDeployRequestsRequestIdRoute,
   OrgProjectEnvEventsExploreRoute: OrgProjectEnvEventsExploreRoute,
@@ -2371,6 +2415,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvCohortsIndexRoute: OrgProjectEnvCohortsIndexRoute,
   OrgProjectEnvConnectorsIndexRoute: OrgProjectEnvConnectorsIndexRoute,
   OrgProjectEnvCrashesIndexRoute: OrgProjectEnvCrashesIndexRoute,
+  OrgProjectEnvDashboardsIndexRoute: OrgProjectEnvDashboardsIndexRoute,
   OrgProjectEnvDeployRequestsIndexRoute: OrgProjectEnvDeployRequestsIndexRoute,
   OrgProjectEnvExportsIndexRoute: OrgProjectEnvExportsIndexRoute,
   OrgProjectEnvFeedbackIndexRoute: OrgProjectEnvFeedbackIndexRoute,

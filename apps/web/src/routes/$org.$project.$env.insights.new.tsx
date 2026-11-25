@@ -1,6 +1,6 @@
 // `/insights/new?kind=…&q=…` (08 §2.5): the builder for a new insight; its state lives in `?q=` so a half-built
-// insight survives reloads and can be shared as a link.
-import { createFileRoute } from "@tanstack/react-router";
+// insight survives reloads and can be shared as a link. `?kind=sql` is the SQL editor's job: it redirects to `/sql`.
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { InsightEditor } from "@/components/insights/editor";
 import { NoAccess } from "@/components/states";
@@ -18,6 +18,10 @@ export const Route = createFileRoute("/$org/$project/$env/insights/new")({
     ...(typeof s.kind === "string" ? { kind: s.kind } : {}),
     ...(s.q && (typeof s.q === "string" || typeof s.q === "object") ? { q: s.q } : {}),
   }),
+  beforeLoad: ({ search, params }) => {
+    if (search.kind === "sql")
+      throw redirect({ to: "/$org/$project/$env/sql", params, replace: true });
+  },
   component: NewInsight,
 });
 
