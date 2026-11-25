@@ -8,6 +8,15 @@ defmodule Ket.Actor do
   """
   use Boundary, deps: [], exports: []
 
+  @doc "A model: an agent or MCP token, or a `pat`/`sat` used on `/mcp` (07 §4.10: the same gate as `:mcp` actors)."
+  defguard is_model(actor)
+           when :erlang.map_get(:kind, actor) in [:agent, :mcp] or
+                  :erlang.map_get(:via, actor) == :mcp
+
+  @doc "`is_model/1` as a function."
+  def model?(actor) when is_model(actor), do: true
+  def model?(_actor), do: false
+
   defstruct [
     :kind,
     :id,

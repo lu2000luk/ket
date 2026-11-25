@@ -110,6 +110,10 @@ export async function runMcpBridge(o: BridgeOptions): Promise<void> {
       write(JSON.stringify(rpcError(null, -32700, "parse error")));
       continue;
     }
+    if (typeof msg !== "object" || msg === null || Array.isArray(msg)) {
+      write(JSON.stringify(rpcError(null, -32600, "invalid request")));
+      continue;
+    }
     // requests may be answered out of order (JSON-RPC ids pair them); initialize goes first
     const p: Promise<void> = send(msg).finally(() => pending.delete(p));
     pending.add(p);

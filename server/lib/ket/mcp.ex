@@ -86,7 +86,7 @@ defmodule Ket.MCP do
     do:
       error_reply(msg["id"], -32_022, "unsupported protocol version #{inspect(v)}", %{
         "supported" => @supported,
-        "requested" => v
+        "requested" => if(String.valid?(v), do: v, else: inspect(v))
       })
 
   @doc """
@@ -259,7 +259,7 @@ defmodule Ket.MCP do
 
   defp dispatch("completion/complete", %{"ref" => ref, "argument" => %{"name" => arg} = a}, ctx)
        when is_map(ref) and is_binary(arg) do
-    values = Resources.complete(arg, to_string(a["value"] || ""), ctx)
+    values = Resources.complete(arg, if(is_binary(a["value"]), do: a["value"], else: ""), ctx)
 
     {:ok,
      %{
