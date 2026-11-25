@@ -36,6 +36,8 @@ import {
 export interface ThreadActions {
   /** whether this member may decide and undo (the run's own member, not working) */
   canAct: boolean;
+  /** several cards wait: "Approve all" is the primary action, each card's Approve is secondary */
+  several?: boolean;
   busy?: string | null;
   onDecide: (
     id: string,
@@ -258,6 +260,7 @@ export function ProposalCard({
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <RiskBadge risk={proposal.risk} />
         <span
+          data-env-kind={env.kind}
           className={cn(
             "inline-flex h-5 items-center gap-1.5 rounded-sm border px-1.5 font-medium text-micro",
             env.kind === "production" && "border-destructive/40 text-destructive-foreground",
@@ -345,7 +348,13 @@ export function ProposalCard({
                 <CircleX aria-hidden className="size-4" />
                 {t("agent.reject")}
               </Button>
-              <Button size="sm" onClick={approve} disabled={!canDecide || !typedOk} loading={busy}>
+              <Button
+                size="sm"
+                variant={actions.several ? "outline" : "default"}
+                onClick={approve}
+                disabled={!canDecide || !typedOk}
+                loading={busy}
+              >
                 <Check aria-hidden className="size-4" />
                 {t("agent.approve")}
               </Button>
@@ -420,18 +429,23 @@ const PLAN_ICON = { todo: CircleDashed, doing: LoaderCircle, done: CircleCheck, 
 export function PlanView({ items }: { items: PlanItem[] }) {
   const done = items.filter((i) => i.status === "done").length;
   return (
-    <section
+    <details
+      open
       aria-label={t("agent.plan")}
-      className="sticky top-0 z-10 flex min-w-0 flex-col gap-2 rounded-xl border bg-card/95 p-3 backdrop-blur"
+      className="group sticky top-0 z-10 min-w-0 rounded-xl border bg-card/95 backdrop-blur"
     >
-      <h3 className="flex items-center gap-2 text-section">
+      <summary className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-section outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         {t("agent.plan")}
-        <span className="ms-auto text-meta text-muted-foreground tabular-nums">
+        <span className="ms-auto font-normal text-meta text-muted-foreground tabular-nums">
           {t("agent.plan_done", { done, total: items.length })}
         </span>
-      </h3>
-      <ol className="flex flex-col gap-1">
+        <ChevronRight
+          aria-hidden
+          className="size-3.5 shrink-0 text-muted-foreground group-open:rotate-90"
+        />
+      </summary>
+      <ol className="flex flex-col gap-1 px-3 pb-3">
         {items.map((i) => {
           const Icon = PLAN_ICON[i.status] ?? CircleDashed;
           return (
@@ -458,6 +472,6 @@ export function PlanView({ items }: { items: PlanItem[] }) {
           );
         })}
       </ol>
-    </section>
+    </details>
   );
 }

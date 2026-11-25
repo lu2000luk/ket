@@ -470,11 +470,51 @@ const model = (mode: string, upstream: string) => ({
 });
 
 const AUDIT = [
-  ["insights.update", "agent", "agr_done", "insights", "ins_funnel", 41],
-  ["agent.proposals_decide", "member", "mem_1", "agent", "agr_done", 41],
-  ["agent.proposals_decide", "member", "mem_1", "agent", "agr_done", 44],
-  ["agent.messages_send", "member", "mem_1", "agent", "agr_done", 5],
-  ["agent.runs_create", "member", "mem_1", "agent", "agr_done", 0],
+  [
+    "insights.update",
+    "agent",
+    "agr_done",
+    "insights",
+    "ins_funnel",
+    41,
+    { "query.steps[0].event": ["signup_done", "signup_completed"], proposal: [null, "prp_ins"] },
+  ],
+  [
+    "agent.proposals_decide",
+    "member",
+    "mem_1",
+    "agent",
+    "agr_done",
+    41,
+    { proposal_id: [null, "prp_ins"], decision: [null, "approve"] },
+  ],
+  [
+    "agent.proposals_decide",
+    "member",
+    "mem_1",
+    "agent",
+    "agr_done",
+    44,
+    { proposal_id: [null, "prp_del"], decision: [null, "reject"] },
+  ],
+  [
+    "agent.messages_send",
+    "member",
+    "mem_1",
+    "agent",
+    "agr_done",
+    5,
+    { run_id: [null, "agr_done"] },
+  ],
+  [
+    "agent.runs_create",
+    "member",
+    "mem_1",
+    "agent",
+    "agr_done",
+    0,
+    { mode: [null, "propose"], model_mode: [null, "smart"] },
+  ],
 ] as const;
 
 export const agentOps: Record<string, Fixture> = {
@@ -499,7 +539,7 @@ export const agentOps: Record<string, Fixture> = {
   "audit.list": (input: Record<string, unknown>) => ({
     entries: AUDIT.filter(([, kind, actor, , res]) =>
       input.actor_id ? actor === input.actor_id && kind === "agent" : res === input.resource_id,
-    ).map(([op, actor_kind, actor_id, resource_type, resource_id, s], i) => ({
+    ).map(([op, actor_kind, actor_id, resource_type, resource_id, s, changes], i) => ({
       id: `aud_${op}_${i}`,
       op,
       actor_kind,
@@ -507,6 +547,7 @@ export const agentOps: Record<string, Fixture> = {
       on_behalf_of: actor_kind === "agent" ? "mem_1" : null,
       resource_type,
       resource_id,
+      changes,
       at: iso(t0 - 50 * MIN + s * 1000),
     })),
     next: null,

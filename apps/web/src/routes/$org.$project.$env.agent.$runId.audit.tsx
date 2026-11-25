@@ -24,7 +24,19 @@ interface Entry {
   resource_type?: string | null;
   resource_id?: string | null;
   request_id?: string | null;
+  changes?: Record<string, unknown> | null;
   at: string;
+}
+
+const brief = (v: unknown) =>
+  v === null || v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v);
+
+/** The new values of an entry's changes, `field: value` (run and proposal ids are in other columns). */
+function changeLine(e: Entry): string {
+  return Object.entries(e.changes ?? {})
+    .filter(([k]) => k !== "run_id")
+    .map(([k, v]) => `${k}: ${brief(Array.isArray(v) ? v[1] : v)}`)
+    .join(" · ");
 }
 
 function Audit() {
@@ -77,6 +89,13 @@ function Audit() {
             {t("agent.audit_actor_member")}
           </span>
         ),
+    },
+    {
+      id: "change",
+      header: t("agent.audit_change"),
+      cell: (e) => <span className="font-mono text-mono">{changeLine(e) || "—"}</span>,
+      title: (e) => changeLine(e) || undefined,
+      className: "max-w-96",
     },
     {
       id: "resource",

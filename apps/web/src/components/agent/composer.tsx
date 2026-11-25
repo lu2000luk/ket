@@ -48,6 +48,7 @@ export function Composer({
   placeholder,
   seed,
   autoFocus,
+  compact,
 }: {
   /** `new` starts a run (mode and model pickers), `reply` messages the open one */
   kind: "new" | "reply";
@@ -68,6 +69,8 @@ export function Composer({
   /** text put into the box from outside (a quick action) */
   seed?: { text: string; n: number };
   autoFocus?: boolean;
+  /** the side panel: Plan first as an icon */
+  compact?: boolean;
 }) {
   const [text, setText] = useState("");
   const [mode, setMode] = useState<RunMode>(canWrite ? "propose" : "ask");
@@ -160,7 +163,7 @@ export function Composer({
               <SelectTrigger
                 size="sm"
                 aria-label={t("agent.mode")}
-                className="w-auto min-w-28"
+                className="w-auto min-w-0"
                 title={t(`agent.mode_hint.${effectiveMode}` as MessageKey)}
               >
                 <SelectValue />
@@ -185,15 +188,16 @@ export function Composer({
             {canWrite && (
               <Button
                 type="button"
-                size="sm"
+                size={compact ? "icon-sm" : "sm"}
                 variant="ghost"
                 aria-pressed={planFirst}
-                title={t("agent.plan_first_hint")}
+                aria-label={compact ? t("agent.plan_first") : undefined}
+                title={`${t("agent.plan_first")}: ${t("agent.plan_first_hint")}`}
                 className={cn("text-muted-foreground", planFirst && "bg-accent text-foreground")}
                 onClick={() => setPlanFirst((v) => !v)}
               >
                 <ListChecks aria-hidden className="size-4" />
-                {t("agent.plan_first")}
+                {!compact && t("agent.plan_first")}
               </Button>
             )}
             <SegmentedControl size="sm" aria-label={t("agent.model")} className="ms-auto">

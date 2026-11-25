@@ -70,7 +70,7 @@ function AgentHome() {
         </Link>
       ),
       title: (r) => r.title ?? undefined,
-      className: "min-w-64 max-w-[28rem]",
+      className: "min-w-48 max-w-[22rem]",
     },
     {
       id: "status",
@@ -127,6 +127,7 @@ function AgentHome() {
           onRunCreated={open}
           context={null}
           compact
+          intro={false}
         />
       </Panel>
       <Section title={t("agent.recent")} description={t("agent.recent_body")}>

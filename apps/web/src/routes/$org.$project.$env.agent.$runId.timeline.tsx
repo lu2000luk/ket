@@ -48,7 +48,9 @@ function eventDetail(e: AgentEvent): string {
   switch (e.type) {
     case "msg.user":
     case "text.done":
-      return s(p.text).slice(0, 160);
+      return s(p.text)
+        .replace(/[*_`#>]/g, "")
+        .slice(0, 160);
     case "tool.start": {
       const input = (p.input ?? {}) as Record<string, unknown>;
       return opOf(s(p.tool), input);
@@ -62,7 +64,7 @@ function eventDetail(e: AgentEvent): string {
     case "proposal.resolved":
       return t(`agent.status.${s(p.status) || "applied"}` as MessageKey);
     case "plan.updated":
-      return Array.isArray(p.items) ? `${p.items.length}` : "";
+      return Array.isArray(p.items) ? t("agent.plan_steps", { n: p.items.length }) : "";
     case "ask":
       return s(p.text).slice(0, 160);
     case "usage":
@@ -92,6 +94,15 @@ function Timeline() {
   const { env } = Route.useRouteContext();
   const { runId } = Route.useParams();
   const live = useRunEvents(useApi(), env.id, runId);
+  // agent_plan's own call and result are the "Plan updated" row
+  const rows = useMemo(() => {
+    const plan = new Set(
+      live.events
+        .filter((e) => e.type === "tool.start" && e.payload.tool === "agent_plan")
+        .map((e) => e.payload.call_id),
+    );
+    return live.events.filter((e) => !(e.type.startsWith("tool.") && plan.has(e.payload.call_id)));
+  }, [live.events]);
   const t0 = live.events[0]?.at ?? 0;
   const slowest = useMemo(
     () =>
@@ -173,7 +184,7 @@ function Timeline() {
           id="agent-timeline"
           label={t("agent.timeline_title")}
           columns={columns}
-          rows={live.run ? live.events : undefined}
+          rows={live.run ? rows : undefined}
           rowKey={(e) => String(e.seq)}
           loading={!live.run}
         />

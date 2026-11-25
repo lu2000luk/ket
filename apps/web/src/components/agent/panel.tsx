@@ -284,8 +284,10 @@ export function AgentTopBar({ scope }: { scope: AgentScope }) {
   if (!agent || !scope.org || !scope.project || !scope.env) return null;
   const base = `/${scope.org.slug}/${scope.project.slug}/${scope.env.slug}`;
   const ctx = pageContext(pathname, base);
-  const onInsight = ctx?.entity_type === "insight";
-  const onInsights = !onInsight && /^\/insights(\/new)?$/.test(ctx?.route ?? "");
+  // with the panel open its suggestions carry these
+  const onInsight = !agent.open && ctx?.entity_type === "insight";
+  const onInsights =
+    !agent.open && ctx?.entity_type !== "insight" && /^\/insights(\/new)?$/.test(ctx?.route ?? "");
   return (
     <>
       {onInsight && (

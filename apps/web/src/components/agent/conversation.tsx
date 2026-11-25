@@ -41,6 +41,7 @@ export function Conversation({
   context,
   seed,
   compact,
+  intro = true,
   header,
 }: {
   env: MeEnv;
@@ -51,6 +52,8 @@ export function Conversation({
   context: PageContext | null;
   seed?: Seed;
   compact?: boolean;
+  /** the "New conversation" heading over the suggestions (the /agent page has its own title) */
+  intro?: boolean;
   /** above the thread (the panel's run line) */
   header?: (run: AgentRun | undefined) => ReactNode;
 }) {
@@ -63,6 +66,8 @@ export function Conversation({
     retry: false,
   });
   const [busy, setBusy] = useState<string | null>(null);
+  // a suggestion that fills the composer instead of sending
+  const [fill, setFill] = useState<{ text: string; n: number }>();
 
   const create = useOpMutation<AgentRun>("agent.runs_create");
   const message = useOpMutation<AgentRun>("agent.messages_send");
@@ -201,7 +206,8 @@ export function Conversation({
       runMode={run?.mode}
       runModel={run?.model_mode}
       placeholder={run?.status === "awaiting_input" ? t("agent.placeholder_answer") : undefined}
-      seed={seed && !seed.send ? { text: seed.text, n: seed.n } : undefined}
+      seed={fill ?? (seed && !seed.send ? { text: seed.text, n: seed.n } : undefined)}
+      compact={compact}
       autoFocus={!runId}
     />
   );
@@ -222,7 +228,8 @@ export function Conversation({
           ) : (
             <Suggestions
               context={context}
-              compact={compact}
+              intro={intro}
+              onFill={(text) => setFill((f) => ({ text, n: (f?.n ?? 0) + 1 }))}
               onPick={(text) =>
                 send(text, {
                   mode: canWrite ? "propose" : "ask",
@@ -241,7 +248,14 @@ export function Conversation({
             status={run?.status}
             env={env}
             compact={compact}
-            actions={{ canAct, busy, onDecide, onUndo: doUndo, onAnswer: (a) => send(a, noOpts) }}
+            actions={{
+              canAct,
+              busy,
+              several: batch.length > 1,
+              onDecide,
+              onUndo: doUndo,
+              onAnswer: (a) => send(a, noOpts),
+            }}
           />
         )}
       </div>
@@ -277,38 +291,58 @@ const noOpts: SendOptions = {
 
 function Suggestions({
   context,
-  compact,
+  intro,
   onPick,
+  onFill,
 }: {
   context: PageContext | null;
-  compact?: boolean;
+  intro: boolean;
   onPick: (text: string) => void;
+  onFill: (text: string) => void;
 }) {
-  const list = [
-    ...(context?.entity_type === "insight" ? [t("agent.explain_prompt")] : []),
-    t("agent.suggest_week"),
-    t("agent.suggest_flags"),
-    t("agent.suggest_issues"),
+  const insights = context?.route.startsWith("/insights") && context.entity_type !== "insight";
+  const list: [label: string, run: () => void][] = [
+    ...(context?.entity_type === "insight"
+      ? [
+          [t("agent.explain_chart"), () => onPick(t("agent.explain_prompt"))] as [
+            string,
+            () => void,
+          ],
+        ]
+      : []),
+    ...(insights
+      ? [
+          [t("agent.ask_insight"), () => onFill(t("agent.ask_insight_seed"))] as [
+            string,
+            () => void,
+          ],
+        ]
+      : []),
+    ...[t("agent.suggest_week"), t("agent.suggest_flags"), t("agent.suggest_issues")].map(
+      (s) => [s, () => onPick(s)] as [string, () => void],
+    ),
   ];
   return (
-    <div className={cn("flex min-w-0 flex-col gap-4", compact ? "pt-2" : "pt-0")}>
-      <div className="flex flex-col gap-1">
-        <span className="flex size-9 items-center justify-center rounded-lg border bg-muted">
-          <Sparkles aria-hidden className="size-4 text-muted-foreground" />
-        </span>
-        <h2 className="pt-2 text-section">{t("agent.new")}</h2>
-        <p className="text-meta text-muted-foreground">{t("agent.subtitle")}</p>
-      </div>
+    <div className="flex min-w-0 flex-col gap-4">
+      {intro && (
+        <div className="flex flex-col gap-1">
+          <span className="flex size-9 items-center justify-center rounded-lg border bg-muted">
+            <Sparkles aria-hidden className="size-4 text-muted-foreground" />
+          </span>
+          <h2 className="pt-2 text-section">{t("agent.new")}</h2>
+          <p className="text-meta text-muted-foreground">{t("agent.subtitle")}</p>
+        </div>
+      )}
       <div className="flex flex-col gap-1.5">
         <h3 className="text-micro text-muted-foreground">{t("agent.suggestions")}</h3>
-        {list.map((s) => (
+        {list.map(([label, run]) => (
           <button
-            key={s}
+            key={label}
             type="button"
             className="rounded-lg border bg-card px-3 py-2 text-left text-body outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => onPick(s)}
+            onClick={run}
           >
-            {s === t("agent.explain_prompt") ? t("agent.explain_chart") : s}
+            {label}
           </button>
         ))}
       </div>

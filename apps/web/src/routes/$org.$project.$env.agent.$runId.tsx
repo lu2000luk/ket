@@ -37,10 +37,6 @@ function RunLayout() {
   return (
     <Page>
       <PageHeader
-        breadcrumb={[
-          { label: t("agent.back"), href: base },
-          { label: run.title || t("agent.untitled") },
-        ]}
         title={run.title || t("agent.untitled")}
         meta={
           <>
@@ -68,7 +64,7 @@ function RunLayout() {
                 }}
               >
                 <PanelRight aria-hidden className="size-4" />
-                {t("agent.open")}
+                {t("agent.open_in_panel")}
               </Button>
             )}
             {own && isWorking(run.status) && (
