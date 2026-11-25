@@ -102,10 +102,19 @@ this density).
     headers are sentence case, 12px medium, muted, with a small chevron; a click (or ArrowRight/ArrowLeft on the
     header) collapses/expands. The state is stored per member (`ket:nav:sections:<member>`, every storage access in
     try/catch); sections may start collapsed (`defaultOpen`), but the section holding the current page always opens.
-  - *Items:* 16px monochrome line icon + label, 28px rows, quiet hover (`sidebar-accent/60`), active = filled neutral
-    background + medium weight + full-strength text (no accent bar, no colored icons), optional right-aligned count
-    (`NavLink count`). One nested level at most (`children`), indented to the label, no icon, no guide lines. The
-    current item is the longest matching path, so a nested item is current without its parent.
+  - *Items* (matched to Linear at equal label cap height, 2026-11-25): rows 28 high with 1 between them, never
+    squashed (`w-full shrink-0`, not `flex-1`, in a column); the highlight spans the row, 8 from the sidebar edges,
+    radius 6; inside it 7 to the 16px icon box (≈ 8.3 to the stroke), 6 from the box to the label (≈ 7.3 from the
+    stroke). Labels 13/500 on every row: inactive `sidebar-foreground` (muted), active and hover `foreground` on
+    `sidebar-accent`; the icon always takes its label's color. Sidebar icons draw 1.75px (a `LucideProvider` around
+    the sidebar; menus opened from it reset to the global 1.5). No accent bar, no colored icons; an optional
+    right-aligned count (`NavLink count`). One nested level at most (`children`), indented to the parent's label (29),
+    no icon, no guide lines. The current item is the longest matching path, so a nested item is current without its
+    parent.
+  - *Section headers:* 28 high, 12/500 `muted-foreground` (foreground on hover), text starting where the row icons'
+    strokes start (8 inside the row), a 12px chevron 6 after the text; 16 between sections (a group's `pb-4`).
+  - *Other rows on the same grid:* the switcher (24 tile), env pill, the search box (border + 6) and the member row
+    (24 avatar) start their glyph at the same 7 inset; the rail keeps 32 squares centered in 56.
   - *Pins:* a hover pin button on every item and the top bar's pin button for any page (saved insight, flag, …);
     pins are stored per member and project as paths below the env (`ket:nav:pins:<member>:<project>`), so they follow
     an env switch.

@@ -64,7 +64,7 @@ export function UserMenu({
     >
       <MenuTrigger
         className={cn(
-          "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
+          "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md ps-[7px] pe-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
           rail && "size-8 flex-none justify-center px-0",
         )}
         aria-label={t("user.menu", { name: me.member.email })}

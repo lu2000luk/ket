@@ -83,7 +83,7 @@ export function ScopeSwitcher({ scope, rail = false }: { scope: Scope; rail?: bo
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger
         className={cn(
-          "flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
+          "flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg ps-[7px] pe-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
           rail && "size-10 flex-none justify-center px-0",
         )}
         aria-label={t("switcher.project", { name: title })}

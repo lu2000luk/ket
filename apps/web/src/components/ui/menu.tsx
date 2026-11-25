@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, LucideProvider } from "lucide-react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -66,7 +66,10 @@ export function MenuPopup({
           {...props}
         >
           <div className="max-h-(--available-height) w-full overflow-y-auto p-1">
-            {children}
+            {/* menus keep the global 1.5px icon stroke wherever they open from (the sidebar draws 1.75) */}
+            <LucideProvider strokeWidth={1.5} nonScalingStroke>
+              {children}
+            </LucideProvider>
           </div>
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>

@@ -10,6 +10,7 @@ import {
   Code2,
   Keyboard,
   LayoutDashboard,
+  LucideProvider,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -97,30 +98,33 @@ export function SidebarBody({
 }) {
   return (
     <SidebarContext.Provider value={{ rail, member: scope.me.member.id, pins }}>
-      <div className="flex h-full min-h-0 flex-col">
-        <div className={cn("flex flex-col gap-2 p-2", rail && "items-center")}>
-          <ScopeSwitcher scope={scope} rail={rail} />
-          {scope.project && (
-            <div className={cn("flex min-w-0", !rail && "px-1.5")}>
-              <EnvPill scope={scope} rail={rail} />
+      {/* sidebar icons draw 1.75px next to the 13/500 labels (DESIGN.md "Sidebar"); menus reset to 1.5 */}
+      <LucideProvider strokeWidth={1.75} nonScalingStroke>
+        <div className="flex h-full min-h-0 flex-col">
+          <div className={cn("flex flex-col gap-2 p-2", rail && "items-center")}>
+            <ScopeSwitcher scope={scope} rail={rail} />
+            {scope.project && (
+              <div className={cn("flex min-w-0", !rail && "ps-[7px]")}>
+                <EnvPill scope={scope} rail={rail} />
+              </div>
+            )}
+            <div className={cn("flex items-center gap-1", rail && "flex-col")}>
+              <SearchButton rail={rail} onClick={onSearch} />
+              {create && !rail && <NewMenu create={create} />}
             </div>
-          )}
-          <div className={cn("flex items-center gap-1", rail && "flex-col")}>
-            <SearchButton rail={rail} onClick={onSearch} />
-            {create && !rail && <NewMenu create={create} />}
           </div>
+          <ScrollArea className="min-h-0 flex-1">
+            <nav
+              aria-label={t("shell.nav")}
+              onKeyDown={onNavKeys}
+              className={cn("flex flex-col gap-0.5 px-2 pt-2 pb-4", rail && "items-center gap-2")}
+            >
+              {nav}
+            </nav>
+          </ScrollArea>
+          <SidebarFooter me={scope.me} rail={rail} onRail={onRail} onShortcuts={onShortcuts} />
         </div>
-        <ScrollArea className="min-h-0 flex-1">
-          <nav
-            aria-label={t("shell.nav")}
-            onKeyDown={onNavKeys}
-            className={cn("flex flex-col gap-0.5 px-2 pt-2 pb-4", rail && "items-center gap-2")}
-          >
-            {nav}
-          </nav>
-        </ScrollArea>
-        <SidebarFooter me={scope.me} rail={rail} onRail={onRail} onShortcuts={onShortcuts} />
-      </div>
+      </LucideProvider>
     </SidebarContext.Provider>
   );
 }
@@ -188,7 +192,7 @@ function SearchButton({ rail, onClick }: { rail: boolean; onClick: () => void })
       type="button"
       onClick={onClick}
       aria-keyshortcuts="Meta+K Control+K"
-      className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md border border-sidebar-border bg-background/60 ps-2 pe-1 text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+      className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-sidebar-border bg-background/60 ps-[6px] pe-1 text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
     >
       <Search aria-hidden className="size-4 shrink-0" />
       <span className="flex-1 truncate text-start">{t("palette.open")}</span>
@@ -254,7 +258,7 @@ export function EnvNav({ base, project }: { base: string; project: MeProject }) 
 
   return (
     <>
-      <div className={cn("flex flex-col gap-px pb-3", rail && "items-center gap-1 pb-0")}>
+      <div className={cn("flex flex-col gap-px pb-4", rail && "items-center gap-1 pb-0")}>
         <NavLink href={base} icon={<LayoutDashboard aria-hidden />} current={rest === "/"}>
           {t("nav.overview")}
         </NavLink>
@@ -338,7 +342,7 @@ function RailSection({
           data-nav-row
           data-active={active || undefined}
           aria-label={label}
-          className="flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-active:bg-sidebar-accent data-popup-open:bg-sidebar-accent/60 data-active:text-foreground"
+          className="flex size-8 items-center justify-center rounded-md text-sidebar-foreground outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-active:bg-sidebar-accent data-popup-open:bg-sidebar-accent/60 data-active:text-foreground"
         >
           <section.icon aria-hidden className="size-4" />
         </MenuTrigger>
@@ -350,7 +354,7 @@ function RailSection({
             <MenuLinkItem
               key={item.to}
               render={<Link to={(base + item.to) as "/"} />}
-              className={cn(nested && "ps-8", current === item.to && "font-medium")}
+              className={cn(nested && "ps-[29px]", current === item.to && "font-medium")}
               aria-current={current === item.to ? "page" : undefined}
             >
               {!nested && <item.icon aria-hidden />}
@@ -421,7 +425,7 @@ export function NavGroup({
               toggle(!open, true);
             }
           }}
-          className="group/sec flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md px-2 font-medium text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset"
+          className="group/sec flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md ps-2 pe-2 font-medium text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset"
         >
           <span className="truncate">{label}</span>
           <ChevronRight
@@ -444,7 +448,7 @@ export function NavGroup({
       >
         {/* rows use inset focus rings: this box clips while it collapses */}
         <div className="min-h-0 overflow-hidden">
-          <div className="flex flex-col gap-px pb-3">{children}</div>
+          <div className="flex flex-col gap-px pb-4">{children}</div>
         </div>
       </div>
     </div>
@@ -492,9 +496,9 @@ export function NavLink({
       aria-current={active ? "page" : undefined}
       aria-label={rail ? children : undefined}
       className={cn(
-        "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-body text-sidebar-foreground outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground",
-        "data-active:bg-sidebar-accent data-active:font-medium data-active:text-foreground data-active:[&_svg]:text-foreground",
-        nested && "ps-8",
+        "flex h-7 w-full min-w-0 shrink-0 items-center gap-1.5 rounded-md ps-[7px] pe-2 font-medium text-sidebar-foreground text-sm outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0",
+        "data-active:bg-sidebar-accent data-active:text-foreground",
+        nested && "ps-[29px]",
         pin && pins && "group-hover/row:pe-7",
         rail && "size-8 flex-none justify-center px-0",
       )}
@@ -582,7 +586,7 @@ function HelpMenu({ rail, onShortcuts }: { rail: boolean; onShortcuts: () => voi
         aria-label={rail ? t("shell.help") : undefined}
         title={rail ? t("shell.help") : undefined}
         className={cn(
-          "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-body text-sidebar-foreground outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/60 [&_svg]:size-4 [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground",
+          "flex h-7 w-full min-w-0 shrink-0 items-center gap-1.5 rounded-md ps-[7px] pe-2 font-medium text-sidebar-foreground text-sm outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/60 [&_svg]:size-4 [&_svg]:shrink-0",
           rail && "size-8 justify-center px-0",
         )}
       >
