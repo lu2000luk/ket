@@ -8,6 +8,7 @@ defmodule Ket.Application do
     deps: [
       Ket.AI,
       Ket.Accounts,
+      Ket.Agent,
       Ket.Audit,
       Ket.Behavior,
       Ket.Boot,
@@ -83,6 +84,7 @@ defmodule Ket.Application do
 
   # every role authenticates keys, so the cache is per node, not per role subtree; it loads after migrations
   defp keys(boot) do
+    # agent runs live on the node that started them (07 §5.1)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
@@ -115,7 +117,8 @@ defmodule Ket.Application do
         KetWeb.Edge.ComputedStream,
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
         Ket.Ingest.Tail
-      ]
+      ] ++
+      Ket.Agent.child_specs()
   end
 
   @doc false

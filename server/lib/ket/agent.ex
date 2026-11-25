@@ -1,0 +1,341 @@
+defmodule Ket.Agent do
+  @moduledoc """
+  The dashboard agent (07 §5): runs that call models through Ket's own AI proxy and act through the Op registry.
+
+  #110 builds the run loop: `Ket.Agent.Run` (one GenServer per active run, global name, under
+  `Ket.Agent.RunSupervisor`), `Ket.Agent.Store` (`agent_runs`, `agent_events`), `Ket.Agent.Tools` (Ops as tools,
+  the run-mode permission model, agent-local tools) and the model modes of `Ket.AI.AgentModels` (Fast / Smart,
+  OD-66) called through `Ket.AI.AgentCall` (every model call an `ai_requests` row with `origin='ket_agent'`). The
+  Ops are `agent.runs_create`, `agent.messages_send`, `agent.runs_cancel`, `agent.runs_get`, `agent.runs_list`,
+  `agent.events_list`, `agent.settings_get` and `agent.settings_update` (`Ket.Ops.Agent.*`).
+
+  Permission model (07 §5.1, §5.7, OD-73): a run acts as `%Ket.Actor{kind: :agent, id: agr_id, on_behalf_of:
+  mem_id}` with the commanding token's scopes, so every tool call is the member's live permissions ∩ those scopes,
+  audited as the agent on behalf of the member. Starting a run needs `agent:read`; a mode other than `ask` needs
+  `agent:write` too (a viewer gets ask only); `auto` is refused in production environments. A token with R-19
+  resource grants cannot start or command runs (its grants would not bind the agent's calls). Two working runs per
+  member (07 §5.15).
+
+  As built (Milestone F, #110): proposals, approvals and undo are #111. Until then a propose-mode change (or an
+  auto-mode destructive one) leaves the run `awaiting_approval` with the calls in `pending` and a
+  `proposal.created` event each; the member's next message answers them "not applied" and continues. Runs from a
+  secret key (`kind='api'`) are not offered yet (the agent actor needs a member).
+  """
+  use Boundary,
+    deps: [Ket.AI, Ket.Actor, Ket.Authz, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
+    exports: [AgentEvent, AgentRun, Store]
+
+  alias Ket.{Actor, Authz, Error}
+  alias Ket.Agent.{AgentRun, Run, Store}
+  alias Ket.AI.{AgentModels, Aliases, Snapshot}
+
+  @default_budget 2_000_000
+  @max_budget 20_000_000
+  @max_active 2
+
+  @doc "The supervision children (every node: a run lives where it was created, 07 §5.1)."
+  def child_specs,
+    do: [
+      {Task.Supervisor, name: Ket.Agent.Tasks},
+      {DynamicSupervisor, name: Ket.Agent.RunSupervisor, strategy: :one_for_one}
+    ]
+
+  @doc "The PubSub topic of a run's events (07 §5.12)."
+  def topic(run_id), do: "agent:" <> run_id
+
+  @doc "The budget limits per run (µUSD): `{default, cap}`."
+  def budget, do: {@default_budget, @max_budget}
+
+  # -- commands -------------------------------------------------------------------------------------------------------
+
+  @doc """
+  Starts a run in `target`'s environment (07 §5.3). `attrs`: `message` (required), `page_context`, `mode`
+  (`:propose` default), `model_mode` (`:smart` default), `plan_first`, `budget_micros` (≤ $20), `title`.
+  """
+  @spec start_run(Actor.t(), map(), map()) :: {:ok, AgentRun.t()} | {:error, Error.t()}
+  def start_run(actor, target, attrs) do
+    mode = attrs[:mode] || :propose
+    model_mode = attrs[:model_mode] || :smart
+
+    with {:ok, member_id} <- member(actor),
+         :ok <- mode_allowed(actor, target, mode),
+         :ok <- admit(member_id),
+         {:ok, run} <-
+           Store.insert_run(%{
+             org_id: target.org_id,
+             project_id: target.project_id,
+             env_id: target.env_id,
+             member_id: member_id,
+             kind: :chat,
+             status: :running,
+             mode: mode,
+             plan_first: attrs[:plan_first] == true,
+             model_mode: model_mode,
+             model_alias: AgentModels.alias_of(Atom.to_string(model_mode)),
+             title: attrs[:title] || String.slice(attrs.message, 0, 80),
+             node: Atom.to_string(node()),
+             budget_micros: min(attrs[:budget_micros] || @default_budget, @max_budget)
+           }) do
+      {run, _} =
+        Store.persist(
+          run,
+          [{"msg.user", message(attrs)}, {"run.status", %{"status" => "running"}}],
+          %{}
+        )
+
+      with {:ok, _pid} <- start(run, actor), do: {:ok, run}
+    end
+  end
+
+  @doc "Sends a member message to a run: a new turn, or the answer to its question / pending calls (07 §5.3)."
+  @spec send_message(Actor.t(), map(), String.t(), map()) ::
+          {:ok, AgentRun.t()} | {:error, Error.t()}
+  def send_message(actor, target, run_id, attrs) do
+    with {:ok, run} <- owned(actor, target, run_id),
+         {:ok, pid} <- ensure(run, actor) do
+      GenServer.call(pid, {:message, message(attrs)}, 30_000)
+    end
+  end
+
+  @doc "Cancels a run: aborts the model call in flight; pending calls are answered not applied (07 §5.4)."
+  @spec cancel(Actor.t(), map(), String.t()) :: {:ok, AgentRun.t()} | {:error, Error.t()}
+  def cancel(actor, target, run_id) do
+    with {:ok, run} <- owned(actor, target, run_id), do: cancel_run(run, actor)
+  end
+
+  defp cancel_run(run, actor) do
+    if AgentRun.final?(run.status) do
+      {:ok, run}
+    else
+      with {:ok, pid} <- ensure(run, actor), do: GenServer.call(pid, :cancel, 30_000)
+    end
+  end
+
+  # -- reads ----------------------------------------------------------------------------------------------------------
+
+  @doc "A run the actor may see: its own, a shared one, or any with `agent:admin`."
+  @spec get(Actor.t(), map(), String.t()) :: {:ok, AgentRun.t()} | {:error, Error.t()}
+  def get(actor, target, run_id) do
+    with {:ok, run} <- visible(actor, target, run_id), do: {:ok, check_alive(run)}
+  end
+
+  @doc "The env's runs the actor sees (own and shared; all with `agent:admin`), newest first."
+  @spec list(Actor.t(), map(), keyword()) ::
+          {:ok, {[AgentRun.t()], String.t() | nil}} | {:error, Error.t()}
+  def list(actor, target, opts) do
+    with {:ok, member_id} <- member(actor) do
+      Store.list(
+        target.env_id,
+        member_id,
+        Keyword.put(opts, :all, Authz.can?(actor, "agent:admin", target))
+      )
+    end
+  end
+
+  @doc "A run's events after `after_seq` (07 §5.12 replay)."
+  @spec events(Actor.t(), map(), String.t(), non_neg_integer(), pos_integer()) ::
+          {:ok, {AgentRun.t(), [map()]}} | {:error, Error.t()}
+  def events(actor, target, run_id, after_seq, limit) do
+    with {:ok, run} <- visible(actor, target, run_id),
+         do: {:ok, {run, Store.events(run.id, after_seq, limit)}}
+  end
+
+  # -- settings (Settings → Agent, 07 §5.2) ---------------------------------------------------------------------------
+
+  @doc """
+  The env's agent models: `%{"smart" | "fast" | "small" => %{alias, source, provider_id, provider_slug,
+  upstream_model, effort, available, error}}`; `source` is `alias` (mapped here) or `default` (OD-66 default).
+  """
+  @spec settings(String.t()) :: map()
+  def settings(env_id) do
+    snap = Snapshot.get(env_id)
+
+    for mode <- ["smart", "fast", "small"], into: %{} do
+      a = AgentModels.alias_of(mode)
+      mapped = match?(%{mapping: %{}}, get_in(snap, [:aliases, a]))
+
+      base = %{
+        alias: a,
+        source: if(mapped, do: "alias", else: "default"),
+        effort: AgentModels.effort(mode)
+      }
+
+      view =
+        case Snapshot.resolve(snap, a, :sk) do
+          {:ok, [t | _]} ->
+            Map.merge(base, %{
+              provider_id: t.provider.id,
+              provider_slug: t.provider.slug,
+              upstream_model: t.upstream_model,
+              available: true,
+              error: nil
+            })
+
+          {:error, e} ->
+            Map.merge(base, %{
+              provider_id: nil,
+              provider_slug: nil,
+              upstream_model: nil,
+              available: false,
+              error: e.message
+            })
+        end
+
+      {mode, view}
+    end
+  end
+
+  @doc """
+  Points the modes in `attrs` (`"smart" | "fast" | "small" => %{provider_id, upstream_model} | nil`) at a model
+  in `env_id`: the alias's env mapping (`Ket.AI.Aliases.set_targets/3`); nil goes back to the default.
+  """
+  @spec update_settings(String.t(), map()) :: :ok | {:error, term()}
+  def update_settings(env_id, attrs) do
+    Enum.reduce_while(attrs, :ok, fn {mode, value}, :ok ->
+      targets =
+        case value do
+          nil ->
+            []
+
+          %{} = v ->
+            [%{"provider_id" => v["provider_id"], "upstream_model" => v["upstream_model"]}]
+        end
+
+      case Aliases.set_targets(env_id, AgentModels.alias_of(mode), %{"targets" => targets}) do
+        {:ok, _} -> {:cont, :ok}
+        {:error, _} = e -> {:halt, e}
+      end
+    end)
+  end
+
+  # -- helpers --------------------------------------------------------------------------------------------------------
+
+  defp message(attrs) do
+    base = %{"text" => attrs[:message] || ""}
+
+    case attrs[:page_context] do
+      %{} = ctx when map_size(ctx) > 0 -> Map.put(base, "page_context", ctx)
+      _ -> base
+    end
+  end
+
+  # the member behind the token; R-19 grants cannot be carried by the agent actor, so such tokens are refused
+  defp member(%Actor{grants: g}) when g != :all,
+    do: {:error, Error.new(:forbidden, "a token with resource grants cannot run the agent")}
+
+  defp member(%Actor{kind: :member, id: id}) when is_binary(id), do: {:ok, id}
+  defp member(%Actor{kind: :mcp, on_behalf_of: id}) when is_binary(id), do: {:ok, id}
+
+  defp member(_actor),
+    do:
+      {:error,
+       Error.new(:forbidden, "agent runs need a member: a dashboard session, PAT or MCP token")}
+
+  defp mode_allowed(_actor, _target, :ask), do: :ok
+
+  defp mode_allowed(actor, target, mode) do
+    cond do
+      not Authz.can?(actor, "agent:write", target) ->
+        {:error,
+         Error.new(:forbidden, "mode #{mode} needs agent:write; use mode ask", %{
+           permission: "agent:write"
+         })}
+
+      mode == :auto and target.env.kind == :production ->
+        {:error,
+         Error.new(:invalid_input, "auto mode is not available in production environments")}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp admit(member_id) do
+    if Store.active(member_id) >= @max_active,
+      do:
+        {:error,
+         Error.new(
+           :rate_limited,
+           "#{@max_active} agent runs are already working; wait or cancel one"
+         )},
+      else: :ok
+  end
+
+  defp visible(actor, target, run_id) do
+    with {:ok, member_id} <- member(actor),
+         %AgentRun{env_id: env_id} = run when env_id == target.env_id <- Store.get(run_id),
+         true <-
+           run.member_id == member_id or run.shared or Authz.can?(actor, "agent:admin", target) do
+      {:ok, run}
+    else
+      {:error, _} = e -> e
+      _ -> {:error, Error.new(:not_found, "no agent run #{inspect(run_id)} here")}
+    end
+  end
+
+  # commands: the run's own member, or an agent admin
+  defp owned(actor, target, run_id) do
+    with {:ok, run} <- visible(actor, target, run_id),
+         {:ok, member_id} <- member(actor) do
+      if run.member_id == member_id or Authz.can?(actor, "agent:admin", target),
+        do: {:ok, run},
+        else: {:error, Error.new(:forbidden, "only the run's member can command it")}
+    end
+  end
+
+  # the agent actor (07 §5.1): the member's live permissions ∩ the commanding token's scopes
+  defp agent_actor(run, %Actor{} = commander),
+    do: %Actor{
+      kind: :agent,
+      id: run.id,
+      org_id: run.org_id,
+      on_behalf_of: run.member_id,
+      scopes: commander.scopes,
+      env_ids: commander.env_ids
+    }
+
+  defp start(run, commander) do
+    case DynamicSupervisor.start_child(
+           Ket.Agent.RunSupervisor,
+           {Run, {run, actor: agent_actor(run, commander)}}
+         ) do
+      {:ok, pid} ->
+        {:ok, pid}
+
+      {:error, {:already_started, pid}} ->
+        {:ok, pid}
+
+      {:error, reason} ->
+        {:error,
+         Error.new(:unavailable, "the agent run could not start: #{inspect(reason, limit: 3)}")}
+    end
+  end
+
+  # a waiting or finished run whose process exited is rehydrated; a `running` one died mid-step (07 §5.1)
+  defp ensure(run, commander) do
+    case :global.whereis_name({Run, run.id}) do
+      pid when is_pid(pid) -> {:ok, pid}
+      :undefined -> run |> check_alive() |> start(commander)
+    end
+  end
+
+  defp check_alive(%AgentRun{status: :running} = run) do
+    if :global.whereis_name({Run, run.id}) == :undefined do
+      {run, _} =
+        Store.persist(
+          run,
+          [{"run.status", %{"status" => "interrupted", "reason" => "the run's node stopped"}}],
+          %{
+            status: :interrupted,
+            completed_at: DateTime.utc_now()
+          }
+        )
+
+      run
+    else
+      run
+    end
+  end
+
+  defp check_alive(run), do: run
+end
