@@ -138,10 +138,12 @@ defmodule Ket.Ops.Keys.Schemas do
   end
 
   @doc """
-  #146 self-service: the calling member's id when it is an active member of the target org (a dashboard session or
-  one of its own personal tokens), else nil. Lets members without `keys:*` manage their own `pat`s.
+  #146 self-service: the calling member's id when it is an active member of the target org, else nil. Lets members
+  without `keys:*` manage their own `pat`s. Only a key-less dashboard session (no `key_id`, org unbound or the target
+  org) qualifies: a token never self-serves, so a narrow or org-bound pat cannot mint, rotate or widen pats.
   """
-  def self_member(%Actor{kind: :member, id: id}, %{org_id: org_id}) when is_binary(id) do
+  def self_member(%Actor{kind: :member, id: id, key_id: nil, org_id: bound}, %{org_id: org_id})
+      when is_binary(id) and bound in [nil, org_id] do
     if Tenancy.member_roles(id, org_id, nil) != [], do: id
   end
 
