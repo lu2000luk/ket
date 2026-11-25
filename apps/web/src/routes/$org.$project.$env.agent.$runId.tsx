@@ -74,7 +74,7 @@ function RunLayout() {
                 loading={cancel.isPending}
                 onClick={() => cancel.mutate({ env_id: env.id, run_id: run.id })}
               >
-                <Square aria-hidden className="size-3.5" />
+                <Square aria-hidden className="size-4" />
                 {t("agent.stop")}
               </Button>
             )}

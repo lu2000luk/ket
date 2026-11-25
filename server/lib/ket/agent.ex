@@ -126,13 +126,16 @@ defmodule Ket.Agent do
     end
   end
 
-  @doc "Undoes applied card `proposal_id` of the run (its inverse call, 07 §5.7); not while the run is working."
-  @spec undo(Actor.t(), map(), String.t(), String.t()) ::
+  @doc """
+  Undoes applied card `proposal_id` of the run (its inverse call, 07 §5.7); not while the run is working. A destructive
+  or irreversible inverse needs `confirm` = the environment slug.
+  """
+  @spec undo(Actor.t(), map(), String.t(), String.t(), String.t() | nil) ::
           {:ok, AgentRun.t()} | {:error, Error.t()}
-  def undo(actor, target, run_id, proposal_id) do
+  def undo(actor, target, run_id, proposal_id, confirm \\ nil) do
     with {:ok, run} <- owned(actor, target, run_id, :own),
          {:ok, pid} <- ensure(run, actor) do
-      GenServer.call(pid, {:undo, proposal_id, actor}, 60_000)
+      GenServer.call(pid, {:undo, proposal_id, actor, confirm}, 60_000)
     end
   end
 
@@ -253,11 +256,22 @@ defmodule Ket.Agent do
   defp message(attrs) do
     base = %{"text" => attrs[:message] || ""}
 
-    case attrs[:page_context] do
-      %{} = ctx when map_size(ctx) > 0 -> Map.put(base, "page_context", ctx)
+    case page_context(attrs[:page_context]) do
+      ctx when map_size(ctx) > 0 -> Map.put(base, "page_context", ctx)
       _ -> base
     end
   end
+
+  @context_keys ~w(route entity_type entity_id time_range selection)
+  @context_max 4_000
+
+  # the page context goes to the model: only its known keys, and none when it is oversized (07 §5.6)
+  defp page_context(%{} = ctx) do
+    ctx = for {k, v} <- ctx, (k = to_string(k)) in @context_keys, into: %{}, do: {k, v}
+    if byte_size(Jason.encode!(ctx)) > @context_max, do: %{}, else: ctx
+  end
+
+  defp page_context(_ctx), do: %{}
 
   # the member behind the token; R-19 grants cannot be carried by the agent actor, so such tokens are refused
   defp member(%Actor{grants: g}) when g != :all,

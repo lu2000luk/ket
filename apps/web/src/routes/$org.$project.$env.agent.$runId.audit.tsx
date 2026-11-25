@@ -74,6 +74,7 @@ function Audit() {
       cell: (e) => <code className="font-mono text-mono">{e.op}</code>,
       className: "min-w-56",
     },
+    { id: "at", header: t("agent.audit_when"), cell: (e) => <Ago iso={e.at} /> },
     {
       id: "actor",
       header: t("agent.audit_actor"),
@@ -108,8 +109,10 @@ function Audit() {
       title: (e) => e.resource_id ?? undefined,
       className: "max-w-80",
     },
-    { id: "at", header: t("agent.audit_when"), numeric: true, cell: (e) => <Ago iso={e.at} /> },
   ];
+  // shortcut: the latest 200 of each list; page with `after` when runs grow past that
+  const truncated =
+    (byAgent.data?.entries.length ?? 0) >= 200 || (onRun.data?.entries.length ?? 0) >= 200;
 
   if (error instanceof ApiError && error.status === 403)
     return <NoAccess description={t("agent.audit_body")} />;
@@ -126,22 +129,27 @@ function Audit() {
           className=""
         />
       ) : (
-        <DataGrid
-          id="agent-audit"
-          label={t("agent.audit_title")}
-          columns={columns}
-          rows={rows}
-          rowKey={(e) => e.id}
-          loading={!rows}
-          empty={
-            <EmptyState
-              variant="first-run"
-              level={2}
-              icon={<ScrollText aria-hidden />}
-              title={t("agent.audit_empty")}
-            />
-          }
-        />
+        <>
+          {truncated && (
+            <p className="text-meta text-muted-foreground">{t("agent.audit_truncated")}</p>
+          )}
+          <DataGrid
+            id="agent-audit"
+            label={t("agent.audit_title")}
+            columns={columns}
+            rows={rows}
+            rowKey={(e) => e.id}
+            loading={!rows}
+            empty={
+              <EmptyState
+                variant="first-run"
+                level={2}
+                icon={<ScrollText aria-hidden />}
+                title={t("agent.audit_empty")}
+              />
+            }
+          />
+        </>
       )}
     </Section>
   );

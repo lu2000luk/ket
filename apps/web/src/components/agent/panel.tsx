@@ -138,6 +138,10 @@ export function AgentDock({ scope }: { scope: AgentScope }) {
         <SheetPopup
           side="right"
           showCloseButton={false}
+          // focus the composer on open, not the header's first button
+          initialFocus={() =>
+            document.querySelector<HTMLElement>('[data-slot="sheet-popup"] textarea') ?? true
+          }
           className="w-[min(100vw,420px)] max-w-none p-0"
         >
           <SheetTitle className="sr-only">{t("agent.panel_title")}</SheetTitle>

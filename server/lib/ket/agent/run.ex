@@ -124,14 +124,22 @@ defmodule Ket.Agent.Run do
     end
   end
 
-  def handle_call({:undo, _id, _member}, _from, %{run: %{status: :running}} = state),
+  def handle_call({:undo, _id, _member, _confirm}, _from, %{run: %{status: :running}} = state),
     do: {:reply, {:error, busy()}, state, @idle_ms}
 
-  def handle_call({:undo, id, member}, _from, state) do
+  def handle_call({:undo, id, member, confirm}, _from, state) do
     with {:ok, p} <- Tools.proposal(id),
          true <-
            p.run_id == state.run.id ||
              {:error, Error.new(:not_found, "no such change in this run")},
+         # a destructive or irreversible inverse is confirmed like an irreversible card
+         :ok <-
+           typed(
+             %{"policy" => Atom.to_string(Tools.undo_policy(p))},
+             :approve,
+             confirm,
+             state.env
+           ),
          {:ok, r} <- Tools.undo(ctx(state, p.call_id), p, member) do
       status = if r["ok"], do: "undone", else: "undo_failed"
 
@@ -507,6 +515,9 @@ defmodule Ket.Agent.Run do
            "summary" => r["summary"],
            "ok" => r["ok"],
            "undo_available" => undo != nil,
+           "undo_op" => undo && undo["op"],
+           "undo_input" => undo && undo["input"],
+           "undo_risk" => undo && Tools.undo_risk(undo["op"]),
            "ms" => r["ms"]
          }}
 
