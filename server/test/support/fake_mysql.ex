@@ -29,7 +29,7 @@ defmodule Ket.Test.FakeMySQL do
   def start(opts \\ []) do
     {:ok, store} =
       Agent.start(fn ->
-        %{log: [], handler: opts[:handler] || fn _sql, _params -> {:ok, 0, 0} end}
+        %{log: [], labels: [], handler: opts[:handler] || fn _sql, _params -> {:ok, 0, 0} end}
       end)
 
     {:ok, l} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true, ip: {127, 0, 0, 1}])
@@ -50,6 +50,9 @@ defmodule Ket.Test.FakeMySQL do
   def statements(%__MODULE__{store: s}), do: Agent.get(s, &Enum.reverse(&1.log))
 
   def set_handler(%__MODULE__{store: s}, fun), do: Agent.update(s, &%{&1 | handler: fun})
+
+  @doc "The labels of committed `BEGIN WITH LABEL` transactions, oldest first."
+  def labels(%__MODULE__{store: s}), do: Agent.get(s, &Enum.reverse(&1.labels))
 
   defp accept(l, store, creds, id) do
     case :gen_tcp.accept(l) do
@@ -150,7 +153,8 @@ defmodule Ket.Test.FakeMySQL do
           max_exec: 0,
           stmts: %{},
           next: 1,
-          cursors: %{}
+          cursors: %{},
+          label: nil
         }
 
         send_packets(sock, [ok(st)], 2)
@@ -264,6 +268,9 @@ defmodule Ket.Test.FakeMySQL do
     word = norm |> String.split(~r/[^a-z]/, parts: 2) |> hd()
 
     cond do
+      reply = doris(norm, store, st) ->
+        reply
+
       st2 = control(norm, st) ->
         {{:ok, 0, 0}, st2}
 
@@ -277,6 +284,36 @@ defmodule Ket.Test.FakeMySQL do
       true ->
         handler = Agent.get(store, & &1.handler)
         {handler.(sql, params), st}
+    end
+  end
+
+  # Doris statements: `{result, state}`, or nil
+  defp doris(norm, store, st) do
+    cond do
+      m = Regex.run(~r/^begin with label (\w+)$/, norm) ->
+        label = List.last(m)
+
+        if label in Agent.get(store, & &1.labels),
+          do:
+            {{:error, 1105,
+              "errCode = 2, detailMessage = Label [#{label}] has already been used"}, st},
+          else: {{:ok, 0, 0}, %{st | in_trans: true, tx_ro: false, label: label}}
+
+      norm == "commit" and st.label != nil ->
+        Agent.update(store, &%{&1 | labels: [st.label | &1.labels]})
+        {{:ok, 0, 0}, %{st | in_trans: false, label: nil}}
+
+      norm == "rollback" ->
+        {{:ok, 0, 0}, %{st | in_trans: false, tx_ro: false, label: nil}}
+
+      String.starts_with?(norm, "kill query") ->
+        {{:ok, 0, 0}, st}
+
+      norm == "show processlist" ->
+        {{:rows, ~w(Id User Host Db Command Time State QueryId Info), []}, st}
+
+      true ->
+        nil
     end
   end
 
