@@ -21,6 +21,7 @@ import { describeServe, type Serve } from "@/lib/flags";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { errorMessage, toast } from "@/lib/toast";
 import { Choice } from "./choice";
+import { useApprovalSent } from "./use-flag";
 
 export interface ScheduledChange {
   id: string;
@@ -128,11 +129,17 @@ export function ScheduleDialog({
   const [action, setAction] = useState<Action>(enabled ? "off" : "on");
   const [variant, setVariant] = useState(variants.at(-1) ?? "");
   const [comment, setComment] = useState("");
+  const sent = useApprovalSent();
   const save = useOpMutation("flags.schedule_change", {
     onSuccess: () => {
       toast.success(t("flags.sched_saved"));
       onOpenChange(false);
     },
+    onError: (e) =>
+      sent(e, () => {
+        save.reset();
+        onOpenChange(false);
+      }),
   });
   const at = new Date(when);
   const future = Number.isFinite(at.getTime()) && at.getTime() > Date.now();

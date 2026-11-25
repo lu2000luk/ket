@@ -204,6 +204,8 @@ function MetricSheet({ metric: m, onClose }: { metric: Metric | null; onClose: (
           : {}),
         ...(kind === "quantile" ? { property: property.trim(), quantile: Number(quantile) } : {}),
         ...(hours !== undefined ? { window_hours: hours } : {}),
+        // filters come from the API or scripts and have no form field: keep them, or saving would drop them
+        ...(m?.kind === kind && d.filters !== undefined ? { filters: d.filters } : {}),
       };
   const ok =
     name.trim() !== "" &&
@@ -230,7 +232,8 @@ function MetricSheet({ metric: m, onClose }: { metric: Metric | null; onClose: (
               kind,
               definition,
               direction,
-              ...(description.trim() ? { description: description.trim() } : {}),
+              // an edit always sends it, so clearing the field clears the description
+              ...(m || description.trim() ? { description: description.trim() } : {}),
             };
             save.mutate(m ? { ...body, id: m.id } : { ...body, key: effectiveKey });
           }}

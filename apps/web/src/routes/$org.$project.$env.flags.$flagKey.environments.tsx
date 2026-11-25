@@ -7,6 +7,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { DiffView } from "@/components/flags/diff-view";
 import { LocalityBadge } from "@/components/flags/kex-input";
 import { ReviewDialog } from "@/components/flags/review-dialog";
+import { useApprovalSent } from "@/components/flags/use-flag";
 import { Section } from "@/components/page";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -38,11 +39,17 @@ function Environments() {
     { env_id: env.id, key: flagKey, other_env_id: compare?.id },
     { enabled: compare !== null },
   );
+  const sent = useApprovalSent();
   const copyOp = useOpMutation<EnvFlag>("flags.copy_state", {
     onSuccess: () => {
       toast.success(t("flags.copied", { from: copy?.name ?? "", to: env.name }));
       setCopy(null);
     },
+    onError: (e) =>
+      sent(e, () => {
+        copyOp.reset();
+        setCopy(null);
+      }),
   });
   const canWrite = can(project, "flags:write");
   const stateOf = (e: MeEnv) => states[project.environments.indexOf(e)];

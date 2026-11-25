@@ -49,10 +49,13 @@ defmodule Ket.Ops.Approvals do
 
   defp gate_target(op, actor, params, input) do
     # an unknown target or a missing permission fails on the normal path, with the normal error
+    perm = permission(op, input)
+
     with {:ok, %{env: %{} = env} = t} <- Ket.Ops.resolve(op.scope, input),
-         true <- op.permission in protected(env),
-         :ok <- Ket.Ops.authorize(actor, op, t, input) do
-      request(op, actor, params, input, t)
+         true <- perm in protected(env),
+         :ok <- Ket.Ops.authorize(actor, op, t, input),
+         true <- perm == op.permission or Ket.Authz.can?(actor, perm, t) do
+      request(op, actor, params, input, t, perm)
     else
       _ -> :ok
     end
@@ -61,16 +64,22 @@ defmodule Ket.Ops.Approvals do
   defp callback?(op, fun, arity),
     do: Code.ensure_loaded?(op.module) and function_exported?(op.module, fun, arity)
 
+  defp permission(op, input) do
+    if callback?(op, :approval_permission, 1),
+      do: op.module.approval_permission(input),
+      else: op.permission
+  end
+
   defp protected(env), do: List.wrap((env.settings || %{})["require_approval"])
 
-  defp request(op, actor, params, input, t) do
+  defp request(op, actor, params, input, t, perm) do
     params = json(params)
     now = DateTime.utc_now()
 
     fun = fn ->
       case existing(t.env_id, op.name, params, actor) do
         %Request{} = r -> {:ok, r}
-        nil -> create(op, actor, params, input, t, now)
+        nil -> create(op, actor, params, input, t, now, perm)
       end
     end
 
@@ -79,7 +88,7 @@ defmodule Ket.Ops.Approvals do
         {:error,
          Error.new(
            :approval_required,
-           "environment #{t.env.slug} requires approval for #{op.permission}: request #{r.id} waits for a second member",
+           "environment #{t.env.slug} requires approval for #{perm}: request #{r.id} waits for a second member",
            %{approval_request: render(r)}
          )}
 
@@ -88,8 +97,8 @@ defmodule Ket.Ops.Approvals do
     end
   end
 
-  defp create(op, actor, params, input, t, now) do
-    with {:ok, r} <- insert(op, actor, params, input, t, now),
+  defp create(op, actor, params, input, t, now, perm) do
+    with {:ok, r} <- insert(op, actor, params, input, t, now, perm),
          :ok <- audit(r, actor, t, "approval_requests.request", %{op: [nil, op.name]}) do
       webhook("approval.requested", r, actor, %{
         requested_by: r.requested_by,
@@ -112,7 +121,7 @@ defmodule Ket.Ops.Approvals do
     |> Enum.find(&(&1.params == params))
   end
 
-  defp insert(op, actor, params, input, t, now) do
+  defp insert(op, actor, params, input, t, now, perm) do
     base =
       if callback?(op, :approval_base, 2),
         do: op.module.approval_base(input, t)
@@ -122,7 +131,7 @@ defmodule Ket.Ops.Approvals do
       project_id: t.project_id,
       env_id: t.env_id,
       op: op.name,
-      permission: op.permission,
+      permission: perm,
       params: params,
       subject: subject(input),
       base: base && json(base),

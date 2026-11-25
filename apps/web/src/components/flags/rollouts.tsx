@@ -4,6 +4,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Check, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ConfirmDialog } from "@/components/insights/dialogs";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { errorMessage, toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Choice } from "./choice";
+import { useApprovalSent } from "./use-flag";
 
 export interface Guard {
   metric: string;
@@ -145,9 +147,10 @@ export function HaltBanner({
   envId: string;
   canWrite: boolean;
 }) {
+  const sent = useApprovalSent();
   const resume = useOpMutation("flags.resume_rollout", {
     onSuccess: () => toast.success(t("flags.rollout_resumed")),
-    onError: (e) => toast.error(e),
+    onError: (e) => sent(e) || toast.error(e),
   });
   const halted = plans.filter((p) => p.status === "halted");
   if (halted.length === 0) return null;
@@ -208,15 +211,18 @@ export function PlanItem({
   canWrite: boolean;
 }) {
   const ref = { env_id: envId, key: p.key, rule_id: p.rule_id };
+  const sent = useApprovalSent();
   const opts = (done: MessageKey) => ({
     onSuccess: () => toast.success(t(done)),
-    onError: (e: Error) => toast.error(e),
+    onError: (e: Error) => sent(e) || toast.error(e),
   });
   const pause = useOpMutation("flags.pause_rollout", opts("flags.rollout_paused"));
   const resume = useOpMutation("flags.resume_rollout", opts("flags.rollout_resumed"));
   const advance = useOpMutation("flags.advance_rollout", opts("flags.rollout_advanced"));
   const check = useOpMutation("flags.check_rollout_guards", opts("flags.guards_checked"));
   const cancel = useOpMutation("flags.cancel_rollout", opts("flags.rollout_cancelled"));
+  // cancelling drops the plan's progress and guards: not undoable, so it asks first
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const label = ruleLabel(p.rule_id, rules);
   const live = livePlan(p);
   const steps = p.schedule.length;
@@ -328,12 +334,23 @@ export function PlanItem({
             className="ms-auto text-destructive-foreground"
             aria-label={t("flags.rollout_cancel_of", { label })}
             loading={cancel.isPending}
-            onClick={() => cancel.mutate(ref)}
+            onClick={() => setConfirmCancel(true)}
           >
             {t("flags.rollout_cancel")}
           </Button>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmCancel}
+        title={t("flags.rollout_cancel_of", { label })}
+        body={t("flags.rollout_cancel_body")}
+        action={t("flags.rollout_cancel_confirm")}
+        onClose={() => setConfirmCancel(false)}
+        onConfirm={() => {
+          setConfirmCancel(false);
+          cancel.mutate(ref);
+        }}
+      />
     </li>
   );
 }
@@ -398,10 +415,13 @@ export function RolloutDialog({
     { enabled: open },
   );
 
+  // hours are since the start: a step earlier than the one before would give a negative after_ms
+  const outOfOrder = (i: number) => i > 0 && num(steps[i].hours) < num(steps[i - 1].hours);
   const valid =
     mode === "linear"
       ? [from, to, step].every(pct) && num(step) > 0 && num(every) >= 1 / 60
-      : steps.length > 0 && steps.every((s) => pct(s.percent) && num(s.hours) >= 0);
+      : steps.length > 0 &&
+        steps.every((s, i) => pct(s.percent) && num(s.hours) >= 0 && !outOfOrder(i));
   const guardsOk = guards.every((g) => g.metric !== "" && pct(g.percent) && num(g.percent) > 0);
 
   function input(dryRun: boolean) {
@@ -448,11 +468,17 @@ export function RolloutDialog({
   const preview = useMutation({
     mutationFn: () => api.op<RolloutPlan>("flags.set_rollout_plan", input(true)),
   });
+  const sent = useApprovalSent();
   const save = useOpMutation<RolloutPlan>("flags.set_rollout_plan", {
     onSuccess: () => {
       toast.success(t("flags.rollout_saved"));
       onOpenChange(false);
     },
+    onError: (e) =>
+      sent(e, () => {
+        save.reset();
+        onOpenChange(false);
+      }),
   });
   const options: [string, string][] = [
     ["$default", t("flags.default_rule")],
@@ -530,6 +556,7 @@ export function RolloutDialog({
                     type="number"
                     min={0}
                     aria-label={t("flags.rollout_step_hours", { n: i + 1 })}
+                    aria-invalid={outOfOrder(i) || undefined}
                     className="text-end tabular-nums"
                     value={s.hours}
                     onChange={(e) =>
@@ -562,6 +589,11 @@ export function RolloutDialog({
                   </Button>
                 </div>
               ))}
+              {steps.some((_, i) => outOfOrder(i)) && (
+                <p role="alert" className="text-destructive-foreground text-sm">
+                  {t("flags.rollout_hours_order")}
+                </p>
+              )}
               <div>
                 <Button
                   size="sm"

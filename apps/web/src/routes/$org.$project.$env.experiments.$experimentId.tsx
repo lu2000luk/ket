@@ -5,6 +5,7 @@ import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { useState } from "react";
 import { ExperimentStatus } from "@/components/experiments/results";
 import { Choice } from "@/components/flags/choice";
+import { useApprovalSent } from "@/components/flags/use-flag";
 import { Page, PageHeader } from "@/components/page";
 import { QueryError } from "@/components/states";
 import {
@@ -225,7 +226,10 @@ function Confirm({
 
 /** Ship a variant: the readout's recommendation preselected; optionally make the rule serve it to everyone. */
 function Conclude({ experiment: e, onClose }: { experiment: Experiment; onClose: () => void }) {
-  const { env } = Route.useRouteContext();
+  const { project, env } = Route.useRouteContext();
+  // shipping is a flag change: it needs flags:write and, in a protected env, a second member's approval
+  const canShip = can(project, "flags:write");
+  const sent = useApprovalSent();
   const readout = useOpQuery<Readout>("experiments.readout", { env_id: env.id, id: e.key });
   const flag = useOpQuery<EnvFlag>(
     "flags.get",
@@ -234,7 +238,7 @@ function Conclude({ experiment: e, onClose }: { experiment: Experiment; onClose:
   );
   const variants = flag.data?.variants.map((v) => v.key) ?? [e.control_variant];
   const [variant, setVariant] = useState<string | null>(null);
-  const [apply, setApply] = useState(true);
+  const [apply, setApply] = useState(canShip);
   const [comment, setComment] = useState("");
   const chosen = variant ?? readout.data?.recommended_variant ?? e.control_variant;
   const conclude = useOpMutation("experiments.conclude", {
@@ -242,6 +246,7 @@ function Conclude({ experiment: e, onClose }: { experiment: Experiment; onClose:
       toast.success(t("exp.concluded_done", { variant: chosen }));
       onClose();
     },
+    onError: (err) => sent(err, onClose),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -268,11 +273,13 @@ function Conclude({ experiment: e, onClose }: { experiment: Experiment; onClose:
             />
           </Field>
           <Label className="flex items-start gap-3">
-            <Switch checked={apply} onCheckedChange={setApply} />
+            <Switch checked={apply} onCheckedChange={setApply} disabled={!canShip} />
             <span className="flex flex-col">
               <span>{t("exp.apply_flag")}</span>
               <span className="font-normal text-meta text-muted-foreground">
-                {t("exp.apply_flag_help", { flag: e.flag_key ?? "", rule: e.rule_id })}
+                {canShip
+                  ? t("exp.apply_flag_help", { flag: e.flag_key ?? "", rule: e.rule_id })
+                  : t("exp.apply_flag_denied")}
               </span>
             </span>
           </Label>

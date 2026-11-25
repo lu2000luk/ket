@@ -135,7 +135,14 @@ defmodule Ket.Op do
   """
   @callback approval_base(struct(), map()) :: map() | nil
 
-  @optional_callbacks prepare: 3, approval_exempt?: 1, approval_base: 2
+  @doc """
+  Optional, for `approval: true` Ops: the permission the environment's `require_approval` is matched against for
+  this input (and that deciding the request needs), when it is not the Op's own permission, e.g.
+  `experiments.conclude` shipping to the flag gates like `flags.update`.
+  """
+  @callback approval_permission(struct()) :: String.t()
+
+  @optional_callbacks prepare: 3, approval_exempt?: 1, approval_base: 2, approval_permission: 1
 
   defmacro __using__(opts) do
     quote do

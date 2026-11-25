@@ -21,7 +21,7 @@ import { RuleEditor } from "@/components/flags/rule-editor";
 import { ScheduleDialog, type ScheduledChange, ScheduledItem } from "@/components/flags/scheduled";
 import { ServeEditor, serveValid } from "@/components/flags/serve-editor";
 import { inlineCount, MAX_INLINE, TargetsEditor } from "@/components/flags/targets-editor";
-import { isApprovalRequired, useFlag } from "@/components/flags/use-flag";
+import { useApprovalSent, useFlag } from "@/components/flags/use-flag";
 import { Panel, Section } from "@/components/page";
 import { ListSkeleton } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -101,6 +101,7 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
   }, [f, base, draft, rebase]);
 
   const flags = useOpQuery<{ flags: EnvFlag[] }>("flags.list", { env_id: env.id, limit: 200 });
+  const sent = useApprovalSent();
   const update = useOpMutation<EnvFlag>("flags.update", {
     onSuccess: (saved) => {
       setReview(false);
@@ -108,13 +109,12 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
       setDraft(editableState(saved));
       toast.success(t("flags.saved", { env: env.name }));
     },
-    onError: (e) => {
-      // a protected env stores the save as a request for a second member (05 §18)
-      if (!isApprovalRequired(e)) return;
-      setReview(false);
-      setDraft(editableState(base));
-      toast.success(t("flags.approval_sent"), t("flags.approval_sent_body"));
-    },
+    // a protected env stores the save as a request for a second member (05 §18)
+    onError: (e) =>
+      sent(e, () => {
+        setReview(false);
+        setDraft(editableState(base));
+      }),
   });
 
   const blocker = useBlocker({
@@ -349,9 +349,10 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
           </section>
         )}
       </fieldset>
+      {/* below lg the side panels (rollouts, scheduled changes) go above the long editor, two columns from md */}
       <aside
         aria-label={t("flags.facts")}
-        className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6"
+        className="flex min-w-0 flex-col gap-4 max-lg:order-first md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:items-start lg:sticky lg:top-6"
       >
         <Facts flag={f} />
         <RolloutsPanel plans={planList} loading={plans.isPending} flag={f} canWrite={canWrite} />

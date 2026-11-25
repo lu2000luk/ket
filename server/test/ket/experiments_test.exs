@@ -419,6 +419,32 @@ defmodule Ket.ExperimentsTest do
                Ops.run("experiments.conclude", analyst, Map.put(args, :apply_flag, false))
     end
 
+    test "conclude shipping to a flag in a protected env waits for a second member", c do
+      experiment!(c)
+      op!(c, "experiments.start", %{env_id: c.env, id: "exp"})
+
+      op!(c, "environments.protection_update", %{env_id: c.env, require_approval: ["flags:write"]})
+
+      args = %{env_id: c.env, id: "exp", variant: "on"}
+
+      assert {:error, %{code: :approval_required, details: %{approval_request: r}}} =
+               Ops.run("experiments.conclude", c.admin, args)
+
+      assert %{op: "experiments.conclude", permission: "flags:write"} = r
+      assert {:ok, %{status: :running}} = Experiments.get(c.env, "exp")
+
+      mem = Repo.insert!(%Member{email: "b2@b.c"})
+      Repo.insert!(%Membership{org_id: c.admin.org_id, member_id: mem.id, role: "admin"})
+      b = %Actor{kind: :member, id: mem.id, org_id: c.admin.org_id}
+
+      assert {:ok, %{status: :applied}} =
+               Ops.run("approval_requests.approve", b, %{env_id: c.env, id: r.id})
+
+      assert {:ok, %{status: :concluded}} = Experiments.get(c.env, "exp")
+      {:ok, f} = Store.get(c.env, "f")
+      assert [%{"serve" => "on"}] = f.rules
+    end
+
     test "an analysis computed before a conclude does not revert it to stopped", c do
       experiment!(c, %{stop_on_guardrail: true})
       op!(c, "experiments.start", %{env_id: c.env, id: "exp"})
