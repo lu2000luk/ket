@@ -1,0 +1,12 @@
+---
+title: Build a dashboard
+description: Find the events for a goal, create the insights that answer it and assemble them into a dashboard.
+arg env_id!: Environment id (`env_...`)
+arg goal!: What the dashboard should show, e.g. `activation of new signups`
+---
+Build a dashboard in environment `<%= args["env_id"] %>` for this goal: <%= args["goal"] %>
+
+1. Find the relevant events and properties (`events_list_definitions`, `events_volume`); prefer events with real volume.
+2. Draft 3 to 6 insights (trends, funnels, retention) that answer the goal, and run each once (`insights_query`) to check it returns sensible data.
+3. Save them (`insights_create`) with clear names and descriptions, then assemble the dashboard (find the dashboard tools with `ops_search` "dashboard").
+4. Summarize what each tile shows and what to watch.

@@ -275,6 +275,7 @@ defmodule Ket.Ops.Experiments.List do
     http: {:get, "/api/v1/environments/:env_id/experiments"},
     risk: :read,
     toolset: :experiments,
+    core: true,
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", status: "running"},

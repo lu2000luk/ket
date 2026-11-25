@@ -10,7 +10,7 @@ defmodule Ket.Ops do
   3. `Ket.Authz.can?/3` (`forbidden`, nothing audited); an Op's `resource_key` adds the name a key grant's `match`
      is checked against (R-19); a member actor without `org_id` and `key_id` (a dashboard session) acts in the
      target's org
-  4. for `:agent`/`:mcp` actors: Ops whose `exposure` lacks that kind are refused first (`forbidden`, 07 §2.2),
+  4. for `:agent`/`:mcp` actors (and a `pat`/`sat` on `/mcp`, `via: :mcp`): Ops whose `exposure` lacks that kind are refused first (`forbidden`, 07 §2.2),
      `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
   5. the Op's `run/3` (it gets the resolved target as `opts[:target]`), then one `audit_entries` row with `sensitive_inputs` redacted (none when `run/3` returns `{:ok, result, :unchanged}`)
@@ -51,6 +51,7 @@ defmodule Ket.Ops do
       Ket.ConfigVars,
       Ket.Connectors,
       Ket.Crashes,
+      Ket.Docs,
       Ket.Error,
       Ket.Events,
       Ket.Experiments,
@@ -79,7 +80,7 @@ defmodule Ket.Ops do
       Ket.Vault,
       Ket.Webhooks
     ],
-    exports: []
+    exports: [Catalog]
 
   require Logger
 
@@ -304,6 +305,9 @@ defmodule Ket.Ops do
     Ket.Ops.Crashes.SpoolStatus,
     Ket.Ops.Crashes.Symbolicate,
     Ket.Ops.Crashes.SymbolizerStatus,
+    Ket.Ops.Docs.Read,
+    Ket.Ops.Docs.ScriptApi,
+    Ket.Ops.Docs.Search,
     Ket.Ops.Artifacts.CreateUpload,
     Ket.Ops.Artifacts.Delete,
     Ket.Ops.Artifacts.Finalize,
@@ -522,6 +526,9 @@ defmodule Ket.Ops do
     Ket.Ops.Layers.Get,
     Ket.Ops.Layers.List,
     Ket.Ops.Layers.Update,
+    Ket.Ops.Meta.Call,
+    Ket.Ops.Meta.Describe,
+    Ket.Ops.Meta.Search,
     Ket.Ops.Metrics.Create,
     Ket.Ops.Metrics.Delete,
     Ket.Ops.Metrics.Get,
@@ -755,17 +762,22 @@ defmodule Ket.Ops do
          do: {:ok, Keyword.delete(opts, :target)}
   end
 
+  # models: agent and MCP tokens, and a `pat`/`sat` used on `/mcp` (07 §4.10: the same gate as `:mcp` actors)
+  defguardp model?(kind, via) when kind in [:agent, :mcp] or via == :mcp
+
   # 07 §2.2: human-only Ops (`exposure` without `:agent`/`:mcp`) are refused to models whatever the surface
-  defp check_exposure(%Actor{kind: kind}, op) when kind in [:agent, :mcp] do
-    if kind in op.exposure,
+  defp check_exposure(%Actor{kind: kind, via: via}, op) when model?(kind, via) do
+    surface = if kind == :agent, do: :agent, else: :mcp
+
+    if surface in op.exposure,
       do: :ok,
-      else: {:error, Error.new(:forbidden, "#{op.name} is not available to #{kind} actors")}
+      else: {:error, Error.new(:forbidden, "#{op.name} is not available to #{surface} actors")}
   end
 
   defp check_exposure(_actor, _op), do: :ok
 
   # 07 §2.1: a model never passes secrets
-  defp check_sensitive(%Actor{kind: kind}, op, input) when kind in [:agent, :mcp] do
+  defp check_sensitive(%Actor{kind: kind, via: via}, op, input) when model?(kind, via) do
     params = Op.params(input)
 
     case Enum.filter(op.sensitive_inputs, &Map.has_key?(params, &1)) do
@@ -912,7 +924,7 @@ defmodule Ket.Ops do
     do: Map.put(target, :key, {"#{m}", Map.get(input, field)})
 
   # 01 §9.3 confirm gate, 07 §4.7 matrix. Ops not scoped to an environment have no env kind: treated as production.
-  defp confirm(%Actor{kind: kind}, op, target) when kind in [:agent, :mcp] do
+  defp confirm(%Actor{kind: kind, via: via}, op, target) when model?(kind, via) do
     production = is_nil(target.env) or target.env.kind == :production
 
     needed =
@@ -947,13 +959,13 @@ defmodule Ket.Ops do
   # 06 §5.9: an agent's or MCP client's read of PII-classified data is audited like a sensitive read
   defp audit(
          %{risk: :read, audit_read: false, pii_output: true} = op,
-         %{kind: kind} = actor,
+         %{kind: kind, via: via} = actor,
          target,
          result,
          changes,
          opts
        )
-       when kind in [:agent, :mcp],
+       when model?(kind, via),
        do: audit(%{op | audit_read: true}, actor, target, result, changes, opts)
 
   defp audit(%{risk: :read, audit_read: false}, _actor, _target, _result, _changes, _opts),

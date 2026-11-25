@@ -181,6 +181,8 @@ These are available to both MCP and the agent. They are real Ops (`toolset: :met
 
 `ops_call` validates `input` against the target Op schema (OpenApiSpex) before anything else. Invalid input returns `invalid_input` with JSON-pointer paths, so the model can repair it.
 
+As built (Milestone F, #108): the meta-tools are the org-scoped Ops `ops.search`, `ops.describe`, `ops.call` (toolset `meta`, permission `mcp:connect`, `GET|POST /api/v1/orgs/:org_id/ops/...`), built on `Ket.Ops.Catalog` (the `Ket.Ops.Catalog.build/0` of §2.3: one MCP tool per Op with `:mcp` exposure, JSON Schema 2020-12 input from OpenApiSpex with `sensitive_inputs` removed and `org_id` optional, a deliberately loose `outputSchema` (shape only, every value nullable, because outputs are not cast against their schema and clients validate `structuredContent`), cached in `:persistent_term`; no per-scope ETS iodata cache yet). `ops.call` is `risk: :read` itself (not audited); the inner Op is authorized, gated and audited as a direct call; the `via: "ops_call"` audit marker is not recorded. MCP and `ops.call` fill `org_id` from the token and `env_id` from a single-environment token.
+
 Decided here
 - Op descriptions are English only: models handle that best and it keeps the cache prefix stable.
 
@@ -391,6 +393,8 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `docs_search` | Op `docs.search` | MCP + agent (C) | v1 | BM25 over bundled docs: `[{path, title, snippet, score}]`. |
 | `docs_read` | Op `docs.read` | MCP + agent (C) | v1 | Markdown of one page, optional `section` anchor. |
 | `script_api_lookup` | Op `docs.script_api` | MCP + agent (C) | v1 | One symbol from `@ket/script-types` with its JSDoc. |
+
+As built (Milestone F, #108): the docs Ops are `docs.search`, `docs.read`, `docs.script_api` (org-scoped, permission `mcp:connect`, toolset `docs`; MCP tool names `docs_search`, `docs_read`, `docs_script_api`), reading the release's `priv/docs` (or the checkout's `docs/` when `priv/docs` holds only its README) through `Ket.Docs` (BM25 index built on first use, kept in `:persistent_term`; `llms.txt` generated from the tree when none is bundled).
 | `agent_plan` | agent-local | agent | v1 | Replace the visible todo list (`[{id, text, status}]`). |
 | `agent_ask` | agent-local | agent | v1 | Ask the member a structured question (choices or free text). Pauses the run. |
 | `agent_remember` | agent-local | agent | v1 | Propose a project memory note (member confirms). |
@@ -485,6 +489,8 @@ Per request:
 
 This covers clients that still speak the handshake protocol, at the cost of no in-client confirmation dialogs.
 
+As built (Milestone F, #108): protocol in `Ket.MCP` (`lib/ket/mcp.ex`, `mcp/{resources,prompts,session}.ex`), transport in `KetWeb.MCP` (`lib/ket_web/mcp.ex`, per the 01 §3.1 layout) behind `KetWeb.PathDispatch`. Accepted tokens: `pat`, `sat` and OAuth `mcp` with `mcp` in `surfaces` and `mcp:connect` in scopes and grants; a `pat`/`sat` on `/mcp` is a model actor for `Ket.Ops` (`via: :mcp`: exposure, `sensitive_inputs` and the confirmation gate apply). JSON-RPC errors answer HTTP 200 except parse/invalid-request/`-32020`/`-32022` (400), 401/403 challenges and 429; 2026-07-28 requests must carry `Mcp-Method` (and `Mcp-Name` for `tools/call`, `prompts/get`, `resources/read`, `=?base64?…?=` decoded) matching the body. A compat request with no version header is treated as 2025-03-26. Compat session ids are `v1.<issued>.<hmac>` (24 h, per key), a foreign one answers 404. Not built in #108: `subscriptions/listen` (capabilities say `listChanged: false`), the tasks extension, MCP Apps, SSE responses, and the per-class rate limits of §4.12 (one per-token bucket, `config :ket, KetWeb.MCP, rate:`, default 20/s burst 60; 10/s per IP for public docs). Confirmations (§4.7) answer path C only (`confirmation_required` tool error) until #109.
+
 `server/discover` result (shape abbreviated):
 ```json
 {"resultType":"complete",
@@ -527,9 +533,13 @@ Inputs: token scopes and restrictions, plus URL query `?toolsets=a,b` (default `
 
 `resources/list` returns only the concrete, non-templated set: `ket://projects`, `ket://script-types/index.d.ts`, `ket://docs/llms.txt`, `ket://query/reference`. Everything else goes through `resources/templates/list` plus `completion/complete` for `{env_id}`, `{scr_id}`, and `{+path}`. Resource-not-found is `-32602` (2026-07-28).
 
+As built (Milestone F, #108): each template is one read Op called as the token's actor, so the URI carries the scope id the Op needs: `ket://env/{env_id}/schema` (`sql.schema`), `ket://project/{project_id}/event-catalog` (`events.list_definitions`), `ket://env/{env_id}/flags` (`flags.list`), `ket://project/{project_id}/scripts/{id}` (`scripts.get`), `ket://project/{project_id}/insights/{id}` (`insights.get`), `ket://env/{env_id}/issues/{id}` (`issues.get`, markdown), `ket://docs/{+path}`. `completion/complete` completes `env_id`, `project_id` and `path`. Not yet: script source resources (no Op returns a source), `ket://env/{env_id}/brief` (the agent, #110), `ket://query/reference` (no such docs page yet). The docs profile and tokenless clients see only the docs resources.
+
 ### 4.6 Prompts
 
 Prompts are stored as EEx templates in `priv/agent/prompts/*.md.eex`. The agent's "quick actions" menu uses the same files.
+
+As built (Milestone F, #108): each file starts with a `---` front matter (`title:`, `description:`, `arg <name>[!]: <description>`, `!` = required) and is compiled into `Ket.MCP.Prompts` (no runtime eval; arguments are strings of at most 2000 characters, read as `args["name"]`). `investigate_issue` and `handle_data_request` also take `env_id`, `audit_tracking_plan` takes `project_id`; a test checks that every tool a prompt names exists.
 
 | Prompt | Arguments | Purpose |
 |---|---|---|
@@ -661,6 +671,7 @@ Scopes reuse permission strings (01 §4.5), with family wildcards:
 - Hierarchy (spec: servers MUST honor scope hierarchies): `admin ⊃ delete ⊃ write ⊃ read`, and `deploy ⊃ write` for scripts and flags. `<resource>:*` = admin. The check is `Ket.OAuth.Scopes.covers?(granted, needed)`, a compiled lookup table.
 - Step-up: a tool needing an ungranted scope returns HTTP **403** with `WWW-Authenticate: Bearer error="insufficient_scope", scope="flags:write", resource_metadata="…"`. All scopes needed for that call are listed in one challenge (spec SHOULD).
 - PATs and SATs carry grants (permission or role × projects/envs × name pattern, 01 §4.5) and go through the same hierarchy check; a grant's `match` narrows it further for Ops that declare `resource_key`.
+- As built (Milestone F, #108): every built-in role grants `mcp:connect` (`Ket.Authz.role_grants?/2`), so any member's token may connect and reach the docs and meta tools; each other tool is its own permission check.
 
 ### 4.12 Rate limits (per token, ETS token buckets; Valkey-global when the optional Valkey is configured, OD-44)
 
@@ -707,6 +718,7 @@ lib/ket_web/controllers/oauth_controller.ex, well_known_controller.ex
 ```
 Tests:
 - Protocol conformance suite `test/mcp/conformance_test.exs`, driven by the official MCP TypeScript SDK client in a Node test harness (CI only; Node is allowed in CI) against a booted node, for both 2026-07-28 and 2025-11-25.
+  As built (Milestone F, #108): `server/test/ket_web/mcp_conformance_test.exs` (tag `:node`) boots a listener on port 0 and runs `packages/cli/test/mcp-conformance.test.ts` with `@modelcontextprotocol/client` 2.4.0: both eras over Streamable HTTP, both over stdio through `ket mcp`, toolsets, read-only, the docs profile and the HTTP edge cases. The protocol and transport also have ExUnit tests (`test/ket/mcp_test.exs`, `test/ket_web/mcp_test.exs`); the `requestState` fuzzing and OAuth e2e come with #109.
 - OAuth flow e2e with a CIMD fixture server.
 - `requestState` tamper fuzzing (StreamData: bit flips, cross-user, cross-tool, expired).
 - Every Op has an MCP round-trip test generated from its `examples`.

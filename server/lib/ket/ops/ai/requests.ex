@@ -207,6 +207,7 @@ defmodule Ket.Ops.AI.Requests.List do
     http: {:get, "/api/v1/environments/:env_id/ai/requests"},
     risk: :read,
     toolset: :ai,
+    core: true,
     pii_output: true,
     examples: [
       %{

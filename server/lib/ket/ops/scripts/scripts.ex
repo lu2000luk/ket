@@ -39,6 +39,7 @@ defmodule Ket.Ops.Scripts.List do
     http: {:get, "/api/v1/projects/:project_id/scripts"},
     risk: :read,
     toolset: :scripts,
+    core: true,
     examples: [
       %{
         input: %{project_id: Schemas.ids().prj},
@@ -94,6 +95,7 @@ defmodule Ket.Ops.Scripts.Get do
     http: {:get, "/api/v1/projects/:project_id/scripts/:id"},
     risk: :read,
     toolset: :scripts,
+    core: true,
     examples: [
       %{
         input: %{project_id: Schemas.ids().prj, id: "welcome-mail"},
@@ -167,6 +169,7 @@ defmodule Ket.Ops.Scripts.Create do
     http: {:post, "/api/v1/projects/:project_id/scripts"},
     risk: :write,
     toolset: :scripts,
+    core: true,
     examples: [
       %{
         input: %{project_id: Schemas.ids().prj, slug: "welcome-mail", name: "Welcome mail"},
@@ -231,6 +234,7 @@ defmodule Ket.Ops.Scripts.Update do
     http: {:patch, "/api/v1/projects/:project_id/scripts/:id"},
     risk: :write,
     toolset: :scripts,
+    core: true,
     idempotent: true,
     examples: [
       %{

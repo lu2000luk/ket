@@ -40,6 +40,7 @@ defmodule Ket.Ops.Issues.Update do
     http: {:patch, "/api/v1/environments/:env_id/issues/:id"},
     risk: :write,
     toolset: :crashes,
+    core: true,
     idempotent: true,
     examples: [
       %{

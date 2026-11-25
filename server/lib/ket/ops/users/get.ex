@@ -80,6 +80,7 @@ defmodule Ket.Ops.Users.Get do
     http: {:get, "/api/v1/environments/:env_id/users/:user_id"},
     risk: :read,
     toolset: :users,
+    core: true,
     pii_output: true,
     examples: [
       %{

@@ -65,6 +65,7 @@ defmodule Ket.Ops.Users.Timeline do
     http: {:get, "/api/v1/environments/:env_id/users/:user_id/timeline"},
     risk: :read,
     toolset: :users,
+    core: true,
     pii_output: true,
     examples: [
       %{

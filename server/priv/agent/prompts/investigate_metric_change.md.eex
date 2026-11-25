@@ -1,0 +1,13 @@
+---
+title: Investigate a metric change
+description: Compare two periods of a metric, find the breakdowns that explain the change and check releases, flags and deploys around it.
+arg env_id!: Environment id (`env_...`)
+arg metric!: An event name or a saved insight id (`ins_...`)
+arg period: The period to explain, e.g. `last 7 days vs the 7 before` (default)
+---
+Investigate why `<%= args["metric"] %>` changed in environment `<%= args["env_id"] %>` over <%= args["period"] || "the last 7 days compared with the 7 days before" %>.
+
+1. Measure the metric for both periods (`insights_query`, or `insights_get` then `insights_query` for a saved insight) and state the absolute and relative change.
+2. Break the change down by the properties that matter (platform, country, app version, plan, referrer; `events_list_properties` lists them) and name the breakdowns that carry most of the difference.
+3. Check what changed in that window: releases (`releases_list`), flag changes (`flags_list`, `flags_list_revisions`), script deployments (`scripts_list`) and crash spikes (`issues_list`).
+4. Conclude with the most likely cause, the evidence for it, what is still uncertain and one next step. Quote numbers from tool results only.

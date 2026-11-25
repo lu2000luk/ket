@@ -140,6 +140,7 @@ defmodule Ket.Ops.Events.ListDefinitions do
     http: {:get, "/api/v1/projects/:project_id/event-definitions"},
     risk: :read,
     toolset: :events,
+    core: true,
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", search: "checkout"},
@@ -405,6 +406,7 @@ defmodule Ket.Ops.Events.ListProperties do
     http: {:get, "/api/v1/projects/:project_id/property-definitions"},
     risk: :read,
     toolset: :events,
+    core: true,
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", pii: true},

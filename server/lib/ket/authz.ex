@@ -233,9 +233,13 @@ defmodule Ket.Authz do
       is `project_admin`'s), no specials.
     * `analyst`: read (06 §10 "read perms") plus `experiments:write` (05 §17).
     * `viewer`: read.
+    * every role: `mcp:connect` (07 §4.11: docs, meta and resource tools; each other tool is its own check).
   """
   @spec role_grants?(String.t(), String.t()) :: boolean()
   def role_grants?(role, _perm) when role in ["owner", "admin"], do: true
+
+  # 07 §4.11: every member may connect an MCP client; it reaches docs and meta tools, the rest is checked per Op
+  def role_grants?(role, "mcp:connect") when role in @roles, do: true
   def role_grants?("project_admin", perm), do: not org_only?(perm)
 
   def role_grants?("developer", perm),

@@ -1,0 +1,10 @@
+---
+title: Audit the tracking plan
+description: Find unused, duplicate and undocumented events and properties and suggest merges.
+arg project_id!: Project id (`prj_...`)
+---
+Audit the tracking plan of project `<%= args["project_id"] %>`.
+
+1. List the event definitions with their volumes (`events_list_definitions`, `events_volume`) and their properties (`events_list_properties`).
+2. Flag events with no volume in 30 days, near-duplicate names (case, separators, tense), events and properties without descriptions, and properties that look like personal data.
+3. Suggest merges and descriptions as a table: event, problem, suggestion. Change nothing unless asked (`events_update_definition` would apply a description).

@@ -62,6 +62,7 @@ defmodule Ket.Ops.SQL.Query do
     http: {:post, "/api/v1/environments/:env_id/sql"},
     risk: :read,
     toolset: :insights,
+    core: true,
     examples: [
       %{
         input: %{

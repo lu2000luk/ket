@@ -1,0 +1,11 @@
+---
+title: Review AI costs
+description: AI proxy spend by alias, model and user, with caching and routing suggestions.
+arg env_id!: Environment id (`env_...`)
+arg period: The period, e.g. `last 30 days` (default)
+---
+Review AI proxy spend in environment `<%= args["env_id"] %>` over <%= args["period"] || "the last 30 days" %>.
+
+1. Break spend and tokens down by alias, model and end user (`ai_spend_query`), and look at the costliest requests (`ai_requests_list`).
+2. Check the cache hit rate (`ai_cache_stats`) and the aliases' routing (`ai_aliases_list`).
+3. Suggest concrete savings: caching, a cheaper model behind an alias for simple traffic, budgets (`ai_budgets_list`), with the expected saving computed from the numbers you read.

@@ -96,6 +96,7 @@ defmodule Ket.Ops.Flags.Explain do
     http: {:post, "/api/v1/environments/:env_id/flags/:key/explain"},
     risk: :read,
     toolset: :flags,
+    core: true,
     examples: [
       %{
         input: %{

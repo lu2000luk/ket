@@ -5,3 +5,4 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Connecting app databases](connectors.md)
 - [AI satisfaction estimation](ai-satisfaction.md)
 - [Consent and cookies](consent.md)
+- [Connecting MCP clients](mcp.md)

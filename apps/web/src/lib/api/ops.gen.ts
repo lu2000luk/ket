@@ -247,6 +247,9 @@ export const OPS = {
   "deploy_requests.get": ["GET", "/projects/{project_id}/deploy-requests/{id}", "Get a deploy request"],
   "deploy_requests.list": ["GET", "/projects/{project_id}/deploy-requests", "List deploy requests"],
   "deploy_requests.reject": ["POST", "/environments/{env_id}/deploy-requests/{id}/reject", "Reject a deploy request"],
+  "docs.read": ["GET", "/orgs/{org_id}/docs/read", "Read a Ket docs page"],
+  "docs.script_api": ["GET", "/orgs/{org_id}/docs/script-api", "Look up a script API symbol"],
+  "docs.search": ["GET", "/orgs/{org_id}/docs/search", "Search the Ket docs"],
   "dsr.cancel": ["POST", "/environments/{env_id}/dsr/{id}/cancel", "Cancel a data subject request"],
   "dsr.create": ["POST", "/environments/{env_id}/dsr", "Create a data subject request"],
   "dsr.download": ["GET", "/environments/{env_id}/dsr/{id}/download", "Download an access request's export"],
@@ -450,6 +453,9 @@ export const OPS = {
   "metrics.get": ["GET", "/projects/{project_id}/metrics/{id}", "Get an experiment metric"],
   "metrics.list": ["GET", "/projects/{project_id}/metrics", "List experiment metrics"],
   "metrics.update": ["PATCH", "/projects/{project_id}/metrics/{id}", "Update an experiment metric"],
+  "ops.call": ["POST", "/orgs/{org_id}/ops/call", "Call a Ket tool by name"],
+  "ops.describe": ["GET", "/orgs/{org_id}/ops/describe", "Describe a Ket tool"],
+  "ops.search": ["GET", "/orgs/{org_id}/ops/search", "Search Ket's tools"],
   "orgs.get": ["GET", "/orgs/{org_id}", "Get an organization"],
   "orgs.update": ["PATCH", "/orgs/{org_id}", "Rename an organization or change its slug"],
   "ownership_rules.get": ["GET", "/environments/{env_id}/ownership-rules", "Read crash ownership rules"],
@@ -601,4 +607,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","mcp:connect","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
