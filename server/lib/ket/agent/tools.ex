@@ -37,6 +37,10 @@ defmodule Ket.Agent.Tools do
   @max_markdown 8_000
   # read tools whose result is always stored as a result handle and drawn as a block (07 §5.11 `renderer`)
   @renderers ~w(sql.query insights.query insights.transforms.test)
+  # result keys that hold query stats, not data a stat may quote
+  @not_values ~w(meta sql query_ms rows_read bytes_read row_limit elapsed_ms ms)
+  # results above this are not stored (one event row per result, 07 §5.11)
+  @stored_max 1_000_000
   @vizes ~w(line bar area funnel retention pie number)
   @units ~w(count percent usd_micros ms)
   @entity_kinds ~w(flag insight dashboard issue script user experiment)
@@ -329,7 +333,7 @@ defmodule Ket.Agent.Tools do
 
   def block(%{"type" => "markdown", "text" => t}, _results)
       when is_binary(t) and byte_size(t) <= @max_markdown,
-      do: {:ok, %{"type" => "markdown", "text" => t}}
+      do: {:ok, %{"type" => "markdown", "text" => safe_markdown(t)}}
 
   def block(%{"type" => "markdown"}, _results),
     do: {:error, "markdown needs a text of at most #{@max_markdown} bytes"}
@@ -347,6 +351,24 @@ defmodule Ket.Agent.Tools do
 
   def block(_b, _results),
     do: {:error, "type must be chart, table, stat, markdown, entity or script_test"}
+
+  # 07 §5.11: no raw HTML, no remote images, no non-http(s) links; the text can carry end-user event data
+  @doc false
+  def safe_markdown(t) do
+    t = Regex.replace(~r/<[^>]*>/, t, "")
+    t = t |> String.replace("<", "&lt;") |> String.replace("![", "[")
+
+    t =
+      Regex.replace(~r/\[([^\]]*)\]\(([^)]*)\)/, t, fn whole, text, target ->
+        if web_link?(target), do: whole, else: text
+      end)
+
+    Regex.replace(~r/^[ \t]*\[[^\]]+\]:[ \t]*(\S+).*$/m, t, fn whole, target ->
+      if web_link?(target), do: whole, else: ""
+    end)
+  end
+
+  defp web_link?(target), do: Regex.match?(~r/\A\s*(https?:\/\/|#)/i, target)
 
   defp ref(%{"resultRef" => ref}, results) when is_binary(ref) do
     if Map.has_key?(results, ref),
@@ -398,7 +420,7 @@ defmodule Ket.Agent.Tools do
 
   defp same?(n, v), do: n == v or Float.round(n * 1.0, 2) == Float.round(v * 1.0, 2)
 
-  # every number of a stored result; ClickHouse encodes 64-bit integers as strings
+  # every value number of a stored result (not its query stats); ClickHouse encodes 64-bit integers as strings
   defp numbers(text) when is_binary(text) do
     case Jason.decode(text) do
       {:ok, term} -> term |> collect([]) |> Enum.uniq()
@@ -409,7 +431,10 @@ defmodule Ket.Agent.Tools do
   defp numbers(_text), do: []
 
   defp collect(n, acc) when is_number(n), do: [n | acc]
-  defp collect(%{} = m, acc), do: Enum.reduce(Map.values(m), acc, &collect/2)
+
+  defp collect(%{} = m, acc),
+    do: m |> Map.drop(@not_values) |> Map.values() |> Enum.reduce(acc, &collect/2)
+
   defp collect(l, acc) when is_list(l), do: Enum.reduce(l, acc, &collect/2)
 
   defp collect(s, acc) when is_binary(s) and byte_size(s) <= 40 do
@@ -536,10 +561,13 @@ defmodule Ket.Agent.Tools do
 
   # agent evals (07 §6) replay recorded results of read Ops that need ClickHouse: `config :ket, Ket.Agent.Tools,
   # replay: %{"sql.query" => output}`; never set outside tests, and never for an Op that changes something
-  defp replayed(%{risk: :read, name: name}) do
-    case Application.get_env(:ket, __MODULE__, [])[:replay] do
-      %{^name => out} -> {:ok, out}
-      _ -> nil
+  # the branch exists only in the test build, so no config can reach it in a release
+  if Mix.env() == :test do
+    defp replayed(%{risk: :read, name: name}) do
+      case Application.get_env(:ket, __MODULE__, [])[:replay] do
+        %{^name => out} -> {:ok, out}
+        _ -> nil
+      end
     end
   end
 
@@ -571,6 +599,14 @@ defmodule Ket.Agent.Tools do
     blocks = if render, do: auto_blocks(op.name, json, ref), else: []
 
     cond do
+      byte_size(text) > @stored_max ->
+        content =
+          untrusted(op.name, String.slice(text, 0, @digest_chars)) <>
+            "
+[truncated: #{size} characters, too large to store: narrow the query (fewer rows or columns)]"
+
+        {:done, %{"ok" => true, "content" => content, "summary" => summary, "ms" => ms}}
+
       size > @inline_max ->
         content =
           untrusted(op.name, String.slice(text, 0, @digest_chars)) <>

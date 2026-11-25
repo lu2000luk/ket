@@ -91,5 +91,42 @@ defmodule Ket.Agent.ToolsTest do
       assert {:done, %{"ok" => false}} = render([%{"type" => "iframe", "src" => "x"}])
       assert {:done, %{"ok" => false}} = render([])
     end
+
+    test "a stat cannot quote a query stat of the result" do
+      result =
+        ~s({"columns":[{"name":"n"}],"rows":[[120]],"meta":{"query_ms":14,"rows_read":999}})
+
+      assert {:done, %{"ok" => false, "content" => c}} =
+               Tools.execute(
+                 ctx(:ask, %{"ui_render" => :local}, %{"res_1" => result}),
+                 "ui_render",
+                 %{
+                   "blocks" => [
+                     %{"type" => "stat", "label" => "lag", "value" => 14, "resultRef" => "res_1"}
+                   ]
+                 }
+               )
+
+      assert c =~ "does not appear in the result"
+    end
+
+    test "markdown keeps no raw HTML, remote images or non-http(s) links" do
+      text =
+        "<img src=https://evil.example/x> ok ![x](https://evil.example/c?d=1) " <>
+          "[a](javascript:alert(1)) [b](https://ket.dev) <script>
+[r]: data:text/html,x
+[s]: https://ket.dev"
+
+      assert {:done, %{"ok" => true, "blocks" => [%{"text" => t}]}} =
+               render([%{"type" => "markdown", "text" => text}])
+
+      refute t =~ "<"
+      refute t =~ "!["
+      refute t =~ "javascript:"
+      refute t =~ "data:"
+      assert t =~ "[x](https://evil.example/c?d=1)"
+      assert t =~ "[b](https://ket.dev)"
+      assert t =~ "[s]: https://ket.dev"
+    end
   end
 end

@@ -127,6 +127,13 @@ defmodule Ket.Agent.NLQ do
       else: encoded
   end
 
+  # the escalated run stores and resends its page context every turn: the same cut as the Fast prompt
+  defp run_context(%{} = c) do
+    if byte_size(Jason.encode!(c)) > @max_page_context, do: %{"cut" => page_context(c)}, else: c
+  end
+
+  defp run_context(_c), do: nil
+
   defp call(actor, target, messages) do
     body = %{
       "messages" => messages,
@@ -551,7 +558,7 @@ defmodule Ket.Agent.NLQ do
 
       case Ket.Agent.start_run(actor, target, %{
              message: seed(out, mode),
-             page_context: attrs[:page_context],
+             page_context: run_context(attrs[:page_context]),
              mode: mode,
              model_mode: :smart,
              title: String.slice(out.question, 0, 80)
@@ -583,23 +590,42 @@ defmodule Ket.Agent.NLQ do
     (Ask box: the fast path could not answer this with one insight query: #{out.escalation}. Its attempt, for
     reference: spec #{Jason.encode!(out.spec)}, confidence #{out.confidence}#{if out.needs_clarification, do: ", it asks: " <> out.needs_clarification, else: ""}#{if out.errors != [], do: ", errors " <> Jason.encode!(out.errors), else: ""}.
     Find the right events with the catalog tools, use insights_query when an insight can answer it, and sql_query
-    (read-only KetQL) for what an insight query cannot express; when the result needs reshaping (cohort curves,
-    custom bins, a multi-chart view) draft an insights.transform(name).run script and run it with
-    insights_transforms_test against the result. Show the answer with ui_render from the result refs, with the SQL
-    and the transform code in your reply. #{offer(mode)} Ask me when the question is ambiguous.)
+    (read-only KetQL) for what an insight query cannot express.#{transforms()} Show the answer with ui_render from
+    the result refs, with the SQL#{if op?("insights.transforms.test"), do: " and the transform code", else: ""} in your reply. #{offer(mode)} Ask me when the question is ambiguous.)
     """
   end
 
-  defp offer(:propose),
-    do:
-      "Then offer, as proposals I approve: save as insight (insights_create, a kind sql insight), add to a " <>
-        "dashboard (dashboards.add_tile), schedule a report (reports.create); saving a transform is " <>
-        "insights.transforms.deploy."
+  # the seed names only the tools this build has (dashboards, reports and transforms land in other issues)
+  defp transforms do
+    if op?("insights.transforms.test"),
+      do:
+        " When the result needs reshaping (cohort curves, custom bins, a multi-chart view) draft an " <>
+          "insights.transform(name).run script and run it with insights_transforms_test against the result.",
+      else: ""
+  end
+
+  defp offer(:propose) do
+    offers =
+      [
+        {"insights.create", "save as insight (insights_create, a kind sql insight)"},
+        {"dashboards.add_tile", "add to a dashboard (dashboards.add_tile)"},
+        {"reports.create", "schedule a report (reports.create)"},
+        {"insights.transforms.deploy", "save the transform (insights.transforms.deploy)"}
+      ]
+      |> Enum.filter(fn {op, _} -> op?(op) end)
+      |> Enum.map_join("; ", &elem(&1, 1))
+
+    if offers == "",
+      do: offer(:ask),
+      else: "Then offer, as proposals I approve: " <> offers <> "."
+  end
 
   defp offer(_mode),
     do: "This run is read only: say how to save it instead of proposing changes."
 
   defp json(term), do: catalog().json(term)
+
+  defp op?(name), do: match?({:ok, _}, ops().fetch(name))
 
   defp catalog, do: Module.concat(["Ket", "Ops", "Catalog"])
   defp ops, do: Module.concat(["Ket", "Ops"])

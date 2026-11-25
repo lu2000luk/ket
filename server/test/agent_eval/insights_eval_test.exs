@@ -302,7 +302,38 @@ defmodule Ket.AgentEval.InsightsTest do
     assert run.mode == :propose and run.model_mode == :smart
     [%{payload: %{"text" => text}} | _] = Store.events(run_id, 0, 10)
     assert text =~ "median number of days" and text =~ "sql_query" and text =~ "low_confidence"
-    assert text =~ "insights_transforms_test" and text =~ "proposals I approve"
+    assert text =~ "insights_create" and text =~ "proposals I approve"
+
+    # the seed names only tools this build has (#156 review)
+    for {op, tool} <- [
+          {"insights.transforms.test", "insights_transforms_test"},
+          {"dashboards.add_tile", "dashboards.add_tile"},
+          {"reports.create", "reports.create"}
+        ],
+        Ops.fetch(op) == :error,
+        do: refute(text =~ tool)
+  end
+
+  test "an escalated run gets the page context cut like the Fast prompt", c do
+    kase = Jason.decode!(File.read!(Path.join(@cases, "nlq_outside_insightspec_escalates.json")))
+    setup_case(c, kase)
+    big = %{"note" => String.duplicate("x", 10_000)}
+    input = kase["input"] |> Map.put("env_id", c.env.id) |> Map.put("page_context", big)
+
+    {:ok, %{run_id: run_id}} = Ops.run("insights.ask", c.admin, input)
+    [%{payload: %{"page_context" => %{"cut" => cut}}} | _] = Store.events(run_id, 0, 10)
+    assert byte_size(cut) < 5_000
+  end
+
+  test "number validator: a huge numeric string does not crash" do
+    facts =
+      Explain.facts(%{
+        "series" => [
+          %{"label" => "a", "breakdown_value" => String.duplicate("1", 400), "data" => [5]}
+        ]
+      })
+
+    assert Explain.unmatched("Rose to 5.", facts) == []
   end
 
   test "insights.ask needs events:read: the catalog goes to the model and back in candidates",

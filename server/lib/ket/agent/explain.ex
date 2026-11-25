@@ -282,6 +282,9 @@ defmodule Ket.Agent.Explain do
     if length(ws) <= @max_words, do: text, else: Enum.join(Enum.take(ws, @max_words), " ") <> "…"
   end
 
+  # capped: Float.parse raises on 309+ digit strings
+  defp numeric?(s), do: byte_size(s) <= 30 and Regex.match?(~r/\A-?\d[\d,]*(?:\.\d+)?\z/, s)
+
   @doc false
   # the narrative's number tokens that match no fact-sheet value (07 §8.3)
   def unmatched(text, facts) do
@@ -289,7 +292,7 @@ defmodule Ket.Agent.Explain do
 
     # a purely numeric string (a breakdown value "1") is a fact value, not text to strip: stripping it would blank
     # those digits everywhere in the narrative
-    {numeric, strings} = Enum.split_with(strings, &Regex.match?(~r/\A-?\d[\d,]*(?:\.\d+)?\z/, &1))
+    {numeric, strings} = Enum.split_with(strings, &numeric?/1)
     nums = Enum.map(numeric, &(&1 |> String.replace(",", "") |> Float.parse() |> elem(0))) ++ nums
 
     # the sheet's own strings (dates, labels, versions) are not numbers to check
