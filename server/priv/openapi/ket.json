@@ -18207,7 +18207,7 @@
             "x-validate": null
           },
           "granted_caps": {
-            "description": "the capabilities approved for this deployment",
+            "description": "the capabilities approved for this deployment: the manifest's capability map, or {all: true} for capabilities(\"all\") (every capability, current and future)",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -19693,7 +19693,7 @@
             "x-validate": null
           },
           "manifest": {
-            "description": "{hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}",
+            "description": "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}",
             "type": "object",
             "x-struct": null,
             "x-validate": null

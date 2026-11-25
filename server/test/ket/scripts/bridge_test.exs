@@ -5,7 +5,7 @@ defmodule Ket.Scripts.BridgeTest do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Flags.Store
-  alias Ket.Scripts.{Bridge, Runtime}
+  alias Ket.Scripts.{Bridge, Capabilities, HookCatalog, Runtime}
   alias Ket.Scripts.Bridge.Handlers
   alias Ket.{Shard, Tenancy}
 
@@ -1752,6 +1752,33 @@ defmodule Ket.Scripts.BridgeTest do
         assert {403, _, %{"details" => %{"reason" => "depth"}}} =
                  op(sock, inv, "events.trigger", %{"name" => "churn"})
       end
+    end
+
+    test "capabilities(\"all\") passes the grants; the hook variant's allowlist still denies", %{
+      sock: sock
+    } do
+      all = %{"all" => true}
+      {:ok, f} = HookCatalog.family("ai.onRequest.initialPickModel")
+      sync = HookCatalog.variant(f, :sync)
+      refute "flags.set_state" in sync.ops_allowed
+
+      inv = invocation(capabilities: Capabilities.grants(all), grants: all)
+      # past the coarse and the grant check: the handlers answer the empty input
+      assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "flags.set_state", %{})
+      assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "ai.smart_decide", %{})
+
+      in_request =
+        invocation(
+          hook: "ai.onRequest.initialPickModel",
+          capabilities: Capabilities.grants(all),
+          grants: all,
+          ops_allowed: sync.ops_allowed
+        )
+
+      assert {403, _, %{"code" => "forbidden_capability", "detail" => d}} =
+               op(sock, in_request, "flags.set_state", %{})
+
+      assert d =~ "not available in ai.onRequest.initialPickModel"
     end
 
     test "connector grants: per name from the manifest, else from the capability list" do

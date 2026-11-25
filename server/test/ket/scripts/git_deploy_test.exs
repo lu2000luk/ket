@@ -539,6 +539,22 @@ defmodule Ket.Scripts.GitDeployTest do
     assert {:ok, %{deploy_request_id: nil}} =
              commit(c, c.dev, "env/dev", [src("k", ~s(// caps: {"kv":"write"}\n// v2\n))])
 
+    # capabilities("all") (R-26) is an escalation over any object: the push waits for scripts:grant
+    assert {:ok, %{deploy_request_id: dpr_all}} =
+             commit(c, c.dev, "env/dev", [src("k", ~s(// caps: {"all":true}\n))])
+
+    assert %DeployRequest{cap_diff: %{"k" => ["all capabilities (current and future)"]}} =
+             Repo.get!(DeployRequest, dpr_all)
+
+    assert {:ok, %{status: :applied}} =
+             Ops.run("deploy_requests.approve", c.admin, %{env_id: c.dev_env.id, id: dpr_all})
+
+    assert [%{granted_caps: %{"all" => true}}] = live(c.dev_env)
+
+    # back to an object is a removal: no grant needed
+    assert {:ok, %{deploy_request_id: nil}} =
+             commit(c, c.dev, "env/dev", [src("k", ~s(// caps: {"kv":"write"}\n// v3\n))])
+
     # scripts:write without scripts:deploy: the push is accepted, the deploy waits
     assert {:ok, %{deploy_request_id: dpr2, messages: msgs}} =
              commit(c, c.writer, "env/dev", [src("w", "// w\n")])

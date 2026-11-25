@@ -81,6 +81,30 @@ describe("1. smart model pick", () => {
   });
 });
 
+describe('capabilities("all") (R-26)', () => {
+  const script = fileURLToPath(new URL("./fixtures/all-caps.ts", import.meta.url));
+
+  test("every capability check passes: smartDecide, events.trigger, jobs.enqueue", async () => {
+    mockOp("ai.smart_decide", { choice: "cheaper" });
+    mockOp("jobs.enqueue", { id: "job_1" });
+    const ctx = fixtures.aiRequest({ user: fixtures.user({ createdAt: Date.now() - 3 * DAY }) });
+    const r = await invoke("ai.onRequest.initialPickModel", ctx, { script });
+    expect(r.status).toBe("ok");
+    expect(r.result).toBe("cheaper");
+    const e = await invoke("events.trigger:signup", fixtures.event("signup"), { script });
+    expect(e.status).toBe("ok");
+    expect(e.triggered.map((t) => t.name)).toContain("welcome");
+    expect(e.ops.map((o) => o.op)).toContain("jobs.enqueue");
+  });
+
+  test("the hook variant's allowlist still denies flags.set_state in a request-path hook", async () => {
+    const ctx = fixtures.aiRequest({ request: { lastUserMessage: "flip" } });
+    const r = await invoke("ai.onRequest.initialPickModel", ctx, { script });
+    expect(r.status).toBe("error");
+    expect(r.error?.message).toMatch("flags.set_state is not available");
+  });
+});
+
 describe("2. engagement discount", () => {
   const script = ex("2-engagement-discount");
   const user = (verified: boolean) => fixtures.user({ id: "usr_a1", appId: "a1", verified });

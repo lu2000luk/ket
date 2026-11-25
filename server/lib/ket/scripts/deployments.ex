@@ -685,7 +685,7 @@ defmodule Ket.Scripts.Deployments do
          canary: canary_target,
          canary_bp: if(canary_target, do: elem(can, 0).rollout_bp, else: 0),
          prefilter: nil,
-         decide: "decide" in List.wrap(d.granted_caps["ai"]),
+         decide: Capabilities.decide?(d.granted_caps),
          durable: h.durable,
          schedule: schedule
        }
