@@ -472,7 +472,7 @@ describe("SQL editor", () => {
     expect(await r.findByRole("img", { name: "Chart of n by event" })).toBeTruthy();
   });
 
-  it("offers KetQL and the active backend's dialect only, and runs in it", async () => {
+  it("offers KetQL and the active backend's dialect only, raw DuckDB disabled until the server runs it", async () => {
     const api = setup({ "sql.schema": () => ({ ...schema(), dialect: "duckdb" }) });
     const r = renderRoute(PATH, { api });
     const ed = await editor(r);
@@ -487,17 +487,29 @@ describe("SQL editor", () => {
     expect(ed.dataset.dialect).toBe("ketql");
     expect(ed.dataset.active).toBe("duckdb");
     expect(r.getByText("Column types are DuckDB types.")).toBeTruthy();
-    await r.user.click(within(toggle).getByRole("button", { name: "DuckDB" }));
-    expect(
-      within(toggle).getByRole("button", { name: "DuckDB" }).getAttribute("aria-pressed"),
-    ).toBe("true");
-    expect(ed.dataset.dialect).toBe("duckdb");
-    expect(r.getByRole("button", { name: "Show DuckDB SQL" })).toBeTruthy();
+    // sql.query accepts only ketql | clickhouse until #194/#197: a raw DuckDB run would be a 422
+    const raw = within(toggle).getByRole("button", { name: "DuckDB" }) as HTMLButtonElement;
+    expect(raw.disabled).toBe(true);
     await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
     await r.findByRole("table");
     expect(api.calls.find((c) => c.name === "sql.query")?.input).toMatchObject({
-      dialect: "duckdb",
+      dialect: "ketql",
     });
+  });
+
+  it("keeps a stored raw dialect in the draft while the backend is still unknown", async () => {
+    const key = "ket:sql:draft:env_production";
+    localStorage.setItem(key, JSON.stringify({ query: "SELECT 1", dialect: "duckdb" }));
+    const api = setup({ "sql.schema": () => new Promise(() => {}) });
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    expect(ed.dataset.dialect).toBe("ketql");
+    type(ed, "SELECT 2");
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem(key) ?? "{}").query).toBe("SELECT 2"),
+    );
+    expect(JSON.parse(localStorage.getItem(key) ?? "{}").dialect).toBe("duckdb");
+    localStorage.removeItem(key);
   });
 
   it("flags a saved raw query of another backend and opens it as KetQL", async () => {

@@ -4,6 +4,7 @@ defmodule Ket.Ops.SettingsOpsTest do
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Audit.Entry
+  alias Ket.Ops.Admin.AnalyticsInfo
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   setup do
@@ -195,5 +196,11 @@ defmodule Ket.Ops.SettingsOpsTest do
     refute Map.has_key?(info.capabilities, :name)
     assert info.freeze == %{available: false, frozen: false, since: nil, by: nil}
     assert Jason.encode!(info)
+  end
+
+  test "instance.analytics_info asks Doris for its own version, not the MySQL-compat one" do
+    assert AnalyticsInfo.version_sql("doris") == "SELECT @@version_comment"
+    assert AnalyticsInfo.version_sql("clickhouse") == "SELECT version()"
+    assert AnalyticsInfo.version_sql("duckdb") == "SELECT version()"
   end
 end

@@ -142,7 +142,9 @@ describe("dialects (11 §3.4, §13)", () => {
   });
 
   it("runs another backend's raw SQL as KetQL and flags saved ones for a rewrite", () => {
-    expect(editorDialect("duckdb", "duckdb")).toBe("duckdb");
+    expect(editorDialect("clickhouse", "clickhouse")).toBe("clickhouse");
+    // the server does not accept raw DuckDB/Doris yet (#194/#197)
+    expect(editorDialect("duckdb", "duckdb")).toBe("ketql");
     expect(editorDialect("clickhouse", "duckdb")).toBe("ketql");
     expect(editorDialect("ketql", "doris")).toBe("ketql");
     expect(needsRewrite(saved("clickhouse"), "duckdb")).toBe(true);

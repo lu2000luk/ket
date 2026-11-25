@@ -74,6 +74,7 @@ import {
   type QueryHandle,
   queryParams,
   queryVariables,
+  rawRunnable,
   type SqlInsightQuery,
   type SqlResult,
   type SqlSchema,
@@ -197,9 +198,9 @@ function SqlWorkspace() {
   useEffect(() => stopRun, [stopRun]);
 
   useEffect(() => {
-    const id = setTimeout(() => writeDraft(envId, { query, dialect }), 500);
+    const id = setTimeout(() => writeDraft(envId, { query, dialect: stored }), 500);
     return () => clearTimeout(id);
-  }, [envId, query, dialect]);
+  }, [envId, query, stored]);
 
   /** Outside edits (saved query, history, new) go to the editor imperatively; typing only flows out. */
   const setText = useCallback((q: string) => {
@@ -521,6 +522,7 @@ function SqlWorkspace() {
                     key={d}
                     aria-pressed={dialect === d}
                     data-pressed={dialect === d ? "" : undefined}
+                    disabled={d !== "ketql" && !rawRunnable(active)}
                     onClick={() => setDialect(d)}
                   >
                     {DIALECT_LABEL[d]}
