@@ -12,7 +12,8 @@
     "bench:charts": "playwright test -c bench/playwright.config.ts charts.spec.ts",
     "bench:grid": "playwright test -c bench/playwright.config.ts grid.spec.ts",
     "bench:sizes": "node bench/sizes.mjs",
-    "e2e": "playwright test -c e2e/playwright.config.ts",
+    "e2e": "playwright test -c e2e/playwright.config.ts --project e2e",
+    "shots": "playwright test -c e2e/playwright.config.ts --project shots",
     "bench:route": "playwright test -c bench/playwright.config.ts route.spec.ts",
     "gen:ops": "node scripts/gen-ops.mjs",
     "bench:budgets": "node bench/budgets.mjs"

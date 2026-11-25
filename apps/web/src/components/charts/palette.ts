@@ -2,17 +2,19 @@
 // theme change (canvas cannot read CSS variables); `.dark` on <html> is the theme switch.
 import { useEffect, useState } from "react";
 
+// the tokens' values (styles.css `--chart-*`): the same order in light and dark, every mark ≥ 3:1 on the content
+// background
 const FALLBACK = [
-  "#ea580c",
+  "#6366f1",
   "#0d9488",
-  "#164e63",
-  "#fbbf24",
-  "#f59e0b",
-  "#7c3aed",
+  "#d97706",
   "#db2777",
-  "#4d7c0f",
-  "#0369a1",
-  "#78716c",
+  "#16a34a",
+  "#0891b2",
+  "#ea580c",
+  "#9333ea",
+  "#65a30d",
+  "#64748b",
 ];
 
 export function readChartColors(): string[] {

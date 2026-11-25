@@ -21,6 +21,8 @@ export function ShortcutSheet({
   const rows: [string[], string][] = [
     [[isMac() ? "⌘" : "Ctrl", "K"], t("palette.title")],
     [["?"], t("shortcuts.title")],
+    [["["], t("shell.toggle_sidebar")],
+    [["J", "K"], t("shortcuts.rows")],
     [["G", "H"], t("nav.overview")],
     ...NAV_ITEMS.filter((i) => i.key).map((i): [string[], string] => [
       ["G", (i.key ?? "").toUpperCase()],

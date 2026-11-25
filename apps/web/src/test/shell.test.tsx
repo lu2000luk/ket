@@ -106,7 +106,7 @@ describe("overview data loading (08 §2.6)", () => {
     const api = signedInApi();
     const { findByRole } = renderRoute("/acme/app/production", { api });
     const table = await findByRole("table", { name: "Top events" });
-    expect(within(table).getByText("$pageview")).toBeTruthy();
+    expect(await within(table).findByText("$pageview")).toBeTruthy();
     expect(within(table).getByText("1,200")).toBeTruthy();
     expect(api.calls).toContainEqual({
       kind: "op",
@@ -129,7 +129,7 @@ describe("overview data loading (08 §2.6)", () => {
       api: signedInApi(me(), { "events.volume": many }),
     });
     const table = await findByRole("table", { name: "Top events" });
-    expect(within(table).getAllByRole("row")).toHaveLength(11);
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(11));
     expect(await findByText("1,200")).toBeTruthy();
   });
 

@@ -7,6 +7,25 @@ export const toast = {
     toastManager.add({ type: "success", title, description }),
   error: (err: unknown, title = t("error.title")) =>
     toastManager.add({ type: "error", title, description: errorMessage(err) }),
+  /**
+   * A reversible change done (DESIGN.md "Destructive actions": Undo toast if reversible): an Undo button that
+   * runs `onUndo` and closes the toast. Shown 8 s, longer than the default, so there is time to reach the button.
+   */
+  undo: (title: string, onUndo: () => unknown, description?: string) => {
+    const id = toastManager.add({
+      title,
+      description,
+      timeout: 8000,
+      actionProps: {
+        children: t("toast.undo"),
+        onClick: () => {
+          toastManager.close(id);
+          void onUndo();
+        },
+      },
+    });
+    return id;
+  },
 };
 
 export function errorMessage(err: unknown): string {

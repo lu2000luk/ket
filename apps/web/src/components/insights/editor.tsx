@@ -154,7 +154,7 @@ export function InsightEditor({
     <div className="flex flex-col gap-4 p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="truncate font-semibold text-2xl">{saved?.name ?? t("insights.new")}</h1>
+          <h1 className="truncate text-title">{saved?.name ?? t("insights.new")}</h1>
           {saved?.description && (
             <p className="text-muted-foreground text-sm">{saved.description}</p>
           )}

@@ -1,10 +1,12 @@
 // `/insights` (08 §2.5): the project's saved insights — filter by kind, search by name, open, duplicate, delete —
 // and "New insight" per kind (plus the web and revenue dashboards, which are their own pages).
+
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/insights/dialogs";
 import { ChoiceField } from "@/components/insights/fields";
+import { Page, PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -75,29 +77,29 @@ function InsightsList() {
   );
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <header className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="font-semibold text-2xl">{t("insights.title")}</h1>
-          <p className="text-muted-foreground text-sm">{t("insights.subtitle")}</p>
-        </div>
-        <Menu>
-          <MenuTrigger render={<Button />}>
-            <Plus aria-hidden />
-            {t("insights.new")}
-          </MenuTrigger>
-          <MenuPopup align="end">
-            {KINDS.map((k) => (
-              <MenuItem
-                key={k}
-                onClick={() => void navigate({ to: `${base}/insights/new`, search: { kind: k } })}
-              >
-                {kindLabel(k)}
-              </MenuItem>
-            ))}
-          </MenuPopup>
-        </Menu>
-      </header>
+    <Page>
+      <PageHeader
+        title={t("insights.title")}
+        description={t("insights.subtitle")}
+        actions={
+          <Menu>
+            <MenuTrigger render={<Button />}>
+              <Plus aria-hidden />
+              {t("insights.new")}
+            </MenuTrigger>
+            <MenuPopup align="end">
+              {KINDS.map((k) => (
+                <MenuItem
+                  key={k}
+                  onClick={() => void navigate({ to: `${base}/insights/new`, search: { kind: k } })}
+                >
+                  {kindLabel(k)}
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+        }
+      />
 
       <div className="flex flex-wrap items-end gap-3">
         <ChoiceField
@@ -212,6 +214,6 @@ function InsightsList() {
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && del.mutate({ project_id: project.id, id: deleting.id })}
       />
-    </div>
+    </Page>
   );
 }

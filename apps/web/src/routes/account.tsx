@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { KeyRound, Palette, ShieldCheck, UserRound } from "lucide-react";
-import { AppShell, NavLink } from "@/components/shell/app-shell";
+import { AppShell, NavGroup, NavLink } from "@/components/shell/app-shell";
 import { requireMe } from "@/lib/guards";
 import { t } from "@/lib/i18n";
 
@@ -17,10 +17,7 @@ function AccountLayout() {
     <AppShell
       scope={{ me }}
       sidebar={
-        <div className="flex flex-col gap-0.5">
-          <h2 className="px-2 pb-1 font-medium text-muted-foreground text-xs">
-            {t("account.title")}
-          </h2>
+        <NavGroup label={t("account.title")}>
           <NavLink href="/account/profile" icon={<UserRound aria-hidden />}>
             {t("account.profile")}
           </NavLink>
@@ -33,10 +30,10 @@ function AccountLayout() {
           <NavLink href="/account/appearance" icon={<Palette aria-hidden />}>
             {t("account.appearance")}
           </NavLink>
-        </div>
+        </NavGroup>
       }
     >
-      <div className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
+      <div className="flex w-full max-w-3xl flex-col gap-6 p-4 lg:p-6">
         <Outlet />
       </div>
     </AppShell>

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { PageHeader } from "@/components/page";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Radio, RadioGroup } from "@/components/ui/radio-group";
@@ -46,7 +47,7 @@ function Appearance() {
   const [density, setDensityState] = useState<Density>(getDensity);
   return (
     <>
-      <h1 className="font-semibold text-2xl">{t("account.appearance")}</h1>
+      <PageHeader title={t("account.appearance")} />
       <Choice
         label={t("appearance.theme")}
         description={t("appearance.theme_body")}

@@ -1,6 +1,5 @@
 // Small building blocks of the data pages (#100): page header, a labelled select, "load more", JSON view,
 // key/value list and a delete confirmation.
-import type { ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -22,28 +21,7 @@ import { showValue } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-export function PageHeader({
-  title,
-  description,
-  actions,
-  children,
-}: {
-  title: ReactNode;
-  description?: ReactNode;
-  actions?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="truncate font-semibold text-2xl">{title}</h1>
-        {description && <p className="text-muted-foreground text-sm">{description}</p>}
-        {children}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </header>
-  );
-}
+export { PageHeader } from "@/components/page";
 
 export interface Option {
   value: string;

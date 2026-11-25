@@ -1,10 +1,12 @@
 // Surveys (08 §2.5 `/surveys`, 06 §3.5): the project's survey definitions (`surveys.list`, archived ones on their
 // own tab) and "New survey" from a template (`surveys.create`), which opens the builder.
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { Page, PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,19 +81,19 @@ function SurveysPage() {
   const [creating, setCreating] = useState(false);
   if (!can(project, "surveys:read")) return <NoAccess />;
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-semibold text-2xl">{t("fb.surveys")}</h1>
-          <p className="text-muted-foreground text-sm">{t("fb.surveys_body")}</p>
-        </div>
-        {can(project, "surveys:write") && (
-          <Button onClick={() => setCreating(true)}>
-            <Plus aria-hidden />
-            {t("fb.new_survey")}
-          </Button>
-        )}
-      </header>
+    <Page>
+      <PageHeader
+        title={t("fb.surveys")}
+        description={t("fb.surveys_body")}
+        actions={
+          can(project, "surveys:write") && (
+            <Button onClick={() => setCreating(true)}>
+              <Plus aria-hidden />
+              {t("fb.new_survey")}
+            </Button>
+          )
+        }
+      />
       <nav aria-label={t("fb.surveys")}>
         <SegmentedControl>
           <SegmentedControlItem
@@ -112,7 +114,7 @@ function SurveysPage() {
       </nav>
       <SurveyTable archived={archived} />
       {creating && <NewSurvey onClose={() => setCreating(false)} />}
-    </div>
+    </Page>
   );
 }
 

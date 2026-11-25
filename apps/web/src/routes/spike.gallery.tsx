@@ -60,7 +60,7 @@ function Gallery() {
     <ToastProvider>
       <TooltipProvider>
         <main className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
-          <h1 className="font-semibold text-2xl">Component gallery</h1>
+          <h1 className="text-title">Component gallery</h1>
           <Link to="/">Home</Link>
           <div className="flex flex-wrap items-center gap-2">
             <Button>Primary</Button>

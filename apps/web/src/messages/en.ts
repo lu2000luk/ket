@@ -1,6 +1,7 @@
 // English UI strings (08 §2.11). Keys are stable message ids; `{name}` placeholders are filled by `t()`.
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
+import { dsEn } from "./ds";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
 import { feedbackEn } from "./feedback";
@@ -13,6 +14,7 @@ import { scripts } from "./scripts";
 export const en = {
   ...compliance,
   ...crashes,
+  ...dsEn,
   ...enSettings,
   ...feedbackEn,
   ...gitBrowser,
@@ -673,10 +675,10 @@ export const en = {
   "overview.count": "Events",
   "overview.event": "Event",
   "overview.events_7d": "Events, last 7 days",
-  "overview.no_events": "No events in the last 7 days.",
+  "overview.no_events": "No events in this range",
   "overview.title": "{env} overview",
   "overview.top_events": "Top events",
-  "overview.top_events_body": "Last 7 days, bots excluded.",
+  "overview.top_events_body": "In the selected range, bots excluded.",
   "overview.users": "Users (approx.)",
   "palette.actions": "Actions",
   "palette.cohorts": "Cohort: {name}",

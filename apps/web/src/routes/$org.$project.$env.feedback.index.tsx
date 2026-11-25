@@ -1,5 +1,6 @@
 // Feedback inbox (08 §2.5 Feedback, 06 §3.3): `feedback.list` newest first, keyset pages, status tabs and filters
 // in the URL, bulk triage through `feedback.bulk_update`, and "run triage now" (`feedback.triage`, 06 §3.4).
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, Inbox, Layers, Settings2, Sparkles, X } from "lucide-react";
@@ -12,6 +13,7 @@ import {
   useFeedbackSettings,
   useMembers,
 } from "@/components/feedback/parts";
+import { Page, PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -112,46 +114,46 @@ function FeedbackInbox() {
   const params = Route.useParams();
   if (!can(project, "feedback:read")) return <NoAccess />;
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-semibold text-2xl">{t("fb.title")}</h1>
-          <p className="text-muted-foreground text-sm">{t("fb.subtitle")}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {can(project, "feedback:write") && <TriageNow />}
-          <Button
-            variant="outline"
-            render={<Link to="/$org/$project/$env/feedback/clusters" params={params} />}
-          >
-            <Layers aria-hidden />
-            {t("fb.clusters")}
-          </Button>
-          {can(project, "surveys:read") && (
+    <Page>
+      <PageHeader
+        title={t("fb.title")}
+        description={t("fb.subtitle")}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {can(project, "feedback:write") && <TriageNow />}
             <Button
               variant="outline"
-              render={<Link to="/$org/$project/$env/surveys" params={params} />}
+              render={<Link to="/$org/$project/$env/feedback/clusters" params={params} />}
             >
-              <ClipboardList aria-hidden />
-              {t("fb.surveys")}
+              <Layers aria-hidden />
+              {t("fb.clusters")}
             </Button>
-          )}
-          <Button
-            variant="outline"
-            render={<Link to="/$org/$project/$env/settings/feedback" params={params} />}
-          >
-            <Settings2 aria-hidden />
-            {t("fb.settings")}
-          </Button>
-        </div>
-      </header>
+            {can(project, "surveys:read") && (
+              <Button
+                variant="outline"
+                render={<Link to="/$org/$project/$env/surveys" params={params} />}
+              >
+                <ClipboardList aria-hidden />
+                {t("fb.surveys")}
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              render={<Link to="/$org/$project/$env/settings/feedback" params={params} />}
+            >
+              <Settings2 aria-hidden />
+              {t("fb.settings")}
+            </Button>
+          </div>
+        }
+      />
       <StatusTabs search={search} />
       {/* remount on URL change so the form shows what is applied */}
       <Filters key={JSON.stringify(search)} search={search} />
       <Scoped search={search} />
       {/* keyed: a new search starts with no selection, so bulk actions never hit rows no longer listed */}
       <FeedbackTable key={JSON.stringify(search)} search={search} />
-    </div>
+    </Page>
   );
 }
 

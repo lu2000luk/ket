@@ -2,10 +2,12 @@
 // (`crash_settings.get` / `.update`, crashes:admin to edit), grouping and ownership rules (`grouping_rules.*`,
 // `ownership_rules.*`, issues:admin to edit, with a regrouping preview), a link to the alert rules and every edge
 // node's attachment spool (`crashes.spool_status`, org-scoped, instance:read).
+
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BellRing, RefreshCw } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { GroupingRules, ReportFilterCard } from "@/components/crashes/crash-settings";
+import { PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -38,18 +40,20 @@ function CrashSettingsPage() {
   if (!can(project, "crashes:read")) return <NoAccess />;
   return (
     <div className="flex max-w-4xl flex-col gap-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-semibold text-2xl">{t("crashes.settings")}</h1>
-        {can(project, "alerts:read") && (
-          <Button
-            variant="outline"
-            render={<Link to="/$org/$project/$env/settings/crash-alerts" params={params} />}
-          >
-            <BellRing aria-hidden />
-            {t("alerts.title")}
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title={t("crashes.settings")}
+        actions={
+          can(project, "alerts:read") && (
+            <Button
+              variant="outline"
+              render={<Link to="/$org/$project/$env/settings/crash-alerts" params={params} />}
+            >
+              <BellRing aria-hidden />
+              {t("alerts.title")}
+            </Button>
+          )
+        }
+      />
       <Limits envId={env.id} editable={can(project, "crashes:admin")} />
       <ReportFilterCard envId={env.id} editable={can(project, "crashes:admin")} />
       {can(project, "issues:read") && (

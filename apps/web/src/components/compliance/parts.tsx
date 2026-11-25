@@ -1,6 +1,6 @@
 // Shared bits of the compliance pages (06 §5, 08 §2.5): the masked-value placeholder (OD-26), option lists and the
 // "all" filter choice.
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
 import { t } from "@/lib/i18n";
 
 /** A value the server masked (null without `pii:read`): shown as masked, never as empty (06 §5.4.3). */
@@ -32,18 +32,7 @@ export const withAll = (values: readonly string[]) => [
 export const unlessAll = (v: string) => (v === ALL || v.trim() === "" ? undefined : v.trim());
 
 export function StateBadge({ state }: { state: string | null | undefined }) {
-  const v =
-    state === "done" || state === "complete" || state === "ok" || state === "active"
-      ? "success"
-      : state === "failed" || state === "mismatch" || state === "chain_broken"
-        ? "error"
-        : state === "canceled" || state === "skipped" || state === "destroyed"
-          ? "secondary"
-          : state === "missing" || state === "retired"
-            ? "warning"
-            : "outline";
-  // text, not color alone (08 §2.11)
-  return <Badge variant={v}>{state ?? "—"}</Badge>;
+  return <StatusBadge status={state} label={state ?? undefined} />;
 }
 
 export const PII_CLASSES = ["secret", "contact", "identifier"] as const;

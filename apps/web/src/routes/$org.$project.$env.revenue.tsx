@@ -1,6 +1,7 @@
 // `/revenue` (01 §1 revenue analytics, 02 §7.8): `revenue.query` metrics — MRR and its movements, cash revenue,
 // trial conversion, LTV cohorts, revenue per Ket cohort and the combined dashboard — with a measure picker, a
 // breakdown, user/cohort filters and amounts in the env's reporting currency (`revenue_settings.get`).
+
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { type BarSeries, Bars } from "@/components/charts/bars";
@@ -13,6 +14,7 @@ import { ChoiceField, NumberField, ToggleRow } from "@/components/insights/field
 import { FilterList } from "@/components/insights/filters";
 import { DateRangeField } from "@/components/insights/options";
 import { useVocab } from "@/components/insights/vocab";
+import { Page, PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -351,11 +353,8 @@ function Revenue() {
   const last = mrr?.[0]?.breakdown == null ? mrr?.[0]?.data[mrr[0].data.length - 1] : undefined;
 
   return (
-    <div className="flex flex-col gap-5 p-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-semibold text-2xl">{t("revenue.title")}</h1>
-        <p className="text-muted-foreground text-sm">{t("revenue.subtitle", { currency })}</p>
-      </header>
+    <Page>
+      <PageHeader title={t("revenue.title")} description={t("revenue.subtitle", { currency })} />
 
       <section className="flex flex-col gap-3" aria-label={t("web.controls")}>
         <div className="flex flex-wrap items-end gap-3">
@@ -537,6 +536,6 @@ function Revenue() {
           )}
         </>
       )}
-    </div>
+    </Page>
   );
 }

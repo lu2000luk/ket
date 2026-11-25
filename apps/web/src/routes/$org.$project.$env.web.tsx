@@ -3,6 +3,7 @@
 // screens, geography, languages, hosts, outbound links, 404s), web vitals with ratings, engagement and goals, plus
 // realtime visitors (`insights.web_live`, every 15 s) and release adoption (`insights.release_adoption`).
 // shortcut: countries as a table, not a <GeoMap> — the map needs world geometry no pinned package ships.
+
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, RefreshCw, X } from "lucide-react";
@@ -23,6 +24,7 @@ import { ChoiceField, NumberField, TextField } from "@/components/insights/field
 import { FilterList } from "@/components/insights/filters";
 import { DateRangeField } from "@/components/insights/options";
 import { useVocab } from "@/components/insights/vocab";
+import { Page, PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -320,19 +322,21 @@ function WebAnalytics() {
       : null;
 
   return (
-    <div className="flex flex-col gap-5 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-semibold text-2xl">{t("web.title")}</h1>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onRefresh}
-          disabled={q.isFetching || refreshing}
-        >
-          <RefreshCw aria-hidden />
-          {t("insights.refresh")}
-        </Button>
-      </header>
+    <Page>
+      <PageHeader
+        title={t("web.title")}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onRefresh}
+            disabled={q.isFetching || refreshing}
+          >
+            <RefreshCw aria-hidden />
+            {t("insights.refresh")}
+          </Button>
+        }
+      />
 
       <section className="flex flex-col gap-3" aria-label={t("web.controls")}>
         <div className="flex flex-wrap items-end gap-3">
@@ -663,6 +667,6 @@ function WebAnalytics() {
         <h2 className="font-semibold text-lg">{t("web.releases")}</h2>
         <Releases envId={env.id} range={range} />
       </section>
-    </div>
+    </Page>
   );
 }

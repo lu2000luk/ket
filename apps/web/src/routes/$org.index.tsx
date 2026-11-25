@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { FolderGit2 } from "lucide-react";
+import { Page, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -17,13 +18,8 @@ export const Route = createFileRoute("/$org/")({ component: OrgHome });
 function OrgHome() {
   const { org } = Route.useRouteContext();
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <header className="min-w-0">
-        <h1 className="break-words font-semibold text-2xl">{org.name}</h1>
-        <p className="text-muted-foreground text-sm">
-          {t("org.subtitle", { role: roleLabel(org.role) })}
-        </p>
-      </header>
+    <Page>
+      <PageHeader title={org.name} description={t("org.subtitle", { role: roleLabel(org.role) })} />
       {org.projects.length === 0 ? (
         <Empty>
           <EmptyHeader>
@@ -70,6 +66,6 @@ function OrgHome() {
           })}
         </ul>
       )}
-    </div>
+    </Page>
   );
 }

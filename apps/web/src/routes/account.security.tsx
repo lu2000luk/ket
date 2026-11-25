@@ -1,8 +1,10 @@
 // `/account/security` (08 §2.5, §2.8): password and the session list with revoke. 2FA and passkeys arrive with
 // #126 (their server side does not exist yet).
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { PageHeader } from "@/components/page";
 import { QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +30,7 @@ export const Route = createFileRoute("/account/security")({ component: Security 
 function Security() {
   return (
     <>
-      <h1 className="font-semibold text-2xl">{t("account.security")}</h1>
+      <PageHeader title={t("account.security")} />
       <PasswordCard />
       <SessionsCard />
     </>
