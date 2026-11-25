@@ -188,6 +188,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 172 | Scratchpad UI and "Open in scratchpad" on entity pages | dashboard | Medium | Run, cancel, allow-writes toggle and live console work against a mocked client; entity pages open it with their context (08 §13). | 171, 98 |
 | 173 | Git repo browser: GitHub-style file list, file view, refs, commits, diffs, blame | dashboard | Medium | The project repo renders as a browsable tree with last-commit info per entry, file view, ref switcher with the deployed marker, commit diffs and blame (08 §13). | 158, 159, 98 |
 | 174 | Agent helpers in the scratchpad and the script editor | mcp-agent | Medium | The agent writes, runs and iterates a scratch from a prompt using its logs; in the script editor it proposes accepted diffs and runs tests before deploy; eval cases on recorded fixtures (08 §13). | 110, 112, 171, 172 |
+| 208 | `capabilities("all")`: manifest extraction, `granted_caps`, escalation diff, fine-grained grants, script-types, `@ket/script-test`, dashboard badge | scripts | Medium | `capabilities("all")` deploys only with `scripts:grant` (agent gets `confirmation_required`), the diff reads "+ all capabilities (current and future)", every `Grants` check passes for it while hook-variant allowlists still deny, `all` → object is a removal, the `.d.ts` and plan `.d.ts` agree, `@ket/script-test` honours it, the deploy page and script list show the badge (03 §9.4, R-26). | 52 |
 
 ## G · Marketing
 

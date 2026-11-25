@@ -27,7 +27,7 @@ Normative words: MUST / SHOULD / MAY. **[verify]** = re-check before code depend
 | R11 | Durability | Durable event hooks (`.background` + `durable: true`) are driven from a **hook WAL consumer on the edge node** (own checkpoint, own retention budget of 2 GiB / 1 h, spill to Oban `insert_all` when over budget, never blocks segment deletion for the batchers); invocations are forwarded to `scripts` nodes. Oban carries retries, spills, `jobs.enqueue`, cron and webhook-in | a 200k ev/s ingest cannot create an Oban row per event |
 | R12 | Elixir hooks | **Admin-authored Elixir modules, compiled on the server and loaded dynamically**, no sandbox (OD-08, R-1). Same versions, deployments and hook catalog as JS; each version gets its own module namespace, so stable/canary and staging/production can run different versions | §13 |
 | R13 | Secrets | `secrets.ref(name)` returns the valid URL `https://ket-secret.invalid/<name>`; Elixir substitutes it in outbound URL and header values, so the plaintext never sits in JS memory and cannot end up in a log line, error message or ctx capture. `secrets.get(name)` returns plaintext when a script needs it; the bridge then scrubs it from that invocation's logs | the one secret risk left under R-1 is leakage into logs |
-| R14 | Capabilities | Each script declares `capabilities({...})` (KV, users, events, connectors, computed, jobs, AI, flags, PII). A deploy that adds capabilities needs a member with `scripts:grant` (the agent gets `confirmation_required`) | least privilege against bugs and agent-written scripts, and a readable "what this script touches" diff at deploy. Not a tenant boundary |
+| R14 | Capabilities | Each script declares `capabilities({...})` (KV, users, events, connectors, computed, jobs, AI, flags, PII), or `capabilities("all")` for every capability at its widest level (R-26). A deploy that adds capabilities needs a member with `scripts:grant` (the agent gets `confirmation_required`) | least privilege against bugs and agent-written scripts, and a readable "what this script touches" diff at deploy. Not a tenant boundary |
 | R15 | App API parity | Every bridge op that is a product feature is also an Op in the registry, so the secret-key REST API, OpenAPI and MCP expose it (§5.4, R-3). Nothing is script-only | ADR-31; the app server can do anything a script can |
 
 ---
@@ -1789,8 +1789,9 @@ declare global {
 
   // ───────── Globals ─────────
   function hook<C, R>(options: Ket.HookOptions<C>, handler: Ket.Handler<C, R>): Ket.HookDef<C, R>;
-  /** Declare what this script may do. Evaluated at manifest extraction; new capabilities need approval on deploy. */
-  function capabilities(caps: Ket.Capabilities): void;
+  /** Declare what this script may do. Evaluated at manifest extraction; new capabilities need approval on deploy.
+   *  `"all"` requests every capability at its widest level, including ones later Ket versions add (R-26). */
+  function capabilities(caps: Ket.Capabilities | "all"): void;
   const events: Ket.EventsApi;
   const users: Ket.UsersApi;
   const sessions: Ket.SessionsApi;
@@ -2130,6 +2131,7 @@ As built (Milestone B, #52, `Ket.Scripts.Deployments`): the escalation is comput
 - Bridge op bits and fine-grained grants come from `granted_caps` ∩ the hook variant's allowlist. For example, `flags.set_state` is denied in request-path sync hooks.
 - Escalation requires `scripts:grant`. Holders by default: `project_admin`, org `owner` and `admin`.
 - Removing capabilities needs no approval.
+- `capabilities("all")` is stored as `{"all": true}` in the manifest and in `granted_caps`. Every fine-grained check passes for it (events `"*"`, every connector `"write"`, `flags: "write"`, both AI modes, `jobs`, `offers`, `journeys`, raw PII), and so does any capability a later Ket version adds; the hook-variant allowlist still narrows it. Going from any object to `"all"` is an escalation shown as "+ all capabilities (current and future)"; going from `"all"` to an object is a removal (R-26).
 - The dashboard shows the diff ("+ connectors.main: write, + ai: decide").
 - Capabilities are least privilege for a trusted team (R-1): they catch a script that touches more than its author meant, and make agent-written deploys reviewable. Hosts and secrets are not capabilities (§5.5, §11).
 - **As built (Milestone B, #53).** The fine-grained half runs on every bridge call in `Ket.Scripts.Bridge.Grants`, after the catalog's coarse permission: when the invocation context carries `grants` (the deployment's approved manifest, the handler target's `grants` field, set from `script_deployments.granted_caps`), `events.trigger` needs the event name in `events` (or `"*"`), `appdb.query` needs the connector in `connectors` (its level decides read vs write), `flags.set_state` needs `flags: "write"` (`"override"` allows `flags.override` only), `ai.smart_decide` / `ai.complete` need `"decide"` / `"complete"` in `ai`, and `jobs.enqueue`, `offers.*` and `journeys.enroll` need their boolean. Refusals are `forbidden_capability` with `details.capability` (`"events: churn"`). A context without `grants` (contract tests, replay with explicit capabilities) keeps the coarse check only, and connectors fall back to `appdb:<name>:read|write` / `connectors:read|write` in the capability list. The deploy-time escalation gate (`scripts:grant`) is #52's `scripts.deploy`.
