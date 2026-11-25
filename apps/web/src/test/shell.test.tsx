@@ -106,7 +106,7 @@ describe("overview data loading (08 §2.6)", () => {
     const api = signedInApi();
     const { findByRole } = renderRoute("/acme/app/production", { api });
     const table = await findByRole("table", { name: "Top events" });
-    expect(within(table).getByText("$pageview")).toBeTruthy();
+    expect(await within(table).findByText("$pageview")).toBeTruthy();
     expect(within(table).getByText("1,200")).toBeTruthy();
     expect(api.calls).toContainEqual({
       kind: "op",
@@ -129,7 +129,7 @@ describe("overview data loading (08 §2.6)", () => {
       api: signedInApi(me(), { "events.volume": many }),
     });
     const table = await findByRole("table", { name: "Top events" });
-    expect(within(table).getAllByRole("row")).toHaveLength(11);
+    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(11));
     expect(await findByText("1,200")).toBeTruthy();
   });
 
@@ -201,5 +201,140 @@ describe("command palette", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/acme/app/staging/flags"));
     await user.keyboard("?");
     expect(await findByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+  });
+});
+
+describe("sidebar (DESIGN.md Sidebar)", () => {
+  const SECTIONS = "ket:nav:sections:mem_1";
+  const PINS = "ket:nav:pins:mem_1:prj_app";
+  const navOf = async (find: (role: string, o: { name: string }) => Promise<HTMLElement>) =>
+    find("navigation", { name: "Main" });
+
+  it("sections collapse and expand, and the choice persists per member", async () => {
+    const first = renderRoute("/acme/app/staging", { api: signedInApi() });
+    const nav = await navOf(first.findByRole);
+    const people = within(nav).getByRole("button", { name: "People & data" });
+    expect(people.getAttribute("aria-expanded")).toBe("false");
+    expect(within(nav).queryByRole("link", { name: "Users" })).toBeNull();
+    await first.user.click(people);
+    expect(people.getAttribute("aria-expanded")).toBe("true");
+    expect(within(nav).getByRole("link", { name: "Users" })).toBeTruthy();
+    await first.user.click(within(nav).getByRole("button", { name: "Product analytics" }));
+    expect(within(nav).queryByRole("link", { name: "Insights" })).toBeNull();
+    expect(JSON.parse(localStorage.getItem(SECTIONS) ?? "{}")).toEqual({
+      people: true,
+      analytics: false,
+    });
+    first.unmount();
+
+    const again = renderRoute("/acme/app/staging", { api: signedInApi() });
+    const nav2 = await navOf(again.findByRole);
+    expect(within(nav2).getByRole("link", { name: "Users" })).toBeTruthy();
+    expect(within(nav2).queryByRole("link", { name: "Insights" })).toBeNull();
+  });
+
+  it("the section of the current page opens even when stored collapsed", async () => {
+    localStorage.setItem(SECTIONS, JSON.stringify({ flags: false }));
+    const { findByRole } = renderRoute("/acme/app/staging/behavior", { api: signedInApi() });
+    const nav = await navOf(findByRole);
+    const link = within(nav).getByRole("link", { name: "Behavior spaces" });
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(
+      within(nav).getByRole("link", { name: "Flags" }).getAttribute("aria-current"),
+    ).toBeNull();
+  });
+
+  it("a nested item is current without its parent", async () => {
+    const { findByRole } = renderRoute("/acme/app/staging/deploy-requests", {
+      api: signedInApi(),
+    });
+    const nav = await navOf(findByRole);
+    expect(
+      within(nav).getByRole("link", { name: "Deploy requests" }).getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      within(nav).getByRole("link", { name: "Repository" }).getAttribute("aria-current"),
+    ).toBeNull();
+  });
+
+  it("arrow keys move between rows; ArrowRight/ArrowLeft open and close a section", async () => {
+    const { findByRole, user } = renderRoute("/acme/app/staging", { api: signedInApi() });
+    const nav = await navOf(findByRole);
+    within(nav).getByRole("link", { name: "Overview" }).focus();
+    await user.keyboard("{ArrowDown}");
+    const analytics = within(nav).getByRole("button", { name: "Product analytics" });
+    expect(document.activeElement).toBe(analytics);
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(within(nav).getByRole("link", { name: "Insights" }));
+    await user.keyboard("{ArrowUp}{ArrowLeft}");
+    expect(analytics.getAttribute("aria-expanded")).toBe("false");
+    // collapsed rows are skipped
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(within(nav).getByRole("button", { name: "People & data" }));
+    await user.keyboard("{ArrowUp}{ArrowRight}");
+    expect(analytics.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("pins an item from its hover button and unpins it", async () => {
+    const { findByRole, user } = renderRoute("/acme/app/staging", { api: signedInApi() });
+    const nav = await navOf(findByRole);
+    await user.click(within(nav).getByRole("button", { name: "Pin Web analytics" }));
+    const pinned = within(nav).getByRole("button", { name: "Pinned" });
+    expect(pinned).toBeTruthy();
+    expect(within(nav).getAllByRole("link", { name: "Web analytics" })).toHaveLength(2);
+    expect(JSON.parse(localStorage.getItem(PINS) ?? "[]")).toEqual([
+      { path: "/web", label: "Web analytics" },
+    ]);
+    await user.click(within(nav).getAllByRole("button", { name: "Unpin Web analytics" })[0]);
+    expect(within(nav).queryByRole("button", { name: "Pinned" })).toBeNull();
+    expect(localStorage.getItem(PINS)).toBe("[]");
+  });
+
+  it("pins the current page from the top bar under its title, in every env", async () => {
+    const { findByRole, user, router } = renderRoute("/acme/app/staging/behavior", {
+      api: signedInApi(),
+    });
+    await findByRole("heading", { name: "Behavior spaces is not available yet" });
+    await user.click(await findByRole("button", { name: "Pin this page to the sidebar" }));
+    const nav = await navOf(findByRole);
+    const pin = within(nav).getByRole("link", { name: "Behavior spaces is not available yet" });
+    expect(pin.getAttribute("href")).toBe("/acme/app/staging/behavior");
+    await router.navigate({ href: "/acme/app/production" });
+    await waitFor(() =>
+      expect(
+        within(nav)
+          .getByRole("link", { name: "Behavior spaces is not available yet" })
+          .getAttribute("href"),
+      ).toBe("/acme/app/production/behavior"),
+    );
+  });
+
+  it("collapses to the rail: icon links keep their names, sections become flyouts", async () => {
+    const { findByRole, user } = renderRoute("/acme/app/staging", { api: signedInApi() });
+    const nav = await navOf(findByRole);
+    await user.click(await findByRole("button", { name: "Collapse sidebar" }));
+    expect(localStorage.getItem("ket:panel:sidebar")).toBe("rail");
+    expect(await findByRole("button", { name: "Expand sidebar" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Overview" })).toBeTruthy();
+    expect(within(nav).queryByRole("link", { name: "Insights" })).toBeNull();
+    await user.click(within(nav).getByRole("button", { name: "Flags & experiments" }));
+    const flags = await findByRole("menuitem", { name: /^Flags/ });
+    expect(flags.getAttribute("href")).toBe("/acme/app/staging/flags");
+  });
+
+  it("the switcher searches every org's projects", async () => {
+    const m = me({
+      orgs: [
+        org("acme", [project("app", [env("production", "production")])]),
+        org("beta", [project("site", [env("dev", "development")])]),
+      ],
+    });
+    const { findByRole, user, router } = renderRoute("/acme/app/production", {
+      api: signedInApi(m),
+    });
+    await user.click(await findByRole("button", { name: "Project: APP" }));
+    await user.type(await findByRole("combobox", { name: "Find a project" }), "site");
+    await user.click(await findByRole("option", { name: "SITE" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/beta/site/dev"));
   });
 });

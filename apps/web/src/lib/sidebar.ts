@@ -1,0 +1,131 @@
+// Sidebar choices kept per member in localStorage (DESIGN.md "Sidebar"): which sections are collapsed
+// (`ket:nav:sections:<member>`) and the pinned pages of a project (`ket:nav:pins:<member>:<project>`). Every
+// access is wrapped: with storage blocked the choices live in memory for this page.
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+
+const memory = new Map<string, string>();
+const listeners = new Set<() => void>();
+
+function get(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return memory.get(key) ?? null;
+  }
+}
+
+function set(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    memory.set(key, value);
+  }
+  for (const l of listeners) l();
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  window.addEventListener("storage", l);
+  return () => {
+    listeners.delete(l);
+    window.removeEventListener("storage", l);
+  };
+}
+
+function parse<T>(raw: string | null, valid: (v: unknown) => v is T, fallback: T): T {
+  if (raw == null) return fallback;
+  try {
+    const v: unknown = JSON.parse(raw);
+    return valid(v) ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+// --- collapsed sections -------------------------------------------------------------------------------------------
+
+type OpenMap = Record<string, boolean>;
+const NO_CHOICES: OpenMap = {};
+const isOpenMap = (v: unknown): v is OpenMap =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Whether a sidebar section is open: the member's stored choice, else `fallback`. `reveal` (the section holds the
+ * current page) drops a stored "collapsed" so the page's section opens.
+ */
+export function useSectionOpen(
+  member: string,
+  id: string,
+  fallback: boolean,
+): [open: boolean, setOpen: (open: boolean) => void, reveal: () => void] {
+  const key = `ket:nav:sections:${member}`;
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => get(key),
+    () => null,
+  );
+  const map = useMemo(() => parse(raw, isOpenMap, NO_CHOICES), [raw]);
+  const update = useCallback(
+    (open: boolean | undefined) => {
+      const next = { ...parse(get(key), isOpenMap, NO_CHOICES) };
+      if (open === undefined) delete next[id];
+      else next[id] = open;
+      set(key, JSON.stringify(next));
+    },
+    [key, id],
+  );
+  const stored = map[id];
+  const reveal = useCallback(() => {
+    if (stored === false) update(undefined);
+  }, [stored, update]);
+  return [typeof stored === "boolean" ? stored : fallback, update, reveal];
+}
+
+// --- pins ---------------------------------------------------------------------------------------------------------
+
+/** A pinned page: its path below the env (so pins follow an env switch) and the label it had when pinned. */
+export interface Pin {
+  path: string;
+  label: string;
+}
+
+const NO_PINS: Pin[] = [];
+const isPins = (v: unknown): v is Pin[] =>
+  Array.isArray(v) &&
+  v.every(
+    (p) =>
+      typeof p === "object" &&
+      p !== null &&
+      typeof (p as Pin).path === "string" &&
+      (p as Pin).path.startsWith("/") &&
+      typeof (p as Pin).label === "string",
+  );
+
+export interface Pins {
+  pins: Pin[];
+  isPinned: (path: string) => boolean;
+  /** pins `path` (once), or unpins it when already pinned */
+  toggle: (pin: Pin) => void;
+}
+
+export function usePins(member: string, project: string | undefined): Pins {
+  const key = `ket:nav:pins:${member}:${project ?? ""}`;
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => get(key),
+    () => null,
+  );
+  const pins = useMemo(() => parse(raw, isPins, NO_PINS), [raw]);
+  const isPinned = useCallback((path: string) => pins.some((p) => p.path === path), [pins]);
+  const toggle = useCallback(
+    (pin: Pin) => {
+      const now = parse(get(key), isPins, NO_PINS);
+      const next = now.some((p) => p.path === pin.path)
+        ? now.filter((p) => p.path !== pin.path)
+        : [...now, pin];
+      set(key, JSON.stringify(next));
+    },
+    [key],
+  );
+  return { pins, isPinned, toggle };
+}

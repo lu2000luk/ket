@@ -1,7 +1,6 @@
 // Feedback, survey and feedback settings strings (08 §2.11), spread into `en`; kept apart so parallel page work
 // does not collide in en.ts.
 export const feedbackEn = {
-  "nav.feedback_group": "Feedback",
   "nav.feedback": "Inbox",
   "nav.feedback_clusters": "Clusters",
   "nav.surveys": "Surveys",

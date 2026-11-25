@@ -1,0 +1,118 @@
+// The one status badge (DESIGN.md "Status"): a colored dot plus the label, so the color is never alone. Tones come
+// from the semantic tokens; unknown statuses are neutral.
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+export type Tone = "success" | "warning" | "error" | "info" | "neutral" | "brand";
+
+const DOT: Record<Tone, string> = {
+  success: "bg-success",
+  warning: "bg-warning",
+  error: "bg-destructive",
+  info: "bg-info",
+  neutral: "bg-gray-600",
+  brand: "bg-brand",
+};
+
+/** Statuses used across the Ops (deployments, jobs, deliveries, exports, DSRs, checks…) and their tone. */
+const TONES: Record<string, Tone> = {
+  ok: "success",
+  ready: "success",
+  active: "success",
+  applied: "success",
+  closed: "success",
+  succeeded: "success",
+  success: "success",
+  received: "success",
+  done: "success",
+  complete: "success",
+  completed: "success",
+  delivered: "success",
+  healthy: "success",
+  operational: "success",
+  resolved: "success",
+  enabled: "success",
+  live: "success",
+  building: "info",
+  running: "info",
+  canary: "info",
+  queued: "info",
+  scheduled: "info",
+  in_progress: "info",
+  new: "info",
+  pending: "warning",
+  paused: "warning",
+  half_open: "warning",
+  rolled_back: "warning",
+  missing: "warning",
+  retired: "warning",
+  degraded: "warning",
+  retrying: "warning",
+  regressed: "warning",
+  escalating: "warning",
+  rejected: "error",
+  failed: "error",
+  error: "error",
+  failing: "error",
+  open: "error",
+  timeout: "error",
+  killed: "error",
+  quarantined: "error",
+  mismatch: "error",
+  chain_broken: "error",
+  down: "error",
+  unresolved: "error",
+  untested: "neutral",
+  superseded: "neutral",
+  canceled: "neutral",
+  cancelled: "neutral",
+  skipped: "neutral",
+  destroyed: "neutral",
+  expired: "neutral",
+  disabled: "neutral",
+  ignored: "neutral",
+  archived: "neutral",
+};
+
+export const toneOf = (status: string | null | undefined): Tone =>
+  (status && TONES[status]) || "neutral";
+
+/** A coss Badge variant name as a tone (pages that computed a variant before StatusBadge existed). */
+export const toneFromVariant = (v: string | null | undefined): Tone =>
+  v === "success" || v === "warning" || v === "error" || v === "info"
+    ? v
+    : v === "destructive"
+      ? "error"
+      : "neutral";
+
+export function StatusBadge({
+  status,
+  tone,
+  label,
+  title,
+  className,
+}: {
+  status?: string | null;
+  tone?: Tone;
+  /** the visible text; defaults to the status with underscores as spaces */
+  label?: ReactNode;
+  title?: string;
+  className?: string;
+}) {
+  if (!status && label === undefined) return <span className="text-muted-foreground">—</span>;
+  const tn = tone ?? toneOf(status);
+  return (
+    <span
+      data-slot="status-badge"
+      data-tone={tn}
+      title={title}
+      className={cn(
+        "inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 rounded-sm border px-1.5 font-medium text-micro text-foreground",
+        className,
+      )}
+    >
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[tn])} />
+      <span className="truncate">{label ?? status?.replace(/_/g, " ")}</span>
+    </span>
+  );
+}

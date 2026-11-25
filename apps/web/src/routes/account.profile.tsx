@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -35,7 +36,7 @@ function Profile() {
 
   return (
     <>
-      <h1 className="font-semibold text-2xl">{t("account.profile")}</h1>
+      <PageHeader title={t("account.profile")} />
       <Card>
         <CardPanel>
           <form className="flex flex-col gap-4" onSubmit={submit}>

@@ -1,11 +1,13 @@
 // AI triage clusters (06 §3.4): `feedback_clusters.list` by status, each cluster's feedback through the inbox
 // (`cluster_id`), rename / describe / close / reopen (`feedback_clusters.update`) and a hand-set issue link
 // (`feedback_clusters.link_issue`; triage never links on its own).
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Layers } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useFeedbackSettings } from "@/components/feedback/parts";
+import { PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -76,10 +78,7 @@ function ClustersPage() {
           {t("fb.back")}
         </Button>
       </div>
-      <header>
-        <h1 className="font-semibold text-2xl">{t("fb.clusters")}</h1>
-        <p className="text-muted-foreground text-sm">{t("fb.clusters_body")}</p>
-      </header>
+      <PageHeader title={t("fb.clusters")} description={t("fb.clusters_body")} />
       {triageOff && (
         <Alert variant="info">
           <AlertDescription>

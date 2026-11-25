@@ -120,7 +120,7 @@ function IssueView() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <p className="font-mono text-muted-foreground text-sm">{i.short_id}</p>
-          <h1 className="break-words font-semibold text-2xl">{i.title}</h1>
+          <h1 className="break-words text-title">{i.title}</h1>
           {i.culprit && (
             <p className="break-all font-mono text-muted-foreground text-sm">{i.culprit}</p>
           )}

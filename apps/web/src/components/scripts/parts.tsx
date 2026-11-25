@@ -10,7 +10,6 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -59,59 +58,8 @@ export function EnvLink({
   );
 }
 
-export function PageHeader({
-  title,
-  description,
-  actions,
-}: {
-  title: ReactNode;
-  description?: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <header className="flex items-start justify-between gap-4">
-      <div className="flex flex-col gap-1">
-        <h1 className="font-semibold text-2xl">{title}</h1>
-        {description && <p className="text-muted-foreground text-sm">{description}</p>}
-      </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-    </header>
-  );
-}
-
-export function Page({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("flex flex-col gap-6 p-6", className)}>{children}</div>;
-}
-
-const TONE: Record<string, "success" | "error" | "warning" | "info" | "secondary" | "outline"> = {
-  ok: "success",
-  ready: "success",
-  active: "success",
-  applied: "success",
-  closed: "success",
-  building: "info",
-  pending: "warning",
-  paused: "warning",
-  canary: "info",
-  half_open: "warning",
-  untested: "secondary",
-  superseded: "secondary",
-  rejected: "error",
-  failed: "error",
-  error: "error",
-  failing: "error",
-  open: "error",
-  timeout: "error",
-  killed: "error",
-  rolled_back: "warning",
-  quarantined: "error",
-};
-
-/** A status word as a colored badge. */
-export function StatusBadge({ status }: { status?: string | null }) {
-  if (!status) return null;
-  return <Badge variant={TONE[status] ?? "outline"}>{status.replace(/_/g, " ")}</Badge>;
-}
+export { Page, PageHeader } from "@/components/page";
+export { StatusBadge } from "@/components/status-badge";
 
 export function Json({ value, className }: { value: unknown; className?: string }) {
   return (

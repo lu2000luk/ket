@@ -1,10 +1,12 @@
-// Global keyboard shortcuts (08 §1 "keyboard shortcuts + shortcut sheet"): Mod+K palette, `?` sheet, `g` + key go.
+// Global keyboard shortcuts (08 §1 "keyboard shortcuts + shortcut sheet"): Mod+K palette, `?` sheet, `g` + key go,
+// `[` collapses or expands the sidebar.
 import { useEffect, useRef } from "react";
 
 export interface Hotkeys {
   palette: () => void;
   sheet: () => void;
   go: (key: string) => boolean;
+  sidebar?: () => void;
 }
 
 const typing = (el: EventTarget | null) =>
@@ -26,6 +28,9 @@ export function useHotkeys(h: Hotkeys) {
       if (e.key === "?") {
         e.preventDefault();
         ref.current.sheet();
+      } else if (e.key === "[" && ref.current.sidebar) {
+        e.preventDefault();
+        ref.current.sidebar();
       } else if (chord && Date.now() - chord < 1500) {
         chord = 0;
         if (ref.current.go(e.key.toLowerCase())) e.preventDefault();

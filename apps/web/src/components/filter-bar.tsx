@@ -1,0 +1,226 @@
+// Filters (DESIGN.md "Filters"): chips with a visible active state, kept in the URL search (shareable, survives
+// reloads, Back undoes), "Clear all", and the time-range picker at the top right.
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { CalendarRange, Check, ListFilter, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { t } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+
+type Search = Record<string, unknown>;
+
+/** Reads and writes search params of the current route (replace: filter changes do not pile up history). */
+export function useUrlSearch() {
+  const search = useSearch({ strict: false }) as Search;
+  const navigate = useNavigate();
+  const set = (patch: Search) =>
+    void navigate({
+      to: ".",
+      replace: true,
+      search: ((prev: Search) => {
+        const next = { ...prev, ...patch };
+        for (const k of Object.keys(next))
+          if (next[k] === undefined || next[k] === "") delete next[k];
+        return next;
+      }) as never,
+    });
+  return { search, set };
+}
+
+/** One URL-synced filter value (`undefined` when unset). */
+export function useUrlFilter(key: string): [string | undefined, (v: string | undefined) => void] {
+  const { search, set } = useUrlSearch();
+  const v = search[key];
+  return [v === undefined || v === null ? undefined : String(v), (value) => set({ [key]: value })];
+}
+
+export interface FilterOption {
+  value: string;
+  label: string;
+}
+
+export interface FilterDef {
+  /** the search param */
+  key: string;
+  label: string;
+  options: FilterOption[];
+}
+
+export function FilterBar({
+  filters,
+  children,
+  end,
+  className,
+}: {
+  filters: FilterDef[];
+  /** more controls after the chips (a search box) */
+  children?: ReactNode;
+  /** the right side: the time-range picker, view options */
+  end?: ReactNode;
+  className?: string;
+}) {
+  const { search, set } = useUrlSearch();
+  const active = filters.filter((f) => search[f.key] !== undefined && search[f.key] !== "");
+  const inactive = filters.filter((f) => !active.includes(f));
+
+  return (
+    <div
+      data-slot="filter-bar"
+      className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}
+    >
+      {active.map((f) => {
+        const value = String(search[f.key]);
+        const label = f.options.find((o) => o.value === value)?.label ?? value;
+        return (
+          <span
+            key={f.key}
+            className="inline-flex h-7 max-w-full items-center rounded-md border border-brand/40 bg-brand-subtle text-body"
+          >
+            <Menu>
+              <MenuTrigger
+                render={
+                  <button
+                    type="button"
+                    className="flex h-full min-w-0 items-center gap-1 rounded-s-md ps-2 pe-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                }
+              >
+                <span className="text-muted-foreground">{f.label}:</span>
+                <span className="max-w-48 truncate font-medium">{label}</span>
+              </MenuTrigger>
+              <MenuPopup align="start">
+                <MenuRadioGroup value={value} onValueChange={(v: string) => set({ [f.key]: v })}>
+                  {f.options.map((o) => (
+                    <MenuRadioItem key={o.value} value={o.value}>
+                      {o.label}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuPopup>
+            </Menu>
+            <button
+              type="button"
+              aria-label={t("filter.remove_chip", { label: f.label })}
+              className="flex h-full items-center rounded-e-md px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => set({ [f.key]: undefined })}
+            >
+              <X aria-hidden className="size-3.5" />
+            </button>
+          </span>
+        );
+      })}
+      {inactive.length > 0 && (
+        <Menu>
+          <MenuTrigger render={<Button size="sm" variant="ghost" />}>
+            <ListFilter aria-hidden />
+            {t("filter.add")}
+          </MenuTrigger>
+          <MenuPopup align="start">
+            <MenuGroup>
+              <MenuGroupLabel>{t("filter.add")}</MenuGroupLabel>
+              {inactive.map((f) => (
+                <MenuSub key={f.key}>
+                  <MenuSubTrigger>{f.label}</MenuSubTrigger>
+                  <MenuSubPopup>
+                    {f.options.map((o) => (
+                      <MenuItem key={o.value} onClick={() => set({ [f.key]: o.value })}>
+                        {o.label}
+                      </MenuItem>
+                    ))}
+                  </MenuSubPopup>
+                </MenuSub>
+              ))}
+            </MenuGroup>
+          </MenuPopup>
+        </Menu>
+      )}
+      {children}
+      {active.length > 0 && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-muted-foreground"
+          onClick={() => set(Object.fromEntries(active.map((f) => [f.key, undefined])))}
+        >
+          {t("filter.clear_all")}
+        </Button>
+      )}
+      {end && <div className="ms-auto flex items-center gap-2">{end}</div>}
+    </div>
+  );
+}
+
+// --- time range ------------------------------------------------------------------------------------------------
+
+export const RANGES = ["1h", "24h", "7d", "30d", "90d"] as const;
+export type Range = (typeof RANGES)[number];
+
+const HOURS: Record<Range, number> = { "1h": 1, "24h": 24, "7d": 168, "30d": 720, "90d": 2160 };
+
+export const isRange = (v: unknown): v is Range => RANGES.includes(v as Range);
+
+/**
+ * The window of a preset ending at `now`, the previous window of the same length (for deltas and the dashed
+ * previous-period line) and the bucket interval that gives a readable number of points.
+ */
+export function rangeBounds(range: Range, now = Date.now()) {
+  const ms = HOURS[range] * 3_600_000;
+  const iso = (n: number) => new Date(n).toISOString();
+  return {
+    from: iso(now - ms),
+    to: iso(now),
+    prevFrom: iso(now - 2 * ms),
+    prevTo: iso(now - ms),
+    interval: (HOURS[range] <= 48 ? "hour" : "day") as "hour" | "day",
+  };
+}
+
+/** The time-range preset in the URL (`?range=`), defaulting to `fallback`. */
+export function useRange(fallback: Range = "7d"): [Range, (r: Range) => void] {
+  const [v, set] = useUrlFilter("range");
+  return [isRange(v) ? v : fallback, (r) => set(r === fallback ? undefined : r)];
+}
+
+export function TimeRangePicker({ fallback = "7d" }: { fallback?: Range }) {
+  const [range, setRange] = useRange(fallback);
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={t("range.picker", { range: t(`range.${range}`) })}
+          />
+        }
+      >
+        <CalendarRange aria-hidden />
+        {t(`range.${range}`)}
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuGroup>
+          <MenuGroupLabel>{t("range.title")}</MenuGroupLabel>
+          {RANGES.map((r) => (
+            <MenuItem key={r} onClick={() => setRange(r)}>
+              <Check aria-hidden className={cn("size-4", r !== range && "invisible")} />
+              {t(`range.${r}`)}
+            </MenuItem>
+          ))}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}

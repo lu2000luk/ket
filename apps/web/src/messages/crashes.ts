@@ -101,5 +101,5 @@ export const crashes = {
   "crash_settings.refresh": "Refresh",
   "nav.crashes": "Crashes",
   "nav.crash_settings": "Crash settings",
-  "nav.reliability": "Reliability",
+  "nav.reliability": "Crashes & feedback",
 } as const;

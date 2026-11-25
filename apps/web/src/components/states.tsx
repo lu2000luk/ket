@@ -1,7 +1,7 @@
 // Loading, empty, no-access and error states every page reuses (08 §2.6, §2.8: 403 is inline, not a redirect).
 import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
-import { CircleAlert, Construction, Lock, SearchX } from "lucide-react";
-import type { ReactNode } from "react";
+import { CircleAlert, Construction, Copy, Inbox, Lock, SearchX } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,19 +16,122 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { errorMessage } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
+/** True once `active` has lasted `ms` (DESIGN.md "States": nothing under ~200 ms, then a skeleton). */
+export function useDelayed(active: boolean, ms = 200): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setShown(false);
+      return;
+    }
+    const id = setTimeout(() => setShown(true), ms);
+    return () => clearTimeout(id);
+  }, [active, ms]);
+  return active && shown;
+}
+
+/** Renders `children` (a skeleton) only after the delay, so fast loads never flash. */
+export function Delayed({ children, ms = 200 }: { children: ReactNode; ms?: number }) {
+  return useDelayed(true, ms) ? children : null;
+}
+
+function Busy({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={className} role="status" aria-busy="true" aria-label={t("state.loading")}>
+      {children}
+    </div>
+  );
+}
+
+/** A page loading: header, a KPI-sized strip and a table, the shape most pages end up with. */
 export function PageSkeleton() {
   return (
-    <div
-      className="flex flex-col gap-4 p-6"
-      role="status"
-      aria-busy="true"
-      aria-label={t("state.loading")}
-    >
-      <Skeleton className="h-7 w-64" />
-      <Skeleton className="h-4 w-96" />
-      <Skeleton className="h-48 w-full" />
+    <Busy className="flex flex-col gap-6 p-4 lg:p-6">
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-4 w-80 max-w-full" />
+      </div>
+      <TableSkeletonRows rows={6} cols={4} />
+    </Busy>
+  );
+}
+
+function TableSkeletonRows({ rows, cols }: { rows: number; cols: number }) {
+  return (
+    <div className="overflow-hidden rounded-xl border">
+      <div className="flex h-8 items-center gap-4 border-b bg-muted px-3">
+        {Array.from({ length: cols }, (_, j) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholder cells
+          <Skeleton key={j} className={j === 0 ? "h-3 w-24" : "ms-auto h-3 w-12"} />
+        ))}
+      </div>
+      {Array.from({ length: rows }, (_, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
+          key={i}
+          className="flex h-(--row-h) items-center gap-4 border-b px-3 last:border-0"
+        >
+          {Array.from({ length: cols }, (_, j) => (
+            <Skeleton
+              // biome-ignore lint/suspicious/noArrayIndexKey: placeholder cells
+              key={j}
+              className={j === 0 ? "h-3.5 w-[40%]" : "ms-auto h-3.5 w-14"}
+            />
+          ))}
+        </div>
+      ))}
     </div>
+  );
+}
+
+/** A table loading: header plus rows at the table's own row height. */
+export function TableSkeleton({ rows = 8, cols = 4 }: { rows?: number; cols?: number }) {
+  return (
+    <Busy>
+      <TableSkeletonRows rows={rows} cols={cols} />
+    </Busy>
+  );
+}
+
+/** A KPI strip loading: one tile per KPI, label, value and sparkline lines. */
+export function KpiStripSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <Busy className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
+      {Array.from({ length: count }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: placeholder tiles
+        <div key={i} className="flex flex-col gap-2 bg-card p-4">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-7 w-24" />
+          <Skeleton className="h-6 w-full" />
+        </div>
+      ))}
+    </Busy>
+  );
+}
+
+/** A chart loading: the plot area at the chart's height. */
+export function ChartSkeleton({ height = 280 }: { height?: number }) {
+  return (
+    <Busy>
+      <Skeleton className="w-full rounded-xl" style={{ height }} />
+    </Busy>
+  );
+}
+
+/** A compact list loading (top lists, activity). */
+export function ListSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <Busy className="flex flex-col gap-3 py-1">
+      {Array.from({ length: rows }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
+        <div key={i} className="flex items-center gap-3">
+          <Skeleton className="h-3.5 flex-1" />
+          <Skeleton className="h-3.5 w-12" />
+        </div>
+      ))}
+    </Busy>
   );
 }
 
@@ -97,20 +200,91 @@ export function NotBuilt({ area }: { area: string }) {
   );
 }
 
-/** Inline error for a failed query: 403 → no access, else the message with a retry. */
-export function QueryError({ error, retry }: { error: unknown; retry?: () => void }) {
-  if (error instanceof ApiError && error.status === 403) return <NoAccess />;
+const EMPTY_ICON = {
+  "first-run": <Inbox aria-hidden />,
+  "no-results": <SearchX aria-hidden />,
+  error: <CircleAlert aria-hidden />,
+} as const;
+
+/**
+ * An empty area (DESIGN.md "States"): `first-run` explains the area and gives one action (a button or a snippet),
+ * `no-results` says the filters matched nothing (its action clears them), `error` is a failure without data.
+ */
+export function EmptyState({
+  variant = "first-run",
+  title,
+  description,
+  icon,
+  action,
+  level,
+}: {
+  variant?: keyof typeof EMPTY_ICON;
+  title: string;
+  description?: string;
+  icon?: ReactNode;
+  action?: ReactNode;
+  level?: 1 | 2;
+}) {
   return (
-    <Alert variant="error" className="m-6 w-auto">
+    <div data-slot="empty-state" data-variant={variant}>
+      <State
+        icon={icon ?? EMPTY_ICON[variant]}
+        title={title}
+        description={description}
+        level={level}
+      >
+        {action}
+      </State>
+    </div>
+  );
+}
+
+/** Inline error for a failed query: 403 → no access, else the message with a retry. */
+export function QueryError({
+  error,
+  retry,
+  className = "m-6",
+}: {
+  error: unknown;
+  retry?: () => void;
+  /** the page-level margin; a widget passes "" so the error sits where the widget would */
+  className?: string;
+}) {
+  if (error instanceof ApiError && error.status === 403) return <NoAccess />;
+  const details =
+    error instanceof ApiError
+      ? JSON.stringify(
+          {
+            code: error.code,
+            status: error.status,
+            message: error.message,
+            request_id: error.requestId ?? null,
+          },
+          null,
+          2,
+        )
+      : errorMessage(error);
+  return (
+    <Alert variant="error" className={cn("w-auto", className)}>
       <CircleAlert aria-hidden />
       <AlertTitle>{t("error.title")}</AlertTitle>
       <AlertDescription>
-        <p>{errorMessage(error)}</p>
-        {retry && (
-          <Button size="sm" variant="outline" className="mt-2" onClick={retry}>
-            {t("state.retry")}
+        <p className="break-words">{errorMessage(error)}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {retry && (
+            <Button size="sm" variant="outline" onClick={retry}>
+              {t("state.retry")}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void navigator.clipboard?.writeText(details).catch(() => {})}
+          >
+            <Copy aria-hidden />
+            {t("state.copy_details")}
           </Button>
-        )}
+        </div>
       </AlertDescription>
     </Alert>
   );

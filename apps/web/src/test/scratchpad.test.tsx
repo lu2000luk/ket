@@ -287,7 +287,7 @@ describe("Open in scratchpad", () => {
       "flags.list": () => ({ flags: [], next: null }),
     } as Ops);
     const { findByRole, user } = renderRoute(`${STG}/flags/new-ui/settings`, { api: a });
-    await user.click(await findByRole("button", { name: /Search/ }));
+    await user.click(await findByRole("button", { name: /^Search (⌘|Ctrl) K$/ }));
     await user.click(await findByRole("option", { name: /Open scratchpad/ }));
     const dialog = await findByRole("dialog", { name: "Scratchpad" });
     const src = within(dialog).getByRole("textbox", {
@@ -324,7 +324,7 @@ describe("/scratchpad review fixes", () => {
   it("does not offer the overlay on the scratchpad page itself", async () => {
     const { findByRole, queryByRole, user } = renderRoute(`${STG}/scratchpad`, { api: api() });
     await findByRole("textbox", { name: "Scratch source" }, SLOW);
-    await user.click(await findByRole("button", { name: /Search/ }));
+    await user.click(await findByRole("button", { name: /^Search (⌘|Ctrl) K$/ }));
     await findByRole("dialog");
     expect(queryByRole("option", { name: /Open scratchpad/ })).toBeNull();
   });

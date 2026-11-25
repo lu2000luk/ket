@@ -1,6 +1,7 @@
 // One piece of feedback (08 §2.5 `/feedback/$feedbackId`): message, screenshot (a 1 h link from feedback.get),
 // sentiment frozen at submit time, AI triage, links to the crash, user, cluster and survey, metadata; and the triage
 // panel (status, assignee, priority, category, tags, re-classified sentiment) through feedback.update.
+
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, X } from "lucide-react";
@@ -12,6 +13,7 @@ import {
   useFeedbackSettings,
   useMembers,
 } from "@/components/feedback/parts";
+import { PageHeader } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -70,27 +72,29 @@ function FeedbackDetail() {
   return (
     <div className="flex flex-col gap-4 p-6">
       <div>{back}</div>
-      <header className="flex flex-col gap-2">
-        <h1 className="font-semibold text-2xl">{t("fb.detail_title", { kind: f.kind })}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={f.status} />
-          <SentimentBadge f={f} />
-          <Badge variant="outline">{t(`fb.source_${f.source}` as MessageKey) ?? f.source}</Badge>
-          {f.priority != null && <Badge variant="warning">P{f.priority}</Badge>}
-          <span className="text-muted-foreground text-sm">
-            <time dateTime={f.inserted_at}>{formatDateTime(f.inserted_at)}</time>
-          </span>
-          {f.session_id && (
-            <div className="ms-auto">
-              <OpenInScratchpad
-                kind="session"
-                id={f.session_id}
-                label={t("scratch.open_session_in")}
-              />
-            </div>
-          )}
-        </div>
-      </header>
+      <PageHeader
+        title={t("fb.detail_title", { kind: f.kind })}
+        meta={
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={f.status} />
+            <SentimentBadge f={f} />
+            <Badge variant="outline">{t(`fb.source_${f.source}` as MessageKey) ?? f.source}</Badge>
+            {f.priority != null && <Badge variant="warning">P{f.priority}</Badge>}
+            <span className="text-muted-foreground text-sm">
+              <time dateTime={f.inserted_at}>{formatDateTime(f.inserted_at)}</time>
+            </span>
+            {f.session_id && (
+              <div className="ms-auto">
+                <OpenInScratchpad
+                  kind="session"
+                  id={f.session_id}
+                  label={t("scratch.open_session_in")}
+                />
+              </div>
+            )}
+          </div>
+        }
+      />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card>

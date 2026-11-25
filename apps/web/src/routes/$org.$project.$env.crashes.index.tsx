@@ -1,9 +1,11 @@
 // Crash occurrences (08 §2.5 Reliability, §2.3 server mode): `crashes.list` newest first, keyset pages, filters in
 // the URL. The Reliability index is `/issues` (#103); this raw list stays for ungrouped browsing.
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Bug, Layers, Settings2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { Page, PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -91,35 +93,35 @@ function CrashesPage() {
   const params = Route.useParams();
   if (!can(project, "crashes:read")) return <NoAccess />;
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-semibold text-2xl">{t("crashes.title")}</h1>
-          <p className="text-muted-foreground text-sm">{t("crashes.subtitle")}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {can(project, "issues:read") && (
+    <Page>
+      <PageHeader
+        title={t("crashes.title")}
+        description={t("crashes.subtitle")}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {can(project, "issues:read") && (
+              <Button
+                variant="outline"
+                render={<Link to="/$org/$project/$env/issues" params={params} />}
+              >
+                <Layers aria-hidden />
+                {t("crashes.issues")}
+              </Button>
+            )}
             <Button
               variant="outline"
-              render={<Link to="/$org/$project/$env/issues" params={params} />}
+              render={<Link to="/$org/$project/$env/settings/crashes" params={params} />}
             >
-              <Layers aria-hidden />
-              {t("crashes.issues")}
+              <Settings2 aria-hidden />
+              {t("crashes.settings")}
             </Button>
-          )}
-          <Button
-            variant="outline"
-            render={<Link to="/$org/$project/$env/settings/crashes" params={params} />}
-          >
-            <Settings2 aria-hidden />
-            {t("crashes.settings")}
-          </Button>
-        </div>
-      </header>
+          </div>
+        }
+      />
       {/* remount on URL change so the form shows what is applied */}
       <Filters key={JSON.stringify(search)} search={search} />
       <CrashTable search={search} />
-    </div>
+    </Page>
   );
 }
 

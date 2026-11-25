@@ -1,11 +1,13 @@
 // One release (08 §2.5 `/releases/$releaseId`, keyed by version; 06 §2.7.3-§2.7.4): its health in this environment
 // (`release_health.get`, approximate or exact for ranges ≤ 7 days), its deploys here and "Mark deployed"
 // (`releases.deploy`), and its issues: new in it (`issues.list` first_release), regressed in it and all seen in it.
+
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Rocket } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { IssueBadges } from "@/components/crashes/issue-parts";
 import { Choice } from "@/components/data/parts";
+import { PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -68,10 +70,10 @@ function ReleaseView() {
           {t("releases.back")}
         </Button>
       </div>
-      <header className="flex flex-col gap-1">
-        <p className="text-muted-foreground text-sm">{t("releases.release")}</p>
-        <h1 className="break-all font-mono font-semibold text-2xl">{version}</h1>
-      </header>
+      <PageHeader
+        title={<span className="break-all font-mono">{version}</span>}
+        description={t("releases.release")}
+      />
       <Health version={version} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         {can(project, "issues:read") ? (
