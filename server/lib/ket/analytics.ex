@@ -58,6 +58,30 @@ defmodule Ket.Analytics do
     Process.put(@override, name)
   end
 
+  @doc """
+  Wraps `fun` so it runs under this process's backend override wherever it is called (a hot refresh, a watchdog
+  spawned without `$callers`). Processes started with `$callers` (`Task`) inherit the override anyway.
+  """
+  @spec bind((-> result)) :: (-> result) when result: var
+  def bind(fun) do
+    case override() do
+      nil -> fun
+      name -> fn -> with_backend(name, fun) end
+    end
+  end
+
+  # this process's override, else the nearest `$callers` ancestor's (Task processes)
+  defp override do
+    Process.get(@override) || Enum.find_value(Process.get(:"$callers", []), &caller_override/1)
+  end
+
+  defp caller_override(pid) do
+    case :erlang.process_info(pid, {:dictionary, @override}) do
+      {{:dictionary, @override}, name} when is_atom(name) and name != :undefined -> name
+      _ -> nil
+    end
+  end
+
   @doc "The active backend's name: `:clickhouse`, `:duckdb` or `:doris`."
   @spec name() :: atom
   def name, do: backend().name()
@@ -196,7 +220,7 @@ defmodule Ket.Analytics do
   defp boot do
     boot = Application.get_env(:ket, :boot, [])
 
-    case Process.get(@override) do
+    case override() do
       nil -> boot
       name -> Keyword.put(boot, :analytics_db, name)
     end

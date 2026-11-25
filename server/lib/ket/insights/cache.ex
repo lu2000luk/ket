@@ -177,7 +177,8 @@ defmodule Ket.Insights.Cache do
   end
 
   defp compute(key, fun, opts) do
-    watchdog = if abandon = opts[:on_abandon], do: watch(key, self(), abandon)
+    watchdog =
+      if abandon = opts[:on_abandon], do: watch(key, self(), Ket.Analytics.bind(abandon))
 
     try do
       with {:ok, r} <- fun.(),
@@ -284,6 +285,8 @@ defmodule Ket.Insights.Cache do
   """
   @spec hot(String.t(), term, map) :: :ok
   def hot(env_id, hot_key, %{run: run, ms: ms, live: live}) do
+    # the refresh runs from the refresher process: keep the caller's analytics backend
+    run = Ket.Analytics.bind(run)
     now = System.monotonic_time(:millisecond)
     k = {env_id, hot_key}
 

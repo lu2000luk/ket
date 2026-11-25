@@ -33,8 +33,7 @@ defmodule Ket.Analytics.CHGoldenTest do
   test "web tiles" do
     for q <- @web do
       Golden.check!("web", {q, @opts}, fn ->
-        {:ok, q2, prep, ctx} = Web.prepare(q, @opts)
-        Web.compile(q2, prep, ctx)
+        with {:ok, q2, prep, ctx} <- Web.prepare(q, @opts), do: Web.compile(q2, prep, ctx)
       end)
     end
   end
