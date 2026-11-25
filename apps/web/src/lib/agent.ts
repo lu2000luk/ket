@@ -448,3 +448,26 @@ export function useRun(envId: string, runId: string) {
     { refetchInterval: (q) => (isWorking(q.state.data?.status) ? 2000 : false) },
   );
 }
+
+// --- embedded helpers (08 §13) ---------------------------------------------------------------------------------
+
+export const VERSION_CREATE = "script_versions.create";
+export const textFiles = (v: unknown): Record<string, string> | null => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: Record<string, string> = {};
+  for (const [k, x] of Object.entries(v)) if (typeof x === "string") out[k] = x;
+  return out;
+};
+
+/** The files of the applied `script_versions.create` card `proposalId`, from the run's events. */
+export function acceptedFiles(
+  all: AgentEvent[],
+  proposalId: string,
+): Record<string, string> | null {
+  for (const e of all) {
+    const p = (e.payload.proposal ?? {}) as Record<string, unknown>;
+    if (e.type === "proposal.created" && p.proposal_id === proposalId && p.op === VERSION_CREATE)
+      return textFiles((p.input as Record<string, unknown> | undefined)?.files);
+  }
+  return null;
+}

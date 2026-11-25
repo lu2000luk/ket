@@ -24,6 +24,7 @@ import { isOpName } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useWorkspace } from "./workspace";
 
 const RISK_ICON: Record<Risk, typeof Eye> = {
   read: Eye,
@@ -60,6 +61,68 @@ export function RiskBadge({ risk, className }: { risk: Risk; className?: string 
 
 /** The Op's one-line summary from the registry (`flags.archive` → "Archive a flag"). */
 export const opSummary = (op: string) => (isOpName(op) ? OPS[op][2] : op);
+
+/** The model's copy of a tool result is wrapped in `<untrusted>`: the data inside, parsed when it is JSON. */
+export function untrustedValue(s: string): unknown {
+  const m = /^<untrusted source="[^"]*">([\s\S]*)<\/untrusted>/.exec(s);
+  const inner = m ? m[1].replace(/\\u003c/g, "<") : s;
+  try {
+    return JSON.parse(inner);
+  } catch {
+    return inner;
+  }
+}
+
+const num = (v: unknown) => (typeof v === "number" ? v : 0);
+const clip = (s: string, n = 80) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/**
+ * One line on what an authoring tool call found (08 §13 helpers): a scratch run's outcome and result, a test run's
+ * pass count, a type check's errors. Null for other tools and failed calls.
+ */
+export function toolDigest(op: string, content?: string): { text: string; tone: Tone } | null {
+  if (!content) return null;
+  const v = untrustedValue(content);
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  switch (op) {
+    case "scripts.scratch_run":
+      return {
+        text: t(o.read_only === false ? "agent.digest_started_writes" : "agent.digest_started"),
+        tone: "info",
+      };
+    case "scripts.scratch_stream": {
+      const evs = Array.isArray(o.events) ? (o.events as Record<string, unknown>[]) : [];
+      const data = (e?: Record<string, unknown>) => (e?.data ?? {}) as Record<string, unknown>;
+      const err = evs.find((e) => e.event === "error");
+      const res = evs.find((e) => e.event === "result");
+      if (err) return { text: clip(String(data(err).message ?? o.status)), tone: "error" };
+      if (res)
+        return {
+          text: clip(JSON.stringify(data(res).value) ?? "undefined"),
+          tone: o.status === "ok" ? "success" : "neutral",
+        };
+      return o.done === false
+        ? { text: t("agent.digest_running"), tone: "info" }
+        : { text: String(o.status ?? ""), tone: o.status === "ok" ? "success" : "neutral" };
+    }
+    case "scripts.test_cases": {
+      const bad = num(o.errored) + num(o.timed_out);
+      return {
+        text: t("agent.digest_tests", { passed: num(o.passed), cases: num(o.cases), bad }),
+        tone: bad > 0 ? "error" : num(o.passed) > 0 ? "success" : "neutral",
+      };
+    }
+    case "scripts.typecheck": {
+      const diags = Array.isArray(o.diagnostics) ? o.diagnostics.length : 0;
+      return o.ok === true
+        ? { text: t("agent.digest_typecheck_ok"), tone: "success" }
+        : { text: t("agent.digest_typecheck_errors", { n: diags }), tone: "error" };
+    }
+    default:
+      return null;
+  }
+}
 
 const RUN_TONE: Record<RunStatus, Tone> = {
   running: "info",
@@ -161,9 +224,14 @@ export function changesOf(dry: Record<string, unknown> | null): Change[] | null 
 }
 
 /** A unified diff (script sources) with added and removed lines marked by sign and tone. */
-function UnifiedDiff({ diff }: { diff: string }) {
+export function UnifiedDiff({ diff, className }: { diff: string; className?: string }) {
   return (
-    <pre className="max-h-80 overflow-auto rounded-lg border bg-muted py-2 font-mono text-mono">
+    <pre
+      className={cn(
+        "max-h-80 overflow-auto rounded-lg border bg-muted py-2 font-mono text-mono",
+        className,
+      )}
+    >
       {diff.split("\n").map((line, i) => (
         <div
           // biome-ignore lint/suspicious/noArrayIndexKey: diff lines are positional
@@ -242,6 +310,8 @@ export function InputTable({ input }: { input: Record<string, unknown> }) {
 
 /** What a card would do: the dry run's diff when there is one, else the Op and its input. */
 export function ProposalPreview({ proposal }: { proposal: ProposalView }) {
+  const own = useWorkspace()?.preview?.(proposal);
+  if (own) return own;
   const dry = proposal.dryRun;
   const changes = changesOf(dry);
   if (dry?.truncated)

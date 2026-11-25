@@ -1,7 +1,7 @@
 // The agent composer (07 §5.13): message, the page context chip, and for a new run the mode (Ask / Propose / Auto /
 // Dry run, viewers Ask only, no Auto in production), Plan first and the Fast / Smart switch (always shown, OD-66).
 // Enter sends, Shift+Enter breaks the line; Stop while the run works.
-import { ArrowUp, ListChecks, MapPin, Square, X } from "lucide-react";
+import { ArrowUp, FileCode2, ListChecks, MapPin, Square, X } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -49,6 +49,7 @@ export function Composer({
   seed,
   autoFocus,
   compact,
+  attachment,
 }: {
   /** `new` starts a run (mode and model pickers), `reply` messages the open one */
   kind: "new" | "reply";
@@ -71,6 +72,8 @@ export function Composer({
   autoFocus?: boolean;
   /** the side panel: Plan first as an icon */
   compact?: boolean;
+  /** what every message carries besides the text (an embedded helper's scratch or files, 08 §13) */
+  attachment?: string;
 }) {
   const [text, setText] = useState("");
   const [mode, setMode] = useState<RunMode>(canWrite ? "propose" : "ask");
@@ -121,20 +124,33 @@ export function Composer({
       onSubmit={submit}
       className="flex min-w-0 flex-col gap-2 rounded-xl border bg-background p-2 focus-within:border-ring"
     >
-      {context && withContext && (
-        <div className="flex min-w-0 px-1">
-          <span className="inline-flex h-6 max-w-full items-center gap-1 rounded-md border bg-muted ps-1.5 text-meta">
-            <MapPin aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 truncate">{t("agent.context", { route: context.route })}</span>
-            <button
-              type="button"
-              aria-label={t("agent.context_remove")}
-              className="flex h-full items-center rounded-e-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => setWithContext(false)}
+      {((context && withContext) || attachment) && (
+        <div className="flex min-w-0 flex-wrap gap-1.5 px-1">
+          {attachment && (
+            <span
+              className="inline-flex h-6 max-w-full items-center gap-1 rounded-md border bg-muted px-1.5 text-meta"
+              title={t("agent.attachment_hint")}
             >
-              <X aria-hidden className="size-3" />
-            </button>
-          </span>
+              <FileCode2 aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 truncate">{attachment}</span>
+            </span>
+          )}
+          {context && withContext && (
+            <span className="inline-flex h-6 max-w-full items-center gap-1 rounded-md border bg-muted ps-1.5 text-meta">
+              <MapPin aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 truncate">
+                {t("agent.context", { route: context.route })}
+              </span>
+              <button
+                type="button"
+                aria-label={t("agent.context_remove")}
+                className="flex h-full items-center rounded-e-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => setWithContext(false)}
+              >
+                <X aria-hidden className="size-3" />
+              </button>
+            </span>
+          )}
         </div>
       )}
       <Textarea

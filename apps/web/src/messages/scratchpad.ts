@@ -40,6 +40,7 @@ export const scratchpad = {
   "scratch.open_event_in": "Open event in scratchpad",
   "scratch.open_session_in": "Open session in scratchpad",
   "scratch.output": "Run output",
+  "scratch.output_tab": "Output",
   "scratch.promote": "Create draft",
   "scratch.promote_body": "Creates a script draft from this scratch and opens it in the editor.",
   "scratch.promoted": "Script draft {name} created",

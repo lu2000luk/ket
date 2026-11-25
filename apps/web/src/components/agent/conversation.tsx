@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
+  type AgentEvent,
   type AgentRun,
   type AgentSettings,
   buildThread,
@@ -15,6 +16,7 @@ import {
   type PageContext,
   prefs,
   RISKY,
+  type RunMode,
   useRunEvents,
 } from "@/lib/agent";
 import { opQuery, useApi, useOpMutation } from "@/lib/api";
@@ -24,6 +26,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Composer, type SendOptions } from "./composer";
 import { ThreadView } from "./thread";
+import { type HelperSuggestion, useWorkspace } from "./workspace";
 
 export interface Seed {
   text: string;
@@ -44,6 +47,11 @@ export function Conversation({
   compact,
   intro = true,
   header,
+  suggestions,
+  introTitle,
+  introBody,
+  onEvents,
+  onRun,
 }: {
   env: MeEnv;
   project: MeProject;
@@ -57,11 +65,28 @@ export function Conversation({
   intro?: boolean;
   /** above the thread (the panel's run line) */
   header?: (run: AgentRun | undefined) => ReactNode;
+  /** an embedded helper's own suggestions instead of the generic ones (08 §13) */
+  suggestions?: HelperSuggestion[];
+  introTitle?: string;
+  introBody?: string;
+  /** every time the run's events grow: the helper's page reads the agent's work back */
+  onEvents?: (events: AgentEvent[], runId: string | null) => void;
+  /** the run as last read (an embedded helper's bar) */
+  onRun?: (run: AgentRun | undefined) => void;
 }) {
   const api = useApi();
+  const workspace = useWorkspace();
   const live = useRunEvents(api, env.id, runId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: per new event batch
+  useEffect(() => {
+    onEvents?.(live.events, runId);
+  }, [live.events, runId]);
   const thread = useMemo(() => buildThread(live.events), [live.events]);
   const run = runId ? live.run : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: per read of the run
+  useEffect(() => {
+    onRun?.(run);
+  }, [run]);
   const settings = useQuery({
     ...opQuery<AgentSettings>(api, "agent.settings_get", { env_id: env.id }),
     retry: false,
@@ -91,6 +116,7 @@ export function Conversation({
           model_mode: o.modelMode,
           ...(o.planFirst ? { plan_first: true } : {}),
           ...(o.pageContext ? { page_context: o.pageContext } : {}),
+          ...(workspace ? { workspace: workspace.snapshot() } : {}),
         },
         { onSuccess: (r) => onRunCreated(r), onError: (e) => toast.error(e) },
       );
@@ -102,6 +128,7 @@ export function Conversation({
         run_id: runId,
         message: text,
         ...(o.pageContext ? { page_context: o.pageContext } : {}),
+        ...(workspace ? { workspace: workspace.snapshot() } : {}),
       },
       { onSuccess: live.refresh, onError: (e) => toast.error(e) },
     );
@@ -237,6 +264,7 @@ export function Conversation({
       seed={fill ?? (seed && !seed.send ? { text: seed.text, n: seed.n } : undefined)}
       compact={compact}
       autoFocus={!runId}
+      attachment={workspace?.label}
     />
   );
 
@@ -257,10 +285,14 @@ export function Conversation({
             <Suggestions
               context={context}
               intro={intro}
+              custom={suggestions}
+              introTitle={introTitle}
+              introBody={introBody}
               onFill={(text) => setFill((f) => ({ text, n: (f?.n ?? 0) + 1 }))}
-              onPick={(text) =>
+              onPick={(text, mode = "ask") =>
                 send(text, {
-                  mode: "ask",
+                  // a write mode only for a member who may write (OD-73)
+                  mode: canWrite ? mode : "ask",
                   modelMode: prefs.modelMode(),
                   planFirst: false,
                   pageContext: context,
@@ -327,36 +359,47 @@ const noOpts: SendOptions = {
 function Suggestions({
   context,
   intro,
+  custom,
+  introTitle,
+  introBody,
   onPick,
   onFill,
 }: {
   context: PageContext | null;
   intro: boolean;
-  onPick: (text: string) => void;
+  custom?: HelperSuggestion[];
+  introTitle?: string;
+  introBody?: string;
+  onPick: (text: string, mode?: RunMode) => void;
   onFill: (text: string) => void;
 }) {
   const insights = context?.route.startsWith("/insights") && context.entity_type !== "insight";
-  const list: [label: string, run: () => void][] = [
-    ...(context?.entity_type === "insight"
-      ? [
-          [t("agent.explain_chart"), () => onPick(t("agent.explain_prompt"))] as [
-            string,
-            () => void,
-          ],
-        ]
-      : []),
-    ...(insights
-      ? [
-          [t("agent.ask_insight"), () => onFill(t("agent.ask_insight_seed"))] as [
-            string,
-            () => void,
-          ],
-        ]
-      : []),
-    ...[t("agent.suggest_week"), t("agent.suggest_flags"), t("agent.suggest_issues")].map(
-      (s) => [s, () => onPick(s)] as [string, () => void],
-    ),
-  ];
+  const list: [label: string, run: () => void][] = custom
+    ? custom.map((c): [string, () => void] => [
+        c.label,
+        () => (c.send ? onPick(c.text, c.mode) : onFill(c.text)),
+      ])
+    : [
+        ...(context?.entity_type === "insight"
+          ? [
+              [t("agent.explain_chart"), () => onPick(t("agent.explain_prompt"))] as [
+                string,
+                () => void,
+              ],
+            ]
+          : []),
+        ...(insights
+          ? [
+              [t("agent.ask_insight"), () => onFill(t("agent.ask_insight_seed"))] as [
+                string,
+                () => void,
+              ],
+            ]
+          : []),
+        ...[t("agent.suggest_week"), t("agent.suggest_flags"), t("agent.suggest_issues")].map(
+          (s) => [s, () => onPick(s)] as [string, () => void],
+        ),
+      ];
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {intro && (
@@ -364,8 +407,8 @@ function Suggestions({
           <span className="flex size-9 items-center justify-center rounded-lg border bg-muted">
             <Sparkles aria-hidden className="size-4 text-muted-foreground" />
           </span>
-          <h2 className="pt-2 text-section">{t("agent.new")}</h2>
-          <p className="text-meta text-muted-foreground">{t("agent.subtitle")}</p>
+          <h2 className="pt-2 text-section">{introTitle ?? t("agent.new")}</h2>
+          <p className="text-meta text-muted-foreground">{introBody ?? t("agent.subtitle")}</p>
         </div>
       )}
       <div className="flex flex-col gap-1.5">
