@@ -2,12 +2,12 @@ defmodule Ket.CLI.Prompt do
   @moduledoc """
   Terminal prompts for `Ket.CLI` commands (11 §9.1): line input, hidden input, select, confirm and status lines.
 
-  With a TTY (stdin and stdout are terminals, `:io.getopts/0`) `select/3` moves with the arrow keys (or takes a
+  With a TTY (stdin is a terminal, `:io.getopts/0`; stdout may be redirected) `select/3` moves with the arrow keys (or takes a
   digit) and `password/2` masks each key, both in the terminal's raw mode (`:shell.start_interactive/1`, switched
   back to cooked after each prompt). Without a TTY every prompt reads one line from stdin, so answers can be piped
   in; `select/3` then prints numbered choices. A prompt whose input has ended returns `:eof`.
 
-  ANSI colors are on only on a TTY and when `NO_COLOR` is unset or empty.
+  ANSI colors are on only when stdout is a terminal and `NO_COLOR` is unset or empty.
 
   Options of every function: `:tty` (overrides the detection; a given `:tty` also skips the raw-mode switch, which
   is how tests drive the key-reading paths through a captured stdin), `:color`, `:keys` (`false`: read lines even
@@ -16,19 +16,19 @@ defmodule Ket.CLI.Prompt do
 
   @type opts :: keyword
 
-  @doc "Whether stdin and stdout are terminals (or `opts[:tty]`)."
+  @doc "Whether stdin is a terminal (or `opts[:tty]`); input is masked then even when stdout is redirected."
   @spec tty?(opts) :: boolean
   def tty?(opts \\ []) do
-    Keyword.get_lazy(opts, :tty, fn ->
-      io = :io.getopts()
-      Keyword.get(io, :stdin, false) and Keyword.get(io, :stdout, false)
-    end)
+    Keyword.get_lazy(opts, :tty, fn -> Keyword.get(:io.getopts(), :stdin, false) end)
   end
 
-  @doc "Whether output is colored: a TTY and no `NO_COLOR` (or `opts[:color]`)."
+  @doc "Whether output is colored: stdout a terminal and no `NO_COLOR` (or `opts[:color]`, `opts[:tty]`)."
   @spec color?(opts) :: boolean
   def color?(opts \\ []) do
-    Keyword.get_lazy(opts, :color, fn -> System.get_env("NO_COLOR", "") == "" and tty?(opts) end)
+    Keyword.get_lazy(opts, :color, fn ->
+      System.get_env("NO_COLOR", "") == "" and
+        Keyword.get_lazy(opts, :tty, fn -> Keyword.get(:io.getopts(), :stdout, false) end)
+    end)
   end
 
   @doc """

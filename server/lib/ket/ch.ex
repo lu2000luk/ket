@@ -83,11 +83,26 @@ defmodule Ket.CH do
     end
   end
 
-  @doc "The CH migration versions `url`'s database lacks (`ket schema status`); `{:error, reason}` when unreachable."
+  @doc """
+  The CH migration versions `url`'s database lacks (`ket schema status`): all of them when the database or its
+  `schema_migrations` table does not exist yet; `{:error, reason}` when unreachable.
+  """
   @spec pending_versions(String.t()) :: {:ok, [pos_integer]} | {:error, term}
   def pending_versions(url) do
-    with_default_conn(url, fn conn, opts -> Migrator.pending(conn, database: opts[:database]) end)
+    with_default_conn(url, fn conn, opts ->
+      try do
+        Migrator.pending(conn, database: opts[:database])
+      rescue
+        e in Ch.Error ->
+          if missing_schema?(e), do: Migrator.versions(), else: reraise(e, __STACKTRACE__)
+      end
+    end)
   end
+
+  @doc "Whether `e` is UNKNOWN_TABLE (60) or UNKNOWN_DATABASE (81): a fresh install, not a connection failure."
+  @spec missing_schema?(Exception.t()) :: boolean
+  def missing_schema?(%Ch.Error{code: code}), do: code in [60, 81]
+  def missing_schema?(_), do: false
 
   @doc """
   One round trip to the server of `url` (`ket doctor`): its version and clock, `%{version: "25.8…", now: DateTime}`.

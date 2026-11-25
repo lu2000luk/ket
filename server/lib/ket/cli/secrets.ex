@@ -104,7 +104,14 @@ defmodule Ket.CLI.Secrets do
          :ok <- File.write(tmp, ""),
          :ok <- File.chmod(tmp, 0o600),
          :ok <- File.write(tmp, value),
-         do: File.rename(tmp, path)
+         :ok <- File.rename(tmp, path) do
+      :ok
+    else
+      err ->
+        # a failed write must not leave a partial value on the secrets volume
+        _ = File.rm(tmp)
+        err
+    end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
