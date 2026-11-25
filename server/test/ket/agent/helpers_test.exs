@@ -115,6 +115,7 @@ defmodule Ket.Agent.HelpersTest do
                  Tools.execute(ctx(c, mode), tool, args)
 
         assert input["confirm"] == true and input["allow_writes"] == true
+        assert {:pending, %{"risk" => "write"}} = Tools.execute(ctx(c, mode), tool, args)
         assert %Proposal{status: :pending, source: :agent} = Repo.get!(Proposal, id)
       end
     end

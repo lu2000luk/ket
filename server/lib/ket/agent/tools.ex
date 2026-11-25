@@ -269,8 +269,14 @@ defmodule Ket.Agent.Tools do
         "this run is in #{mode} mode: #{op.name} with allow_writes would change something; run it read-only"
       )
 
-  # the member's approval of the card is the production confirmation the scratch needs (03 §22)
-  defp propose_or_refuse(ctx, op, args), do: propose(ctx, op, Map.put(args, "confirm", true))
+  # the member's approval of the card is the production confirmation the scratch needs (03 §22); the card reads as
+  # the write it is, not as the read Op it runs
+  defp propose_or_refuse(ctx, op, args) do
+    case propose(ctx, op, Map.put(args, "confirm", true)) do
+      {:pending, p} -> {:pending, Map.put(p, "risk", "write")}
+      done -> done
+    end
+  end
 
   defp write(:ask, _ctx, op, _args),
     do: refused(:forbidden, "this run is in ask mode: #{op.name} would change something")
