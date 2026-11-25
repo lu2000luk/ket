@@ -2,7 +2,7 @@ defmodule Ket.Insights.CacheExtraTest do
   # Result cache features beyond singleflight (02 §10.5, §10.8): abandoned statements are cancelled, stats and
   # telemetry, clearing an env on every node, the background refresh of slow insights, the 202 + polling path
   # (`Ket.Insights.Async`), and per-bucket incremental refresh of trends against real ClickHouse.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Insights, Ops, Tenancy}
   alias Ket.Insights.{Async, Cache, Incremental}

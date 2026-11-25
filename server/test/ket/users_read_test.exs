@@ -2,7 +2,7 @@ defmodule Ket.UsersReadTest do
   # The users read Ops on real ClickHouse (both app DBs): users.list (order, merged ids, properties, filters,
   # search, paging), users.get (profile, merged and distinct ids, PII masking), users.devices, users.event_counts,
   # users.timeline and events.list (filters, paging, bots), and users.set_properties writing a `$set` event.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, IngestWALMemory, Ops, Tenancy}
   alias Ket.Ingest.EnvConfig

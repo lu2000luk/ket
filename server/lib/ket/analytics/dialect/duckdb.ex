@@ -13,7 +13,8 @@ defmodule Ket.Analytics.Dialect.DuckDB do
 
   alias Ket.Analytics.DuckDB.{Layout, Values}
 
-  @placeholder ~r/\{(\w+):([^{}]+)\}/
+  # a string literal (skipped: `lit/1` output may hold `{x:T}` text) or a placeholder
+  @placeholder ~r/'(?:[^']|'')*'|\{(\w+):([^{}]+)\}/
 
   @impl true
   def param(name, type), do: "{#{name}:#{type}}"
@@ -23,14 +24,22 @@ defmodule Ket.Analytics.Dialect.DuckDB do
     sql = IO.iodata_to_binary(sql)
     params = Map.new(params || %{}, fn {k, v} -> {to_string(k), v} end)
 
-    {sql, used} =
-      Regex.scan(@placeholder, sql)
-      |> Enum.reduce({sql, %{}}, fn [whole, name, type], {s, used} ->
-        cast = "CAST($#{name} AS #{Layout.type(type)})"
-        {String.replace(s, whole, cast), Map.put(used, name, value(type, Map.get(params, name)))}
+    types =
+      for [_, name, type] <- Regex.scan(@placeholder, sql), name != "", reduce: %{} do
+        acc ->
+          if Map.get(acc, name, type) != type,
+            do: raise(ArgumentError, "parameter #{name} has two types: #{acc[name]}, #{type}")
+
+          Map.put(acc, name, type)
+      end
+
+    sql =
+      Regex.replace(@placeholder, sql, fn
+        whole, "", "" -> whole
+        _, name, type -> "CAST($#{name} AS #{Layout.type(type)})"
       end)
 
-    {sql, used}
+    {sql, Map.new(types, fn {name, type} -> {name, value(type, Map.get(params, name))} end)}
   end
 
   # a parameter value as duckdbex binds it: text for UUIDs and times, lists element-wise

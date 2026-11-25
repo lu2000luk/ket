@@ -1,7 +1,7 @@
 defmodule Ket.Users.IdentityTest do
   # The application's `state` role (Ket.Shard over the app DB) plus a fresh ClickHouse database migrated with the
   # real migrations; every test uses its own env, so the node-wide hot map never leaks between tests.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Shard, Tenancy, UserKV}
   alias Ket.Ingest.FanOut

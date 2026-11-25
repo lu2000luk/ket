@@ -5,7 +5,7 @@ defmodule KetWeb.AISemanticTest do
   # embeddings, echo chat) and a throwaway ClickHouse database migrated with the real migrations: the golden
   # near-duplicate fixtures hit above the threshold and miss below, user / shared scope, the opt-out and bypass
   # rules, stream replay, telemetry and the stats / purge Ops. The AI snapshot and app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
   alias Ket.AI.{Aliases, Budgets, Providers}

@@ -388,8 +388,6 @@ defmodule Ket.Query.Funnels do
       |> Enum.with_index()
       |> Enum.map_join(" + ", fn {{_, c}, b} -> "if(#{c}, #{Bitwise.bsl(1, b)}, 0)" end)
 
-    levels = for i <- 1..n, do: level_sql(i, f, n)
-
     rows = """
             SELECT #{canon} AS u, ts, toUInt32(#{mask}) AS m, #{bdx || "''"} AS bv
             FROM #{tbl(ctx, ast)}
@@ -430,14 +428,23 @@ defmodule Ket.Query.Funnels do
 
     inner = """
           SELECT u, #{Ket.Analytics.dialect().arg_min("bv", "ts", "bitTest(m, 0)")} AS b_first, #{evs} AS evs,
-            arrayFold((acc, x) -> [#{join(levels)}], evs,
-              arrayResize(CAST([], '#{@state}'), #{n})) AS st
+            #{fold_sql(f, n)} AS st
           FROM (#{rows})
           GROUP BY u
           HAVING countIf(bitTest(m, 0)) > 0
     """
 
     {inner, "arrayCount(c -> notEmpty(c.2), st)", "st[level].2", b0}
+  end
+
+  @doc false
+  # The ordered/strict state machine over `evs` (time-sorted `(ts_ms, mask)` tuples) for `n` steps and the
+  # funnel options `f` (`order`, `window_ms`, `exclusions`); public for the oracle's differential test (11 §8).
+  def fold_sql(f, n) do
+    levels = for i <- 1..n, do: level_sql(i, f, n)
+
+    "arrayFold((acc, x) -> [#{join(levels)}], evs,\n" <>
+      "          arrayResize(CAST([], '#{@state}'), #{n}))"
   end
 
   # new (live, reached) for level i (1-based; level i = step i - 1 done)

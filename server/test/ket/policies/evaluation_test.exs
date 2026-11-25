@@ -5,7 +5,7 @@ defmodule Ket.Policies.EvaluationTest do
   # or an arm ratio mismatch halts the policy and fires policy.halted; the results report policy vs explore vs
   # holdout with the built-in target distance; the experiment lifecycle Ops refuse the policy's experiment; the
   # policies.decide hook overrides a batch before its User Store write. Oban and the app env are node-global.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
 

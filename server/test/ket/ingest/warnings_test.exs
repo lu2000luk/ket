@@ -1,7 +1,7 @@
 defmodule Ket.Ingest.WarningsTest do
   # 02 §13: edge aggregation of ingestion warnings, flushed to `ingest_warnings` on a fresh ClickHouse database and
   # read back through `ingest.list_warnings`. Shares the node's warning table and flusher: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, IngestWALMemory, Keys, Ops, Repo, Tenancy}
   alias Ket.Compliance.Consent

@@ -2,6 +2,7 @@ defmodule Ket.Analytics.CHGoldenTest do
   # ClickHouse golden SQL of the compilers the *_compile_test files do not reach (web tiles, realtime, release
   # adoption, correlation, sampling). Recorded before #191 moved the compilers behind Ket.Analytics (11 §3.4).
   use ExUnit.Case, async: true
+  @moduletag :golden
 
   alias Ket.Query
   alias Ket.Query.Web
@@ -31,18 +32,22 @@ defmodule Ket.Analytics.CHGoldenTest do
 
   test "web tiles" do
     for q <- @web do
-      {:ok, q2, prep, ctx} = Web.prepare(q, @opts)
-      Golden.check!("web", {q, @opts}, Web.compile(q2, prep, ctx))
+      Golden.check!("web", {q, @opts}, fn ->
+        with {:ok, q2, prep, ctx} <- Web.prepare(q, @opts), do: Web.compile(q2, prep, ctx)
+      end)
     end
   end
 
   test "realtime and release adoption" do
-    {:ok, live, _} = Web.compile_live(%{"minutes" => 15, "limit" => 5}, @opts)
-    Golden.check!("web", {:live, @opts}, live)
+    {:ok, _, _} =
+      Golden.check!("web", {:live, @opts}, fn ->
+        Web.compile_live(%{"minutes" => 15, "limit" => 5}, @opts)
+      end)
 
     q = %{"date_range" => @range, "interval" => "day", "limit" => 3}
-    {:ok, rel, _, _} = Web.compile_releases(q, @opts)
-    Golden.check!("web", {:releases, q, @opts}, rel)
+
+    {:ok, _, _, _} =
+      Golden.check!("web", {:releases, q, @opts}, fn -> Web.compile_releases(q, @opts) end)
   end
 
   @funnel %{
@@ -72,8 +77,8 @@ defmodule Ket.Analytics.CHGoldenTest do
 
     # every variant must compile: a silently dropped one would leave its SQL unpinned
     for ast <- asts ++ [sampled] do
-      assert {:ok, all} = Query.compile(ast, @opts)
-      Golden.check!("correlation", {ast, @opts}, all)
+      assert {:ok, _} =
+               Golden.check!("correlation", {ast, @opts}, fn -> Query.compile(ast, @opts) end)
     end
   end
 
@@ -89,8 +94,7 @@ defmodule Ket.Analytics.CHGoldenTest do
           Map.merge(@funnel, %{"kind" => "funnel", "sampling" => 0.1}),
           %{"kind" => "paths", "date_range" => %{"from" => "-7d"}, "sampling" => 0.1}
         ] do
-      {:ok, all} = Query.compile(ast, @opts)
-      Golden.check!("sampling", {ast, @opts}, all)
+      {:ok, _} = Golden.check!("sampling", {ast, @opts}, fn -> Query.compile(ast, @opts) end)
     end
   end
 end

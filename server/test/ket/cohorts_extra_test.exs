@@ -3,7 +3,7 @@ defmodule Ket.CohortsExtraTest do
   # save as cohort from trends / funnel / retention, sequences, size history, export, config_version bumps and the
   # cluster-wide materialization lock. Real ClickHouse (a fresh migrated database); Oban and the app env are
   # node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Cohorts, Ops, Tenancy}
   alias Ket.Cohorts.CSV

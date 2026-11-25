@@ -6,7 +6,7 @@ defmodule KetWeb.AIObserveTest do
   # vk, none, consent header, the $ai_logging_opt_out property), redacted bodies for JSON and SSE, object storage
   # for large sides, the ai_requests.* and ai_settings.* Ops with masking, DSR erasure and the body lifecycle.
   # Shares the key cache, the AI snapshot and the spend counters: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
   alias Ket.AI.{Observe, Providers, Spend}

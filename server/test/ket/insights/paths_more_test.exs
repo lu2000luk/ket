@@ -1,7 +1,7 @@
 defmodule Ket.Insights.PathsMoreTest do
   # Paths options beyond 02 §10.3 (cleaning, wildcard groups, exclusions, per user, windows, edge weights,
   # drop-off, paths around a funnel) on real ClickHouse, with hand-computed nodes and edges.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -67,10 +67,11 @@ defmodule Ket.Insights.PathsMoreTest do
         over
       )
 
-    Insights.run(
-      ast,
+    ast
+    |> Insights.run(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
     )
+    |> parity(ast)
   end
 
   defp run!(fx, paths, over \\ %{}, opts \\ []) do

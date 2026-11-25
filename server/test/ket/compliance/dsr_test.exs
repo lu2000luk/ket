@@ -2,7 +2,7 @@ defmodule Ket.Compliance.DSRTest do
   # 06 §5.6 against a throwaway ClickHouse database migrated with the real migrations: every table with a
   # `ket:dsr subject_columns` header gets the subject's rows (and a bystander's), every registered store is run,
   # and afterwards no table shows the subject while the bystander stays: the store registry erases fully.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Storage, Tenancy}
   alias Ket.AI.Conversation

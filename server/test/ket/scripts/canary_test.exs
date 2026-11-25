@@ -2,7 +2,7 @@ defmodule Ket.Scripts.CanaryTest do
   # Canary monitor (03 §9.5): a bad canary is rolled back automatically from real ClickHouse invocation rows, a
   # healthy one steps up and is promoted, the verdict rules, the monitor job and its sweep, the manual share and the
   # scripts.canary_status Op. The registry tables, Oban and the PubSub topics are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Audit.Entry

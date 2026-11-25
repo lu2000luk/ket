@@ -2,8 +2,10 @@ defmodule Ket.QueryFixture do
   @moduledoc false
   use Boundary, check: [in: false, out: false]
 
-  # A throwaway ClickHouse database migrated with the real migrations, a writer connection and a read pool
-  # with the production settings (`readonly = 2`, 01 §6.2). Drop with `drop/1` in `on_exit`.
+  # A throwaway analytics database migrated with the real migrations, a writer connection and a read pool
+  # with the production settings (ClickHouse: `readonly = 2`, 01 §6.2), for the backend of the running
+  # Ket.AnalyticsCase (11 §8). Drop with `drop/1` in `on_exit`.
+  # shortcut: only ClickHouse has a fixture; #193 adds the DuckDB clause of setup_db/1, drop/1 and the inserts.
   alias Ket.Analytics.CH.Migrator
 
   @path Path.expand("../../priv/ch/migrations", __DIR__)
@@ -23,7 +25,9 @@ defmodule Ket.QueryFixture do
   def uuid(n),
     do: "00000000-0000-0000-0000-" <> String.pad_leading(Integer.to_string(n, 16), 12, "0")
 
-  def setup_db do
+  def setup_db(backend \\ Ket.Analytics.name())
+
+  def setup_db(:clickhouse) do
     db = "a30_q_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     canon = "ket_canon_#{db}"
     {:ok, w} = Ch.start_link(@conn)
@@ -42,7 +46,15 @@ defmodule Ket.QueryFixture do
           [settings: [readonly: 2, max_execution_time: 30, max_memory_usage: 2_000_000_000]]
       )
 
-    %{db: db, canon: canon, w: w, r: r}
+    %{backend: :clickhouse, db: db, canon: canon, w: w, r: r}
+  end
+
+  @doc "A read connection to the running backend with no database of its own (statements over literals)."
+  def read_conn(backend \\ Ket.Analytics.name())
+
+  def read_conn(:clickhouse) do
+    {:ok, r} = Ch.start_link(@conn ++ [settings: [readonly: 2]])
+    r
   end
 
   def drop(%{db: db, canon: canon}) do

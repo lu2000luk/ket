@@ -1,7 +1,7 @@
 defmodule Ket.Insights.TrendsTest do
   # Executes compiled trends on ClickHouse (a fresh, uniquely named database migrated with the real
   # migrations, read through a `readonly = 2` pool) and checks the numbers.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -87,7 +87,7 @@ defmodule Ket.Insights.TrendsTest do
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now, prefer: :raw] ++
         opts
 
-    Insights.run(ast, opts)
+    ast |> Insights.run(opts) |> parity(ast)
   end
 
   defp run!(fx, over, opts \\ []) do

@@ -1,7 +1,7 @@
 defmodule Ket.Insights.CorrelationTest do
   # Funnel correlation on real ClickHouse against a reference: the expected odds ratios and p-values are
   # computed here from the fixture's contingency tables, in plain Elixir.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -64,7 +64,7 @@ defmodule Ket.Insights.CorrelationTest do
     }
 
     opts = [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
-    Insights.run(ast, opts)
+    ast |> Insights.run(opts) |> parity(ast)
   end
 
   # reference: odds ratio with a prior count of 1 per cell, two-sided p of the log odds (normal approx.)

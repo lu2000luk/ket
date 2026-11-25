@@ -1,6 +1,6 @@
 defmodule Ket.PipelinesTest do
   # Oban (named Oban) and the app env are node-global: not async
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import ExUnit.CaptureLog
 

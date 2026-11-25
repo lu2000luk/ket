@@ -4,7 +4,7 @@ defmodule Ket.PoliciesTest do
   # confounded observational group (heavier users get "on" more often and grow more), a rollout split, policy-served
   # and multi-exposed units; flag g with an unbalanced explore arm (SRM). Deltas are checked against a reference
   # computed in Elixir from the same per-unit pre/post vectors. Oban and the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
 

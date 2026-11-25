@@ -1,7 +1,7 @@
 defmodule Ket.Insights.RetentionTest do
   # Executes compiled retention on ClickHouse (own migrated database, `readonly = 2` read pool) and checks the
   # exact triangles. Europe/Rome is UTC+1, UTC+2 from 2026-03-29 02:00.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -76,10 +76,11 @@ defmodule Ket.Insights.RetentionTest do
         over
       )
 
-    Insights.run(
-      ast,
+    ast
+    |> Insights.run(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
     )
+    |> parity(ast)
   end
 
   defp run!(fx, over, opts \\ []) do

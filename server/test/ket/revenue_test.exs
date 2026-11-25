@@ -5,7 +5,7 @@ defmodule Ket.RevenueTest do
   # route, the import jobs, the disk WAL and the revenue_events / events batchers into a fresh ClickHouse database,
   # then `revenue.query` answers. Every expected number is computed by hand in the comments. The WAL log, Oban and
   # the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Plug.Conn
   import Plug.Test
