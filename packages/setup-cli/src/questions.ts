@@ -8,6 +8,7 @@ import {
   type AppDbKind,
   DORIS_MAP_COUNT,
   defaultAnalytics,
+  IMAGES,
   isSecretVar,
   names,
   type Secret,
@@ -25,7 +26,7 @@ import {
   validSubnet,
   validVolume,
 } from "./model.ts";
-import { genKeyBase, genKeyring, genLibsqlAuth, genPassword } from "./secrets.ts";
+import { genKeyBase, genKeyring, genPassword, managedAppSecrets } from "./secrets.ts";
 import type { Choice, Ui } from "./tui.ts";
 
 /** A connection check run against what the operator typed: null = ok, else why it failed. */
@@ -205,24 +206,8 @@ async function askAppDb(
     ],
     "no",
   );
-  const n = names(name);
   if (running === "no") {
-    if (kind === "postgres") {
-      const pw = genPassword();
-      secrets["postgres-password"] = { value: pw, source: "generated" };
-      secrets.KET_APP_DB_URL = {
-        value: `postgres://ket:${pw}@${n.postgres}:5432/ket`,
-        source: "generated",
-      };
-    } else {
-      const auth = genLibsqlAuth();
-      secrets["libsql-jwt-key.pem"] = { value: auth.publicPem, source: "generated" };
-      // plain HTTP inside the install network (Ket.Repo: tls=false)
-      secrets.KET_APP_DB_URL = {
-        value: `libsql://${n.libsql}:8080?authToken=${auth.token}&tls=false`,
-        source: "generated",
-      };
-    }
+    Object.assign(secrets, managedAppSecrets(kind, name));
     return { kind, managed: true };
   }
   for (;;) {
@@ -386,6 +371,7 @@ export async function ask(ctx: AskCtx): Promise<Answers> {
     publicUrl,
     secrets,
     env,
+    images: { ...IMAGES },
     admin,
   };
 }

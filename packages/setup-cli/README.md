@@ -19,3 +19,7 @@ Commands (from this directory):
   or `SCRIPTC_RUNTIME_PACK`.
 - The image repository defaults to `ghcr.io/lu2000luk/ket` (`src/model.ts`); `--image` or `KET_SETUP_IMAGE`
   overrides it, `--version <tag>` picks the tag (default: the CLI's own version).
+- `src/bill.ts` writes and reads `bill.toml` (11 §12.4; `src/toml.ts` is the TOML subset parser), `src/manage.ts`
+  runs an existing install: `--bill` (reconcile), `upgrade`, `status`, `uninstall` (11 §12.5–§12.6).
+  `test/fixtures/bill.toml` is the bill the release workflow smokes with `--dry-run`.
+- `.github/workflows/setup-cli.yml` (manual only) builds and zips the four targets natively per runner.

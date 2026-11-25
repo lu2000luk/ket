@@ -1,5 +1,8 @@
 // `ket-setup` (install): 11 §12.3 steps 1–5. Everything goes through the docker CLI; --dry-run prints the commands
 // that would change something instead of running them.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { toBill } from "./bill.ts";
 import { commandLine, type Docker } from "./docker.ts";
 import { type Answers, MIN_DOCKER_MAJOR, names } from "./model.ts";
 import { planInstall, type Step } from "./plan.ts";
@@ -17,7 +20,23 @@ export interface InstallOpts {
   pollMs?: number;
   /** health polls before giving up. */
   polls?: number;
+  /** Where bill.toml is offered (default: the working directory). */
+  cwd?: string;
+  io?: FileIo;
 }
+
+/** The only host files ket-setup touches: the bill it reads or is asked to write. */
+export interface FileIo {
+  exists: (path: string) => boolean;
+  read: (path: string) => string;
+  write: (path: string, text: string) => void;
+}
+
+export const nodeIo: FileIo = {
+  exists: (p) => existsSync(p),
+  read: (p) => readFileSync(p, "utf8"),
+  write: (p, t) => writeFileSync(p, t, "utf8"),
+};
 
 export interface DockerInfo {
   client: string;
@@ -234,7 +253,7 @@ export async function preflight(docker: Docker, a: Answers, steps: Step[]): Prom
   }
   if (taken.length > 0) {
     throw new SetupError(
-      `an install named ${a.name} already exists (${taken.join(", ")}). Pick another name, or remove it first (docker rm -f / docker network rm / docker volume rm of the objects named).`,
+      `an install named ${a.name} already exists (${taken.join(", ")}). Pick another name, reconcile it with ket-setup --bill bill.toml, or remove it first (ket-setup uninstall --name ${a.name}).`,
     );
   }
 }
@@ -436,5 +455,20 @@ export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promis
       `  owner:   docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com`,
     );
   ui.say(`  secrets: in the Docker volume ${n.secrets} (never on the host)`);
+  await offerBill(q, a, opts);
   return 0;
+}
+
+/** Step 6: `Write bill.toml to <cwd>? (Y/n)`; an existing bill is overwritten only on an explicit yes. */
+export async function offerBill(ui: Ui, a: Answers, opts: InstallOpts): Promise<void> {
+  const io = opts.io ?? nodeIo;
+  const cwd = opts.cwd ?? process.cwd();
+  const path = join(cwd, "bill.toml");
+  const exists = io.exists(path);
+  const ok = exists
+    ? await ui.confirm(`${path} exists: overwrite it with this install's bill?`, false)
+    : await ui.confirm(`Write bill.toml to ${cwd}?`, true);
+  if (!ok) return;
+  io.write(path, toBill(a, opts.setupVersion, new Date().toISOString().slice(0, 10)));
+  ui.ok(`Wrote ${path} (no secrets; ket-setup --bill ${path} re-creates this install)`);
 }

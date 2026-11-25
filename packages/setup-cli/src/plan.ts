@@ -1,10 +1,43 @@
 // Answers → the ordered Docker steps of 11 §12.3 step 5. Pure: the same answers give the same commands (tests
 // compare them per analytics × app-DB combination); secrets appear only in `input`, never in `args`.
-import { type Answers, IMAGES, names, SECRETS_MOUNT, subnetPrefix } from "./model.ts";
+import { type Answers, names, SECRETS_MOUNT, subnetPrefix } from "./model.ts";
 
 export type Step =
-  | { kind: "docker"; label: string; args: string[]; input?: string }
+  | {
+      kind: "docker";
+      label: string;
+      args: string[];
+      input?: string;
+      /** The secrets-volume file this step writes. */
+      secret?: string;
+      /** Runs only when this volume is created in the same run (Doris bootstrap SQL). */
+      newVolume?: string;
+    }
   | { kind: "healthy"; label: string; container: string };
+
+export const SPEC_LABEL = "io.ket.spec";
+
+/**
+ * FNV-1a of a container's `docker run` arguments without the setup-version label: the `io.ket.spec` label a
+ * reconcile compares to decide keep or recreate (11 §12.5).
+ */
+export function specHash(args: string[]): string {
+  const kept = args.filter(
+    (x, i) =>
+      !x.startsWith("io.ket.setup-version=") &&
+      !(x === "--label" && (args[i + 1] ?? "").startsWith("io.ket.setup-version=")),
+  );
+  let h = 0x811c9dc5;
+  for (const ch of new TextEncoder().encode(kept.join("\u0000"))) {
+    h ^= ch;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+/** The container a `docker run -d` step creates, or null. */
+export const runName = (args: string[]): string | null =>
+  args[0] === "run" && args[1] === "-d" ? args[args.indexOf("--name") + 1] : null;
 
 const tcpProbe = (port: number, path: string): string =>
   `exec 3<>/dev/tcp/127.0.0.1/${port} && printf 'GET ${path} HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '`;
@@ -57,16 +90,59 @@ const health = (cmd: string): string[] => [
   "120",
 ];
 
+/** Mounts and environment of the Ket container (also used by one-off `docker run --rm` commands). */
+function ketParts(a: Answers): string[] {
+  const n = names(a.name);
+  const data =
+    a.storage.kind === "bind"
+      ? ["--mount", `type=bind,source=${a.storage.source},target=/var/lib/ket`]
+      : ["-v", `${a.storage.source}:/var/lib/ket`];
+  return [
+    ...data,
+    "-v",
+    `${n.secrets}:${SECRETS_MOUNT}:ro`,
+    ...envArgs(ketEnv(a)),
+    "--add-host",
+    "host.docker.internal:host-gateway",
+  ];
+}
+
+/** `docker run --rm` of `image` with the Ket container's network, volumes and settings (upgrade checks). */
+export const ketOneOff = (a: Answers, image: string, cmd: string[]): string[] => [
+  "run",
+  "--rm",
+  "--network",
+  names(a.name).network,
+  ...ketParts(a),
+  image,
+  ...cmd,
+];
+
 export function planInstall(a: Answers, setupVersion: string): Step[] {
+  const steps = planSteps(a, setupVersion);
+  for (const s of steps) {
+    if (s.kind !== "docker" || runName(s.args) === null) continue;
+    const at = s.args.indexOf(`io.ket.setup-version=${setupVersion}`) + 1;
+    s.args.splice(at, 0, "--label", `${SPEC_LABEL}=${specHash(s.args)}`);
+  }
+  return steps;
+}
+
+function planSteps(a: Answers, setupVersion: string): Step[] {
   const n = names(a.name);
   const lb = labels(a, setupVersion);
   const an = a.analytics;
   const steps: Step[] = [];
-  const docker = (label: string, args: string[], input?: string): void => {
+  const docker = (
+    label: string,
+    args: string[],
+    input?: string,
+    extra: { secret?: string; newVolume?: string } = {},
+  ): void => {
     steps.push(
       input === undefined
-        ? { kind: "docker", label, args }
-        : { kind: "docker", label, args, input },
+        ? { kind: "docker", label, args, ...extra }
+        : { kind: "docker", label, args, input, ...extra },
     );
   };
   const ro = ["-v", `${n.secrets}:${SECRETS_MOUNT}:ro`];
@@ -128,6 +204,7 @@ export function planInstall(a: Answers, setupVersion: string): Step[] {
         `umask 077 && cat > /s/${file} && chown ket /s/${file}`,
       ],
       a.secrets[file].value,
+      { secret: file },
     );
   }
 
@@ -152,7 +229,7 @@ export function planInstall(a: Answers, setupVersion: string): Step[] {
       an.memory,
       ...publish(8123, 8123),
       ...health(`bash -c "${tcpProbe(8123, "/ping")}"`),
-      IMAGES.clickhouse,
+      a.images.clickhouse,
     ]);
     steps.push({
       kind: "healthy",
@@ -175,7 +252,7 @@ export function planInstall(a: Answers, setupVersion: string): Step[] {
       ...publish(9030, 9030),
       ...publish(8030, 8030),
       ...health("curl -sf http://127.0.0.1:8030/api/bootstrap"),
-      IMAGES.dorisFe,
+      a.images.dorisFe,
     ]);
     docker(`Doris BE ${n.dorisBe}`, [
       ...common(n.dorisBe),
@@ -188,7 +265,7 @@ export function planInstall(a: Answers, setupVersion: string): Step[] {
       "-e",
       `BE_ADDR=${prefix}11:9050`,
       ...health("curl -sf http://127.0.0.1:8040/api/health"),
-      IMAGES.dorisBe,
+      a.images.dorisBe,
     ]);
     steps.push({ kind: "healthy", label: `Doris FE ${n.dorisFe} healthy`, container: n.dorisFe });
     steps.push({ kind: "healthy", label: `Doris BE ${n.dorisBe} healthy`, container: n.dorisBe });
@@ -197,6 +274,7 @@ export function planInstall(a: Answers, setupVersion: string): Step[] {
       "Doris root password and database",
       ["exec", "-i", n.dorisBe, "mysql", "-h", `${prefix}10`, "-P", "9030", "-uroot"],
       `SET PASSWORD FOR 'root' = PASSWORD('${a.secrets.KET_DORIS_PASSWORD?.value ?? ""}');\nCREATE DATABASE IF NOT EXISTS ${an.database};\n`,
+      { newVolume: n.dorisFe },
     );
   }
 
@@ -215,7 +293,7 @@ export function planInstall(a: Answers, setupVersion: string): Step[] {
       `POSTGRES_PASSWORD_FILE=${SECRETS_MOUNT}/postgres-password`,
       ...publish(5432, 5432),
       ...health("pg_isready -U ket -d ket"),
-      IMAGES.postgres,
+      a.images.postgres,
     ]);
     steps.push({ kind: "healthy", label: `Postgres ${n.postgres} healthy`, container: n.postgres });
   }
@@ -231,7 +309,7 @@ export function planInstall(a: Answers, setupVersion: string): Step[] {
       `SQLD_AUTH_JWT_KEY_FILE=${SECRETS_MOUNT}/libsql-jwt-key.pem`,
       ...publish(8081, 8080),
       ...health(`bash -c "${tcpProbe(8080, "/health")}"`),
-      IMAGES.libsql,
+      a.images.libsql,
     ]);
     steps.push({
       kind: "healthy",
@@ -241,17 +319,9 @@ export function planInstall(a: Answers, setupVersion: string): Step[] {
   }
 
   // Ket
-  const data =
-    a.storage.kind === "bind"
-      ? ["--mount", `type=bind,source=${a.storage.source},target=/var/lib/ket`]
-      : ["-v", `${a.storage.source}:/var/lib/ket`];
   docker(`Ket ${n.ket}`, [
     ...common(n.ket),
-    ...data,
-    ...ro,
-    ...envArgs(ketEnv(a)),
-    "--add-host",
-    "host.docker.internal:host-gateway",
+    ...ketParts(a),
     "--ulimit",
     "nofile=65536:65536",
     "-p",

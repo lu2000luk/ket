@@ -1,5 +1,6 @@
 // Generated secrets (11 §12.3 rows 5b–7). Values only ever travel to docker on stdin.
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { names, type Secret } from "./model.ts";
 
 /** `KET_SECRET_KEY_BASE`: 64 random bytes. */
 export const genKeyBase = (): string => randomBytes(64).toString("base64");
@@ -22,4 +23,31 @@ export function genLibsqlAuth(): { publicPem: string; token: string } {
   const sig = sign(null, Buffer.from(`${head}.${body}`, "utf8"), privateKey).toString("base64url");
   const publicPem = String(publicKey.export({ type: "spki", format: "pem" }));
   return { publicPem, token: `${head}.${body}.${sig}` };
+}
+
+/**
+ * Secret files of a managed Postgres or Turso app DB (11 §12.3 row 5b): the database's own credential and the
+ * `KET_APP_DB_URL` that carries it. They are generated together (questions, and a bill whose files are missing).
+ */
+export function managedAppSecrets(
+  kind: "postgres" | "turso",
+  name: string,
+): Record<string, Secret> {
+  const n = names(name);
+  if (kind === "postgres") {
+    const pw = genPassword();
+    return {
+      "postgres-password": { value: pw, source: "generated" },
+      KET_APP_DB_URL: { value: `postgres://ket:${pw}@${n.postgres}:5432/ket`, source: "generated" },
+    };
+  }
+  const auth = genLibsqlAuth();
+  return {
+    "libsql-jwt-key.pem": { value: auth.publicPem, source: "generated" },
+    // plain HTTP inside the install network (Ket.Repo: tls=false)
+    KET_APP_DB_URL: {
+      value: `libsql://${n.libsql}:8080?authToken=${auth.token}&tls=false`,
+      source: "generated",
+    },
+  };
 }
