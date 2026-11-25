@@ -19,6 +19,7 @@ defmodule Ket.Migrate.AppDB.Copy do
   @oban_filter "state IN ('available', 'scheduled', 'retryable')"
   @samples 1_000
   @fixups "#fixups"
+  @source "#source"
 
   @doc """
   The copy plan from both sides' `Conn.tables/1`: `{:ok, [spec]}` in copy order, or `{:error, message}` when the
@@ -167,6 +168,21 @@ defmodule Ket.Migrate.AppDB.Copy do
       """,
       [run, table, encode_key(key), rows_done, if(done, do: 1, else: 0), now, now]
     )
+  end
+
+  @doc "The checkpoint row holding the source's row counts when the run started."
+  @spec source_key :: String.t()
+  def source_key, do: @source
+
+  @doc "Records the source's row counts for `run`, so a resume can tell the source changed (first write wins)."
+  @spec fingerprint(Conn.t(), String.t(), map) :: :ok
+  def fingerprint(dst, run, counts) do
+    case run_state(dst) do
+      {^run, %{@source => _}} -> :ok
+      _ -> checkpoint(dst, run, @source, counts, 0, true)
+    end
+
+    :ok
   end
 
   @doc "Rows in the target's Ket tables of `specs` (0 for an empty target)."

@@ -5,7 +5,7 @@ defmodule Ket.Migrate do
   2 usage, 3 verify mismatch). App DB kinds (`turso | sqlite | postgres`) run in `Ket.Migrate.AppDB` (#201);
   analytics kinds in `Ket.Migrate.Analytics` (#200) when that module is in the build.
   """
-  use Boundary, deps: [Ket.Boot, Ket.CLI, Ket.Repo], exports: []
+  use Boundary, deps: [Ket.Boot, Ket.CLI, Ket.Config, Ket.Repo], exports: []
 
   alias Ket.CLI.Prompt
   alias Ket.Migrate.AppDB

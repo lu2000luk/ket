@@ -187,9 +187,9 @@ defmodule Ket.Migrate.AppDBTest do
 
     args = ["sqlite", "postgres", "--from-url", s, "--to-url", p, "--yes", "--batch-rows", "4"]
 
-    # the third committed batch crashes the run: its checkpoint is in the target
+    # the second committed batch crashes the run mid-table: rows remain after its checkpoint
     stop = fn
-      {"orgs", 12} -> raise "interrupted"
+      {"orgs", 8} -> raise "interrupted"
       _ -> :ok
     end
 
@@ -199,7 +199,8 @@ defmodule Ket.Migrate.AppDBTest do
     assert {0, out, _} = migrate(args, cwd: dir)
     assert out =~ "resuming run"
     assert out =~ "verified"
-    assert out =~ "KET_APP_DB_URL=postgres://ket:***@"
+    assert out =~ "set KET_APP_DB_URL to the target URL (postgres://ket:[REDACTED]@"
+    assert out =~ "ket secrets put KET_APP_DB_URL"
     refute out =~ "ket:ket@"
 
     dst = fresh("postgres", p)
@@ -349,6 +350,110 @@ defmodule Ket.Migrate.AppDBTest do
     assert err =~ "ket schema up"
   end
 
+  test "a source without schema_migrations stays without it; a missing source file is not created",
+       %{
+         tmp_dir: dir
+       } do
+    s = url("sqlite", dir)
+    {:ok, src} = Conn.open("sqlite", s, create: true)
+    Conn.query!(src, "CREATE TABLE other (id INTEGER PRIMARY KEY)")
+    Conn.close(src)
+    t = url("sqlite", dir)
+
+    assert {1, _, err} = migrate(["sqlite", "sqlite", "--from-url", s, "--to-url", t, "--yes"])
+    assert err =~ "no Ket schema"
+
+    {:ok, src} = Conn.open("sqlite", s)
+
+    assert %{rows: [[0]]} =
+             Conn.query!(
+               src,
+               "SELECT count(*) FROM sqlite_master WHERE name = 'schema_migrations'"
+             )
+
+    Conn.close(src)
+
+    typo = Path.join(dir, "typo.db")
+
+    assert {1, _, err} =
+             migrate(["sqlite", "sqlite", "--from-url", "file:" <> typo, "--to-url", t, "--yes"])
+
+    assert err =~ "no SQLite file"
+    refute File.exists?(typo)
+  end
+
+  test "--json keeps stdout machine readable; a source changed between runs is refused; one file spelled twice is the same database",
+       %{tmp_dir: dir} do
+    s = url("sqlite", dir)
+    src = fresh("sqlite", s)
+    fixture(src)
+    Conn.close(src)
+    t = url("sqlite", dir)
+
+    args = [
+      "sqlite",
+      "sqlite",
+      "--from-url",
+      s,
+      "--to-url",
+      t,
+      "--yes",
+      "--batch-rows",
+      "4",
+      "--json"
+    ]
+
+    stop = fn
+      {"orgs", 8} -> raise "interrupted"
+      _ -> :ok
+    end
+
+    assert {1, _, _} = migrate(args, on_batch: stop)
+
+    # a row added below the cursor would be lost by a plain resume
+    src = fresh("sqlite", s)
+
+    put(src, "orgs", [
+      {"id", :uuid, <<0::128>>},
+      {"slug", :text, "late"},
+      {"name", :text, "Late"},
+      {"settings", :json, %{}},
+      {"inserted_at", :timestamp, @ts},
+      {"updated_at", :timestamp, @ts}
+    ])
+
+    Conn.close(src)
+    assert {1, _, err} = migrate(args)
+    assert err =~ "source changed since the run started (row counts differ in: orgs)"
+
+    assert {0, out, err} = migrate(args ++ ["--restart"])
+    assert err =~ "verified"
+    lines = String.split(out, "\n", trim: true)
+    assert lines != []
+    assert Enum.all?(lines, &match?({:ok, %{"table" => _}}, Jason.decode(&1)))
+
+    # `--restart` against the source under another spelling must not empty it
+    same = "file:" <> Path.join([dir, ".", String.replace_prefix(s, "file:" <> dir <> "/", "")])
+    assert same != s
+
+    assert {2, _, err} =
+             migrate([
+               "sqlite",
+               "sqlite",
+               "--from-url",
+               s,
+               "--to-url",
+               same,
+               "--yes",
+               "--restart"
+             ])
+
+    assert err =~ "same database"
+    src = fresh("sqlite", s)
+    assert count(src, "orgs") == 13
+    Conn.close(src)
+  end
+
   @tag :turso
   test "sqlite → turso (KET_TEST_TURSO_URL)", %{tmp_dir: dir} do
     s = url("sqlite", dir)
@@ -422,10 +527,15 @@ defmodule Ket.Migrate.AppDBTest do
     end
 
     test "redact hides passwords and auth tokens" do
-      assert AppDB.redact("postgres://u:secret@h:5432/db") == "postgres://u:***@h:5432/db"
+      assert AppDB.redact("postgres://u:secret@h:5432/db") == "postgres://u:[REDACTED]@h:5432/db"
 
       assert AppDB.redact("libsql://db.turso.io?authToken=abc") ==
-               "libsql://db.turso.io?authToken=***"
+               "libsql://db.turso.io?authToken=[REDACTED]"
+
+      assert AppDB.redact("postgres://u@h/db?password=pw&sslpassword=x&ssl=true") ==
+               "postgres://[REDACTED]@h/db?password=[REDACTED]&sslpassword=[REDACTED]&ssl=true"
+
+      assert AppDB.redact("libsql://TOKEN@db.turso.io") == "libsql://[REDACTED]@db.turso.io"
 
       assert AppDB.kind_of("libsql+replica://h?authToken=x&path=/a") == "turso"
     end
@@ -438,6 +548,16 @@ defmodule Ket.Migrate.AppDBTest do
                "[app_db]\nkind = \"sqlite\"\nmanaged = false\npath = \"/data/app.db\"\n\n[env]\nA = \"1\""
 
       assert AppDB.bill_update("schema = 1\n", %{kind: "turso"}) =~ "[app_db]\nkind = \"turso\""
+
+      # a commented header is the same table; a quote or backslash in the path stays valid TOML
+      out =
+        AppDB.bill_update("[app_db]  # managed by setup\nkind = \"postgres\"\n", %{
+          kind: "sqlite",
+          url: ~s(file:/data/a"b\\c.db)
+        })
+
+      assert out ==
+               ~s([app_db]  # managed by setup\nkind = "sqlite"\nmanaged = false\npath = "/data/a\\"b\\\\c.db")
     end
   end
 
