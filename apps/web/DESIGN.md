@@ -10,39 +10,79 @@ house skills in `.claude/skills` (read `emil-design-eng` first; `break-ui` for w
 Calm, dense, fast, keyboard-first. Neutral greys with one accent; structure from hairline borders and tone, not
 shadows or color. Content is the brightest surface; chrome (sidebar, top bar, toolbars) is one step dimmer. Every
 screen answers "what matters here" in one glance: one title, one primary action, one primary metric or list.
+**No shadows anywhere** (owner, 2026-11-25): the UI floats by layout and tone. The app frame is the dimmest surface,
+the sidebar sits on it, and the content is an inset panel; popovers, menus, dialogs, sheets and toasts float on one
+brighter surface step plus a 1px border. The house skills in `.claude/skills` (`better-*`, `oklch-skill`,
+`design-taste-frontend`) apply where they do not contradict this file; this file wins (no shadows, stone dark default,
+this density).
 
 ## Tokens (defined once in `src/styles.css`, used everywhere; no ad-hoc values in pages)
 
 - **Spacing:** 4px grid. Within a group 8 (`gap-2`), between groups 16–24 (`gap-4`/`gap-6`), between sections 32
   (`gap-8`). Page padding 24 (16 below `lg`). The gap between groups is at least 2× the gap inside them.
-- **Type:** page title 20/28 600, section title 14/20 600, body 13/20 400, meta 12/16 400 muted, micro 11/14 500
-  (badges, kbd, table header), KPI value 28/32 600, mono 12/18 for ids, keys, hashes, stack traces. Weights 400/500/600
-  only. At most 3 sizes per view. `tabular-nums` on every number. One sans (Inter or Geist, via the existing font
-  setup) plus one mono; never the whole UI in mono.
+- **Type:** Inter (opsz build, `font-optical-sizing: auto`) plus Geist Mono. Page title 20/28 600 (tracking
+  −0.33px), section title 14/20 600 (−0.1px), body 13/20 400, meta 12/16 400 muted, micro 11/14 500 (+0.05px), KPI
+  value 24/32 500 (−0.015em), mono 12/18 **weight 400 always** (styles.css forces it), for ids, keys, hashes, code and
+  stack traces, never labels, headings, buttons or fact values. Weights 400/500/600 only. At most 3 sizes per view;
+  empty-state and dialog titles are 14 at most (20 is the page title's). `tabular-nums` only on numeric content
+  (`data-numeric`, numeric grid cells, KPI values, times): Inter's `tnum` widens hyphens in ids.
 - **Color:** a 10-step neutral ramp with roles (100–300 backgrounds, 400–600 borders, 700–800 solids, 900 secondary
-  text, 1000 primary text), one accent, semantic success/warning/danger/info used only for status and always paired
-  with an icon or text. Environment kind keeps its accent bar/pill. Text ≥ 4.5:1, large text, icons, control borders,
-  focus rings and chart marks ≥ 3:1, in light and dark. No pure #000/#fff surfaces. Dark mode is first-class, same
-  hierarchy (sidebar dimmer than content), borders visible (≈ white/10–14 %).
-- **Borders and elevation:** 1px hairline borders on cards, tables, toolbars; no card shadows, no card in card.
-  Shadow only for floating layers (popover, menu, dialog, toast), plus a 1px ring in dark mode.
-- **Radii:** 4 (badges, kbd), 6 (controls, buttons, inputs), 8 (cards, panels), 12 (dialogs, sheets), full (avatars,
-  pills).
-- **Control heights:** 24 (xs), 28 (sm), 32 (default), 36 (lg); 44 hit area on touch. Table rows 36 default / 28
+  text, 1000 primary text) plus `frame` (the app background), one accent, semantic success/warning/danger/info used
+  only for status and always paired with an icon or text. Text ≥ 4.5:1, large text, icons, control borders, focus
+  rings and chart marks ≥ 3:1, in light and dark and for every theme. Tokens are `oklch()` (`oklch-skill`). Dark mode
+  is first-class: frame dimmest, content one step up, borders ≈ white 10–14 %.
+- **Accent budget:** the brand color appears only on the primary button (≤ 1 per view), focus rings, checked
+  controls, the selected KPI, chart series 1, `brand-subtle` selection and links in prose. Tab indicators, the active
+  nav item, default badges and in-table links stay neutral.
+- **Environment:** the env pill's dot carries the env color (production red, staging amber); no other env chrome (no
+  top stripe).
+- **Borders and elevation:** 1px hairline borders on cards, tables, toolbars; no card in card; **no shadows**
+  (the theme's shadow scales are removed, so `shadow-*` utilities generate nothing; `ring-*` focus and selection
+  rings are the only box-shadows). Floating layers use
+  `bg-popover` (white in light, gray-200 in dark) with `border-popover-border` (gray-500 in dark). Overlays may dim
+  with a subtle backdrop blur, nothing heavier. Toolbars and filter groups may float as pill groups (radius 6, border,
+  surface tone).
+- **Radii:** 4 (badges, kbd, menu items), 6 (controls, buttons, inputs; `rounded-lg`), 8 (panels, popovers, list
+  rows; `rounded-xl`), 12 (KPI cards, dialogs, sheets, the content panel; `rounded-3xl`), full (avatars, pills). The
+  house `rounded-md` is also 6 and `rounded-2xl` 8: use the names above.
+- **Control heights:** 24 (xs), 28 (sm), 32 (default), 36 (lg), the same at every breakpoint; 44 hit area on touch
+  (a pseudo-element, not a bigger control). Page-header and toolbar controls are 32; 36 only in auth, onboarding and
+  page-level empty states. Table rows 36 default / 28
   compact (`--row-h`), table header 32, top bar 48, sidebar item 28–32, sidebar 224 expanded / 56 rail.
-- **Icons:** one line-icon set, 16 in controls and nav, 14 inline in dense text; monochrome, no colored icon tiles.
+- **Icons:** Lucide only, with one `<LucideProvider strokeWidth={1.5} nonScalingStroke>` in `routes/__root.tsx`: a
+  1.5 CSS px stroke at every size (never a per-icon `strokeWidth`, never `absoluteStrokeWidth`). Whole-pixel sizes,
+  no breakpoint size flips:
+
+  | Context | Icon | Gap to label |
+  |---|---|---|
+  | Sidebar/rail row (28), top-bar buttons | 16 | 8 |
+  | Buttons sm (28) / default (32) / lg (36) | 16 | 6 (8 at lg) |
+  | Buttons xs (24), icon buttons in table rows | 14 | 4 |
+  | Menu / select / input / combobox icons | 16 | 8 |
+  | Beside 13px text in a table cell | 14 | 6 |
+  | Badges, kbd, beside 12px text (KPI delta) | 12 | 4 |
+  | Chevrons in triggers ≤ 24 / ≥ 28 | 12 / 14 | 4 |
+  | Breadcrumb separator | 12 | 6 each side |
+  | Empty state (40 tile; 16 without a tile in a widget) | 20 | – |
+
+  Color: never dim an icon with `opacity-*`. Idle = `muted-foreground`; hover, active, highlighted = `foreground`; in
+  a labelled button the icon takes the label color; icon-only ghost/outline buttons are muted until hover; disabled
+  dims the whole control (64 %); status icons use their status token. Alignment: `inline-flex items-center` +
+  `shrink-0`; beside multi-line text the icon sits in an `h-lh` box.
 - **Motion:** `--ease-out: cubic-bezier(.23,1,.32,1)`. Hover/press 120ms, popover/menu/drawer 160–200ms (scale from
   .96 + fade, origin at the trigger), dialog ≤ 250ms. Only `transform`/`opacity`, never `transition: all`. No motion
   on keyboard actions, the command palette, tables or live data. Press: `scale(.97)`. Respect reduced motion.
 
 ## Layout
 
-- **Shell:** sidebar (rules below), top bar 48 with breadcrumb (Org / Project / Env / Page), page actions and the
-  "pin this page" button on the right, Cmd+K everywhere. Responsive: holds at 1280, 1024 and 768; the sidebar becomes
+- **Shell:** the frame (`bg-frame`) holds the sidebar (rules below) and the content panel: 8 from the window edges and
+  the sidebar, radius 12, a 1px border, one tone brighter (`bg-background`); below `md` the panel fills the window.
+  Inside it, a top bar 48 with the breadcrumb (Org / Project / Env / Page, or the page's own crumbs), page actions
+  and the "pin this page" button on the right. Cmd+K everywhere. Responsive: holds at 1280, 1024 and 768; the sidebar becomes
   a drawer below `md`; no horizontal page scroll at 375 (tables scroll inside their container).
 - **Sidebar** (Linear/PostHog-like; `components/shell/sidebar.tsx`, nav data in `lib/nav.ts`):
-  - *Surface:* one tone dimmer than content (`bg-sidebar`), a hairline right border, no other dividers (none between
-    items, header or footer); grouping comes from spacing on the 4px scale.
+  - *Surface:* directly on the frame (`bg-sidebar` = `frame`), no border; the content panel's edge separates them. No
+    dividers between items, header or footer; grouping comes from spacing on the 4px scale.
   - *Top:* the org/project switcher (org initial tile, project name, org name as meta, chevron) opens a searchable
     list of every org's projects; the env is a small pill with its colored dot; a Search button showing `⌘/Ctrl K`;
     a `+` quick-create menu (new insight, SQL query, scratchpad, run an Op).
@@ -70,64 +110,138 @@ screen answers "what matters here" in one glance: one title, one primary action,
   - *Data:* the env nav comes only from `lib/nav.ts` (sections, items, perms, `g` keys, children); area pages add
     their item there and the layout, rail, palette, shortcut sheet and breadcrumb follow. Org and account pages
     pass their own `NavGroup`/`NavLink` children.
-- **Page contract:** every route renders `<Page>` with `<PageHeader title description? actions? tabs?>` and then
-  sections. Content max width 1200 for reading pages (settings, forms ≤ 640); data pages (tables, charts, editors) use
-  the full width.
-- **Lists → detail:** row click opens a right-hand drawer for quick look; entities also have a full page (Sentry-like:
-  main column + 320px sidebar of facts). Inline edit for single values, a sheet for entities with > 3 fields, a modal
+- **Page contract:** every route renders `<Page>` with `<PageHeader title description? meta? actions? overflow? tabs?
+  breadcrumb?>` and then sections. Content max width 1200 for reading pages (settings, forms ≤ 640); data pages
+  (tables, charts, editors) use the full width.
+- **Page header:** title 20, description 13 (max 640 wide), meta 12 with `·` separators and at most one badge, 4
+  apart. Actions sit right, vertically centered on the title's 28px line, 8 apart, 32 high; destructive and rare
+  actions go in the trailing `⋯` (`overflow` = `MenuItem`s; destructive last after a separator), never as loose red
+  text. The path shows once: `breadcrumb` crumbs go to the top bar (they replace the area label there), never again in
+  the page. Tabs 16 below the header, toolbar 16 below the tabs, content 16 below the toolbar.
+- **Lists → detail:** row click opens a right-hand drawer for quick look; entities also have a full page
+  (`DetailLayout`: main column + a sticky 320 facts sidebar that moves above the content below 1024; facts as
+  `FactsList` label/value rows, label 12 muted, value 13 regular, 28 high, no divider per row, mono only for ids).
+- **Builders** (insight, SQL, script test): `BuilderLayout`, a 360 config column that scrolls on its own and a sticky
+  result; below 1024 the result goes first. Config rows are inline (`A [event ▾] [Total count ▾] [+ filter] [⋯]`, 32
+  high); nested groups use a gray-200 fill or a hairline divider, never another bordered card. Inline edit for single values, a sheet for entities with > 3 fields, a modal
   only for short confirmations.
 - **Overview pages** lead with a KPI strip (each KPI: label, value, delta vs previous period, sparkline); clicking a
   KPI drives one large chart; then compact "top" lists and recent activity.
 
 ## Components
 
-- **Tables:** sticky header, 36px rows with a density toggle, hover highlight, keyboard row focus (j/k, Enter opens),
-  first column a readable name, numbers right-aligned with tabular figures and units in the header, truncation with a
-  tooltip (never truncate numbers), relative times with the absolute time on hover, column visibility, empty and
-  loading rows.
-- **Charts:** horizontal gridlines only, faint; ≤ 6 series from the fixed palette order (same in light and dark);
-  direct labels or a top-left legend; tooltip snaps to x and shows every series; previous period as a dashed line;
-  timezone stated; "view as table"/CSV; no decorative animation.
+- **Buttons:** heights 24/28/32/36 with padding-x 8/10/12/14 and gap 4/6/6/8; text 12 at xs, 13 at sm/default, 14 at
+  lg. Variants: primary (brand, ≤ 1 per view), outline (page background, gray-500 border, hover gray-200), ghost,
+  destructive (confirm dialogs and the danger zone only). Text links inside panels ("View all", "Clear") are ghost
+  24/28 buttons. A loading button keeps its width.
+- **Inputs:** 32 (28 dense), padding-x 10, 13px text, page-background fill (never lighter than the container in dark),
+  border `input` (gray-600, ≥ 3:1, owner ruling), placeholder gray-600 and examples only. Labels 13/500
+  `muted-foreground`; a label wrapping a checkbox, radio or switch is 13/400 foreground. Select triggers look like
+  inputs with a 14 muted chevron; textareas pad 8/10.
+- **Tabs (navigation):** underline only: a 36 row with a full-width bottom border, items 13/500 muted, gap 20, active
+  = foreground + a 2px neutral indicator, one row that scrolls sideways (never wraps). `TabsList` and `PageTabs` do
+  this by default; no pill tabs.
+- **Segmented control (view modes only):** 2–5 options; a gray-200 track with 2px padding, items 24 (28 total),
+  padding-x 10, 12/500, radius 4; the active thumb is the page background with a gray-400 ring (gray-400 fill in dark)
+  and slides ≤ 200ms `cubic-bezier(0.22,1,0.36,1)`. `<TabsList variant="segmented">` gives the same look.
+- **Badges:** 20 high, padding-x 6, 12/500, radius 4; default is neutral (gray-200 fill), tones are semantic fills
+  (8 % light / 16 % dark). At most one status badge per row (lifecycle); priority and level are an icon or dot + text;
+  tags are borderless muted chips; never the same badge on every row.
+- **Menus:** popup padding 4, radius 8, 180–320 wide; items 28, padding-x 8, gap 8, 16 icons muted (foreground when
+  highlighted), shortcut hints right; full-bleed separators; destructive items last. **Tooltips:** 12px, padding 4/8,
+  radius 6, max 280; 400ms before the first, then neighbors open instantly for 300ms (root `TooltipProvider`).
+- **Dialogs:** `size` sm 400 (confirm) / md 560 (form, default) / lg 720 (diff, JSON, multi-step); max 85dvh with a
+  scrolling body; header padding 20 and a 14/600 title; footer 12/20 on gray-200, buttons right, primary last.
+  **Drawers:** `SheetPopup size` sm 480 / md 560 / lg 720 (never closer than 48 to the left edge); a sticky 48
+  `SheetHeader` that takes `onPrev`/`onNext` (buttons + j/k). Overlays contain their scroll (`overscroll-behavior`).
+- **Tables:** sticky 32 header (12/500 muted on gray-200), cells padding-x 12 (16 on the first and last), rows 36 for
+  one line and 48 for two (`DataGrid lines={2}` + `TwoLine`), never three; instant hover, inset focus ring, keyboard
+  row focus (j/k, Enter opens), first column a readable name, numbers right-aligned with tabular figures and units in
+  the header; truncate with the full value on hover (`Truncate`, never numbers); relative times with the absolute
+  time on hover; column visibility; no clipped columns at 1024/1280 (truncate, hide low-value columns or scroll
+  inside the grid).
+- **Activity lists** (not data grids): `ListRow`, min 48, radius 8, instant hover fill, a one-line title that
+  truncates, badges 20.
+- **KPI card:** a bordered card on the surface tone, radius 12, padding 16, hover fill 3 % ink; label 12/500 muted
+  with an optional 16 icon; value 24/500 tabular; a delta pill 20 high, 12px (green on faint green when good, red on
+  faint red when bad, `higherIsBetter={false}` inverts); a full-width 32 sparkline (accent stroke 1.5, area 28 % → 0,
+  end dot r 2.5). Cards 12 apart, 4 per row from 1024, 2 from 640; the selected card gets a brand border.
+- **Charts:** horizontal gridlines only, 1px dashed at ~7 % ink; 11px axis labels; area and bar charts start at zero
+  (a line may fit its data, without fill); at most 7 x labels on one row (hours within 2 days, days within a year,
+  then months); 3–5 y ticks; series 2px, monotone spline; area fill 30 % → 0 gradient; stacked areas 80 %; bars at
+  most 46 wide with a small top radius; ≤ 6 series from `--chart-1…10` (series 1 = accent; the same order in every
+  theme); the legend top-left under the title (8px swatches, radius 2.5, 12px text, click toggles); the tooltip on
+  the popover surface with a border, radius 8, 12px, snapping to x with every series; previous period dashed;
+  timezone in one footer line; "view as table"/CSV; no decorative animation. Loading is `ChartSkeleton` (dashed grid
+  + pulsing path), never a spinner.
 - **Filters:** chips, URL-synced, visible active state, "Clear all"; the time-range picker sits top right.
 - **Forms and settings:** single column ≤ 640, labels above, one-line hints, "(optional)" instead of asterisks,
   validate on blur with specific messages, sections with a title and description on the left or above, save bar for
   multi-field forms, optimistic toggles with rollback.
 - **States:** loading shows nothing under ~200ms, then a skeleton shaped like the final layout; stale data stays
   visible while refetching. Empty states explain the area and give one action (a button or a code snippet), distinct
-  for first-run, no-results and error. Errors are per widget with Retry and copyable details. Destructive actions:
+  for first-run, no-results and error. Page level: a 20 icon in a 40 tile, a 14/600 title, max 360 wide. Inside a
+  widget (`widget:` variant = in a `Panel`, card or table cell) the empty state keeps the widget's normal height: a
+  16 muted icon without a tile, a 13/500 title, a 12 description. Errors are per widget with Retry and copyable details. Destructive actions:
   Undo toast if reversible, typed-name confirmation only if irreversible.
-- **Status:** one `StatusBadge` (dot + label) for all statuses; never color alone.
+- **Status:** one `StatusBadge` (dot + label) per row, for lifecycle state; never color alone.
+- **Details:** focus rings are 2px `ring` at offset 2 on page controls and inset inside tables, lists, menus and the
+  sidebar (styles.css does it for `table`, `[role=grid|listbox|menu]`, `[data-slot=sidebar|list]`); row hover is
+  instant; scrollbars are thin everywhere, with a stable gutter on `#main` and `[data-slot=list]`; `::selection` is
+  the accent at 28 %.
 - **Code and logs:** Monaco themed to the tokens (both modes); logs and stack traces in mono 12 with line numbers,
   level colors, sticky filters.
 - **Agent panel:** right-hand panel; proposals shown as diffs or Op previews with Approve/Reject, a visible run
   timeline, undo for applied actions.
 
+## Theming
+
+`lib/theme.ts` and `public/assets/theme.js` (before first paint, no flash): mode light/dark/system (`ket:theme`), a
+base palette (`ket:theme:base` → `data-base` on `<html>`) and an accent (`ket:theme:accent` → `data-accent`), picked in
+the member menu and Account → Appearance (stored per browser; no member-preference Op exists yet).
+
+- **Bases:** `default` (Ket's own cool ramp in light, **stone in dark**: the dark default), `neutral`, `stone`, `zinc`,
+  `slate`, `gray`, each with shadcn/ui v4's exact oklch steps (`--b-50…950`) mapped onto the ramp the same way in
+  every base (light: content ≈ white, frame = 100, borders 200, text 950; dark: frame 950, content between 950 and
+  900, borders 800, text 50). The default light stays Ket's ramp: stone light measured the same and looked no better.
+- **Accents:** indigo (default), blue, violet, green, orange, rose, mono (foreground as the accent). Each has a light
+  fill/text and a dark fill/text/ring; white on every fill ≥ 4.5:1.
+- Status colors, env colors and the chart palette are fixed across themes (saturated mid tones, checked on every
+  base). Add a base or accent only with its contrast checked (text 1000 ≥ 4.5:1 and 900 ≥ 4.5:1 on frame, 100, 200,
+  300 and popover; control borders ≥ 3:1).
+
 ## Building blocks (as built, Milestone F)
 
 Tokens live in `src/styles.css` and come out as utilities: type `text-title` / `text-section` / `text-body` /
 `text-meta` / `text-micro` / `text-kpi` / `text-mono` (`text-sm` is the 13/20 body size too); ramp `bg-gray-100` …
-`text-gray-1000`; accent `bg-brand`, `text-brand-text`, `bg-brand-subtle`; semantic `success` / `warning` /
-`destructive` / `info` (`-foreground` for text); radii `rounded-sm` 4, `rounded-lg` 6 (controls), `rounded-xl` 8
-(cards, panels, popovers), `rounded-3xl` 12 (dialogs, sheets); `shadow-float` / `shadow-dialog` for floating layers
-only; `ease-out` is `--ease-out`, durations `--duration-fast` 120, `--duration-popover` 180, `--duration-dialog` 220;
+`text-gray-1000`, `bg-frame`; accent `bg-brand`, `text-brand-text`, `bg-brand-subtle`; floating layers `bg-popover`
++ `border-popover-border`; semantic `success` / `warning` / `destructive` / `info` (`-foreground` for text); radii
+`rounded-sm` 4, `rounded-lg` 6 (controls), `rounded-xl` 8 (panels, popovers), `rounded-3xl` 12 (KPI cards, dialogs,
+sheets, content panel); no shadow utilities; the `widget:` variant for compact blocks inside panels; `ease-out` is
+`--ease-out`, durations `--duration-fast` 120, `--duration-popover` 180, `--duration-dialog` 220;
 control heights `--control-xs…lg`, `--row-h`, `--topbar-h`, `--sidebar-w`, `--sidebar-rail`. The coss role variables
 (`--background`, `--border`, `--muted-foreground`, `--primary` = brand…) map onto the ramp, so house components follow.
 The contrast targets are checked per token in the comments above `:root` and `.dark`.
 
-- `components/page.tsx`: `Page` (`width="full" | "reading" | "form"`), `PageHeader` (title, description, actions,
-  tabs, breadcrumb, meta), `PageTabs`, `Breadcrumb`, `Section`, `SectionHeader`, `Panel` (the one card surface).
-- `components/data-grid.tsx`: `DataGrid` (sticky header, density toggle, numeric columns with units, j/k/arrows +
-  Enter, column visibility, shaped loading rows after 200 ms, empty row; choices in `ket:grid:<id>`).
+- `components/page.tsx`: `Page` (`width="full" | "reading" | "form"`), `PageHeader` (title, description, meta,
+  actions, `overflow` menu items, tabs, breadcrumb → top bar), `OverflowMenu`, `PageTabs`, `Breadcrumb`, `Section`,
+  `SectionHeader`, `Panel` (the one card surface), `FactsList`, `DetailLayout`, `BuilderLayout`, `ListRow`.
+- `components/data-grid.tsx`: `DataGrid` (sticky header, density toggle, numeric columns with units, `lines={2}`,
+  j/k/arrows + Enter, column visibility, shaped loading rows after 200 ms, empty row; choices in `ket:grid:<id>`),
+  `Truncate`, `TwoLine`.
 - `components/status-badge.tsx`: `StatusBadge` (dot + label, tone from the status or `tone`).
 - `components/states.tsx`: `useDelayed` / `Delayed`, `PageSkeleton`, `TableSkeleton`, `KpiStripSkeleton`,
   `ChartSkeleton`, `ListSkeleton`, `EmptyState` (`first-run` | `no-results` | `error`), `QueryError` (Retry, Copy
   details; pass `className=""` inside a widget), `NoAccess`, `NotFound`.
-- `components/kpi.tsx`: `KpiStrip`, `KpiCard` (value, delta vs previous period, sparkline, selectable), `Delta`.
+- `components/kpi.tsx`: `KpiStrip`, `KpiCard` (icon, value, delta pill vs previous period, fluid sparkline,
+  selectable), `Delta`; `charts/sparkline.tsx` `Sparkline` (`fill`, `fluid`).
 - `components/filter-bar.tsx`: `FilterBar` (URL chips, Add filter, Clear all), `useUrlFilter`, `useUrlSearch`,
   `TimeRangePicker` / `useRange` / `rangeBounds` (window, previous window, bucket interval).
 - `components/charts/chart-frame.tsx`: `ChartFrame` (title, view as table, CSV, timezone, summary); `TimeSeries`
   draws horizontal gridlines only and the previous period dashed (`compare`); `palette.ts` is the fixed order.
-- `components/ui/sheet.tsx`: `Sheet` / `SheetPopup` (`side="right" | "left" | "bottom"`) for drawers and sheets;
+- `components/ui/sheet.tsx`: `Sheet` / `SheetPopup` (`side`, `size`) and `SheetHeader` (`onPrev`/`onNext`) for drawers;
+  `components/ui/dialog.tsx` `DialogPopup size`; `components/ui/tabs.tsx` underline `TabsList` (`variant="segmented"`
+  for view modes);
   `lib/toast.ts` `toast.undo(title, onUndo)` for reversible actions.
 - Shell (`components/shell/app-shell.tsx`, `sidebar.tsx`): the sidebar per "Sidebar" above, top bar with the
   breadcrumb; `<TopBarActions>` portals page actions into the top bar; `NavGroup` (collapsible, `id`,
@@ -136,9 +250,12 @@ The contrast targets are checked per token in the comments above `:root` and `.d
 
 ## Screenshot harness
 
-`e2e/shots.spec.ts` renders every route of `e2e/shots.manifest.ts` (route, area, mocked Ops by name) against the
-built SPA with the mocked API, light and dark, 1280 and 768 wide, into `e2e/shots/<area>/<name>-<theme>-<width>.png`
-(gitignored). Add your routes and their fixtures to the manifest, then:
+`e2e/shots.spec.ts` renders every route of `e2e/shots.manifest.ts` (route, area, mocked Ops by name, optional
+`storage` such as a theme) against the built SPA with the mocked API, light and dark, 1280, 1024 and 768 wide, into
+`e2e/shots/<area>/<name>-<theme>-<width>.png` (gitignored). After writing the PNG a shot **fails** when the page or
+`<main>` scrolls sideways or a box with `overflow: hidden|clip` clips its content (ellipsis and scroll panes are
+fine). `PORT=<n>` runs the harness's server on another port, so worktrees can shoot in parallel. Add your routes and
+their fixtures to the manifest, then:
 
 ```sh
 mise x -- pnpm --filter web build                    # the harness serves dist/
@@ -153,7 +270,7 @@ Open the PNGs with the Read tool and fix what looks wrong before finishing.
 1. Use the shared building blocks (`Page`, `PageHeader`, table, `StatusBadge`, states, chart frame, `FilterBar`); add
    to them instead of styling one page.
 2. Apply the checklist below, then run the screenshot harness (`apps/web/e2e/shots.spec.ts`, mocked API, light and
-   dark, 1280 and 768 wide) for your routes and LOOK at the PNGs (open them with the Read tool) before you finish:
+   dark, 1280, 1024 and 768 wide) for your routes and LOOK at the PNGs (open them with the Read tool) before you finish:
    fix what looks wrong, cramped, unaligned or unfinished.
 3. Try worst-case data (`break-ui` skill): long names, 0 items, huge counts, nulls, non-Latin text.
 
@@ -163,10 +280,11 @@ Open the PNGs with the Read tool and fix what looks wrong before finishing.
 2. Squint test: title, primary metric and primary action stand out; nothing else competes.
 3. Spacing only from the scale; between-group gap ≥ 2× within-group gap.
 4. Type only from the scale; de-emphasize with color/size, not thin weights.
-5. Numbers tabular, right-aligned in tables, consistent decimals, abbreviated with the exact value on hover.
+5. Numbers tabular (numeric content only), right-aligned in tables, consistent decimals, abbreviated with the exact
+   value on hover.
 6. Contrast targets met in light and dark.
 7. One accent; semantic colors paired with icon or text.
-8. Cards: border, no shadow, no nesting.
+8. Cards: border, no shadow (none anywhere), no nesting; icons per the icon table, never dimmed with opacity.
 9. Tables per the table rules above.
 10. Empty, no-results and error states with an action; no empty flash while loading.
 11. Skeletons shaped like the result; stale data kept during refetch.
@@ -175,7 +293,8 @@ Open the PNGs with the Read tool and fix what looks wrong before finishing.
 14. Filters as URL-synced chips with Clear all.
 15. Forms per the form rules above.
 16. Destructive actions per the rules above.
-17. Hover, `:focus-visible` ring (2px, offset 2), active and disabled (with reason) on every interactive element.
+17. Hover, `:focus-visible` ring (2px, offset 2; inset in tables, lists, menus, sidebar), active and disabled (with
+    reason) on every interactive element.
 18. Controls on the height ladder, radii from the scale, hit areas ≥ 24 (44 touch).
 19. Full keyboard path: Tab order, arrows/j-k in lists, Esc closes the top layer, Cmd+K reaches the page's actions,
     shortcuts shown in tooltips.

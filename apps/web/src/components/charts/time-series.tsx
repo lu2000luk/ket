@@ -106,7 +106,8 @@ export function TimeSeries({
     const cur = shown.ys.slice(0, nCurrent).map((ys, k) => (visible[k] ? ys : ys.map(() => 0)));
     const ys = stacked ? [...stack(cur), ...shown.ys.slice(nCurrent)] : shown.ys;
     // bars at most 46 wide; lines and areas use a monotone spline (no overshoot below the data)
-    const bars = mode === "bar" ? uPlot.paths.bars?.({ size: [0.7, 46], radius: [0.08, 0] }) : undefined;
+    const bars =
+      mode === "bar" ? uPlot.paths.bars?.({ size: [0.7, 46], radius: [0.08, 0] }) : undefined;
     const curve = mode === "bar" ? undefined : uPlot.paths.spline?.();
     const axisFont = '11px "Inter Variable", ui-sans-serif, system-ui, sans-serif';
     // an area fades from 30% at the top of the plot to 0 at the baseline

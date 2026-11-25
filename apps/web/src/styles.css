@@ -529,6 +529,10 @@ code,
 samp {
   font-weight: 400;
 }
+/* scrolling past the end of a menu, dialog or drawer never scrolls the page behind it */
+:where([data-slot$="-popup"], [data-slot$="-popup"] *) {
+  overscroll-behavior: contain;
+}
 /* focus rings sit inside rows flush with a container edge: tables, lists, menus, the sidebar */
 :is(
     table,

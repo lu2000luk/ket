@@ -29,7 +29,10 @@ export function Sparkline({
   const lo = Math.min(...v);
   const hi = Math.max(...v);
   const span = hi - lo || 1;
-  const xy = v.map((y, i) => [(i / (v.length - 1)) * width, height - 3 - ((y - lo) / span) * (height - 6)]);
+  const xy = v.map((y, i) => [
+    (i / (v.length - 1)) * width,
+    height - 3 - ((y - lo) / span) * (height - 6),
+  ]);
   const pts = xy.map(([x, y]) => `${x},${y}`).join(" ");
   const c = colorAt(colors, color);
   const [ex, ey] = xy[xy.length - 1];

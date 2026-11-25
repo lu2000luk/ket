@@ -405,9 +405,15 @@ export function ListRow({
       {icon}
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body">{title}</span>
-        {secondary != null && <span className="truncate text-meta text-muted-foreground">{secondary}</span>}
+        {secondary != null && (
+          <span className="truncate text-meta text-muted-foreground">{secondary}</span>
+        )}
       </div>
-      {meta != null && <div className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground">{meta}</div>}
+      {meta != null && (
+        <div className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground">
+          {meta}
+        </div>
+      )}
     </div>
   );
 }
