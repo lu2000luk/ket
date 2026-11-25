@@ -12,6 +12,8 @@ defmodule Ket.AgentEval do
       prompt: "..."
       page_context: {route: /scripts}
       mode: auto                          # the run mode (propose, auto, ask, dry_run)
+      workspace: {kind: scratch, source: "..."}   # the dashboard workspace sent with the prompt (08 §13)
+      approve: all                        # the member approves every card the run waits on (else none)
       seed: {events: [...], scripts: [...]}
       expect:
         status: completed

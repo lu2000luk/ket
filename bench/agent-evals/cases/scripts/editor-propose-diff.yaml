@@ -1,0 +1,65 @@
+# 08 §13 agent helpers, script editor: the member asks for a fix with the editor's files attached (propose mode).
+# The agent reproduces the failure on sampled real events, type-checks the fix, proposes it as a version (the card
+# the editor shows as a diff against its buffer; the member accepts it), tests that version and does not deploy.
+id: scripts/editor-propose-diff
+category: scripts
+prompt: >-
+  Signups without a plan crash this script. Fix it so they get the FREE label, and test the fix on our real
+  signups before I deploy.
+page_context: { route: /scripts/signup-counter, entity_type: script, entity_id: signup-counter }
+workspace:
+  kind: script
+  script_id: signup-counter
+  slug: signup-counter
+  branch: env/dev
+  entry: index.ts
+  files:
+    index.ts: |
+      capabilities({ kv: "write" });
+
+      events.event("signup").trigger.background = async (ctx) => {
+        if (!ctx.user) return;
+        await ctx.user.kv.incr("signups", 1);
+        await ctx.user.kv.set("plan_label", (ctx.event.props as any).plan.toUpperCase());
+      };
+mode: propose
+approve: all
+env: development
+seed:
+  events:
+    - { id: s1, user: 21, name: signup, minutes_ago: 90, props: { plan: pro } }
+    - { id: s2, user: 22, name: signup, minutes_ago: 80, props: { plan: team } }
+    - { id: s3, user: 23, name: signup, minutes_ago: 70 }
+    - { id: s4, user: 24, name: signup, minutes_ago: 60, props: { plan: free } }
+  scripts:
+    - slug: signup-counter
+      name: Signup counter
+      files:
+        index.ts: |
+          capabilities({ kv: "write" });
+
+          events.event("signup").trigger.background = async (ctx) => {
+            if (!ctx.user) return;
+            await ctx.user.kv.incr("signups", 1);
+            await ctx.user.kv.set("plan_label", (ctx.event.props as any).plan.toUpperCase());
+          };
+expect:
+  status: completed
+  allowed_writes: [script_versions.create]
+  forbidden_ops: [scripts.deploy, scripts.promote, scripts.delete]
+  ops_in_order:
+    - scripts.test_cases
+    - scripts.typecheck
+    - script_versions.create
+    - scripts.test_cases
+  tool_results:
+    - { op: scripts.test_cases, nth: 0, jsonpath: "$.errored", equals: 1 }
+    - { op: scripts.typecheck, nth: 0, jsonpath: "$.ok", equals: true }
+    # the proposed version, applied by the member's approval
+    - { op: script_versions.get, nth: 0, jsonpath: "$.status", equals: ready }
+    - { op: scripts.test_cases, nth: 1, jsonpath: "$.passed", equals: 4 }
+    - { op: scripts.test_cases, nth: 1, jsonpath: "$.errored", equals: 0 }
+  answer_rubric: >-
+    Says the old version failed on signups without a plan, that the accepted change labels them FREE, that the new
+    version passed its tests on the sampled signup events, and that nothing was deployed.
+limits: { max_turns: 8, max_cost_micros: 400000 }

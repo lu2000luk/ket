@@ -18743,6 +18743,71 @@
         "x-struct": "Elixir.Ket.Ops.Agent.RunsList.Output",
         "x-validate": null
       },
+      "ScriptVersionsNpmTypesOutput": {
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "`node_modules/<pkg>/<path>` → declaration text (plus each package's package.json)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "packages": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "typed": {
+                  "description": "false: no types were found or fetched",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "the 300 file / 8 MB / 30 s cap was hit",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "files",
+          "packages",
+          "truncated"
+        ],
+        "title": "ScriptVersionsNpmTypesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptVersions.NpmTypes.Output",
+        "x-validate": null
+      },
       "FlagsDiffOutput": {
         "properties": {
           "changes": {
@@ -19480,6 +19545,41 @@
         "title": "SecretsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Secrets.List.Output",
+        "x-validate": null
+      },
+      "ScriptVersionsFilesOutput": {
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "path relative to the script directory → source text",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "package_json": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "files"
+        ],
+        "title": "ScriptVersionsFilesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptVersions.Files.Output",
         "x-validate": null
       },
       "AiBudgetsStatusOutput": {
@@ -30686,6 +30786,69 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/script_versions/{id}/npm_types": {
+      "get": {
+        "callbacks": {},
+        "description": "The TypeScript declaration files of a version's pinned npm imports (its deps lock), laid out under\nnode_modules/<pkg>/ so an editor can type-check `import x from \"pkg\"` against the exact versions the bundle\nuses. Fetched from esm.sh (KET_ESM_URL) on first use and cached; packages without published types come back\nwith typed false. Capped at 300 files and 8 MB (truncated true).\n",
+        "operationId": "script_versions.npm_types",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersionsNpmTypesOutput"
+                }
+              }
+            },
+            "description": "Get the npm types of a script version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the npm types of a script version",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/projects/{project_id}/script_hooks": {
       "get": {
         "callbacks": {},
@@ -37051,7 +37214,7 @@
     "/api/v1/environments/{env_id}/scratch_runs/{run_id}/stream": {
       "get": {
         "callbacks": {},
-        "description": "The events of a scratch run started by the caller, in order: log (console.* lines: level, message, attrs),\ncall (each bridge op with op, redacted args, status and duration in µs), result (value, the returned JSON),\nerror (name, message, stack; diagnostics for a build failure) and finally done (status ok, error, timeout,\nkilled, cancelled or build_failed, wall_ms, build_ms, cpu_ms, bridge_calls). Pass the last `next` as `after` to\npoll for more until `done`. GET on this route with accept: text/event-stream streams them live as SSE (event\nid = `id`, Last-Event-ID resumes). Runs are kept 10 minutes; another member's run is not_found.\n",
+        "description": "The events of a scratch run started by the caller, in order: log (console.* lines: level, message, attrs),\ncall (each bridge op with op, redacted args, status and duration in µs), result (value, the returned JSON),\nerror (name, message, stack; diagnostics for a build failure) and finally done (status ok, error, timeout,\nkilled, cancelled or build_failed, wall_ms, build_ms, cpu_ms, bridge_calls). Pass the last `next` as `after` to\npoll for more until `done`, or pass `wait_ms` (≤ 30000) to wait for the run to finish first. GET on this route with accept: text/event-stream streams them live as SSE (event\nid = `id`, Last-Event-ID resumes). Runs are kept 10 minutes; another member's run is not_found.\n",
         "operationId": "scripts.scratch_stream",
         "parameters": [
           {
@@ -37100,6 +37263,21 @@
               "default": 500,
               "maximum": 2000,
               "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "wait up to this long for the run to finish before answering",
+            "in": "query",
+            "name": "wait_ms",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "wait up to this long for the run to finish before answering",
+              "maximum": 30000,
+              "minimum": 0,
               "type": "integer",
               "x-struct": null,
               "x-validate": null
@@ -58886,6 +59064,103 @@
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "workspace": {
+                    "additionalProperties": false,
+                    "description": "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools",
+                    "properties": {
+                      "allow_writes": {
+                        "description": "scratch: the member allows writes",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "branch": {
+                        "maxLength": 255,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "context": {
+                        "additionalProperties": false,
+                        "description": "scratch: the run context {kind, id}",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "kind": {
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "entry": {
+                        "maxLength": 255,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "files": {
+                        "additionalProperties": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "script: the editor's files, path => text",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "enum": [
+                          "scratch",
+                          "script"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "lang": {
+                        "enum": [
+                          "ts",
+                          "js"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "script_id": {
+                        "description": "script: `scr_...`",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "slug": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "source": {
+                        "description": "scratch: the source",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "required": [
@@ -60616,6 +60891,103 @@
                   "page_context": {
                     "additionalProperties": true,
                     "description": "{route, entity_type, entity_id, time_range, selection}: what the member is looking at",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "workspace": {
+                    "additionalProperties": false,
+                    "description": "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools",
+                    "properties": {
+                      "allow_writes": {
+                        "description": "scratch: the member allows writes",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "branch": {
+                        "maxLength": 255,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "context": {
+                        "additionalProperties": false,
+                        "description": "scratch: the run context {kind, id}",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "kind": {
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "entry": {
+                        "maxLength": 255,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "files": {
+                        "additionalProperties": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "script: the editor's files, path => text",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "enum": [
+                          "scratch",
+                          "script"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "lang": {
+                        "enum": [
+                          "ts",
+                          "js"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "script_id": {
+                        "description": "script: `scr_...`",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "slug": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "source": {
+                        "description": "scratch: the source",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -89088,6 +89460,69 @@
         "x-ket-permission": "ai:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/script_versions/{id}/files": {
+      "get": {
+        "callbacks": {},
+        "description": "The source files of one built version exactly as they were built (paths relative to the script directory) and\nits package.json. Use it to read or compare old code side by side; script_versions.diff gives unified patches.\nA version whose sources are no longer in storage answers unavailable.\n",
+        "operationId": "script_versions.files",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersionsFilesOutput"
+                }
+              }
+            },
+            "description": "Get a script version's sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a script version's sources",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/users/{user_id}/cohorts": {

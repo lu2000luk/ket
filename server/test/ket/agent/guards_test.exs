@@ -18,7 +18,17 @@ defmodule Ket.Agent.GuardsTest do
       e
     end
 
-    %{prj: prj, dev: env.("dev", :development), prod: env.("prod", :production)}
+    m = Repo.insert!(%Tenancy.Member{email: "g@b.c"})
+    Repo.insert!(%Tenancy.Membership{org_id: org.id, member_id: m.id, role: "admin"})
+    agent = %Ket.Actor{kind: :agent, id: nil, org_id: org.id, on_behalf_of: m.id}
+
+    %{
+      org: org,
+      prj: prj,
+      agent: agent,
+      dev: env.("dev", :development),
+      prod: env.("prod", :production)
+    }
   end
 
   # a ready version of a new script, deployed (superseded) in dev
@@ -180,9 +190,11 @@ defmodule Ket.Agent.GuardsTest do
     {:ok, _, deploy} = Catalog.fetch("scripts.deploy")
     v = deployed_in_dev(c)
 
+    # the proposal card (#111) needs the run's scope and a member behind the agent
     prod = %{
       ctx
-      | run: %{env_id: c.prod.id, mode: :auto},
+      | run: %{id: nil, org_id: c.org.id, project_id: c.prj.id, env_id: c.prod.id, mode: :auto},
+        actor: c.agent,
         production: true,
         index: %{"scripts_deploy" => deploy}
     }

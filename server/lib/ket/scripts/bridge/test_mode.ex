@@ -6,7 +6,8 @@ defmodule Ket.Scripts.Bridge.TestMode do
   #     (`{:ket_would_do, inv, entry}`): `kv.set {key, from, to}`, `kv.incr {key, from, to}`, `net.fetch {method, url
   #     (secrets masked), body_preview}`, `events.trigger {name, props}`, any other `{op, args}`;
   #   * `mode: :mock`: reads answer from `mocks` (`kv` key => value, `connectors` name => rows, `fetch` [{url
-  #     (prefix), method?, status?, headers?, body?}], `ops` op => data); an unmocked read is `unavailable`;
+  #     (prefix), method?, status?, headers?, body?}], `ops` op => data); an unmocked read is `unavailable`, except
+  #     `config.get` (the script's own config, loaded for every ctx), which reads the real one unless mocked;
   #   * `mode: :live_read`: reads hit real data (the capability checks still apply); `fetch` mocks still answer;
   #     connectors run read-only whatever the grant (`Grants.connector/2`), and `ext.call` (a loaded Elixir function
   #     that may write anything) is a would-do in both modes, answering `mocks.ops["ext.call"]` or `{}`;
@@ -32,6 +33,14 @@ defmodule Ket.Scripts.Bridge.TestMode do
 
   # the vault never answers a test, live_read included: the value would reach a scripts:write caller (03 §11)
   def run(test, _call, "secrets.get", args, _real), do: mock(test.mocks, "secrets.get", args)
+
+  # the script's own config is not data: the runtime loads it for every ctx, so a mock run reads it unless
+  # `mocks.ops["config.get"]` overrides it (07 §5.9 `config` override)
+  def run(%{mode: :mock} = test, _call, "config.get", args, real) do
+    if is_map(test.mocks["ops"]) and Map.has_key?(test.mocks["ops"], "config.get"),
+      do: mock(test.mocks, "config.get", args),
+      else: real.()
+  end
 
   def run(%{mode: :mock} = test, _call, op, args, _real), do: mock(test.mocks, op, args)
   def run(_test, _call, _op, _args, real), do: real.()

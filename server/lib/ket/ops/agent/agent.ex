@@ -208,7 +208,39 @@ defmodule Ket.Ops.Agent.Schemas do
         additionalProperties: true,
         description:
           "{route, entity_type, entity_id, time_range, selection}: what the member is looking at"
-      }
+      },
+      workspace: workspace_input()
+    }
+
+  @doc false
+  def workspace_input,
+    do: %Schema{
+      type: :object,
+      properties: %{
+        kind: %Schema{type: :string, enum: ["scratch", "script"]},
+        source: %Schema{type: :string, maxLength: 262_144, description: "scratch: the source"},
+        lang: %Schema{type: :string, enum: ["ts", "js"]},
+        allow_writes: %Schema{type: :boolean, description: "scratch: the member allows writes"},
+        context: %Schema{
+          type: :object,
+          properties: %{kind: %Schema{type: :string}, id: %Schema{type: :string}},
+          additionalProperties: false,
+          description: "scratch: the run context {kind, id}"
+        },
+        script_id: %Schema{type: :string, description: "script: `scr_...`"},
+        slug: %Schema{type: :string, maxLength: 200},
+        branch: %Schema{type: :string, maxLength: 255},
+        entry: %Schema{type: :string, maxLength: 255},
+        files: %Schema{
+          type: :object,
+          additionalProperties: %Schema{type: :string},
+          description: "script: the editor's files, path => text"
+        }
+      },
+      required: [:kind],
+      additionalProperties: false,
+      description:
+        "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools"
     }
 
   @doc false
@@ -319,6 +351,7 @@ defmodule Ket.Ops.Agent.RunsCreate do
     attrs = %{
       message: input.message,
       page_context: input.page_context,
+      workspace: input.workspace,
       mode: Schemas.mode(input.mode),
       model_mode: Schemas.model_mode(input.model_mode),
       plan_first: input.plan_first,
@@ -400,7 +433,11 @@ defmodule Ket.Ops.Agent.MessagesSend do
 
   @impl true
   def prepare(actor, input, opts) do
-    attrs = %{message: input.message, page_context: input.page_context}
+    attrs = %{
+      message: input.message,
+      page_context: input.page_context,
+      workspace: input.workspace
+    }
 
     with {:ok, run} <- Ket.Agent.send_message(actor, opts[:target], input.run_id, attrs),
          do: {:ok, Keyword.put(opts, :result, run)}

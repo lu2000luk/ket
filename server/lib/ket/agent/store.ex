@@ -11,7 +11,7 @@ defmodule Ket.Agent.Store do
   """
   import Ecto.Query
 
-  alias Ket.Agent.{AgentEvent, AgentRun}
+  alias Ket.Agent.{AgentEvent, AgentRun, Workspace}
   alias Ket.{Error, Repo}
 
   @doc "Inserts a new run."
@@ -174,7 +174,10 @@ defmodule Ket.Agent.Store do
   defp add("tool.start", p, t), do: %{t | calls: t.calls ++ [p]}
   defp add("tool.result", p, t), do: %{t | results: Map.put(t.results, p["call_id"], p)}
 
-  @doc "The user message of a `msg.user` payload; a page context is attached as a text block (07 §5.6)."
+  @doc """
+  The user message of a `msg.user` payload; a page context (07 §5.6) and a dashboard workspace (08 §13,
+  `Ket.Agent.Workspace`) are attached as text blocks.
+  """
   def user_message(p) do
     text = p["text"] || ""
 
@@ -185,6 +188,14 @@ defmodule Ket.Agent.Store do
 
         _ ->
           text
+      end
+
+    content =
+      case Workspace.text(p["workspace"]) do
+        nil -> content
+        block -> content <> "
+
+" <> block
       end
 
     %{"role" => "user", "content" => content}

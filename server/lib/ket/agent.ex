@@ -64,7 +64,8 @@ defmodule Ket.Agent do
   # -- commands -------------------------------------------------------------------------------------------------------
 
   @doc """
-  Starts a run in `target`'s environment (07 §5.3). `attrs`: `message` (required), `page_context`, `mode`
+  Starts a run in `target`'s environment (07 §5.3). `attrs`: `message` (required), `page_context`, `workspace`
+  (the scratch or script open in the dashboard, 08 §13), `mode`
   (`:propose` default), `model_mode` (`:smart` default), `plan_first`, `budget_micros` (≤ $20), `title`.
   """
   @spec start_run(Actor.t(), map(), map()) :: {:ok, AgentRun.t()} | {:error, Error.t()}
@@ -73,6 +74,7 @@ defmodule Ket.Agent do
     model_mode = attrs[:model_mode] || :smart
 
     with {:ok, member_id} <- member(actor),
+         :ok <- workspace_ok(attrs),
          :ok <- mode_allowed(actor, target, mode),
          :ok <- admit(member_id),
          {:ok, run} <-
@@ -106,7 +108,8 @@ defmodule Ket.Agent do
   @spec send_message(Actor.t(), map(), String.t(), map()) ::
           {:ok, AgentRun.t()} | {:error, Error.t()}
   def send_message(actor, target, run_id, attrs) do
-    with {:ok, run} <- owned(actor, target, run_id, :own),
+    with :ok <- workspace_ok(attrs),
+         {:ok, run} <- owned(actor, target, run_id, :own),
          {:ok, pid} <- ensure(run, actor) do
       GenServer.call(pid, {:message, message(attrs)}, 30_000)
     end
@@ -266,11 +269,32 @@ defmodule Ket.Agent do
   defp message(attrs) do
     base = %{"text" => attrs[:message] || ""}
 
-    case page_context(attrs[:page_context]) do
-      ctx when map_size(ctx) > 0 -> Map.put(base, "page_context", ctx)
+    base =
+      case page_context(attrs[:page_context]) do
+        ctx when map_size(ctx) > 0 -> Map.put(base, "page_context", ctx)
+        _ -> base
+      end
+
+    case attrs[:workspace] do
+      %{} = ws -> Map.put(base, "workspace", ws |> Jason.encode!() |> Jason.decode!())
       _ -> base
     end
   end
+
+  @workspace_max 262_144
+
+  # the scratch or script the member works on (08 §13 agent helpers), sent with the message as text the model reads
+  defp workspace_ok(%{workspace: %{} = ws}) do
+    if byte_size(Jason.encode!(ws)) > @workspace_max,
+      do:
+        {:error,
+         Error.new(:invalid_input, "workspace is over #{div(@workspace_max, 1024)} KiB", %{
+           field: "workspace"
+         })},
+      else: :ok
+  end
+
+  defp workspace_ok(_attrs), do: :ok
 
   @context_keys ~w(route entity_type entity_id time_range selection)
   @context_max 4_000

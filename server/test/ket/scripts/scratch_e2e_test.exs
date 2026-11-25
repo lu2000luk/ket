@@ -116,4 +116,22 @@ defmodule Ket.Scripts.ScratchE2ETest do
     assert [%{event: "error", data: %{name: "RangeError", message: "boom"}}, %{event: "done"}] =
              evs
   end
+
+  # 08 §13 agent helpers: the agent reads its run with wait_ms (no polling), and the scratchpad streams it as the
+  # member it acts for
+  test "an agent's run: wait_ms answers once it is done, and its member reads it too", c do
+    agent = %Actor{kind: :agent, id: "agr_1", org_id: c.owner.org_id, on_behalf_of: c.owner.id}
+    params = %{"env_id" => c.env.id, "source" => "console.log(\"a\");
+return 41 + 1;"}
+    {:ok, %{run_id: run}} = Ops.run("scripts.scratch_run", agent, params)
+    stream = %{"env_id" => c.env.id, "run_id" => run, "wait_ms" => 15_000}
+
+    {:ok, page} = Ops.run("scripts.scratch_stream", agent, stream)
+    assert page.done
+    assert Enum.map(page.events, & &1.event) == ~w(log result done)
+    assert Enum.at(page.events, 1).data.value == 42
+
+    {:ok, mine} = Ops.run("scripts.scratch_stream", c.owner, Map.delete(stream, "wait_ms"))
+    assert mine.events == page.events
+  end
 end

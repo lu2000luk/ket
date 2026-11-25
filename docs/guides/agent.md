@@ -67,3 +67,16 @@ same run with at least one passing case and no errors, or deploying to productio
 environment, answers `precondition_failed`. The agent never grants a script new capabilities: the first deploy of a
 script that asks for them (or a version that asks for more) is yours to make.
 
+
+## In the scratchpad and the script editor
+
+Both pages have an **Agent** tab next to their output (⌘J opens it there). It works on what you see: every message
+carries the scratch or the editor's files, unsaved edits included.
+
+- **Scratchpad**: describe what the scratch should do. The agent writes it into your editor, runs it as you, reads
+  the console and fixes it until it does what you asked (each version it runs replaces the editor text; *Restore
+  yours* brings back what you had). Runs are read-only. With *Allow writes* on, the agent may ask to run with
+  writes: that run is an approval card first, and in production approving it is the confirmation.
+- **Script editor**: the agent type-checks a change and proposes it as a version. The card shows the diff against
+  your editor; *Accept into editor* puts the files in your buffer (Save commits them, Deploy ships them) and keeps
+  the version for tests, which the agent runs on real events before it may propose a deploy.
