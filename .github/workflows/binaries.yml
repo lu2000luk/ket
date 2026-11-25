@@ -1,0 +1,94 @@
+name: binaries
+
+# Single-file `ket-server` binaries (Burrito, docs/plan/11 §11), built natively on each runner (no cross-compiling):
+# every NIF (ket_wire, ket_native, ecto_libsql, argon2_elixir, duckdbex, muontrap) against the runner's ERTS, plus
+# workerd, esbuild, tsc and ket-symbolizer in the payload. Manual only (R-25); no release publishing step.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to build (empty: the ref this run was started on, e.g. a release tag)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  binary:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    env:
+      # loads mise.binaries.toml (Zig for Burrito) on top of mise.toml
+      MISE_ENV: binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux_x64
+          - runner: ubuntu-24.04-arm
+            target: linux_arm64
+          - runner: macos-15
+            target: macos_arm64
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: erlang elixir rust zig node pnpm
+      # Burrito needs xz; the Ubuntu images ship it
+      - if: runner.os == 'macOS'
+        run: command -v xz || brew install xz
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            server/deps
+            server/_build
+            !server/_build/*/lib/ket
+          key: binaries-${{ matrix.target }}-${{ hashFiles('mise.toml', 'server/mix.lock') }}
+      # the dashboard is part of the release (priv/static/app, 01 §3.3)
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web build
+      - run: mkdir -p server/priv/static/app && cp -R apps/web/dist/client/. server/priv/static/app/
+      - run: scripts/binaries/sidecars.sh ${{ matrix.target }}
+      - name: Release
+        working-directory: server
+        env:
+          MIX_ENV: prod
+          BURRITO_TARGET: ${{ matrix.target }}
+        run: |
+          mix local.hex --force && mix local.rebar --force
+          rm -rf _build/*/lib/ket
+          mix deps.get --only prod
+          mix release --overwrite
+          cp burrito_out/ket_${{ matrix.target }} "$RUNNER_TEMP/ket-server"
+      - name: Smoke test
+        env:
+          KET_ANALYTICS_DB: duckdb
+          NO_COLOR: "1"
+        run: |
+          export KET_DATA_DIR="$RUNNER_TEMP/ket-data" KET_SECRET_KEY_BASE="$(openssl rand -base64 48)"
+          bin="$RUNNER_TEMP/ket-server"
+          "$bin" version
+          "$bin" doctor --offline
+          "$bin" eval 'Ket.Analytics.DuckDB.selftest()'
+          "$bin" help > /dev/null
+      - name: Package
+        id: pkg
+        run: |
+          version="$(sed -n 's/^ *version: "\(.*\)",$/\1/p' server/mix.exs | head -1)"
+          name="ket-server-$version-${{ matrix.target }}"
+          mkdir -p "$RUNNER_TEMP/$name"
+          cp "$RUNNER_TEMP/ket-server" LICENSE NOTICE "$RUNNER_TEMP/$name/"
+          cd "$RUNNER_TEMP/$name" && shasum -a 256 ket-server LICENSE NOTICE > SHA256SUMS
+          cd "$RUNNER_TEMP" && zip -r "$name.zip" "$name"
+          echo "zip=$RUNNER_TEMP/$name.zip" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: ${{ steps.pkg.outputs.zip }}
+          if-no-files-found: error

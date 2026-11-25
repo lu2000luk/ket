@@ -4,6 +4,8 @@ defmodule Ket.Application do
 
   require Logger
 
+  alias Ket.CLI.Standalone
+
   use Boundary,
     deps: [
       Ket.AI,
@@ -12,6 +14,7 @@ defmodule Ket.Application do
       Ket.Audit,
       Ket.Behavior,
       Ket.Boot,
+      Ket.CLI,
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Compliance,
@@ -44,6 +47,25 @@ defmodule Ket.Application do
   def start(_type, _args) do
     boot = Application.get_env(:ket, :boot, [])
 
+    # the single-file binary (11 §9.2, §11): a command runs here and halts; no arguments or `start` is the server
+    if Standalone.standalone?() do
+      case Standalone.mode(Standalone.argv()) do
+        :server -> standalone_server(boot)
+        {:command, argv} -> Standalone.main(argv)
+      end
+    end
+
+    start_server(boot)
+  end
+
+  defp standalone_server(boot) do
+    case Standalone.start_distribution(System.get_env(), boot[:data_dir]) do
+      :ok -> :ok
+      {:error, message} -> Logger.warning("ket-server remote is unavailable: " <> message)
+    end
+  end
+
+  defp start_server(boot) do
     if boot[:wal_fsync] == :none and :edge in Keyword.get(boot, :roles, []),
       do: Logger.warning("ingest acks are not durable: the WAL never fsyncs (KET_WAL_FSYNC=none)")
 

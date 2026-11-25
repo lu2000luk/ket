@@ -278,6 +278,128 @@ defmodule Ket.Config do
 
   defp put_blank({var, v}, env), do: if(blank?(env[var]), do: Map.put(env, var, v), else: env)
 
+  @doc """
+  `env` with the single-file binary's defaults (11 §11) for every var that is unset or blank: `KET_DATA_DIR`
+  (`$XDG_DATA_HOME/ket`, else `~/.local/share/ket` on Linux; `~/Library/Application Support/Ket` on macOS),
+  `KET_PUBLIC_URL` (`http://localhost:8080`), the bundled `KET_WORKERD_BIN`, `KET_ESBUILD_BIN`, `KET_TSC_BIN` and
+  `KET_SYMBOLIZER_BIN` under `RELEASE_ROOT` (the unpacked payload), and `KET_WORKERD_MODE` /
+  `KET_SYMBOLIZER_MODE` = `nocgroup` on macOS or when this process has no delegated cgroup v2 subtree.
+  Options (tests): `:os` (`:linux` / `:darwin`, default this host), `:delegated?` (default `cgroup_delegated?/0`).
+  """
+  @spec standalone_env(map, keyword) :: map
+  def standalone_env(env, opts \\ []) do
+    os = Keyword.get_lazy(opts, :os, &host_os/0)
+    root = Map.get(env, "RELEASE_ROOT", "")
+
+    nocgroup? =
+      os == :darwin or not Keyword.get_lazy(opts, :delegated?, fn -> cgroup_delegated?() end)
+
+    bins =
+      for {var, rel} <- [
+            {"KET_WORKERD_BIN", "bin/workerd"},
+            {"KET_ESBUILD_BIN", "bin/esbuild"},
+            {"KET_TSC_BIN", "tsc/lib/tsc"},
+            {"KET_SYMBOLIZER_BIN", "bin/ket-symbolizer"}
+          ],
+          root != "",
+          do: {var, Path.join(root, rel)}
+
+    modes =
+      if nocgroup?,
+        do: [{"KET_WORKERD_MODE", "nocgroup"}, {"KET_SYMBOLIZER_MODE", "nocgroup"}],
+        else: []
+
+    [{"KET_DATA_DIR", standalone_data_dir(env, os)}, {"KET_PUBLIC_URL", "http://localhost:8080"}]
+    |> Enum.concat(bins ++ modes)
+    |> Enum.reject(&(elem(&1, 1) == nil))
+    |> Enum.reduce(env, &put_blank/2)
+  end
+
+  defp host_os do
+    case :os.type() do
+      {:unix, :darwin} -> :darwin
+      _ -> :linux
+    end
+  end
+
+  defp standalone_data_dir(env, :darwin),
+    do: home(env) && Path.join(home(env), "Library/Application Support/Ket")
+
+  defp standalone_data_dir(env, _linux) do
+    case non_blank(env["XDG_DATA_HOME"]) do
+      "/" <> _ = xdg -> Path.join(xdg, "ket")
+      _ -> home(env) && Path.join(home(env), ".local/share/ket")
+    end
+  end
+
+  defp home(env) do
+    case non_blank(env["HOME"]) do
+      "/" <> _ = home -> home
+      _ -> nil
+    end
+  end
+
+  defp non_blank(nil), do: nil
+  defp non_blank(v), do: if(String.trim(v) == "", do: nil, else: String.trim(v))
+
+  @doc """
+  The first-start hint of the single-file binary (11 §11): `{:hint, text}` when `env` (before
+  `standalone_env/2`) sets neither `KET_APP_DB_URL` nor an analytics backend (`KET_ANALYTICS_DB`, `KET_CH_URL`),
+  else `:ok`. `data_dir` is the defaulted `KET_DATA_DIR` the text names.
+  """
+  @spec first_run(map, String.t() | nil) :: :ok | {:hint, String.t()}
+  def first_run(env, data_dir) do
+    if Enum.all?(~w(KET_APP_DB_URL KET_ANALYTICS_DB KET_CH_URL), &blank?(env[&1])),
+      do: {:hint, first_run_text(data_dir || "$KET_DATA_DIR")},
+      else: :ok
+  end
+
+  defp first_run_text(dir) do
+    """
+    ket-server is not configured yet. ClickHouse is the default analytics database; the smallest install is one
+    node with embedded DuckDB analytics and the SQLite app DB, both under #{dir}:
+
+      export KET_ANALYTICS_DB=duckdb
+      export KET_SECRET_KEY_BASE="$(openssl rand -base64 48)"   # keep it: sessions and signed tokens use it
+      ./ket-server admin create you@example.com
+      ./ket-server
+
+    Then open http://localhost:8080. For ClickHouse set KET_CH_URL instead of KET_ANALYTICS_DB; `ket-server help`
+    lists every command, `ket-server doctor` checks the host.
+    """
+  end
+
+  @doc """
+  True when this process can write its cgroup v2 subtree (`root`, `self_cgroup` the text of /proc/self/cgroup):
+  the sidecars' `process` mode needs it (03 §3.1, 06 §2.5.2).
+  """
+  @spec cgroup_delegated?(String.t(), String.t() | nil) :: boolean
+  # fixed kernel paths, or test fixtures
+  # sobelow_skip ["Traversal.FileModule"]
+  def cgroup_delegated?(root \\ "/sys/fs/cgroup", self_cgroup \\ nil) do
+    self_cgroup = self_cgroup || read_file("/proc/self/cgroup")
+
+    with true <- File.exists?(Path.join(root, "cgroup.controllers")),
+         [_, path] <- Regex.run(~r/^0::(\S+)$/m, self_cgroup || "") do
+      file = Path.join([root, String.trim_leading(path, "/"), "cgroup.subtree_control"])
+
+      match?(
+        {:ok, %File.Stat{access: access}} when access in [:write, :read_write],
+        File.stat(file)
+      )
+    else
+      _ -> false
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read_file(path) do
+    case File.read(path) do
+      {:ok, text} -> text
+      _ -> nil
+    end
+  end
+
   # KET_DATA_DIR moves every default data path under it; a path var that is set wins
   defp data_dir_defaults(env) do
     case env |> Map.get("KET_DATA_DIR", "") |> String.trim() do
