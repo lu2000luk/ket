@@ -46,7 +46,6 @@ function Connectors() {
     <Page>
       <PageHeader
         title={t("connectors.title")}
-        description={t("connectors.description")}
         actions={
           can(project, "connectors:write") && (
             <Button onClick={() => setCreating(true)}>{t("connectors.new")}</Button>

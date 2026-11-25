@@ -185,7 +185,7 @@ function Detail({ r }: { r: Request }) {
           </p>
         )}
       </Section>
-      <Section title={t("dsr.progress")} description={t("dsr.progress_body")}>
+      <Section title={t("dsr.progress")}>
         <Progress value={pct} className="mb-4">
           <div className="flex justify-between">
             <ProgressLabel>{t("dsr.progress")}</ProgressLabel>

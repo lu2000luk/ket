@@ -213,7 +213,6 @@ function Overview({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
         <CardHeader className="flex flex-row items-start justify-between gap-2">
           <div>
             <CardTitle>{t("user.properties")}</CardTitle>
-            <CardDescription>{t("user.properties_body")}</CardDescription>
           </div>
           {can(ctx.project, "users:write") && writeId && (
             <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
@@ -336,7 +335,6 @@ function Activity({ envId, userId }: { envId: string; userId: string }) {
       <CardHeader className="flex flex-row items-start justify-between gap-2">
         <div>
           <CardTitle>{t("user.activity")}</CardTitle>
-          <CardDescription>{t("user.activity_body")}</CardDescription>
         </div>
         <Choice
           label={t("user.window")}
@@ -537,7 +535,6 @@ function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
       <Card>
         <CardHeader>
           <CardTitle>{t("user.distinct_ids")}</CardTitle>
-          <CardDescription>{t("user.distinct_ids_body")}</CardDescription>
         </CardHeader>
         <CardPanel>
           {user.distinct_ids.length === 0 ? (
@@ -570,7 +567,6 @@ function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
         <CardHeader className="flex flex-row items-start justify-between gap-2">
           <div>
             <CardTitle>{t("user.merged_ids")}</CardTitle>
-            <CardDescription>{t("user.merged_ids_body")}</CardDescription>
           </div>
           {write && (
             <Button size="sm" variant="outline" onClick={() => setMerging(true)}>

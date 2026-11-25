@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/data/parts";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -79,7 +79,6 @@ function Definition() {
           <Card>
             <CardHeader>
               <CardTitle>{t("def.properties")}</CardTitle>
-              <CardDescription>{t("def.properties_body")}</CardDescription>
             </CardHeader>
             <CardPanel className="flex flex-wrap gap-1">
               {(q.data.expected_properties ?? []).length === 0 ? (

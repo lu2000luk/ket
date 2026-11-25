@@ -58,21 +58,24 @@ export function Section({
   actions,
   children,
 }: {
-  title: string;
+  /** omitted when the card is the page's one main block (never repeat the page title) */
+  title?: string;
   description?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {/* CardTitle's look on a real heading (its default tag is a div) */}
-          <h2 className="break-words text-section">{title}</h2>
-          {description && <CardDescription>{description}</CardDescription>}
-        </div>
-        {actions}
-      </CardHeader>
+      {(title || actions) && (
+        <CardHeader className="flex flex-row flex-wrap items-start gap-4">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            {/* CardTitle's look on a real heading (its default tag is a div) */}
+            {title && <h2 className="break-words text-section">{title}</h2>}
+            {description && <CardDescription>{description}</CardDescription>}
+          </div>
+          {actions}
+        </CardHeader>
+      )}
       <CardPanel>{children}</CardPanel>
     </Card>
   );

@@ -229,7 +229,7 @@ describe("project and environment settings", () => {
       await findByRole("checkbox", { name: "Script deploys need a second member's approval" }),
     );
     const protection = (
-      await findByText("Changes that wait for a second member before they apply.")
+      await findByRole("checkbox", { name: "Script deploys need a second member's approval" })
     ).closest("[data-slot=card]") as HTMLElement;
     await user.click(within(protection).getByRole("button", { name: "Save" }));
     await waitFor(() =>

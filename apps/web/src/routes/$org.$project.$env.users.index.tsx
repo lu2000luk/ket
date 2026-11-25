@@ -59,7 +59,6 @@ function Users() {
     <div className="flex flex-col gap-6 p-6">
       <PageHeader
         title={t("users.title")}
-        description={t("users.body", { env: env.name })}
         actions={
           can(project, "cohorts:write") && (
             <Button

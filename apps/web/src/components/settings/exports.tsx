@@ -143,7 +143,6 @@ export function Destinations({
   return (
     <Section
       title={t("exports.destinations")}
-      description={t("exports.destinations_body")}
       actions={
         canWrite && <Button onClick={() => setOpen(true)}>{t("exports.add_destination")}</Button>
       }
@@ -410,7 +409,7 @@ function Runs({
   const retry = useSave("exports.retry", undefined, t("settings.queued"));
   const cancel = useSave("exports.cancel", undefined, t("settings.done"));
   return (
-    <Section title={t("exports.runs")} description={t("exports.runs_body")}>
+    <Section title={t("exports.runs")}>
       <Loaded q={q}>
         {(d) =>
           (d.runs ?? []).length === 0 ? (

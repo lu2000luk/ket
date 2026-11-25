@@ -18,8 +18,6 @@ export const compliance = {
   "consent.granted": "Granted",
   "consent.none": "nothing",
   "consent.records": "Consent records",
-  "consent.records_body":
-    "The proof ledger: every consent decision a visitor made, with the policy and banner versions shown.",
   "consent.records_empty": "No consent decisions recorded yet.",
   "consent.records_filters": "Consent record filters",
   "consent.region": "Region",
@@ -32,8 +30,6 @@ export const compliance = {
   "pii.actions": "Actions",
   "pii.actions_body":
     "What ingest does with PII per class and context. hash keeps a keyed pseudonym (not anonymization); flag_only keeps the value and adds $pii_detected.",
-  "pii.body":
-    "How this environment handles IP addresses, location, user agents and personal data found in what it ingests.",
   "pii.builtin": "built-in",
   "pii.class": "Class",
   "pii.context": "Context",
@@ -75,8 +71,6 @@ export const compliance = {
   "pii.test_findings": "Sandbox findings",
   "pii.ua_mode": "User agent",
   "pii.ua_mode_help": "parsed keeps browser, OS and device; full also stores the raw string.",
-
-  "retention.body": "How long each kind of data is kept in this environment.",
   "retention.custom": "custom",
   "retention.days": "Days",
   "retention.days_for": "Days to keep {kind}",
@@ -101,8 +95,6 @@ export const compliance = {
 
   "dsr.attempts": "Attempts",
   "dsr.back": "All requests",
-  "dsr.body":
-    "Access, erasure, objection, restriction and rectification requests from the people in your data.",
   "dsr.cancel": "Cancel request",
   "dsr.cancel_body": "Stores already processed stay processed; the rest are skipped.",
   "dsr.cancel_title": "Cancel this request?",
@@ -126,7 +118,6 @@ export const compliance = {
   "dsr.no_tasks": "The stores holding this person's data are being resolved.",
   "dsr.options": "Options",
   "dsr.progress": "Progress",
-  "dsr.progress_body": "One task per store that holds the person's data.",
   "dsr.rectify_set": "Profile properties to set (JSON)",
   "dsr.reference": "Reference",
   "dsr.region": "Region",
@@ -153,8 +144,6 @@ export const compliance = {
 
   "encryption.active_kid": "Active key",
   "encryption.backend": "Backend",
-  "encryption.body":
-    "Encryption at rest of this environment's objects and the vault keys that wrap them.",
   "encryption.created": "Created",
   "encryption.current": "Current",
   "encryption.data_keys": "Object data keys",
@@ -186,23 +175,16 @@ export const compliance = {
   "encryption.updated": "Updated",
   "encryption.values": "Values",
   "encryption.vault": "Vault",
-  "encryption.vault_body":
-    "The instance key that wraps secrets and data keys. Key ids only, never key bytes.",
   "encryption.wrap_kid": "Wrapped by",
 
   "kit.area": "Area",
-  "kit.body": "Evidence and generated documents for audits, DPAs and your privacy notice.",
   "kit.category": "Category",
   "kit.control": "What Ket provides",
   "kit.controls": "Controls",
-  "kit.controls_body":
-    "SOC 2 and ISO 27001 mapping, with the evidence pack files for each control.",
   "kit.copy": "Copy {what}",
   "kit.data": "Personal data",
   "kit.days": "Window (days)",
   "kit.evidence": "Evidence pack",
-  "kit.evidence_body":
-    "A zip for your auditor: controls, members, keys (never tokens), audit entries with checkpoint roots, deployments, requests, settings. Downloading it is audited.",
   "kit.evidence_download": "Build and download",
   "kit.evidence_files": "Evidence",
   "kit.files": "Files in the pack",
@@ -210,7 +192,6 @@ export const compliance = {
   "kit.inside": "inside the install",
   "kit.name": "Name",
   "kit.notice": "Privacy notice snippet",
-  "kit.notice_body": "Generated from this environment's retention, consent and subprocessors.",
   "kit.purpose": "Purpose",
   "kit.reapplied": "{n} erasures started again",
   "kit.reapply": "Re-apply erasures",
@@ -222,17 +203,13 @@ export const compliance = {
   "kit.since_help": "When the restored backup was taken.",
   "kit.status": "Status",
   "kit.subprocessors": "Subprocessors",
-  "kit.subprocessors_body": "Generated from this install's configuration, so it cannot drift.",
   "kit.subprocessors_md": "Subprocessor list (markdown)",
 
   "audit.actor": "Actor",
   "audit.actor_kind": "Actor kind",
   "audit.add_sink": "Add sink",
-  "audit.add_sink_body": "Stream every audit entry as canonical JSON to your SIEM or archive.",
   "audit.at_checkpoint": "At checkpoint",
   "audit.backfill": "Send the existing log first",
-  "audit.body":
-    "Every change and sensitive read in this organization, with tamper evidence and streaming.",
   "audit.chain_bad": "Problems found",
   "audit.chain_ok": "Verified",
   "audit.changes": "Changes",

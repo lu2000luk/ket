@@ -62,7 +62,6 @@ export const crashes = {
   "crashes.settings": "Crash settings",
   "crashes.size": "Size",
   "crashes.stack": "Stack trace",
-  "crashes.subtitle": "Every crash occurrence as received, newest first; Issues groups them.",
   "crashes.tags": "Tags",
   "crashes.threads": "Threads",
   "crashes.time": "Time",

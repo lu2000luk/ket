@@ -698,7 +698,6 @@ function AlertRules() {
         <CardTitle>
           <h2>{t("issues.alert_rules")}</h2>
         </CardTitle>
-        <CardDescription>{t("issues.alert_rules_body")}</CardDescription>
       </CardHeader>
       <CardPanel className="flex flex-col gap-2">
         {q.isPending ? (

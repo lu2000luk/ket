@@ -6,11 +6,10 @@ import { type FormEvent, useState } from "react";
 import { EnvLink, Page, PageHeader, StatusBadge, useBase, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -63,7 +62,6 @@ function ScriptsPage() {
     <Page>
       <PageHeader
         title={t("scripts.title")}
-        description={t("scripts.description", { env: env.name })}
         actions={
           can(project, "scripts:write") && (
             <Button onClick={() => setCreating(true)}>
@@ -163,7 +161,6 @@ function Hooks({ envId }: { envId: string }) {
     <Card>
       <CardHeader>
         <CardTitle>{t("scripts.hooks")}</CardTitle>
-        <CardDescription>{t("scripts.hooks_body")}</CardDescription>
       </CardHeader>
       <CardPanel>
         {q.isError ? (
@@ -219,7 +216,6 @@ function Settings() {
     <Card>
       <CardHeader>
         <CardTitle>{t("scripts.settings")}</CardTitle>
-        <CardDescription>{t("scripts.settings_body")}</CardDescription>
       </CardHeader>
       <CardPanel className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <form
@@ -343,7 +339,6 @@ function NewScript({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{t("scripts.new")}</DialogTitle>
-            <DialogDescription>{t("scripts.new_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
             <Field>

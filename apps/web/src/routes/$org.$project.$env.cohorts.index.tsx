@@ -10,7 +10,7 @@ import { SaveCohortDialog } from "@/components/data/save-cohort";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -65,7 +65,6 @@ function Cohorts() {
     <div className="flex flex-col gap-6 p-6">
       <PageHeader
         title={t("cohorts.title")}
-        description={t("cohorts.body")}
         actions={
           write && (
             <>
@@ -85,7 +84,6 @@ function Cohorts() {
         <Card>
           <CardHeader>
             <CardTitle>{t("cohorts.new")}</CardTitle>
-            <CardDescription>{t("cohorts.new_body")}</CardDescription>
           </CardHeader>
           <CardPanel className="flex flex-col gap-4">
             <RulesEditor

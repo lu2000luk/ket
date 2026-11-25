@@ -84,7 +84,6 @@ function ReleasesPage() {
     <div className="flex flex-col gap-4 p-6">
       <PageHeader
         title={t("releases.title")}
-        description={t("releases.subtitle")}
         actions={
           can(project, "releases:write") && (
             <Button onClick={() => setCreating(true)}>

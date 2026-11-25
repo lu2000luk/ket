@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { PageHeader } from "@/components/page";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Radio, RadioGroup } from "@/components/ui/radio-group";
 import { t } from "@/lib/i18n";
@@ -27,13 +27,11 @@ export const Route = createFileRoute("/account/appearance")({ component: Appeara
 
 function Choice<T extends string>({
   label,
-  description,
   value,
   options,
   onChange,
 }: {
   label: string;
-  description: string;
   value: T;
   options: [T, ReactNode][];
   onChange: (v: T) => void;
@@ -42,7 +40,6 @@ function Choice<T extends string>({
     <Card>
       <CardHeader>
         <CardTitle>{label}</CardTitle>
-        <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardPanel>
         <RadioGroup
@@ -73,7 +70,6 @@ function Appearance() {
       <PageHeader title={t("account.appearance")} />
       <Choice
         label={t("appearance.theme")}
-        description={t("appearance.theme_body")}
         value={theme}
         options={[
           ["light", t("appearance.light")],
@@ -87,7 +83,6 @@ function Appearance() {
       />
       <Choice
         label={t("appearance.base")}
-        description={t("appearance.base_body")}
         value={base}
         options={BASES.map((b) => [b, t(`appearance.base_${b}`)])}
         onChange={(v) => {
@@ -97,7 +92,6 @@ function Appearance() {
       />
       <Choice
         label={t("appearance.accent")}
-        description={t("appearance.accent_body")}
         value={accent}
         options={ACCENTS.map((a) => [
           a,
@@ -113,7 +107,6 @@ function Appearance() {
       />
       <Choice
         label={t("appearance.density")}
-        description={t("appearance.density_body")}
         value={density}
         options={[
           ["comfortable", t("appearance.comfortable")],
@@ -123,13 +116,6 @@ function Appearance() {
           setDensity(v);
           setDensityState(v);
         }}
-      />
-      <Choice
-        label={t("appearance.locale")}
-        description={t("appearance.locale_body")}
-        value="en"
-        options={[["en", "English"]]}
-        onChange={() => {}}
       />
     </>
   );

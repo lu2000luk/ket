@@ -56,7 +56,6 @@ function Configs() {
     <Page>
       <PageHeader
         title={t("configs.title")}
-        description={t("configs.description", { env: env.name })}
         actions={write && <Button onClick={() => setEditing("new")}>{t("configs.new")}</Button>}
       />
       {q.isError ? (

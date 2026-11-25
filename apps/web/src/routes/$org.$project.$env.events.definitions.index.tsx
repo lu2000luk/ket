@@ -50,7 +50,7 @@ function Definitions() {
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <PageHeader title={t("defs.title")} description={t("defs.body")} />
+      <PageHeader title={t("defs.title")} />
       <Card>
         <CardPanel className="flex flex-wrap items-end gap-4">
           <Field className="w-72">

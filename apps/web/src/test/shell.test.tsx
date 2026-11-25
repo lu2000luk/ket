@@ -95,9 +95,13 @@ describe("env chrome", () => {
     );
   });
 
-  it("pages of later steps show a placeholder inside the shell", async () => {
-    const { findByText } = renderRoute("/acme/app/production/behavior", { api: signedInApi() });
-    expect(await findByText("Behavior spaces is not available yet")).toBeTruthy();
+  it("pages that are not built are not found and stay out of the nav (no placeholders)", async () => {
+    const { findByText, findByRole } = renderRoute("/acme/app/production/behavior", {
+      api: signedInApi(),
+    });
+    expect(await findByText("Page not found")).toBeTruthy();
+    const nav = await findByRole("navigation", { name: "Main" });
+    expect(within(nav).queryByRole("link", { name: "Behavior spaces" })).toBeNull();
   });
 });
 
@@ -235,13 +239,10 @@ describe("sidebar (DESIGN.md Sidebar)", () => {
 
   it("the section of the current page opens even when stored collapsed", async () => {
     localStorage.setItem(SECTIONS, JSON.stringify({ flags: false }));
-    const { findByRole } = renderRoute("/acme/app/staging/behavior", { api: signedInApi() });
+    const { findByRole } = renderRoute("/acme/app/staging/flags", { api: signedInApi() });
     const nav = await navOf(findByRole);
-    const link = within(nav).getByRole("link", { name: "Behavior spaces" });
+    const link = within(nav).getByRole("link", { name: "Flags" });
     expect(link.getAttribute("aria-current")).toBe("page");
-    expect(
-      within(nav).getByRole("link", { name: "Flags" }).getAttribute("aria-current"),
-    ).toBeNull();
   });
 
   it("a nested item is current without its parent", async () => {
@@ -291,21 +292,19 @@ describe("sidebar (DESIGN.md Sidebar)", () => {
   });
 
   it("pins the current page from the top bar under its title, in every env", async () => {
-    const { findByRole, user, router } = renderRoute("/acme/app/staging/behavior", {
+    const { findByRole, user, router } = renderRoute("/acme/app/staging/jobs", {
       api: signedInApi(),
     });
-    await findByRole("heading", { name: "Behavior spaces is not available yet" });
+    await findByRole("heading", { level: 1, name: "Jobs" });
     await user.click(await findByRole("button", { name: "Pin this page to the sidebar" }));
     const nav = await navOf(findByRole);
-    const pin = within(nav).getByRole("link", { name: "Behavior spaces is not available yet" });
-    expect(pin.getAttribute("href")).toBe("/acme/app/staging/behavior");
+    const pin = within(nav).getAllByRole("link", { name: "Jobs" })[0];
+    expect(pin.getAttribute("href")).toBe("/acme/app/staging/jobs");
     await router.navigate({ href: "/acme/app/production" });
     await waitFor(() =>
-      expect(
-        within(nav)
-          .getByRole("link", { name: "Behavior spaces is not available yet" })
-          .getAttribute("href"),
-      ).toBe("/acme/app/production/behavior"),
+      expect(within(nav).getAllByRole("link", { name: "Jobs" })[0].getAttribute("href")).toBe(
+        "/acme/app/production/jobs",
+      ),
     );
   });
 

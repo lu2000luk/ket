@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogDescription,
   DialogHeader,
   DialogPanel,
   DialogPopup,
@@ -51,10 +50,9 @@ function Environments() {
   return (
     <SettingsPage
       title={t("nav.environments")}
-      description={t("settings.environments_body")}
       actions={admin && <Button onClick={() => setOpen(true)}>{t("settings.env_create")}</Button>}
     >
-      <Section title={t("nav.environments")}>
+      <Section>
         <Loaded q={q}>
           {(d) => (
             <Table aria-label={t("nav.environments")}>
@@ -100,7 +98,6 @@ function Environments() {
         <DialogPopup>
           <DialogHeader>
             <DialogTitle>{t("settings.env_create")}</DialogTitle>
-            <DialogDescription>{t("settings.env_create_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <SettingsForm

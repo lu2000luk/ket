@@ -47,7 +47,7 @@ function UserStore() {
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <PageHeader title={t("store.title")} description={t("store.body")} />
+      <PageHeader title={t("store.title")} />
       <Card>
         <CardPanel>
           <form className="flex flex-wrap items-end gap-2" onSubmit={find}>

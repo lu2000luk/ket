@@ -1,6 +1,6 @@
 // Loading, empty, no-access and error states every page reuses (08 §2.6, §2.8: 403 is inline, not a redirect).
 import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
-import { CircleAlert, Construction, Copy, Inbox, Lock, SearchX } from "lucide-react";
+import { CircleAlert, Copy, Inbox, Lock, SearchX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -204,18 +204,6 @@ export function NotFound() {
         {t("state.go_home")}
       </Button>
     </State>
-  );
-}
-
-/** A nav area whose page is built by a later roadmap step. */
-export function NotBuilt({ area }: { area: string }) {
-  return (
-    <State
-      level={1}
-      icon={<Construction aria-hidden />}
-      title={t("state.not_built", { area })}
-      description={t("state.not_built_body")}
-    />
   );
 }
 

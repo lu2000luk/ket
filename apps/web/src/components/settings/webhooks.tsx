@@ -402,7 +402,7 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
   const redeliver = useSave("webhooks.redeliver", undefined, t("settings.queued"));
   const [open, setOpen] = useState<Schemas["WebhookDelivery"] | null>(null);
   return (
-    <Section title={t("webhooks.deliveries")} description={t("webhooks.deliveries_body")}>
+    <Section title={t("webhooks.deliveries")}>
       <Loaded q={q}>
         {(d) =>
           (d.deliveries ?? []).length === 0 ? (
@@ -555,7 +555,6 @@ export function IncomingWebhooks({
   return (
     <Section
       title={t("webhooks.incoming")}
-      description={t("webhooks.incoming_body")}
       actions={
         canWrite && <Button onClick={() => setOpen(true)}>{t("webhooks.add_incoming")}</Button>
       }
@@ -610,7 +609,6 @@ export function IncomingWebhooks({
         <DialogPopup className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t("webhooks.add_incoming")}</DialogTitle>
-            <DialogDescription>{t("webhooks.add_incoming_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <SettingsForm

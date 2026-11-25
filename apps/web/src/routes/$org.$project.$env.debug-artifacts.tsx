@@ -62,7 +62,7 @@ function ArtifactsPage() {
   if (!can(project, "artifacts:read")) return <NoAccess />;
   return (
     <div className="flex flex-col gap-6 p-6">
-      <PageHeader title={t("artifacts.title")} description={t("artifacts.subtitle")} />
+      <PageHeader title={t("artifacts.title")} />
       {can(project, "artifacts:write") && <UploadForm />}
       <Uploads onShowArtifacts={setUploadFilter} />
       <Artifacts uploadId={uploadFilter} onClearUpload={() => setUploadFilter(undefined)} />
@@ -500,7 +500,6 @@ function Symbolizer({ orgId }: { orgId: string }) {
         <CardTitle>
           <h2>{t("artifacts.symbolizer")}</h2>
         </CardTitle>
-        <CardDescription>{t("artifacts.symbolizer_body")}</CardDescription>
       </CardHeader>
       <CardPanel>
         {q.isPending ? (

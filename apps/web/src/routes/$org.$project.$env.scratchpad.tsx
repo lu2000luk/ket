@@ -20,7 +20,7 @@ function ScratchpadPage() {
   const ctx = search.kind && search.id ? (search as ScratchContext) : undefined;
   return (
     <div className="flex flex-col gap-4 p-6">
-      <PageHeader title={t("scratch.title")} description={t("scratch.description")} />
+      <PageHeader title={t("scratch.title")} />
       {/* a new context remounts with its prefilled line */}
       <Scratchpad
         key={`${env.id}:${ctx?.kind ?? ""}:${ctx?.id ?? ""}`}

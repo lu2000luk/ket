@@ -78,7 +78,7 @@ function ClustersPage() {
           {t("fb.back")}
         </Button>
       </div>
-      <PageHeader title={t("fb.clusters")} description={t("fb.clusters_body")} />
+      <PageHeader title={t("fb.clusters")} />
       {triageOff && (
         <Alert variant="info">
           <AlertDescription>

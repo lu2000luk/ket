@@ -96,7 +96,6 @@ function IssuesPage() {
     <div className="flex flex-col gap-4 p-6">
       <PageHeader
         title={t("issues.title")}
-        description={t("issues.subtitle")}
         actions={
           can(project, "crashes:read") && (
             <Button

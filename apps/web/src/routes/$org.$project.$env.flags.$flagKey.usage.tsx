@@ -103,7 +103,6 @@ function Usage() {
       <Card>
         <CardHeader>
           <CardTitle>{t("flags.code_refs")}</CardTitle>
-          <CardDescription>{t("flags.code_refs_help")}</CardDescription>
         </CardHeader>
         <CardPanel className="flex flex-col gap-3">
           {refs.isError ? (

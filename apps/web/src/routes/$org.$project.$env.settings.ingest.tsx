@@ -28,7 +28,7 @@ function IngestSettings() {
     { staleTime: 0 },
   );
   return (
-    <SettingsPage title={t("nav.ingest")} description={t("settings.ingest_body")}>
+    <SettingsPage title={t("nav.ingest")}>
       <Section title={t("settings.ingest_rules")}>
         <Loaded q={q}>
           {(s) => (

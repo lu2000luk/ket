@@ -84,7 +84,6 @@ function SurveysPage() {
     <Page>
       <PageHeader
         title={t("fb.surveys")}
-        description={t("fb.surveys_body")}
         actions={
           can(project, "surveys:write") && (
             <Button onClick={() => setCreating(true)}>

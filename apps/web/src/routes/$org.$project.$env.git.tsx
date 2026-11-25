@@ -21,7 +21,6 @@ function GitPage() {
     <Page>
       <PageHeader
         title={t("repo.title")}
-        description={t("repo.description")}
         actions={
           <EnvLink
             to="/settings/git"

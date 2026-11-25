@@ -59,7 +59,6 @@ function GitSettings() {
     <Page>
       <PageHeader
         title={t("git.title")}
-        description={t("git.description")}
         actions={<EnvLink to="/git">{t("repo.browse")}</EnvLink>}
       />
       {!repo.data ? (
@@ -483,7 +482,6 @@ function Remotes() {
     <Card>
       <CardHeader>
         <CardTitle>{t("git.remotes")}</CardTitle>
-        <CardDescription>{t("git.remotes_body")}</CardDescription>
       </CardHeader>
       <CardPanel className="flex flex-col gap-3">
         {q.isError ? (

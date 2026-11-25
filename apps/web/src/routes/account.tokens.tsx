@@ -14,7 +14,7 @@ function Tokens() {
   const { me } = Route.useRouteContext();
   return (
     <>
-      <PageHeader title={t("keys.tokens_title")} description={t("keys.tokens_intro")} />
+      <PageHeader title={t("keys.tokens_title")} />
       {me.orgs.length === 0 && <p className="text-muted-foreground text-sm">{t("keys.no_orgs")}</p>}
       {me.orgs.map((org) => (
         <Card key={org.id}>

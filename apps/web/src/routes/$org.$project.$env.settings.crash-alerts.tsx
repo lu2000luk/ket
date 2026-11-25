@@ -139,7 +139,6 @@ function Alerts() {
     <div className="flex max-w-5xl flex-col gap-4 p-6">
       <PageHeader
         title={t("alerts.title")}
-        description={t("alerts.subtitle")}
         actions={
           writable && (
             <Button onClick={() => open("new")}>

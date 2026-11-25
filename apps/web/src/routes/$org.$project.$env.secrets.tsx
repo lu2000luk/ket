@@ -58,7 +58,6 @@ function Secrets() {
     <Page>
       <PageHeader
         title={t("secrets.title")}
-        description={t("secrets.description", { env: env.name })}
         actions={
           write && <Button onClick={() => setDialog({ kind: "new" })}>{t("secrets.new")}</Button>
         }

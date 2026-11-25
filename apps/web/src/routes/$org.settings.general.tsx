@@ -16,7 +16,7 @@ function OrgGeneral() {
     if (o.slug && o.slug !== org.slug) void navigate({ href: `/${o.slug}/settings/general` });
   });
   return (
-    <SettingsPage title={t("settings.org_general")} description={org.name}>
+    <SettingsPage title={t("settings.org_general")}>
       <Section title={t("settings.org")} description={t("settings.org_body")}>
         <Loaded q={q}>
           {(o) => (

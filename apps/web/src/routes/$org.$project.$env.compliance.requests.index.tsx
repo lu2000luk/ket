@@ -85,7 +85,6 @@ function RequestsPage() {
   return (
     <SettingsPage
       title={t("nav.requests")}
-      description={t("dsr.body")}
       actions={
         can(project, "dsr:write") && (
           <Button onClick={() => setOpen(true)}>

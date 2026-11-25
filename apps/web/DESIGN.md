@@ -16,6 +16,18 @@ brighter surface step plus a 1px border. The house skills in `.claude/skills` (`
 `design-taste-frontend`) apply where they do not contradict this file; this file wins (no shadows, stone dark default,
 this density).
 
+## No useless text (owner rule, binding)
+
+- **No description under page titles.** A page never explains what it is. A subtitle (`PageHeader description`) is
+  only for live facts: counts, status, the branch/env/currency shown, an id. There is no default text anywhere.
+- **Never repeat the page title** as a section or card heading; a page with one main block has no section heading
+  (settings `Section` without `title`).
+- **No roadmap or meta text** ("comes in a later version", "not available yet", "coming soon"). Hide the feature
+  instead: an unbuilt nav item carries `unbuilt: true` in `lib/nav.ts` and stays out of the nav; its URL is not found.
+- **No helper text that restates a label or the obvious.** Field and section hints only for formats, limits or
+  consequences ("Shortening asks first", "at most 366 days").
+- **Empty states:** one short line plus the action. **Dialogs:** no intro paragraph unless it states a consequence.
+
 ## Tokens (defined once in `src/styles.css`, used everywhere; no ad-hoc values in pages)
 
 - **Spacing:** 4px grid. Within a group 8 (`gap-2`), between groups 16–24 (`gap-4`/`gap-6`), between sections 32
@@ -110,10 +122,10 @@ this density).
   - *Data:* the env nav comes only from `lib/nav.ts` (sections, items, perms, `g` keys, children); area pages add
     their item there and the layout, rail, palette, shortcut sheet and breadcrumb follow. Org and account pages
     pass their own `NavGroup`/`NavLink` children.
-- **Page contract:** every route renders `<Page>` with `<PageHeader title description? meta? actions? overflow? tabs?
+- **Page contract:** every route renders `<Page>` with `<PageHeader title description? (live facts only) meta? actions? overflow? tabs?
   breadcrumb?>` and then sections. Content max width 1200 for reading pages (settings, forms ≤ 640); data pages
   (tables, charts, editors) use the full width.
-- **Page header:** title 20, description 13 (max 640 wide), meta 12 with `·` separators and at most one badge, 4
+- **Page header:** title 20, an optional live-fact subtitle 13, meta 12 with `·` separators and at most one badge, 4
   apart. Actions sit right, vertically centered on the title's 28px line, 8 apart, 32 high; destructive and rare
   actions go in the trailing `⋯` (`overflow` = `MenuItem`s; destructive last after a separator), never as loose red
   text. The path shows once: `breadcrumb` crumbs go to the top bar (they replace the area label there), never again in
@@ -175,14 +187,14 @@ this density).
   timezone in one footer line; "view as table"/CSV; no decorative animation. Loading is `ChartSkeleton` (dashed grid
   + pulsing path), never a spinner.
 - **Filters:** chips, URL-synced, visible active state, "Clear all"; the time-range picker sits top right.
-- **Forms and settings:** single column ≤ 640, labels above, one-line hints, "(optional)" instead of asterisks,
-  validate on blur with specific messages, sections with a title and description on the left or above, save bar for
+- **Forms and settings:** single column ≤ 640, labels above, hints only for formats, limits or consequences, "(optional)" instead of asterisks,
+  validate on blur with specific messages, sections with a title above (none when the section is the page's one block), save bar for
   multi-field forms, optimistic toggles with rollback.
 - **States:** loading shows nothing under ~200ms, then a skeleton shaped like the final layout; stale data stays
-  visible while refetching. Empty states explain the area and give one action (a button or a code snippet), distinct
+  visible while refetching. Empty states are one short line plus one action (a button or a code snippet), distinct
   for first-run, no-results and error. Page level: a 20 icon in a 40 tile, a 14/600 title, max 360 wide. Inside a
   widget (`widget:` variant = in a `Panel`, card or table cell) the empty state keeps the widget's normal height: a
-  16 muted icon without a tile, a 13/500 title, a 12 description. Errors are per widget with Retry and copyable details. Destructive actions:
+  16 muted icon without a tile, a 13/500 title. Errors are per widget with Retry and copyable details. Destructive actions:
   Undo toast if reversible, typed-name confirmation only if irreversible.
 - **Avatars and entity icons:** an uploaded image wins; otherwise a generated DiceBear "glass" icon, rendered locally
   (`lib/identicon.ts`: `createAvatar(glass, { seed })` → data URI, style module lazy-loaded, LRU per seed and size;
@@ -232,7 +244,7 @@ control heights `--control-xs…lg`, `--row-h`, `--topbar-h`, `--sidebar-w`, `--
 (`--background`, `--border`, `--muted-foreground`, `--primary` = brand…) map onto the ramp, so house components follow.
 The contrast targets are checked per token in the comments above `:root` and `.dark`.
 
-- `components/page.tsx`: `Page` (`width="full" | "reading" | "form"`), `PageHeader` (title, description, meta,
+- `components/page.tsx`: `Page` (`width="full" | "reading" | "form"`), `PageHeader` (title, live-fact description, meta,
   actions, `overflow` menu items, tabs, breadcrumb → top bar), `OverflowMenu`, `PageTabs`, `Breadcrumb`, `Section`,
   `SectionHeader`, `Panel` (the one card surface), `FactsList`, `DetailLayout`, `BuilderLayout`, `ListRow`.
 - `components/data-grid.tsx`: `DataGrid` (sticky header, density toggle, numeric columns with units, `lines={2}`,

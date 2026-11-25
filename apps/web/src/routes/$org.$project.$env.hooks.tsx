@@ -78,7 +78,7 @@ function HooksPage() {
   const { project } = Route.useRouteContext();
   return (
     <Page>
-      <PageHeader title={t("hooks.title")} description={t("hooks.description")} />
+      <PageHeader title={t("hooks.title")} />
       <Tabs defaultValue="registry">
         <TabsList>
           <TabsTab value="registry">{t("hooks.registry")}</TabsTab>

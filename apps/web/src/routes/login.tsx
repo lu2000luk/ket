@@ -4,7 +4,7 @@ import { CircleAlert, Info } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError, useApi } from "@/lib/api";
@@ -56,7 +56,6 @@ function LoginPage() {
           <CardTitle>
             <h1>{t("login.title")}</h1>
           </CardTitle>
-          <CardDescription>{t("login.subtitle")}</CardDescription>
         </CardHeader>
         <CardPanel className="flex flex-col gap-4">
           {instance.data?.setup_required && (

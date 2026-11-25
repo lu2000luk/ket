@@ -51,11 +51,11 @@ function Consent() {
   const { project, env } = Route.useRouteContext();
   const q = useOpQuery<Schemas["ConsentConfig"]>("consent_configs.get", { env_id: env.id });
   return (
-    <SettingsPage title={t("nav.consent")} description={t("settings.consent_body")}>
+    <SettingsPage title={t("nav.consent")}>
       <Loaded q={q}>
         {(c) => (
           <>
-            <Section title={t("settings.consent_config")}>
+            <Section>
               <OpSettings
                 value={c}
                 update="consent_configs.update"
@@ -85,13 +85,13 @@ function Consent() {
                 ]}
               />
             </Section>
-            <Section title={t("settings.region_map")} description={t("settings.region_map_body")}>
+            <Section title={t("settings.region_map")}>
               <JsonView label={t("settings.region_map")} value={c.region_map ?? {}} />
             </Section>
           </>
         )}
       </Loaded>
-      <Section title={t("settings.banner_snippet")} description={t("settings.banner_snippet_body")}>
+      <Section title={t("settings.banner_snippet")}>
         <CodeBlock label={t("settings.banner_snippet")} text={SNIPPET} />
       </Section>
       <Records />
@@ -124,7 +124,7 @@ function Records() {
   }
 
   return (
-    <Section title={t("consent.records")} description={t("consent.records_body")}>
+    <Section title={t("consent.records")}>
       <form
         aria-label={t("consent.records_filters")}
         className="mb-4 flex flex-wrap items-end gap-3"

@@ -100,7 +100,7 @@ function Explorer() {
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <PageHeader title={t("explore.title")} description={t("explore.body")} />
+      <PageHeader title={t("explore.title")} />
       <Card>
         <CardPanel className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end gap-4">

@@ -95,7 +95,6 @@ function FlagsPage() {
     <Page>
       <PageHeader
         title={t("flags.title")}
-        description={t("flags.subtitle")}
         actions={
           can(project, "flags:write") && (
             <Button className="ms-auto" onClick={() => setCreate(true)}>
@@ -284,8 +283,13 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
           empty={
             <EmptyState
               variant={needle ? "no-results" : "first-run"}
-              title={configOnly ? t("flags.no_configs") : t("flags.none")}
-              description={needle ? t("flags.none_match") : t("flags.none_body")}
+              title={
+                needle
+                  ? t("flags.none_match")
+                  : configOnly
+                    ? t("flags.no_configs")
+                    : t("flags.none")
+              }
             />
           }
         />

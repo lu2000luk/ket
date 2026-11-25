@@ -143,7 +143,6 @@ function SessionsCard() {
     <Card>
       <CardHeader>
         <CardTitle>{t("security.sessions")}</CardTitle>
-        <CardDescription>{t("security.sessions_body")}</CardDescription>
       </CardHeader>
       <CardPanel>
         {q.isPending ? (

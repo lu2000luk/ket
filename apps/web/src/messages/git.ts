@@ -2,8 +2,6 @@
 export const gitBrowser = {
   "nav.repository": "Repository",
   "repo.title": "Repository",
-  "repo.description":
-    "The project's git repository: files, history, diffs and blame on any branch or tag.",
   "repo.settings": "Git settings",
   "repo.browse": "Browse files",
   "repo.ref": "Branch or tag",

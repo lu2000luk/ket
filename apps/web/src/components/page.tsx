@@ -69,6 +69,7 @@ export function PageHeader({
   className,
 }: {
   title: ReactNode;
+  /** live facts only (counts, status, the env/branch/currency shown, an id); never what the page is (DESIGN.md) */
   description?: ReactNode;
   /** at most one primary action (DESIGN.md checklist 1); the rest secondary or ghost; 32 high */
   actions?: ReactNode;

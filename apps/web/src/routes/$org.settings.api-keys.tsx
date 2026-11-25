@@ -17,7 +17,7 @@ function ApiKeys() {
   const { me, org } = Route.useRouteContext();
   return (
     <Page>
-      <PageHeader title={t("keys.title")} description={t("keys.intro")} />
+      <PageHeader title={t("keys.title")} />
       {can(org, "keys:read") ? (
         <KeysManager
           scope={{ mode: "org", org, memberId: me.member.id, canWrite: can(org, "keys:write") }}

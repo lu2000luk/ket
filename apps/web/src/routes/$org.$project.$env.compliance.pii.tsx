@@ -61,7 +61,7 @@ function PiiPage() {
   });
   const rules = useOpQuery<Rules>("pii_rules.list", { env_id: env.id, limit: 200 });
   return (
-    <SettingsPage title={t("nav.pii")} description={t("pii.body")}>
+    <SettingsPage title={t("nav.pii")}>
       <Section title={t("pii.privacy")} description={t("pii.privacy_body")}>
         <Loaded q={privacy}>
           {(p) => (

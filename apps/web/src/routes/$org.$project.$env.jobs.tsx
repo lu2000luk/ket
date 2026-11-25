@@ -39,7 +39,7 @@ interface DeadLetter {
 function Jobs() {
   return (
     <Page>
-      <PageHeader title={t("jobs.title")} description={t("jobs.description")} />
+      <PageHeader title={t("jobs.title")} />
       <Schedules />
       <DeadLetters />
     </Page>

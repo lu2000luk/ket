@@ -41,7 +41,7 @@ function EncryptionPage() {
     t("encryption.rotated"),
   );
   return (
-    <SettingsPage title={t("nav.encryption")} description={t("encryption.body")}>
+    <SettingsPage title={t("nav.encryption")}>
       <Section
         title={t("encryption.data_keys")}
         description={t("encryption.data_keys_body")}
@@ -129,7 +129,6 @@ function Vault() {
   return (
     <Section
       title={t("encryption.vault")}
-      description={t("encryption.vault_body")}
       actions={
         <ConfirmButton
           label={t("encryption.rewrap")}

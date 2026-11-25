@@ -121,7 +121,6 @@ function Live() {
     <div className="flex flex-col gap-6 p-6">
       <PageHeader
         title={t("live.title")}
-        description={t("live.body")}
         actions={
           <>
             <Badge

@@ -3,8 +3,8 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/lib/api";
 import { roleLabel, t } from "@/lib/i18n";
@@ -52,7 +52,6 @@ function Profile() {
             <Field>
               <FieldLabel>{t("login.email")}</FieldLabel>
               <Input value={me.member.email} readOnly />
-              <FieldDescription>{t("account.email_help")}</FieldDescription>
             </Field>
             <div>
               <Button type="submit" loading={save.isPending}>
@@ -65,7 +64,6 @@ function Profile() {
       <Card>
         <CardHeader>
           <CardTitle>{t("account.memberships")}</CardTitle>
-          <CardDescription>{t("account.memberships_body")}</CardDescription>
         </CardHeader>
         <CardPanel>
           <ul className="flex flex-col gap-2 text-sm">

@@ -70,10 +70,7 @@ function ReleaseView() {
           {t("releases.back")}
         </Button>
       </div>
-      <PageHeader
-        title={<span className="break-all font-mono">{version}</span>}
-        description={t("releases.release")}
-      />
+      <PageHeader title={<span className="break-all font-mono">{version}</span>} />
       <Health version={version} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         {can(project, "issues:read") ? (

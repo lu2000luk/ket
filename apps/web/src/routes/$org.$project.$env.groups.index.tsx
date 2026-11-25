@@ -96,7 +96,6 @@ function Groups() {
     <div className="flex flex-col gap-6 p-6">
       <PageHeader
         title={t("groups.title")}
-        description={t("groups.body")}
         actions={
           type && (
             <>

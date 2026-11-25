@@ -96,7 +96,6 @@ function CrashesPage() {
     <Page>
       <PageHeader
         title={t("crashes.title")}
-        description={t("crashes.subtitle")}
         actions={
           <div className="flex flex-wrap gap-2">
             {can(project, "issues:read") && (

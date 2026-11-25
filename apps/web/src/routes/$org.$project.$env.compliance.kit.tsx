@@ -40,7 +40,7 @@ export const Route = createFileRoute("/$org/$project/$env/compliance/kit")({
 function KitPage() {
   const { org, project } = Route.useRouteContext();
   return (
-    <SettingsPage title={t("nav.kit")} description={t("kit.body")}>
+    <SettingsPage title={t("nav.kit")}>
       {can(org, "compliance:admin") && <Evidence />}
       {can(org, "compliance:read") && <Controls />}
       {can(org, "compliance:read") && <Subprocessors />}
@@ -77,7 +77,7 @@ function Evidence() {
   }
 
   return (
-    <Section title={t("kit.evidence")} description={t("kit.evidence_body")}>
+    <Section title={t("kit.evidence")}>
       <form className="flex flex-wrap items-end gap-3" onSubmit={submit}>
         <Field className="w-40">
           <FieldLabel>{t("kit.days")}</FieldLabel>
@@ -114,7 +114,7 @@ function Controls() {
     org_id: org.id,
   });
   return (
-    <Section title={t("kit.controls")} description={t("kit.controls_body")}>
+    <Section title={t("kit.controls")}>
       <Loaded q={q}>
         {(d) => (
           <div className="overflow-x-auto">
@@ -159,7 +159,7 @@ function Subprocessors() {
     org_id: org.id,
   });
   return (
-    <Section title={t("kit.subprocessors")} description={t("kit.subprocessors_body")}>
+    <Section title={t("kit.subprocessors")}>
       <Loaded q={q}>
         {(d) => (
           <div className="flex flex-col gap-4">
@@ -202,7 +202,7 @@ function Notice() {
     env_id: env.id,
   });
   return (
-    <Section title={t("kit.notice")} description={t("kit.notice_body")}>
+    <Section title={t("kit.notice")}>
       <Loaded q={q}>
         {(d) => <MarkdownBlock label={t("kit.notice")} text={d.markdown ?? ""} />}
       </Loaded>

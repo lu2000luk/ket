@@ -118,7 +118,6 @@ function FeedbackInbox() {
     <Page>
       <PageHeader
         title={t("fb.title")}
-        description={t("fb.subtitle")}
         actions={
           <div className="flex flex-wrap gap-2">
             {can(project, "feedback:write") && <TriageNow />}

@@ -11,7 +11,7 @@ export const Route = createFileRoute("/$org/settings/webhooks/")({ component: Or
 function OrgWebhooks() {
   const { org } = Route.useRouteContext();
   return (
-    <SettingsPage title={t("webhooks.org_title")} description={t("webhooks.org_body")}>
+    <SettingsPage title={t("webhooks.org_title")}>
       <OutgoingWebhooks
         orgId={org.id}
         base={`/${org.slug}/settings/webhooks`}

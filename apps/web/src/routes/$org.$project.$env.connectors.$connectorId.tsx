@@ -331,7 +331,6 @@ function Console({ connector }: { connector: Connector }) {
     <Card>
       <CardHeader>
         <CardTitle>{t("connectors.console")}</CardTitle>
-        <CardDescription>{t("connectors.console_body")}</CardDescription>
       </CardHeader>
       <CardPanel className="flex flex-col gap-3">
         <div className="flex items-end gap-3">

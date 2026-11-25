@@ -66,7 +66,7 @@ function Warnings() {
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <PageHeader title={t("warnings.title")} description={t("warnings.body")} />
+      <PageHeader title={t("warnings.title")} />
       <Card>
         <CardPanel className="flex flex-wrap items-end gap-4">
           <Choice

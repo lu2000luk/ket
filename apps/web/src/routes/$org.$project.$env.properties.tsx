@@ -12,7 +12,6 @@ import { Card, CardPanel } from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -87,7 +86,7 @@ function Properties() {
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <PageHeader title={t("props.title")} description={t("props.body")} />
+      <PageHeader title={t("props.title")} />
       <Card>
         <CardPanel className="flex flex-wrap items-end gap-4">
           <Field className="w-72">
@@ -240,7 +239,6 @@ function PropertyDialog({
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle className="font-mono">{prop.key}</DialogTitle>
-            <DialogDescription>{t("props.edit_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
             <Field>

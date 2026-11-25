@@ -72,7 +72,7 @@ export function Nodes({ orgId }: { orgId: string }) {
               ]}
             />
           </Section>
-          <Section title={t("admin.cluster")} description={t("admin.cluster_body")}>
+          <Section title={t("admin.cluster")}>
             <Table aria-label={t("admin.cluster")}>
               <TableHeader>
                 <TableRow>
@@ -152,7 +152,7 @@ export function Queues({ orgId }: { orgId: string }) {
   const q = useHealth(orgId);
   const cols = ["available", "scheduled", "executing", "retryable", "discarded"] as const;
   return (
-    <Section title={t("admin.queues")} description={t("admin.queues_body")}>
+    <Section title={t("admin.queues")}>
       <Loaded q={q}>
         {(h) => (
           <Table aria-label={t("admin.queues")}>
@@ -217,7 +217,6 @@ export function Vault({ orgId }: { orgId: string }) {
   return (
     <Section
       title={t("admin.vault")}
-      description={t("admin.vault_body")}
       actions={
         <ConfirmButton
           variant="outline"

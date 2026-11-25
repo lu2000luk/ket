@@ -354,7 +354,7 @@ function Revenue() {
 
   return (
     <Page>
-      <PageHeader title={t("revenue.title")} description={t("revenue.subtitle", { currency })} />
+      <PageHeader title={t("revenue.title")} description={t("revenue.in_currency", { currency })} />
 
       <section className="flex flex-col gap-3" aria-label={t("web.controls")}>
         <div className="flex flex-wrap items-end gap-3">

@@ -26,8 +26,8 @@ function Members() {
   });
   const projects = new Map(org.projects.map((p) => [p.id, p.name]));
   return (
-    <SettingsPage title={t("settings.members")} description={t("settings.members_body")}>
-      <Section title={t("settings.members")}>
+    <SettingsPage title={t("settings.members")}>
+      <Section>
         <Loaded q={q}>
           {(d) => (
             <Table aria-label={t("settings.members")}>

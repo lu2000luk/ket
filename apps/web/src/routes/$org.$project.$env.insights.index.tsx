@@ -80,7 +80,6 @@ function InsightsList() {
     <Page>
       <PageHeader
         title={t("insights.title")}
-        description={t("insights.subtitle")}
         actions={
           <Menu>
             <MenuTrigger render={<Button />}>

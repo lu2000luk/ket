@@ -94,9 +94,9 @@ function RevenueSettings() {
     env_id: env.id,
   });
   return (
-    <SettingsPage title={t("nav.revenue_settings")} description={t("settings.revenue_body")}>
+    <SettingsPage title={t("nav.revenue_settings")}>
       {can(project, "config:read") && (
-        <Section title={t("settings.currency")} description={t("settings.currency_body")}>
+        <Section title={t("settings.currency")}>
           <Loaded q={settings}>
             {(s) => (
               <>
@@ -286,7 +286,7 @@ function Customers({ envId, write }: { envId: string; write: boolean }) {
   const map = useSave("revenue_customers.map");
   if (!sourceId) return null;
   return (
-    <Section title={t("settings.customers")} description={t("settings.customers_body")}>
+    <Section title={t("settings.customers")}>
       <fieldset className="mb-4 flex flex-wrap gap-2">
         <legend className="sr-only">{t("settings.provider")}</legend>
         {list.map((s) => (

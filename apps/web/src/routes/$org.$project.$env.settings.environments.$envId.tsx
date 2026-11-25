@@ -59,7 +59,7 @@ function EnvironmentSettings() {
   const admin = can(project, "projects:admin");
 
   return (
-    <SettingsPage title={target.name} description={t("settings.env_body")}>
+    <SettingsPage title={target.name}>
       <Loaded q={q}>
         {(e) => (
           <>
@@ -195,7 +195,7 @@ function Protection({ env, admin }: { env: Schemas["EnvironmentDetail"]; admin: 
   const [gates, setGates] = useState<string[]>(env.require_approval ?? []);
   const save = useSave("environments.protection_update");
   return (
-    <Section title={t("settings.protection")} description={t("settings.protection_body")}>
+    <Section title={t("settings.protection")}>
       <fieldset className="flex flex-col gap-3">
         <legend className="sr-only">{t("settings.protection")}</legend>
         {GATES.map((g) => (
@@ -250,7 +250,6 @@ function IdentitySecrets({ envId, project }: { envId: string; project: MeProject
   return (
     <Section
       title={t("settings.identity")}
-      description={t("settings.identity_body")}
       actions={
         can(project, "secrets:reveal") && (
           <ConfirmButton

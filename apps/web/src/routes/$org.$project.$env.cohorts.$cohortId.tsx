@@ -332,7 +332,6 @@ function Members({ ctx, cohort }: { ctx: Ctx; cohort: Cohort }) {
       <CardHeader className="flex flex-row flex-wrap items-end justify-between gap-4">
         <div>
           <CardTitle>{t("cohort.members")}</CardTitle>
-          <CardDescription>{t("cohort.members_body")}</CardDescription>
         </div>
         {can(ctx.project, "cohorts:read") && (
           <div className="flex flex-wrap items-end gap-2">

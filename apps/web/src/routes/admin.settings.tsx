@@ -9,7 +9,7 @@ export const Route = createFileRoute("/admin/settings")({ component: AdminSettin
 function AdminSettings() {
   const { org } = Route.useRouteContext();
   return (
-    <SettingsPage title={t("admin.settings")} description={t("admin.settings_body")}>
+    <SettingsPage title={t("admin.settings")}>
       <InstanceConfig orgId={org.id} />
       <Vault orgId={org.id} />
       <Plugins orgId={org.id} />

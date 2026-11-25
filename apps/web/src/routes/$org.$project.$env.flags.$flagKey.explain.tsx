@@ -93,7 +93,6 @@ function ExplainCard({ flag: f }: { flag: EnvFlag }) {
     <Card>
       <CardHeader>
         <CardTitle>{t("flags.explain")}</CardTitle>
-        <CardDescription>{t("flags.explain_help")}</CardDescription>
       </CardHeader>
       <CardPanel className="flex flex-col gap-4">
         <RadioGroup

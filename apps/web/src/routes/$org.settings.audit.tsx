@@ -23,7 +23,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogDescription,
   DialogHeader,
   DialogPanel,
   DialogPopup,
@@ -66,7 +65,7 @@ function AuditPage() {
   const [filters, setFilters] = useState<AuditFilters>({});
   if (!can(org, "audit:read")) return <NoAccess />;
   return (
-    <SettingsPage title={t("audit.title")} description={t("audit.body")}>
+    <SettingsPage title={t("audit.title")}>
       <Section
         title={t("audit.log")}
         actions={can(org, "data:export") && <Export filters={filters} />}
@@ -486,7 +485,6 @@ function Sinks() {
         <DialogPopup className="max-w-xl">
           <DialogHeader>
             <DialogTitle>{t("audit.add_sink")}</DialogTitle>
-            <DialogDescription>{t("audit.add_sink_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <SettingsForm

@@ -46,10 +46,7 @@ function DeployRequests() {
   );
   return (
     <Page>
-      <PageHeader
-        title={t("requests.title")}
-        description={t("requests.description", { env: env.name })}
-      />
+      <PageHeader title={t("requests.title")} />
       <ChoiceField
         className="w-48"
         label={t("requests.status")}
