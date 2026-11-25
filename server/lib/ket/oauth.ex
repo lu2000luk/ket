@@ -168,9 +168,7 @@ defmodule Ket.OAuth do
           host: host_of(url),
           redirect_uris: doc["redirect_uris"],
           application_type: if(doc["application_type"] == "web", do: "web", else: "native"),
-          metadata:
-            Map.take(doc, ~w(client_name client_uri logo_uri policy_uri tos_uri software_id
-              software_version)),
+          metadata: doc |> client_metadata() |> Map.put("client_name", doc["client_name"]),
           metadata_fetched_at: now
         }
 
@@ -553,7 +551,7 @@ defmodule Ket.OAuth do
 
   defp exchange(params, basic, base) do
     with {:ok, client} <- authenticate_client(params, basic),
-         {:ok, code} <- take_code(params["code"]),
+         {:ok, code} <- take_code(params["code"], client, params["redirect_uri"]),
          :ok <- same(code.client_id, client.id, "the code was issued to another client"),
          :ok <- same(params["redirect_uri"], code.redirect_uri, "redirect_uri does not match"),
          :ok <- pkce(params["code_verifier"], code.code_challenge),
@@ -572,7 +570,7 @@ defmodule Ket.OAuth do
     end
   end
 
-  defp take_code(raw) when is_binary(raw) and byte_size(raw) <= 200 do
+  defp take_code(raw, client, redirect_uri) when is_binary(raw) and byte_size(raw) <= 200 do
     h = hash(raw)
     now = DateTime.utc_now()
 
@@ -581,8 +579,10 @@ defmodule Ket.OAuth do
         {:error, Error.new(:invalid_grant, "unknown authorization code")}
 
       %Code{used_at: used} = c when used != nil ->
-        # RFC 6749 §4.1.2: a code used twice revokes what it was exchanged for
-        if c.family_id, do: revoke_family(c.family_id)
+        # RFC 6749 §4.1.2: a code used twice revokes what it was exchanged for, but only when its own client
+        # replays it (a leaked spent code alone must not end the member's session)
+        if replayed_by_owner?(c, client, redirect_uri), do: revoke_family(c.family_id)
+
         {:error, Error.new(:invalid_grant, "the authorization code was already used")}
 
       %Code{} = c ->
@@ -592,7 +592,11 @@ defmodule Ket.OAuth do
     end
   end
 
-  defp take_code(_raw), do: {:error, Error.new(:invalid_request, "code is required")}
+  defp take_code(_raw, _client, _redirect_uri),
+    do: {:error, Error.new(:invalid_request, "code is required")}
+
+  defp replayed_by_owner?(c, client, redirect_uri),
+    do: c.family_id != nil and c.client_id == client.id and c.redirect_uri == redirect_uri
 
   defp use_code(h, now) do
     {n, _} =
@@ -634,17 +638,23 @@ defmodule Ket.OAuth do
          :ok <- same(g.client_id, client.id, "the refresh token was issued to another client"),
          :ok <- target(params["resource"], g.resource, base),
          {:ok, scopes} <- narrow(params["scope"], g.scopes) do
-      Repo.transact_write(fn -> rotate_and_issue(client, g, scopes) end)
+      client |> rotate_and_issue(g, scopes) |> after_rotate(g)
     end
   end
 
   defp rotate_and_issue(client, g, scopes) do
-    if rotate(g) do
-      with {:ok, res, _} <- issue(client, g, scopes), do: {:ok, res}
-    else
-      reused(g)
-    end
+    Repo.transact_write(fn ->
+      if rotate(g), do: reissue(client, g, scopes), else: {:error, :reused}
+    end)
   end
+
+  defp reissue(client, g, scopes) do
+    with {:ok, res, _} <- issue(client, g, scopes), do: {:ok, res}
+  end
+
+  # the family is revoked outside the rolled-back transaction, so a concurrent reuse still kills it
+  defp after_rotate({:error, :reused}, g), do: reused(g)
+  defp after_rotate(result, _g), do: result
 
   defp refresh_grant(token) when is_binary(token) and byte_size(token) <= 200 do
     now = DateTime.utc_now()
@@ -846,6 +856,7 @@ defmodule Ket.OAuth do
          {:ok, method} <- auth_method(meta["token_endpoint_auth_method"]),
          :ok <- only(meta["grant_types"], ~w(authorization_code refresh_token), "grant_types"),
          :ok <- only(meta["response_types"], ~w(code), "response_types"),
+         {:ok, host} <- dcr_host(uris),
          {:ok, name} <- client_name(meta["client_name"], uris) do
       sweep_dcr()
       secret = if method != "none", do: random(32)
@@ -855,13 +866,12 @@ defmodule Ket.OAuth do
         client_id: client_id,
         kind: :dcr,
         name: name,
-        host: host_of(hd(uris)) || name,
+        host: host || name,
         redirect_uris: uris,
         application_type: app_type,
         token_endpoint_auth_method: method,
         secret_hash: secret && hash(secret),
-        metadata:
-          Map.take(meta, ~w(client_uri logo_uri policy_uri tos_uri software_id software_version))
+        metadata: client_metadata(meta)
       }
 
       with {:ok, c} <- insert_client(attrs), do: {:ok, registration(c, secret)}
@@ -898,6 +908,32 @@ defmodule Ket.OAuth do
 
   defp dcr_redirects(_uris, _app_type),
     do: {:error, Error.new(:invalid_redirect_uri, "redirect_uris: 1 to 20 URIs are required")}
+
+  # the consent screen and the org's allowed_client_hosts judge a client by one host, so every non-loopback
+  # redirect URI must share it (else a "claude.ai" client could also send the code to another site)
+  defp dcr_host(uris) do
+    case uris
+         |> Enum.map(&host_of/1)
+         |> Enum.reject(&(is_nil(&1) or CIMD.loopback?(&1)))
+         |> Enum.uniq() do
+      [] -> {:ok, host_of(hd(uris))}
+      [host] -> {:ok, host}
+      _ -> {:error, Error.new(:invalid_redirect_uri, "redirect_uris must all use one host")}
+    end
+  end
+
+  @url_fields ~w(client_uri logo_uri policy_uri tos_uri)
+  @text_fields ~w(software_id software_version)
+
+  # optional display metadata: HTTPS URLs and short strings only, anything else is dropped
+  defp client_metadata(meta) do
+    for {k, v} <- meta,
+        is_binary(v) and byte_size(v) <= 2000,
+        (k in @url_fields and String.starts_with?(v, "https://")) or
+          (k in @text_fields and byte_size(v) <= 200),
+        into: %{},
+        do: {k, v}
+  end
 
   defp auth_method(nil), do: {:ok, "none"}
 

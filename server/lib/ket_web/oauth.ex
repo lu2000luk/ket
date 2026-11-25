@@ -69,15 +69,13 @@ defmodule KetWeb.OAuth do
     conn = fetch_query_params(conn)
     base = base_url(conn)
 
-    case OAuth.authorize(conn.query_params, base) do
-      {:ok, token, _client} ->
-        redirect(conn, consent_url(base) <> "?" <> URI.encode_query(%{"request" => token}))
-
-      {:redirect, url} ->
-        redirect(conn, url)
-
-      {:error, %Error{} = e} ->
-        problem(conn, e)
+    # unauthenticated and may fetch a client metadata document: one bucket per IP
+    with :ok <- limited(RateLimit.check_local({:oauth_authorize, client_ip(conn)}, 1, 30)),
+         {:ok, token, _client} <- OAuth.authorize(conn.query_params, base) do
+      redirect(conn, consent_url(base) <> "?" <> URI.encode_query(%{"request" => token}))
+    else
+      {:redirect, url} -> redirect(conn, url)
+      {:error, %Error{} = e} -> problem(conn, e)
     end
   end
 
@@ -107,7 +105,7 @@ defmodule KetWeb.OAuth do
 
     with {:ok, params, conn} <- form_body(conn),
          basic = basic(conn),
-         :ok <- token_limit(basic, params),
+         :ok <- token_limit(conn, basic, params),
          {:ok, tokens} <- OAuth.token(params, basic, base_url(conn)) do
       conn |> no_store() |> json(200, tokens)
     else
@@ -212,9 +210,11 @@ defmodule KetWeb.OAuth do
     ArgumentError -> nil
   end
 
-  defp token_limit(basic, params) do
+  # client_id is public, so the bucket is per client and IP (a stranger cannot starve a client's users)
+  defp token_limit(conn, basic, params) do
     client = if basic, do: elem(basic, 0), else: params["client_id"]
-    limited(RateLimit.check_local({:oauth_token, client}, 0.5, 30))
+    client = if is_binary(client) and byte_size(client) <= 200, do: client, else: :other
+    limited(RateLimit.check_local({:oauth_token, client, client_ip(conn)}, 0.5, 30))
   end
 
   defp limited(:ok), do: :ok

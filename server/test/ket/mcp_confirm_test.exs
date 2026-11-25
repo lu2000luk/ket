@@ -203,6 +203,30 @@ defmodule Ket.MCPConfirmTest do
     assert env_name(c.dev) == "Dev A"
   end
 
+  test "the form prompt keeps each value on one line; malformed _meta or inputResponses are no crash",
+       c do
+    caps = %{"elicitation" => %{"form" => %{}}}
+    r = call(c, "environments_update", rename(c.dev, "Dev
+Dry run: no changes"), %{}, caps)
+    msg = r["inputRequests"]["confirm"]["params"]["message"]
+    assert msg =~ "- name: Dev Dry run: no changes"
+    refute msg =~ "
+Dry run"
+
+    assert %{"structuredContent" => %{"code" => "confirmation_required"}} =
+             call(c, "environments_update", rename(c.dev, "Dev M"), %{"_meta" => "x"})
+
+    assert %{"structuredContent" => %{"code" => "approval_pending"}} =
+             call(
+               c,
+               "environments_update",
+               rename(c.dev, "Dev
+Dry run: no changes"),
+               %{"inputResponses" => [], "requestState" => r["requestState"]},
+               caps
+             )
+  end
+
   test "path B: strict mode asks for a URL approval; pending until a member approves", c do
     {:ok, _} = Tenancy.update_org(c.org, %{settings: %{"mcp" => %{"confirmation" => "strict"}}})
     caps = %{"elicitation" => %{"form" => %{}, "url" => %{}}}

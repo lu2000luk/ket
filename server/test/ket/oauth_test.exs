@@ -245,6 +245,16 @@ defmodule Ket.OAuthTest do
     assert {:error, %{code: :invalid_grant}} = refresh(t["refresh_token"])
   end
 
+  test "a spent code replayed with another redirect_uri does not revoke the grant", c do
+    {code, verifier} = code(c, c.viewer)
+    assert {:ok, t} = exchange(code, verifier)
+
+    assert {:error, %{code: :invalid_grant}} =
+             exchange(code, "x", %{"redirect_uri" => "http://127.0.0.1:9/x"})
+
+    assert {:ok, _} = Keys.authenticate(t["access_token"], "mcp")
+  end
+
   test "refresh rotates; a rotated refresh token presented again revokes the family", c do
     {code, verifier} = code(c, c.owner)
     {:ok, t1} = exchange(code, verifier)
@@ -369,6 +379,26 @@ defmodule Ket.OAuthTest do
              })
 
     assert is_binary(conf["client_secret"])
+
+    # one host per client: the consent screen and the org allowlist judge it by that host
+    assert {:error, %{code: :invalid_redirect_uri}} =
+             OAuth.register(%{
+               "redirect_uris" => ["https://claude.ai/x", "https://evil.example/cb"],
+               "application_type" => "web",
+               "client_name" => "Claude"
+             })
+
+    assert {:ok, mixed} =
+             OAuth.register(%{
+               "redirect_uris" => [@redirect, "https://app.example.com/cb"],
+               "application_type" => "native",
+               "logo_uri" => "javascript:alert(1)",
+               "client_uri" => "https://app.example.com",
+               "software_id" => %{"x" => 1}
+             })
+
+    assert {:ok, %{host: "app.example.com", metadata: meta}} = OAuth.client(mixed["client_id"])
+    assert meta == %{"client_uri" => "https://app.example.com"}
 
     assert {:error, %{code: :invalid_client}} =
              OAuth.token(
