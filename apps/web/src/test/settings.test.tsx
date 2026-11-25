@@ -187,9 +187,9 @@ describe("project and environment settings", () => {
     });
     const { findByRole } = renderRoute("/acme/app/production/settings/environments", { api: a });
     const table = await findByRole("table", { name: "Environments" });
-    expect(
-      (await within(table).findByRole("link", { name: "Staging" })).getAttribute("href"),
-    ).toBe("/acme/app/production/settings/environments/env_staging");
+    expect((await within(table).findByRole("link", { name: "Staging" })).getAttribute("href")).toBe(
+      "/acme/app/production/settings/environments/env_staging",
+    );
     // retention is a numeric column with the unit in its header
     expect(within(table).getByRole("columnheader", { name: /days/ })).toBeTruthy();
     expect(within(table).getByText("30")).toBeTruthy();
@@ -417,7 +417,14 @@ describe("members", () => {
       {
         "members.list": () => ({
           members: [
-            { ...grace, id: "mem_1", email: "ada@example.com", name: "Ada", role: "owner", grants: [] },
+            {
+              ...grace,
+              id: "mem_1",
+              email: "ada@example.com",
+              name: "Ada",
+              role: "owner",
+              grants: [],
+            },
             grace,
           ],
           next: null,

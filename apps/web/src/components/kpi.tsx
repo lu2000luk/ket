@@ -99,20 +99,20 @@ export function KpiCard({
         </span>
       )}
       {(delta || loading || error || (series && series.length > 1)) && (
-      <span className="flex min-h-6 items-center justify-between gap-2">
-        {loading ? (
-          <Skeleton className="h-3 w-16" />
-        ) : error ? (
-          <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
-        ) : delta ? (
-          <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
-        ) : (
-          <span />
-        )}
-        {!loading && series && series.length > 1 && (
-          <Sparkline values={series} label={t("kpi.trend", { label })} width={88} height={24} />
-        )}
-      </span>
+        <span className="flex min-h-6 items-center justify-between gap-2">
+          {loading ? (
+            <Skeleton className="h-3 w-16" />
+          ) : error ? (
+            <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
+          ) : delta ? (
+            <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
+          ) : (
+            <span />
+          )}
+          {!loading && series && series.length > 1 && (
+            <Sparkline values={series} label={t("kpi.trend", { label })} width={88} height={24} />
+          )}
+        </span>
       )}
       {footer}
     </>

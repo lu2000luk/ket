@@ -244,9 +244,27 @@ export const SETTINGS_SHOTS: Shot[] = [
 // --- audit, webhooks, exports, project and env settings -------------------------------------------------------
 
 const auditEntries = [
-  ["flags.update", "member", "mem_2", "flag", "checkout-v2", "env_production", 3, { enabled: [false, true] }],
+  [
+    "flags.update",
+    "member",
+    "mem_2",
+    "flag",
+    "checkout-v2",
+    "env_production",
+    3,
+    { enabled: [false, true] },
+  ],
   ["read:dsr.download", "member", "mem_1", "dsr", "dsr_01hx9", "env_production", 14, {}],
-  ["keys.rotate", "service_account", "key_ci", "api_key", "key_backend", null, 52, { grace_s: [null, 86400] }],
+  [
+    "keys.rotate",
+    "service_account",
+    "key_ci",
+    "api_key",
+    "key_backend",
+    null,
+    52,
+    { grace_s: [null, 86400] },
+  ],
   [
     "scripts.deploy",
     "agent",
@@ -257,8 +275,26 @@ const auditEntries = [
     130,
     { version: [11, 12], source_hash: ["9f2c…", "a71b…"] },
   ],
-  ["members.update", "member", "mem_1", "member", "mem_4", null, 600, { role: ["viewer", "member"] }],
-  ["environments.update", "system", "system", "environment", "env_dev", "env_dev", 2900, { retention_days: [365, 90] }],
+  [
+    "members.update",
+    "member",
+    "mem_1",
+    "member",
+    "mem_4",
+    null,
+    600,
+    { role: ["viewer", "member"] },
+  ],
+  [
+    "environments.update",
+    "system",
+    "system",
+    "environment",
+    "env_dev",
+    "env_dev",
+    2900,
+    { retention_days: [365, 90] },
+  ],
 ].map(([op, actor_kind, actor_id, resource_type, resource_id, env_id, mins, changes], i) => ({
   id: `aud_${i}`,
   op,
@@ -279,7 +315,9 @@ const auditEntries = [
 }));
 
 const days = (n: number) =>
-  Array.from({ length: n }, (_, i) => new Date(Date.now() - (i + 1) * 86_400_000).toISOString().slice(0, 10));
+  Array.from({ length: n }, (_, i) =>
+    new Date(Date.now() - (i + 1) * 86_400_000).toISOString().slice(0, 10),
+  );
 
 const sinks = [
   {
@@ -678,7 +716,7 @@ export const SETTINGS_SHOTS_2: Shot[] = [
       },
       "ingest.list_warnings": {
         warnings: [
-          ["unknown_property_type", "purchase", 1_284, "amount: \"12,90\" (string, expected number)"],
+          ["unknown_property_type", "purchase", 1_284, 'amount: "12,90" (string, expected number)'],
           ["clock_skew", "$pageview", 312, "timestamp 2026-11-25T09:14:00Z is 3 h in the future"],
           ["payload_too_large", null, 7, "batch of 2.1 MB dropped (limit 1 MB)"],
         ].map(([code, event, count, sample]) => ({
@@ -785,7 +823,14 @@ const dsrs = [
 
 const health = {
   ready: true,
-  checks: { repo: "ok", clickhouse: "ok", oban: "ok", workerd: "ok", object_store: "ok", vault: "ok" },
+  checks: {
+    repo: "ok",
+    clickhouse: "ok",
+    oban: "ok",
+    workerd: "ok",
+    object_store: "ok",
+    vault: "ok",
+  },
   details: { clickhouse: { latency_ms: 3 }, workerd: { pool: "4/4" } },
   node: {
     name: "ket@ket-0.ket.svc",
@@ -908,8 +953,12 @@ export const SETTINGS_SHOTS_3: Shot[] = [
           pattern: pattern ?? null,
         })),
         actions: {
-          secret: Object.fromEntries(PII_CTX.map((c) => [c, c === "crash" ? "drop_event" : "redact"])),
-          contact: Object.fromEntries(PII_CTX.map((c) => [c, c === "feedback" ? "flag_only" : "redact"])),
+          secret: Object.fromEntries(
+            PII_CTX.map((c) => [c, c === "crash" ? "drop_event" : "redact"]),
+          ),
+          contact: Object.fromEntries(
+            PII_CTX.map((c) => [c, c === "feedback" ? "flag_only" : "redact"]),
+          ),
           identifier: Object.fromEntries(PII_CTX.map((c) => [c, "hash"])),
         },
         next: null,
@@ -918,7 +967,14 @@ export const SETTINGS_SHOTS_3: Shot[] = [
         findings: [
           ["event_props", "email", "contact", "redact", "/properties/note", 4],
           ["feedback", "phone", "contact", "flag_only", "/text", 60],
-          ["breadcrumbs", "jwt", "secret", "redact", "/breadcrumbs/3/data/headers/authorization", 220],
+          [
+            "breadcrumbs",
+            "jwt",
+            "secret",
+            "redact",
+            "/breadcrumbs/3/data/headers/authorization",
+            220,
+          ],
         ].map(([context, detector, cls, action, path, mins], i) => ({
           id: `pf_${i}`,
           context,
@@ -1001,20 +1057,90 @@ export const SETTINGS_SHOTS_3: Shot[] = [
     ops: {
       "compliance.controls": {
         controls: [
-          ["CC6.1", "Access control", "Role-based access with org, project and key grants", "built", "CC6.1", ["A.5.15", "A.8.2"], ["roles.json", "keys.csv"]],
-          ["CC6.6", "Encryption", "Data keys per environment, KMS-wrapped vault keys", "built", "CC6.6", ["A.8.24"], ["vault.json"]],
-          ["CC7.2", "Monitoring", "Audit log with daily hash-chain checkpoints and sinks", "built", "CC7.2", ["A.8.15"], ["audit_checkpoints.csv"]],
-          ["CC8.1", "Change management", "Deploy requests and approvals on protected environments", "partial", "CC8.1", ["A.8.32"], ["approvals.csv"]],
-          ["A1.2", "Backups", "Database and object storage backups (your infrastructure)", "operator", "A1.2", ["A.8.13"], []],
-        ].map(([id, area, control, status, tsc, iso, evidence]) => ({ id, area, control, status, tsc, iso, evidence })),
+          [
+            "CC6.1",
+            "Access control",
+            "Role-based access with org, project and key grants",
+            "built",
+            "CC6.1",
+            ["A.5.15", "A.8.2"],
+            ["roles.json", "keys.csv"],
+          ],
+          [
+            "CC6.6",
+            "Encryption",
+            "Data keys per environment, KMS-wrapped vault keys",
+            "built",
+            "CC6.6",
+            ["A.8.24"],
+            ["vault.json"],
+          ],
+          [
+            "CC7.2",
+            "Monitoring",
+            "Audit log with daily hash-chain checkpoints and sinks",
+            "built",
+            "CC7.2",
+            ["A.8.15"],
+            ["audit_checkpoints.csv"],
+          ],
+          [
+            "CC8.1",
+            "Change management",
+            "Deploy requests and approvals on protected environments",
+            "partial",
+            "CC8.1",
+            ["A.8.32"],
+            ["approvals.csv"],
+          ],
+          [
+            "A1.2",
+            "Backups",
+            "Database and object storage backups (your infrastructure)",
+            "operator",
+            "A1.2",
+            ["A.8.13"],
+            [],
+          ],
+        ].map(([id, area, control, status, tsc, iso, evidence]) => ({
+          id,
+          area,
+          control,
+          status,
+          tsc,
+          iso,
+          evidence,
+        })),
       },
       "compliance.subprocessors": {
         items: [
           ["Hosting", "Your infrastructure", null, "Runs Ket and stores all data", "All", null],
-          ["AI", "OpenAI", "api.openai.com", "AI proxy upstream (only prompts you send)", "Prompts, completions", "US"],
-          ["Email", "Postmark", "api.postmarkapp.com", "Transactional email", "Email addresses", "US"],
-        ].map(([category, name, host, purpose, data, region]) => ({ category, name, host, purpose, data, region })),
-        markdown: "| Name | Purpose | Data |\n|---|---|---|\n| OpenAI | AI proxy upstream | Prompts, completions |\n| Postmark | Transactional email | Email addresses |",
+          [
+            "AI",
+            "OpenAI",
+            "api.openai.com",
+            "AI proxy upstream (only prompts you send)",
+            "Prompts, completions",
+            "US",
+          ],
+          [
+            "Email",
+            "Postmark",
+            "api.postmarkapp.com",
+            "Transactional email",
+            "Email addresses",
+            "US",
+          ],
+        ].map(([category, name, host, purpose, data, region]) => ({
+          category,
+          name,
+          host,
+          purpose,
+          data,
+          region,
+        })),
+        markdown:
+          "| Name | Purpose | Data |\n|---|---|---|\n| OpenAI | AI proxy upstream | Prompts, completions |\n| Postmark | Transactional email | Email addresses |",
       },
       "compliance.privacy_notice": {
         markdown:
@@ -1023,8 +1149,18 @@ export const SETTINGS_SHOTS_3: Shot[] = [
     },
   },
   { area: "settings", name: "admin-nodes", route: "/admin", ops: { "admin.health": health } },
-  { area: "settings", name: "admin-health", route: "/admin/health", ops: { "admin.health": health } },
-  { area: "settings", name: "admin-queues", route: "/admin/queues", ops: { "admin.health": health } },
+  {
+    area: "settings",
+    name: "admin-health",
+    route: "/admin/health",
+    ops: { "admin.health": health },
+  },
+  {
+    area: "settings",
+    name: "admin-queues",
+    route: "/admin/queues",
+    ops: { "admin.health": health },
+  },
   {
     area: "settings",
     name: "admin-settings",
@@ -1048,8 +1184,22 @@ export const SETTINGS_SHOTS_3: Shot[] = [
         dir: "/var/lib/ket/plugins",
         enabled: true,
         plugins: [
-          { path: "/var/lib/ket/plugins/acme_sso", app: "acme_sso", vsn: "0.3.1", status: "loaded", hooks: ["auth.login", "auth.logout"], error: null },
-          { path: "/var/lib/ket/plugins/broken", app: "legacy_exporter", vsn: "0.1.0", status: "error", hooks: [], error: "undefined function :exporter.start/0" },
+          {
+            path: "/var/lib/ket/plugins/acme_sso",
+            app: "acme_sso",
+            vsn: "0.3.1",
+            status: "loaded",
+            hooks: ["auth.login", "auth.logout"],
+            error: null,
+          },
+          {
+            path: "/var/lib/ket/plugins/broken",
+            app: "legacy_exporter",
+            vsn: "0.1.0",
+            status: "error",
+            hooks: [],
+            error: "undefined function :exporter.start/0",
+          },
         ],
       },
     },

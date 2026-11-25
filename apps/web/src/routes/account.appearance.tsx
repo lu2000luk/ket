@@ -4,8 +4,8 @@ import { Section, SettingsPage } from "@/components/settings/kit";
 import { Label } from "@/components/ui/label";
 import { Radio, RadioGroup } from "@/components/ui/radio-group";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { type Density, getDensity, getTheme, setDensity, setTheme, type Theme } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/account/appearance")({ component: Appearance });
 
@@ -48,8 +48,20 @@ function Choice<T extends string>({
 }
 
 const SWATCH = {
-  light: { app: "bg-[#f4f4f5]", side: "bg-[#e4e4e7]", page: "bg-[#fcfcfc]", ink: "bg-[#a1a1aa]", faint: "bg-[#d4d4d8]" },
-  dark: { app: "bg-[#18181b]", side: "bg-[#27272a]", page: "bg-[#202023]", ink: "bg-[#52525b]", faint: "bg-[#3f3f46]" },
+  light: {
+    app: "bg-[#f4f4f5]",
+    side: "bg-[#e4e4e7]",
+    page: "bg-[#fcfcfc]",
+    ink: "bg-[#a1a1aa]",
+    faint: "bg-[#d4d4d8]",
+  },
+  dark: {
+    app: "bg-[#18181b]",
+    side: "bg-[#27272a]",
+    page: "bg-[#202023]",
+    ink: "bg-[#52525b]",
+    faint: "bg-[#3f3f46]",
+  },
 };
 
 /** A tiny drawing of the shell in one theme (sidebar dimmer than content, like the real one). */

@@ -112,15 +112,17 @@ function PolicyRow({ p, admin }: { p: Policy; admin: boolean }) {
             placeholder={p.default_days == null ? t("retention.off") : String(p.default_days)}
             onChange={(e) => setText(e.target.value)}
           />
-          <span className="text-meta text-muted-foreground">{t("settings.days_unit")}</span>
           <Button type="submit" size="sm" variant="outline" loading={save.isPending}>
             {t("common.save")}
           </Button>
-          {p.custom && (
-            <Button type="button" size="sm" variant="ghost" onClick={() => change(null)}>
-              {t("retention.reset")}
-            </Button>
-          )}
+          {/* a fixed slot, so the inputs line up whether or not a row has a custom value */}
+          <span className="w-28">
+            {p.custom && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => change(null)}>
+                {t("retention.reset")}
+              </Button>
+            )}
+          </span>
         </form>
       ) : (
         <span className="tabular-nums">

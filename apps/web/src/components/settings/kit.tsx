@@ -7,9 +7,9 @@ import {
   type Crumb,
   Page,
   PageHeader,
+  Section as PageSection,
   type PageTab,
   Panel,
-  Section as PageSection,
 } from "@/components/page";
 import { QueryError, useDelayed } from "@/components/states";
 import { StatusBadge as SharedStatusBadge } from "@/components/status-badge";
@@ -100,7 +100,13 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <PageSection title={title} description={description} actions={actions}>
+    <PageSection
+      title={title}
+      description={description}
+      actions={actions}
+      // a form keeps a readable width on wide pages (DESIGN.md: forms ≤ 640 plus the panel padding)
+      className="has-[[data-slot=settings-form]]:max-w-3xl"
+    >
       {variant === "bare" ? (
         children
       ) : (

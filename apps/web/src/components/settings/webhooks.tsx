@@ -603,9 +603,7 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
                   [t("webhooks.attempts"), open.attempts],
                   [t("settings.created"), when(open.created_at)],
                   [t("webhooks.last_attempt"), when(open.last_attempt_at)],
-                  ...(open.error
-                    ? [[t("webhooks.error"), open.error] as [string, string]]
-                    : []),
+                  ...(open.error ? [[t("webhooks.error"), open.error] as [string, string]] : []),
                 ]}
               />
               {open.response_body && (
@@ -718,7 +716,11 @@ export function IncomingWebhooks({
       className: "max-w-80",
       cell: (w) => <UrlCell url={w.url} />,
     },
-    { id: "status", header: t("settings.status"), cell: (w) => <EnabledBadge enabled={w.enabled} /> },
+    {
+      id: "status",
+      header: t("settings.status"),
+      cell: (w) => <EnabledBadge enabled={w.enabled} />,
+    },
   ];
   return (
     <Section
@@ -758,7 +760,10 @@ export function IncomingWebhooks({
           controls={false}
           onOpen={(w) => void navigate({ href: `${base}/incoming/${w.id}` })}
           empty={
-            <EmptyState title={t("webhooks.none_incoming")} description={t("webhooks.incoming_body")} />
+            <EmptyState
+              title={t("webhooks.none_incoming")}
+              description={t("webhooks.incoming_body")}
+            />
           }
         />
       )}
@@ -840,7 +845,11 @@ export function IncomingWebhookDetail({
       title: (x) => x.reason ?? undefined,
       cell: (x) => x.reason ?? "—",
     },
-    { id: "ip", header: t("webhooks.ip"), cell: (x) => <span className="font-mono">{x.ip ?? "—"}</span> },
+    {
+      id: "ip",
+      header: t("webhooks.ip"),
+      cell: (x) => <span className="font-mono">{x.ip ?? "—"}</span>,
+    },
     {
       id: "bytes",
       header: t("webhooks.size"),

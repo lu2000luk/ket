@@ -32,7 +32,8 @@ export const settingsF = {
     "A project role adds to the org role. Members with the Member org role see only the projects they have a role in.",
   "settings.project_role_for": "Role in {project}",
   "settings.role_help.owner": "Everything, including instance administration and the owner role.",
-  "settings.role_help.admin": "Everything in the organization except giving or removing the owner role.",
+  "settings.role_help.admin":
+    "Everything in the organization except giving or removing the owner role.",
   "settings.role_help.member": "Only the projects they have a project role in.",
   "settings.role_help.viewer": "Reads every project of the organization, changes nothing.",
   "settings.member_removed": "Member removed",
@@ -57,7 +58,8 @@ export const settingsF = {
   "audit.load_more": "Load more",
   "audit.no_match": "No entry matches these filters",
   "audit.integrity": "Integrity",
-  "audit.integrity_body": "Each day of the log is chained into a signed checkpoint, so an edited or deleted entry shows up here.",
+  "audit.integrity_body":
+    "Each day of the log is chained into a signed checkpoint, so an edited or deleted entry shows up here.",
   "audit.via": "Surface",
   "audit.key": "Key",
   "audit.request": "Request",
@@ -87,7 +89,8 @@ export const settingsF = {
   "settings.created_ago": "Created {ago}",
   "exports.active": "Active",
   "exports.schedule": "Schedule",
-  "exports.none_body": "A destination receives every new window of the chosen tables as files, on a schedule.",
+  "exports.none_body":
+    "A destination receives every new window of the chosen tables as files, on a schedule.",
   "exports.next_at": "Next window {at}",
   "exports.adhoc_hint": "Runs as a background job; the file stays downloadable for 7 days.",
   "settings.current_env": "Current",
@@ -95,7 +98,8 @@ export const settingsF = {
   "settings.ingest_collection": "Collection",
   "settings.ingest_collection_body": "What the edge keeps from each request.",
   "settings.ingest_filtering": "Filtering",
-  "settings.ingest_filtering_body": "Which events and properties are accepted. Dropped events never reach storage.",
+  "settings.ingest_filtering_body":
+    "Which events and properties are accepted. Dropped events never reach storage.",
   "settings.ingest_advanced": "Advanced",
   "settings.ingest_advanced_body": "PII property rules and per-key settings, as JSON.",
   "settings.project_id": "Project ID",
@@ -130,4 +134,8 @@ export const settingsF = {
   "admin.value": "Value",
   "admin.filter_config": "Filter settings",
   "admin.no_plugins": "No plugins loaded",
+  "dsr.all_statuses": "All statuses",
+  "dsr.all_types": "All types",
+  "pii.all_contexts": "All contexts",
+  "pii.all_classes": "All classes",
 };

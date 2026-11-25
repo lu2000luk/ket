@@ -130,7 +130,11 @@ function Choice<T extends string>({
               className="flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 font-normal hover:bg-muted/60 has-data-checked:border-brand has-data-checked:bg-brand-subtle"
             >
               <span className="flex items-center gap-2 font-medium text-body">
-                <Radio value={v} disabled={off} aria-describedby={help ? `${id}-${v}` : undefined} />
+                <Radio
+                  value={v}
+                  disabled={off}
+                  aria-describedby={help ? `${id}-${v}` : undefined}
+                />
                 {text}
               </span>
               {help && (
@@ -235,8 +239,7 @@ export function keyStats(keys: ApiKey[], now = Date.now()) {
   return {
     active: live.length,
     expiring: live.filter((k) => k.expires_at && Date.parse(k.expires_at) - now < 30 * DAY).length,
-    idle: live.filter((k) => !k.last_used_at || now - Date.parse(k.last_used_at) > 30 * DAY)
-      .length,
+    idle: live.filter((k) => !k.last_used_at || now - Date.parse(k.last_used_at) > 30 * DAY).length,
   };
 }
 
@@ -966,7 +969,11 @@ function DetailDialog({
           {scope.canWrite && !k.revoked_at && (
             <div className="flex gap-2 pt-1">
               {live && ["pk", "sk", "sat", "pat"].includes(k.kind) && (
-                <Button size="sm" variant="outline" onClick={() => open({ kind: "rotate", key: k })}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => open({ kind: "rotate", key: k })}
+                >
                   {t("keys.rotate")}
                 </Button>
               )}

@@ -157,7 +157,11 @@ export function Health({ orgId }: { orgId: string }) {
             header: t("admin.check"),
             cell: ([name]) => <span className="font-mono font-normal text-mono">{name}</span>,
           },
-          { id: "status", header: t("settings.status"), cell: ([, s]) => <StatusBadge status={s} /> },
+          {
+            id: "status",
+            header: t("settings.status"),
+            cell: ([, s]) => <StatusBadge status={s} />,
+          },
           {
             id: "detail",
             header: t("webhooks.reason"),
@@ -173,7 +177,11 @@ export function Health({ orgId }: { orgId: string }) {
                 <h2 className="flex items-center gap-2 text-section">
                   <span
                     aria-hidden
-                    className={h.ready ? "size-2 rounded-full bg-success" : "size-2 rounded-full bg-destructive"}
+                    className={
+                      h.ready
+                        ? "size-2 rounded-full bg-success"
+                        : "size-2 rounded-full bg-destructive"
+                    }
                   />
                   {t(h.ready ? "admin.ready" : "admin.not_ready")}
                 </h2>
@@ -231,7 +239,11 @@ export function Queues({ orgId }: { orgId: string }) {
         numeric: true,
         cell: (r) =>
           (r[c] ?? 0) > 0 && (c === "retryable" || c === "discarded") ? (
-            <span className={c === "discarded" ? "text-destructive-foreground" : "text-warning-foreground"}>
+            <span
+              className={
+                c === "discarded" ? "text-destructive-foreground" : "text-warning-foreground"
+              }
+            >
               {formatNumber(r[c] ?? 0)}
             </span>
           ) : (
@@ -294,7 +306,9 @@ export function InstanceConfig({ orgId }: { orgId: string }) {
           const rows = Object.entries(c.config ?? {})
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([k, v]): [string, string] => [k, typeof v === "string" ? v : JSON.stringify(v)])
-            .filter(([k, v]) => !filter || `${k} ${v}`.toLowerCase().includes(filter.toLowerCase()));
+            .filter(
+              ([k, v]) => !filter || `${k} ${v}`.toLowerCase().includes(filter.toLowerCase()),
+            );
           return (
             <div className="flex flex-col gap-3">
               <DataGrid

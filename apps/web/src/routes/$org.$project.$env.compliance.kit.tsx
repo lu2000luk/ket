@@ -128,7 +128,11 @@ function Controls() {
       header: t("kit.status"),
       cell: (c) => <StateBadge state={c.status === "built" ? "done" : c.status} />,
     },
-    { id: "tsc", header: "SOC 2", cell: (c) => <span className="font-mono text-mono">{c.tsc}</span> },
+    {
+      id: "tsc",
+      header: "SOC 2",
+      cell: (c) => <span className="font-mono text-mono">{c.tsc}</span>,
+    },
     {
       id: "iso",
       header: "ISO 27001",
@@ -193,7 +197,11 @@ function Subprocessors() {
     { id: "data", header: t("kit.data"), title: (s) => s.data, cell: (s) => s.data },
   ];
   return (
-    <Section variant="bare" title={t("kit.subprocessors")} description={t("kit.subprocessors_body")}>
+    <Section
+      variant="bare"
+      title={t("kit.subprocessors")}
+      description={t("kit.subprocessors_body")}
+    >
       <Loaded q={q}>
         {(d) => (
           <div className="flex flex-col gap-3">

@@ -128,7 +128,10 @@ function Members() {
         ),
       title: (m) =>
         (m.grants ?? [])
-          .map((g) => `${projects.get(g.project_id ?? "") ?? g.project_id}: ${roleLabel(g.role ?? "")}`)
+          .map(
+            (g) =>
+              `${projects.get(g.project_id ?? "") ?? g.project_id}: ${roleLabel(g.role ?? "")}`,
+          )
           .join(", ") || undefined,
     },
     {
@@ -247,22 +250,12 @@ function Members() {
         />
       )}
       {editing && <EditSheet org={org} member={editing} onClose={() => setEditing(null)} />}
-      {removing && (
-        <RemoveDialog org={org} member={removing} onClose={() => setRemoving(null)} />
-      )}
+      {removing && <RemoveDialog org={org} member={removing} onClose={() => setRemoving(null)} />}
     </SettingsPage>
   );
 }
 
-function EditSheet({
-  org,
-  member,
-  onClose,
-}: {
-  org: MeOrg;
-  member: Member;
-  onClose: () => void;
-}) {
+function EditSheet({ org, member, onClose }: { org: MeOrg; member: Member; onClose: () => void }) {
   const [role, setRole] = useState(member.role ?? "member");
   const [grants, setGrants] = useState<Record<string, string>>(() =>
     Object.fromEntries((member.grants ?? []).map((g) => [g.project_id ?? "", g.role ?? ""])),
@@ -294,7 +287,9 @@ function EditSheet({
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetPopup className="[--sheet-w:30rem]">
         <SheetHeader>
-          <SheetTitle className="[overflow-wrap:anywhere]">{member.name || member.email}</SheetTitle>
+          <SheetTitle className="[overflow-wrap:anywhere]">
+            {member.name || member.email}
+          </SheetTitle>
           <SheetDescription className="[overflow-wrap:anywhere]">{member.email}</SheetDescription>
         </SheetHeader>
         <SheetBody className="flex flex-col gap-6">
@@ -312,7 +307,9 @@ function EditSheet({
                 ))}
               </SelectPopup>
             </Select>
-            <FieldDescription>{t(`settings.role_help.${role}` as "settings.role_help.owner")}</FieldDescription>
+            <FieldDescription>
+              {t(`settings.role_help.${role}` as "settings.role_help.owner")}
+            </FieldDescription>
           </Field>
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-1 text-section">{t("settings.project_roles")}</legend>

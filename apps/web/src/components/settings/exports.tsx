@@ -314,7 +314,11 @@ export function DestinationDetail({
               onConfirm={() => test.mutate(input)}
             />
             {d.enabled ? (
-              <Button variant="outline" loading={pause.isPending} onClick={() => pause.mutate(input)}>
+              <Button
+                variant="outline"
+                loading={pause.isPending}
+                onClick={() => pause.mutate(input)}
+              >
                 {t("exports.pause")}
               </Button>
             ) : (
@@ -438,6 +442,7 @@ function Runs({
     {
       id: "window",
       header: t("exports.window"),
+      className: "min-w-96",
       cell: (r) => (
         <span className="flex items-center gap-2">
           <span className="tabular-nums">

@@ -4,13 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
-import {
-  EnvKind,
-  envKinds,
-  SettingsForm,
-  SettingsPage,
-  useSave,
-} from "@/components/settings/kit";
+import { EnvKind, envKinds, SettingsForm, SettingsPage, useSave } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";

@@ -124,8 +124,20 @@ function Filters({ onApply }: { onApply: (f: AuditFilters) => void }) {
           className={width}
         />
       ))}
-      <Input name="from" type="datetime-local" size="sm" aria-label={t("audit.from")} className="w-48" />
-      <Input name="to" type="datetime-local" size="sm" aria-label={t("audit.to")} className="w-48" />
+      <Input
+        name="from"
+        type="datetime-local"
+        size="sm"
+        aria-label={t("audit.from")}
+        className="w-48"
+      />
+      <Input
+        name="to"
+        type="datetime-local"
+        size="sm"
+        aria-label={t("audit.to")}
+        className="w-48"
+      />
       <Button type="submit" size="sm" variant="outline">
         {t("compliance.apply")}
       </Button>
@@ -264,7 +276,8 @@ function Log({
           )
         }
         footer={
-          rows && rows.length > 0 && (
+          rows &&
+          rows.length > 0 && (
             <div className="flex items-center justify-between gap-3">
               <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
                 {t("compliance.loaded", { n: formatNumber(rows.length) })}
@@ -291,7 +304,15 @@ function Log({
 const show = (v: unknown) =>
   v === null || v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v);
 
-function EntrySheet({ e, where, onClose }: { e: Entry; where: string | null; onClose: () => void }) {
+function EntrySheet({
+  e,
+  where,
+  onClose,
+}: {
+  e: Entry;
+  where: string | null;
+  onClose: () => void;
+}) {
   const changes = Object.entries(e.changes ?? {});
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
@@ -480,7 +501,9 @@ function Verify() {
             rowKey={(d) => d.day ?? ""}
             controls={false}
             maxHeight="20rem"
-            empty={<p className="px-3 py-6 text-center text-muted-foreground">{t("audit.no_days")}</p>}
+            empty={
+              <p className="px-3 py-6 text-center text-muted-foreground">{t("audit.no_days")}</p>
+            }
           />
           {(r.days ?? [])
             .filter((d) => d.expected_root && d.expected_root !== d.root_hash)
@@ -573,10 +596,7 @@ function Sinks() {
         !s.enabled ? (
           <StatusBadge status="disabled" label={t("settings.disabled")} />
         ) : s.last_error ? (
-          <StatusBadge
-            status="failing"
-            label={t("audit.sink_failing", { n: s.failures ?? 0 })}
-          />
+          <StatusBadge status="failing" label={t("audit.sink_failing", { n: s.failures ?? 0 })} />
         ) : (
           <StatusBadge status="healthy" label={t("audit.sink_healthy")} />
         ),

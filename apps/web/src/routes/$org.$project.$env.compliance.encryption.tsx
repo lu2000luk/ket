@@ -7,7 +7,15 @@ import { StateBadge } from "@/components/compliance/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Panel } from "@/components/page";
-import { Ago, ConfirmButton, Facts, Loaded, Section, SettingsPage, useSave } from "@/components/settings/kit";
+import {
+  Ago,
+  ConfirmButton,
+  Facts,
+  Loaded,
+  Section,
+  SettingsPage,
+  useSave,
+} from "@/components/settings/kit";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { useOpQuery } from "@/lib/api";
@@ -75,7 +83,9 @@ function EncryptionPage() {
           {(d) => (
             <div className="flex flex-col gap-3">
               <Panel className="flex flex-wrap items-center gap-2 px-4 py-3">
-                <span className="me-2 text-meta text-muted-foreground">{t("encryption.kinds")}</span>
+                <span className="me-2 text-meta text-muted-foreground">
+                  {t("encryption.kinds")}
+                </span>
                 {(d.encrypted_kinds ?? []).length === 0 ? (
                   <span className="text-body text-muted-foreground">
                     {t("encryption.kinds_none")}
@@ -165,7 +175,11 @@ function Vault() {
         {(v) => (
           <div className="flex flex-col gap-3">
             <KpiStrip label={t("encryption.vault")}>
-              <KpiCard delta={false} label={t("encryption.rewrap_pending")} value={v.rewrap_pending ?? 0} />
+              <KpiCard
+                delta={false}
+                label={t("encryption.rewrap_pending")}
+                value={v.rewrap_pending ?? 0}
+              />
               <KpiCard delta={false} label={t("encryption.unsealed")} value={v.unsealed ?? 0} />
               <KpiCard
                 delta={false}
@@ -185,11 +199,19 @@ function Vault() {
                 items={[
                   [
                     t("encryption.backend"),
-                    v.backend ?? <StatusBadge key="b" tone="error" label={t("encryption.no_backend")} />,
+                    v.backend ?? (
+                      <StatusBadge key="b" tone="error" label={t("encryption.no_backend")} />
+                    ),
                   ],
                   [t("encryption.active_kid"), v.active_kid, true],
                   ...(v.kms
-                    ? [[t("encryption.kms"), `${v.kms.provider} · ${v.kms.key}`, true] as [string, string, boolean]]
+                    ? [
+                        [t("encryption.kms"), `${v.kms.provider} · ${v.kms.key}`, true] as [
+                          string,
+                          string,
+                          boolean,
+                        ],
+                      ]
                     : []),
                   [t("encryption.keyring"), (v.keyring ?? []).join(", ") || null, true],
                 ]}

@@ -64,7 +64,11 @@ function PasswordSection() {
   }
 
   return (
-    <Section title={t("security.password")} description={t("security.password_body")} variant="flush">
+    <Section
+      title={t("security.password")}
+      description={t("security.password_body")}
+      variant="flush"
+    >
       <form className="flex flex-col" onSubmit={submit}>
         <div className="flex max-w-md flex-col gap-5 p-4">
           <Field>
@@ -117,20 +121,28 @@ function PasswordSection() {
 /** "Firefox on macOS" from a user agent; the raw string stays in the cell's title. */
 export function deviceName(ua: string | null | undefined): string | null {
   if (!ua) return null;
-  const browser =
-    /Edg\//.test(ua) ? "Edge"
-    : /Firefox\//.test(ua) ? "Firefox"
-    : /Chrome\//.test(ua) ? "Chrome"
-    : /Safari\//.test(ua) ? "Safari"
-    : /curl\//.test(ua) ? "curl"
-    : null;
-  const os =
-    /iPhone|iPad/.test(ua) ? "iOS"
-    : /Android/.test(ua) ? "Android"
-    : /Mac OS X|Macintosh/.test(ua) ? "macOS"
-    : /Windows/.test(ua) ? "Windows"
-    : /Linux/.test(ua) ? "Linux"
-    : null;
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /Firefox\//.test(ua)
+      ? "Firefox"
+      : /Chrome\//.test(ua)
+        ? "Chrome"
+        : /Safari\//.test(ua)
+          ? "Safari"
+          : /curl\//.test(ua)
+            ? "curl"
+            : null;
+  const os = /iPhone|iPad/.test(ua)
+    ? "iOS"
+    : /Android/.test(ua)
+      ? "Android"
+      : /Mac OS X|Macintosh/.test(ua)
+        ? "macOS"
+        : /Windows/.test(ua)
+          ? "Windows"
+          : /Linux/.test(ua)
+            ? "Linux"
+            : null;
   if (browser && os) return t("security.browser_on", { browser, os });
   return browser ?? os ?? ua;
 }
@@ -171,12 +183,18 @@ function SessionsSection() {
           ) : (
             <Laptop aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           )}
-          <span className="truncate">{deviceName(s.user_agent) ?? t("security.unknown_device")}</span>
+          <span className="truncate">
+            {deviceName(s.user_agent) ?? t("security.unknown_device")}
+          </span>
           {s.current && <StatusBadge status="active" label={t("security.this_session")} />}
         </span>
       ),
     },
-    { id: "ip", header: t("security.ip"), cell: (s) => <span className="font-mono">{s.ip ?? "—"}</span> },
+    {
+      id: "ip",
+      header: t("security.ip"),
+      cell: (s) => <span className="font-mono">{s.ip ?? "—"}</span>,
+    },
     { id: "seen", header: t("security.last_seen"), cell: (s) => <Ago at={s.last_seen_at} /> },
     {
       id: "started",

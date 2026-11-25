@@ -22,9 +22,9 @@ export const codes = (values: readonly string[]) => values.map((v) => ({ value: 
 
 export const ALL = "all";
 
-/** Filter options: "All" then the codes. */
-export const withAll = (values: readonly string[]) => [
-  { value: ALL, label: t("compliance.all") },
+/** Filter options: "All" (or `allLabel`, e.g. "All statuses") then the codes. */
+export const withAll = (values: readonly string[], allLabel = t("compliance.all")) => [
+  { value: ALL, label: allLabel },
   ...codes(values),
 ];
 

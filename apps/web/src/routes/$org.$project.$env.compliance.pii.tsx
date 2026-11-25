@@ -14,8 +14,8 @@ import {
   unlessAll,
   withAll,
 } from "@/components/compliance/parts";
-import { type Column, DataGrid } from "@/components/data-grid";
 import { Choice, LoadMore } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
 import {
   Ago,
   CodeBlock,
@@ -56,41 +56,41 @@ function PiiPage() {
   return (
     <SettingsPage wide title={t("nav.pii")} description={t("pii.body")}>
       <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-2">
-      <Section title={t("pii.privacy")} description={t("pii.privacy_body")}>
-        <Loaded q={privacy}>
-          {(p) => (
-            <OpSettings
-              value={p}
-              update="privacy_settings.update"
-              input={{ env_id: env.id }}
-              canWrite={admin}
-              fields={[
-                {
-                  name: "ip_mode",
-                  label: t("pii.ip_mode"),
-                  kind: "select",
-                  help: t("pii.ip_mode_help"),
-                  options: codes(["drop", "truncate", "full"]),
-                },
-                {
-                  name: "geo_precision",
-                  label: t("pii.geo_precision"),
-                  kind: "select",
-                  options: codes(["city", "region", "country", "none"]),
-                },
-                {
-                  name: "ua_mode",
-                  label: t("pii.ua_mode"),
-                  kind: "select",
-                  help: t("pii.ua_mode_help"),
-                  options: codes(["parsed", "full"]),
-                },
-              ]}
-            />
-          )}
-        </Loaded>
-      </Section>
-      <Sandbox />
+        <Section title={t("pii.privacy")} description={t("pii.privacy_body")}>
+          <Loaded q={privacy}>
+            {(p) => (
+              <OpSettings
+                value={p}
+                update="privacy_settings.update"
+                input={{ env_id: env.id }}
+                canWrite={admin}
+                fields={[
+                  {
+                    name: "ip_mode",
+                    label: t("pii.ip_mode"),
+                    kind: "select",
+                    help: t("pii.ip_mode_help"),
+                    options: codes(["drop", "truncate", "full"]),
+                  },
+                  {
+                    name: "geo_precision",
+                    label: t("pii.geo_precision"),
+                    kind: "select",
+                    options: codes(["city", "region", "country", "none"]),
+                  },
+                  {
+                    name: "ua_mode",
+                    label: t("pii.ua_mode"),
+                    kind: "select",
+                    help: t("pii.ua_mode_help"),
+                    options: codes(["parsed", "full"]),
+                  },
+                ]}
+              />
+            )}
+          </Loaded>
+        </Section>
+        <Sandbox />
       </div>
       <Loaded q={rules}>
         {(r) => (
@@ -380,7 +380,9 @@ function Sandbox() {
             rows={(r.findings ?? []).map((f, i) => ({ ...f, i }))}
             rowKey={(f) => String(f.i)}
             controls={false}
-            empty={<p className="px-3 py-6 text-center text-muted-foreground">{t("pii.no_findings")}</p>}
+            empty={
+              <p className="px-3 py-6 text-center text-muted-foreground">{t("pii.no_findings")}</p>
+            }
           />
         </div>
       )}
@@ -414,7 +416,11 @@ function Findings() {
       header: t("pii.detector"),
       cell: (f) => <span className="font-mono text-mono">{f.detector}</span>,
     },
-    { id: "class", header: t("pii.class"), cell: (f) => <Badge variant="outline">{f.class}</Badge> },
+    {
+      id: "class",
+      header: t("pii.class"),
+      cell: (f) => <Badge variant="outline">{f.class}</Badge>,
+    },
     { id: "action", header: t("pii.action"), cell: (f) => f.action },
     {
       id: "ref",
@@ -422,7 +428,12 @@ function Findings() {
       defaultHidden: true,
       cell: (f) => <span className="font-mono text-mono">{f.ref ?? "—"}</span>,
     },
-    { id: "at", header: t("compliance.time"), numeric: true, cell: (f) => <Ago at={f.inserted_at} /> },
+    {
+      id: "at",
+      header: t("compliance.time"),
+      numeric: true,
+      cell: (f) => <Ago at={f.inserted_at} />,
+    },
   ];
   return (
     <Section variant="bare" title={t("pii.findings")} description={t("pii.findings_body")}>
@@ -442,20 +453,21 @@ function Findings() {
               <Choice
                 label={t("pii.context")}
                 value={context}
-                options={withAll(PII_CONTEXTS)}
+                options={withAll(PII_CONTEXTS, t("pii.all_contexts"))}
                 onChange={setContext}
               />
               <Choice
                 label={t("pii.class")}
                 value={cls}
-                options={withAll(PII_CLASSES)}
+                options={withAll(PII_CLASSES, t("pii.all_classes"))}
                 onChange={setCls}
               />
             </>
           }
           empty={<EmptyState title={t("pii.findings_empty")} />}
           footer={
-            rows && rows.length > 0 && (
+            rows &&
+            rows.length > 0 && (
               <div className="flex items-center justify-between gap-3">
                 <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
                   {t("compliance.loaded", { n: formatNumber(rows.length) })}

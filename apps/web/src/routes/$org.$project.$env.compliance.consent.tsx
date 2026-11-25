@@ -5,8 +5,8 @@ import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { MaybeMasked } from "@/components/compliance/parts";
-import { type Column, DataGrid } from "@/components/data-grid";
 import { LoadMore } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
 import {
   Ago,
   CodeBlock,
@@ -217,7 +217,8 @@ function Records() {
           }
           empty={<EmptyState title={t("consent.records_empty")} />}
           footer={
-            rows && rows.length > 0 && (
+            rows &&
+            rows.length > 0 && (
               <div className="flex items-center justify-between gap-3">
                 <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
                   {t("compliance.loaded", { n: formatNumber(rows.length) })}

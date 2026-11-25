@@ -12,8 +12,8 @@ import {
   unlessAll,
   withAll,
 } from "@/components/compliance/parts";
-import { type Column, DataGrid } from "@/components/data-grid";
 import { Choice, LoadMore } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Ago, SettingsPage, useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -188,13 +188,13 @@ function RequestsPage() {
               <Choice
                 label={t("dsr.status")}
                 value={status}
-                options={withAll(DSR_STATUSES)}
+                options={withAll(DSR_STATUSES, t("dsr.all_statuses"))}
                 onChange={setStatus}
               />
               <Choice
                 label={t("dsr.type")}
                 value={type}
-                options={withAll(DSR_TYPES)}
+                options={withAll(DSR_TYPES, t("dsr.all_types"))}
                 onChange={setType}
               />
             </>
@@ -225,7 +225,8 @@ function RequestsPage() {
             )
           }
           footer={
-            rows && rows.length > 0 && (
+            rows &&
+            rows.length > 0 && (
               <div className="flex items-center justify-between gap-3">
                 <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
                   {t("compliance.loaded", { n: formatNumber(rows.length) })}
