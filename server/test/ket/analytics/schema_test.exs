@@ -69,5 +69,9 @@ defmodule Ket.Analytics.SchemaTest do
     for mv <- mvs, do: assert(Schema.table(mv.target), mv.name)
   end
 
+  test "a compiled spec is current with the migration directory (new files trigger a recompile)" do
+    refute Schema.__mix_recompile__?()
+  end
+
   defp squash(type), do: String.replace(type, ~r/\s+/, "")
 end
