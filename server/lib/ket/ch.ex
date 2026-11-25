@@ -83,6 +83,40 @@ defmodule Ket.CH do
     end
   end
 
+  @doc "The CH migration versions `url`'s database lacks (`ket schema status`); `{:error, reason}` when unreachable."
+  @spec pending_versions(String.t()) :: {:ok, [pos_integer]} | {:error, term}
+  def pending_versions(url) do
+    with_default_conn(url, fn conn, opts -> Migrator.pending(conn, database: opts[:database]) end)
+  end
+
+  @doc """
+  One round trip to the server of `url` (`ket doctor`): its version and clock, `%{version: "25.8…", now: DateTime}`.
+  """
+  @spec ping(String.t()) :: {:ok, %{version: String.t(), now: DateTime.t()}} | {:error, term}
+  def ping(url) do
+    with_default_conn(url, fn conn, _opts ->
+      %{rows: [[version, now]]} =
+        Ch.query!(conn, "SELECT version(), toUnixTimestamp64Milli(now64(3))", [], timeout: 5_000)
+
+      %{version: version, now: DateTime.from_unix!(now, :millisecond)}
+    end)
+  end
+
+  defp with_default_conn(url, fun) do
+    opts = conn_opts(url)
+    {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
+
+    try do
+      {:ok, fun.(conn, opts)}
+    rescue
+      e -> {:error, Exception.message(e)}
+    catch
+      :exit, reason -> {:error, {:exit, reason}}
+    after
+      GenServer.stop(conn)
+    end
+  end
+
   @doc """
   Runs the migrations for the database named in `url`. The database may not exist yet, so the
   migrator connects to `default`.
