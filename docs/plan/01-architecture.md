@@ -17,7 +17,7 @@ Normative words: MUST / SHOULD / MAY as in RFC 2119. Anything marked **[verify]*
 | D2 | Node specialization | Same release everywhere; `KET_ROLES` picks which supervision subtrees start (`edge,api,query,ai,scripts,jobs,state`; default `all`). Every node has **one public HTTP listener**; ingest, flags, computed reads and the AI proxy share one hostname and are routed **by path** (OD-86, §2.3). |
 | D3 | IDs | UUIDv7 stored as 16 bytes; public form is TypeID-style `prefix_<26 Crockford base32>`. |
 | D4 | App DB | Two dialect families behind one `Ket.Repo` facade: `postgres` (AlloyDB / any PG ≥ 15, `postgrex`) and `sqlite` (Turso / libSQL / local file, `ecto_libsql`). Chosen at boot by `KET_APP_DB_URL` scheme. |
-| D5 | Analytics DB | ClickHouse via [`ch`](https://ch.hexdocs.pm/readme.html) (HTTP, RowBinary). `ecto_ch` only for low-volume schema-mapped tables. |
+| D5 | Analytics DB | ClickHouse via [`ch`](https://ch.hexdocs.pm/readme.html) (HTTP, RowBinary). `ecto_ch` only for low-volume schema-mapped tables. R-25: ClickHouse stays the default of a selectable backend (`KET_ANALYTICS_DB` = `clickhouse`, `duckdb` embedded, `doris`) behind `Ket.Analytics` (11 §3). |
 | D6 | Hot-path reads | Never synchronously hit the app DB on ingest / flag-eval / AI-proxy paths. Config lives in per-node ETS snapshots, invalidated over PubSub, versioned per environment. |
 | D7 | Messaging | Distributed Erlang + `libcluster` + `Phoenix.PubSub` (PG adapter). No LISTEN/NOTIFY, no Redis required. |
 | D8 | Durable jobs | Oban OSS: `Basic` engine on Postgres, `Lite` engine on SQLite family; notifier `Oban.Notifiers.PG` on both. |
@@ -36,7 +36,7 @@ Normative words: MUST / SHOULD / MAY as in RFC 2119. Anything marked **[verify]*
 | D21 | Trust and tenancy | Self-host only, one owner per install, all members and script authors trusted (R-1). Org → project → environment stays (OD-87); no workspace level. Environment remains the data isolation unit (staging vs production). |
 | D22 | Hook execution | Every hook path is **sync** (awaited by its caller within the hook deadline, may pull data). `<hook path>.background` registers the async variant that never blocks the request (R-5, §8.3). |
 | D23 | Packed-format decoder | **Rust NIF** (`ket_wire`, via `rustler`) from the start (OD-34). It parses untrusted end-user bytes, so it is fuzzed in CI and never panics across the NIF boundary (§13). |
-| D24 | Distribution | **Docker only** (OD-85), image `ghcr.io/<org>/ket` (OD-83). Compose for single node, Helm for clusters. No single binary. |
+| D24 | Distribution | **Docker only** (OD-85), image `ghcr.io/<org>/ket` (OD-83). Compose for single node, Helm for clusters. R-25 adds single-file Burrito binaries (Linux x64/arm64, macOS arm64) and the `ket-setup` CLI (11 §11–§12); the image stays the main distribution. |
 | D25 | Docs | **Markdown only**, in the repo (R-4). Generated references (script API, REST/OpenAPI, MCP) are markdown files; `llms.txt` and the docs MCP serve them; latest version only (OD-78). No docs site, no domain (OD-75). |
 | D26 | Key management | Env-var keyring default, KMS/Vault option, both v1 (OD-25, §13). |
 
@@ -866,6 +866,8 @@ Risks
 
 ## 6. ClickHouse access
 
+R-25: this section describes the ClickHouse backend. Every analytics call goes through `Ket.Analytics` (11 §3); the DuckDB and Doris backends, their feature mapping and their configuration are in 11 §4–§7.
+
 ### 6.1 Clients
 
 - `ch` 0.9.x: HTTP client on DBConnection, RowBinary / RowBinaryWithNamesAndTypes encode, streamed chunked inserts with `encode: false`, per-query `settings` ([README](https://ch.hexdocs.pm/readme.html)).
@@ -1198,7 +1200,13 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_KMS_URI` | — | optional KMS/Vault key wrapping instead of the keyring: `awskms://<key-arn>`, `gcpkms://<key-name>`, `vault://<host>/transit/keys/<name>` (§13, OD-25) |
 | `KET_APP_DB_URL` / `KET_APP_DB_READ_URL` / `KET_APP_DB_POOL_SIZE` | — / — / 20 | §5 |
 | `KET_JOBS_DB_URL` | = app DB | only for spike S1 fallback |
+| `KET_ANALYTICS_DB` | `clickhouse` | analytics backend: `clickhouse`, `duckdb` (embedded, single node) or `doris` (R-25, 11 §5); the `KET_CH_*` vars apply only to `clickhouse` |
 | `KET_CH_URL` / `KET_CH_READ_URL` / `KET_CH_CLUSTER` | — | `http(s)://user:pass@host:8123/ket`; cluster name enables `{on_cluster}` |
+| `KET_DUCKDB_PATH` / `KET_DUCKDB_MEMORY_LIMIT` / `KET_DUCKDB_THREADS` | `<KET_DATA_DIR>/analytics.duckdb` / 50 % of the memory limit / schedulers online | DuckDB file, `memory_limit`, `threads` (11 §5) |
+| `KET_DORIS_URL` / `KET_DORIS_READ_URL` / `KET_DORIS_HTTP_URL` | — / — / `http://<KET_DORIS_URL host>:8030` | Doris FE over the MySQL protocol (`mysql://user:pass@fe:9030/ket`), optional read FE, Stream Load endpoint (11 §5) |
+| `KET_DORIS_USER` / `KET_DORIS_PASSWORD` / `KET_DORIS_REPLICATION` / `KET_DORIS_UDF_URL` | — / — / 1 / `<KET_PUBLIC_URL>/_ket/doris/ket-udf.jar` | replace the URL userinfo; `replication_num` of Ket tables; where BEs fetch the `ket_funnel` UDAF jar (11 §7.6) |
+| `KET_DATA_DIR` | `/var/lib/ket` (binaries: `$XDG_DATA_HOME/ket` / `~/Library/Application Support/Ket`) | base of the default data paths (app.db, wal/, objects/, geoip/, symcache/, analytics.duckdb) (11 §5) |
+| `KET_SECRETS_DIR` | — | directory of one file per secret var (file name = var name), read when the env var is unset; the setup CLI's secrets volume (11 §12) |
 | `KET_CH_CANON_FN` | `ket_canon` | name of the canonical-id function the CH migrator creates and every query calls; functions are server-global, so each install sharing one ClickHouse server needs its own (a ClickHouse identifier). As built: set on a migrated install, the boot migrator creates the missing function; an existing one is never re-pointed |
 | `KET_CH_USER` | — | replaces the user in `KET_CH_URL(S)`, so credentials need no URL escaping (with `KET_CH_PASSWORD`) |
 | `KET_HTTP_ACCEPTORS` / `KET_HTTP_MAX_CONNECTIONS` | 256 / 16384 | public listener acceptor pool and connection cap (02 §6.2) |
@@ -1247,7 +1255,7 @@ Per-org/project/env settings live in the DB `settings` columns, never env vars.
 
 [added] Boot preflight (`Ket.Config.preflight/2`, prod only) refuses to start when: an `edge` node's `KET_WAL_DIR` is not an absolute writable directory; `KET_GEOIP_DB` / `KET_GEOIP_ASN_DB` exist but are not readable regular files (missing is fine: lookups return nothing until the file appears); a `scripts` node with the runtime on has a `KET_WORKERD_BIN` that is neither an executable path nor a name on `PATH`. `deploy/compose/.env.example` lists every var with its default (a test keeps it complete) and compose passes `.env` through `env_file`.
 
-Open questions — none. Answered: Docker only, no single binary (OD-85); image `ghcr.io/<org>/ket` (OD-83).
+Open questions — none. Answered: Docker only, no single binary (OD-85), amended by R-25 (single-file binaries and the setup CLI, 11 §11–§12); image `ghcr.io/<org>/ket` (OD-83).
 
 Risks
 - workerd inside the main container (compose) means a workerd crash loop shares the container's resources; cgroups (MuonTrap) need a writable cgroup subtree, which some Docker setups do not delegate. Fallback: `KET_WORKERD_MODE=nocgroup` (no per-process cgroup limits; the container's own limits and the watchdog remain) + a warning on boot.
