@@ -246,14 +246,19 @@ defmodule Ket.Tenancy do
     end
   end
 
-  @doc "How many members of `org_id` hold the `owner` role."
+  @doc """
+  How many members of `org_id` hold the `owner` role. On Postgres it locks those rows `FOR UPDATE` (call inside the
+  write transaction), so two owners demoting each other concurrently cannot both see two owners; SQLite serialises
+  writers already.
+  """
   @spec owner_count(String.t()) :: non_neg_integer()
-  def owner_count(org_id),
-    do:
-      Repo.aggregate(
-        from(m in Membership, where: m.org_id == ^org_id and m.role == "owner"),
-        :count
-      )
+  def owner_count(org_id) do
+    q =
+      from(m in Membership, where: m.org_id == ^org_id and m.role == "owner", select: m.member_id)
+
+    q = if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q
+    q |> Repo.all() |> length()
+  end
 
   @doc """
   Sets a member's org role and/or replaces its project roles in `org_id` (`grants`: `%{project_id => role}`, only

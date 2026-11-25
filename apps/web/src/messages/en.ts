@@ -603,7 +603,6 @@ export const en = {
   "keys.token_once": "Copy the token now: it is shown only once and Ket stores only its hash.",
   "keys.tokens_intro":
     "Tokens that act as you, for scripts, git and MCP clients. A token never has more than your roles, and its grants narrow it further.",
-  "keys.tokens_no_access": "Your role here cannot manage tokens; ask an owner or admin.",
   "keys.tokens_title": "Personal access tokens",
   "keys.truncated": "This window holds more rows than one view reads; pick a shorter window.",
   "keys.unrestricted": "Unrestricted within its kind",

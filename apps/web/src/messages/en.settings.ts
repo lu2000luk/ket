@@ -172,7 +172,7 @@ export const enSettings = {
   "settings.config": "Provider config (JSON)",
   "settings.connectors_body": "Whether models (agent, MCP) may query your app databases.",
   "settings.consent_body": "How tracking consent works for this environment's visitors.",
-  "settings.consent_config": "Consent",
+  "settings.consent_config": "Configuration",
   "settings.consent_mode": "Mode",
   "settings.consent_mode_help":
     "auto follows the visitor's region; opt_in waits for consent; opt_out tracks until refused; cookieless never stores identifiers.",

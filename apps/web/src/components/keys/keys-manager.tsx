@@ -289,8 +289,9 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
           >
             {k.name}
           </button>
-          <span className="truncate font-mono font-normal text-meta text-muted-foreground">
-            {k.display_prefix}…
+          <span className="truncate font-normal text-meta text-muted-foreground">
+            {scope.mode === "org" && <>{kindLabel(k.kind)} · </>}
+            <span className="font-mono">{k.display_prefix}…</span>
           </span>
         </span>
       ),
@@ -300,9 +301,6 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
       header: t("keys.state"),
       cell: (k) => <KeyStateBadges k={k} rotated={rotatedFrom.has(k.id)} />,
     },
-    ...(scope.mode === "org"
-      ? [{ id: "kind", header: t("keys.kind_col"), cell: (k: ApiKey) => kindLabel(k.kind) }]
-      : []),
     {
       id: "access",
       header: t("keys.access"),
@@ -341,6 +339,7 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
       header: <span className="sr-only">{t("security.actions")}</span>,
       label: t("security.actions"),
       hideable: false,
+      sticky: true,
       className: "w-10",
       cell: (k) => <KeyMenu k={k} scope={scope} open={setDialog} />,
     },
@@ -501,29 +500,32 @@ function AccessSummary({ k, org }: { k: ApiKey; org: MeOrg }) {
     .find((x) => x.e.id === k.env_id);
   return (
     <span className="flex min-w-0 flex-col text-meta">
-      {env && (
-        <span className="truncate">
-          {env.p.name} · {env.e.name}
-        </span>
-      )}
-      {k.grants ? (
-        <>
-          {k.grants.slice(0, 2).map((g) => (
-            <span key={JSON.stringify(g)} className="truncate text-foreground">
-              {grantLabel(g, org)}
-            </span>
-          ))}
-          {k.grants.length > 2 && (
-            <span className="text-muted-foreground">
-              {t("keys.more_grants", { n: k.grants.length - 2 })}
-            </span>
-          )}
-        </>
-      ) : (
-        <span className="text-muted-foreground">
-          {k.kind === "pat" ? t("keys.member_roles") : t("keys.unrestricted")}
-        </span>
-      )}
+      {/* one line (environment, first grant, "+n more"); the detail sheet lists every grant */}
+      <span
+        className="truncate"
+        title={k.grants?.map((g) => grantLabel(g, org)).join(", ") || undefined}
+      >
+        {env && (
+          <span className="text-foreground">
+            {env.p.name} · {env.e.name}
+            {" · "}
+          </span>
+        )}
+        {k.grants?.[0] ? (
+          <>
+            <span className="text-foreground">{grantLabel(k.grants[0], org)}</span>
+            {k.grants.length > 1 && (
+              <span className="ms-1.5 text-muted-foreground">
+                {t("keys.more_grants", { n: k.grants.length - 1 })}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="text-muted-foreground">
+            {k.kind === "pat" ? t("keys.member_roles") : t("keys.unrestricted")}
+          </span>
+        )}
+      </span>
       <span className="truncate text-muted-foreground">
         {k.surfaces.map(surfaceLabel).join(", ")}
         {k.ip_allow.length > 0 && ` · ${t("keys.ip_count", { n: k.ip_allow.length })}`}

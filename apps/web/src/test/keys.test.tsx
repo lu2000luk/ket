@@ -424,11 +424,13 @@ describe("/account/tokens", () => {
     );
   });
 
-  it("says where the member cannot manage tokens", async () => {
-    const api = mockApi({ requests: signedIn(me()) });
-    const { findByText } = renderRoute("/account/tokens", { api });
-    expect(
-      await findByText("Your role here cannot manage tokens; ask an owner or admin."),
-    ).toBeTruthy();
+  it("lets a member without keys:* manage its own tokens (self-service)", async () => {
+    const api = mockApi({
+      requests: signedIn(me()),
+      ops: { "keys.list": () => ({ keys: [], next: null }) },
+    });
+    const { findByRole } = renderRoute("/account/tokens", { api });
+    expect(await findByRole("button", { name: "New token" })).toBeTruthy();
+    expect(api.calls.find((c) => c.name === "keys.list")?.input).toMatchObject({ kind: "pat" });
   });
 });
