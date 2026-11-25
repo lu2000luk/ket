@@ -173,7 +173,7 @@ export function EventTable({
                 }}
                 className="cursor-pointer border-b outline-none last:border-0 hover:bg-muted focus-visible:bg-muted focus-visible:shadow-[inset_2px_0_0_var(--color-brand)]"
               >
-                <td className={cn(TD, "w-full max-w-0 font-medium")} title={e.event}>
+                <td className={cn(TD, "w-full min-w-40 max-w-0 font-medium")} title={e.event}>
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-mono text-mono">{e.event}</span>
                     {e.is_bot && <StatusBadge tone="warning" label={t("events.bot")} />}
@@ -210,7 +210,7 @@ export function EventTable({
                     {showValue(e.properties?.[p]) || "—"}
                   </td>
                 ))}
-                <td className={cn(TD, "text-muted-foreground")} title={context(e)}>
+                <td className={cn(TD, "max-w-48 text-muted-foreground")} title={context(e)}>
                   {context(e) || "—"}
                 </td>
                 <td className="h-(--row-h) whitespace-nowrap px-3 text-end text-muted-foreground">
@@ -271,6 +271,7 @@ export function EventSheet({
                     t("events.user"),
                     e.user_id ? (
                       <Link
+                        key="user"
                         to={`${base}/users/${encodeURIComponent(e.user_id)}` as "/"}
                         className="font-mono text-mono hover:underline"
                         onClick={onClose}

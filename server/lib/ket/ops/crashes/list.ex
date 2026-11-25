@@ -28,7 +28,11 @@ defmodule Ket.Ops.Crashes.List do
           maxLength: 64,
           description: "`iss_` id: its occurrences (and those of issues merged into it)"
         },
-        user_id: %Schema{type: :string, maxLength: 64, description: "`usr_` id: one user's crashes"},
+        user_id: %Schema{
+          type: :string,
+          maxLength: 64,
+          description: "`usr_` id: one user's crashes"
+        },
         limit: %Schema{type: :integer, minimum: 1, maximum: 200, description: "default 50"},
         after: %Schema{type: :string, maxLength: 200, description: "`next` of the previous page"}
       },

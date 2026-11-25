@@ -18,7 +18,11 @@ defmodule Ket.Ops.Dsr.List do
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
           status: %Schema{type: :string, enum: DSR.statuses()},
           type: %Schema{type: :string, enum: DSR.types()},
-          user_id: %Schema{type: :string, maxLength: 512, description: "requests naming this `usr_` id"},
+          user_id: %Schema{
+            type: :string,
+            maxLength: 512,
+            description: "requests naming this `usr_` id"
+          },
           app_user_id: %Schema{
             type: :string,
             maxLength: 512,
@@ -67,7 +71,8 @@ defmodule Ket.Ops.Dsr.List do
 
   @impl true
   def run(_actor, input, opts) do
-    subjects = for {k, v} <- [user_id: input.user_id, app_user_id: input.app_user_id], v, do: {k, v}
+    subjects =
+      for {k, v} <- [user_id: input.user_id, app_user_id: input.app_user_id], v, do: {k, v}
 
     filters = %{
       status: input.status,

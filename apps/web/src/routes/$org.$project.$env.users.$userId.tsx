@@ -10,11 +10,11 @@ import { Merge, Pencil, Split } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { TimeSeries } from "@/components/charts/time-series";
-import { type Column, DataGrid } from "@/components/data-grid";
 import { EventTable } from "@/components/data/event-table";
 import { KvPanel } from "@/components/data/kv-panel";
 import { Choice, Confirm, LoadMore, PropList } from "@/components/data/parts";
 import { UserAvatar } from "@/components/data/user-avatar";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { FeedbackList } from "@/components/feedback/parts";
 import { useUrlFilter } from "@/components/filter-bar";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
@@ -30,13 +30,6 @@ import {
 } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Ago } from "@/components/time";
-import {
-  UserAiConversations,
-  UserBehavior,
-  UserCrashes,
-  UserExperiments,
-  UserPrivacy,
-} from "@/components/users/user-panels";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -55,6 +48,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  UserAiConversations,
+  UserBehavior,
+  UserCrashes,
+  UserExperiments,
+  UserPrivacy,
+} from "@/components/users/user-panels";
 import { ApiError, useOpMutation, useOpQuery } from "@/lib/api";
 import {
   type Cohort,
@@ -999,7 +999,6 @@ function ComputedValue({ ctx, userId, def }: { ctx: Ctx; userId: string; def: Co
           aria-label={t("user.computed_value", { key: def.key })}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          // biome-ignore lint/a11y/noAutofocus: inline edit opened by the user
           autoFocus
         />
         <Button type="submit" size="xs" loading={set.isPending}>

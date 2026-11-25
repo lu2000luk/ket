@@ -96,7 +96,7 @@ export const events = Array.from({ length: 24 }, (_, i) => {
     ts: ago(i * 7 + 1),
     distinct_id: u.app_user_id ?? `anon-${i}`,
     user_id: u.user_id,
-    session_id: `0190f6a0-5e55-7000-8000-00000000000${i % 3}`,
+    session_id: `${["0193a1e2", "0193b7c4", "0193c9f0"][i % 3]}-5e55-7000-8000-00000000000${i % 3}`,
     properties,
     os: u.os,
     browser: i % 2 ? "Safari" : "Chrome",
@@ -577,7 +577,13 @@ export const peopleOps: Record<string, Fixture> = {
     })),
   },
   "cohorts.members": { members: users.slice(0, 9).map((u) => u.user_id), next: "more" },
-  "events.list": { events, next: null },
+  "events.list": (input: Record<string, unknown>) => {
+    const names = input.events as string[] | undefined;
+    return {
+      events: names?.length ? events.filter((e) => names.includes(e.event)) : events,
+      next: null,
+    };
+  },
   "events.list_definitions": {
     definitions: definitions.map(
       ([name, description, tags, verified, hidden, builtin, volume_30d, mins]) => ({
@@ -674,17 +680,94 @@ export const peopleOps: Record<string, Fixture> = {
     properties: { name: "Acme Inc", plan: "enterprise", seats: 120, industry: "Manufacturing" },
   },
   "groups.users": {
-    users: users
-      .slice(0, 6)
-      .map((u, i) => ({
-        user_id: u.user_id,
-        last_seen: ago(i * 40 + 3),
-        event_count: u.event_count,
-      })),
+    users: users.slice(0, 6).map((u, i) => ({
+      user_id: u.user_id,
+      last_seen: ago(i * 40 + 3),
+      event_count: u.event_count,
+    })),
     next: null,
   },
-  "feedback.list": { feedback: [], next: null },
+  "feedback.list": {
+    feedback: [
+      fb(
+        "fb_1",
+        "bug",
+        "new",
+        "negative",
+        "The coupon field rejects PRO-12 at checkout, says it expired yesterday.",
+        25,
+      ),
+      fb(
+        "fb_2",
+        "idea",
+        "triaged",
+        "positive",
+        "Would love a dark theme for the billing page too.",
+        2_900,
+      ),
+      fb(
+        "fb_3",
+        "praise",
+        "closed",
+        "positive",
+        "New onboarding is great, set up my team in two minutes.",
+        21_000,
+      ),
+    ],
+    next: null,
+  },
 };
+
+function fb(
+  id: string,
+  kind: string,
+  status: string,
+  sentiment: string,
+  message: string,
+  min: number,
+) {
+  return {
+    id,
+    env_id: "env_production",
+    source: "widget",
+    kind,
+    status,
+    priority: null,
+    category: null,
+    tags: [],
+    assignee_member_id: null,
+    message,
+    rating: null,
+    rating_scale: null,
+    sentiment: {
+      value: sentiment,
+      label: sentiment === "positive" ? "Positive" : "Negative",
+      score: sentiment === "positive" ? 1 : 0,
+    },
+    estimated_score: null,
+    email: "ada@lovelace.dev",
+    url: "https://app.acme.dev/billing",
+    user_id: "usr_01jada",
+    app_user_id: "ada@lovelace.dev",
+    anonymous_id: null,
+    identity_verified: true,
+    session_id: null,
+    crash_id: null,
+    issue_id: null,
+    event_id: null,
+    ai_conversation_id: null,
+    ai_message_id: null,
+    ai_request_id: null,
+    has_screenshot: false,
+    metadata: {},
+    ai: null,
+    cluster_id: null,
+    survey_id: null,
+    ai_triaged_at: null,
+    inserted_at: ago(min),
+    updated_at: ago(min),
+  };
+}
 
 /** One SSE frame of the live tail. */
 export const liveStream = `retry: 3600000

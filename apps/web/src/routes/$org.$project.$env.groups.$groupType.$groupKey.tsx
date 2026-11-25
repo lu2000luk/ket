@@ -2,9 +2,9 @@
 // (groups.users, canonical ids, paged) and latest events (events.list on the `group_<i>` column) in the main column,
 // its properties (groups.get) and facts in the sidebar.
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { type Column, DataGrid } from "@/components/data-grid";
 import { EventTable } from "@/components/data/event-table";
 import { LoadMore, PropList } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import {
   Delayed,

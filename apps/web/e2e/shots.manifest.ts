@@ -27,7 +27,8 @@ const env = (slug: string, kind: string) => ({
   name: slug[0].toUpperCase() + slug.slice(1),
   kind,
 });
-const perms = [...PERMISSIONS];
+// an owner also holds the special permissions (Ket.Authz @specials) that no Op declares, e.g. pii:read
+const perms = [...PERMISSIONS, "pii:read"];
 
 /** A member who can see everything: org acme (Acme Inc) → projects app, web → production, staging, dev. */
 export const ME = {
@@ -239,6 +240,7 @@ function peopleShots(): Shot[] {
     { area, name: "user-behavior", route: `${u}?tab=behavior`, ops },
     { area, name: "user-flags", route: `${u}?tab=flags`, ops },
     { area, name: "user-ai", route: `${u}?tab=ai`, ops },
+    { area, name: "user-feedback", route: `${u}?tab=feedback`, ops },
     { area, name: "user-crashes", route: `${u}?tab=crashes`, ops },
     { area, name: "user-privacy", route: `${u}?tab=privacy`, ops },
     { area, name: "explore", route: `${p}/events/explore`, ops },

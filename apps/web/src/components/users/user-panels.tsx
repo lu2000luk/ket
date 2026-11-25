@@ -8,8 +8,8 @@ import { Link } from "@tanstack/react-router";
 import { Download, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { fmtMicros } from "@/components/charts/format";
-import { type Column, DataGrid } from "@/components/data-grid";
 import { LoadMore } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { Facts, Section, SidePanel } from "@/components/page";
 import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge, type Tone } from "@/components/status-badge";
@@ -39,7 +39,7 @@ import { opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { type UserProfile, useOpPages } from "@/lib/data";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export interface Ctx {
@@ -339,7 +339,7 @@ export function UserPrivacy({
           ) : !latest ? (
             <EmptyState title={t("user.consent_none")} description={t("user.consent_none_body")} />
           ) : (
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
               <ConsentHistory records={consent.data.pages.flatMap((p) => p.records)} />
               <SidePanel title={t("user.consent_current")}>
                 <Facts

@@ -593,7 +593,11 @@ defmodule Ket.Compliance.DSRTest do
 
       # one person's requests (the user page's Privacy panel)
       assert {:ok, %{requests: [%{id: ^same}]}} =
-               Ops.run("dsr.list", c.admin, %{env_id: c.env.id, app_user_id: "u_9", type: "object"})
+               Ops.run("dsr.list", c.admin, %{
+                 env_id: c.env.id,
+                 app_user_id: "u_9",
+                 type: "object"
+               })
 
       assert {:ok, %{requests: []}} =
                Ops.run("dsr.list", c.admin, %{env_id: c.env.id, app_user_id: "u_nobody"})

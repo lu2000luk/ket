@@ -5,9 +5,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { type FormEvent, useDeferredValue, useState } from "react";
-import { type Column, DataGrid } from "@/components/data-grid";
 import { LoadMore } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
 import { Page, PageHeader, Section } from "@/components/page";
 import { EmptyState, NoAccess, PageSkeleton, QueryError } from "@/components/states";

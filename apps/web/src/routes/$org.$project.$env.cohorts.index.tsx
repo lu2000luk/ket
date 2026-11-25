@@ -5,11 +5,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Plus, Trash2, Upload, X } from "lucide-react";
 import { useState } from "react";
-import { type Column, DataGrid } from "@/components/data-grid";
 import { CsvImportDialog } from "@/components/data/csv-import";
 import { Confirm, LoadMore } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { SaveCohortDialog } from "@/components/data/save-cohort";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { Page, PageHeader, Panel, SectionHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
