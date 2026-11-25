@@ -141,7 +141,14 @@ defmodule Ket.Op do
   """
   @callback approval_base(struct(), map()) :: map() | nil
 
-  @optional_callbacks prepare: 3, approval_exempt?: 1, approval_base: 2
+  @doc """
+  Optional: true when `actor` may run this input on `target` without the Op's `permission` (self-service, e.g. a
+  member managing its own personal access tokens, #146). Called only after the permission check failed; the Op's
+  `run/3` keeps its own ceiling checks.
+  """
+  @callback self_service?(Ket.Actor.t(), struct(), map()) :: boolean()
+
+  @optional_callbacks prepare: 3, approval_exempt?: 1, approval_base: 2, self_service?: 3
 
   defmacro __using__(opts) do
     quote do

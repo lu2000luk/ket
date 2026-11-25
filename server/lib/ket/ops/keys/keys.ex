@@ -1,6 +1,6 @@
 defmodule Ket.Ops.Keys.Schemas do
   @moduledoc false
-  alias Ket.{Actor, Error, Keys}
+  alias Ket.{Actor, Error, Keys, Tenancy}
   alias Ket.Ops.Keys.Ceiling
   alias OpenApiSpex.Schema
 
@@ -134,6 +134,24 @@ defmodule Ket.Ops.Keys.Schemas do
     case Keys.get(target.org_id, key_id) do
       %{env_id: env_id} = k when is_nil(target.env_id) or env_id == target.env_id -> {:ok, k}
       _ -> {:error, Error.new(:not_found, "key not found")}
+    end
+  end
+
+  @doc """
+  #146 self-service: the calling member's id when it is an active member of the target org (a dashboard session or
+  one of its own personal tokens), else nil. Lets members without `keys:*` manage their own `pat`s.
+  """
+  def self_member(%Actor{kind: :member, id: id}, %{org_id: org_id}) when is_binary(id) do
+    if Tenancy.member_roles(id, org_id, nil) != [], do: id
+  end
+
+  def self_member(_actor, _target), do: nil
+
+  @doc "Whether `key_id` is a personal access token of the calling member (self-service on one key)."
+  def own_pat?(actor, %{key_id: key_id}, target) do
+    case self_member(actor, target) do
+      nil -> false
+      mem -> match?({:ok, %{kind: :pat, member_id: ^mem}}, fetch(target, key_id))
     end
   end
 
@@ -295,6 +313,7 @@ defmodule Ket.Ops.Keys.List do
     keys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a
     service account token whose grants its creating member no longer holds (01 §4.5). Revoked keys only with
     `include_revoked`.
+    Without `keys:read` a member lists only its own personal tokens (`kind: "pat"`, `member_id` = itself).
     """,
     permission: "keys:read",
     scope: :org,
@@ -310,6 +329,13 @@ defmodule Ket.Ops.Keys.List do
         note: "service account tokens"
       }
     ]
+
+  # a member lists its own personal tokens without keys:read (`kind: "pat"`, `member_id` its own id)
+  @impl true
+  def self_service?(actor, input, target),
+    do:
+      input.kind == "pat" and input.member_id != nil and
+        Schemas.self_member(actor, target) == input.member_id
 
   @impl true
   def run(_actor, input, opts) do
@@ -371,6 +397,9 @@ defmodule Ket.Ops.Keys.Get do
     ]
 
   @impl true
+  def self_service?(actor, input, target), do: Schemas.own_pat?(actor, input, target)
+
+  @impl true
   def run(_actor, input, opts) do
     with {:ok, k} <- Schemas.fetch(opts[:target], input.key_id),
          do: {:ok, Schemas.render(k, Schemas.exceeds_creator?(k))}
@@ -427,7 +456,8 @@ defmodule Ket.Ops.Keys.Create do
     `insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,
     instance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.
     `ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a
-    non-expiring key.
+    non-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,
+    revoke and read the usage of its own `pat`s).
     """,
     permission: "keys:write",
     scope: :org,
@@ -455,6 +485,11 @@ defmodule Ket.Ops.Keys.Create do
         note: "a non-expiring CI token for staging deploys of checkout scripts"
       }
     ]
+
+  # a member issues its own personal tokens without keys:write; the creator ceiling still caps the grants
+  @impl true
+  def self_service?(actor, input, target),
+    do: input.kind == "pat" and Schemas.self_member(actor, target) != nil
 
   @impl true
   def run(actor, input, opts) do
@@ -610,6 +645,9 @@ defmodule Ket.Ops.Keys.Update do
   @fields [:name, :description, :grants, :ip_allow, :surfaces]
 
   @impl true
+  def self_service?(actor, input, target), do: Schemas.own_pat?(actor, input, target)
+
+  @impl true
   def run(_actor, input, opts) do
     attrs = input |> Ket.Op.params() |> Map.take(@fields)
 
@@ -701,6 +739,9 @@ defmodule Ket.Ops.Keys.Revoke do
     ]
 
   @impl true
+  def self_service?(actor, input, target), do: Schemas.own_pat?(actor, input, target)
+
+  @impl true
   def run(_actor, input, opts) do
     with {:ok, k} <- Schemas.fetch(opts[:target], input.key_id),
          :ok <- revoke(k) do
@@ -777,6 +818,9 @@ defmodule Ket.Ops.Keys.Rotate do
         note: "the new key; the old one works one more hour"
       }
     ]
+
+  @impl true
+  def self_service?(actor, input, target), do: Schemas.own_pat?(actor, input, target)
 
   @impl true
   def run(actor, input, opts) do
@@ -917,6 +961,9 @@ defmodule Ket.Ops.Keys.Check do
         note: "a deploy-only key cannot change flags"
       }
     ]
+
+  @impl true
+  def self_service?(actor, input, target), do: Schemas.own_pat?(actor, input, target)
 
   @impl true
   def run(_actor, input, opts) do
@@ -1128,6 +1175,9 @@ defmodule Ket.Ops.Keys.Usage do
     ]
 
   @impl true
+  def self_service?(actor, input, target), do: Schemas.own_pat?(actor, input, target)
+
+  @impl true
   def run(_actor, input, opts) do
     with {:ok, k} <- Schemas.fetch(opts[:target], input.key_id),
          {:ok, since} <- since(input.since) do
@@ -1312,6 +1362,9 @@ defmodule Ket.Ops.Keys.Audit do
 
   @fields [:id, :op, :actor_kind, :actor_id, :on_behalf_of, :key_id, :via, :resource_type] ++
             [:resource_id, :project_id, :env_id, :changes, :request_id, :ip, :user_agent]
+
+  @impl true
+  def self_service?(actor, input, target), do: Schemas.own_pat?(actor, input, target)
 
   @impl true
   def run(_actor, input, opts) do
