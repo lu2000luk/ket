@@ -34,6 +34,15 @@ defmodule Ket.AI.Aliases do
   @reserved %{
     "default" =>
       {:chat, "The project's default model: requests without a model use it (04 §2.2)."},
+    "ket.agent.smart" =>
+      {:chat,
+       "The dashboard agent's Smart mode (07 §5.2, OD-66). Unmapped, the first connected provider's default (Anthropic, OpenAI, Gemini, then OpenRouter)."},
+    "ket.agent.fast" =>
+      {:chat,
+       "The dashboard agent's Fast mode (07 §5.2, OD-66). Unmapped, the first connected provider's default."},
+    "ket.agent.small" =>
+      {:chat,
+       "Ket's background prose model: run titles, summaries, sub-runs (07 §5.2). Unmapped, Anthropic's Haiku or else the Fast default."},
     "ket.decider" =>
       {:decision,
        "Ket's decision model for smartDecide and ket.auto (04 §7.5). Unmapped, it uses the cheapest catalog model with json_schema among the environment's providers."},

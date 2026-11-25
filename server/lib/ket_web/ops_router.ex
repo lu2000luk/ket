@@ -139,6 +139,10 @@ defmodule KetWeb.OpsRouter do
           do: ScratchStream.call(conn, params, rid),
           else: op_route(conn, rid, "scripts.scratch_stream", params)
 
+      # 08 §2.14: a share link carries its own credential (the token)
+      {:ok, "report_runs.view" = name, path_params} ->
+        public_route(conn, rid, name, path_params)
+
       {:ok, name, path_params} ->
         op_route(conn, rid, name, path_params)
 
@@ -161,6 +165,18 @@ defmodule KetWeb.OpsRouter do
     case sudo(conn, name) do
       :ok -> serve(conn, rid, fn _ -> 1 end, &{run_op(&1, &2, &3, op, path_params), mode})
       {:error, e} -> Problem.send(conn, e)
+    end
+  end
+
+  # a public read (no credentials): a system actor runs only this Op, which checks the token itself; the rate
+  # limit is per client IP (08 §2.14)
+  defp public_route(conn, rid, name, path_params) do
+    {:ok, op} = Ops.fetch(name)
+    actor = %Ket.Actor{kind: :system, id: "share", request_id: rid}
+
+    case limit(conn, %{actor | id: "share:" <> client_ip(conn)}, 1) do
+      {:ok, conn} -> answer(conn, run_op(conn, actor, %{}, op, path_params))
+      {:error, %Error{} = e, conn} -> Problem.send(conn, e)
     end
   end
 

@@ -26,6 +26,7 @@ defmodule Ket.Application do
       Ket.Insights,
       Ket.Jobs,
       Ket.Keys,
+      Ket.Ops,
       Ket.Pipelines,
       Ket.Policies,
       Ket.Revenue,
@@ -38,6 +39,8 @@ defmodule Ket.Application do
       Ket.Webhooks,
       KetWeb
     ]
+
+  alias Ket.Ops.Reports.Runner, as: ReportsRunner
 
   @impl true
   def start(_type, _args) do
@@ -140,7 +143,8 @@ defmodule Ket.Application do
       Ket.Idempotency.jobs(),
       Ket.AI.jobs(),
       Ket.Crashes.jobs(),
-      Ket.Audit.jobs()
+      Ket.Audit.jobs(),
+      ReportsRunner.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

@@ -9,7 +9,7 @@ defmodule Ket.ID do
   @prefixes ~w(agr air alr amm apr art asi aup asy att aud aut batch bdg bsp cfg chn cli cmp cnn cnv coh crs dev
     dig dlv dom dpl dpr dsh dsi dsr dst enr env evl evo evr evt exp exr fbk fcl file flg fnd frp fsc grd
     iam ins inv iss job jrn key kvk lnk lyr mdl mem met msg mss oac ofr org pif plm pmv pol prj prm prp prv pst
-    ref rel repo res rev rfp rmt rpt rtl rtr scr scv sec ses sqh srv sso stm sub tea tpl usr vk wdl whk)
+    ref rel repo res rev rfp rmt rpr rpt rtl rtr scr scv sec ses sqh srv sso stm sub tea tpl usr vk wdl whk)
 
   @alphabet ~c"0123456789abcdefghjkmnpqrstvwxyz"
   @encode @alphabet |> Enum.with_index() |> Map.new(fn {c, i} -> {i, c} end)
