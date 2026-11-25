@@ -7,6 +7,7 @@ import { feedbackEn } from "./feedback";
 import { gitBrowser } from "./git";
 import { insightsEn } from "./insights";
 import { issuesEn } from "./issues";
+import { mcpEn } from "./mcp";
 import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 
@@ -18,6 +19,7 @@ export const en = {
   ...gitBrowser,
   ...insightsEn,
   ...issuesEn,
+  ...mcpEn,
   ...scripts,
   ...scratchpad,
   "account.appearance": "Appearance",

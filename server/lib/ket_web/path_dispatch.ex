@@ -77,6 +77,10 @@ defmodule KetWeb.PathDispatch do
       when seg in ["authorize", "token", "register", "revoke"],
       do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
+  # the consent screen's session routes (07 §4.10)
+  def call(%{path_info: ["api", "v1", "oauth", _]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
+
   # dashboard sign-in and bootstrap (01 §4.4, 08 §2.8)
   def call(%{path_info: ["api", "v1", top | _] = path} = conn, roles)
       when top in ["instance", "session", "me"],

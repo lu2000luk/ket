@@ -100,10 +100,10 @@ defmodule KetWeb.OAuthTest do
     assert consent.path == "/oauth/consent"
     request = URI.decode_query(consent.query)["request"]
 
-    assert get("/oauth/authorize/request?" <> URI.encode_query(%{request: request})).status == 401
+    assert get("/api/v1/oauth/consent?" <> URI.encode_query(%{request: request})).status == 401
 
     info =
-      get("/oauth/authorize/request?" <> URI.encode_query(%{request: request}), [
+      get("/api/v1/oauth/consent?" <> URI.encode_query(%{request: request}), [
         {"cookie", c.cookie}
       ])
 
@@ -114,11 +114,11 @@ defmodule KetWeb.OAuthTest do
 
     decision = %{"request" => request, "approve" => true, "org_id" => org_id}
 
-    assert post("/oauth/authorize/decision", decision, "application/json", [{"cookie", c.cookie}]).status ==
+    assert post("/api/v1/oauth/decision", decision, "application/json", [{"cookie", c.cookie}]).status ==
              403
 
     d =
-      post("/oauth/authorize/decision", decision, "application/json", [
+      post("/api/v1/oauth/decision", decision, "application/json", [
         {"cookie", c.cookie},
         {"x-ket-csrf", c.csrf}
       ])

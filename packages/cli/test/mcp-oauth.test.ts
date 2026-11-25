@@ -25,7 +25,9 @@ const SESSION = process.env.KET_OAUTH_SESSION ?? "";
 const CSRF = process.env.KET_OAUTH_CSRF ?? "";
 const PROJECT = process.env.KET_MCP_PROJECT_ID ?? "";
 const ENV = process.env.KET_MCP_ENV_ID ?? "";
-const skip = BASE ? false : "KET_MCP_URL not set (run by server/test/ket_web/mcp_oauth_e2e_test.exs)";
+const skip = BASE
+  ? false
+  : "KET_MCP_URL not set (run by server/test/ket_web/mcp_oauth_e2e_test.exs)";
 const MODERN = "2026-07-28";
 const REDIRECT = "http://127.0.0.1:53682/callback";
 
@@ -91,14 +93,14 @@ async function consent(authUrl: URL): Promise<URLSearchParams> {
   const request = page.searchParams.get("request") ?? "";
 
   const info = (await (
-    await fetch(`${BASE}/oauth/authorize/request?${new URLSearchParams({ request })}`, {
+    await fetch(`${BASE}/api/v1/oauth/consent?${new URLSearchParams({ request })}`, {
       headers: cookie,
     })
   ).json()) as Obj;
   assert.equal((info.client as Obj).name, "Ket OAuth e2e");
   const [org] = info.orgs as Obj[];
 
-  const d = await fetch(`${BASE}/oauth/authorize/decision`, {
+  const d = await fetch(`${BASE}/api/v1/oauth/decision`, {
     method: "POST",
     headers: { ...cookie, "x-ket-csrf": CSRF, "content-type": "application/json" },
     body: JSON.stringify({ request, approve: true, org_id: org.id }),
@@ -133,7 +135,10 @@ async function connected(provider: Provider): Promise<Client> {
 }
 
 // a 401 or 403 sends the client to authorize: consent, then hand the callback to the transport
-async function authorizeOnce(provider: Provider, attempt: (t: StreamableHTTPClientTransport) => Promise<unknown>) {
+async function authorizeOnce(
+  provider: Provider,
+  attempt: (t: StreamableHTTPClientTransport) => Promise<unknown>,
+) {
   const t = new StreamableHTTPClientTransport(mcpUrl(), { authProvider: provider });
   await assert.rejects(attempt(t), (e: unknown) => e instanceof UnauthorizedError);
   const url = provider.authUrl;
@@ -162,13 +167,18 @@ describe("OAuth 2.1 with the MCP SDK client", { skip }, () => {
     const c = await connected(provider);
     const projects = await c.callTool({ name: "projects_list", arguments: {} });
     assert.equal(projects.isError, false);
-    assert.ok(((projects.structuredContent as Obj).projects as Obj[]).some((p) => p.id === PROJECT));
+    assert.ok(
+      ((projects.structuredContent as Obj).projects as Obj[]).some((p) => p.id === PROJECT),
+    );
     await c.close();
   });
 
   it("steps up for a write scope, then confirms the gated call by form elicitation", async () => {
     const call = (c: Client) =>
-      c.callTool({ name: "environments_update", arguments: { env_id: ENV, name: "Dev (confirmed)" } });
+      c.callTool({
+        name: "environments_update",
+        arguments: { env_id: ENV, name: "Dev (confirmed)" },
+      });
 
     const first = await connected(provider);
     // 403 insufficient_scope: the transport re-authorizes with the wider scope
@@ -229,7 +239,9 @@ describe("OAuth 2.1 with the MCP SDK client", { skip }, () => {
     const r = await fetch(`${BASE}/.well-known/oauth-protected-resource/mcp`);
     const meta = (await r.json()) as Obj;
     assert.equal(meta.resource, `${BASE}/mcp`);
-    const as = (await (await fetch(`${BASE}/.well-known/oauth-authorization-server`)).json()) as Obj;
+    const as = (await (
+      await fetch(`${BASE}/.well-known/oauth-authorization-server`)
+    ).json()) as Obj;
     assert.equal(as.client_id_metadata_document_supported, true);
     assert.equal(as.authorization_response_iss_parameter_supported, true);
   });

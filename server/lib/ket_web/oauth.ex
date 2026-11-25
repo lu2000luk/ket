@@ -7,8 +7,8 @@ defmodule KetWeb.OAuth do
   | `GET /.well-known/oauth-protected-resource[/mcp]` | none | RFC 9728 metadata of `/mcp` |
   | `GET /.well-known/oauth-authorization-server`, `/.well-known/openid-configuration` | none | RFC 8414 metadata |
   | `GET /oauth/authorize` | none | checks the request; 302 to the dashboard's `/oauth/consent?request=…` (or to the client with an error) |
-  | `GET /oauth/authorize/request?request=…` | session cookie | the consent screen's data (`Ket.OAuth.consent/2`) |
-  | `POST /oauth/authorize/decision` | cookie + `x-ket-csrf`, JSON | `{redirect_to}`: the client's redirect with `code`, `state`, `iss` |
+  | `GET /api/v1/oauth/consent?request=…` | session cookie | the consent screen's data (`Ket.OAuth.consent/2`) |
+  | `POST /api/v1/oauth/decision` | cookie + `x-ket-csrf`, JSON | `{redirect_to}`: the client's redirect with `code`, `state`, `iss` |
   | `POST /oauth/token` | client (none / Basic / post) | `authorization_code` + PKCE, `refresh_token` |
   | `POST /oauth/register` | none | RFC 7591 registration (10 an hour per IP) |
   | `POST /oauth/revoke` | none | RFC 7009 |
@@ -16,7 +16,8 @@ defmodule KetWeb.OAuth do
   The metadata, token, registration and revocation endpoints answer CORS `*` (browser-based MCP clients; no cookie
   is read there). Token errors are RFC 6749 `{error, error_description}` with `cache-control: no-store`; the token
   endpoint takes 30 requests a minute per client. The consent page is `config :ket, KetWeb.OAuth, consent_url:`
-  (default `<base>/oauth/consent`, the dashboard route).
+  (default `<base>/oauth/consent`, the dashboard route; it reads and answers the request through the two
+  `/api/v1/oauth/*` session routes, like every dashboard call).
   """
   import Plug.Conn
 
@@ -80,7 +81,7 @@ defmodule KetWeb.OAuth do
     end
   end
 
-  def call(%{method: "GET", path_info: ["oauth", "authorize", "request"]} = conn) do
+  def call(%{method: "GET", path_info: ["api", "v1", "oauth", "consent"]} = conn) do
     conn = fetch_query_params(conn)
 
     with {:ok, actor} <- member(conn),
@@ -91,7 +92,7 @@ defmodule KetWeb.OAuth do
     end
   end
 
-  def call(%{method: "POST", path_info: ["oauth", "authorize", "decision"]} = conn) do
+  def call(%{method: "POST", path_info: ["api", "v1", "oauth", "decision"]} = conn) do
     with {:ok, actor} <- member(conn),
          {:ok, body, conn} <- json_body(conn),
          {:ok, url} <- OAuth.decide(body["request"], actor.id, body, base_url(conn)) do
