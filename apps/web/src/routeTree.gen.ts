@@ -54,6 +54,8 @@ import { Route as OrgProjectEnvUserStoreRouteImport } from './routes/$org.$proje
 import { Route as OrgProjectEnvWebRouteImport } from './routes/$org.$project.$env.web'
 import { Route as OrgSettingsWebhooksIndexRouteImport } from './routes/$org.settings.webhooks.index'
 import { Route as OrgSettingsWebhooksWebhookIdRouteImport } from './routes/$org.settings.webhooks.$webhookId'
+import { Route as OrgProjectEnvAgentIndexRouteImport } from './routes/$org.$project.$env.agent.index'
+import { Route as OrgProjectEnvAgentRunIdRouteImport } from './routes/$org.$project.$env.agent.$runId'
 import { Route as OrgProjectEnvCohortsIndexRouteImport } from './routes/$org.$project.$env.cohorts.index'
 import { Route as OrgProjectEnvCohortsCohortIdRouteImport } from './routes/$org.$project.$env.cohorts.$cohortId'
 import { Route as OrgProjectEnvComplianceConsentRouteImport } from './routes/$org.$project.$env.compliance.consent'
@@ -100,6 +102,9 @@ import { Route as OrgProjectEnvUsersIndexRouteImport } from './routes/$org.$proj
 import { Route as OrgProjectEnvUsersUserIdRouteImport } from './routes/$org.$project.$env.users.$userId'
 import { Route as OrgProjectEnvWebhooksIndexRouteImport } from './routes/$org.$project.$env.webhooks.index'
 import { Route as OrgProjectEnvWebhooksWebhookIdRouteImport } from './routes/$org.$project.$env.webhooks.$webhookId'
+import { Route as OrgProjectEnvAgentRunIdIndexRouteImport } from './routes/$org.$project.$env.agent.$runId.index'
+import { Route as OrgProjectEnvAgentRunIdAuditRouteImport } from './routes/$org.$project.$env.agent.$runId.audit'
+import { Route as OrgProjectEnvAgentRunIdTimelineRouteImport } from './routes/$org.$project.$env.agent.$runId.timeline'
 import { Route as OrgProjectEnvComplianceRequestsIndexRouteImport } from './routes/$org.$project.$env.compliance.requests.index'
 import { Route as OrgProjectEnvComplianceRequestsRequestIdRouteImport } from './routes/$org.$project.$env.compliance.requests.$requestId'
 import { Route as OrgProjectEnvEventsDefinitionsIndexRouteImport } from './routes/$org.$project.$env.events.definitions.index'
@@ -351,6 +356,16 @@ const OrgSettingsWebhooksWebhookIdRoute =
     path: '/settings/webhooks/$webhookId',
     getParentRoute: () => OrgRoute,
   } as any)
+const OrgProjectEnvAgentIndexRoute = OrgProjectEnvAgentIndexRouteImport.update({
+  id: '/agent/',
+  path: '/agent/',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvAgentRunIdRoute = OrgProjectEnvAgentRunIdRouteImport.update({
+  id: '/agent/$runId',
+  path: '/agent/$runId',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
 const OrgProjectEnvCohortsIndexRoute =
   OrgProjectEnvCohortsIndexRouteImport.update({
     id: '/cohorts/',
@@ -624,6 +639,24 @@ const OrgProjectEnvWebhooksWebhookIdRoute =
     path: '/webhooks/$webhookId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvAgentRunIdIndexRoute =
+  OrgProjectEnvAgentRunIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => OrgProjectEnvAgentRunIdRoute,
+  } as any)
+const OrgProjectEnvAgentRunIdAuditRoute =
+  OrgProjectEnvAgentRunIdAuditRouteImport.update({
+    id: '/audit',
+    path: '/audit',
+    getParentRoute: () => OrgProjectEnvAgentRunIdRoute,
+  } as any)
+const OrgProjectEnvAgentRunIdTimelineRoute =
+  OrgProjectEnvAgentRunIdTimelineRouteImport.update({
+    id: '/timeline',
+    path: '/timeline',
+    getParentRoute: () => OrgProjectEnvAgentRunIdRoute,
+  } as any)
 const OrgProjectEnvComplianceRequestsIndexRoute =
   OrgProjectEnvComplianceRequestsIndexRouteImport.update({
     id: '/compliance/requests/',
@@ -803,6 +836,7 @@ export interface FileRoutesByFullPath {
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
+  '/$org/$project/$env/agent/$runId': typeof OrgProjectEnvAgentRunIdRouteWithChildren
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
   '/$org/$project/$env/compliance/encryption': typeof OrgProjectEnvComplianceEncryptionRoute
@@ -834,6 +868,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
+  '/$org/$project/$env/agent/': typeof OrgProjectEnvAgentIndexRoute
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
@@ -849,6 +884,8 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
+  '/$org/$project/$env/agent/$runId/audit': typeof OrgProjectEnvAgentRunIdAuditRoute
+  '/$org/$project/$env/agent/$runId/timeline': typeof OrgProjectEnvAgentRunIdTimelineRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
@@ -862,6 +899,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  '/$org/$project/$env/agent/$runId/': typeof OrgProjectEnvAgentRunIdIndexRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
@@ -942,6 +980,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
+  '/$org/$project/$env/agent': typeof OrgProjectEnvAgentIndexRoute
   '/$org/$project/$env/cohorts': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/crashes': typeof OrgProjectEnvCrashesIndexRoute
@@ -957,6 +996,8 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/surveys': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/users': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks': typeof OrgProjectEnvWebhooksIndexRoute
+  '/$org/$project/$env/agent/$runId/audit': typeof OrgProjectEnvAgentRunIdAuditRoute
+  '/$org/$project/$env/agent/$runId/timeline': typeof OrgProjectEnvAgentRunIdTimelineRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
@@ -970,6 +1011,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  '/$org/$project/$env/agent/$runId': typeof OrgProjectEnvAgentRunIdIndexRoute
   '/$org/$project/$env/compliance/requests': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
@@ -1027,6 +1069,7 @@ export interface FileRoutesById {
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
+  '/$org/$project/$env/agent/$runId': typeof OrgProjectEnvAgentRunIdRouteWithChildren
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
   '/$org/$project/$env/compliance/encryption': typeof OrgProjectEnvComplianceEncryptionRoute
@@ -1058,6 +1101,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
+  '/$org/$project/$env/agent/': typeof OrgProjectEnvAgentIndexRoute
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/crashes/': typeof OrgProjectEnvCrashesIndexRoute
@@ -1073,6 +1117,8 @@ export interface FileRoutesById {
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
+  '/$org/$project/$env/agent/$runId/audit': typeof OrgProjectEnvAgentRunIdAuditRoute
+  '/$org/$project/$env/agent/$runId/timeline': typeof OrgProjectEnvAgentRunIdTimelineRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
@@ -1086,6 +1132,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  '/$org/$project/$env/agent/$runId/': typeof OrgProjectEnvAgentRunIdIndexRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
@@ -1144,6 +1191,7 @@ export interface FileRouteTypes {
     | '/$org/settings/webhooks/$webhookId'
     | '/$org/$project/$env/'
     | '/$org/settings/webhooks/'
+    | '/$org/$project/$env/agent/$runId'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/compliance/consent'
     | '/$org/$project/$env/compliance/encryption'
@@ -1175,6 +1223,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/webhooks/$webhookId'
+    | '/$org/$project/$env/agent/'
     | '/$org/$project/$env/cohorts/'
     | '/$org/$project/$env/connectors/'
     | '/$org/$project/$env/crashes/'
@@ -1190,6 +1239,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/surveys/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/webhooks/'
+    | '/$org/$project/$env/agent/$runId/audit'
+    | '/$org/$project/$env/agent/$runId/timeline'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/flags/$flagKey/environments'
@@ -1203,6 +1254,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
+    | '/$org/$project/$env/agent/$runId/'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/flags/$flagKey/'
@@ -1283,6 +1335,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/webhooks/$webhookId'
+    | '/$org/$project/$env/agent'
     | '/$org/$project/$env/cohorts'
     | '/$org/$project/$env/connectors'
     | '/$org/$project/$env/crashes'
@@ -1298,6 +1351,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/surveys'
     | '/$org/$project/$env/users'
     | '/$org/$project/$env/webhooks'
+    | '/$org/$project/$env/agent/$runId/audit'
+    | '/$org/$project/$env/agent/$runId/timeline'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/flags/$flagKey/environments'
@@ -1311,6 +1366,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
+    | '/$org/$project/$env/agent/$runId'
     | '/$org/$project/$env/compliance/requests'
     | '/$org/$project/$env/events/definitions'
     | '/$org/$project/$env/flags/$flagKey'
@@ -1367,6 +1423,7 @@ export interface FileRouteTypes {
     | '/$org/settings/webhooks/$webhookId'
     | '/$org/$project/$env/'
     | '/$org/settings/webhooks/'
+    | '/$org/$project/$env/agent/$runId'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/compliance/consent'
     | '/$org/$project/$env/compliance/encryption'
@@ -1398,6 +1455,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/webhooks/$webhookId'
+    | '/$org/$project/$env/agent/'
     | '/$org/$project/$env/cohorts/'
     | '/$org/$project/$env/connectors/'
     | '/$org/$project/$env/crashes/'
@@ -1413,6 +1471,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/surveys/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/webhooks/'
+    | '/$org/$project/$env/agent/$runId/audit'
+    | '/$org/$project/$env/agent/$runId/timeline'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/flags/$flagKey/environments'
@@ -1426,6 +1486,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
+    | '/$org/$project/$env/agent/$runId/'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/flags/$flagKey/'
@@ -1766,6 +1827,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgSettingsWebhooksWebhookIdRouteImport
       parentRoute: typeof OrgRoute
     }
+    '/$org/$project/$env/agent/': {
+      id: '/$org/$project/$env/agent/'
+      path: '/agent'
+      fullPath: '/$org/$project/$env/agent/'
+      preLoaderRoute: typeof OrgProjectEnvAgentIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/agent/$runId': {
+      id: '/$org/$project/$env/agent/$runId'
+      path: '/agent/$runId'
+      fullPath: '/$org/$project/$env/agent/$runId'
+      preLoaderRoute: typeof OrgProjectEnvAgentRunIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/cohorts/': {
       id: '/$org/$project/$env/cohorts/'
       path: '/cohorts'
@@ -2088,6 +2163,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvWebhooksWebhookIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/agent/$runId/': {
+      id: '/$org/$project/$env/agent/$runId/'
+      path: '/'
+      fullPath: '/$org/$project/$env/agent/$runId/'
+      preLoaderRoute: typeof OrgProjectEnvAgentRunIdIndexRouteImport
+      parentRoute: typeof OrgProjectEnvAgentRunIdRoute
+    }
+    '/$org/$project/$env/agent/$runId/audit': {
+      id: '/$org/$project/$env/agent/$runId/audit'
+      path: '/audit'
+      fullPath: '/$org/$project/$env/agent/$runId/audit'
+      preLoaderRoute: typeof OrgProjectEnvAgentRunIdAuditRouteImport
+      parentRoute: typeof OrgProjectEnvAgentRunIdRoute
+    }
+    '/$org/$project/$env/agent/$runId/timeline': {
+      id: '/$org/$project/$env/agent/$runId/timeline'
+      path: '/timeline'
+      fullPath: '/$org/$project/$env/agent/$runId/timeline'
+      preLoaderRoute: typeof OrgProjectEnvAgentRunIdTimelineRouteImport
+      parentRoute: typeof OrgProjectEnvAgentRunIdRoute
+    }
     '/$org/$project/$env/compliance/requests/': {
       id: '/$org/$project/$env/compliance/requests/'
       path: '/compliance/requests'
@@ -2245,6 +2341,24 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface OrgProjectEnvAgentRunIdRouteChildren {
+  OrgProjectEnvAgentRunIdAuditRoute: typeof OrgProjectEnvAgentRunIdAuditRoute
+  OrgProjectEnvAgentRunIdTimelineRoute: typeof OrgProjectEnvAgentRunIdTimelineRoute
+  OrgProjectEnvAgentRunIdIndexRoute: typeof OrgProjectEnvAgentRunIdIndexRoute
+}
+
+const OrgProjectEnvAgentRunIdRouteChildren: OrgProjectEnvAgentRunIdRouteChildren =
+  {
+    OrgProjectEnvAgentRunIdAuditRoute: OrgProjectEnvAgentRunIdAuditRoute,
+    OrgProjectEnvAgentRunIdTimelineRoute: OrgProjectEnvAgentRunIdTimelineRoute,
+    OrgProjectEnvAgentRunIdIndexRoute: OrgProjectEnvAgentRunIdIndexRoute,
+  }
+
+const OrgProjectEnvAgentRunIdRouteWithChildren =
+  OrgProjectEnvAgentRunIdRoute._addFileChildren(
+    OrgProjectEnvAgentRunIdRouteChildren,
+  )
+
 interface OrgProjectEnvFlagsFlagKeyRouteChildren {
   OrgProjectEnvFlagsFlagKeyEnvironmentsRoute: typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
   OrgProjectEnvFlagsFlagKeyExplainRoute: typeof OrgProjectEnvFlagsFlagKeyExplainRoute
@@ -2318,6 +2432,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvUserStoreRoute: typeof OrgProjectEnvUserStoreRoute
   OrgProjectEnvWebRoute: typeof OrgProjectEnvWebRoute
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
+  OrgProjectEnvAgentRunIdRoute: typeof OrgProjectEnvAgentRunIdRouteWithChildren
   OrgProjectEnvCohortsCohortIdRoute: typeof OrgProjectEnvCohortsCohortIdRoute
   OrgProjectEnvComplianceConsentRoute: typeof OrgProjectEnvComplianceConsentRoute
   OrgProjectEnvComplianceEncryptionRoute: typeof OrgProjectEnvComplianceEncryptionRoute
@@ -2349,6 +2464,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSurveysSurveyIdRoute: typeof OrgProjectEnvSurveysSurveyIdRoute
   OrgProjectEnvUsersUserIdRoute: typeof OrgProjectEnvUsersUserIdRoute
   OrgProjectEnvWebhooksWebhookIdRoute: typeof OrgProjectEnvWebhooksWebhookIdRoute
+  OrgProjectEnvAgentIndexRoute: typeof OrgProjectEnvAgentIndexRoute
   OrgProjectEnvCohortsIndexRoute: typeof OrgProjectEnvCohortsIndexRoute
   OrgProjectEnvConnectorsIndexRoute: typeof OrgProjectEnvConnectorsIndexRoute
   OrgProjectEnvCrashesIndexRoute: typeof OrgProjectEnvCrashesIndexRoute
@@ -2391,6 +2507,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvUserStoreRoute: OrgProjectEnvUserStoreRoute,
   OrgProjectEnvWebRoute: OrgProjectEnvWebRoute,
   OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
+  OrgProjectEnvAgentRunIdRoute: OrgProjectEnvAgentRunIdRouteWithChildren,
   OrgProjectEnvCohortsCohortIdRoute: OrgProjectEnvCohortsCohortIdRoute,
   OrgProjectEnvComplianceConsentRoute: OrgProjectEnvComplianceConsentRoute,
   OrgProjectEnvComplianceEncryptionRoute:
@@ -2427,6 +2544,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSurveysSurveyIdRoute: OrgProjectEnvSurveysSurveyIdRoute,
   OrgProjectEnvUsersUserIdRoute: OrgProjectEnvUsersUserIdRoute,
   OrgProjectEnvWebhooksWebhookIdRoute: OrgProjectEnvWebhooksWebhookIdRoute,
+  OrgProjectEnvAgentIndexRoute: OrgProjectEnvAgentIndexRoute,
   OrgProjectEnvCohortsIndexRoute: OrgProjectEnvCohortsIndexRoute,
   OrgProjectEnvConnectorsIndexRoute: OrgProjectEnvConnectorsIndexRoute,
   OrgProjectEnvCrashesIndexRoute: OrgProjectEnvCrashesIndexRoute,

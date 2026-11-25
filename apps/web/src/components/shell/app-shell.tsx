@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { AgentDock, AgentProvider, AgentTopBar } from "@/components/agent/panel";
 import { Breadcrumb, type Crumb } from "@/components/page";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { Button } from "@/components/ui/button";
@@ -141,117 +142,125 @@ export function AppShell({
   if (page && pathname !== base) crumbs.push({ label: page });
 
   return (
-    <div className="flex h-dvh min-w-0" data-env-kind={scope.env?.kind}>
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
-      >
-        {t("shell.skip")}
-      </a>
-      <aside
-        data-rail={rail || undefined}
-        className={cn(
-          "hidden shrink-0 flex-col border-e bg-sidebar text-sidebar-foreground md:flex",
-          rail ? "w-(--sidebar-rail)" : "w-(--sidebar-w)",
-        )}
-      >
-        <RailContext.Provider value={rail}>
-          <SidebarBody scope={scope} nav={nav} rail={rail} onRail={setRail} />
-        </RailContext.Provider>
-      </aside>
-      <Sheet open={drawer} onOpenChange={setDrawer}>
-        <SheetPopup
-          side="left"
-          showCloseButton={false}
-          className="bg-sidebar text-sidebar-foreground md:hidden"
+    <AgentProvider scope={scope}>
+      <div className="flex h-dvh min-w-0" data-env-kind={scope.env?.kind}>
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
         >
-          <SheetTitle className="sr-only">{t("shell.nav")}</SheetTitle>
-          <SidebarBody scope={scope} nav={nav} rail={false} />
-        </SheetPopup>
-      </Sheet>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-(--topbar-h) min-w-0 shrink-0 items-center gap-2 border-b border-t-2 border-t-(--env-accent) bg-background px-3 lg:px-4">
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="md:hidden"
-            aria-label={t("shell.open_nav")}
-            onClick={() => setDrawer(true)}
-          >
-            <MenuIcon aria-hidden />
-          </Button>
-          {crumbs.length > 0 ? (
-            <Breadcrumb items={crumbs} className="hidden min-w-0 flex-1 sm:block" />
-          ) : (
-            <Link
-              to="/"
-              className="me-auto rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Ket
-            </Link>
+          {t("shell.skip")}
+        </a>
+        <aside
+          data-rail={rail || undefined}
+          className={cn(
+            "hidden shrink-0 flex-col border-e bg-sidebar text-sidebar-foreground md:flex",
+            rail ? "w-(--sidebar-rail)" : "w-(--sidebar-w)",
           )}
-          <div className="flex-1 sm:hidden" />
-          <div ref={setSlot} className="flex shrink-0 items-center gap-2" />
-          <Button
-            variant="outline"
-            size="sm"
-            className="shrink-0 text-muted-foreground"
-            onClick={() => setPalette(true)}
-            aria-keyshortcuts="Meta+K Control+K"
+        >
+          <RailContext.Provider value={rail}>
+            <SidebarBody scope={scope} nav={nav} rail={rail} onRail={setRail} />
+          </RailContext.Provider>
+        </aside>
+        <Sheet open={drawer} onOpenChange={setDrawer}>
+          <SheetPopup
+            side="left"
+            showCloseButton={false}
+            className="bg-sidebar text-sidebar-foreground md:hidden"
           >
-            <Search aria-hidden />
-            <span className="hidden lg:inline">{t("palette.open")}</span>
-            <KbdGroup className="hidden lg:inline-flex">
-              <Kbd>{isMac() ? "⌘" : "Ctrl"}</Kbd>
-              <Kbd>K</Kbd>
-            </KbdGroup>
-          </Button>
-          <UserMenu me={scope.me} onShortcuts={() => setSheet(true)} />
-        </header>
-        <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto outline-none">
-          <ActionsSlot.Provider value={slot}>{children}</ActionsSlot.Provider>
-        </main>
+            <SheetTitle className="sr-only">{t("shell.nav")}</SheetTitle>
+            <SidebarBody scope={scope} nav={nav} rail={false} />
+          </SheetPopup>
+        </Sheet>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex h-(--topbar-h) min-w-0 shrink-0 items-center gap-2 border-b border-t-2 border-t-(--env-accent) bg-background px-3 lg:px-4">
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="md:hidden"
+              aria-label={t("shell.open_nav")}
+              onClick={() => setDrawer(true)}
+            >
+              <MenuIcon aria-hidden />
+            </Button>
+            {crumbs.length > 0 ? (
+              <Breadcrumb items={crumbs} className="hidden min-w-0 flex-1 sm:block" />
+            ) : (
+              <Link
+                to="/"
+                className="me-auto rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Ket
+              </Link>
+            )}
+            <div className="flex-1 sm:hidden" />
+            <div ref={setSlot} className="flex shrink-0 items-center gap-2" />
+            <AgentTopBar scope={scope} />
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 text-muted-foreground"
+              onClick={() => setPalette(true)}
+              aria-keyshortcuts="Meta+K Control+K"
+            >
+              <Search aria-hidden />
+              <span className="hidden lg:inline">{t("palette.open")}</span>
+              <KbdGroup className="hidden lg:inline-flex">
+                <Kbd>{isMac() ? "⌘" : "Ctrl"}</Kbd>
+                <Kbd>K</Kbd>
+              </KbdGroup>
+            </Button>
+            <UserMenu me={scope.me} onShortcuts={() => setSheet(true)} />
+          </header>
+          <main
+            id="main"
+            tabIndex={-1}
+            className="min-h-0 min-w-0 flex-1 overflow-auto outline-none"
+          >
+            <ActionsSlot.Provider value={slot}>{children}</ActionsSlot.Provider>
+          </main>
+        </div>
+        <AgentDock scope={scope} />
+        <CommandPalette
+          open={palette}
+          onOpenChange={setPalette}
+          scope={scope}
+          onRunOp={(name) => setRunner({ open: true, name })}
+          onShortcuts={() => setSheet(true)}
+          // not on the scratchpad page: a second instance would share (and on close dispose) its editor model
+          onScratchpad={pathname === `${base}/scratchpad` ? undefined : () => setScratch(true)}
+        />
+        {scope.org && scope.project && scope.env && (
+          <Dialog open={scratch} onOpenChange={setScratch}>
+            {/* opened from the palette (keyboard): no enter/exit motion, like the palette itself */}
+            <DialogPopup
+              className="max-h-[92vh] max-w-[min(96vw,110rem)] transition-none"
+              bottomStickOnMobile={false}
+            >
+              <DialogHeader>
+                <DialogTitle>{t("scratch.title")}</DialogTitle>
+              </DialogHeader>
+              <div className="min-h-0 overflow-auto px-6 pb-6">
+                {scratch && (
+                  <Scratchpad
+                    org={scope.org}
+                    project={scope.project}
+                    env={scope.env}
+                    initialContext={contextFromPath(pathname, base)}
+                  />
+                )}
+              </div>
+            </DialogPopup>
+          </Dialog>
+        )}
+        <ShortcutSheet open={sheet} onOpenChange={setSheet} />
+        <OpRunner
+          open={runner.open}
+          initialOp={runner.name}
+          onOpenChange={(open) => setRunner((r) => ({ ...r, open }))}
+          scope={scope}
+        />
       </div>
-      <CommandPalette
-        open={palette}
-        onOpenChange={setPalette}
-        scope={scope}
-        onRunOp={(name) => setRunner({ open: true, name })}
-        onShortcuts={() => setSheet(true)}
-        // not on the scratchpad page: a second instance would share (and on close dispose) its editor model
-        onScratchpad={pathname === `${base}/scratchpad` ? undefined : () => setScratch(true)}
-      />
-      {scope.org && scope.project && scope.env && (
-        <Dialog open={scratch} onOpenChange={setScratch}>
-          {/* opened from the palette (keyboard): no enter/exit motion, like the palette itself */}
-          <DialogPopup
-            className="max-h-[92vh] max-w-[min(96vw,110rem)] transition-none"
-            bottomStickOnMobile={false}
-          >
-            <DialogHeader>
-              <DialogTitle>{t("scratch.title")}</DialogTitle>
-            </DialogHeader>
-            <div className="min-h-0 overflow-auto px-6 pb-6">
-              {scratch && (
-                <Scratchpad
-                  org={scope.org}
-                  project={scope.project}
-                  env={scope.env}
-                  initialContext={contextFromPath(pathname, base)}
-                />
-              )}
-            </div>
-          </DialogPopup>
-        </Dialog>
-      )}
-      <ShortcutSheet open={sheet} onOpenChange={setSheet} />
-      <OpRunner
-        open={runner.open}
-        initialOp={runner.name}
-        onOpenChange={(open) => setRunner((r) => ({ ...r, open }))}
-        scope={scope}
-      />
-    </div>
+    </AgentProvider>
   );
 }
 

@@ -1,0 +1,370 @@
+// Small pieces of the agent UI (07 §5.13): risk badge, the agent's markdown, JSON blocks, a proposal's preview
+// (diff or Op preview), the cost meter and the run's facts list.
+import {
+  ArrowUpRight,
+  CircleAlert,
+  Eye,
+  FileWarning,
+  PencilLine,
+  ShieldAlert,
+  Trash2,
+} from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { renderMarkdown } from "@/components/git/highlight";
+import { StatusBadge, type Tone } from "@/components/status-badge";
+import {
+  type AgentRun,
+  formatMicros,
+  type ProposalStatus,
+  type ProposalView,
+  type Risk,
+  type RunStatus,
+} from "@/lib/agent";
+import { isOpName } from "@/lib/api";
+import { OPS } from "@/lib/api/ops.gen";
+import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+
+const RISK_ICON: Record<Risk, typeof Eye> = {
+  read: Eye,
+  write: PencilLine,
+  destructive: Trash2,
+  egress: ArrowUpRight,
+  irreversible: ShieldAlert,
+};
+const RISK_TONE: Record<Risk, string> = {
+  read: "text-muted-foreground",
+  write: "text-info-foreground",
+  destructive: "text-destructive-foreground",
+  egress: "text-warning-foreground",
+  irreversible: "text-destructive-foreground",
+};
+
+/** Risk as icon + text (never color alone, 07 §5.13). */
+export function RiskBadge({ risk, className }: { risk: Risk; className?: string }) {
+  const Icon = RISK_ICON[risk] ?? Eye;
+  return (
+    <span
+      data-risk={risk}
+      className={cn(
+        "inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border px-1.5 font-medium text-micro",
+        RISK_TONE[risk],
+        className,
+      )}
+    >
+      <Icon aria-hidden className="size-3 shrink-0" />
+      {t(`agent.risk.${risk}` as MessageKey)}
+    </span>
+  );
+}
+
+/** The Op's one-line summary from the registry (`flags.archive` → "Archive a flag"). */
+export const opSummary = (op: string) => (isOpName(op) ? OPS[op][2] : op);
+
+const RUN_TONE: Record<RunStatus, Tone> = {
+  running: "info",
+  awaiting_approval: "warning",
+  awaiting_input: "warning",
+  completed: "success",
+  stopped_limit: "warning",
+  cancelled: "neutral",
+  failed: "error",
+  interrupted: "warning",
+};
+
+export function RunStatusBadge({ status }: { status: RunStatus }) {
+  return (
+    <StatusBadge
+      status={status}
+      tone={RUN_TONE[status]}
+      label={t(`agent.run.${status}` as MessageKey)}
+    />
+  );
+}
+
+const PROPOSAL_TONE: Record<ProposalStatus, Tone> = {
+  pending: "warning",
+  applied: "success",
+  rejected: "neutral",
+  failed: "error",
+  expired: "neutral",
+  undone: "neutral",
+  undo_failed: "error",
+};
+
+export function ProposalStatusBadge({ status }: { status: ProposalStatus }) {
+  return (
+    <StatusBadge
+      status={status}
+      tone={PROPOSAL_TONE[status]}
+      label={t(`agent.status.${status}` as MessageKey)}
+    />
+  );
+}
+
+/** The agent's text: sanitized markdown, no raw HTML, no remote images (07 §5.11, §5.14). */
+export function AgentMarkdown({ text }: { text: string }) {
+  const [html, setHtml] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    renderMarkdown(text, { images: false })
+      .then((h) => live && setHtml(h))
+      .catch(() => live && setHtml(null));
+    return () => {
+      live = false;
+    };
+  }, [text]);
+  if (html === null) return <p className="whitespace-pre-wrap break-words text-body">{text}</p>;
+  return (
+    <div
+      className="markdown agent-markdown min-w-0 break-words text-body"
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify in renderMarkdown
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
+const show = (v: unknown) =>
+  v === null || v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v, null, 2);
+
+/** A pretty-printed JSON value in mono, scrolling inside its box. */
+export function JsonBlock({ value, className }: { value: unknown; className?: string }) {
+  return (
+    <pre
+      className={cn(
+        "max-h-64 min-w-0 overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-muted px-3 py-2 font-mono text-mono",
+        className,
+      )}
+    >
+      {show(value)}
+    </pre>
+  );
+}
+
+type Change = { field: string; before: unknown; after: unknown };
+
+/** A dry run's changes in the shapes Ops return them: `{field: [old, new]}` or `[{path, old, new}]`. */
+export function changesOf(dry: Record<string, unknown> | null): Change[] | null {
+  const c = dry?.changes;
+  if (Array.isArray(c))
+    return c.map((x) => {
+      const r = (x ?? {}) as Record<string, unknown>;
+      return { field: String(r.path ?? r.field ?? ""), before: r.old, after: r.new };
+    });
+  if (c && typeof c === "object")
+    return Object.entries(c).map(([field, pair]) =>
+      Array.isArray(pair)
+        ? { field, before: pair[0], after: pair[1] }
+        : { field, before: undefined, after: pair },
+    );
+  return null;
+}
+
+/** A unified diff (script sources) with added and removed lines marked by sign and tone. */
+function UnifiedDiff({ diff }: { diff: string }) {
+  return (
+    <pre className="max-h-80 overflow-auto rounded-lg border bg-muted py-2 font-mono text-mono">
+      {diff.split("\n").map((line, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: diff lines are positional
+          key={i}
+          className={cn(
+            "whitespace-pre-wrap break-all px-3",
+            line.startsWith("+") &&
+              !line.startsWith("+++") &&
+              "bg-success/8 text-success-foreground",
+            line.startsWith("-") &&
+              !line.startsWith("---") &&
+              "bg-destructive/8 text-destructive-foreground",
+            line.startsWith("@@") && "text-muted-foreground",
+          )}
+        >
+          {line || " "}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
+/** Before → after rows of a change list. */
+export function ChangeTable({ changes }: { changes: Change[] }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border">
+      <table className="w-full min-w-0 border-collapse text-body">
+        <thead>
+          <tr className="h-8 border-b bg-muted text-left text-micro text-muted-foreground">
+            <th className="px-3 font-medium">{t("agent.diff_field")}</th>
+            <th className="px-3 font-medium">{t("agent.diff_before")}</th>
+            <th className="px-3 font-medium">{t("agent.diff_after")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {changes.map((c) => (
+            <tr key={c.field} className="border-b align-top last:border-0">
+              <td className="px-3 py-2 font-mono text-mono">{c.field}</td>
+              <td className="px-3 py-2">
+                <span className="whitespace-pre-wrap break-all font-mono text-destructive-foreground text-mono">
+                  <span aria-hidden>− </span>
+                  {show(c.before)}
+                </span>
+              </td>
+              <td className="px-3 py-2">
+                <span className="whitespace-pre-wrap break-all font-mono text-mono text-success-foreground">
+                  <span aria-hidden>+ </span>
+                  {show(c.after)}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** The input of a call as `key  value` rows (the Op preview when the Op has no dry run). */
+export function InputTable({ input }: { input: Record<string, unknown> }) {
+  const rows = Object.entries(input).filter(
+    ([k]) => !["org_id", "project_id", "env_id"].includes(k),
+  );
+  if (rows.length === 0) return null;
+  return (
+    <dl className="grid min-w-0 grid-cols-[minmax(6rem,max-content)_1fr] gap-x-4 gap-y-1.5 rounded-lg border bg-muted px-3 py-2">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="truncate font-mono text-mono text-muted-foreground">{k}</dt>
+          <dd className="min-w-0 whitespace-pre-wrap break-all font-mono text-mono">{show(v)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** What a card would do: the dry run's diff when there is one, else the Op and its input. */
+export function ProposalPreview({ proposal }: { proposal: ProposalView }) {
+  const dry = proposal.dryRun;
+  const changes = changesOf(dry);
+  if (dry?.truncated)
+    return (
+      <p className="flex items-center gap-2 text-meta text-muted-foreground">
+        <FileWarning aria-hidden className="size-3.5 shrink-0" />
+        {t("agent.preview_truncated")}
+      </p>
+    );
+  if (typeof dry?.diff === "string") return <UnifiedDiff diff={dry.diff} />;
+  if (changes && changes.length > 0) return <ChangeTable changes={changes} />;
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <p className="text-meta text-muted-foreground">
+        {t("agent.preview_input", { op: proposal.op })}
+      </p>
+      <InputTable input={proposal.input} />
+      {dry && Object.keys(dry).length > 0 && (
+        <>
+          <p className="pt-1 text-meta text-muted-foreground">{t("agent.preview_dry_run")}</p>
+          <JsonBlock value={dry} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Cost so far against the run's budget (07 §5.13 run header `Meter`). */
+export function CostMeter({ run }: { run: Pick<AgentRun, "cost_micros" | "budget_micros"> }) {
+  const pct =
+    run.budget_micros > 0 ? Math.min(100, (run.cost_micros / run.budget_micros) * 100) : 0;
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-body tabular-nums">
+        {t("agent.fact_budget", {
+          cost: formatMicros(run.cost_micros),
+          budget: formatMicros(run.budget_micros),
+        })}
+      </span>
+      {/* the line above states the same numbers; the bar is its picture */}
+      <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-gray-300">
+        <div
+          className={cn("h-full rounded-full", pct >= 90 ? "bg-warning" : "bg-brand")}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** A labelled value of a facts list. */
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-meta text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words text-body">{children}</dd>
+    </div>
+  );
+}
+
+/** A relative time with the absolute one on hover. */
+export function Ago({ iso }: { iso: string }) {
+  return (
+    <time dateTime={iso} title={formatDateTime(iso)} className="tabular-nums">
+      {formatAgo(iso)}
+    </time>
+  );
+}
+
+/** The run's facts (07 §5.13 run header), the 320 px sidebar of the full page. */
+export function RunFacts({ run, children }: { run: AgentRun; children?: ReactNode }) {
+  return (
+    <dl className="flex min-w-0 flex-col gap-4">
+      <Fact label={t("agent.fact_status")}>
+        <RunStatusBadge status={run.status} />
+        {run.error?.message && (
+          <span className="mt-1 flex items-start gap-1.5 text-meta text-destructive-foreground">
+            <CircleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />
+            {run.error.message}
+          </span>
+        )}
+      </Fact>
+      <Fact label={t("agent.fact_mode")}>
+        {t(`agent.mode.${run.mode}` as MessageKey)}
+        {run.plan_first && (
+          <span className="text-muted-foreground"> · {t("agent.plan_first")}</span>
+        )}
+      </Fact>
+      <Fact label={t("agent.fact_model")}>
+        {t(`agent.model.${run.model_mode}` as MessageKey)}
+        <span className="block font-mono text-mono text-muted-foreground">{run.model_alias}</span>
+      </Fact>
+      <Fact label={t("agent.fact_cost")}>
+        <CostMeter run={run} />
+      </Fact>
+      <Fact label={t("agent.fact_tokens")}>
+        <span className="tabular-nums">
+          {t("agent.fact_tokens_value", {
+            input: formatNumber(run.input_tokens),
+            output: formatNumber(run.output_tokens),
+          })}
+        </span>
+      </Fact>
+      <div className="grid grid-cols-2 gap-4">
+        <Fact label={t("agent.fact_turns")}>
+          <span className="tabular-nums">{formatNumber(run.turns)}</span>
+        </Fact>
+        <Fact label={t("agent.fact_tools")}>
+          <span className="tabular-nums">{formatNumber(run.tool_calls)}</span>
+        </Fact>
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <Fact label={t("agent.fact_started")}>
+          <Ago iso={run.inserted_at} />
+        </Fact>
+        <Fact label={t("agent.fact_updated")}>
+          <Ago iso={run.updated_at} />
+        </Fact>
+      </div>
+      <Fact label={t("agent.fact_id")}>
+        <code className="break-all font-mono text-mono">{run.id}</code>
+      </Fact>
+      {children}
+    </dl>
+  );
+}

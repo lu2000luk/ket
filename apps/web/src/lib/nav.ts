@@ -1,6 +1,6 @@
 // Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
-// registry); AI (track D), the rest of compliance (track E), experiments, policies, marketing and the agent
-// join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
+// registry); AI (track D), the rest of compliance (track E), experiments, policies and marketing join when
+// their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
   BarChart3,
@@ -41,6 +41,7 @@ import {
   ShieldCheck,
   Sigma,
   SlidersHorizontal,
+  Sparkles,
   SquareTerminal,
   Table2,
   Tags,
@@ -134,6 +135,10 @@ export const NAV: NavGroup[] = [
       },
       { to: "/surveys", label: "nav.surveys", icon: ClipboardList, perm: "surveys:read" },
     ],
+  },
+  {
+    label: "nav.ai_group",
+    items: [{ to: "/agent", label: "nav.agent", icon: Sparkles, perm: "agent:read", key: "a" }],
   },
   {
     label: "nav.automation",

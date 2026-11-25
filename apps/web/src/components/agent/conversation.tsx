@@ -1,0 +1,317 @@
+// One agent conversation, shared by the side panel and the full run page (07 §5.13): the live thread of a run, its
+// commands (send, decide, approve all, undo, stop) and the composer. Without a run it is the "new conversation"
+// state: suggestions for the current page and a composer that starts a run.
+import { useQuery } from "@tanstack/react-query";
+import { CheckCheck, Sparkles } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { EmptyState, QueryError } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import {
+  type AgentRun,
+  type AgentSettings,
+  buildThread,
+  isWaiting,
+  isWorking,
+  type PageContext,
+  prefs,
+  useRunEvents,
+} from "@/lib/agent";
+import { opQuery, useApi, useOpMutation } from "@/lib/api";
+import { t } from "@/lib/i18n";
+import { can, type MeEnv, type MeProject } from "@/lib/session";
+import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { Composer, type SendOptions } from "./composer";
+import { ThreadView } from "./thread";
+
+export interface Seed {
+  text: string;
+  /** start the run right away (a quick action) instead of filling the box */
+  send?: boolean;
+  context?: PageContext | null;
+  n: number;
+}
+
+export function Conversation({
+  env,
+  project,
+  memberId,
+  runId,
+  onRunCreated,
+  context,
+  seed,
+  compact,
+  header,
+}: {
+  env: MeEnv;
+  project: MeProject;
+  memberId: string;
+  runId: string | null;
+  onRunCreated: (run: AgentRun) => void;
+  context: PageContext | null;
+  seed?: Seed;
+  compact?: boolean;
+  /** above the thread (the panel's run line) */
+  header?: (run: AgentRun | undefined) => ReactNode;
+}) {
+  const api = useApi();
+  const live = useRunEvents(api, env.id, runId);
+  const thread = useMemo(() => buildThread(live.events), [live.events]);
+  const run = runId ? live.run : undefined;
+  const settings = useQuery({
+    ...opQuery<AgentSettings>(api, "agent.settings_get", { env_id: env.id }),
+    retry: false,
+  });
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const create = useOpMutation<AgentRun>("agent.runs_create");
+  const message = useOpMutation<AgentRun>("agent.messages_send");
+  const decide = useOpMutation<AgentRun>("agent.proposals_decide");
+  const undo = useOpMutation<AgentRun>("agent.proposals_undo");
+  const cancel = useOpMutation<AgentRun>("agent.runs_cancel");
+
+  const canWrite = can(project, "agent:write");
+  const own = !run || run.member_id === memberId;
+  const working = isWorking(run?.status);
+  const canAct = own && !working && canWrite;
+
+  const send = (text: string, o: SendOptions) => {
+    if (!runId) {
+      create.mutate(
+        {
+          env_id: env.id,
+          message: text,
+          mode: o.mode,
+          model_mode: o.modelMode,
+          ...(o.planFirst ? { plan_first: true } : {}),
+          ...(o.pageContext ? { page_context: o.pageContext } : {}),
+        },
+        { onSuccess: (r) => onRunCreated(r), onError: (e) => toast.error(e) },
+      );
+      return;
+    }
+    message.mutate(
+      {
+        env_id: env.id,
+        run_id: runId,
+        message: text,
+        ...(o.pageContext ? { page_context: o.pageContext } : {}),
+      },
+      { onSuccess: live.refresh, onError: (e) => toast.error(e) },
+    );
+  };
+
+  const doUndo = (id: string) => {
+    if (!runId) return;
+    setBusy(id);
+    undo.mutate(
+      { env_id: env.id, run_id: runId, proposal_id: id },
+      {
+        onSuccess: () => toast.success(t("agent.undo_done")),
+        onError: (e) => toast.error(e),
+        onSettled: () => {
+          setBusy(null);
+          live.refresh();
+        },
+      },
+    );
+  };
+
+  const decideOne = (
+    id: string,
+    decision: "approve" | "reject",
+    extra: { note?: string; confirm?: string } = {},
+  ) =>
+    runId
+      ? decide.mutateAsync({ env_id: env.id, run_id: runId, proposal_id: id, decision, ...extra })
+      : Promise.reject(new Error("no run"));
+
+  const onDecide = async (
+    id: string,
+    decision: "approve" | "reject",
+    extra?: { note?: string; confirm?: string },
+  ) => {
+    setBusy(id);
+    try {
+      await decideOne(id, decision, extra);
+      const p = thread.pending.find((x) => x.id === id);
+      // 07 §5.13: Undo in a toast right after an apply that can be undone
+      if (decision === "approve" && p && (p.undo === "inverse" || p.undo === "soft_delete"))
+        toast.undo(t("agent.applied_toast"), () => doUndo(id));
+      else if (decision === "reject") toast.success(t("agent.rejected_toast"));
+    } catch (e) {
+      toast.error(e);
+    } finally {
+      setBusy(null);
+      live.refresh();
+    }
+  };
+
+  // 07 §5.7: one decision per card, in order, stopping at the first failure
+  const approveAll = async () => {
+    for (const p of thread.pending.filter((x) => x.policy !== "card_typed")) {
+      setBusy(p.id);
+      try {
+        await decideOne(p.id, "approve");
+      } catch (e) {
+        toast.error(e);
+        break;
+      }
+    }
+    setBusy(null);
+    live.refresh();
+  };
+
+  const stop = () =>
+    runId &&
+    cancel.mutate(
+      { env_id: env.id, run_id: runId },
+      { onSuccess: live.refresh, onError: (e) => toast.error(e) },
+    );
+
+  const noModels = settings.data && !settings.data.smart.available && !settings.data.fast.available;
+  const batch = thread.pending.filter((p) => p.policy !== "card_typed");
+
+  // a quick action that sends at once
+  const sentSeed = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: fires per seed, with the current page and role
+  useEffect(() => {
+    if (!seed?.send || runId || seed.n === sentSeed.current) return;
+    sentSeed.current = seed.n;
+    send(seed.text, {
+      mode: canWrite ? "propose" : "ask",
+      modelMode: prefs.modelMode(),
+      planFirst: false,
+      pageContext: seed.context ?? context,
+    });
+  }, [seed]);
+
+  const composer = (
+    <Composer
+      kind={runId ? "reply" : "new"}
+      onSend={send}
+      onStop={stop}
+      working={working}
+      sending={create.isPending || message.isPending}
+      stopping={cancel.isPending}
+      canWrite={canWrite}
+      production={env.kind === "production"}
+      settings={settings.data}
+      context={context}
+      runMode={run?.mode}
+      runModel={run?.model_mode}
+      placeholder={run?.status === "awaiting_input" ? t("agent.placeholder_answer") : undefined}
+      seed={seed && !seed.send ? { text: seed.text, n: seed.n } : undefined}
+      autoFocus={!runId}
+    />
+  );
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={cn(compact && "min-h-0 flex-1 overflow-y-auto px-4 py-4")}>
+        {header?.(run)}
+        {!runId ? (
+          noModels ? (
+            <EmptyState
+              variant="first-run"
+              level={2}
+              icon={<Sparkles aria-hidden />}
+              title={t("agent.no_models_title")}
+              description={t("agent.no_models_body")}
+            />
+          ) : (
+            <Suggestions
+              context={context}
+              compact={compact}
+              onPick={(text) =>
+                send(text, {
+                  mode: canWrite ? "propose" : "ask",
+                  modelMode: prefs.modelMode(),
+                  planFirst: false,
+                  pageContext: context,
+                })
+              }
+            />
+          )
+        ) : live.error && live.events.length === 0 ? (
+          <QueryError error={live.error} retry={live.refresh} className="" />
+        ) : (
+          <ThreadView
+            thread={thread}
+            status={run?.status}
+            env={env}
+            compact={compact}
+            actions={{ canAct, busy, onDecide, onUndo: doUndo, onAnswer: (a) => send(a, noOpts) }}
+          />
+        )}
+      </div>
+      <div
+        className={cn(
+          "flex shrink-0 flex-col gap-2",
+          compact ? "border-t p-3" : "sticky bottom-0 bg-background pt-4 pb-1",
+        )}
+      >
+        {canAct && isWaiting(run?.status) && batch.length > 1 && (
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-warning/48 bg-warning/4 px-3 py-2">
+            <span className="min-w-0 flex-1 text-body">
+              {t("agent.approve_all_n", { n: batch.length })}
+            </span>
+            <Button size="sm" onClick={approveAll} disabled={!!busy}>
+              <CheckCheck aria-hidden className="size-4" />
+              {t("agent.approve_all")}
+            </Button>
+          </div>
+        )}
+        {(own || !run) && composer}
+      </div>
+    </div>
+  );
+}
+
+const noOpts: SendOptions = {
+  mode: "ask",
+  modelMode: "smart",
+  planFirst: false,
+  pageContext: null,
+};
+
+function Suggestions({
+  context,
+  compact,
+  onPick,
+}: {
+  context: PageContext | null;
+  compact?: boolean;
+  onPick: (text: string) => void;
+}) {
+  const list = [
+    ...(context?.entity_type === "insight" ? [t("agent.explain_prompt")] : []),
+    t("agent.suggest_week"),
+    t("agent.suggest_flags"),
+    t("agent.suggest_issues"),
+  ];
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-4", compact ? "pt-2" : "pt-0")}>
+      <div className="flex flex-col gap-1">
+        <span className="flex size-9 items-center justify-center rounded-lg border bg-muted">
+          <Sparkles aria-hidden className="size-4 text-muted-foreground" />
+        </span>
+        <h2 className="pt-2 text-section">{t("agent.new")}</h2>
+        <p className="text-meta text-muted-foreground">{t("agent.subtitle")}</p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <h3 className="text-micro text-muted-foreground">{t("agent.suggestions")}</h3>
+        {list.map((s) => (
+          <button
+            key={s}
+            type="button"
+            className="rounded-lg border bg-card px-3 py-2 text-left text-body outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => onPick(s)}
+          >
+            {s === t("agent.explain_prompt") ? t("agent.explain_chart") : s}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
