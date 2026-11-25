@@ -3,7 +3,7 @@ defmodule Ket.CLITest do
 
   import ExUnit.CaptureIO
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.CLI
   alias Ket.CLI.{Doctor, Migrate, Remote}
 
@@ -160,10 +160,10 @@ defmodule Ket.CLITest do
   end
 
   test "a missing CH database or table counts as all migrations pending, not unreachable" do
-    assert Ket.CH.missing_schema?(%Ch.Error{code: 81, message: "UNKNOWN_DATABASE"})
-    assert Ket.CH.missing_schema?(%Ch.Error{code: 60, message: "UNKNOWN_TABLE"})
-    refute Ket.CH.missing_schema?(%Ch.Error{code: 516, message: "AUTHENTICATION_FAILED"})
-    refute Ket.CH.missing_schema?(%Mint.TransportError{reason: :econnrefused})
+    assert Ket.Analytics.CH.missing_schema?(%Ch.Error{code: 81, message: "UNKNOWN_DATABASE"})
+    assert Ket.Analytics.CH.missing_schema?(%Ch.Error{code: 60, message: "UNKNOWN_TABLE"})
+    refute Ket.Analytics.CH.missing_schema?(%Ch.Error{code: 516, message: "AUTHENTICATION_FAILED"})
+    refute Ket.Analytics.CH.missing_schema?(%Mint.TransportError{reason: :econnrefused})
     assert [_ | _] = versions = Migrator.versions()
     assert versions == Enum.sort(versions)
   end

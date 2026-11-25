@@ -24,7 +24,7 @@ defmodule Ket.Ingest.WAL do
 
   @doc """
   The edge role's children: with the disk sink, `pipeline/3` on the configured `KET_WAL_*` options and the
-  `Ket.CH.Write` pool. Started after the CH pools and before the public listener, so it stops after the listener
+  analytics `:write` pool. Started after the analytics pools and before the public listener, so it stops after the listener
   (in-flight requests finish first) and the batchers flush before the log closes (02 §6.1). `budgeted` are the
   log's budgeted consumers (`pipeline/3`), e.g. the hook WAL consumer of the scripts context (03 §10.1); `tables`
   the per-table batcher options of `pipeline/4` (the crash pipeline's `prepare`, 06 §2.4).

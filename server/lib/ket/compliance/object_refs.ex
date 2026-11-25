@@ -6,7 +6,7 @@ defmodule Ket.Compliance.ObjectRefs do
   `retention_days` from `Ket.Compliance.Retention` (kind `attachments`, `feedback_media`, `replay`). A ref outlives
   its object by 7 days (the table TTL) so a failed purge is retried.
 
-  Every function takes `conn` (default `Ket.CH.Write`).
+  Every function takes `conn` (default `:write`).
   """
   alias Ket.Error
 
@@ -48,7 +48,8 @@ defmodule Ket.Compliance.ObjectRefs do
   def insert(refs, opts) do
     rows = Enum.map(refs, &row/1)
 
-    case Ket.CH.insert_rowbinary("object_refs", @columns, Ch.RowBinary.encode_rows(rows, @types),
+    case Ket.Analytics.insert_encoded("object_refs", Ket.Analytics.encode(rows, @types),
+           columns: @columns,
            conn: conn(opts)
          ) do
       :ok -> :ok
@@ -166,7 +167,7 @@ defmodule Ket.Compliance.ObjectRefs do
   end
 
   defp query(opts, sql, params) do
-    case Ch.query(conn(opts), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn(opts)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, _} -> unavailable()
     end
@@ -175,7 +176,7 @@ defmodule Ket.Compliance.ObjectRefs do
   end
 
   defp write(opts, sql, params) do
-    case Ch.query(conn(opts), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn(opts)) do
       {:ok, _} -> :ok
       {:error, _} -> unavailable()
     end
@@ -188,7 +189,7 @@ defmodule Ket.Compliance.ObjectRefs do
   defp conn(opts),
     do:
       opts[:conn] || Application.get_env(:ket, Ket.Compliance.Retention, [])[:conn] ||
-        Ket.CH.Write
+        :write
 
   defp env_bin(env_id) do
     {:ok, bin} = Ket.ID.decode(env_id, "env")

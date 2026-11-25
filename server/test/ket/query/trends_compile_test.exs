@@ -4,6 +4,7 @@ defmodule Ket.Query.TrendsCompileTest do
   use ExUnit.Case, async: true
 
   alias Ket.Query
+  alias Ket.Test.Golden
 
   @env "00000000-0000-0000-0000-0000000000e1"
   @opts [env_id: @env, now: ~U[2026-04-10 12:00:00Z]]
@@ -21,7 +22,8 @@ defmodule Ket.Query.TrendsCompileTest do
   end
 
   defp compile!(over, opts \\ []) do
-    {:ok, [c | _]} = Query.compile(ast(over), @opts ++ opts)
+    {:ok, [c | _] = all} = Query.compile(ast(over), @opts ++ opts)
+    Golden.check!("trends", {ast(over), @opts ++ opts}, all)
     c
   end
 

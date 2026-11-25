@@ -8,9 +8,13 @@ defmodule Ket.Config do
   """
   use Boundary, deps: [Ket.Repo, Ket.Vault], exports: []
 
+  require Logger
+
   alias Ket.Vault.KMS
 
   @roles ~w(edge api query ai scripts jobs state)a
+  # KET_ANALYTICS_DB (11 §5); equals `Ket.Analytics.names/0` (Ket.ConfigTest), each backend issue adds its name
+  @analytics_dbs ~w(clickhouse duckdb)a
 
   @schema [
     roles: [type: {:list, {:in, @roles}}, default: @roles],
@@ -24,6 +28,7 @@ defmodule Ket.Config do
     app_db_url: [type: {:or, [:string, nil]}],
     app_db_read_url: [type: {:or, [:string, nil]}],
     app_db_pool_size: [type: :pos_integer, default: 20],
+    analytics_db: [type: {:in, @analytics_dbs}, default: :clickhouse],
     ch_url: [type: {:or, [:string, nil]}],
     valkey_url: [type: {:or, [:string, nil]}],
     smtp_url: [type: {:or, [:string, nil]}],
@@ -32,6 +37,10 @@ defmodule Ket.Config do
     ch_canon_fn: [type: :string, default: "ket_canon"],
     ch_user: [type: {:or, [:string, nil]}],
     ch_password: [type: {:or, [:string, nil]}],
+    duckdb_path: [type: :string, default: "/var/lib/ket/analytics.duckdb"],
+    duckdb_memory_limit: [type: {:or, [:string, nil]}],
+    duckdb_threads: [type: {:or, [:pos_integer, nil]}],
+    duckdb_backups: [type: :non_neg_integer, default: 2],
     auto_migrate: [type: :boolean, default: true],
     stop_on_role_failure: [type: :boolean, default: true],
     workerd_bin: [type: :string, default: "workerd"],
@@ -97,14 +106,22 @@ defmodule Ket.Config do
     {:app_db_url, "KET_APP_DB_URL", :db_url, true},
     {:app_db_read_url, "KET_APP_DB_READ_URL", :db_url, false},
     {:app_db_pool_size, "KET_APP_DB_POOL_SIZE", :pos_int, false},
-    {:ch_url, "KET_CH_URL", :url, true},
+    # the analytics database (R-25, 11 §5); the KET_CH_* vars apply only to clickhouse
+    {:analytics_db, "KET_ANALYTICS_DB", :analytics_db, false},
+    {:ch_url, "KET_CH_URL", :url, {:analytics_db, :clickhouse}},
     {:ch_read_url, "KET_CH_READ_URL", :url, false},
     {:ch_cluster, "KET_CH_CLUSTER", :string, false},
-    # the server-global canonical-id function (Ket.CH.Migrator `:canon_fn`): distinct per install sharing a ClickHouse
+    # the server-global canonical-id function (the ClickHouse migrator's `:canon_fn`): distinct per install sharing one
     {:ch_canon_fn, "KET_CH_CANON_FN", :ch_ident, false},
     # override the userinfo of KET_CH_URL(S), so a password needs no URL escaping
     {:ch_user, "KET_CH_USER", :string, false},
     {:ch_password, "KET_CH_PASSWORD", :secret_any, false},
+    # embedded DuckDB (11 §5, §7.2): the database file (a durable volume), its memory_limit ("4GB"; default half the
+    # cgroup or RAM limit) and threads (default schedulers online), and the daily backup copies kept (0 = off)
+    {:duckdb_path, "KET_DUCKDB_PATH", :string, false},
+    {:duckdb_memory_limit, "KET_DUCKDB_MEMORY_LIMIT", :string, false},
+    {:duckdb_threads, "KET_DUCKDB_THREADS", :pos_int, false},
+    {:duckdb_backups, "KET_DUCKDB_BACKUPS", :non_neg_int, false},
     {:auto_migrate, "KET_AUTO_MIGRATE", :bool, false},
     # stop the BEAM when the role keeper gives up on a role, so the restart policy starts a fresh node (01 §12)
     {:stop_on_role_failure, "KET_STOP_ON_ROLE_FAILURE", :bool, false},
@@ -174,7 +191,7 @@ defmodule Ket.Config do
     {:valkey_url, "KET_VALKEY_URL", :url, false},
     # alert email (06 §2.10): smtp[s]://[user:pass@]host[:port][?from=address] (Ket.Alerts.SMTP)
     {:smtp_url, "KET_SMTP_URL", :url, false},
-    # base of the default data paths (11 §5): app.db, wal/, objects/, geoip/, symcache/ (`data_dir_defaults/1`)
+    # base of the default data paths (11 §5): app.db, wal/, objects/, geoip/, symcache/, analytics.duckdb (`data_dir_defaults/1`)
     {:data_dir, "KET_DATA_DIR", :abs_path, false},
     # one file per secret var, read when the var is unset (11 §5, `with_secrets_dir/1`, `ket secrets put`)
     {:secrets_dir, "KET_SECRETS_DIR", :abs_path, false}
@@ -201,7 +218,8 @@ defmodule Ket.Config do
 
     with {:ok, parsed} <- parse_vars(data_dir_defaults(env), prod?),
          {:ok, config} <- validate(parsed),
-         :ok <- distinct_ports(config) do
+         :ok <- distinct_ports(config),
+         :ok <- single_node(config) do
       {:ok, config |> Keyword.update!(:roles, &with_implied_state/1) |> put_ch_credentials()}
     end
   end
@@ -270,12 +288,31 @@ defmodule Ket.Config do
           {"KET_STORAGE_URL", "file://" <> Path.join(dir, "objects")},
           {"KET_GEOIP_DB", Path.join(dir, "geoip/dbip-city-lite.mmdb")},
           {"KET_GEOIP_ASN_DB", Path.join(dir, "geoip/dbip-asn-lite.mmdb")},
-          {"KET_SYMCACHE_DIR", Path.join(dir, "symcache")}
+          {"KET_SYMCACHE_DIR", Path.join(dir, "symcache")},
+          {"KET_DUCKDB_PATH", Path.join(dir, "analytics.duckdb")}
         ]
         |> Enum.reduce(env, &put_blank/2)
 
       _ ->
         env
+    end
+  end
+
+  # one node owns a DuckDB file (11 §5): no ClickHouse cluster, no split roles (a second node would need the file)
+  defp single_node(config) do
+    cond do
+      config[:analytics_db] != :duckdb ->
+        :ok
+
+      config[:ch_cluster] != nil ->
+        {:error, "KET_ANALYTICS_DB: duckdb runs on one node, but KET_CH_CLUSTER is set"}
+
+      Enum.sort(config[:roles]) != Enum.sort(@roles) ->
+        {:error,
+         "KET_ANALYTICS_DB: duckdb runs on one node with every role, but KET_ROLES is #{Enum.join(config[:roles], ",")}"}
+
+      true ->
+        :ok
     end
   end
 
@@ -306,6 +343,7 @@ defmodule Ket.Config do
       Keyword.get_lazy(opts, :runtime?, fn -> Application.get_env(:ket, :start_runtime, true) end)
 
     with :ok <- wal_dir(config),
+         :ok <- duckdb_path(config),
          :ok <- storage_dir(config),
          :ok <- geoip(config, :geoip_db, "KET_GEOIP_DB"),
          :ok <- geoip(config, :geoip_asn_db, "KET_GEOIP_ASN_DB"),
@@ -313,6 +351,61 @@ defmodule Ket.Config do
   end
 
   defp edge?(config), do: :edge in config[:roles]
+
+  # KET_DUCKDB_PATH: absolute, its directory writable, not on a tmpfs (the database must survive a restart)
+  defp duckdb_path(config) do
+    path = config[:duckdb_path]
+
+    cond do
+      config[:analytics_db] != :duckdb ->
+        :ok
+
+      Path.type(path || "") != :absolute ->
+        {:error, "KET_DUCKDB_PATH: expected an absolute path, got #{inspect(path)}"}
+
+      tmpfs?(Path.dirname(path)) ->
+        {:error, "KET_DUCKDB_PATH: #{inspect(path)} is on a tmpfs mount; use a durable volume"}
+
+      true ->
+        ignored_ch_vars(config)
+        writable(Path.dirname(path), "KET_DUCKDB_PATH")
+    end
+  end
+
+  defp ignored_ch_vars(config) do
+    for {key, var} <- [ch_url: "KET_CH_URL", ch_canon_fn: "KET_CH_CANON_FN"],
+        config[key] not in [nil, "ket_canon"],
+        do:
+          Logger.warning(
+            "#{var} is set but ignored: KET_ANALYTICS_DB is #{config[:analytics_db]}"
+          )
+
+    :ok
+  end
+
+  # the mount holding `dir` is the longest mount point that prefixes it (/proc/mounts; none outside Linux)
+  # fixed kernel path, not request input
+  # sobelow_skip ["Traversal.FileModule"]
+  defp tmpfs?(dir) do
+    case File.read("/proc/mounts") do
+      {:ok, text} ->
+        text
+        |> String.split("\n", trim: true)
+        |> Enum.map(&String.split(&1, " "))
+        |> Enum.filter(fn [_, point | _] -> under?(dir, point) end)
+        |> Enum.max_by(fn [_, point | _] -> String.length(point) end, fn -> nil end)
+        |> case do
+          [_, _, "tmpfs" | _] -> true
+          _ -> false
+        end
+
+      _ ->
+        false
+    end
+  end
+
+  defp under?(dir, point),
+    do: dir == point or String.starts_with?(dir, String.trim_trailing(point, "/") <> "/")
 
   defp storage_dir(config) do
     case config[:storage_url] do
@@ -406,13 +499,10 @@ defmodule Ket.Config do
   end
 
   defp parse_vars(env, prod?) do
-    Enum.reduce_while(@vars, {:ok, []}, fn {key, var, type, required?}, {:ok, acc} ->
+    Enum.reduce_while(@vars, {:ok, []}, fn {key, var, type, required}, {:ok, acc} ->
       case env |> Map.get(var, "") |> String.trim() do
-        "" when required? and prod? ->
-          {:halt, {:error, "#{var}: required in production, but it is not set"}}
-
         "" ->
-          {:cont, {:ok, acc}}
+          missing(var, prod? and required?(required, env), acc)
 
         raw ->
           handle_parsed(parse(type, raw), key, var, raw, type, acc)
@@ -431,6 +521,24 @@ defmodule Ket.Config do
 
   defp handle_parsed({:error, expected}, _key, var, raw, _type, _acc) do
     {:halt, {:error, "#{var}: expected #{expected}, got #{inspect(raw)}"}}
+  end
+
+  defp missing(var, true, _acc),
+    do: {:halt, {:error, "#{var}: required in production, but it is not set"}}
+
+  defp missing(_var, false, acc), do: {:cont, {:ok, acc}}
+
+  defp required?(required, _env) when is_boolean(required), do: required
+
+  # required only with that analytics backend (KET_CH_URL with clickhouse)
+  defp required?({:analytics_db, db}, env),
+    do: String.trim(Map.get(env, "KET_ANALYTICS_DB", "")) in ["", Atom.to_string(db)]
+
+  defp parse(:analytics_db, raw) do
+    case Enum.find(@analytics_dbs, &(Atom.to_string(&1) == raw)) do
+      nil -> {:error, Enum.join(@analytics_dbs, " or ")}
+      db -> {:ok, db}
+    end
   end
 
   defp parse(:roles, raw) do

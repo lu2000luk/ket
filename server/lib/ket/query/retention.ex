@@ -125,7 +125,7 @@ defmodule Ket.Query.Retention do
           WHERE #{where}
             AND ts >= from_ts AND ts < ret_to AND (#{sc} OR #{rc})
           GROUP BY u
-        ) ARRAY JOIN starts AS st
+        ) #{Ket.Analytics.dialect().array_join("starts", "st")}
       )
       GROUP BY bd, c
       ORDER BY bd, c WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
@@ -153,7 +153,12 @@ defmodule Ket.Query.Retention do
     {bd, from, params} = Trends.breakdown(ast.breakdown, ctx, "#{ctx.database}.events", params)
     in_range = "#{where} AND ts >= from_ts AND ts < to_ts AND #{sc}"
     bv = Trends.bd_value(bd, Trends.top_actors(ast.breakdown, ctx, bd, from, in_range))
-    bd_sel = if bv == "''", do: "''", else: "argMinIf(#{bv}, ts, #{sc} AND ts < to_ts)"
+
+    bd_sel =
+      if bv == "''",
+        do: "''",
+        else: Ket.Analytics.dialect().arg_min(bv, "ts", "#{sc} AND ts < to_ts")
+
     {bd_sel, from, params}
   end
 
@@ -211,13 +216,5 @@ defmodule Ket.Query.Retention do
 
   @doc false
   # integer index of the calendar period holding `x`, so "k periods later" is `+ k` in every unit
-  def pidx("minute", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 60))"
-  def pidx("hour", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 3600))"
-  def pidx("day", x), do: "toInt64(toRelativeDayNum(#{x}, {tz:String}))"
-
-  def pidx("week", x),
-    do: "toInt64(intDiv(toRelativeDayNum(toStartOfWeek(#{x}, 1, {tz:String})), 7))"
-
-  def pidx("month", x), do: "toInt64(toRelativeMonthNum(#{x}, {tz:String}))"
-  def pidx("year", x), do: "toInt64(toYear(#{x}, {tz:String}))"
+  def pidx(unit, x), do: Ket.Analytics.dialect().period_index(unit, x)
 end

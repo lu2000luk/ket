@@ -7,7 +7,7 @@ defmodule Ket.CLI.Doctor do
   limit (`/proc/self/limits`, warn below #{65_536}); free disk under `KET_DATA_DIR` and `KET_WAL_DIR` (error below
   1 GiB, warn below 5 GiB); cgroup v2 delegation for `KET_WORKERD_MODE=process` / `KET_SYMBOLIZER_MODE=process`;
   the esbuild, tsc and ket-symbolizer binaries. Online checks (skipped by `--offline`): the app DB answers
-  `SELECT 1`; ClickHouse answers, with its version, cluster setting and clock skew against this host (warn above
+  `SELECT 1`; the analytics DB (ClickHouse, DuckDB, Doris) answers, with its version, cluster or file and clock skew against this host (warn above
   2 s, error above the ingest skew threshold); pending schema versions per store (`ket schema up` applies them).
   """
 
@@ -79,8 +79,8 @@ defmodule Ket.CLI.Doctor do
         else: [{"app DB", :warn, "KET_APP_DB_URL is not set"}]
 
     ch =
-      if boot[:ch_url],
-        do: clickhouse(boot),
+      if Ket.Analytics.configured?(boot),
+        do: analytics(boot),
         else: [{"ClickHouse", :warn, "KET_CH_URL is not set"}]
 
     app ++ ch ++ schema(boot, app)
@@ -233,25 +233,33 @@ defmodule Ket.CLI.Doctor do
     e -> {"app DB", :error, "unreachable: " <> Exception.message(e)}
   end
 
-  defp clickhouse(boot) do
-    Ket.CLI.ensure_started([:ch])
+  # label and lowest supported major version per analytics backend
+  @backends %{clickhouse: {"ClickHouse", 25}, duckdb: {"DuckDB", 1}, doris: {"Doris", 2}}
 
-    case Ket.CH.ping(boot[:ch_url]) do
+  defp analytics(boot) do
+    Ket.CLI.ensure_started([:ch])
+    name = Ket.Analytics.backend(boot).name()
+    {label, min_major} = Map.fetch!(@backends, name)
+
+    case Ket.Analytics.server_info(boot) do
       {:ok, %{version: version, now: now}} ->
         skew = abs(DateTime.diff(DateTime.utc_now(), now, :millisecond))
-        cluster = boot[:ch_cluster] || "none"
         threshold = boot[:ingest_skew_threshold_ms] || 60_000
 
         [
-          {"ClickHouse", if(major(version) >= 25, do: :ok, else: :warn),
-           "#{version}, cluster #{cluster}"},
-          skew_check(skew, threshold)
+          {label, if(major(version) >= min_major, do: :ok, else: :warn),
+           "#{version}#{where(name, boot)}"},
+          skew_check(skew, threshold, label)
         ]
 
       {:error, reason} ->
-        [{"ClickHouse", :error, "unreachable: #{format(reason)}"}]
+        [{label, :error, "unreachable: #{format(reason)}"}]
     end
   end
+
+  defp where(:clickhouse, boot), do: ", cluster #{boot[:ch_cluster] || "none"}"
+  defp where(:duckdb, boot), do: ", file #{boot[:duckdb_path]}"
+  defp where(_, _boot), do: ""
 
   defp major(version) do
     case Integer.parse(version) do
@@ -261,17 +269,17 @@ defmodule Ket.CLI.Doctor do
   end
 
   @doc false
-  @spec skew_check(non_neg_integer, pos_integer) :: check
-  def skew_check(ms, threshold) do
+  @spec skew_check(non_neg_integer, pos_integer, String.t()) :: check
+  def skew_check(ms, threshold, label \ "ClickHouse") do
     cond do
       ms > threshold ->
-        {"clock skew", :error, "#{ms} ms against ClickHouse (over #{threshold} ms): fix NTP"}
+        {"clock skew", :error, "#{ms} ms against #{label} (over #{threshold} ms): fix NTP"}
 
       ms > 2_000 ->
-        {"clock skew", :warn, "#{ms} ms against ClickHouse"}
+        {"clock skew", :warn, "#{ms} ms against #{label}"}
 
       true ->
-        {"clock skew", :ok, "#{ms} ms against ClickHouse"}
+        {"clock skew", :ok, "#{ms} ms against #{label}"}
     end
   end
 

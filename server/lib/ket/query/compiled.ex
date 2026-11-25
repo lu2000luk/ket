@@ -1,6 +1,6 @@
 defmodule Ket.Query.Compiled do
   @moduledoc """
-  One compiled statement: `sql`, bound `params` (a map for `Ch.query/4`), ClickHouse `settings`, and what the
+  One compiled statement: `sql`, bound `params` (a map for `Ket.Analytics.query/2`), backend `settings`, and what the
   shaper needs (`kind`, `period`, per-series `plans`, `interval`, `timezone`).
   """
   defstruct [:kind, :sql, :params, :settings, :period, :interval, :timezone, plans: []]

@@ -18,8 +18,8 @@ defmodule Ket.AI.Observe.Writer do
   tenth): telemetry `[:ket, :ai, :observe, :dropped]` (`%{rows}`, `%{table, reason}`); the body drop is the
   plan's `ket_ai_body_dropped_total`. `[:ket, :ai, :observe, :flush]` (`%{rows}`, `%{table, result}`).
 
-  Options (child spec or `config :ket, Ket.AI.Observe`): `conn` (insert pool, default `Ket.CH.Write`),
-  `read_conn` (opt-out lookups, default `Ket.CH.Read`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`.
+  Options (child spec or `config :ket, Ket.AI.Observe`): `conn` (insert pool, default `:write`),
+  `read_conn` (opt-out lookups, default `:read`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`.
   """
   use GenServer
   require Logger
@@ -206,7 +206,7 @@ defmodule Ket.AI.Observe.Writer do
 
   defp write(st) do
     items = Enum.reverse(st.pending)
-    items = opt_out(items, conn(st.opts, :read_conn, Ket.CH.Read))
+    items = opt_out(items, conn(st.opts, :read_conn, :read))
 
     prepared =
       items
@@ -238,15 +238,17 @@ defmodule Ket.AI.Observe.Writer do
   defp insert(_st, _table, _cols, _types, []), do: {[], 0}
 
   defp insert(st, table, cols, types, rows) do
-    data = Ch.RowBinary.encode_rows(Enum.reverse(rows), types)
+    data = Ket.Analytics.encode(Enum.reverse(rows), types)
 
     settings =
       if table == "ai_requests", do: [input_format_binary_read_json_as_string: 1], else: []
 
     result =
-      Ket.CH.insert_rowbinary(table, cols, data,
-        conn: conn(st.opts, :conn, Ket.CH.Write),
-        settings: settings
+      Ket.Analytics.insert_encoded(table, data,
+        columns: cols,
+        conn: conn(st.opts, :conn, :write),
+        settings: settings,
+        token: Ket.Analytics.content_token(table, data)
       )
 
     n = length(rows)
@@ -319,7 +321,7 @@ defmodule Ket.AI.Observe.Writer do
       "keys" => @opt_out_keys
     }
 
-    case Ch.query(conn, sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn) do
       {:ok, %{rows: rows}} ->
         for [u] <- rows,
             {:ok, bin} <- [Ecto.UUID.dump(u)],

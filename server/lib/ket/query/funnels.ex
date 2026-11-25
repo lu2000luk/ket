@@ -369,11 +369,10 @@ defmodule Ket.Query.Funnels do
   defp bd_expr(_, _), do: nil
 
   defp tbl(ctx, %{sampling: nil}), do: "#{ctx.database}.events"
-  # the fraction is a validated float: SAMPLE needs a literal, not a param
-  defp tbl(ctx, %{sampling: s}), do: "#{ctx.database}.events SAMPLE #{s}"
+  defp tbl(ctx, %{sampling: s}), do: Ket.Analytics.dialect().sample("#{ctx.database}.events", s)
 
   defp bd_col(nil, _), do: "'' AS b_first"
-  defp bd_col(bdx, c), do: "argMinIf(#{bdx}, ts, #{c}) AS b_first"
+  defp bd_col(bdx, c), do: "#{Ket.Analytics.dialect().arg_min(bdx, "ts", c)} AS b_first"
 
   # ordered and strict: an arrayFold state machine over (ts_ms, step/exclusion bitmask), see the moduledoc.
   # Only users with a first step in the range are read (memory scales with entering users, not all users);
@@ -430,7 +429,7 @@ defmodule Ket.Query.Funnels do
       end
 
     inner = """
-          SELECT u, argMinIf(bv, ts, bitTest(m, 0)) AS b_first, #{evs} AS evs,
+          SELECT u, #{Ket.Analytics.dialect().arg_min("bv", "ts", "bitTest(m, 0)")} AS b_first, #{evs} AS evs,
             arrayFold((acc, x) -> [#{join(levels)}], evs,
               arrayResize(CAST([], '#{@state}'), #{n})) AS st
           FROM (#{rows})
@@ -483,7 +482,7 @@ defmodule Ket.Query.Funnels do
     any = Enum.map_join(steps, " OR ", &elem(&1, 1))
     firsts = for {_, c} <- steps, do: "minIf(toUInt64(toUnixTimestamp64Milli(ts)), #{c})"
     # per step, the value of the user's first event of that step
-    bvs = for {_, c} <- steps, do: "argMinIf(#{bdx || "''"}, ts, #{c})"
+    bvs = for {_, c} <- steps, do: Ket.Analytics.dialect().arg_min(bdx || "''", "ts", c)
 
     b0 =
       case f.attribution do

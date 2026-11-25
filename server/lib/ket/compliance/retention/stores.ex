@@ -15,7 +15,7 @@ defmodule Ket.Compliance.Retention.Stores do
   Later stores add their tables here (`@ch`, `@objects`, `@app`): the app-DB `feedback` and `dsr_records`
   tables, `release_sessions`, `consent_records`, `deliveries`, agent transcripts.
 
-  ClickHouse calls take `conn` (default `config :ket, Ket.Compliance.Retention, conn:`, else `Ket.CH.Write`).
+  ClickHouse calls take `conn` (default `config :ket, Ket.Compliance.Retention, conn:`, else `:write`).
   shortcut: one DELETE per local table, like DSR (06 §5.6.3); a sharded cluster needs it per shard.
   """
   require Logger
@@ -246,7 +246,7 @@ defmodule Ket.Compliance.Retention.Stores do
   end
 
   defp ch_write(opts, sql, params) do
-    case Ch.query(conn(opts), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn(opts)) do
       {:ok, _} -> :ok
       {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
     end
@@ -257,5 +257,5 @@ defmodule Ket.Compliance.Retention.Stores do
   defp conn(opts),
     do:
       opts[:conn] || Application.get_env(:ket, Ket.Compliance.Retention, [])[:conn] ||
-        Ket.CH.Write
+        :write
 end

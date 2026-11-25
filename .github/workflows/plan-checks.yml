@@ -1,6 +1,6 @@
 name: plan-checks
 
-# docs/plan/01-architecture.md §3.4: plan-types, plan-registry, ch-row-policy. Checkers live in scripts/ci/.
+# docs/plan/01-architecture.md §3.4: plan-types, plan-registry, ch-row-policy, analytics-dialect (11 §3.4). Checkers live in scripts/ci/.
 on:
   workflow_dispatch: # manual only (owner, 2026-11-21)
 
@@ -43,3 +43,13 @@ jobs:
         with:
           install_args: node
       - run: node scripts/ci/ch-row-policy.mjs
+
+  # 11 §3.4: no ClickHouse-only SQL in string literals outside server/lib/ket/analytics (baseline in scripts/ci)
+  analytics-dialect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node
+      - run: node scripts/ci/analytics-dialect.mjs

@@ -5,7 +5,7 @@ defmodule Ket.AI.Satisfaction.Store do
   `message_id` / `conversation_id` the `msg_` / `cnv_` text). The newest `ts` of a message wins (ReplacingMergeTree),
   reads use `FINAL`.
 
-  Every function takes `conn` (default `Ket.CH.Write` for inserts, `Ket.CH.Read` for reads) and `database` (default
+  Every function takes `conn` (default `:write` for inserts, `:read` for reads) and `database` (default
   the `KET_CH_URL` database), also read from `config :ket, Ket.AI.Satisfaction` (tests). Read failures are
   `unavailable`.
   """
@@ -61,9 +61,9 @@ defmodule Ket.AI.Satisfaction.Store do
   def insert([], _opts), do: :ok
 
   def insert(rows, opts) do
-    data = rows |> Enum.map(&encode/1) |> Ch.RowBinary.encode_rows(@types)
+    data = rows |> Enum.map(&encode/1) |> Ket.Analytics.encode(@types)
 
-    Ket.CH.insert_rowbinary(table(opts), @columns, data, conn: conn(opts, Ket.CH.Write))
+    Ket.Analytics.insert_encoded(table(opts), data, columns: @columns, conn: conn(opts, :write))
   end
 
   defp encode(r), do: encode_message(r) ++ encode_estimate(r)
@@ -461,7 +461,7 @@ defmodule Ket.AI.Satisfaction.Store do
   end
 
   defp raw(sql, params, opts) do
-    case Ch.query(conn(opts, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn(opts, :read)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
     end

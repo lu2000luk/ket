@@ -4,7 +4,7 @@ defmodule Ket.Compliance.Records do
   item the edge kept, newest first with keyset pagination. Every value is a bound parameter; the database name is
   checked against `@ident`. `FINAL` collapses a retried insert that is not merged yet.
 
-  `opts`: `:conn` (default `Ket.CH.Read`), `:database` (default `ket`), `:mask_pii` (true: `distinct_id`,
+  `opts`: `:conn` (default `:read`), `:database` (default `ket`), `:mask_pii` (true: `distinct_id`,
   `anonymous_id` and `app_user_id` become nil, for callers without `pii:read`, 06 §5.4.3; `user_id` is the derived
   UUID and stays).
   """
@@ -85,7 +85,7 @@ defmodule Ket.Compliance.Records do
   end
 
   defp query(opts, sql, params) do
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end

@@ -51,7 +51,8 @@ defmodule Ket.MixProject do
       {:ecto_libsql, "~> 0.9.1"},
       # clickhouse (§6)
       {:ch, "~> 0.9.3"},
-      {:ecto_ch, "~> 0.11.1"},
+      # embedded DuckDB analytics backend (11 §7.2, R-25): bundles DuckDB 2.0.1, MIT
+      {:duckdbex, "~> 0.7.1"},
       # jobs, cluster, cache, processes
       {:oban, "~> 2.24.2"},
       {:libcluster, "~> 3.6.0"},

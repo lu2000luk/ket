@@ -1,6 +1,9 @@
 defmodule Ket.Ingest.Rows do
   @moduledoc """
-  Normalized events (`t:Ket.Ingest.event/0`) to ClickHouse RowBinary rows (02 §6.4, §7.2).
+  Normalized events (`t:Ket.Ingest.event/0`) to backend-neutral rows (02 §6.4, §7.2): `rows/3` gives value lists in
+  `columns/1` order with the logical type of each column in `types/1`; `encode/3` and `encode_each/3` hand them to
+  the analytics backend's encoder (`Ket.Analytics.encode/2`, ClickHouse RowBinary), whose bytes the batcher sizes,
+  hashes and inserts without looking inside.
 
   Routing by event name: `$heatmap` explodes into `heatmap_points` (02 §3.1), `$flag_exposure` goes to
   `flag_exposures` (05 §F5), `$flag_eval_summary` explodes its `$evals` into `flag_eval_counts` (05 §2.4, one row per
@@ -223,7 +226,7 @@ defmodule Ket.Ingest.Rows do
   def table(ev) when elem(ev, 0) == "$flag_eval_summary", do: :flag_eval_counts
   def table(_), do: :events
 
-  @doc "The RowBinary block of the rows `events` (of one env) produce for `table`, and the row count."
+  @doc "The encoded block of the rows `events` (of one env) produce for `table`, and the row count."
   @spec encode(table(), String.t(), [Ket.Ingest.event() | {Ket.Ingest.event(), map()}]) ::
           {non_neg_integer(), binary()}
   def encode(table, env_id, events) do
@@ -231,7 +234,7 @@ defmodule Ket.Ingest.Rows do
     {length(rows), IO.iodata_to_binary(rows)}
   end
 
-  @doc "Like `encode/3`, one RowBinary binary per row (the batcher bisects a rejected batch by row)."
+  @doc "Like `encode/3`, one encoded binary per row (the batcher bisects a rejected batch by row)."
   @spec encode_each(table(), String.t(), [Ket.Ingest.event() | {Ket.Ingest.event(), map()}]) ::
           [binary()]
   def encode_each(table, env_id, events) do
@@ -245,7 +248,7 @@ defmodule Ket.Ingest.Rows do
 
         for ev <- mine,
             row <- rows(table, env_id, env, ev),
-            do: [row] |> Ch.RowBinary.encode_rows(types) |> IO.iodata_to_binary()
+            do: [row] |> Ket.Analytics.encode(types) |> IO.iodata_to_binary()
     end
   end
 
@@ -459,7 +462,12 @@ defmodule Ket.Ingest.Rows do
   @spec verify(DBConnection.conn(), table()) ::
           :ok | {:error, {expected :: list(), actual :: list()}}
   def verify(conn, table) do
-    %{rows: rows} = Ch.query!(conn, "DESCRIBE TABLE #{table}")
+    rows =
+      case Ket.Analytics.describe(table, conn: conn) do
+        {:ok, rows} -> rows
+        {:error, %{__exception__: true} = e} -> raise e
+        {:error, e} -> raise RuntimeError, "analytics describe failed: #{inspect(e)}"
+      end
 
     actual =
       for [name, type | _] <- rows,
