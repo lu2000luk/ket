@@ -603,7 +603,9 @@ defmodule Ket.Ops.Scripts.Test do
       params
       |> Map.put(:from, if(from in [nil, %{}], do: nil, else: from))
       |> Map.reject(fn {_, v} -> is_nil(v) end)
-      |> Map.put(:mask_pii, not Ket.Authz.can?(actor, "pii:read", target))
+      # internal to `scripts.test_cases`, never from the caller
+      |> Map.drop([:capabilities, :live_read_undeployed])
+      |> Map.put(:mask_pii, actor.kind == :agent or not Ket.Authz.can?(actor, "pii:read", target))
 
     Replay.run(target, params, Keyword.take(opts, [:conn, :database]))
   end

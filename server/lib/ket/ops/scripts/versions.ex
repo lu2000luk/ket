@@ -1,8 +1,10 @@
 defmodule Ket.Ops.ScriptVersions.Create do
   @moduledoc "Op `script_versions.create` (03 §9.2, §18): uploads sources; the server builds them asynchronously."
+  alias Ket.Error
   alias Ket.Ops.Scripts.{Schemas, Version}
   alias Ket.Scripts.Store
   alias OpenApiSpex.Schema
+  require Ket.Actor
 
   defmodule Input do
     @moduledoc false
@@ -99,6 +101,7 @@ defmodule Ket.Ops.ScriptVersions.Create do
     params = Ket.Op.params(input)
 
     with {:ok, s} <- Store.get_script(opts[:target].project_id, input.script_id),
+         :ok <- elixir_gate(actor, s),
          {:ok, v} <- Store.create_version(s, params, actor.id) do
       {:ok, Schemas.render_version(v),
        %{
@@ -108,6 +111,17 @@ defmodule Ket.Ops.ScriptVersions.Create do
        }}
     end
   end
+
+  # `inert` holds for JS only: an elixir version compiles in the BEAM at upload, so a model needs a human's approval
+  defp elixir_gate(actor, %{runtime: :elixir}) when Ket.Actor.is_model(actor),
+    do:
+      {:error,
+       Error.new(
+         :confirmation_required,
+         "script_versions.create of an elixir script needs a human approval"
+       )}
+
+  defp elixir_gate(_actor, _script), do: :ok
 end
 
 defmodule Ket.Ops.ScriptVersions.List do

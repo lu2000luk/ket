@@ -27,6 +27,8 @@ defmodule Ket.Scripts.TestCases do
   @max_failures 20
   @samples 3
   @week_ms 7 * 86_400_000
+  # one Op call runs at most this long; later cases come back skipped
+  @budget_ms 60_000
 
   @doc "Runs the cases of `input` in the environment `target`. See the moduledoc."
   @spec run(map(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -36,16 +38,31 @@ defmodule Ket.Scripts.TestCases do
          {:ok, cases} <- cases(target, hook, input[:cases] || %{}, opts) do
       common =
         input
-        |> Map.take([:bridge, :mocks, :deadline_ms, :mask_pii, :script, :canary])
+        |> Map.take([
+          :bridge,
+          :mocks,
+          :deadline_ms,
+          :mask_pii,
+          :script,
+          :canary,
+          :live_read_undeployed
+        ])
         |> Map.merge(Map.take(version, [:version_key, :capabilities]))
         |> Map.put(:hook, hook)
 
+      stop = System.monotonic_time(:millisecond) + (opts[:budget_ms] || @budget_ms)
+
       runs =
-        for {ref, base} <- cases,
-            do: {ref, Replay.run(target, Map.merge(common, base), opts)}
+        for {ref, base} <- cases, do: {ref, run_case(target, Map.merge(common, base), stop, opts)}
 
       {:ok, summary(version, hook, input[:cases][:source], runs)}
     end
+  end
+
+  defp run_case(target, input, stop, opts) do
+    if System.monotonic_time(:millisecond) < stop,
+      do: Replay.run(target, input, opts),
+      else: {:error, Error.new(:request_timeout, "not run: the call's 60 s budget ran out")}
   end
 
   # --- the version ------------------------------------------------------------------------------------------------
@@ -70,10 +87,11 @@ defmodule Ket.Scripts.TestCases do
     end
   end
 
-  defp version(_target, %{version_key: key}) when is_binary(key),
-    do:
-      {:ok,
-       %{version_id: key |> String.split(":") |> hd(), version_key: key, hooks: [], deps: %{}}}
+  # the key's version must be one of this project's: its capabilities and hooks come from the manifest
+  defp version(target, %{version_key: key}) when is_binary(key) do
+    with {:ok, v} <- version(target, %{version_id: key |> String.split(":") |> hd()}),
+         do: {:ok, %{v | version_key: key}}
+  end
 
   # the deployed handler of the hook: Replay picks it
   defp version(_target, _input), do: {:ok, %{version_id: nil, hooks: [], deps: %{}}}

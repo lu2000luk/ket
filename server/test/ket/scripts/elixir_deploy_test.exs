@@ -84,6 +84,20 @@ defmodule Ket.Scripts.ElixirDeployTest do
     %{prj: prj, env: env, admin: admin, script: s}
   end
 
+  test "a model never uploads an elixir version without a human approval (it compiles at upload)",
+       c do
+    model = %{c.admin | via: :mcp}
+
+    assert {:error, %Ket.Error{code: :confirmation_required}} =
+             Ops.run("script_versions.create", model, %{
+               project_id: c.prj.id,
+               script_id: "eh",
+               files: %{"hooks.ex" => @hooks}
+             })
+
+    assert [] = Repo.all(Version)
+  end
+
   test "an elixir version builds, deploys and dispatches like a JS one", c do
     assert {:ok, %{id: id}} =
              Ops.run("script_versions.create", c.admin, %{
