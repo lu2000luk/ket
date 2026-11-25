@@ -153,7 +153,8 @@ function NewExperiment() {
           <ol className="flex gap-1 overflow-x-auto md:flex-col">
             {STEPS.map((s, n) => {
               const current = s === step;
-              const complete = done(s);
+              // a check only on steps already passed: a valid default ahead is not "done" yet
+              const complete = n < STEPS.indexOf(step) && done(s);
               return (
                 <li key={s}>
                   <button

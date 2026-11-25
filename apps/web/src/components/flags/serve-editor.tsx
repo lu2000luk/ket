@@ -45,7 +45,7 @@ function PercentInput({
         min={0}
         max={100}
         step={0.001}
-        className="w-24 text-end tabular-nums"
+        className="w-20 text-end tabular-nums"
         value={shown}
         onChange={(e) => {
           setText(e.target.value);
@@ -137,10 +137,10 @@ export function ServeEditor({
         />
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-4">
+          <div className="flex min-w-0 items-center gap-3">
             <span className="w-24 shrink-0 text-sm">{t("flags.rollout")}</span>
             <Slider
-              className="max-w-sm"
+              className="min-w-0 max-w-sm flex-1"
               min={0}
               max={FULL}
               step={100}

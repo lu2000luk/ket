@@ -100,6 +100,7 @@ const ALL = [
   "flags:read",
   "flags:write",
   "experiments:read",
+  "experiments:write",
   "scripts:read",
   "jobs:read",
   "config:read",

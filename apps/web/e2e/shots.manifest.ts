@@ -3,6 +3,7 @@
 // server (a value or a function of the input). Unmocked Ops answer 501, so a missing fixture shows as an error
 // state in the PNG. Area agents add their routes here.
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
+import { FLAG_SHOTS } from "./flags.fixtures";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -195,20 +196,6 @@ export const SHOTS: Shot[] = [
   { area: "shell", name: "account-profile", route: "/account/profile" },
   { area: "shell", name: "account-appearance", route: "/account/appearance" },
   { area: "shell", name: "not-found", route: "/acme/nope", waitFor: "Page not found" },
-  {
-    area: "flags",
-    name: "list",
-    route: "/acme/app/production/flags",
-    ops: {
-      "flags.list": {
-        flags: [
-          { key: "checkout-v2", name: "Checkout v2", enabled: true, value_type: "boolean" },
-          { key: "new-onboarding", name: "New onboarding", enabled: false, value_type: "boolean" },
-          { key: "pricing-page-experiment", name: null, enabled: true, value_type: "string" },
-        ],
-        next: null,
-      },
-    },
-  },
+  ...FLAG_SHOTS,
   { area: "gallery", name: "components", route: "/spike/gallery" },
 ];

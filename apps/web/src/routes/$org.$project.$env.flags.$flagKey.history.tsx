@@ -2,6 +2,7 @@
 // against the one before or against now (`flags.diff`) beside the list, and restoring a state version (dry run
 // first).
 import { createFileRoute } from "@tanstack/react-router";
+import { FileDiff, GitCompareArrows } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { DiffView } from "@/components/flags/diff-view";
@@ -84,7 +85,7 @@ function History() {
       id: "version",
       header: t("flags.version"),
       cell: (r) => (
-        <span className="flex items-center gap-2 tabular-nums">
+        <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
           <span className="font-medium">v{r.version}</span>
           {r.version === latest && <StatusBadge tone="brand" label={t("flags.current")} />}
         </span>
@@ -122,21 +123,23 @@ function History() {
       cell: (r) => (
         <div className="flex justify-end gap-1">
           <Button
-            size="xs"
+            size="icon-xs"
             variant="ghost"
             aria-label={t("flags.show_changes_of", { v: r.version })}
+            title={t("flags.show_changes")}
             onClick={() => setSelected({ v: r.version, against: "previous" })}
           >
-            {t("flags.show_changes")}
+            <FileDiff aria-hidden />
           </Button>
           {r.version !== latest && (
             <Button
-              size="xs"
+              size="icon-xs"
               variant="ghost"
               aria-label={t("flags.compare_current_of", { v: r.version })}
+              title={t("flags.compare_current")}
               onClick={() => setSelected({ v: r.version, against: "current" })}
             >
-              {t("flags.compare_current")}
+              <GitCompareArrows aria-hidden />
             </Button>
           )}
           {canRestore && r.version !== latest && (

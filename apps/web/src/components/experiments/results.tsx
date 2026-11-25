@@ -66,11 +66,9 @@ const OUTCOME_TONE = { win: "success", loss: "error", inconclusive: "neutral" } 
 export function CiStrip({
   stat,
   scale,
-  direction,
 }: {
   stat: VariantStat;
   scale: number;
-  direction: "increase" | "decrease";
 }) {
   const iv = intervalOf(stat);
   const pos = (x: number) => `${Math.min(100, Math.max(0, 50 + (x / scale) * 50))}%`;
@@ -83,7 +81,7 @@ export function CiStrip({
   const effect = stat.effect ?? stat.lift;
   return (
     <div
-      className="relative h-5 w-full min-w-32"
+      className="relative h-5 min-w-24 flex-1"
       role="img"
       aria-label={t("exp.interval_of", {
         variant: stat.variant,
@@ -92,11 +90,6 @@ export function CiStrip({
       })}
     >
       <span aria-hidden className="absolute inset-y-0 start-1/2 w-px bg-border" />
-      {direction === "decrease" && (
-        <span aria-hidden className="absolute -top-0.5 start-0 text-micro text-muted-foreground">
-          {t("exp.better_left")}
-        </span>
-      )}
       {iv && (
         <span
           aria-hidden
@@ -145,16 +138,26 @@ export function MetricTable({
         </div>
         <div className="overflow-x-auto">
           <table
-            className="w-full min-w-[640px] text-body"
+            className="w-full min-w-[640px] table-fixed text-body"
             aria-label={t("exp.metric_table", { name })}
           >
+            {/* fixed widths: every metric table on the page lines up column for column */}
+            <colgroup>
+              <col className="w-[15%]" />
+              <col className="w-[10%]" />
+              <col className="w-[10%]" />
+              <col className="w-[10%]" />
+              <col />
+              <col className="w-[8%]" />
+              <col className="w-[14%]" />
+            </colgroup>
             <thead>
               <tr className="h-8 border-b text-micro text-muted-foreground uppercase">
                 <th className="px-4 text-start font-medium">{t("exp.variant")}</th>
                 <th className="px-3 text-end font-medium">{t("exp.units")}</th>
                 <th className="px-3 text-end font-medium">{t("exp.mean")}</th>
                 <th className="px-3 text-end font-medium">{t("exp.effect")}</th>
-                <th className="w-[30%] px-3 text-start font-medium">{t("exp.interval")}</th>
+                <th className="px-3 text-start font-medium">{t("exp.interval")}</th>
                 <th className="px-3 text-end font-medium">p</th>
                 <th className="px-4 text-start font-medium">{t("exp.outcome")}</th>
               </tr>
@@ -188,9 +191,9 @@ export function MetricTable({
                     </td>
                     <td className="px-3">
                       {isControl ? null : (
-                        <div className="flex items-center gap-2">
-                          <CiStrip stat={v} scale={scale} direction={m.direction} />
-                          <span className="hidden shrink-0 text-meta text-muted-foreground tabular-nums xl:inline">
+                        <div className="flex items-center gap-3">
+                          <CiStrip stat={v} scale={scale} />
+                          <span className="hidden w-32 shrink-0 text-meta text-muted-foreground tabular-nums xl:inline">
                             {iv ? `${formatEffect(iv[0])} … ${formatEffect(iv[1])}` : ""}
                           </span>
                         </div>

@@ -228,6 +228,7 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
     {
       id: "flag",
       header: t("flags.flag"),
+      className: "min-w-44",
       title: (f) => f.name || f.key,
       cell: (f) => (
         <Link
@@ -303,13 +304,20 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
           {
             id: "tags",
             header: t("flags.tags"),
+            title: (f: EnvFlag) => f.tags?.join(", "),
             cell: (f: EnvFlag) => (
-              <div className="flex max-w-60 flex-wrap gap-1">
-                {f.tags?.map((x) => (
-                  <Badge key={x} variant="outline" className="max-w-40" title={x}>
+              // two tags and a count keep rows one line high; the cell title lists them all
+              <div className="flex items-center gap-1">
+                {f.tags?.slice(0, 2).map((x) => (
+                  <Badge key={x} variant="outline" className="max-w-28" title={x}>
                     <span className="truncate">{x}</span>
                   </Badge>
                 ))}
+                {(f.tags?.length ?? 0) > 2 && (
+                  <span className="text-meta text-muted-foreground tabular-nums">
+                    +{f.tags.length - 2}
+                  </span>
+                )}
               </div>
             ),
           },
@@ -504,6 +512,8 @@ function EnvScheduled() {
     {
       id: "when",
       header: t("flags.sched_when"),
+      // the first column truncates to the free width by default; a date must stay whole
+      className: "w-auto min-w-40 max-w-none whitespace-nowrap",
       cell: (c) => (
         <time dateTime={c.run_at} title={formatDateTime(c.run_at)} className="tabular-nums">
           {formatDateTime(c.run_at)}
@@ -539,6 +549,7 @@ function EnvScheduled() {
     {
       id: "comment",
       header: t("flags.comment"),
+      className: "w-full",
       title: (c) => c.comment ?? c.error ?? undefined,
       cell: (c) => (
         <span

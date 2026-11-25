@@ -13,7 +13,7 @@ import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { useApi, useOpQuery } from "@/lib/api";
 import { type EnvFlag, sdkSnippet } from "@/lib/flags";
-import { formatAgo, formatDateTime, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/usage")({
   component: Usage,
@@ -62,6 +62,7 @@ function Usage() {
   const totals = new Map<string, number>();
   for (const r of series) totals.set(r.variant, (totals.get(r.variant) ?? 0) + r.exposures);
   const top = [...totals].sort((a, b) => b[1] - a[1])[0];
+  const total = [...totals.values()].reduce((a, n) => a + n, 0);
   const refColumns: Column<CodeRef>[] = [
     {
       id: "location",
@@ -122,10 +123,19 @@ function Usage() {
         <KpiCard
           compare={false}
           label={t("flags.kpi_top_variant")}
-          value={top ? top[1] : exposures.isPending ? undefined : 0}
+          value={top && total > 0 ? top[1] / total : exposures.isPending ? undefined : null}
+          format={(n) => `${(n * 100).toFixed(1)}%`}
+          exact={(n) => `${(n * 100).toFixed(2)}%`}
           loading={exposures.isPending}
           error={exposures.isError}
-          footer={top ? <code className="text-mono">{top[0]}</code> : undefined}
+          footer={
+            top ? (
+              <span className="text-muted-foreground">
+                <code className="text-mono text-foreground">{top[0]}</code> ·{" "}
+                {t("flags.kpi_top_share", { n: formatNumber(top[1]) })}
+              </span>
+            ) : undefined
+          }
         />
         <KpiCard
           compare={false}
