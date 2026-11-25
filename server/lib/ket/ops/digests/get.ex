@@ -2,7 +2,7 @@ defmodule Ket.Ops.Digests.Get do
   @moduledoc "Op `digests.get` (07 §8.3): one weekly digest."
 
   alias Ket.Agent.Digests
-  alias Ket.Ops.Digests.Item
+  alias Ket.Ops.Digests.{Item, Reach}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -47,7 +47,9 @@ defmodule Ket.Ops.Digests.Get do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, d} <- Digests.get(opts[:target].project_id, input.id), do: {:ok, Digests.view(d)}
+  def run(actor, input, opts) do
+    with :ok <- Reach.check(actor, "insights:read", opts[:target]),
+         {:ok, d} <- Digests.get(opts[:target].project_id, input.id),
+         do: {:ok, Digests.view(d)}
   end
 end

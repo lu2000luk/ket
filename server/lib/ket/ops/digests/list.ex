@@ -2,7 +2,7 @@ defmodule Ket.Ops.Digests.List do
   @moduledoc "Op `digests.list` (07 §8.3): a project's weekly digests."
 
   alias Ket.Agent.Digests
-  alias Ket.Ops.Digests.Item
+  alias Ket.Ops.Digests.{Item, Reach}
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
 
@@ -59,8 +59,9 @@ defmodule Ket.Ops.Digests.List do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, {rows, next}} <- Digests.list(opts[:target].project_id, Page.opts(input)) do
+  def run(actor, input, opts) do
+    with :ok <- Reach.check(actor, "insights:read", opts[:target]),
+         {:ok, {rows, next}} <- Digests.list(opts[:target].project_id, Page.opts(input)) do
       {:ok, %{digests: Enum.map(rows, &Digests.view/1), next: next}}
     end
   end

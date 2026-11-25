@@ -2,7 +2,7 @@ defmodule Ket.Ops.Digests.SettingsGet do
   @moduledoc "Op `digests.settings_get` (07 §8.3): digest schedule and delivery channels."
 
   alias Ket.Agent.Digests
-  alias Ket.Ops.Digests.Settings
+  alias Ket.Ops.Digests.{Reach, Settings}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -42,15 +42,19 @@ defmodule Ket.Ops.Digests.SettingsGet do
     ]
 
   @impl true
-  def run(_actor, _input, opts),
-    do: {:ok, Settings.view(Digests.settings(Ket.Tenancy.get_project(opts[:target].project_id)))}
+  def run(actor, _input, opts) do
+    with :ok <- Reach.check(actor, "insights:read", opts[:target]),
+         do:
+           {:ok,
+            Settings.view(Digests.settings(Ket.Tenancy.get_project(opts[:target].project_id)))}
+  end
 end
 
 defmodule Ket.Ops.Digests.SettingsUpdate do
   @moduledoc "Op `digests.settings_update` (07 §8.3, OD-69): turn digests or their channels on or off."
 
   alias Ket.Agent.Digests
-  alias Ket.Ops.Digests.Settings
+  alias Ket.Ops.Digests.{Reach, Settings}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -91,7 +95,9 @@ defmodule Ket.Ops.Digests.SettingsUpdate do
     input: Input,
     output: Settings,
     http: {:patch, "/api/v1/projects/:project_id/digest-settings"},
-    risk: :write,
+    # channels are egress targets (and may hold webhook URLs): a model never sets them
+    risk: :egress,
+    sensitive_inputs: [:channels],
     toolset: :insights,
     idempotent: true,
     examples: [
@@ -106,11 +112,12 @@ defmodule Ket.Ops.Digests.SettingsUpdate do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     patch = input |> Ket.Op.params() |> Map.drop([:project_id])
     project = Ket.Tenancy.get_project(opts[:target].project_id)
 
-    with {:ok, {old, new}} <- Digests.update_settings(project, patch) do
+    with :ok <- Reach.check(actor, "insights:write", opts[:target]),
+         {:ok, {old, new}} <- Digests.update_settings(project, patch) do
       changes =
         for k <- Map.keys(patch), into: %{}, do: {k, [old[to_string(k)], new[to_string(k)]]}
 

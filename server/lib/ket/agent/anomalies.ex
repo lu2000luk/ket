@@ -16,7 +16,8 @@ defmodule Ket.Agent.Anomalies do
   As built (Milestone F, #115): the median and MAD are computed in Elixir over the 7 values per metric the query
   returns (≤ 50 × 7 rows per family), not with CH quantile functions; the AI error and script error families score
   failure counts (the volume floor needs counts), the rate goes into the facts; daily windows are UTC days, scanned
-  by the run at 06:07 project time. Flag variant contributors are not computed yet.
+  by the run at 06:07 project time. Flag variant contributors are not computed yet. A metric needs at least 4
+  non-empty baseline weeks (except `new_issues`), so young environments and new series do not flood the inbox.
 
   Options: `conn` (default `Ket.CH.Batch`), `database` (default from `KET_CH_URL`), `now`, `families` (default the
   hourly ones, plus `dau` with `daily: true`).
@@ -37,6 +38,8 @@ defmodule Ket.Agent.Anomalies do
 
   @doc "The hourly families (scanned every run) and the daily ones (scanned at 06:07 project time)."
   def families, do: %{hourly: @hourly, daily: @daily}
+
+  @min_weeks 4
 
   @doc "The CH database (`KET_CH_URL` path; `ket` when the URL names none)."
   def database do
@@ -139,6 +142,7 @@ defmodule Ket.Agent.Anomalies do
     with {:ok, series} <- series(family, ctx, w_end, width) do
       found =
         for {metric, [x | base] = values} <- series,
+            established?(family, base),
             s = score(x, base),
             anomaly?(s, z_min) do
           contributors = contributors(family, metric, s, ctx, w_end, width)
@@ -148,6 +152,12 @@ defmodule Ket.Agent.Anomalies do
       {:ok, Enum.reject(found, &is_nil/1)}
     end
   end
+
+  # 07 §8.2: the baseline is 6 weeks of history; a series with fewer than @min_weeks non-empty weeks (a young env,
+  # a new event, model or issue) has a median of 0 and would score any volume as critical. New crashes are
+  # new_issues' job, whose zero weeks are real zeros.
+  defp established?(:new_issues, _base), do: true
+  defp established?(_family, base), do: Enum.count(base, &(&1 != 0)) >= @min_weeks
 
   # the last complete window: the current hour (or UTC day) is still filling
   defp window_end(now, @hour), do: div(DateTime.to_unix(now), @hour) * @hour

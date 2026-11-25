@@ -89,8 +89,20 @@ defmodule Ket.Agent.Digests do
 
   defp upsert(row) do
     case Repo.get_by(Digest, project_id: row.project_id, period_start: row.period_start) do
-      nil -> Repo.insert(struct(Digest, row))
-      %Digest{} = d -> d |> Ecto.Changeset.change(Map.delete(row, :project_id)) |> Repo.update()
+      nil ->
+        Digest
+        |> struct(row)
+        |> Ecto.Changeset.change()
+        |> Ecto.Changeset.unique_constraint([:project_id, :period_start])
+        |> Repo.insert()
+        |> case do
+          {:ok, d} -> {:ok, d}
+          # a concurrent generate of the same week inserted first: update that row
+          {:error, %Ecto.Changeset{}} -> upsert(row)
+        end
+
+      %Digest{} = d ->
+        d |> Ecto.Changeset.change(Map.delete(row, :project_id)) |> Repo.update()
     end
   end
 
@@ -399,7 +411,8 @@ defmodule Ket.Agent.Digests do
       {v, ""} ->
         d =
           case String.split(mantissa, ".") do
-            [_, frac] -> byte_size(frac)
+            # Float.round/2 takes at most 15 digits; longer tokens come from untrusted text
+            [_, frac] -> min(byte_size(frac), 15)
             _ -> 0
           end
 

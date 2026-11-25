@@ -5,14 +5,16 @@ defmodule Ket.Agent.Findings do
 
   A finding's series is `family:metric`. A re-fire of the same series within 24 h of its last update updates the
   row (observed, baseline, score, severity, facts, window end; a resolved one reopens, a dismissed one stays
-  dismissed); otherwise a new row with dedup key `series:window_start`. A new finding gets a 2-sentence explanation
+  dismissed; a severity change re-explains it and an escalation to or above `min_severity` notifies again);
+  otherwise a new row with dedup key `series:window_start`. A new finding gets a 2-sentence explanation
   from `ket.agent.small` (a fact template when no model answers).
 
   Settings: `anomalies.enabled` per environment (stored under `"anomalies"` in the env's `settings`; default on for
   production envs, off for the others) and, per project (under `"findings"`), `notify` (default false),
   `min_severity` (default `warning`) and `channels` (alert channel actions as on crash alert rules: discord, slack,
   email, webhook, pagerduty, msteams; `*_secret` fields name project secrets). Nothing is sent until `notify` is on
-  (OD-69); then each new finding at or above `min_severity` goes to every channel once (`notified_at`).
+  (OD-69); then each new finding at or above `min_severity` goes to every channel once (`notified_at`, set when at least
+  one channel took it).
 
   Dismiss feedback: after 3 dismissals of a family in an env within 14 days, that family's z threshold is 6.
   """
@@ -75,7 +77,7 @@ defmodule Ket.Agent.Findings do
 
     case recent do
       nil -> insert(env, series, attrs)
-      %Finding{} = f -> refire(f, attrs)
+      %Finding{} = f -> refire(env, f, attrs)
     end
   end
 
@@ -93,17 +95,25 @@ defmodule Ket.Agent.Findings do
             Map.merge(attrs, %{env_id: env.id, series: series, dedup_key: key, status: :open})
           )
 
-        with {:ok, f} <- Repo.insert(%{row | summary: summarize(env.id, row)}) do
-          {:ok, notify(env, f)}
+        %{row | summary: summarize(env.id, row)}
+        |> Ecto.Changeset.change()
+        |> Ecto.Changeset.unique_constraint([:env_id, :dedup_key])
+        |> Repo.insert()
+        |> case do
+          {:ok, f} ->
+            {:ok, notify(env, f)}
+
+          # a concurrent scan inserted the same window first
+          {:error, %Ecto.Changeset{}} ->
+            {:ok, Repo.get_by!(Finding, env_id: env.id, dedup_key: key)}
         end
     end
   end
 
-  defp refire(f, attrs) do
+  defp refire(env, f, attrs) do
     status = if f.status == :resolved, do: :open, else: f.status
 
-    f
-    |> Ecto.Changeset.change(
+    changes = [
       observed: attrs.observed,
       baseline: attrs.baseline,
       score: attrs.score,
@@ -111,8 +121,20 @@ defmodule Ket.Agent.Findings do
       facts: attrs.facts,
       window_end: Enum.max([f.window_end, attrs.window_end], DateTime),
       status: status
-    )
-    |> Repo.update(force: true)
+    ]
+
+    # a severity change gets a fresh explanation (the old one names the old numbers)
+    changes =
+      if attrs.severity == f.severity,
+        do: changes,
+        else: [{:summary, summarize(env.id, struct(f, changes))} | changes]
+
+    with {:ok, new} <- f |> Ecto.Changeset.change(changes) |> Repo.update(force: true) do
+      # escalation: tell the channels once the finding first reaches min_severity or rises above what was sent
+      if is_nil(f.notified_at) or rank(new.severity) > rank(f.severity),
+        do: {:ok, notify(env, new)},
+        else: {:ok, new}
+    end
   end
 
   @doc false
@@ -157,9 +179,12 @@ defmodule Ket.Agent.Findings do
          true <- rank(f.severity) >= rank(s["min_severity"]) do
       msg = message(env, f)
 
-      Enum.each(channels, &send_to(&1, project.id, env, f, msg))
+      sent = Enum.map(channels, &send_to(&1, project.id, env, f, msg))
 
-      f |> Ecto.Changeset.change(notified_at: DateTime.utc_now()) |> Repo.update!()
+      # stamped only when a channel took it, so a failed delivery is not shown as notified
+      if :ok in sent,
+        do: f |> Ecto.Changeset.change(notified_at: DateTime.utc_now()) |> Repo.update!(),
+        else: f
     else
       _ -> f
     end
@@ -167,8 +192,12 @@ defmodule Ket.Agent.Findings do
 
   defp send_to(a, project_id, env, f, msg) do
     case Notify.deliver(a, project_id, env.id, msg) do
-      :ok -> :ok
-      {:error, m} -> Logger.warning("finding #{f.id}: #{a["type"]} not delivered: #{m}")
+      :ok ->
+        :ok
+
+      {:error, m} ->
+        Logger.warning("finding #{f.id}: #{a["type"]} not delivered: #{m}")
+        :error
     end
   end
 
