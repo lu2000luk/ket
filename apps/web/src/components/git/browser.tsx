@@ -543,7 +543,7 @@ export function PathCrumbs({
       <li>
         <GitLink
           search={{ ref: refName, view: commits ? "commits" : undefined }}
-          className="font-medium text-brand-text underline-offset-4 hover:underline"
+          className="font-medium underline-offset-4 hover:underline"
         >
           {project.slug}
         </GitLink>
@@ -563,7 +563,7 @@ export function PathCrumbs({
             ) : (
               <GitLink
                 search={{ ref: refName, path: sub, view: commits ? "commits" : undefined }}
-                className="break-all text-brand-text underline-offset-4 hover:underline"
+                className="break-all underline-offset-4 hover:underline"
               >
                 {p}
               </GitLink>
@@ -738,7 +738,7 @@ function TreeView({ refName, path }: { refName: string; path: string }) {
                     <td className="w-[45%] px-4 sm:w-1/3">
                       <GitLink
                         search={{ ref: refName, path: e.path, view: dir ? undefined : "blob" }}
-                        className="flex min-w-0 items-center gap-2 rounded-sm outline-none hover:text-brand-text hover:underline focus-visible:ring-2 focus-visible:ring-ring underline-offset-4 [&_svg]:size-4 [&_svg]:shrink-0"
+                        className="flex min-w-0 items-center gap-2 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring underline-offset-4 [&_svg]:size-4 [&_svg]:shrink-0"
                       >
                         {dir ? (
                           <Folder aria-hidden className="fill-current text-muted-foreground" />

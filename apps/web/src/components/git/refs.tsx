@@ -117,7 +117,7 @@ function RefRow({
         <GitLink
           search={search}
           title={name}
-          className="truncate font-medium font-mono text-mono text-brand-text underline-offset-4 hover:underline"
+          className="truncate font-medium font-mono text-mono underline-offset-4 hover:underline"
         >
           {name}
         </GitLink>
@@ -236,6 +236,7 @@ export function BranchesView() {
         }
         actions={
           <>
+            {name === def && <span aria-hidden className="size-6" />}
             {name !== def && (
               <Button
                 size="icon-xs"
@@ -247,6 +248,8 @@ export function BranchesView() {
                 <GitCompareArrows aria-hidden />
               </Button>
             )}
+            {/* an empty slot keeps the columns of rows without actions aligned */}
+            {!deletable && <span aria-hidden className="size-6" />}
             {deletable && (
               <Menu>
                 <MenuTrigger

@@ -196,7 +196,7 @@ export function EditView({
     <Panel className="overflow-hidden">
       <div className="flex min-h-12 flex-wrap items-center gap-2 border-b px-3 py-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 text-body">
-          <span className="shrink-0 font-medium text-brand-text">{project.slug} /</span>
+          <span className="shrink-0 font-medium">{project.slug} /</span>
           <Input
             aria-label={t("repo.file_path")}
             placeholder={t("repo.file_path_placeholder")}

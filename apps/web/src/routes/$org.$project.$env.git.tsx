@@ -59,7 +59,7 @@ function CloneButton() {
   const url = `${globalThis.location?.origin ?? ""}${repo.data?.clone_path ?? ""}`;
   return (
     <Popover>
-      <PopoverTrigger render={<Button disabled={!repo.data?.clone_path} />}>
+      <PopoverTrigger render={<Button variant="outline" disabled={!repo.data?.clone_path} />}>
         <Terminal aria-hidden />
         {t("repo.clone")}
         <ChevronDown aria-hidden className="size-3.5" />

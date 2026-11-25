@@ -186,7 +186,9 @@ const initials = (name?: string) =>
 export function AuthorAvatar({ name, className }: { name?: string; className?: string }) {
   return (
     <Avatar aria-hidden className={cn("size-5 text-[10px]", className)}>
-      <AvatarFallback className="bg-muted text-muted-foreground">{initials(name)}</AvatarFallback>
+      <AvatarFallback className="border bg-background text-muted-foreground">
+        {initials(name)}
+      </AvatarFallback>
     </Avatar>
   );
 }

@@ -409,6 +409,14 @@ function FileDiff({
               aria-label={t("repo.diff_of", { path })}
               className={cn("w-full border-collapse", layout === "split" && "table-fixed")}
             >
+              {layout === "split" && (
+                <colgroup>
+                  <col className="w-12" />
+                  <col />
+                  <col className="w-12" />
+                  <col />
+                </colgroup>
+              )}
               <tbody>
                 {(file.hunks ?? []).map((h) =>
                   layout === "split" ? (
@@ -520,7 +528,7 @@ function SplitCell({ side }: { side: Side | null }) {
       <td className={cn(NUM, tone || (!side && "bg-muted/40"))}>{side?.n}</td>
       <td
         className={cn(
-          "overflow-hidden whitespace-pre-wrap break-all pr-3",
+          "whitespace-pre-wrap pr-3 [overflow-wrap:anywhere]",
           tone || (!side && "bg-muted/40"),
         )}
       >
