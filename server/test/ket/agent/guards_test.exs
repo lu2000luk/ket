@@ -146,12 +146,16 @@ defmodule Ket.Agent.GuardsTest do
     assert ["typecheck:abc"] = Guards.evidence(tc, %{}, %{ok: true, source_sha: "abc"})
     assert [] = Guards.evidence(tc, %{}, %{ok: false, source_sha: "abc"})
 
+    skipped = [%{"severity" => "info", "message" => "type-check skipped: tsc is not installed"}]
+    assert [] = Guards.evidence(tc, %{}, %{ok: true, source_sha: "abc", diagnostics: skipped})
+
     t = op("scripts.test_cases")
     pass = %{version_id: "scv_1", passed: 3, errored: 0, timed_out: 0}
     assert ["tested:scv_1"] = Guards.evidence(t, %{}, pass)
     assert [] = Guards.evidence(t, %{}, %{pass | errored: 1})
     assert [] = Guards.evidence(t, %{}, %{pass | timed_out: 1})
     assert [] = Guards.evidence(t, %{}, %{pass | passed: 0})
+    assert [] = Guards.evidence(t, %{}, Map.put(pass, :skipped, 2))
   end
 
   test "a refused call reaches the model as precondition_failed and runs nothing", c do

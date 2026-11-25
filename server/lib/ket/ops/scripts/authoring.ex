@@ -430,7 +430,15 @@ defmodule Ket.Ops.Scripts.TestCases do
       params
       |> Map.put(:cases, cases)
       |> Map.reject(fn {_, v} -> is_nil(v) end)
-      |> Map.put(:mask_pii, not Ket.Authz.can?(actor, "pii:read", opts[:target]))
+      # 07 §5.14 control 4: the agent always sees PII masked; only a human who may grant runs undeployed live reads
+      |> Map.put(
+        :mask_pii,
+        actor.kind == :agent or not Ket.Authz.can?(actor, "pii:read", opts[:target])
+      )
+      |> Map.put(
+        :live_read_undeployed,
+        not Ket.Actor.model?(actor) and Ket.Authz.can?(actor, "scripts:grant", opts[:target])
+      )
 
     TestCases.run(opts[:target], params, Keyword.take(opts, [:conn, :database]))
   end

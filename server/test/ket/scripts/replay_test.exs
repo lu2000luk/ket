@@ -6,7 +6,7 @@ defmodule Ket.Scripts.ReplayTest do
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.QueryFixture, as: F
-  alias Ket.Scripts.{Bridge, Dispatch, Runtime}
+  alias Ket.Scripts.{Bridge, Dispatch, Replay, Runtime}
   alias Ket.Scripts.Bridge.{Grants, TestMode}
   alias Ket.Scripts.Observe.Writer
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
@@ -332,6 +332,30 @@ defmodule Ket.Scripts.ReplayTest do
     assert [%{op: "events.trigger", name: "x"}] = out.would_do
     # the deployed handler of the hook was picked
     assert out.version_key == @calc and out.script == "calc"
+  end
+
+  test "a version not deployed here reads mocks only unless the caller may grant its capabilities",
+       c do
+    target = %{env_id: c.env.id, project_id: c.prj.id, org_id: c.org.id}
+
+    base = %{
+      hook: "crash.report",
+      version_key: "scv_calc:000000000002:00000001",
+      capabilities: ["computed:read"],
+      fixture: %{"calls" => [["computed.list", %{}]]}
+    }
+
+    assert {:error, %Ket.Error{code: :forbidden}} =
+             Replay.run(target, Map.put(base, :bridge, "live_read"), c.o)
+
+    assert {:ok, %{mode: "mock"}} = Replay.run(target, base, c.o)
+
+    assert {:ok, %{mode: "live_read"}} =
+             Replay.run(
+               target,
+               Map.merge(base, %{bridge: "live_read", live_read_undeployed: true}),
+               c.o
+             )
   end
 
   test "secret values are scrubbed from captures; late logs reach the test output",
