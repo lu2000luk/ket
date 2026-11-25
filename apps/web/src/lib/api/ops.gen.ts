@@ -496,6 +496,7 @@ export const OPS = {
   "revenue.query": ["POST", "/environments/{env_id}/revenue/query", "Revenue metrics"],
   "script_breakers.list": ["GET", "/environments/{env_id}/scripts/breakers", "List circuit breakers"],
   "script_breakers.reset": ["POST", "/environments/{env_id}/scripts/breakers/reset", "Reset a circuit breaker"],
+  "script_cache.clear": ["POST", "/environments/{env_id}/scripts/cache/clear", "Clear the hook output cache"],
   "script_dead_letters.discard": ["DELETE", "/environments/{env_id}/scripts/dead_letters/{id}", "Delete a script dead letter"],
   "script_dead_letters.list": ["GET", "/environments/{env_id}/scripts/dead_letters", "List script dead letters"],
   "script_dead_letters.retry": ["POST", "/environments/{env_id}/scripts/dead_letters/{id}/retry", "Retry a script dead letter"],
