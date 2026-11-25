@@ -143,7 +143,8 @@ defmodule Ket.Application do
       Ket.Idempotency.jobs(),
       Ket.AI.jobs(),
       Ket.Crashes.jobs(),
-      Ket.Audit.jobs()
+      Ket.Audit.jobs(),
+      Ket.Agent.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

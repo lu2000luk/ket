@@ -255,6 +255,11 @@ export const OPS = {
   "deploy_requests.get": ["GET", "/projects/{project_id}/deploy-requests/{id}", "Get a deploy request"],
   "deploy_requests.list": ["GET", "/projects/{project_id}/deploy-requests", "List deploy requests"],
   "deploy_requests.reject": ["POST", "/environments/{env_id}/deploy-requests/{id}/reject", "Reject a deploy request"],
+  "digests.generate": ["POST", "/projects/{project_id}/digests", "Build a weekly digest now"],
+  "digests.get": ["GET", "/projects/{project_id}/digests/{id}", "Get a weekly digest"],
+  "digests.list": ["GET", "/projects/{project_id}/digests", "List weekly digests"],
+  "digests.settings_get": ["GET", "/projects/{project_id}/digest-settings", "Get digest settings"],
+  "digests.settings_update": ["PATCH", "/projects/{project_id}/digest-settings", "Change digest settings"],
   "docs.read": ["GET", "/orgs/{org_id}/docs/read", "Read a Ket docs page"],
   "docs.script_api": ["GET", "/orgs/{org_id}/docs/script-api", "Look up a script API symbol"],
   "docs.search": ["GET", "/orgs/{org_id}/docs/search", "Search the Ket docs"],
@@ -336,6 +341,12 @@ export const OPS = {
   "feedback.list": ["GET", "/environments/{env_id}/feedback", "List feedback"],
   "feedback.triage": ["POST", "/environments/{env_id}/feedback/triage", "Run AI feedback triage now"],
   "feedback.update": ["PATCH", "/environments/{env_id}/feedback/{id}", "Triage one piece of feedback"],
+  "findings.get": ["GET", "/environments/{env_id}/findings/{id}", "Get an anomaly finding"],
+  "findings.list": ["GET", "/environments/{env_id}/findings", "List anomaly findings"],
+  "findings.scan": ["POST", "/environments/{env_id}/findings/scan", "Run the anomaly scan now"],
+  "findings.settings_get": ["GET", "/environments/{env_id}/findings-settings", "Get anomaly detection settings"],
+  "findings.settings_update": ["PATCH", "/environments/{env_id}/findings-settings", "Change anomaly detection settings"],
+  "findings.update": ["PATCH", "/environments/{env_id}/findings/{id}", "Triage an anomaly finding"],
   "flags.advance_rollout": ["POST", "/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/advance", "Apply a rollout plan's next step now"],
   "flags.archive": ["POST", "/projects/{project_id}/flags/{key}/archive", "Archive a flag"],
   "flags.cancel_rollout": ["POST", "/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/cancel", "Cancel a rollout plan"],
@@ -628,4 +639,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["agent:admin","agent:read","ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["agent:admin","agent:read","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;

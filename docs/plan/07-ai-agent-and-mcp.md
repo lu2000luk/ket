@@ -361,8 +361,8 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `messaging.templates_*`, `messaging.journeys_*` | `messaging:read/write` | R/W | inv | v1 | |
 | `messaging.send_test` / `messaging.journeys_activate` | `messaging:write` | E | inv | v1 | |
 | `alerts.list` / `alerts.create` / `alerts.update` / `alerts.delete` | `alerts:read/write` | R/W/D | —/inv/sd | v1 | |
-| `findings.list` / `findings.update` | `analytics:read` / `insights:write` | R/W | —/inv | v1 | §8.2. |
-| `digests.list` / `digests.get` / `digests.settings_update` | `insights:read/write` | R/W | —/inv | v1 | |
+| `findings.list` / `findings.update` | `analytics:read` / `insights:write` | R/W | —/inv | v1 | §8.2. As built (#115): also `findings.get`, `findings.scan`, `findings.settings_get` / `findings.settings_update`. |
+| `digests.list` / `digests.get` / `digests.settings_update` | `insights:read/write` | R/W | —/inv | v1 | As built (#115): also `digests.generate`, `digests.settings_get`. |
 
 ### 3.10 Compliance, audit, projects
 
@@ -1506,6 +1506,8 @@ Method:
 
 Each finding has a "Investigate with agent" button. It opens a run seeded with the `investigate_metric_change` prompt and the finding facts.
 
+As built (Milestone F, #115): `Ket.Agent.Anomalies` / `Findings`, job `Ket.Agent.Jobs.AnomalyScan` (cron `7 * * * *`, queue `agent`; the run at project-local hour 6 adds the daily families, whose windows are UTC days). Each family query returns the window and the same window 1..6 weeks back per metric (≤ 50 × 7 rows); median, MAD and z are computed in Elixir. Families as stored: `event_volume`, `dau`, `crash` (per issue), `new_issues` (app DB), `ai_cost` (cents per alias), `ai_errors` and `script_errors` (failure counts, so the volume floor applies), `srm` (running experiments whose latest analysis has `srm.ok = false`). Contributors: country, os, client, app version (crashes: release); flag-variant contributors are not computed yet. Severity: `critical` at |z| ≥ 2× threshold with a doubling, `warning` at 1.4×, else `info`. The `findings` table adds `series` (`family:metric`, what a 24 h re-fire matches) and `notified_at`; the dedup key is `series:window_start`. Settings: env `settings.anomalies.enabled`; project `settings.findings` `{notify, min_severity (default warning), channels}` with the crash alert action shapes (there is no shared alert subscription yet). Ops: `findings.list`, `findings.get`, `findings.update`, `findings.scan` (run now), `findings.settings_get`, `findings.settings_update`. The "Investigate with agent" button is dashboard work (not built here).
+
 ```sql
 CREATE TABLE findings (
   id           uuid PRIMARY KEY,                  -- fnd_
@@ -1542,6 +1544,8 @@ CREATE TABLE findings (
 - Narrative: `ket.agent.fast`, ≤ 250 words, structured sections.
 - **Number validator**: every number token in the narrative must equal, after rounding normalization, a value in the fact sheet. Otherwise regenerate once, and if it still fails, send the fact-sheet-only template.
 - Delivery: in-app by default, visible to every project member. Email (needs `KET_SMTP_URL`, recipients picked when enabled) and webhook (Slack-compatible JSON) are off until a member enables them in digest settings, consistent with OD-69. `digests` table: `id (dig_), project_id, period_start, period_end, facts jsonb, narrative text, validator jsonb, delivered jsonb, inserted_at`.
+
+As built (Milestone F, #115): `Ket.Agent.Digests`, job `Ket.Agent.Jobs.Digest` (cron `3 * * * *`, queue `agent`; a project is due at Monday 08:xx local and gets the 7 days ending that Monday 00:00 local, once: unique `(project_id, period_start)`). Facts are per production env (all envs when a project has none). The validator also accepts numbers inside fact strings (versions) and absolute values, ignores ISO dates, and scales `k`/`M`/`B`; `validator` = `{source: model | template, attempts, checked, unmatched}`. Settings under project `settings.digests` `{enabled (default true), channels}`: email, Slack-compatible webhook (`text` plus `digest_id` and the period), Slack, Discord, Teams. Ops: `digests.list`, `digests.get`, `digests.generate` (on demand, the `weekly_review` path; a rerun for the same period replaces the row), `digests.settings_get`, `digests.settings_update`. Not yet in the fact sheet: conversion of starred funnels (insights have no starred flag).
 
 ### 8.4 "Explain this chart" (v1)
 

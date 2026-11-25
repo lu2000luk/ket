@@ -34,7 +34,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              rollups: 2,
              ai_async: 10,
              ai_online: 4,
-             symbolicate: 2
+             symbolicate: 2,
+             agent: 2
            ]
 
     assert [
@@ -89,7 +90,9 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"5 * * * *", Ket.Crashes.Jobs.Digest},
              {"41 3 * * *", Ket.Crashes.Jobs.PruneAttachments},
              {"13 0 * * *", Ket.Audit.Jobs.Checkpoint},
-             {"* * * * *", Ket.Audit.Jobs.Deliver}
+             {"* * * * *", Ket.Audit.Jobs.Deliver},
+             {"7 * * * *", Ket.Agent.Jobs.AnomalyScan},
+             {"3 * * * *", Ket.Agent.Jobs.Digest}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 
