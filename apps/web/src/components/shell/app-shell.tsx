@@ -1,36 +1,29 @@
-// The dashboard chrome (08 §2.5, §2.11, DESIGN.md "Shell"): a sidebar with the org/project switcher and the env
-// pill on top (224 px, collapsible to a 56 px rail with `[`; a drawer below `md`), a 48 px top bar with the
-// breadcrumb (Org / Project / Env / Page), page actions and Cmd+K, the command palette, shortcut sheet and user menu.
-import { useQuery } from "@tanstack/react-query";
+// The dashboard chrome (08 §2.5, §2.11, DESIGN.md "Shell" and "Sidebar"): the sidebar (`sidebar.tsx`: switcher, env
+// pill, search, pinned pages, collapsible sections, help and member; 224 px, a 56 px rail with `[`, a drawer below
+// `md`), a 48 px top bar with the breadcrumb (Org / Project / Env / Page), page actions and the pin button, the
+// command palette, shortcut sheet, scratchpad and Op runner.
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import {
-  LayoutDashboard,
-  Menu as MenuIcon,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Search,
-} from "lucide-react";
+import { Menu as MenuIcon, Pin, PinOff, Search } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Breadcrumb, type Crumb } from "@/components/page";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
-import { useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { NAV, NAV_ITEMS } from "@/lib/nav";
+import { findNav, NAV_ITEMS } from "@/lib/nav";
 import { contextFromPath } from "@/lib/scratchpad";
-import { can, instanceQuery, type Me, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
+import { can, type Me, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
+import { usePins } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./command-palette";
-import { EnvSwitcher } from "./env-switcher";
 import { isMac, useHotkeys } from "./hotkeys";
 import { OpRunner } from "./op-runner";
 import { ShortcutSheet } from "./shortcut-sheet";
-import { UserMenu } from "./user-menu";
+import { EnvNav, type QuickCreate, SidebarBody } from "./sidebar";
+
+export { NavGroup, NavLink } from "./sidebar";
 
 export interface Scope {
   me: Me;
@@ -57,9 +50,6 @@ function initialRail(): boolean {
   return typeof matchMedia === "function" && matchMedia("(max-width: 1023px)").matches;
 }
 
-/** Whether nav items render as the icon rail (labels stay as accessible names). */
-const RailContext = createContext(false);
-
 /** Where a page's top-bar actions render (see <TopBarActions>). */
 const ActionsSlot = createContext<HTMLElement | null>(null);
 
@@ -74,10 +64,8 @@ export function pageLabel(pathname: string, base: string | null): string | null 
   if (!base || !pathname.startsWith(base)) return null;
   const rest = pathname.slice(base.length) || "/";
   if (rest === "/") return t("nav.overview");
-  const hit = NAV_ITEMS.filter((i) => rest === i.to || rest.startsWith(`${i.to}/`)).sort(
-    (a, b) => b.to.length - a.to.length,
-  )[0];
-  return hit ? t(hit.label) : null;
+  const hit = findNav(rest);
+  return hit ? t(hit.item.label) : null;
 }
 
 export function AppShell({
@@ -99,6 +87,9 @@ export function AppShell({
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const base = envBase(scope);
   const pathname = useLocation({ select: (l) => l.pathname });
+  const pins = usePins(scope.me.member.id, scope.project?.id);
+  // the page below the env, pinnable from the top bar (the overview is always on top of the sidebar)
+  const rest = base && pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : null;
   // "Save as script" (or any link) navigates away: overlays close with the page they belonged to
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs per navigation
   useEffect(() => {
@@ -130,6 +121,23 @@ export function AppShell({
 
   const nav =
     sidebar ?? (scope.project && base ? <EnvNav base={base} project={scope.project} /> : null);
+  const create: QuickCreate | undefined =
+    scope.project && base
+      ? {
+          insight: can(scope.project, "insights:write") ? `${base}/insights/new` : undefined,
+          sql: can(scope.project, "sql:read") ? `${base}/sql` : undefined,
+          onScratchpad: pathname === `${base}/scratchpad` ? undefined : () => setScratch(true),
+          onRunOp: () => setRunner({ open: true }),
+        }
+      : undefined;
+  const sidebarProps = {
+    scope,
+    nav,
+    pins: scope.project ? pins : undefined,
+    create,
+    onSearch: () => setPalette(true),
+    onShortcuts: () => setSheet(true),
+  };
   const crumbs: Crumb[] = [
     ...(scope.org ? [{ label: scope.org.name, href: `/${scope.org.slug}` }] : []),
     ...(scope.org && scope.project
@@ -151,13 +159,11 @@ export function AppShell({
       <aside
         data-rail={rail || undefined}
         className={cn(
-          "hidden shrink-0 flex-col border-e bg-sidebar text-sidebar-foreground md:flex",
+          "hidden shrink-0 flex-col border-sidebar-border border-e bg-sidebar text-sidebar-foreground md:flex",
           rail ? "w-(--sidebar-rail)" : "w-(--sidebar-w)",
         )}
       >
-        <RailContext.Provider value={rail}>
-          <SidebarBody scope={scope} nav={nav} rail={rail} onRail={setRail} />
-        </RailContext.Provider>
+        <SidebarBody {...sidebarProps} rail={rail} onRail={setRail} />
       </aside>
       <Sheet open={drawer} onOpenChange={setDrawer}>
         <SheetPopup
@@ -166,7 +172,14 @@ export function AppShell({
           className="bg-sidebar text-sidebar-foreground md:hidden"
         >
           <SheetTitle className="sr-only">{t("shell.nav")}</SheetTitle>
-          <SidebarBody scope={scope} nav={nav} rail={false} />
+          <SidebarBody
+            {...sidebarProps}
+            rail={false}
+            onSearch={() => {
+              setDrawer(false);
+              setPalette(true);
+            }}
+          />
         </SheetPopup>
       </Sheet>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -192,21 +205,18 @@ export function AppShell({
           )}
           <div className="flex-1 sm:hidden" />
           <div ref={setSlot} className="flex shrink-0 items-center gap-2" />
+          {rest && <PinPage pins={pins} path={rest} fallback={page} />}
+          {/* the sidebar carries search from md up; the drawer is closed by default below it */}
           <Button
-            variant="outline"
-            size="sm"
-            className="shrink-0 text-muted-foreground"
-            onClick={() => setPalette(true)}
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 text-muted-foreground md:hidden"
+            aria-label={`${t("palette.open")} (${isMac() ? "⌘" : "Ctrl"} K)`}
             aria-keyshortcuts="Meta+K Control+K"
+            onClick={() => setPalette(true)}
           >
             <Search aria-hidden />
-            <span className="hidden lg:inline">{t("palette.open")}</span>
-            <KbdGroup className="hidden lg:inline-flex">
-              <Kbd>{isMac() ? "⌘" : "Ctrl"}</Kbd>
-              <Kbd>K</Kbd>
-            </KbdGroup>
           </Button>
-          <UserMenu me={scope.me} onShortcuts={() => setSheet(true)} />
         </header>
         <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto outline-none">
           <ActionsSlot.Provider value={slot}>{children}</ActionsSlot.Provider>
@@ -255,142 +265,34 @@ export function AppShell({
   );
 }
 
-function SidebarBody({
-  scope,
-  nav,
-  rail,
-  onRail,
+/** Pins the current page to the sidebar (label: the page's h1, else the area name) or unpins it. */
+function PinPage({
+  pins,
+  path,
+  fallback,
 }: {
-  scope: Scope;
-  nav: ReactNode;
-  rail: boolean;
-  /** absent in the mobile drawer (it has no rail) */
-  onRail?: (rail: boolean) => void;
+  pins: ReturnType<typeof usePins>;
+  path: string;
+  fallback: string | null;
 }) {
+  const pinned = pins.isPinned(path);
+  const label = pinned ? t("shell.unpin_page") : t("shell.pin_page");
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className={cn("flex flex-col gap-1 border-b p-2", rail && "items-stretch")}>
-        {scope.org ? (
-          <EnvSwitcher scope={scope} rail={rail} />
-        ) : (
-          <Link
-            to="/"
-            className="flex h-8 items-center rounded-md px-2 font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-          >
-            {rail ? "K" : "Ket"}
-          </Link>
-        )}
-      </div>
-      <ScrollArea className="flex-1">
-        <nav aria-label={t("shell.nav")} className="flex flex-col gap-4 p-2 pb-4">
-          {nav}
-        </nav>
-      </ScrollArea>
-      <ShellFooter rail={rail} onRail={onRail} />
-    </div>
-  );
-}
-
-function EnvNav({ base, project }: { base: string; project: MeProject }) {
-  return (
-    <>
-      <NavLink href={base} icon={<LayoutDashboard aria-hidden />} exact>
-        {t("nav.overview")}
-      </NavLink>
-      {NAV.map((g) => {
-        const items = g.items.filter((i) => can(project, i.perm));
-        if (items.length === 0) return null;
-        return (
-          <NavGroup key={g.label} label={t(g.label)}>
-            {items.map((i) => (
-              <NavLink key={i.to} href={base + i.to} icon={<i.icon aria-hidden />}>
-                {t(i.label)}
-              </NavLink>
-            ))}
-          </NavGroup>
-        );
-      })}
-    </>
-  );
-}
-
-/** A titled group of sidebar links (the title hides in the rail, a hairline separates groups there). */
-export function NavGroup({ label, children }: { label: string; children: ReactNode }) {
-  const rail = useContext(RailContext);
-  return (
-    <div className={cn("flex flex-col gap-px", rail && "border-t pt-2 first:border-0 first:pt-0")}>
-      <h2 className={cn("px-2 pb-1 text-micro text-muted-foreground", rail && "sr-only")}>
-        {label}
-      </h2>
-      {children}
-    </div>
-  );
-}
-
-/** A sidebar link to a built href (pages that do not exist yet still resolve through the shell placeholder). */
-export function NavLink({
-  href,
-  icon,
-  exact,
-  children,
-}: {
-  href: string;
-  icon?: ReactNode;
-  exact?: boolean;
-  children: ReactNode;
-}) {
-  const rail = useContext(RailContext);
-  // the splat route matches every href below the env; the router picks a more specific route when one exists
-  return (
-    <Link
-      to={href as "/"}
-      activeOptions={{ exact: !!exact }}
-      title={rail && typeof children === "string" ? children : undefined}
-      className={cn(
-        "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-body outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring [&_svg]:size-4 [&_svg]:shrink-0",
-        "data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground",
-        rail && "justify-center px-0",
-      )}
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className="shrink-0 text-muted-foreground"
+      aria-label={label}
+      aria-pressed={pinned}
+      title={label}
+      onClick={() => {
+        const h1 = document
+          .querySelector('#main :is(h1, [role="heading"][aria-level="1"])')
+          ?.textContent?.trim();
+        pins.toggle({ path, label: (h1 || fallback || path).slice(0, 80) });
+      }}
     >
-      {icon}
-      <span className={cn("min-w-0 truncate", rail && "sr-only")}>{children}</span>
-    </Link>
-  );
-}
-
-function ShellFooter({ rail, onRail }: { rail: boolean; onRail?: (rail: boolean) => void }) {
-  const api = useApi();
-  const instance = useQuery(instanceQuery(api));
-  return (
-    <div
-      className={cn(
-        "flex items-center gap-2 border-t px-2 py-2 text-meta text-muted-foreground",
-        rail && "flex-col",
-      )}
-    >
-      {!rail && (
-        <span className="flex min-w-0 flex-1 items-center gap-2 px-2">
-          <span className="tabular-nums">{instance.data ? `v${instance.data.version}` : null}</span>
-          {instance.data?.source_url && (
-            // AGPL §13 (08 §9.8): the source of the running build
-            <a className="truncate underline" href={instance.data.source_url}>
-              {t("shell.source")}
-            </a>
-          )}
-        </span>
-      )}
-      {onRail && (
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={rail ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
-          title={`${rail ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")} ([)`}
-          aria-keyshortcuts="["
-          onClick={() => onRail(!rail)}
-        >
-          {rail ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
-        </Button>
-      )}
-    </div>
+      {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+    </Button>
   );
 }

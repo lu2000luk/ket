@@ -1,6 +1,8 @@
-// Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
-// registry); AI (track D), the rest of compliance (track E), experiments, policies, marketing and the agent
-// join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
+// Sidebar / palette navigation (08 §2.5, DESIGN.md "Sidebar"): the ONE config of the env sidebar. Each section is a
+// collapsible group (its icon is the rail flyout); items may nest one level (`children`). Area pages add their item
+// here and the layout, rail, palette, shortcut sheet and breadcrumb follow. Only areas whose server side exists
+// today are listed; AI pages, experiments, policies, marketing and the agent join when their pages land. Pages not
+// built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
   BarChart3,
@@ -11,8 +13,10 @@ import {
   Braces,
   Brain,
   Bug,
+  ChartLine,
   ClipboardCheck,
   ClipboardList,
+  Code2,
   Database,
   DollarSign,
   FileArchive,
@@ -36,6 +40,7 @@ import {
   MessageSquareText,
   Package,
   Plug,
+  Settings,
   Settings2,
   Share2,
   ShieldCheck,
@@ -64,16 +69,27 @@ export interface NavItem {
   perm: string;
   /** `g` + key jumps here (shortcut sheet) */
   key?: string;
+  /** one nested level, indented under this item */
+  children?: NavItem[];
 }
 
-export interface NavGroup {
+export interface NavSection {
+  /** stable id: the collapsed state is stored under it */
+  id: string;
   label: MessageKey;
+  /** the section's button in the collapsed rail */
+  icon: LucideIcon;
+  /** open until the member collapses it (the section of the current page always opens) */
+  defaultOpen?: boolean;
   items: NavItem[];
 }
 
-export const NAV: NavGroup[] = [
+export const NAV: NavSection[] = [
   {
+    id: "analytics",
     label: "nav.analytics",
+    icon: ChartLine,
+    defaultOpen: true,
     items: [
       { to: "/insights", label: "nav.insights", icon: BarChart3, perm: "insights:read", key: "i" },
       { to: "/web", label: "nav.web", icon: Globe, perm: "insights:read", key: "w" },
@@ -87,79 +103,99 @@ export const NAV: NavGroup[] = [
         perm: "events:read",
         key: "e",
       },
-      { to: "/events/definitions", label: "nav.definitions", icon: BookOpen, perm: "events:read" },
-      { to: "/properties", label: "nav.properties", icon: Tags, perm: "events:read" },
-      { to: "/events/warnings", label: "nav.warnings", icon: TriangleAlert, perm: "events:read" },
-      { to: "/users", label: "nav.users", icon: Users, perm: "users:read", key: "u" },
-      { to: "/cohorts", label: "nav.cohorts", icon: UsersRound, perm: "cohorts:read", key: "c" },
-      { to: "/groups", label: "nav.groups", icon: Boxes, perm: "users:read" },
     ],
   },
   {
+    id: "people",
+    label: "nav.people",
+    icon: Users,
+    items: [
+      { to: "/users", label: "nav.users", icon: Users, perm: "users:read", key: "u" },
+      { to: "/cohorts", label: "nav.cohorts", icon: UsersRound, perm: "cohorts:read", key: "c" },
+      { to: "/groups", label: "nav.groups", icon: Boxes, perm: "users:read" },
+      { to: "/events/definitions", label: "nav.definitions", icon: BookOpen, perm: "events:read" },
+      { to: "/properties", label: "nav.properties", icon: Tags, perm: "events:read" },
+      { to: "/events/warnings", label: "nav.warnings", icon: TriangleAlert, perm: "events:read" },
+      { to: "/computed", label: "nav.computed", icon: Sigma, perm: "computed:read" },
+      { to: "/user-store", label: "nav.user_store", icon: Database, perm: "users:read" },
+    ],
+  },
+  {
+    id: "flags",
     label: "nav.flags_group",
+    icon: Flag,
+    defaultOpen: true,
     items: [
       { to: "/flags", label: "nav.flags", icon: Flag, perm: "flags:read", key: "f" },
       { to: "/behavior", label: "nav.behavior", icon: Brain, perm: "experiments:read" },
     ],
   },
   {
+    id: "reliability",
     label: "nav.reliability",
+    icon: Bug,
     items: [
       { to: "/issues", label: "nav.issues", icon: Bug, perm: "issues:read", key: "x" },
-      { to: "/releases", label: "nav.releases", icon: Package, perm: "releases:read" },
       { to: "/crashes", label: "nav.crashes", icon: ListTree, perm: "crashes:read" },
+      { to: "/releases", label: "nav.releases", icon: Package, perm: "releases:read" },
       {
         to: "/debug-artifacts",
         label: "nav.debug_artifacts",
         icon: FileArchive,
         perm: "artifacts:read",
       },
-    ],
-  },
-  {
-    label: "nav.feedback_group",
-    items: [
       {
         to: "/feedback",
         label: "nav.feedback",
         icon: MessageSquare,
         perm: "feedback:read",
         key: "b",
-      },
-      {
-        to: "/feedback/clusters",
-        label: "nav.feedback_clusters",
-        icon: Layers,
-        perm: "feedback:read",
+        children: [
+          {
+            to: "/feedback/clusters",
+            label: "nav.feedback_clusters",
+            icon: Layers,
+            perm: "feedback:read",
+          },
+        ],
       },
       { to: "/surveys", label: "nav.surveys", icon: ClipboardList, perm: "surveys:read" },
     ],
   },
   {
+    id: "automation",
     label: "nav.automation",
+    icon: Code2,
     items: [
       { to: "/scripts", label: "nav.scripts", icon: FileCode2, perm: "scripts:read", key: "s" },
       { to: "/scratchpad", label: "nav.scratchpad", icon: SquareTerminal, perm: "scripts:test" },
       { to: "/hooks", label: "nav.hooks", icon: Blocks, perm: "scripts:read" },
       { to: "/jobs", label: "nav.jobs", icon: Timer, perm: "jobs:read", key: "j" },
-      { to: "/git", label: "nav.repository", icon: FolderGit2, perm: "scripts:read" },
       {
-        to: "/deploy-requests",
-        label: "nav.deploy_requests",
-        icon: GitPullRequest,
+        to: "/git",
+        label: "nav.repository",
+        icon: FolderGit2,
         perm: "scripts:read",
+        children: [
+          {
+            to: "/deploy-requests",
+            label: "nav.deploy_requests",
+            icon: GitPullRequest,
+            perm: "scripts:read",
+          },
+        ],
       },
       { to: "/configs", label: "nav.configs", icon: Braces, perm: "config:read" },
       { to: "/secrets", label: "nav.secrets", icon: KeyRound, perm: "secrets:read" },
       { to: "/connectors", label: "nav.connectors", icon: Plug, perm: "connectors:read" },
-      { to: "/computed", label: "nav.computed", icon: Sigma, perm: "computed:read" },
-      { to: "/user-store", label: "nav.user_store", icon: Database, perm: "users:read" },
       { to: "/webhooks", label: "nav.webhooks", icon: Webhook, perm: "pipelines:read" },
       { to: "/exports", label: "nav.exports", icon: Share2, perm: "data:export" },
     ],
   },
   {
+    id: "compliance",
     label: "nav.compliance",
+    icon: ShieldCheck,
     items: [
       {
         to: "/compliance/consent",
@@ -185,7 +221,9 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: "settings",
     label: "nav.settings",
+    icon: Settings,
     items: [
       {
         to: "/settings/general",
@@ -236,4 +274,20 @@ export const NAV: NavGroup[] = [
   },
 ];
 
-export const NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);
+const withChildren = (i: NavItem) => [i, ...(i.children ?? [])];
+
+/** Every item, nested ones included (palette, shortcut sheet, breadcrumb, placeholder page). */
+export const NAV_ITEMS: NavItem[] = NAV.flatMap((s) => s.items.flatMap(withChildren));
+
+/** The item (longest prefix) and section a path below the env belongs to. */
+export function findNav(rest: string): { item: NavItem; section: NavSection } | undefined {
+  let best: { item: NavItem; section: NavSection } | undefined;
+  for (const section of NAV)
+    for (const item of section.items.flatMap(withChildren))
+      if (
+        (rest === item.to || rest.startsWith(`${item.to}/`)) &&
+        (!best || item.to.length > best.item.to.length)
+      )
+        best = { item, section };
+  return best;
+}

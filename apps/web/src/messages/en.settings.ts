@@ -133,7 +133,7 @@ export const enSettings = {
     "s3: https://bucket.s3.<region>.amazonaws.com/prefix · gcs: https://storage.googleapis.com/<bucket> · azure: https://<account>.blob.core.windows.net/<container> · http: the receiving URL",
   "exports.window": "Window",
   "nav.automation_settings": "Automation",
-  "nav.compliance": "Compliance",
+  "nav.compliance": "Privacy & compliance",
   "nav.consent": "Consent",
   "nav.crash_settings": "Crash reporting",
   "nav.org_general": "General",
