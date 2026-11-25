@@ -1,0 +1,79 @@
+{
+  "id": "explain_fallback_template",
+  "category": "explain_chart",
+  "op": "insights.summarize",
+  "input": {
+    "result": {
+      "kind": "trends",
+      "interval": "day",
+      "timezone": "UTC",
+      "series": [
+        {
+          "label": "signup",
+          "data": [
+            120,
+            150,
+            130,
+            180
+          ],
+          "labels": [
+            "2026-03-01",
+            "2026-03-02",
+            "2026-03-03",
+            "2026-03-04"
+          ]
+        }
+      ],
+      "meta": {
+        "query_ms": 3
+      }
+    }
+  },
+  "expect": {
+    "validated": false,
+    "fallback": true,
+    "model_calls": 2,
+    "summary_contains": [
+      "120 → 180",
+      "50%"
+    ]
+  },
+  "seed": {
+    "events": [
+      {
+        "name": "signup",
+        "volume_30d": 5000
+      },
+      {
+        "name": "order_completed",
+        "volume_30d": 1200
+      },
+      {
+        "name": "page_view",
+        "volume_30d": 90000
+      },
+      {
+        "name": "checkout_started",
+        "volume_30d": 2000
+      },
+      {
+        "name": "purchase_refunded",
+        "volume_30d": 40
+      }
+    ],
+    "properties": [
+      {
+        "key": "country",
+        "type": "String"
+      },
+      {
+        "key": "plan",
+        "type": "String"
+      },
+      {
+        "key": "amount",
+        "type": "Numeric"
+      }
+    ]
+  }
+}

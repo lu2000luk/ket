@@ -46,3 +46,27 @@ on your behalf. The run mode decides what changes do:
 
 A run stops at 40 model turns, 200 tool calls, 30 minutes of work or its budget (default $2, `budget_micros` up to
 $20). Each member can have two runs working at once.
+
+## Ask a question, explain a chart
+
+`insights.ask` (`POST /api/v1/environments/$ENV/insights/ask`, `{"question": "Daily signups last 2 weeks"}`) is the
+fast path behind the Insights Ask box: one Fast model call turns the question into an insight query, names are
+checked against your event and property catalog (a close typo such as `sign_up` → `signup` is fixed and listed in
+`substitutions`; otherwise the model gets one retry with the errors), and the query runs like `insights.query`.
+The returned `spec` is the query builder's state; save it with `insights.create`. A question one insight query
+cannot answer (low confidence, ambiguous, or still invalid) starts an `ask`-mode Smart agent run seeded with the
+attempt (`status: "escalated"`, `run_id`), which can use `sql_query`; pass `"escalate": false` to get the attempt
+back instead. `"run": false` skips running the query.
+
+`insights.summarize` (`POST .../insights/summarize`) explains a chart in at most 80 words with `ket.agent.small`.
+Give `insight_id`, an insight `query`, or the `result` the page already shows. Every number in the text must come
+from the chart's fact sheet (returned as `facts`); otherwise it is rewritten once, then replaced by a plain summary
+of the facts (`fallback: true`). Explanations are cached per insight and result; `"refresh": true` skips the cache.
+
+Both calls are AI requests with origin `ket_agent` and need `insights:read`; escalation also needs `agent:read`.
+
+## Evals
+
+The NL → insight and explain-this-chart eval cases are `bench/agent-evals/cases/insights/*.json`, each with its
+recorded model answers in `bench/agent-evals/cassettes/<id>.json`. They replay through the AI proxy against
+`bench/mock-provider` at no model cost: `MIX_ENV=test mix test test/agent_eval`.

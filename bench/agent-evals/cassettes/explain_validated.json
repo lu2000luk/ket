@@ -1,0 +1,30 @@
+{
+  "description": "Recorded model answers of eval case insights/explain_validated (07 §6 replay, #113).",
+  "source": "handwritten, 2026-11-25",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "From 2026-03-01 to 2026-03-04 signups rose from 120 to 180, up 50%, with the biggest daily jump of 50 on 2026-03-04."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 900,
+          "completion_tokens": 60,
+          "total_tokens": 960
+        }
+      }
+    }
+  ]
+}

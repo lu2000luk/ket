@@ -73,6 +73,7 @@ defmodule KetMock.Provider do
       knob (default 4)
     * realtime: `session` the fixture name, `status` refuses the upgrade with that HTTP status, `close_after` N
       closes the socket with 1011 after N server frames
+    * `cassette` (header only): as `fixture`, from `bench/agent-evals/cassettes/<name>.json` (agent eval replay)
     * `fixture` (header only): answer any route with the `upstream_response` of
       `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2), or with the
       next of its `upstream_responses` list (one per request, the last repeats: re-ask tests): `status` with a JSON
@@ -97,6 +98,7 @@ defmodule KetMock.Provider do
   import Plug.Conn
 
   @fixtures Path.expand("../../fixtures/ai", __DIR__)
+  @cassettes Path.expand("../../agent-evals/cassettes", __DIR__)
 
   @doc "Starts the mock (an Agent for video jobs plus Bandit). Opts: `port` (0), `ip` (:loopback), `notify`."
   def start_link(opts \\ []) do
@@ -158,10 +160,16 @@ defmodule KetMock.Provider do
   end
 
   # `x-mock-fixture: <name>` answers with `upstream_response` of bench/fixtures/ai/kinds/<name>.json (golden tests)
+  # `x-mock-cassette: <name>` does the same from bench/agent-evals/cassettes/<name>.json (recorded agent evals, 07 §6)
   defp golden(conn, opts) do
-    with [name] <- get_req_header(conn, "x-mock-fixture"),
-         true <- Regex.match?(~r/\A[a-z0-9_]{1,64}\z/, name),
-         {:ok, raw} <- File.read(Path.join([@fixtures, "kinds", name <> ".json"])),
+    {name, dir} =
+      case get_req_header(conn, "x-mock-cassette") do
+        [c] -> {c, @cassettes}
+        _ -> {List.first(get_req_header(conn, "x-mock-fixture")), Path.join(@fixtures, "kinds")}
+      end
+
+    with true <- is_binary(name) and Regex.match?(~r/\A[a-z0-9_]{1,64}\z/, name),
+         {:ok, raw} <- File.read(Path.join(dir, name <> ".json")),
          {:ok, fixture} <- JSON.decode(raw),
          %{"status" => status} = reply <- pick(fixture, name, opts) do
       {status, reply}

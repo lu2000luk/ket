@@ -1,0 +1,30 @@
+{
+  "description": "Recorded model answers of eval case insights/explain_breakdown_leaders (07 §6 replay, #113).",
+  "source": "handwritten, 2026-11-25",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "From 2026-03-01 to 2026-03-02, US led signups with 190, ahead of DE with 100; DE grew 50% while US fell 10%."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 900,
+          "completion_tokens": 60,
+          "total_tokens": 960
+        }
+      }
+    }
+  ]
+}

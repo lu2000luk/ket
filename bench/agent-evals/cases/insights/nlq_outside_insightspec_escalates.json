@@ -1,0 +1,51 @@
+{
+  "id": "nlq_outside_insightspec_escalates",
+  "category": "nl_to_query",
+  "op": "insights.ask",
+  "input": {
+    "question": "What is the median number of days between signup and first refund, per signup week?"
+  },
+  "expect": {
+    "status": "escalated",
+    "escalation": "low_confidence",
+    "run": true
+  },
+  "seed": {
+    "events": [
+      {
+        "name": "signup",
+        "volume_30d": 5000
+      },
+      {
+        "name": "order_completed",
+        "volume_30d": 1200
+      },
+      {
+        "name": "page_view",
+        "volume_30d": 90000
+      },
+      {
+        "name": "checkout_started",
+        "volume_30d": 2000
+      },
+      {
+        "name": "purchase_refunded",
+        "volume_30d": 40
+      }
+    ],
+    "properties": [
+      {
+        "key": "country",
+        "type": "String"
+      },
+      {
+        "key": "plan",
+        "type": "String"
+      },
+      {
+        "key": "amount",
+        "type": "Numeric"
+      }
+    ]
+  }
+}

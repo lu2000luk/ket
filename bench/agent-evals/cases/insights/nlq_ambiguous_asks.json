@@ -1,0 +1,51 @@
+{
+  "id": "nlq_ambiguous_asks",
+  "category": "clarification",
+  "op": "insights.ask",
+  "input": {
+    "question": "How are we doing?",
+    "escalate": false
+  },
+  "expect": {
+    "status": "needs_clarification",
+    "run": false
+  },
+  "seed": {
+    "events": [
+      {
+        "name": "signup",
+        "volume_30d": 5000
+      },
+      {
+        "name": "order_completed",
+        "volume_30d": 1200
+      },
+      {
+        "name": "page_view",
+        "volume_30d": 90000
+      },
+      {
+        "name": "checkout_started",
+        "volume_30d": 2000
+      },
+      {
+        "name": "purchase_refunded",
+        "volume_30d": 40
+      }
+    ],
+    "properties": [
+      {
+        "key": "country",
+        "type": "String"
+      },
+      {
+        "key": "plan",
+        "type": "String"
+      },
+      {
+        "key": "amount",
+        "type": "Numeric"
+      }
+    ]
+  }
+}

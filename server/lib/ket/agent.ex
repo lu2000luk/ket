@@ -6,6 +6,9 @@ defmodule Ket.Agent do
   `Ket.Agent.RunSupervisor`), `Ket.Agent.Store` (`agent_runs`, `agent_events`), `Ket.Agent.Tools` (Ops as tools,
   the run-mode permission model, agent-local tools) and the model modes of `Ket.AI.AgentModels` (Fast / Smart,
   OD-66) called through `Ket.AI.AgentCall` (every model call an `ai_requests` row with `origin='ket_agent'`). The
+  #113 adds the natural language → insight fast path (`Ket.Agent.NLQ`, Op `insights.ask`, 07 §5.10) and "explain
+  this chart" (`Ket.Agent.Explain`, Op `insights.summarize`, 07 §8.4); both share the `cache/0` Cachex.
+
   Ops are `agent.runs_create`, `agent.messages_send`, `agent.runs_cancel`, `agent.runs_get`, `agent.runs_list`,
   `agent.events_list`, `agent.settings_get` and `agent.settings_update` (`Ket.Ops.Agent.*`).
 
@@ -22,12 +25,28 @@ defmodule Ket.Agent do
   secret key (`kind='api'`) are not offered yet (the agent actor needs a member).
   """
   use Boundary,
-    deps: [Ket.AI, Ket.Actor, Ket.Authz, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
+    deps: [
+      Ket.AI,
+      Ket.Actor,
+      Ket.Authz,
+      Ket.Error,
+      Ket.Events,
+      Ket.Groups,
+      Ket.ID,
+      Ket.Query,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Types.JSON
+    ],
     exports: [AgentEvent, AgentRun, Store]
+
+  import Cachex.Spec, only: [hook: 1]
 
   alias Ket.{Actor, Authz, Error}
   alias Ket.Agent.{AgentRun, Run, Store}
   alias Ket.AI.{AgentModels, Aliases, Snapshot}
+
+  @cache :ket_agent_cache
 
   @default_budget 2_000_000
   @max_budget 20_000_000
@@ -37,8 +56,22 @@ defmodule Ket.Agent do
   def child_specs,
     do: [
       {Task.Supervisor, name: Ket.Agent.Tasks},
+      Supervisor.child_spec(
+        {Cachex,
+         [@cache, [hooks: [hook(module: Cachex.Limit.Scheduled, args: {10_000, [], []})]]]},
+        id: @cache
+      ),
       {DynamicSupervisor, name: Ket.Agent.RunSupervisor, strategy: :one_for_one}
     ]
+
+  @doc "The agent's Cachex (schema digests, chart explanations)."
+  def cache, do: @cache
+
+  @doc "Natural language → insight (07 §5.10): `Ket.Agent.NLQ.ask/4`."
+  defdelegate ask(actor, target, attrs, opts \\ []), to: Ket.Agent.NLQ
+
+  @doc "Explain this chart (07 §8.4): `Ket.Agent.Explain.explain/4`."
+  defdelegate explain(actor, target, attrs, opts \\ []), to: Ket.Agent.Explain
 
   @doc "The PubSub topic of a run's events (07 §5.12)."
   def topic(run_id), do: "agent:" <> run_id

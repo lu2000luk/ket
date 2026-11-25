@@ -1030,6 +1030,8 @@ Grounding rules in the system prompt:
 
 The digest validator (§8.3) is reused on agent answers: numbers in final answers are cross-checked against result refs and highlighted when unmatched.
 
+As built (Milestone F, #113): the fast path is Op `insights.ask` (`Ket.Agent.NLQ`; REST, MCP; not an agent tool, the agent has its own loop). The structured-output schema is `insights.query`'s input without its call options, plus `title`. Names are checked against the first 1000 event and property definitions (`$` properties and a project with no definitions are not checked); "≥ 10× volume" reads as: the best match above 0.8 is substituted when it is the only one above 0.8, or has ≥ 10× the volume of the next one above 0.8. Escalation (needs `agent:read`, `escalate: false` opts out) starts an `ask`-mode Smart run whose first message carries the question, the attempt and the reason (`low_confidence`, `needs_clarification`, `invalid_spec`); without escalation the status says why (`needs_clarification`, `low_confidence`, `failed`). The schema digest and the known names are cached 10 min per `(env, config_version)` in the agent's Cachex. The agent's system prompt now names `sql_query`/`sql_schema` for questions outside InsightSpec. Eval cases: `bench/agent-evals/cases/insights/*.json` (JSON, not YAML: no YAML library in the server), cassettes `bench/agent-evals/cassettes/<id>.json` replayed by the mock provider's `x-mock-cassette` header, runner `server/test/agent_eval/insights_eval_test.exs` (deterministic graders; ClickHouse stubbed). The Shoply fixture env, number checks against fixture SQL ground truth, the rubric judge and `mix ket.agent_eval --live` are not built yet (§6).
+
 ### 5.11 Generative UI
 
 Closed block catalog, rendered by `apps/web/src/agent/blocks/*` with the product's own components (charts from the UI plan's chart library, coss Table, etc.):
@@ -1524,6 +1526,8 @@ CREATE TABLE findings (
 ### 8.4 "Explain this chart" (v1)
 
 A button on every insight: the fact sheet holds the series summary (start/end, min/max, biggest change points via a simple PELT-free rule: top 3 day-over-day deltas), breakdown leaders, comparison period, and overlapping annotations, flag changes, and releases. `ket.agent.small` writes ≤ 80 words, number-validated as in §8.3. The output is cached by `(insight_id, result_hash)`.
+
+As built (Milestone F, #113): Op `insights.summarize` (`Ket.Agent.Explain`, in `Ket.Agent` rather than `Ket.Insights.AI` so the insights context keeps no AI dependency). Input `insight_id` (run with `insights.run`), `query` (run with `insights.query`) or `result` (what the page holds), plus `refresh`. "Day-over-day" is bucket-over-bucket at the chart's interval; the ten largest series are summarized; non-time-series results contribute their numeric fields. Overlapping releases come from `releases.list` (first seen in the range; skipped without `releases:read`); annotations and flag changes are not in the fact sheet yet (no annotations store exists). An empty result answers the "No data" template without a model call. Cached 24 h by `(env, insight_id or query hash, fact-sheet hash)`.
 
 ### 8.5 Crash root-cause hints (v1)
 

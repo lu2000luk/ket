@@ -1,0 +1,62 @@
+{
+  "id": "nlq_funnel",
+  "category": "nl_to_query",
+  "op": "insights.ask",
+  "input": {
+    "question": "What share of people who start checkout complete an order?",
+    "run": false
+  },
+  "expect": {
+    "status": "ok",
+    "spec": {
+      "kind": "funnel",
+      "series": [
+        {
+          "event": "checkout_started"
+        },
+        {
+          "event": "order_completed"
+        }
+      ]
+    },
+    "result": false
+  },
+  "seed": {
+    "events": [
+      {
+        "name": "signup",
+        "volume_30d": 5000
+      },
+      {
+        "name": "order_completed",
+        "volume_30d": 1200
+      },
+      {
+        "name": "page_view",
+        "volume_30d": 90000
+      },
+      {
+        "name": "checkout_started",
+        "volume_30d": 2000
+      },
+      {
+        "name": "purchase_refunded",
+        "volume_30d": 40
+      }
+    ],
+    "properties": [
+      {
+        "key": "country",
+        "type": "String"
+      },
+      {
+        "key": "plan",
+        "type": "String"
+      },
+      {
+        "key": "amount",
+        "type": "Numeric"
+      }
+    ]
+  }
+}

@@ -508,6 +508,8 @@ defmodule Ket.Ops do
     Ket.Ops.IncomingWebhooks.Replay,
     Ket.Ops.IncomingWebhooks.Update,
     Ket.Ops.Insights.Query,
+    Ket.Ops.Insights.Ask,
+    Ket.Ops.Insights.Summarize,
     Ket.Ops.Insights.ReleaseAdoption,
     Ket.Ops.Insights.QueryCancel,
     Ket.Ops.Insights.QueryResult,
