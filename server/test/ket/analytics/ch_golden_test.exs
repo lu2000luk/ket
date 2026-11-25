@@ -18,8 +18,13 @@ defmodule Ket.Analytics.CHGoldenTest do
       "interval" => "hour",
       "compare" => "previous_period",
       "path_prefix" => "/docs",
-      "goals" => [%{"name" => "s", "event" => "signup"}, %{"name" => "p", "path" => "/pricing/**"}],
-      "filters" => [%{"scope" => "event", "prop" => "$browser", "op" => "eq", "value" => "Firefox"}]
+      "goals" => [
+        %{"name" => "s", "event" => "signup"},
+        %{"name" => "p", "path" => "/pricing/**"}
+      ],
+      "filters" => [
+        %{"scope" => "event", "prop" => "$browser", "op" => "eq", "value" => "Firefox"}
+      ]
     },
     %{"date_range" => @range, "interval" => "week", "bots" => "only"}
   ]

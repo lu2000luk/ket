@@ -1,4 +1,4 @@
-defmodule Ket.Query.SQL.Users do
+defmodule Ket.Analytics.CH.Editor do
   @moduledoc """
   The ClickHouse side of the SQL editor's isolation (02 §10.7.4; spike S3 fallback model, hardened in #33): per
   environment a view database `ket_sql_<hex>`, a definer `ket_sqld_<hex>` with literal row policies, and the login
@@ -16,7 +16,7 @@ defmodule Ket.Query.SQL.Users do
   """
   require Logger
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Error
 
   @dir Path.expand("../../../../priv/ch/sql_views", __DIR__)
@@ -67,7 +67,7 @@ defmodule Ket.Query.SQL.Users do
     do: :global.trans({key, self()}, fn -> run_setup(opts, key, vars, creds) end)
 
   defp run_setup(opts, key, vars, creds) do
-    conn = Keyword.get(opts, :conn, Ket.CH.Write)
+    conn = Ket.Analytics.CH.conn(Keyword.get(opts, :conn, :write))
 
     with :ok <- exec(conn, @shared, Map.take(vars, ["on_cluster"])),
          :ok <- drop_stale(conn, vars["env_hex"], opts[:cluster]),
@@ -81,7 +81,7 @@ defmodule Ket.Query.SQL.Users do
   @spec drop(String.t(), keyword) :: :ok | {:error, Error.t()}
   def drop(env, opts) do
     with {:ok, env, hex, db} <- names(env, opts) do
-      conn = Keyword.get(opts, :conn, Ket.CH.Write)
+      conn = Ket.Analytics.CH.conn(Keyword.get(opts, :conn, :write))
       :persistent_term.erase({__MODULE__, db, env})
       c = cluster_vars(db, opts[:cluster])
       tables = if opts[:cluster], do: @tables ++ ["events_dist"], else: @tables

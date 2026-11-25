@@ -4,7 +4,7 @@ defmodule Ket.Scripts.Observe.Read do
   Ops. Every value is a bound parameter; ids are TypeIDs in and out (`scr_`, `scv_`, `dpl_`, `inv_`, `usr_`).
   Keyset pagination: newest first, `after` is the previous page's `next`.
 
-  `opts`: `:conn` (default `Ket.CH.Read`), `:database` (default: the `KET_CH_URL` database, `ket`).
+  `opts`: `:conn` (default `:read`), `:database` (default: the `KET_CH_URL` database, `ket`).
   """
 
   alias Ket.Error
@@ -512,7 +512,7 @@ defmodule Ket.Scripts.Observe.Read do
   end
 
   defp query(opts, sql, params) do
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
@@ -520,7 +520,7 @@ defmodule Ket.Scripts.Observe.Read do
     :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 
-  @doc "The database `Ket.CH.Migrator` created for `KET_CH_URL` (`ket` when it names none)."
+  @doc "The database `Ket.Analytics.CH.Migrator` created for `KET_CH_URL` (`ket` when it names none)."
   def database(opts \\ []) do
     db =
       opts[:database] ||

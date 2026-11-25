@@ -20,7 +20,9 @@ defmodule Ket.Test.Golden do
       File.mkdir_p!(Path.dirname(path))
       File.write!(path, text)
     else
-      assert File.exists?(path), "no golden #{path}: run with KET_GOLDEN_UPDATE=1 and review the diff"
+      assert File.exists?(path),
+             "no golden #{path}: run with KET_GOLDEN_UPDATE=1 and review the diff"
+
       assert File.read!(path) == text, "SQL differs from golden #{path}"
     end
 
@@ -35,8 +37,12 @@ defmodule Ket.Test.Golden do
 
   defp render(list) do
     Enum.map_join(list, "\n-- next statement\n", fn c ->
-      params = c.params |> Enum.sort() |> Enum.map_join("\n", fn {k, v} -> "-- #{k} = #{inspect(v)}" end)
-      settings = Enum.map_join(c.settings || [], "\n", fn {k, v} -> "-- setting #{k} = #{inspect(v)}" end)
+      params =
+        c.params |> Enum.sort() |> Enum.map_join("\n", fn {k, v} -> "-- #{k} = #{inspect(v)}" end)
+
+      settings =
+        Enum.map_join(c.settings || [], "\n", fn {k, v} -> "-- setting #{k} = #{inspect(v)}" end)
+
       Enum.join([c.sql, params, settings], "\n") <> "\n"
     end)
   end

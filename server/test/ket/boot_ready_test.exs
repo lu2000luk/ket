@@ -87,7 +87,7 @@ defmodule Ket.BootReadyTest do
            )
 
     # its own canonical-id function: the default `ket_canon` is server-global and would point at this dropped db
-    Ket.CH.migrate(url, nil, canon_fn: "ket_canon_#{db}")
+    Ket.Analytics.CH.migrate(url, nil, canon_fn: "ket_canon_#{db}")
     assert Ket.Boot.migrated?(boot)
   end
 

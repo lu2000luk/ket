@@ -1,4 +1,4 @@
-defmodule Ket.CH.Migrator do
+defmodule Ket.Analytics.CH.Migrator do
   @moduledoc """
   Forward-only ClickHouse migrator over `priv/ch/migrations/NNNN_<name>.sql` (01 §6.4).
 

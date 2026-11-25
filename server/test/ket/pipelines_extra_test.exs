@@ -5,7 +5,7 @@ defmodule Ket.PipelinesExtraTest do
 
   alias Ket.{Actor, Ops, Pipelines, QueryFixture, Storage, Tenancy}
   alias Ket.Pipelines.{AdhocExport, Destination, Export, Run, Sign}
-  alias Ket.Query.SQL.Users
+  alias Ket.Analytics.CH.Editor, as: Users
   alias Ket.Tenancy.{Member, Membership}
 
   @moduletag :tmp_dir

@@ -40,7 +40,7 @@ defmodule Ket.Ingest do
       Ket.ID,
       Ket.Cluster,
       Ket.Compliance,
-      Ket.CH,
+      Ket.Analytics,
       Ket.Users,
       Ket.Tenancy,
       Ket.Egress,

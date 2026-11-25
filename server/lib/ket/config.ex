@@ -11,6 +11,8 @@ defmodule Ket.Config do
   alias Ket.Vault.KMS
 
   @roles ~w(edge api query ai scripts jobs state)a
+  # KET_ANALYTICS_DB (11 §5); equals `Ket.Analytics.names/0` (Ket.ConfigTest), each backend issue adds its name
+  @analytics_dbs ~w(clickhouse)a
 
   @schema [
     roles: [type: {:list, {:in, @roles}}, default: @roles],
@@ -24,6 +26,7 @@ defmodule Ket.Config do
     app_db_url: [type: {:or, [:string, nil]}],
     app_db_read_url: [type: {:or, [:string, nil]}],
     app_db_pool_size: [type: :pos_integer, default: 20],
+    analytics_db: [type: {:in, @analytics_dbs}, default: :clickhouse],
     ch_url: [type: {:or, [:string, nil]}],
     valkey_url: [type: {:or, [:string, nil]}],
     smtp_url: [type: {:or, [:string, nil]}],
@@ -95,10 +98,12 @@ defmodule Ket.Config do
     {:app_db_url, "KET_APP_DB_URL", :db_url, true},
     {:app_db_read_url, "KET_APP_DB_READ_URL", :db_url, false},
     {:app_db_pool_size, "KET_APP_DB_POOL_SIZE", :pos_int, false},
-    {:ch_url, "KET_CH_URL", :url, true},
+    # the analytics database (R-25, 11 §5); the KET_CH_* vars apply only to clickhouse
+    {:analytics_db, "KET_ANALYTICS_DB", :analytics_db, false},
+    {:ch_url, "KET_CH_URL", :url, {:analytics_db, :clickhouse}},
     {:ch_read_url, "KET_CH_READ_URL", :url, false},
     {:ch_cluster, "KET_CH_CLUSTER", :string, false},
-    # the server-global canonical-id function (Ket.CH.Migrator `:canon_fn`): distinct per install sharing a ClickHouse
+    # the server-global canonical-id function (Ket.Analytics.CH.Migrator `:canon_fn`): distinct per install sharing a ClickHouse
     {:ch_canon_fn, "KET_CH_CANON_FN", :ch_ident, false},
     # override the userinfo of KET_CH_URL(S), so a password needs no URL escaping
     {:ch_user, "KET_CH_USER", :string, false},
@@ -327,10 +332,12 @@ defmodule Ket.Config do
   end
 
   defp parse_vars(env, prod?) do
-    Enum.reduce_while(@vars, {:ok, []}, fn {key, var, type, required?}, {:ok, acc} ->
+    Enum.reduce_while(@vars, {:ok, []}, fn {key, var, type, required}, {:ok, acc} ->
       case env |> Map.get(var, "") |> String.trim() do
-        "" when required? and prod? ->
-          {:halt, {:error, "#{var}: required in production, but it is not set"}}
+        "" when prod? and required != false ->
+          if required?(required, env),
+            do: {:halt, {:error, "#{var}: required in production, but it is not set"}},
+            else: {:cont, {:ok, acc}}
 
         "" ->
           {:cont, {:ok, acc}}
@@ -352,6 +359,19 @@ defmodule Ket.Config do
 
   defp handle_parsed({:error, expected}, _key, var, raw, _type, _acc) do
     {:halt, {:error, "#{var}: expected #{expected}, got #{inspect(raw)}"}}
+  end
+
+  defp required?(true, _env), do: true
+
+  # required only with that analytics backend (KET_CH_URL with clickhouse)
+  defp required?({:analytics_db, db}, env),
+    do: String.trim(Map.get(env, "KET_ANALYTICS_DB", "")) in ["", Atom.to_string(db)]
+
+  defp parse(:analytics_db, raw) do
+    case Enum.find(@analytics_dbs, &(Atom.to_string(&1) == raw)) do
+      nil -> {:error, Enum.join(@analytics_dbs, " or ")}
+      db -> {:ok, db}
+    end
   end
 
   defp parse(:roles, raw) do

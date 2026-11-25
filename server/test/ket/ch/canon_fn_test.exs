@@ -81,10 +81,10 @@ defmodule Ket.CH.CanonFnTest do
     a = "ket_canon_#{ctx.db}"
     b = "ket_canon_#{ctx.db}_b"
 
-    assert Ket.CH.migrate(url, nil, canon_fn: a) != []
+    assert Ket.Analytics.CH.migrate(url, nil, canon_fn: a) != []
     refute exists?(ctx.conn, b)
 
-    assert Ket.CH.migrate(url, nil, canon_fn: b) == []
+    assert Ket.Analytics.CH.migrate(url, nil, canon_fn: b) == []
     assert exists?(ctx.conn, b)
     assert exists?(ctx.conn, a)
   end

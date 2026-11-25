@@ -32,7 +32,7 @@ defmodule Ket.Scripts do
       Ket.Actor,
       Ket.Audit,
       Ket.Authz,
-      Ket.CH,
+      Ket.Analytics,
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Computed,

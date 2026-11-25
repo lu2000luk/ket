@@ -242,7 +242,7 @@ defmodule Ket.AI.SemanticCache do
 
     params = %{"v" => vector, "env" => uuid(env_id), "p" => partition, "d" => length(vector)}
 
-    case Ch.query(conn(:read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn(:read)) do
       {:ok, %{rows: [[value, sim]]}} when is_number(sim) -> decode(value, sim)
       {:ok, _} -> :none
       {:error, e} -> {:error, e}
@@ -306,7 +306,7 @@ defmodule Ket.AI.SemanticCache do
       "ttl" => plan.ttl_ms
     }
 
-    case Ch.query(conn(:write), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: conn(:write)) do
       {:ok, _} -> :ok
       {:error, e} -> {:error, e}
     end
@@ -326,7 +326,10 @@ defmodule Ket.AI.SemanticCache do
 
     sql = "DELETE FROM #{@table} WHERE env_id = toUUID({env:String})" <> where
 
-    case Ch.query(conn(:write), sql, params, settings: [lightweight_deletes_sync: 2]) do
+    case Ket.Analytics.query({sql, params},
+           conn: conn(:write),
+           settings: [lightweight_deletes_sync: 2]
+         ) do
       {:ok, _} -> :ok
       {:error, e} -> {:error, e}
     end
@@ -337,8 +340,8 @@ defmodule Ket.AI.SemanticCache do
   end
 
   # `config :ket, Ket.AI.SemanticCache, read: pool, write: pool` (tests point them at a throwaway database)
-  defp conn(:read), do: Application.get_env(:ket, __MODULE__, [])[:read] || Ket.CH.Read
-  defp conn(:write), do: Application.get_env(:ket, __MODULE__, [])[:write] || Ket.CH.Write
+  defp conn(:read), do: Application.get_env(:ket, __MODULE__, [])[:read] || :read
+  defp conn(:write), do: Application.get_env(:ket, __MODULE__, [])[:write] || :write
 
   defp uuid(env_id) do
     {:ok, bin} = Ket.ID.decode(env_id, "env")

@@ -102,7 +102,7 @@ defmodule Ket.Query.Lifecycle do
           HAVING notEmpty(bs)
         )
       )
-      ARRAY JOIN sts AS st
+      #{Ket.Analytics.dialect().array_join("sts", "st")}
       GROUP BY bd, b
       ORDER BY bd, b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
     )

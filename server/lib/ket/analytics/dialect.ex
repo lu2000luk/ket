@@ -1,0 +1,84 @@
+defmodule Ket.Analytics.Dialect do
+  @moduledoc """
+  SQL fragments per construct (11 §3.4): the compilers write portable SQL and ask the active dialect
+  (`Ket.Analytics.dialect/0`) for every construct that differs between backends. Each callback returns SQL text
+  (iodata-safe strings); arguments that are SQL are already rendered expressions, never user input (user values
+  are bound parameters).
+
+  Placeholders: a statement names its parameters `{name:Type}` with the logical types of `Ket.Query.Params`
+  (`String`, `UUID`, `Int64`, `UInt64`, `Float64`, `Array(...)`), written by `param/2`; `render/2` turns them into
+  the backend's own placeholders right before the statement runs (ClickHouse: unchanged).
+
+  `Ket.Analytics.Dialect.CH` returns exactly the text the compilers wrote before #191, so the ClickHouse golden SQL
+  (`test/support/golden/clickhouse`) is byte-identical across the refactor.
+  """
+
+  @type sql :: String.t()
+  @type unit :: String.t()
+  @type mode :: :approx | :exact
+
+  # parameters and identifiers
+  @callback param(name :: String.t(), type :: String.t()) :: sql
+  @callback render(sql :: iodata, params :: map) :: {iodata, map | list}
+  @callback quote_ident(name :: String.t()) :: sql
+  @callback lit(text :: String.t()) :: sql
+
+  # tables
+  @callback final(table :: sql) :: sql
+  @callback sample(table :: sql, fraction :: float) :: sql
+  @callback canon(expr :: sql, canon_fn :: String.t()) :: sql
+
+  # time
+  @callback time_bucket(unit, expr :: sql) :: sql
+  @callback period_index(unit, expr :: sql) :: sql
+  @callback floor_hour(expr :: sql) :: sql
+  @callback start_of_day(expr :: sql) :: sql
+  @callback to_tz(expr :: sql, tz :: sql) :: sql
+  @callback date_diff(unit, a :: sql, b :: sql) :: sql
+  @callback from_unix_ms(expr :: sql) :: sql
+
+  # aggregates
+  @callback arg_max(value :: sql, key :: sql, cond :: sql | nil) :: sql
+  @callback arg_min(value :: sql, key :: sql, cond :: sql | nil) :: sql
+  @callback uniq(expr :: sql, mode, cond :: sql | nil) :: sql
+  @callback merge(kind :: :uniq | :arg_min | :arg_max | :sum | :count, col :: sql) :: sql
+  @callback quantiles(expr :: sql, qs :: [float], cond :: sql | nil, mode) :: sql
+  @callback count_if(cond :: sql) :: sql
+  @callback sum_if(expr :: sql, cond :: sql) :: sql
+  @callback group_list(expr :: sql) :: sql
+
+  # lists
+  @callback array_join(list :: sql, alias :: String.t()) :: sql
+  @callback unnest(list :: sql) :: sql
+  @callback list_map(lambda :: sql, list :: sql) :: sql
+  @callback list_filter(lambda :: sql, list :: sql) :: sql
+  @callback list_sort(list :: sql) :: sql
+  @callback list_slice(list :: sql, offset :: sql, len :: sql) :: sql
+  @callback list_has(list :: sql, value :: sql) :: sql
+  @callback fold(lambda :: sql, list :: sql, init :: sql) :: sql
+
+  # funnels, retention, windows
+  @callback window_funnel(window_s :: pos_integer, ts :: sql, conds :: [sql]) :: sql
+  @callback retention(conds :: [sql]) :: sql
+  @callback lag(expr :: sql, n :: pos_integer, default :: sql) :: sql
+  @callback limit_by(n :: pos_integer, keys :: sql) :: sql
+  @callback fill(from :: sql, to :: sql, step :: sql) :: sql
+
+  # strings, JSON, hashes
+  @callback regex_match(expr :: sql, re :: sql) :: sql
+  @callback regex_extract(expr :: sql, re :: sql) :: sql
+  @callback regex_replace_all(expr :: sql, re :: sql, by :: sql) :: sql
+  @callback hash64(expr :: sql) :: sql
+  @callback uuid_v7_time(expr :: sql) :: sql
+  @callback json_string(json_text :: sql) :: sql
+  @callback json_text(col :: sql, path :: [String.t()]) :: sql
+  @callback json_keys(col :: sql) :: sql
+
+  # conditionals
+  @callback if_(cond :: sql, a :: sql, b :: sql) :: sql
+  @callback multi_if([sql]) :: sql
+  @callback if_null(a :: sql, b :: sql) :: sql
+
+  # statement level
+  @callback explain_estimate(sql) :: sql
+end

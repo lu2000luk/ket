@@ -1,14 +1,15 @@
 defmodule Ket.CH do
   @moduledoc """
-  ClickHouse pools (01 §6.2): `Ket.CH.Write`, `Ket.CH.Read`, `Ket.CH.Batch` (`ch`, HTTP RowBinary) and
-  `Ket.CH.Repo` (`ecto_ch`, low-volume schema-mapped reads), plus the migrator (`Ket.CH.Migrator`).
+  ClickHouse connection pools (01 §6.2): `Ket.CH.Write`, `Ket.CH.Read`, `Ket.CH.Batch` (`ch`, HTTP RowBinary).
+
+  Internal to the ClickHouse backend (`Ket.Analytics.CH`, 11 §3.1): only `Ket.Analytics` lists this boundary in its
+  deps, so a context that names `Ket.CH` fails to compile (`test/ket/boundary_test.exs`). Callers use
+  `Ket.Analytics` with the pool atoms `:read`, `:write` and `:batch`.
 
   The `ket_canon` function is server-global, so a second install (or database) on one ClickHouse server would
   overwrite it: give each its own name with `KET_CH_CANON_FN` (the migrator's `:canon_fn`, `Ket.Query.canon_fn/0`).
   """
-  use Boundary, deps: [Ket.Config], exports: [Migrator, Repo]
-
-  alias Ket.CH.Migrator
+  use Boundary, deps: [], exports: []
 
   @pools [
     {Ket.CH.Write, 4, [async_insert: 0, wait_end_of_query: 1]},
@@ -22,16 +23,19 @@ defmodule Ket.CH do
   """
   @spec child_specs(keyword) :: [Supervisor.child_spec()]
   def child_specs(opts) do
-    pools =
-      for {name, size, settings} <- @pools do
-        Supervisor.child_spec(
-          Ch.child_spec([name: name, pool_size: size, settings: settings] ++ opts),
-          id: name
-        )
-      end
-
-    pools ++ [{Ket.CH.Repo, [pool_size: 2] ++ opts}]
+    for {name, size, settings} <- @pools do
+      Supervisor.child_spec(
+        Ch.child_spec([name: name, pool_size: size, settings: settings] ++ opts),
+        id: name
+      )
+    end
   end
+
+  @doc "The registered pool name of `:read`, `:write` or `:batch`."
+  @spec pool(:read | :write | :batch) :: atom
+  def pool(:read), do: Ket.CH.Read
+  def pool(:write), do: Ket.CH.Write
+  def pool(:batch), do: Ket.CH.Batch
 
   @doc """
   Inserts a pre-encoded RowBinary block (`rows`, in `columns` order) into `table` of the pool's database (01 §6.3).
@@ -66,42 +70,5 @@ defmodule Ket.CH do
       password: URI.decode(pass),
       database: if(db == "", do: "default", else: db)
     ]
-  end
-
-  @doc "True when the database named in `url` has CH migrations to apply (or does not exist yet)."
-  @spec pending?(String.t()) :: boolean
-  def pending?(url) do
-    opts = conn_opts(url)
-    {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
-
-    try do
-      Migrator.pending(conn, database: opts[:database]) != []
-    rescue
-      _ -> true
-    after
-      GenServer.stop(conn)
-    end
-  end
-
-  @doc """
-  Runs the migrations for the database named in `url`. The database may not exist yet, so the
-  migrator connects to `default`.
-  """
-  @spec migrate(String.t(), String.t() | nil) :: [pos_integer]
-  def migrate(url, cluster, extra \\ []) do
-    opts = conn_opts(url)
-    {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
-
-    try do
-      Migrator.run(conn,
-        database: opts[:database],
-        cluster: cluster,
-        dict_user: opts[:username],
-        dict_password: opts[:password],
-        canon_fn: extra[:canon_fn]
-      )
-    after
-      GenServer.stop(conn)
-    end
   end
 end

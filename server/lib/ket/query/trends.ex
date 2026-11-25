@@ -119,7 +119,7 @@ defmodule Ket.Query.Trends do
     agg =
       if s.math == "total",
         do: "toNullable(toFloat64(sum(count)))",
-        else: "toNullable(toFloat64(uniqMerge(users)))"
+        else: "toNullable(toFloat64(#{d().merge(:uniq, "users")}))"
 
     sql = """
       SELECT toUInt8(#{i}) AS s, '' AS bd, #{Range.bucket_sql(prep.interval, "hour")} AS b, #{agg} AS v
@@ -208,7 +208,7 @@ defmodule Ket.Query.Trends do
   defp lookback(math) do
     n = if math == "wau", do: 6, else: 29
     # from local midnight: a `from` with a time of day still gets the first bucket's whole window
-    "subtractDays(toStartOfDay(from_ts, {tz:String}), #{n})"
+    "subtractDays(#{d().start_of_day("from_ts")}, #{n})"
   end
 
   @doc false
@@ -238,8 +238,7 @@ defmodule Ket.Query.Trends do
 
   @doc false
   def sample_tbl(ctx, %{sampling: nil}), do: "#{ctx.database}.events"
-  # the fraction is a validated float: SAMPLE needs a literal, not a param
-  def sample_tbl(ctx, %{sampling: f}), do: "#{ctx.database}.events SAMPLE #{f}"
+  def sample_tbl(ctx, %{sampling: f}), do: d().sample("#{ctx.database}.events", f)
 
   defp none(raw), do: "if(#{raw} = '', '$none', #{raw})"
 
@@ -270,7 +269,7 @@ defmodule Ket.Query.Trends do
   def top_actors(b, ctx, bd, from, where) do
     """
     SELECT #{none(bd)} AS bdv FROM #{from} WHERE #{where}
-        GROUP BY bdv ORDER BY uniq(#{canon(ctx)}) DESC, bdv ASC LIMIT #{b.limit}
+        GROUP BY bdv ORDER BY #{uniq(canon(ctx))} DESC, bdv ASC LIMIT #{b.limit}
     """
   end
 
@@ -291,13 +290,13 @@ defmodule Ket.Query.Trends do
         {"toFloat64(count())#{scale}", params}
 
       m when m in ~w(unique_users dau) ->
-        {"toFloat64(uniq(#{canon(ctx)}))", params}
+        {"toFloat64(#{uniq(canon(ctx))})", params}
 
       "unique_sessions" ->
-        {"toFloat64(uniqIf(session_id, session_id != #{@zero_uuid}))", params}
+        {"toFloat64(#{d().uniq("session_id", :approx, "session_id != #{@zero_uuid}")})", params}
 
       m when is_map_key(@per_user, m) ->
-        {"toFloat64(#{per_user_val(s)}) / uniq(#{canon(ctx)})", params}
+        {"toFloat64(#{per_user_val(s)}) / #{uniq(canon(ctx))}", params}
 
       "sum" ->
         {"toFloat64(sum(#{nx(s)}))#{scale}", params}
@@ -314,12 +313,15 @@ defmodule Ket.Query.Trends do
   # per-user maths by the per-user average over the range
   defp rank_agg(%{math: m} = s, ctx, params) do
     if m in ~w(wau mau),
-      do: {"uniq(#{canon(ctx)})", params},
+      do: {uniq(canon(ctx)), params},
       else: agg(s, %{sampling: nil}, ctx, params)
   end
 
   # the counted actor: canonical user, or a group key with `aggregation_group_type`
   defp canon(ctx), do: Groups.actor(ctx)
+
+  defp d, do: Ket.Analytics.dialect()
+  defp uniq(x), do: d().uniq(x, :approx, nil)
 
   defp per_user_val(%{prop: p}) when p in [nil, ""], do: "count()"
   defp per_user_val(s), do: "sum(ifNull(#{nx(s)}, 0))"
@@ -346,7 +348,7 @@ defmodule Ket.Query.Trends do
   # ---- first-time actors: first-ever matching event in the bucket ----
 
   defp first_time(i, ast, prep, ctx, {bd, from, where}, params) do
-    bv = if bd == "''", do: "''", else: none("argMin(#{bd}, ts)")
+    bv = if bd == "''", do: "''", else: none(d().arg_min(bd, "ts", nil))
 
     sql = """
       SELECT toUInt8(#{i}) AS s, #{fold_ranked(ast.breakdown)} AS bd, #{Range.bucket_sql(prep.interval, "first")} AS b,
@@ -404,7 +406,7 @@ defmodule Ket.Query.Trends do
     {top, params} = top_n(ast.breakdown, s, ctx, bd, from, where, params)
 
     sql = """
-      SELECT toUInt8(#{i}) AS s, bd, toDateTime(dd, {tz:String}) AS b, toNullable(toFloat64(uniq(u))) AS v
+      SELECT toUInt8(#{i}) AS s, bd, toDateTime(dd, {tz:String}) AS b, toNullable(toFloat64(#{uniq("u")})) AS v
       FROM (
         SELECT bd, u, addDays(d, k) AS dd
         FROM (
@@ -412,7 +414,7 @@ defmodule Ket.Query.Trends do
           FROM #{from}
           WHERE #{where}
           GROUP BY d, u, bd
-        ) ARRAY JOIN range(#{n}) AS k
+        ) #{d().array_join("range(#{n})", "k")}
       )
       WHERE dd >= toDate(from_fill) AND toDateTime(dd, {tz:String}) < to_ts
       GROUP BY bd, dd

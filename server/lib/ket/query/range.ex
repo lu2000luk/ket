@@ -146,20 +146,7 @@ defmodule Ket.Query.Range do
 
   @doc "Local window start of `x` (a `DateTime`/`DateTime64` expression) as `DateTime('<tz>')`; needs the `tz` param."
   @spec bucket_sql(String.t(), String.t()) :: String.t()
-  def bucket_sql("minute", x),
-    do: "toTimeZone(toDateTime(toStartOfInterval(#{x}, INTERVAL 1 MINUTE, 'UTC')), {tz:String})"
-
-  def bucket_sql("hour", x),
-    do: "toTimeZone(toDateTime(toStartOfInterval(#{x}, INTERVAL 1 HOUR, 'UTC')), {tz:String})"
-
-  def bucket_sql("day", x), do: "toStartOfDay(#{x}, {tz:String})"
-  def bucket_sql("week", x), do: "toDateTime(toStartOfWeek(#{x}, 1, {tz:String}), {tz:String})"
-
-  def bucket_sql("month", x),
-    do: "toDateTime(toStartOfInterval(#{x}, INTERVAL 1 MONTH, {tz:String}), {tz:String})"
-
-  def bucket_sql("year", x),
-    do: "toDateTime(toStartOfInterval(#{x}, INTERVAL 1 YEAR, {tz:String}), {tz:String})"
+  def bucket_sql(unit, x), do: Ket.Analytics.dialect().time_bucket(unit, x)
 
   @doc """
   The `WITH` scalars every statement starts with: `now_ts`, `from_ts`, `to_ts` (a half-open range) and

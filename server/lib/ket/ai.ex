@@ -67,7 +67,7 @@ defmodule Ket.AI do
   use Boundary,
     deps: [
       Ket.Actor,
-      Ket.CH,
+      Ket.Analytics,
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Compliance,

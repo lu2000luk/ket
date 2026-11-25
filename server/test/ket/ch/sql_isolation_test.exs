@@ -4,7 +4,7 @@ defmodule Ket.CH.SQLIsolationTest do
   #   docker compose -f deploy/compose/ch-s3.yml up -d --wait && mix test --only ch_s3
   use ExUnit.Case, async: false
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
 
   @moduletag :ch_s3
 
