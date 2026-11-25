@@ -156,14 +156,18 @@ defmodule KetWeb.OpsRouter do
   end
 
   # public links and embeds (08 §2.14): the body's share token authenticates a `:share` actor of the share's
-  # environment; 60 requests/min per token and 120/min per IP; unknown, expired and revoked tokens are all 404
-  @share_rate {1, 60}
-  @share_ip_rate {2, 120}
+  # environment. The per-IP bucket (5/s, burst 200) is charged first, so unknown tokens are throttled too; then
+  # 10/s, burst 200 per token (a page load is 1 + one call per tile, and an embed has many viewers). Bodies are
+  # small (16 KiB). Unknown, expired and revoked tokens are all 404
+  @share_rate {10, 200}
+  @share_ip_rate {5, 200}
+  @share_max_body 16 * 1024
 
   defp share_view(conn, rid) do
-    with {:ok, body, _raw, conn} <- read_json(conn),
+    with {:ok, conn} <- share_limit(conn, {:share_ip, client_ip(conn)}, @share_ip_rate),
+         {:ok, body, _raw, conn} <- read_json(conn, @share_max_body),
          {:ok, share} <- share_auth(body["token"]),
-         {:ok, conn} <- share_limit(conn, share) do
+         {:ok, conn} <- share_limit(conn, {:share, share.id}, @share_rate) do
       actor = %Ket.Actor{
         kind: :share,
         id: share.id,
@@ -200,11 +204,11 @@ defmodule KetWeb.OpsRouter do
   defp share_auth(_),
     do: {:error, Error.new(:unauthenticated, "missing credentials: the share token in `token`")}
 
-  defp share_limit(conn, share) do
-    with :ok <- share_bucket({:share, share.id}, @share_rate),
-         :ok <- share_bucket({:share_ip, client_ip(conn)}, @share_ip_rate) do
-      {:ok, conn}
-    else
+  defp share_limit(conn, key, rate) do
+    case share_bucket(key, rate) do
+      :ok ->
+        {:ok, conn}
+
       {:error, secs} ->
         {:error, Error.new(:rate_limited, "too many requests", %{retry_after: secs}),
          put_resp_header(conn, "retry-after", to_string(secs))}
@@ -317,11 +321,13 @@ defmodule KetWeb.OpsRouter do
     do:
       Ingest.client_ip(conn.remote_ip, conn |> get_req_header("x-forwarded-for") |> List.first())
 
-  defp read_json(%{method: m} = conn) when m in ["GET", "HEAD", "DELETE"],
+  defp read_json(conn, max \\ @max_body)
+
+  defp read_json(%{method: m} = conn, _max) when m in ["GET", "HEAD", "DELETE"],
     do: {:ok, %{}, "", conn}
 
-  defp read_json(conn) do
-    case read_body(conn, length: @max_body, read_length: 262_144, read_timeout: 15_000) do
+  defp read_json(conn, max) do
+    case read_body(conn, length: max, read_length: min(max, 262_144), read_timeout: 15_000) do
       {:ok, "", conn} ->
         {:ok, %{}, "", conn}
 
@@ -332,7 +338,8 @@ defmodule KetWeb.OpsRouter do
         end
 
       {:more, _, conn} ->
-        {:error, Error.new(:payload_too_large, "the request body is over 8 MiB"), conn}
+        {:error, Error.new(:payload_too_large, "the request body is over #{div(max, 1024)} KiB"),
+         conn}
 
       {:error, _} ->
         {:error, Error.new(:request_timeout, "the request body timed out")}

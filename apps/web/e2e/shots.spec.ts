@@ -65,6 +65,17 @@ for (const shot of SHOTS) {
           await page.getByRole("button", { name: shot.click, exact: true }).first().click();
           await page.getByRole("dialog").first().waitFor();
           await page.waitForLoadState("networkidle");
+          const dlg = page.getByRole("dialog").first();
+          for (const step of shot.steps ?? []) {
+            if ("fill" in step)
+              await dlg.getByRole("textbox", { name: step.fill }).fill(step.value);
+            else
+              await dlg
+                .getByRole(step.role ?? "button", { name: step.click, exact: true })
+                .first()
+                .click();
+            await page.waitForLoadState("networkidle");
+          }
         }
         // skeletons gone (shaped placeholders carry aria-busy)
         await page

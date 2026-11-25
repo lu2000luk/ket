@@ -4,7 +4,7 @@
 import { configure, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiError, type OpName } from "@/lib/api";
-import { isOrigin, parseOrigins } from "@/lib/shares";
+import { iframeSnippet, isOrigin, limiter, parseOrigins } from "@/lib/shares";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 
@@ -241,6 +241,25 @@ describe("the Share dialog", () => {
     ).toBeTruthy();
     expect(within(done).getByText("secret-key-1")).toBeTruthy();
     expect(within(done).getByText(/<iframe src="https:\/\/ket.example.com\/s\//)).toBeTruthy();
+    // the secrets are shown once: Esc does not close them, only Done does
+    await r.user.keyboard("{Escape}");
+    expect(within(done).getByText("secret-key-1")).toBeTruthy();
+    await r.user.click(within(done).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(r.queryByRole("dialog")).toBeNull());
+  });
+
+  it("needs at least one origin for an embed", async () => {
+    const api = apiWith({
+      "dashboards.get": () => dashboard,
+      "shares.list": () => ({ shares: [], next: null }),
+    });
+    const r = renderRoute("/acme/app/production/dashboards/dsh_1", { api });
+    await r.user.click(await r.findByRole("button", { name: "Share" }));
+    const dlg = await r.findByRole("dialog");
+    await r.user.click(within(dlg).getByRole("button", { name: "Embed" }));
+    await r.user.click(within(dlg).getByRole("button", { name: "Create embed" }));
+    expect((await within(dlg).findByRole("alert")).textContent).toMatch(/at least one origin/);
+    expect(api.calls.some((c) => c.name === "shares.create")).toBe(false);
   });
 
   it("refuses an origin that is not exact before calling the server", async () => {
@@ -295,6 +314,58 @@ describe("/:org/settings/shares", () => {
         id: "shl_1",
       }),
     );
+  });
+});
+
+describe("/:org/settings/shares, deleted targets", () => {
+  it("shows a live share of a deleted dashboard as Target deleted", async () => {
+    const api = apiWith({
+      "shares.list": () => ({ shares: [share({ target_name: null })], next: null }),
+      "members.list": () => ({ members: [] }),
+    });
+    const r = renderRoute("/acme/settings/shares", { api });
+    const table = await r.findByRole("table", { name: "Public links" });
+    expect(await within(table).findByText("Target deleted")).toBeTruthy();
+    expect(within(table).queryByText("Active")).toBeNull();
+  });
+});
+
+describe("snippets and the tile limiter", () => {
+  it("escapes the iframe title", () => {
+    expect(iframeSnippet("https://k/s/t", `A & <b> "x"`)).toContain(
+      'title="A &amp; &lt;b&gt; &quot;x&quot;"',
+    );
+  });
+
+  it("runs at most max calls at once, in order", async () => {
+    const run = limiter(2);
+    let now = 0;
+    let peak = 0;
+    const order: number[] = [];
+    const gates: (() => void)[] = [];
+    const calls = [0, 1, 2, 3, 4].map((i) =>
+      run(async () => {
+        now++;
+        peak = Math.max(peak, now);
+        order.push(i);
+        await new Promise<void>((go) => gates.push(go));
+        now--;
+      }),
+    );
+    while (order.length < 5) {
+      await new Promise((go) => setTimeout(go, 0));
+      gates.shift()?.();
+      // a call started while one finishes must still wait its turn
+      void run(async () => {
+        now++;
+        peak = Math.max(peak, now);
+        now--;
+      });
+    }
+    for (const go of gates) go();
+    await Promise.all(calls);
+    expect(peak).toBe(2);
+    expect(order).toEqual([0, 1, 2, 3, 4]);
   });
 });
 

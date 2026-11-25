@@ -192,7 +192,67 @@ export const shareShots: Shot[] = [
     ops: dialogOps,
     click: "Share",
   },
+  {
+    area: "shares",
+    name: "share-dialog-embed",
+    route: "/acme/app/production/dashboards/dsh_growth",
+    ops: dialogOps,
+    click: "Share",
+    steps: [
+      { click: "Embed" },
+      { fill: "Allowed origins", value: "https://admin.example.com, https://*.example.com" },
+      { click: "Require signed URLs", role: "switch" },
+      { click: "Create embed" },
+    ],
+  },
+  {
+    area: "shares",
+    name: "share-created",
+    route: "/acme/app/production/dashboards/dsh_growth",
+    ops: {
+      ...dialogOps,
+      "shares.create": {
+        share: SHARES[1],
+        token: TOKEN,
+        url: `https://ket.example.com/s/${TOKEN}`,
+        embed_secret: "Zx8mQ4pLr0aT7vW2nK9cYb5sHd3eFg6jUo1iRq8wXyA",
+      },
+    },
+    click: "Share",
+    steps: [
+      { click: "Embed" },
+      { fill: "Allowed origins", value: "https://admin.example.com" },
+      { click: "Require signed URLs", role: "switch" },
+      { click: "Create embed" },
+    ],
+  },
+  {
+    area: "shares",
+    name: "public-tile-429",
+    route: `/s/${TOKEN}`,
+    ops: {
+      "shares.view": (input: Record<string, unknown>) => {
+        if (input.tile_id === dashboardRows[0].tiles[1]?.id)
+          throw mockError("rate_limited", "too many requests", { retryAfter: 1 });
+        return (view("dashboard", "link") as (i: Record<string, unknown>) => unknown)(input);
+      },
+    },
+  },
   { area: "shares", name: "settings", route: "/acme/settings/shares", ops: settingsOps },
+  {
+    area: "shares",
+    name: "settings-revoked",
+    route: "/acme/settings/shares?status=revoked",
+    ops: {
+      ...settingsOps,
+      "shares.list": {
+        shares: SHARES.map((s, i) =>
+          i % 2 ? { ...s, status: "revoked", revoked_at: ago(60 * i) } : s,
+        ),
+        next: null,
+      },
+    },
+  },
   {
     area: "shares",
     name: "settings-empty",

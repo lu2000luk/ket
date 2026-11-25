@@ -19,6 +19,7 @@ defmodule Ket.Insights.Shares do
 
   alias Ket.{Error, Repo}
   alias Ket.Insights.{Dashboards, Saved}
+  alias Ket.Query.{Ast, Filter, Limits}
 
   @type t :: %__MODULE__{}
 
@@ -131,13 +132,14 @@ defmodule Ket.Insights.Shares do
   defp origins("embed", list) do
     list = Enum.uniq(list)
 
-    if length(list) <= 20 and Enum.all?(list, &origin?/1),
+    # an embed with no origin could never be framed (`frame-ancestors 'none'`)
+    if length(list) in 1..20 and Enum.all?(list, &origin?/1),
       do: {:ok, list},
       else:
         {:error,
          Error.new(
            :invalid_input,
-           "allowed_origins: up to 20 exact origins like https://app.example.com"
+           "allowed_origins: 1 to 20 exact origins like https://app.example.com"
          )}
   end
 
@@ -157,7 +159,7 @@ defmodule Ket.Insights.Shares do
 
   @doc """
   Normalizes filters given as an AST filter list, or as an object `{prop => value}` (each an `eq` filter on the
-  event property). Validated by the query planner when they run.
+  event property), and validates them as the query planner would, so a bad one fails here and not on every view.
   """
   @spec filters(term) :: {:ok, [map]} | {:error, Error.t()}
   def filters(%{} = map) when not is_struct(map),
@@ -171,19 +173,30 @@ defmodule Ket.Insights.Shares do
   def filters(list) when is_list(list) do
     list = Enum.map(list, &stringify/1)
 
-    if length(list) <= @max_filters and Enum.all?(list, &filter?/1),
-      do: {:ok, list},
-      else:
-        {:error,
-         Error.new(:invalid_input, "filters: up to #{@max_filters} filter objects with an op")}
+    cond do
+      length(list) > @max_filters ->
+        {:error, Error.new(:invalid_input, "filters: up to #{@max_filters} filter objects")}
+
+      bad = Enum.find_value(list, &filter_error/1) ->
+        {:error, bad}
+
+      true ->
+        {:ok, list}
+    end
   end
 
   def filters(_), do: {:error, Error.new(:invalid_input, "filters must be a list or an object")}
 
-  defp filter?(%{"op" => op} = f) when is_binary(op),
-    do: is_binary(f["prop"]) or f["scope"] == "cohort"
-
-  defp filter?(_), do: false
+  # nil when `f` is a valid AST filter, else the error
+  defp filter_error(f) do
+    with {:ok, cast} <- OpenApiSpex.cast_value(f, Ast.Filter.schema()),
+         {:ok, _} <- Filter.check(cast, Limits.defaults()) do
+      nil
+    else
+      {:error, %Error{} = e} -> %{e | message: "filters: " <> e.message}
+      {:error, _} -> Error.new(:invalid_input, "filters: each needs a scope, an op and a prop")
+    end
+  end
 
   defp stringify(%{} = m), do: Map.new(m, fn {k, v} -> {to_string(k), v} end)
   defp stringify(other), do: other

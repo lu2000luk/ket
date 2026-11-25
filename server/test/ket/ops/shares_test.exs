@@ -3,7 +3,8 @@ defmodule Ket.Ops.SharesTest do
   # the router test goes through `KetWeb.PathDispatch` like production. Shares the rate-limit table: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Actor, Error, Ops, Tenancy}
+  alias Ket.{Actor, Error, Keys, Ops, Tenancy}
+  alias Ket.Ingest.RateLimit
   alias Ket.Insights.Shares
   alias Ket.Query.Result
   alias Ket.Tenancy.{Member, ProjectGrant}
@@ -238,6 +239,86 @@ defmodule Ket.Ops.SharesTest do
              view(c, token, %{signed | "exp" => far, "sig" => Shares.sign(key, token, far, f)})
   end
 
+  test "embeds need an origin; locked filters are validated at create", c do
+    embed = %{"target_type" => "dashboard", "target_id" => c.dash, "mode" => "embed"}
+    assert {:error, %Error{code: :invalid_input}} = create(c, embed)
+
+    assert {:error, %Error{code: :invalid_input}} =
+             create(c, Map.put(embed, "allowed_origins", []))
+
+    bad = [%{"scope" => "event", "prop" => "tenant", "op" => "nope", "value" => "x"}]
+
+    assert {:error, %Error{code: :invalid_input, message: "filters: " <> _}} =
+             create(c, %{
+               "target_type" => "dashboard",
+               "target_id" => c.dash,
+               "locked_filters" => bad
+             })
+
+    assert {:error, %Error{code: :invalid_input}} =
+             create(c, %{
+               "target_type" => "dashboard",
+               "target_id" => c.dash,
+               "locked_filters" => [%{"scope" => "event", "op" => "eq", "value" => "x"}]
+             })
+  end
+
+  test "an expired share is not found", c do
+    {:ok, %{token: token, share: %{id: id}}} =
+      create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+
+    past = DateTime.add(DateTime.utc_now(), -1, :second)
+    Repo.update_all(from(s in Shares, where: s.id == ^id), set: [expires_at: past])
+
+    assert :error = Shares.authenticate(token)
+
+    assert {:ok, %{shares: [%{status: "expired"}]}} =
+             Ops.run("shares.list", c.actor, %{"org_id" => c.org.id, "env_id" => c.env.id})
+  end
+
+  test "a share is revoked only through its own environment", c do
+    {:ok, other} =
+      Tenancy.create_environment(%{
+        project_id: c.p.id,
+        slug: "dev",
+        name: "D",
+        kind: :development
+      })
+
+    {:ok, %{token: token, share: %{id: id}}} =
+      create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+
+    assert {:error, %Error{code: :not_found}} =
+             Ops.run("shares.revoke", c.actor, %{"env_id" => other.id, "id" => id})
+
+    assert {:ok, _} = Shares.authenticate(token)
+  end
+
+  test "a share actor runs shares.view and nothing else", c do
+    {:ok, %{token: token}} = create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+    {:ok, s} = Shares.authenticate(token)
+
+    for {name, input} <- [
+          {"dashboards.list", %{"project_id" => c.p.id}},
+          {"insights.query",
+           %{
+             "env_id" => c.env.id,
+             "query" => %{"kind" => "trends", "series" => [%{"event" => "signup"}]}
+           }}
+        ] do
+      assert {:error, %Error{code: :forbidden}} = Ops.run(name, share_actor(s), input),
+             "#{name} ran for a share actor"
+    end
+  end
+
+  test "at most 4 queries of one share run at once" do
+    id = "shl_slot_#{System.unique_integer([:positive])}"
+    nest = fn f, n -> Shares.slot(id, fn -> if n == 1, do: :ran, else: f.(f, n - 1) end) end
+
+    assert nest.(nest, 4) == :ran
+    assert {:error, %Error{code: :rate_limited}} = nest.(nest, 5)
+  end
+
   test "members without dashboards:share cannot create or list", c do
     m = Repo.insert!(%Member{email: "v#{System.unique_integer([:positive])}@b.c"})
     Repo.insert!(%ProjectGrant{project_id: c.p.id, member_id: m.id, role: "developer"})
@@ -252,10 +333,64 @@ defmodule Ket.Ops.SharesTest do
   end
 
   describe "POST /api/v1/shares/view" do
-    defp post(body) do
-      Plug.Test.conn(:post, "/api/v1/shares/view", Jason.encode!(body))
+    defp post(body, ip \\ {127, 0, 0, 1}) do
+      conn =
+        Plug.Test.conn(
+          :post,
+          "/api/v1/shares/view",
+          if(is_binary(body), do: body, else: Jason.encode!(body))
+        )
+
+      %{conn | remote_ip: ip}
       |> Plug.Conn.put_req_header("content-type", "application/json")
       |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+    end
+
+    # a fresh IP per test: the rate-limit table is shared
+    defp fresh_ip, do: {10, 77, rem(System.unique_integer([:positive]), 250), 1}
+
+    test "per-token and per-IP budgets; the IP one also counts unknown tokens", c do
+      {:ok, %{token: token, share: %{id: id}}} =
+        create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+
+      ip = fresh_ip()
+      assert post(%{"token" => token}, ip).status == 200
+
+      # the token's bucket (10/s, burst 200) drained: 429 with retry-after
+      {:ok, _, _} = RateLimit.check_api({:share, id}, 199, {10, 200})
+      conn = post(%{"token" => token}, fresh_ip())
+      assert conn.status == 429
+      assert [_] = Plug.Conn.get_resp_header(conn, "retry-after")
+
+      # the IP's bucket drained: even an unknown token is 429, not a DB lookup
+      ip = fresh_ip()
+      peer = ip |> :inet.ntoa() |> to_string()
+      {:ok, _, _} = RateLimit.check_api({:share_ip, peer}, 200, {5, 200})
+      assert post(%{"token" => "ket_shr_" <> String.duplicate("b", 43)}, ip).status == 429
+    end
+
+    test "bodies over 16 KiB are refused", c do
+      {:ok, %{token: token}} = create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+      big = Jason.encode!(%{"token" => token, "pad" => String.duplicate("x", 20_000)})
+      assert post(big, fresh_ip()).status == 413
+    end
+
+    test "shares.view is refused inside a batch", c do
+      {:ok, %{token: token}} = create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+      {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: c.org.id, env_id: c.env.id, name: "sk"})
+
+      body = %{ops: [%{name: "shares.view", input: %{token: token}}]}
+
+      conn =
+        Plug.Test.conn(:post, "/api/v1/batch", Jason.encode!(body))
+        |> Plug.Conn.put_req_header("content-type", "application/json")
+        |> Plug.Conn.put_req_header("authorization", "Bearer " <> sk)
+        |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+
+      assert conn.status == 200, conn.resp_body
+
+      assert %{"results" => [%{"error" => %{"code" => "invalid_input"}}]} =
+               Jason.decode!(conn.resp_body)
     end
 
     test "the token is the credential; unknown and revoked tokens are 404", c do

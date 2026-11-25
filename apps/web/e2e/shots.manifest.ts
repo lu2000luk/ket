@@ -20,6 +20,8 @@ export interface Shot {
   waitFor?: string;
   /** then clicks the button with this name and shoots the dialog it opens */
   click?: string;
+  /** then, inside that dialog: click a control by role and name, or fill a textbox by its label */
+  steps?: ({ click: string; role?: "button" | "switch" } | { fill: string; value: string })[];
 }
 
 const env = (slug: string, kind: string) => ({

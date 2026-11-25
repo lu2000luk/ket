@@ -772,6 +772,10 @@ defmodule Ket.Ops do
       else: {:error, Error.new(:forbidden, "#{op.name} is not available to #{kind} actors")}
   end
 
+  # 08 §2.14: a share token is a credential for its public view only, never for any other Op
+  defp check_exposure(%Actor{kind: :share}, %{name: name}) when name != "shares.view",
+    do: {:error, Error.new(:forbidden, "#{name} is not available to share links")}
+
   defp check_exposure(_actor, _op), do: :ok
 
   # 07 §2.1: a model never passes secrets
