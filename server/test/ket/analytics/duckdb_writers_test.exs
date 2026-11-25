@@ -190,6 +190,10 @@ defmodule Ket.Analytics.DuckDBWritersTest do
     assert q(ctx.duck, "SELECT sum(requests) FROM ai_spend_15m WHERE env_id = {e:UUID}", e) == [
              [2]
            ]
+
+    # a content token: a retry after a timeout that did commit is dropped, not counted twice
+    assert q(ctx.duck, "SELECT count(*) FROM ket_insert_tokens WHERE token LIKE '%:ai_requests:%'") ==
+             [[1]]
   end
 
   defp ai_row(env, key) do
@@ -305,6 +309,9 @@ defmodule Ket.Analytics.DuckDBWritersTest do
     assert q(ctx.duck, "SELECT level, message FROM script_logs WHERE env_id = {e:UUID}", e) == [
              ["warn", "hello"]
            ]
+
+    assert q(ctx.duck, "SELECT count(*) FROM ket_insert_tokens WHERE token LIKE '%:script_%'") ==
+             [[2]]
   end
 
   test "the janitor expires rows past their TTL (per-row retention, fixed TTLs) and old insert tokens",

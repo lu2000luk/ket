@@ -7,7 +7,10 @@ defmodule Ket.Analytics.DuckDB do
       transaction with its insert token (exact replay dedup) and the rollups of its table.
     * Reads open a connection on the shared handle per statement and run under a timeout (`:timeout`, default
       30 s on `:read`, 10 min on `:batch`); duckdbex 0.7.1 has no interrupt, so a timed-out statement finishes in
-      the background and `cancel/2` is a no-op (`async_query: false`).
+      the background (the caller gets `:timeout` on time, not when it ends) and `cancel/2` is a no-op
+      (`async_query: false`).
+    * Deletes run in slices of `:chunk` rows (default 100k), one writer call each, so a large TTL delete
+      interleaves with ingest instead of holding the writer.
     * TTLs are `Ket.Analytics.Janitor` deletes; backups are file copies (`Ket.Analytics.DuckDB.Backup`).
 
   `conn:` takes the pool atoms (the node's owner) or an owner's name or pid (tests start their own).
@@ -166,10 +169,20 @@ defmodule Ket.Analytics.DuckDB do
 
   @impl true
   def delete(table, {where, params}, opts) do
-    {sql, params} =
-      Dialect.render(["DELETE FROM ", Writer.q(Writer.bare(table)), " WHERE ", where], params)
+    t = Writer.q(Writer.bare(table))
+    limit = Integer.to_string(Keyword.get(opts, :chunk, 100_000))
+    sub = ["SELECT rowid FROM ", t, " WHERE ", where, " LIMIT ", limit]
+    {sql, params} = Dialect.render(["DELETE FROM ", t, " WHERE rowid IN (", sub, ")"], params)
+    delete_chunks(sql, params, opts)
+  end
 
-    write(opts, &ok(Conn.query(&1, sql, params, :write)))
+  # until a slice deletes nothing; DuckDB's DELETE returns the count
+  defp delete_chunks(sql, params, opts) do
+    case write(opts, &Conn.query(&1, sql, params, :write)) do
+      {:ok, %Result{rows: [[n]]}} when is_integer(n) and n > 0 -> delete_chunks(sql, params, opts)
+      {:ok, _} -> :ok
+      error -> error
+    end
   end
 
   @impl true
@@ -179,9 +192,16 @@ defmodule Ket.Analytics.DuckDB do
     write(opts, &ok(Conn.query(&1, sql, params, :write)))
   end
 
-  # deleted rows are reclaimed at a checkpoint; the table rewrite of 11 §4.4 arrives with #195
+  # deleted rows are reclaimed at a checkpoint; the table rewrite of 11 §4.4 arrives with #195. An open read
+  # transaction refuses a plain CHECKPOINT: the rows are already gone, DuckDB reclaims at its next one.
   @impl true
-  def purge_physical(_table, opts), do: write(opts, &ok(Conn.query(&1, "CHECKPOINT", [], :write)))
+  def purge_physical(_table, opts) do
+    case write(opts, &Conn.query(&1, "CHECKPOINT", [], :write)) do
+      {:ok, _} -> :ok
+      {:error, %Error{message: m} = e} -> if m =~ "other transactions", do: :ok, else: {:error, e}
+      error -> error
+    end
+  end
 
   defp write(opts, fun) do
     case Owner.write(
@@ -232,20 +252,37 @@ defmodule Ket.Analytics.DuckDB do
     end
   end
 
+  # not a Task: shutting one down waits for its exit, and a process inside a dirty NIF exits only when the
+  # statement returns; here the caller stops waiting at the timeout and the reader dies whenever it can
   defp read(owner, fun, timeout) do
-    task =
-      Task.async(fn ->
-        try do
-          Owner.read(owner, fun)
-        rescue
-          e -> {:error, %Error{kind: :failed, message: Exception.message(e)}}
-        end
+    parent = self()
+    ref = make_ref()
+
+    {pid, mon} =
+      spawn_monitor(fn ->
+        result =
+          try do
+            Owner.read(owner, fun)
+          rescue
+            e -> {:error, %Error{kind: :failed, message: Exception.message(e)}}
+          end
+
+        send(parent, {ref, result})
       end)
 
-    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
-      {:ok, result} -> result
-      {:exit, reason} -> {:error, {:exit, reason}}
-      nil -> {:error, %Error{kind: :timeout, message: "DuckDB statement ran past #{timeout} ms"}}
+    receive do
+      {^ref, result} ->
+        Process.demonitor(mon, [:flush])
+        result
+
+      {:DOWN, ^mon, _, _, reason} ->
+        {:error, {:exit, reason}}
+    after
+      timeout ->
+        Process.exit(pid, :kill)
+        Process.demonitor(mon, [:flush])
+        receive do: ({^ref, _} -> :ok), after: (0 -> :ok)
+        {:error, %Error{kind: :timeout, message: "DuckDB statement ran past #{timeout} ms"}}
     end
   end
 

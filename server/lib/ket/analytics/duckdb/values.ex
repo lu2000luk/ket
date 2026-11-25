@@ -69,6 +69,11 @@ defmodule Ket.Analytics.DuckDB.Values do
   defp wrapped(e, args) when e in ["Enum8", "Enum16"], do: enum(args)
   defp wrapped("FixedString", n), do: {:fixed, String.to_integer(String.trim(n))}
   defp wrapped("Decimal", _), do: :float
+  defp wrapped("DateTime", _tz), do: {:datetime, 0}
+
+  defp wrapped("DateTime64", args),
+    do: {:datetime, args |> split() |> hd() |> String.trim() |> String.to_integer()}
+
   defp wrapped(name, _), do: scalar(name)
 
   @scalars %{
@@ -79,8 +84,7 @@ defmodule Ket.Analytics.DuckDB.Values do
     "Bool" => :bool,
     "Date" => :date,
     "Date32" => :date,
-    "DateTime" => :datetime,
-    "DateTime64" => :datetime,
+    "DateTime" => {:datetime, 0},
     "JSON" => :json
   }
 
@@ -119,17 +123,21 @@ defmodule Ket.Analytics.DuckDB.Values do
   def text(:json, s) when is_list(s), do: IO.iodata_to_binary(s)
   def text(:json, v), do: Jason.encode!(v)
 
-  def text(:datetime, nil), do: "1970-01-01 00:00:00"
+  # `{:datetime, p}`: truncated to the column's precision p, as ClickHouse stores it
+  def text({:datetime, _}, nil), do: "1970-01-01 00:00:00"
 
-  def text(:datetime, %DateTime{} = d),
-    do: d |> DateTime.shift_zone!("Etc/UTC") |> DateTime.to_naive() |> NaiveDateTime.to_iso8601()
+  def text({:datetime, p}, %DateTime{} = d),
+    do: text({:datetime, p}, d |> DateTime.shift_zone!("Etc/UTC") |> DateTime.to_naive())
 
-  def text(:datetime, %NaiveDateTime{} = d), do: NaiveDateTime.to_iso8601(d)
+  def text({:datetime, p}, %NaiveDateTime{microsecond: {us, _}} = d) do
+    unit = Integer.pow(10, 6 - min(p, 6))
+    NaiveDateTime.to_iso8601(%{d | microsecond: {div(us, unit) * unit, min(p, 6)}})
+  end
 
-  def text(:datetime, s) when is_integer(s),
-    do: s |> DateTime.from_unix!() |> then(&text(:datetime, &1))
+  def text({:datetime, p}, s) when is_integer(s),
+    do: s |> DateTime.from_unix!() |> then(&text({:datetime, p}, &1))
 
-  def text(:datetime, s) when is_binary(s), do: s
+  def text({:datetime, _}, s) when is_binary(s), do: s
 
   def text(:date, nil), do: "1970-01-01"
   def text(:date, %Date{} = d), do: Date.to_iso8601(d)
@@ -176,6 +184,14 @@ defmodule Ket.Analytics.DuckDB.Values do
   defp json({:nullable, t}, v), do: json(t, v)
   defp json(t, v) when t in [:int, :float], do: v |> then(&text(t, &1)) |> number()
   defp json(:bool, v), do: v in [true, 1]
+  # nested containers stay JSON values, not JSON strings inside the JSON
+  defp json({:array, _}, nil), do: []
+  defp json({:array, t}, list) when is_list(list), do: Enum.map(list, &json(t, &1))
+  defp json({:map, _, _}, nil), do: %{}
+  defp json({:map, k, v}, m), do: Map.new(m, fn {a, b} -> {text(k, a), json(v, b)} end)
+  defp json(:json, nil), do: %{}
+  defp json(:json, s) when is_binary(s), do: Jason.decode!(s)
+  defp json(:json, v), do: v
   defp json(t, v), do: text(t, v)
 
   defp number(s) do

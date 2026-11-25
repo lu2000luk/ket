@@ -102,12 +102,20 @@ defmodule Ket.Analytics.DuckDB.Writer do
   end
 
   defp append!(conn, table, rows) do
-    with {:ok, ap} <- Duckdbex.appender(conn, table),
-         :ok <- Duckdbex.appender_add_rows(ap, rows),
-         :ok <- Duckdbex.appender_close(ap) do
-      :ok
-    else
-      {:error, msg} -> raise Conn.error(msg, :write)
+    case Duckdbex.appender(conn, table) do
+      {:ok, ap} ->
+        # released here, so a failed appender never flushes into a later statement on this connection
+        try do
+          with :ok <- Duckdbex.appender_add_rows(ap, rows),
+               :ok <- Duckdbex.appender_close(ap),
+               do: :ok,
+               else: ({:error, msg} -> raise Conn.error(msg, :write))
+        after
+          Duckdbex.release(ap)
+        end
+
+      {:error, msg} ->
+        raise Conn.error(msg, :write)
     end
   end
 
@@ -126,6 +134,8 @@ defmodule Ket.Analytics.DuckDB.Writer do
       target = layout(spec.target)
       batch!(conn, target, out, "ket_rollup", :typed, "ket_rbatch")
       apply!(conn, target, "ket_rbatch")
+      Conn.exec!(conn, "DROP TABLE IF EXISTS temp.ket_rollup")
+      Conn.exec!(conn, "DROP TABLE IF EXISTS temp.ket_rbatch")
     end
 
     Conn.exec!(conn, "DROP TABLE IF EXISTS temp.ket_batch")

@@ -13,19 +13,22 @@ defmodule Ket.Analytics.RollupsTest do
   @env "0190c4d2-0000-7000-8000-0000000000e1"
   @zero "00000000-0000-0000-0000-000000000000"
   # recent (ClickHouse drops rows past their TTL at merge time) and at an hour start, so the fixture spans one hour
-  @t0 DateTime.utc_now()
+  # set per test (a module attribute is fixed at compile time: past the TTL in a cached run weeks later)
+  setup do
+    t0 =
+      DateTime.utc_now()
       |> DateTime.truncate(:second)
       |> Map.merge(%{minute: 0, second: 0})
       |> DateTime.add(-2 * 3600, :second)
 
-  setup do
+    Process.put(:t0, t0)
     fx = F.setup_db()
     on_exit(fn -> F.drop(fx) end)
     Map.merge(Ket.DuckDBFixture.start(), %{fx: fx})
   end
 
   defp u(n), do: "0190c4d2-0000-7000-8000-" <> String.pad_leading(Integer.to_string(n), 12, "0")
-  defp at(s), do: DateTime.add(@t0, s * 37, :second)
+  defp at(s), do: DateTime.add(Process.get(:t0), s * 37, :second)
 
   @ev ~w(env_id ts event uuid distinct_id user_id app_user_id session_id device_id client_id os os_version browser
     device_type device_model app_version country_code region city locale referring_domain utm_source utm_medium

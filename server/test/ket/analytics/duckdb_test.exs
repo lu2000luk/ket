@@ -298,14 +298,18 @@ defmodule Ket.Analytics.DuckDBTest do
     assert :ok = DuckDB.insert_select(:cohort_members, {sel, p.([1, 2, 3], 1, 0)}, conn: ctx.duck)
     assert :ok = DuckDB.insert_select(:cohort_members, {sel, p.([2], 2, 1)}, conn: ctx.duck)
 
+    # an older version is ignored by the upsert
+    assert :ok = DuckDB.insert_select(:cohort_members, {sel, p.([1], 0, 1)}, conn: ctx.duck)
+
     assert :ok =
-             DuckDB.insert_select(:cohort_members, {sel, p.([3], 0, 1)},
+             DuckDB.insert_select(:cohort_members, {sel, p.([3], 3, 1)},
                conn: ctx.duck,
                token: "c"
              )
 
+    # a newer version under a seen token: the token, not the version, drops it
     assert :ok =
-             DuckDB.insert_select(:cohort_members, {sel, p.([3], 0, 1)},
+             DuckDB.insert_select(:cohort_members, {sel, p.([3], 4, 0)},
                conn: ctx.duck,
                token: "c"
              )
@@ -314,7 +318,9 @@ defmodule Ket.Analytics.DuckDBTest do
              ctx.duck,
              "SELECT user_id::VARCHAR FROM cohort_members WHERE is_deleted = 0 ORDER BY user_id"
            ) ==
-             [[u(1)], [u(3)]]
+             [[u(1)]]
+
+    assert q(ctx.duck, "SELECT count(*) FROM ket_insert_tokens WHERE token = 'c'") == [[1]]
   end
 
   test "reads bind {name:Type} params; delete and update are synchronous", ctx do
@@ -355,7 +361,68 @@ defmodule Ket.Analytics.DuckDBTest do
     assert {:ok, %{rows: [%{"rows" => n}]}} =
              DuckDB.estimate({"SELECT * FROM heatmap_points", %{}}, conn: ctx.duck)
 
-    assert is_integer(n)
+    assert is_integer(n) and n >= 1
+  end
+
+  test "deletes run in slices until nothing matches", ctx do
+    assert :ok = insert(ctx, :heatmap_points, for(n <- 1..5, do: heat(n)), columns: @heat)
+    assert :ok = insert(ctx, :heatmap_points, [heat(6, 2)], columns: @heat)
+
+    assert :ok =
+             DuckDB.delete(:heatmap_points, {"x = {x:UInt16}", %{"x" => 1}},
+               conn: ctx.duck,
+               chunk: 2
+             )
+
+    assert q(ctx.duck, "SELECT x FROM heatmap_points") == [[2]]
+  end
+
+  test "a read past its timeout returns on time, while DuckDB still runs the statement", ctx do
+    started = System.monotonic_time(:millisecond)
+
+    assert {:error, %Error{kind: :timeout}} =
+             DuckDB.query({"SELECT sum(i) FROM range(5000000000) t(i)", %{}},
+               conn: ctx.duck,
+               timeout: 100
+             )
+
+    assert System.monotonic_time(:millisecond) - started < 1_000
+  end
+
+  test "an open read transaction neither fails the purge nor the backup", ctx do
+    assert :ok = insert(ctx, :heatmap_points, [heat(1, 1), heat(2, 2)], columns: @heat)
+    parent = self()
+
+    reader =
+      spawn(fn ->
+        Ket.Analytics.DuckDB.Owner.read(ctx.duck, fn c ->
+          {:ok, _} = Duckdbex.query(c, "BEGIN TRANSACTION")
+          {:ok, _} = Duckdbex.query(c, "SELECT count(*) FROM heatmap_points")
+          send(parent, :open)
+          receive do: (:done -> :ok)
+        end)
+      end)
+
+    assert_receive :open, 5_000
+    assert :ok = DuckDB.delete(:heatmap_points, {"x = 1", %{}}, conn: ctx.duck)
+    assert :ok = DuckDB.purge_physical(:heatmap_points, conn: ctx.duck)
+    assert {:ok, copy} = Backup.run(ctx.duck, checkpoint_retries: 0)
+    send(reader, :done)
+
+    {:ok, db} = Duckdbex.open(copy)
+    {:ok, c} = Duckdbex.connection(db)
+    {:ok, r} = Duckdbex.query(c, "SELECT x FROM ket.heatmap_points")
+    assert Duckdbex.fetch_all(r) == [[2]]
+  end
+
+  test "render/2 leaves placeholder text inside literals alone and refuses a name with two types" do
+    {sql, params} = D.render("SELECT " <> D.lit("it's {x:String}") <> ", {y:UInt8}", %{"y" => 1})
+    assert sql =~ "'it''s {x:String}', CAST($y AS "
+    assert params == %{"y" => 1}
+
+    assert_raise ArgumentError, ~r/two types/, fn ->
+      D.render("SELECT {a:UInt8}, {a:String}", %{"a" => 1})
+    end
   end
 
   test "describe/2 lists the stored columns with their logical types", ctx do
@@ -446,5 +513,18 @@ defmodule Ket.Analytics.DuckDBTest do
            ]
 
     assert Values.text(Values.ast("FixedString(4)"), <<1, 2>>) == "01020000"
+
+    # times truncated to the column precision, as ClickHouse stores them
+    t = ~U[2026-03-01 10:00:00.123456Z]
+    assert Values.text(Values.ast("DateTime64(3, 'UTC')"), t) == "2026-03-01T10:00:00.123"
+    assert Values.text(Values.ast("DateTime64(4)"), t) == "2026-03-01T10:00:00.1234"
+    assert Values.text(Values.ast("DateTime('UTC')"), t) == "2026-03-01T10:00:00"
+    assert Values.text(Values.ast("DateTime"), t) == "2026-03-01T10:00:00"
+
+    # nested containers are JSON values, not strings inside the JSON
+    assert Values.text(Values.ast("Array(Array(UInt8))"), [[1, 2], []]) == "[[1,2],[]]"
+
+    assert Values.text(Values.ast("Map(String, Array(String))"), %{"a" => ["x"]}) ==
+             ~s({"a":["x"]})
   end
 end
