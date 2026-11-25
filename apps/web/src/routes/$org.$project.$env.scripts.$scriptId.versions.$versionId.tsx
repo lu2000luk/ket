@@ -380,6 +380,10 @@ function Diff({ from, to, fromLabel }: { from: string; to: string; fromLabel: st
             </Alert>
           )}
           <ChangeChips diff={diff} />
+          {/* sources gone (purged) or failing: one error, and each file falls back to its patch */}
+          {view === "split" && sources.isError && (
+            <QueryError error={sources.error} retry={() => sources.refetch()} className="" />
+          )}
           {files.length === 0 ? (
             <p className="text-body text-muted-foreground">{t("versions.no_file_changes")}</p>
           ) : (
@@ -396,14 +400,8 @@ function Diff({ from, to, fromLabel }: { from: string; to: string; fromLabel: st
                     }
                   />
                 </div>
-                {view === "split" ? (
-                  sources.isError ? (
-                    <QueryError
-                      error={sources.error}
-                      retry={() => sources.refetch()}
-                      className="m-3"
-                    />
-                  ) : !sources.data ? (
+                {view === "split" && !sources.isError ? (
+                  !sources.data ? (
                     <Skeleton className="h-40 w-full rounded-none" />
                   ) : (
                     <div

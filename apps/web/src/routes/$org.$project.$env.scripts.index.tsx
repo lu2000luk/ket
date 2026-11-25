@@ -2,7 +2,15 @@
 // and filters, the hook registry of this env, a new-script dialog, and the script settings sheet (ctx capture rate
 // of this env, the project's network egress).
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { FileCode2, GitBranch, Plus, Search, Settings2, SquareTerminal } from "lucide-react";
+import {
+  FileCode2,
+  GitBranch,
+  Plus,
+  Search,
+  Settings2,
+  SquareTerminal,
+  TriangleAlert,
+} from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
@@ -10,6 +18,7 @@ import { Page, PageHeader, Section } from "@/components/page";
 import { Ago, EnvLink, Mono, useBase } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -253,6 +262,13 @@ function ScriptsPage() {
           </>
         }
       />
+      {/* shortcut: one page of 200 each, upgrade to paging when a project nears that many scripts */}
+      {!!(scripts.data?.next || active.data?.next || paused.data?.next) && (
+        <Alert variant="warning">
+          <TriangleAlert aria-hidden />
+          <AlertDescription>{t("scripts.list_truncated")}</AlertDescription>
+        </Alert>
+      )}
       {scripts.isError ? (
         <QueryError error={scripts.error} retry={() => scripts.refetch()} className="" />
       ) : all && all.length === 0 ? (
@@ -428,7 +444,9 @@ function SettingsSheet({
   const [rate, setRate] = useState<string | null>(null);
   const [allow, setAllow] = useState<string | null>(null);
   const [deny, setDeny] = useState<string | null>(null);
-  const writable = can(project, "scripts:write");
+  // script_settings.update needs scripts:deploy, script_egress.update scripts:admin (the server checks the same)
+  const rateWritable = can(project, "scripts:deploy");
+  const egressWritable = can(project, "scripts:admin");
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -459,11 +477,11 @@ function SettingsSheet({
                 step={0.001}
                 value={rate ?? String(settings.data?.capture_ok_rate ?? "")}
                 onChange={(e) => setRate(e.target.value)}
-                disabled={!writable}
+                disabled={!rateWritable}
               />
               <FieldDescription>{t("scripts.capture_rate_body")}</FieldDescription>
             </Field>
-            {writable && (
+            {rateWritable && (
               <div>
                 <Button type="submit" variant="outline" size="sm" loading={saveRate.isPending}>
                   {t("common.save")}
@@ -490,7 +508,7 @@ function SettingsSheet({
                 className="font-mono text-mono"
                 value={allow ?? (egress.data?.allow_hosts ?? []).join("\n")}
                 onChange={(e) => setAllow(e.target.value)}
-                disabled={!writable}
+                disabled={!egressWritable}
               />
             </Field>
             <Field className="w-full">
@@ -500,14 +518,14 @@ function SettingsSheet({
                 className="font-mono text-mono"
                 value={deny ?? (egress.data?.deny_hosts ?? []).join("\n")}
                 onChange={(e) => setDeny(e.target.value)}
-                disabled={!writable}
+                disabled={!egressWritable}
               />
               <FieldDescription>{t("scripts.hosts_body")}</FieldDescription>
             </Field>
             <div className="flex items-center gap-2 text-body">
               <Switch
                 checked={!!egress.data?.block_private_network}
-                disabled={!writable || egress.isPending}
+                disabled={!egressWritable || egress.isPending}
                 onCheckedChange={(v) =>
                   saveEgress.mutate({ project_id: project.id, block_private_network: v })
                 }
@@ -515,7 +533,7 @@ function SettingsSheet({
               />
               {t("scripts.block_private")}
             </div>
-            {writable && (
+            {egressWritable && (
               <div>
                 <Button type="submit" variant="outline" size="sm" loading={saveEgress.isPending}>
                   {t("common.save")}

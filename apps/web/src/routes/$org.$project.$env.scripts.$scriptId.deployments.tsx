@@ -332,7 +332,13 @@ function Canary({ scriptId, deploy }: { scriptId: string; deploy: boolean }) {
         {c && (
           <StatusBadge
             tone={c.action === "rollback" ? "error" : c.action === "hold" ? "neutral" : "info"}
-            label={t("canary.next_action", { action: c.action ?? "" })}
+            label={
+              c.action === "step"
+                ? t("canary.next_action_step", {
+                    percent: bpToPercent(c.next_rollout_bp ?? undefined),
+                  })
+                : t(`canary.next_action_${c.action ?? "hold"}`)
+            }
           />
         )}
       </PanelHead>

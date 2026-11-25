@@ -129,7 +129,8 @@ function InvocationList() {
     {
       id: "time",
       header: t("invocations.time"),
-      className: "w-44",
+      // not the grid's flexible first column: the error column takes the free width instead
+      className: "w-36 min-w-28 max-w-none",
       cell: (r) => (
         <button
           type="button"
@@ -145,7 +146,7 @@ function InvocationList() {
     {
       id: "hook",
       header: t("invocations.hook"),
-      className: "w-56",
+      className: "w-48",
       title: (r) => r.hook ?? undefined,
       cell: (r) => <span className="font-mono text-mono">{r.hook}</span>,
     },
@@ -185,6 +186,7 @@ function InvocationList() {
     {
       id: "error",
       header: t("invocations.error"),
+      className: "w-full max-w-0",
       title: (r) => errorText(r) || undefined,
       cell: (r) =>
         errorText(r) ? (
