@@ -91,7 +91,7 @@ defmodule Ket.Agent do
   @spec send_message(Actor.t(), map(), String.t(), map()) ::
           {:ok, AgentRun.t()} | {:error, Error.t()}
   def send_message(actor, target, run_id, attrs) do
-    with {:ok, run} <- owned(actor, target, run_id),
+    with {:ok, run} <- owned(actor, target, run_id, :own),
          {:ok, pid} <- ensure(run, actor) do
       GenServer.call(pid, {:message, message(attrs)}, 30_000)
     end
@@ -100,7 +100,7 @@ defmodule Ket.Agent do
   @doc "Cancels a run: aborts the model call in flight; pending calls are answered not applied (07 §5.4)."
   @spec cancel(Actor.t(), map(), String.t()) :: {:ok, AgentRun.t()} | {:error, Error.t()}
   def cancel(actor, target, run_id) do
-    with {:ok, run} <- owned(actor, target, run_id), do: cancel_run(run, actor)
+    with {:ok, run} <- owned(actor, target, run_id, :admin), do: cancel_run(run, actor)
   end
 
   defp cancel_run(run, actor) do
@@ -273,13 +273,14 @@ defmodule Ket.Agent do
     end
   end
 
-  # commands: the run's own member, or an agent admin
-  defp owned(actor, target, run_id) do
+  # commands: the run's own member, or an agent admin (cancel only: a message acts with the owner's permissions)
+  defp owned(actor, target, run_id, who) do
     with {:ok, run} <- visible(actor, target, run_id),
          {:ok, member_id} <- member(actor) do
-      if run.member_id == member_id or Authz.can?(actor, "agent:admin", target),
-        do: {:ok, run},
-        else: {:error, Error.new(:forbidden, "only the run's member can command it")}
+      if run.member_id == member_id or
+           (who == :admin and Authz.can?(actor, "agent:admin", target)),
+         do: {:ok, run},
+         else: {:error, Error.new(:forbidden, "only the run's member can command it")}
     end
   end
 
