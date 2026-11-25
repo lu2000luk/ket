@@ -16,6 +16,7 @@ defmodule Ket.Authz do
   | `:api_key` (`sk` only) | every non org-level permission of its environment and project (01 §4.3), ∩ its grants if set |
   | `:service_account` (`sat`) | its grants only (a legacy row without grants: nothing) |
   | `:script` | what its explicit `scopes` list (the deployment's granted capabilities) covers; never `:all`, never project-admin-only or org-level permissions (03 §9.4) |
+  | `:share` | `insights:read` in its environment only (the token of a public link, `shares.view`, 08 §2.14) |
   | others (`pk`, `vk`) | nothing |
 
   Grants (`Ket.Keys.Grants`): a grant covers a check when its `perm` covers the permission (or its `role`'s matrix
@@ -35,9 +36,10 @@ defmodule Ket.Authz do
     config secrets connectors jobs ai pipelines messaging offers audiences alerts compliance audit members instance
     agent mcp projects keys artifacts issues releases dsr)
   @actions ~w(read write delete deploy admin)
-  # `mcp:connect`: a `pat`/`sat` may open an MCP session (07 §4.10, R-19)
+  # `mcp:connect`: a `pat`/`sat` may open an MCP session (07 §4.10, R-19); `dashboards:share`: public links and
+  # embeds (08 §2.14)
   @specials ~w(pii:read data:export members:manage secrets:reveal scripts:grant ai:debug messaging:send
-    audiences:sync instance:admin mcp:connect)
+    audiences:sync instance:admin mcp:connect dashboards:share)
   # granted only by org owner/admin (06 §10: audit:read and compliance:admin are org-level)
   @org_only_resources ~w(members instance audit)
   @org_only ~w(compliance:admin)
@@ -207,6 +209,9 @@ defmodule Ket.Authz do
     do:
       is_list(scopes) and res.project_id != nil and not restricted?(perm) and
         perm not in @specials
+
+  # a public share link (08 §2.14, `KetWeb.OpsRouter`): only the read `shares.view` needs, in its environment
+  defp kind_grants?(%Actor{kind: :share}, "insights:read", res), do: res.env_id != nil
 
   defp kind_grants?(_actor, _perm, _res), do: false
 

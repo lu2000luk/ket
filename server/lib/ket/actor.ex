@@ -23,7 +23,8 @@ defmodule Ket.Actor do
   ]
 
   @type t :: %__MODULE__{
-          kind: :member | :service_account | :api_key | :agent | :mcp | :script | :system,
+          kind:
+            :member | :service_account | :api_key | :agent | :mcp | :script | :system | :share,
           id: String.t(),
           org_id: String.t() | nil,
           on_behalf_of: String.t() | nil,

@@ -550,6 +550,10 @@ export const OPS = {
   "secrets.list": ["GET", "/projects/{project_id}/secrets", "List project secrets"],
   "secrets.reveal": ["POST", "/projects/{project_id}/secrets/{name}/reveal", "Reveal a secret's value"],
   "secrets.rotate": ["POST", "/projects/{project_id}/secrets/{name}/rotate", "Set a new value of a secret in an environment"],
+  "shares.create": ["POST", "/environments/{env_id}/shares", "Create a public link or embed"],
+  "shares.list": ["GET", "/orgs/{org_id}/shares", "List public links and embeds"],
+  "shares.revoke": ["POST", "/environments/{env_id}/shares/{id}/revoke", "Revoke a public link or embed"],
+  "shares.view": ["POST", "/shares/view", "View a public link or embed"],
   "sql.column_values": ["GET", "/environments/{env_id}/schema/values", "Sample values of a SQL view column"],
   "sql.download": ["POST", "/environments/{env_id}/sql/download", "Download a SQL query's result"],
   "sql.estimate": ["POST", "/environments/{env_id}/sql/estimate", "Estimate what a SQL query reads"],
@@ -597,4 +601,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","alerts:read","alerts:write","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;

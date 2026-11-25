@@ -20,6 +20,7 @@ defmodule KetWeb do
       Ket.Idempotency,
       Ket.ID,
       Ket.Ingest,
+      Ket.Insights,
       Ket.AI,
       Ket.Keys,
       Ket.Ops,

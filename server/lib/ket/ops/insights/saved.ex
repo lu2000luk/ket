@@ -525,7 +525,7 @@ defmodule Ket.Ops.Insights.Run do
       case i.query do
         %{"kind" => "sql"} = q -> run_sql(actor, q, input, opts)
         # an AST insight's `viz` is the dashboard's display options, not part of the AST
-        q -> run_ast(actor, Map.delete(q, "viz"), input, opts)
+        q -> run_ast(actor, Map.delete(q, "viz"), input.refresh, opts)
       end
     end
   end
@@ -557,13 +557,15 @@ defmodule Ket.Ops.Insights.Run do
       else: {:error, Error.new(:forbidden, "a SQL insight needs sql:read")}
   end
 
-  defp run_ast(actor, q, input, opts) do
+  @doc false
+  # also `shares.view` (08 §2.14): a stored AST run in the target environment; `refresh` skips the cache read
+  def run_ast(actor, q, refresh, opts) do
     t = opts[:target]
 
     Insights.run(
       q,
-      Keyword.merge(Keyword.take(opts, [:conn]),
-        cache: if(input.refresh, do: :refresh, else: true),
+      Keyword.merge(Keyword.take(opts, [:conn, :executor]),
+        cache: if(refresh, do: :refresh, else: true),
         config_version: t.env.config_version,
         env_id: t.env_id,
         timezone: Tenancy.get_project(t.project_id).timezone,

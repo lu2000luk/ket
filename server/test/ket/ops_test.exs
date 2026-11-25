@@ -226,13 +226,16 @@ defmodule Ket.OpsTest do
 
         schema = op.input.schema()
         id = Map.fetch!(%{org: :org_id, project: :project_id, environment: :env_id}, op.scope)
-        assert id in schema.required, "#{op.name}: input must require #{id}"
+
+        # the public `shares.view` (08 §2.14): its token names the environment, the router fills env_id in
+        public = op.name == "shares.view"
+        assert public or id in schema.required, "#{op.name}: input must require #{id}"
         assert schema.additionalProperties == false, "#{op.name}: additionalProperties: false"
         assert Enum.all?(op.sensitive_inputs, &Map.has_key?(schema.properties, &1)), op.name
 
         {_method, path} = op.http
         assert String.starts_with?(path, "/api/v1/"), op.name
-        assert String.contains?(path, ":#{id}"), "#{op.name}: path must carry :#{id}"
+        assert public or String.contains?(path, ":#{id}"), "#{op.name}: path must carry :#{id}"
         assert match?(%OpenApiSpex.Schema{}, op.output.schema()), op.name
 
         for %{input: input} <- op.examples,

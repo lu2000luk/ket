@@ -1,0 +1,277 @@
+defmodule Ket.Ops.SharesTest do
+  # 08 §2.14 (OD-15): public links and embeds. The view runs stored insights with a stubbed ClickHouse executor;
+  # the router test goes through `KetWeb.PathDispatch` like production. Shares the rate-limit table: not async.
+  use Ket.RepoCase, async: false
+
+  alias Ket.{Actor, Error, Ops, Tenancy}
+  alias Ket.Insights.Shares
+  alias Ket.Query.Result
+  alias Ket.Tenancy.{Member, ProjectGrant}
+
+  setup do
+    {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    {:ok, p} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+    {:ok, env} =
+      Tenancy.create_environment(%{project_id: p.id, slug: "prod", name: "P", kind: :production})
+
+    mem = Repo.insert!(%Member{email: "a#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%ProjectGrant{project_id: p.id, member_id: mem.id, role: "project_admin"})
+    actor = %Actor{kind: :member, id: mem.id, org_id: org.id, request_id: "req-1"}
+
+    {:ok, trend} =
+      Ops.run("insights.create", actor, %{
+        "project_id" => p.id,
+        "name" => "Signups",
+        "query" => %{
+          "kind" => "trends",
+          "date_range" => %{"from" => "-30d"},
+          "series" => [%{"event" => "signup", "math" => "total"}],
+          "filters" => [%{"scope" => "event", "prop" => "plan", "op" => "eq", "value" => "pro"}]
+        }
+      })
+
+    {:ok, sql} =
+      Ops.run("insights.create", actor, %{
+        "project_id" => p.id,
+        "name" => "Orders",
+        "query" => %{"kind" => "sql", "query" => "SELECT count() AS orders FROM events"}
+      })
+
+    {:ok, d} =
+      Ops.run("dashboards.create", actor, %{
+        "project_id" => p.id,
+        "name" => "Growth",
+        "tiles" => [
+          %{"id" => "chart", "type" => "insight", "insight_id" => trend.id},
+          %{"id" => "num", "type" => "stat", "insight_id" => trend.id},
+          %{"id" => "orders", "type" => "insight", "insight_id" => sql.id},
+          %{"id" => "notes", "type" => "text", "text" => "## Notes"}
+        ],
+        "variables" => %{"range" => "30d"}
+      })
+
+    %{org: org, p: p, env: env, actor: actor, trend: trend.id, sql: sql.id, dash: d.id}
+  end
+
+  defp create(c, params),
+    do: Ops.run("shares.create", c.actor, Map.put(params, "env_id", c.env.id))
+
+  defp share_actor(s),
+    do: %Actor{
+      kind: :share,
+      id: s.id,
+      org_id: s.org_id,
+      env_ids: [s.env_id],
+      scopes: ["insights:read"],
+      request_id: "r"
+    }
+
+  defp view(c, token, extra \\ %{}, opts \\ []) do
+    {:ok, s} = Shares.authenticate(token)
+    params = Map.merge(%{"token" => token, "env_id" => c.env.id}, extra)
+    Ops.run("shares.view", share_actor(s), params, opts)
+  end
+
+  defp exec(test) do
+    fn compiled, _opts ->
+      send(test, {:sql, compiled})
+      {:ok, %Result{rows: [], meta: %{}}}
+    end
+  end
+
+  # every statement the stubbed executor got, as text
+  defp sent(acc \\ "") do
+    receive do
+      {:sql, c} -> sent(acc <> inspect(c))
+    after
+      0 -> acc
+    end
+  end
+
+  test "create a link, list it, view the layout, revoke it", c do
+    assert {:ok, %{token: "ket_shr_" <> rest = token, url: url, embed_secret: nil, share: share}} =
+             create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+
+    assert byte_size(rest) == 43
+    assert String.ends_with?(url, "/s/" <> token)
+    assert %{mode: "link", status: "active", target_name: "Growth", signed: false} = share
+    assert share.token_hint == String.slice(token, -4, 4)
+
+    assert {:ok, %{shares: [%{id: id}], next: nil}} =
+             Ops.run("shares.list", c.actor, %{"org_id" => c.org.id, "env_id" => c.env.id})
+
+    assert {:ok, %{target: target, range: "30d", ranges: ["1h", "24h", "7d", "30d", "90d"]}} =
+             view(c, token)
+
+    assert %{type: "dashboard", name: "Growth", tiles: tiles} = target
+    assert [%{id: "chart", available: true}, %{id: "num", available: true}, orders, notes] = tiles
+    assert %{id: "orders", available: false} = orders
+    assert %{id: "notes", available: true, text: "## Notes"} = notes
+    # query definitions never leave the server
+    refute Map.has_key?(hd(tiles).insight, :query)
+
+    assert {:ok, %{status: "revoked"}} =
+             Ops.run("shares.revoke", c.actor, %{"env_id" => c.env.id, "id" => id})
+
+    assert :error = Shares.authenticate(token)
+
+    assert {:ok, %{shares: []}} =
+             Ops.run("shares.list", c.actor, %{"org_id" => c.org.id, "env_id" => c.env.id})
+
+    assert {:ok, %{shares: [%{status: "revoked"}]}} =
+             Ops.run("shares.list", c.actor, %{
+               "org_id" => c.org.id,
+               "project_id" => c.p.id,
+               "include_revoked" => true
+             })
+  end
+
+  test "a tile runs its stored insight with the locked filters; SQL tiles do not run", c do
+    {:ok, %{token: token}} =
+      create(c, %{
+        "target_type" => "dashboard",
+        "target_id" => c.dash,
+        "locked_filters" => [
+          %{"scope" => "event", "prop" => "tenant", "op" => "eq", "value" => "t-42"}
+        ]
+      })
+
+    assert {:ok, %{result: %{kind: "trends"}}} =
+             view(c, token, %{"tile_id" => "chart"}, executor: exec(self()))
+
+    assert sent() =~ "t-42"
+
+    assert {:error, %Error{code: :invalid_input}} = view(c, token, %{"tile_id" => "orders"})
+    assert {:error, %Error{code: :not_found}} = view(c, token, %{"tile_id" => "nope"})
+  end
+
+  test "query_for merges ranges, intervals, filters and the stat comparison" do
+    q = %{"kind" => "trends", "filters" => [%{"prop" => "a"}], "viz" => %{"type" => "bar"}}
+    f = [%{"prop" => "tenant", "op" => "eq", "value" => "x"}]
+
+    assert %{
+             "date_range" => %{"from" => "-24h"},
+             "interval" => "hour",
+             "filters" => [%{"prop" => "a"}, %{"prop" => "tenant"}],
+             "compare" => "previous_period"
+           } = out = Shares.query_for(q, %{range: "24h", filters: f, compare: true})
+
+    refute Map.has_key?(out, "viz")
+    assert %{"interval" => "week"} = Shares.query_for(q, %{range: "90d", interval: "week"})
+    refute Map.has_key?(Shares.query_for(%{"kind" => "paths"}, %{range: "7d"}), "interval")
+  end
+
+  test "ranges stay within max_range_days", c do
+    {:ok, %{token: token}} =
+      create(c, %{"target_type" => "insight", "target_id" => c.trend, "max_range_days" => 7})
+
+    # the dashboard default is not there for an insight share: 7d
+    assert {:ok,
+            %{range: "7d", ranges: ["1h", "24h", "7d"], target: %{type: "insight", tiles: [_]}}} =
+             view(c, token)
+
+    assert {:error, %Error{code: :invalid_input}} = view(c, token, %{"range" => "30d"})
+  end
+
+  test "SQL insights, bad origins and origins on links are refused", c do
+    assert {:error, %Error{code: :invalid_input}} =
+             create(c, %{"target_type" => "insight", "target_id" => c.sql})
+
+    assert {:error, %Error{code: :invalid_input}} =
+             create(c, %{
+               "target_type" => "dashboard",
+               "target_id" => c.dash,
+               "mode" => "embed",
+               "allowed_origins" => ["https://*.example.com"]
+             })
+
+    assert {:error, %Error{code: :invalid_input}} =
+             create(c, %{
+               "target_type" => "dashboard",
+               "target_id" => c.dash,
+               "allowed_origins" => ["https://a.example.com"]
+             })
+
+    assert {:error, %Error{code: :not_found}} =
+             create(c, %{"target_type" => "dashboard", "target_id" => c.trend})
+  end
+
+  test "signed embeds need a valid, fresh signature; signed filters are added", c do
+    {:ok, %{token: token, embed_secret: key, share: share}} =
+      create(c, %{
+        "target_type" => "dashboard",
+        "target_id" => c.dash,
+        "mode" => "embed",
+        "allowed_origins" => ["https://admin.example.com"],
+        "signed" => true
+      })
+
+    assert share.signed
+    {:ok, s} = Shares.authenticate(token)
+    assert Shares.frame_ancestors(s) == "frame-ancestors https://admin.example.com"
+
+    assert {:error, %Error{code: :not_found}} = view(c, token)
+
+    exp = System.os_time(:second) + 600
+    f = Base.url_encode64(Jason.encode!(%{"tenant" => "t-7"}), padding: false)
+    sig = Shares.sign(key, token, exp, f)
+    signed = %{"exp" => exp, "filters" => f, "sig" => sig}
+
+    assert {:ok, %{target: %{name: "Growth"}}} = view(c, token, signed)
+
+    assert {:ok, %{result: %{kind: "trends"}}} =
+             view(c, token, Map.put(signed, "tile_id", "chart"), executor: exec(self()))
+
+    assert sent() =~ "t-7"
+
+    # tampered filters, a wrong key, an expiry past 24 h
+    other = Base.url_encode64(Jason.encode!(%{"tenant" => "t-8"}), padding: false)
+    assert {:error, %Error{code: :not_found}} = view(c, token, %{signed | "filters" => other})
+
+    assert {:error, %Error{code: :not_found}} =
+             view(c, token, %{signed | "sig" => Shares.sign("nope", token, exp, f)})
+
+    far = exp + 2 * 86_400
+
+    assert {:error, %Error{code: :not_found}} =
+             view(c, token, %{signed | "exp" => far, "sig" => Shares.sign(key, token, far, f)})
+  end
+
+  test "members without dashboards:share cannot create or list", c do
+    m = Repo.insert!(%Member{email: "v#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%ProjectGrant{project_id: c.p.id, member_id: m.id, role: "developer"})
+    dev = %Actor{kind: :member, id: m.id, org_id: c.org.id, request_id: "r"}
+
+    assert {:error, %Error{code: :forbidden}} =
+             Ops.run("shares.create", dev, %{
+               "env_id" => c.env.id,
+               "target_type" => "dashboard",
+               "target_id" => c.dash
+             })
+  end
+
+  describe "POST /api/v1/shares/view" do
+    defp post(body) do
+      Plug.Test.conn(:post, "/api/v1/shares/view", Jason.encode!(body))
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+      |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+    end
+
+    test "the token is the credential; unknown and revoked tokens are 404", c do
+      {:ok, %{token: token, share: %{id: id}}} =
+        create(c, %{"target_type" => "dashboard", "target_id" => c.dash})
+
+      conn = post(%{"token" => token})
+      assert conn.status == 200, conn.resp_body
+      assert %{"target" => %{"name" => "Growth"}} = Jason.decode!(conn.resp_body)
+      assert ["no-store"] = Plug.Conn.get_resp_header(conn, "cache-control")
+
+      assert post(%{}).status == 401
+      assert post(%{"token" => "ket_shr_" <> String.duplicate("a", 43)}).status == 404
+
+      {:ok, _} = Ops.run("shares.revoke", c.actor, %{"env_id" => c.env.id, "id" => id})
+      assert post(%{"token" => token}).status == 404
+    end
+  end
+end

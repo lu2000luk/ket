@@ -1,0 +1,689 @@
+defmodule Ket.Ops.Shares.Share do
+  @moduledoc false
+  # a public link or embed (`shl_`, 08 §2.14) as members see it: never the token or the embed key
+  require OpenApiSpex
+  alias Ket.Insights.{Dashboards, Saved, Shares}
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "Share",
+    type: :object,
+    properties: %{
+      id: %Schema{type: :string, description: "`shl_` id"},
+      org_id: %Schema{type: :string},
+      project_id: %Schema{type: :string},
+      env_id: %Schema{type: :string},
+      target_type: %Schema{type: :string, enum: ["dashboard", "insight"]},
+      target_id: %Schema{type: :string},
+      target_name: %Schema{
+        type: :string,
+        nullable: true,
+        description: "null when the target was deleted"
+      },
+      mode: %Schema{type: :string, enum: ["link", "embed"]},
+      label: %Schema{type: :string, nullable: true},
+      token_hint: %Schema{type: :string, description: "the token's last 4 characters"},
+      signed: %Schema{type: :boolean, description: "embed URLs must be signed with the embed key"},
+      allowed_origins: %Schema{type: :array, items: %Schema{type: :string}},
+      locked_filters: %Schema{
+        type: :array,
+        items: %Schema{type: :object, additionalProperties: true}
+      },
+      max_range_days: %Schema{type: :integer},
+      status: %Schema{type: :string, enum: ["active", "expired", "revoked"]},
+      expires_at: %Schema{type: :string, format: :"date-time"},
+      revoked_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      last_viewed_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      created_by: %Schema{type: :string},
+      created_at: %Schema{type: :string, format: :"date-time"}
+    }
+  })
+
+  @fields ~w(id org_id project_id env_id target_type target_id mode label token_hint allowed_origins
+    locked_filters max_range_days expires_at revoked_at last_viewed_at created_by)a
+
+  @doc false
+  def render(s, name \\ :lookup),
+    do:
+      s
+      |> Map.take(@fields)
+      |> Map.merge(%{
+        target_name: if(name == :lookup, do: target_name(s), else: name),
+        signed: s.embed_secret_enc != nil,
+        status: Shares.status(s),
+        created_at: s.inserted_at
+      })
+
+  @doc false
+  def target_name(%{target_type: "dashboard"} = s),
+    do: name(Dashboards.get(s.project_id, s.target_id))
+
+  def target_name(s), do: name(Saved.get(s.project_id, s.target_id))
+
+  defp name({:ok, x}), do: x.name
+  defp name(_), do: nil
+
+  @doc false
+  def example(overrides \\ %{}),
+    do:
+      Map.merge(
+        %{
+          id: "shl_01h455vb4pex5vsknk084sn02q",
+          org_id: "org_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          target_type: "dashboard",
+          target_id: "dsh_01h455vb4pex5vsknk084sn02q",
+          target_name: "Growth",
+          mode: "embed",
+          label: "Customer admin panel",
+          token_hint: "x9Qa",
+          signed: true,
+          allowed_origins: ["https://admin.example.com"],
+          locked_filters: [],
+          max_range_days: 90,
+          status: "active",
+          expires_at: "2026-04-01T10:00:00.000Z",
+          revoked_at: nil,
+          last_viewed_at: nil,
+          created_by: "mem_01h455vb4pex5vsknk084sn02q",
+          created_at: "2026-03-01T10:00:00.000Z"
+        },
+        overrides
+      )
+end
+
+defmodule Ket.Ops.Shares.Create do
+  @moduledoc "Op `shares.create` (08 §2.14)."
+
+  alias Ket.Insights.Shares
+  alias Ket.Ops.Shares.Share
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "SharesCreateInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{
+          type: :string,
+          description: "Environment id (`env_...`) whose data the share shows"
+        },
+        target_type: %Schema{type: :string, enum: ["dashboard", "insight"]},
+        target_id: %Schema{
+          type: :string,
+          description: "`dsh_` or `ins_` id (SQL insights cannot be shared)"
+        },
+        mode: %Schema{type: :string, enum: ["link", "embed"], description: "default link"},
+        label: %Schema{type: :string, maxLength: 200},
+        expires_in_days: %Schema{
+          type: :integer,
+          minimum: 1,
+          maximum: 365,
+          description: "default 30"
+        },
+        allowed_origins: %Schema{
+          type: :array,
+          maxItems: 20,
+          items: %Schema{type: :string},
+          description: "embed only: exact origins allowed to frame it (https://app.example.com)"
+        },
+        locked_filters: %Schema{
+          type: :array,
+          maxItems: 20,
+          items: %Schema{type: :object, additionalProperties: true},
+          description: "AST filters always applied server-side"
+        },
+        max_range_days: %Schema{
+          type: :integer,
+          minimum: 1,
+          maximum: 365,
+          description: "default 90"
+        },
+        signed: %Schema{
+          type: :boolean,
+          description: "embed only: issue an embed key; URLs must then be signed"
+        }
+      },
+      required: [:env_id, :target_type, :target_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "SharesCreateOutput",
+      type: :object,
+      properties: %{
+        share: Share,
+        token: %Schema{type: :string, description: "`ket_shr_…`, shown once"},
+        url: %Schema{type: :string, description: "the public page, `<KET_PUBLIC_URL>/s/<token>`"},
+        embed_secret: %Schema{
+          type: :string,
+          nullable: true,
+          description: "signed embeds: the HMAC key, shown once"
+        }
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "shares.create",
+    summary: "Create a public link or embed",
+    description: """
+    Shares a dashboard or a saved (non-SQL) insight read-only with people who have no Ket account: mode `link`
+    is a page at `/s/<token>`, mode `embed` the same page framed by `allowed_origins`. Viewers only run the
+    target's stored queries under `locked_filters`, pick a range up to `max_range_days` and refresh. The token
+    (and, with `signed`, the embed key) is returned once. A signed embed URL appends `exp` (unix, ≤ now + 24 h),
+    `filters` (base64url JSON, added to the locked filters, e.g. one tenant) and `sig` = base64url
+    HMAC-SHA256(key, "<token>.<exp>.<filters>"). Expires after `expires_in_days` (default 30, max 365).
+    """,
+    permission: "dashboards:share",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/environments/:env_id/shares"},
+    risk: :write,
+    confirm: :always,
+    toolset: :insights,
+    secret_output: true,
+    undo: {:inverse, "shares.revoke"},
+    examples: [
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          target_type: "dashboard",
+          target_id: "dsh_01h455vb4pex5vsknk084sn02q",
+          mode: "embed",
+          allowed_origins: ["https://admin.example.com"],
+          signed: true
+        },
+        output: %{
+          share: Share.example(),
+          token: "ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa",
+          url: "https://ket.example.com/s/ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa",
+          embed_secret: "Zx8…"
+        },
+        note: "a signed embed for one admin panel"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    attrs = input |> Ket.Op.params() |> Map.delete(:env_id)
+
+    with {:ok, s, token, secret} <- Shares.create(opts[:target], attrs, actor.id) do
+      share = Share.render(s)
+
+      {:ok, %{share: share, token: token, url: url(token), embed_secret: secret},
+       %{
+         id: [nil, s.id],
+         target_type: [nil, s.target_type],
+         target_id: [nil, s.target_id],
+         mode: [nil, s.mode],
+         expires_at: [nil, s.expires_at]
+       }}
+    end
+  end
+
+  defp url(token) do
+    base = Application.get_env(:ket, :boot, [])[:public_url] || "http://localhost:8080"
+    String.trim_trailing(base, "/") <> "/s/" <> token
+  end
+end
+
+defmodule Ket.Ops.Shares.List do
+  @moduledoc "Op `shares.list` (08 §2.14)."
+
+  alias Ket.Insights.Shares
+  alias Ket.Ops.{Page, Shares.Share}
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Page
+
+    OpenApiSpex.schema(%{
+      title: "SharesListInput",
+      type: :object,
+      properties:
+        Map.merge(Page.input(), %{
+          org_id: %Schema{type: :string, description: "Org id (`org_...`)"},
+          project_id: %Schema{type: :string, description: "only this project's shares"},
+          env_id: %Schema{type: :string, description: "only this environment's shares"},
+          target_id: %Schema{
+            type: :string,
+            description: "only the shares of this dashboard or insight"
+          },
+          include_revoked: %Schema{type: :boolean, description: "default false"}
+        }),
+      required: [:org_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Page
+
+    OpenApiSpex.schema(%{
+      title: "SharesListOutput",
+      type: :object,
+      properties: %{shares: %Schema{type: :array, items: Share}, next: Page.next()}
+    })
+  end
+
+  use Ket.Op,
+    name: "shares.list",
+    summary: "List public links and embeds",
+    description: """
+    The org's public links and embeds, newest first: target, mode, expiry, status (active, expired, revoked),
+    last view (updated at most once a minute) and who created it. Narrow by project, environment or target;
+    revoked shares only with include_revoked. Tokens and embed keys are never listed.
+    """,
+    permission: "dashboards:share",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/orgs/:org_id/shares"},
+    risk: :read,
+    toolset: :insights,
+    examples: [
+      %{
+        input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
+        output: %{shares: [Share.example()], next: nil},
+        note: "every share of the org"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    t = opts[:target]
+
+    filters = [
+      env_id: t.env_id,
+      project_id: t.project_id,
+      target_id: input.target_id,
+      include_revoked: input.include_revoked
+    ]
+
+    with {:ok, {rows, next}} <- Shares.page(t.org_id, filters ++ Page.opts(input)) do
+      {:ok, %{shares: Enum.map(rows, &Share.render/1), next: next}}
+    end
+  end
+end
+
+defmodule Ket.Ops.Shares.Revoke do
+  @moduledoc "Op `shares.revoke` (08 §2.14)."
+
+  alias Ket.Insights.Shares
+  alias Ket.Ops.Shares.Share
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "SharesRevokeInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "the share's environment (`env_...`)"},
+        id: %Schema{type: :string, description: "`shl_` id"}
+      },
+      required: [:env_id, :id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "shares.revoke",
+    summary: "Revoke a public link or embed",
+    description: """
+    Revokes a public link or embed at once on every node: its page and embeds answer not_found from the next
+    request. Cannot be undone; create a new share instead. Revoking a revoked share changes nothing.
+    """,
+    permission: "dashboards:share",
+    scope: :environment,
+    input: Input,
+    output: Share,
+    http: {:post, "/api/v1/environments/:env_id/shares/:id/revoke"},
+    risk: :destructive,
+    toolset: :insights,
+    idempotent: true,
+    undo: :irreversible,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "shl_01h455vb4pex5vsknk084sn02q"},
+        output: Share.example(%{status: "revoked", revoked_at: "2026-03-02T10:00:00.000Z"}),
+        note: "revoke"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    t = opts[:target]
+
+    with {:ok, old} <- Shares.get(t.org_id, input.id),
+         :ok <- same_env(old, t),
+         {:ok, s} <- Shares.revoke(t.org_id, input.id) do
+      changes = if old.revoked_at, do: :unchanged, else: %{revoked_at: [nil, s.revoked_at]}
+      {:ok, Share.render(s), changes}
+    end
+  end
+
+  defp same_env(%{env_id: id}, %{env_id: id}), do: :ok
+  defp same_env(_share, _target), do: {:error, Ket.Error.new(:not_found, "share not found")}
+end
+
+defmodule Ket.Ops.Shares.View do
+  @moduledoc """
+  Op `shares.view` (08 §2.14): the only public Op. Its credential is the share token in the body;
+  `KetWeb.OpsRouter` authenticates it as a `:share` actor of the share's environment (rate limits 60/min per
+  token and 120/min per IP), and the Op checks the token again whoever calls it.
+  """
+
+  alias Ket.{Error, Op}
+  alias Ket.Insights.{Dashboards, Saved, Shares}
+  alias Ket.Ops.Insights.Run
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "SharesViewInput",
+      type: :object,
+      properties: %{
+        token: %Schema{type: :string, description: "the share token `ket_shr_…`"},
+        env_id: %Schema{type: :string, description: "set by the server from the token"},
+        tile_id: %Schema{
+          type: :string,
+          description:
+            "run this tile's insight (`insight` for an insight share); omit for the layout"
+        },
+        range: %Schema{
+          type: :string,
+          enum: Map.keys(Shares.ranges()),
+          description: "default: the saved one"
+        },
+        refresh: %Schema{type: :boolean},
+        exp: %Schema{type: :integer, description: "signed embeds: expiry, unix seconds"},
+        filters: %Schema{type: :string, description: "signed embeds: base64url JSON filters"},
+        sig: %Schema{type: :string, description: "signed embeds: base64url HMAC-SHA256"}
+      },
+      required: [:token],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "SharesViewOutput",
+      type: :object,
+      properties: %{
+        share: %Schema{
+          type: :object,
+          properties: %{
+            mode: %Schema{type: :string},
+            expires_at: %Schema{type: :string, format: :"date-time"},
+            max_range_days: %Schema{type: :integer},
+            timezone: %Schema{type: :string}
+          }
+        },
+        target: %Schema{
+          type: :object,
+          description:
+            "type, id, name, description, interval, tiles [{id, type, title, w, h, text, viz, insight, available}]",
+          additionalProperties: true
+        },
+        range: %Schema{type: :string},
+        ranges: %Schema{type: :array, items: %Schema{type: :string}},
+        result: %Schema{
+          type: :object,
+          nullable: true,
+          additionalProperties: true,
+          description: "with tile_id: the insight result (as insights.query returns it)"
+        }
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "shares.view",
+    summary: "View a public link or embed",
+    description: """
+    Public: the share token is the credential (no API key or session). Without tile_id returns the shared
+    dashboard's or insight's layout (names, tile sizes, text tiles, chart options; never query definitions),
+    the range in effect and the ranges the share allows. With tile_id runs that tile's stored insight under the
+    range, the dashboard's filters and the share's locked (and signed) filters. SQL tiles are not available in
+    shared views. Signed embeds need exp, filters and sig. Unknown, expired and revoked tokens are not_found.
+    """,
+    permission: "insights:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/shares/view"},
+    risk: :read,
+    toolset: :insights,
+    exposure: [:rest],
+    sensitive_inputs: [:token, :sig],
+    examples: [
+      %{
+        input: %{token: "ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa"},
+        output: %{
+          share: %{
+            mode: "link",
+            expires_at: "2026-04-01T10:00:00.000Z",
+            max_range_days: 90,
+            timezone: "UTC"
+          },
+          target: %{
+            type: "dashboard",
+            id: "dsh_01h455vb4pex5vsknk084sn02q",
+            name: "Growth",
+            tiles: [
+              %{
+                id: "t1a2b3c4d",
+                type: "insight",
+                w: 6,
+                h: 3,
+                insight: %{name: "Signups", kind: "trends"},
+                available: true
+              }
+            ]
+          },
+          range: "30d",
+          ranges: ["1h", "24h", "7d", "30d", "90d"],
+          result: nil
+        },
+        note: "the layout; then one call per tile with tile_id"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    t = opts[:target]
+
+    with {:ok, s} <- share(input.token, t),
+         {:ok, extra} <- Shares.verify(s, input.token, Op.params(input)),
+         {:ok, target} <- load(s),
+         {:ok, range} <- Shares.range(s, input.range, target.saved_range) do
+      Shares.touch(s)
+
+      out = %{
+        share: %{
+          mode: s.mode,
+          expires_at: s.expires_at,
+          max_range_days: s.max_range_days,
+          timezone: Ket.Tenancy.get_project(s.project_id).timezone
+        },
+        target: target.public,
+        range: range,
+        ranges:
+          for(
+            {r, h} <- Enum.sort_by(Shares.ranges(), &elem(&1, 1)),
+            h <= s.max_range_days * 24,
+            do: r
+          ),
+        result: nil
+      }
+
+      run = %{
+        actor: actor,
+        share: s,
+        target: target,
+        range: range,
+        extra: extra,
+        input: input,
+        opts: opts
+      }
+
+      with_result(out, run, input.tile_id)
+    end
+  end
+
+  defp with_result(out, _run, nil), do: {:ok, out}
+
+  defp with_result(out, run, id) do
+    with {:ok, r} <- run_tile(run, id), do: {:ok, %{out | result: r}}
+  end
+
+  defp share(token, target) do
+    case Shares.authenticate(token) do
+      {:ok, %{env_id: env_id} = s} when env_id == target.env_id -> {:ok, s}
+      _ -> {:error, Error.new(:not_found, "share not found")}
+    end
+  end
+
+  defp load(%{target_type: "dashboard"} = s) do
+    with {:ok, d} <- found(Dashboards.get(s.project_id, s.target_id)) do
+      ids = d.tiles |> Enum.map(& &1["insight_id"]) |> Enum.reject(&is_nil/1) |> MapSet.new()
+      insights = for i <- Saved.list(s.project_id), i.id in ids, into: %{}, do: {i.id, i}
+      tiles = Enum.map(d.tiles, &{&1, insights[&1["insight_id"]]})
+
+      {:ok,
+       %{
+         saved_range: d.variables["range"],
+         interval: d.variables["interval"],
+         filters: ready(d.variables["filters"]),
+         tiles: tiles,
+         public: %{
+           type: "dashboard",
+           id: d.id,
+           name: d.name,
+           description: d.description,
+           interval: d.variables["interval"],
+           tiles: Enum.map(tiles, fn {tile, i} -> public_tile(tile, i) end)
+         }
+       }}
+    end
+  end
+
+  defp load(s) do
+    with {:ok, i} <- found(Saved.get(s.project_id, s.target_id)) do
+      tile = %{"id" => "insight", "type" => "insight", "w" => 12, "h" => 4}
+
+      {:ok,
+       %{
+         saved_range: nil,
+         interval: nil,
+         filters: [],
+         tiles: [{tile, i}],
+         public: %{
+           type: "insight",
+           id: i.id,
+           name: i.name,
+           description: i.description,
+           interval: nil,
+           tiles: [public_tile(tile, i)]
+         }
+       }}
+    end
+  end
+
+  # the target was deleted: the share is dead too (no oracle)
+  defp found({:ok, _} = ok), do: ok
+  defp found(_), do: {:error, Error.new(:not_found, "share not found")}
+
+  defp ready(fs) when is_list(fs),
+    do:
+      Enum.filter(fs, fn f ->
+        is_map(f) and
+          ((is_binary(f["prop"]) and f["prop"] != "") or
+             (f["scope"] == "cohort" and f["value"] != nil))
+      end)
+
+  defp ready(_), do: []
+
+  defp public_tile(tile, insight) do
+    base = %{
+      id: tile["id"],
+      type: tile["type"],
+      title: tile["title"],
+      w: tile["w"],
+      h: tile["h"],
+      viz: tile["viz"]
+    }
+
+    case {tile["type"], insight} do
+      {"text", _} ->
+        Map.merge(base, %{text: tile["text"], insight: nil, available: true})
+
+      {_, nil} ->
+        Map.merge(base, %{insight: nil, available: false})
+
+      {_, i} ->
+        Map.merge(base, %{
+          insight: %{
+            name: i.name,
+            description: i.description,
+            kind: i.query["kind"],
+            viz: i.query["viz"]
+          },
+          available: runnable?(tile, i)
+        })
+    end
+  end
+
+  defp runnable?(tile, i), do: tile["type"] in ["insight", "stat"] and i.query["kind"] != "sql"
+
+  defp run_tile(run, id) do
+    case Enum.find(run.target.tiles, fn {tile, _} -> tile["id"] == id end) do
+      {tile, %{} = i} ->
+        if runnable?(tile, i),
+          do: run_insight(run, tile, i),
+          else: {:error, Error.new(:invalid_input, "this tile is not available in shared views")}
+
+      {_tile, nil} ->
+        {:error, Error.new(:invalid_input, "this tile is not available in shared views")}
+
+      nil ->
+        {:error, Error.new(:not_found, "no tile #{id} in this share")}
+    end
+  end
+
+  defp run_insight(%{share: s, target: target} = run, tile, i) do
+    q =
+      Shares.query_for(i.query, %{
+        range: run.range,
+        interval: target.interval,
+        filters: target.filters ++ s.locked_filters ++ run.extra,
+        compare: tile["type"] == "stat"
+      })
+
+    Shares.slot(s.id, fn -> Run.run_ast(run.actor, q, run.input.refresh, run.opts) end)
+  end
+end
