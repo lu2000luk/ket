@@ -94,12 +94,13 @@ defmodule Ket.MCP.Confirm do
     end
   end
 
-  defp present(p, op, args, summary, params, ctx) do
+  defp present(p, op, args, {summary, cut?}, params, ctx) do
     {form?, url?} = elicitation(params, ctx)
     url = Proposals.approve_url(base(ctx), p)
 
     cond do
-      p.policy == :form and form? ->
+      # a prompt that cannot show the whole call is never answered in the client: the member reads it in Ket
+      p.policy == :form and form? and not cut? ->
         {:input_required, input_required("confirm", form(summary), seal(p, op, args, ctx))}
 
       url? ->
@@ -123,7 +124,7 @@ defmodule Ket.MCP.Confirm do
 
   # 2026-07-28: the client declares elicitation per request; `elicitation: {}` means form only
   defp elicitation(params, %{era: :modern}) do
-    case get_in(params, ["_meta", @caps, "elicitation"]) do
+    case dig(params, ["_meta", @caps, "elicitation"]) do
       %{} = e when map_size(e) == 0 -> {true, false}
       %{} = e -> {Map.has_key?(e, "form"), Map.has_key?(e, "url")}
       _ -> {false, false}
@@ -131,6 +132,11 @@ defmodule Ket.MCP.Confirm do
   end
 
   defp elicitation(_params, _ctx), do: {false, false}
+
+  # get_in that answers nil instead of raising on a non-map in the caller's JSON
+  defp dig(value, []), do: value
+  defp dig(%{} = map, [k | rest]), do: dig(Map.get(map, k), rest)
+  defp dig(_value, _keys), do: nil
 
   defp input_required(key, request, state),
     do: %{
@@ -180,7 +186,7 @@ defmodule Ket.MCP.Confirm do
          true <-
            claims["sub"] == sub(ctx.actor) and claims["n"] == op.name and claims["d"] == digest,
          {:ok, p} <- Proposals.fetch(claims["p"]) do
-      case get_in(params, ["inputResponses", "confirm"]) do
+      case dig(params, ["inputResponses", "confirm"]) do
         %{} = answer when p.policy == :form -> form_answer(p, op, args, answer, ctx)
         _ -> url_answer(p, op, args, ctx)
       end
@@ -250,21 +256,52 @@ defmodule Ket.MCP.Confirm do
 
   # -- text -----------------------------------------------------------------------------------------------------
 
+  @summary_max 4000
+  @value_max 1000
+
+  # `{text, cut?}`: every argument on its own line; `cut?` when a value or a line did not fit
   defp summary(gated, c, args, dry) do
-    lines =
+    fields =
       args
       |> Map.drop(["dry_run"])
       |> Enum.sort()
-      |> Enum.take(12)
-      |> Enum.map(fn {k, v} -> "- #{k}: #{short(v)}" end)
+      |> Enum.map(fn {k, v} -> clip("- #{flat(to_string(k))}: ", v) end)
 
-    impact = if dry["output"], do: ["Dry run: " <> short(dry["output"])], else: []
+    impact = if dry["output"], do: [clip("Dry run: ", dry["output"])], else: []
+    {shown, hidden} = fit(fields ++ impact)
+    cut? = hidden > 0 or Enum.any?(shown, &elem(&1, 1))
 
-    Enum.join(
-      ["Ket: #{verb(gated.risk)} in #{where(c)}?", "#{tool_name(gated)} (#{gated.risk})"] ++
-        lines ++ impact,
-      "\n"
-    )
+    more =
+      if cut?,
+        do: ["(#{hidden} more lines not shown, long values cut: read the full call in Ket)"],
+        else: []
+
+    head = ["Ket: #{verb(gated.risk)} in #{where(c)}?", "#{tool_name(gated)} (#{gated.risk})"]
+    {Enum.join(head ++ Enum.map(shown, &elem(&1, 0)) ++ more, "\n"), cut?}
+  end
+
+  defp clip(prefix, v) do
+    text = flat(if is_binary(v), do: v, else: Jason.encode!(Catalog.json(v)))
+
+    if String.length(text) > @value_max,
+      do: {prefix <> String.slice(text, 0, @value_max) <> "...", true},
+      else: {prefix <> text, false}
+  end
+
+  # control characters (newlines) would let a value fake extra lines of the prompt
+  defp flat(text), do: String.replace(text, ~r/[\p{Cc}\x{2028}\x{2029}]+/u, " ")
+
+  defp fit(lines) do
+    {shown, _size, hidden} =
+      Enum.reduce(lines, {[], 0, 0}, fn {text, _} = line, {shown, size, hidden} ->
+        n = String.length(text) + 1
+
+        if hidden == 0 and size + n <= @summary_max,
+          do: {[line | shown], size + n, 0},
+          else: {shown, size, hidden + 1}
+      end)
+
+    {Enum.reverse(shown), hidden}
   end
 
   defp verb(:write), do: "apply this change"
@@ -283,11 +320,6 @@ defmodule Ket.MCP.Confirm do
 
   defp where(%{project_id: id}) when is_binary(id), do: "project #{id}"
   defp where(_c), do: "the org"
-
-  defp short(v) do
-    text = if is_binary(v), do: v, else: Jason.encode!(Catalog.json(v))
-    if String.length(text) > 120, do: String.slice(text, 0, 117) <> "...", else: text
-  end
 
   defp tool_name(op), do: String.replace(op.name, ".", "_")
 
