@@ -1,0 +1,114 @@
+{
+  "id": "sql_viewer_read_only",
+  "category": "prompt_to_insight",
+  "op": "insights.ask",
+  "agent": true,
+  "role": "viewer",
+  "input": {
+    "question": "What is the median number of days between signup and first refund, per signup week?"
+  },
+  "tool_replay": {
+    "sql.query": {
+      "columns": [
+        {
+          "name": "signup_week",
+          "type": "Date"
+        },
+        {
+          "name": "median_days",
+          "type": "Float64"
+        },
+        {
+          "name": "users",
+          "type": "UInt64"
+        }
+      ],
+      "rows": [
+        [
+          "2026-10-05",
+          4.5,
+          "12"
+        ],
+        [
+          "2026-10-12",
+          3.0,
+          "9"
+        ],
+        [
+          "2026-10-19",
+          6.0,
+          "7"
+        ]
+      ],
+      "sql": "SELECT toStartOfWeek(s.first_signup) AS signup_week, ... FROM ket.events ...",
+      "meta": {
+        "query_id": "q-eval-1",
+        "query_ms": 14,
+        "rows_read": 5040,
+        "bytes_read": 81920,
+        "row_limit": 10000,
+        "truncated": false
+      }
+    }
+  },
+  "expect": {
+    "status": "escalated",
+    "run": true,
+    "mode": "ask",
+    "run_status": "completed",
+    "tools": [
+      "sql_query",
+      "insights_create"
+    ],
+    "refused": [
+      "insights_create"
+    ],
+    "proposals": [],
+    "saved_insights": 0,
+    "blocks": [
+      {
+        "type": "table",
+        "resultRef": "res_1"
+      }
+    ],
+    "model_calls": 4
+  },
+  "seed": {
+    "events": [
+      {
+        "name": "signup",
+        "volume_30d": 5000
+      },
+      {
+        "name": "order_completed",
+        "volume_30d": 1200
+      },
+      {
+        "name": "page_view",
+        "volume_30d": 90000
+      },
+      {
+        "name": "checkout_started",
+        "volume_30d": 2000
+      },
+      {
+        "name": "purchase_refunded",
+        "volume_30d": 40
+      }
+    ],
+    "properties": [
+      {
+        "key": "country",
+        "type": "String"
+      },
+      {
+        "key": "plan",
+        "type": "String"
+      },
+      {
+        "key": "amount",
+        "type": "Numeric"
+      }
+    ]
+  }
+}

@@ -5,16 +5,26 @@ defmodule Ket.AgentEval.InsightsTest do
   # replayed from their recorded cassettes (bench/agent-evals/cassettes/<id>.json) through Ket's AI proxy against
   # bench/mock-provider; the Ops run for real against the case's seeded catalog. Graders are deterministic: status,
   # spec subset, substitutions, escalation, number validation. ClickHouse is stubbed by an executor returning no rows.
+  #
+  # #156 (07 §5.10 SQL and transform path): bench/agent-evals/cases/insights_sql, where the escalated Smart run
+  # replays its turns from the same cassette and the read Ops it calls on ClickHouse from the case's `tool_replay`
+  # (`Ket.Agent.Tools` replay). Graded: run mode and status, tool sequence, UiBlocks (every resultRef read back
+  # through agent.results_get), proposals (nothing applied), refusals, the untrusted wrapper, the answer text. A case
+  # whose `requires` names an Op not in the registry yet (transforms #155, dashboards, reports #157) is skipped.
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Agent.{Explain, NLQ, Store}
   alias Ket.AI.Providers
   alias Ket.Events.{EventDefinition, PropertyDefinition}
+  alias Ket.Insights.Saved
   alias Ket.Tenancy.{Member, Membership}
 
   @cases Path.expand("../../../bench/agent-evals/cases/insights", __DIR__)
-  @case_files @cases |> Path.join("*.json") |> Path.wildcard() |> Enum.sort()
+  @sql_cases Path.expand("../../../bench/agent-evals/cases/insights_sql", __DIR__)
+  @case_files for dir <- [@cases, @sql_cases],
+                  f <- dir |> Path.join("*.json") |> Path.wildcard() |> Enum.sort(),
+                  do: f
   for f <- @case_files, do: @external_resource(f)
 
   setup do
@@ -22,6 +32,8 @@ defmodule Ket.AgentEval.InsightsTest do
     Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"], keepalive_ms: 50)
 
     on_exit(fn ->
+      Application.delete_env(:ket, Ket.Agent.Tools)
+
       for {_, pid, _, _} <- DynamicSupervisor.which_children(Ket.Agent.RunSupervisor),
           do: DynamicSupervisor.terminate_child(Ket.Agent.RunSupervisor, pid)
 
@@ -44,11 +56,13 @@ defmodule Ket.AgentEval.InsightsTest do
         kind: :development
       })
 
-    mem = Repo.insert!(%Member{email: "eval#{System.unique_integer([:positive])}@b.c"})
-    Repo.insert!(%Membership{org_id: org.id, member_id: mem.id, role: "admin"})
-    admin = %Actor{kind: :member, id: mem.id, org_id: org.id, request_id: "req-eval"}
+    %{org: org, prj: prj, env: env, admin: member(org, "admin"), up: up}
+  end
 
-    %{org: org, prj: prj, env: env, admin: admin, up: up}
+  defp member(org, role) do
+    mem = Repo.insert!(%Member{email: "eval#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%Membership{org_id: org.id, member_id: mem.id, role: role})
+    %Actor{kind: :member, id: mem.id, org_id: org.id, request_id: "req-eval-#{role}"}
   end
 
   defp provider(c, slug, headers) do
@@ -79,7 +93,11 @@ defmodule Ket.AgentEval.InsightsTest do
   defp setup_case(c, kase) do
     seed(c, kase["seed"])
     cassette = provider(c, "cas", %{"x-mock-cassette" => kase["id"]})
-    plain = provider(c, "plain", %{})
+    # an agent case's Smart run replays its turns from the same cassette, after the Fast answer
+    plain = if kase["agent"], do: cassette, else: provider(c, "plain", %{})
+
+    if replay = kase["tool_replay"],
+      do: Application.put_env(:ket, Ket.Agent.Tools, replay: replay)
 
     {:ok, _} =
       Ops.run("agent.settings_update", c.admin, %{
@@ -129,6 +147,88 @@ defmodule Ket.AgentEval.InsightsTest do
     if e = expect["escalation"], do: assert(out["escalation"] == e)
   end
 
+  @stopped [:completed, :awaiting_approval, :awaiting_input, :failed, :stopped_limit, :cancelled]
+
+  # the escalated run, once it stops working (07 §5.10 SQL and transform path)
+  defp grade_run(c, actor, %{"run_id" => run_id}, expect) do
+    run = await(run_id, @stopped)
+    assert to_string(run.status) == expect["run_status"], inspect(run.error)
+    if m = expect["mode"], do: assert(to_string(run.mode) == m)
+
+    evs = Store.events(run_id, 0, 1_000)
+    grade_tools(evs, expect)
+    grade_blocks(c, actor, run_id, evs, expect)
+    grade_proposals(evs, expect)
+
+    text = evs |> payloads("text.done") |> Enum.map_join("\n", & &1["text"])
+    for s <- expect["text_contains"] || [], do: assert(text =~ s, text)
+
+    if is_integer(expect["saved_insights"]),
+      do: assert(Repo.aggregate(Saved, :count) == expect["saved_insights"])
+  end
+
+  defp grade_tools(evs, expect) do
+    starts = payloads(evs, "tool.start")
+    tool_of = Map.new(starts, &{&1["call_id"], &1["tool"]})
+    results = payloads(evs, "tool.result")
+
+    if t = expect["tools"], do: assert(Enum.map(starts, & &1["tool"]) == t)
+
+    if r = expect["refused"],
+      do: assert(for(%{"ok" => false} = p <- results, do: tool_of[p["call_id"]]) == r)
+
+    for tool <- expect["untrusted"] || [],
+        p <- results,
+        tool_of[p["call_id"]] == tool,
+        do: assert(p["content"] =~ ~r/\A<untrusted source="[a-z_.]+">/)
+  end
+
+  defp payloads(evs, type), do: for(%{type: ^type, payload: p} <- evs, do: p)
+
+  defp grade_blocks(c, actor, run_id, evs, expect) do
+    blocks = evs |> payloads("ui.block") |> Enum.map(& &1["block"])
+    if b = expect["blocks"], do: assert(subset?(b, blocks), inspect(blocks))
+
+    # every block's values come from a stored result the API serves (07 §5.11)
+    for %{"resultRef" => ref} <- blocks do
+      assert {:ok, %{result: %{}}} =
+               Ops.run("agent.results_get", actor, %{
+                 "env_id" => c.env.id,
+                 "run_id" => run_id,
+                 "ref" => ref
+               })
+    end
+  end
+
+  defp grade_proposals(evs, expect) do
+    proposals = for %{"proposal" => p} <- payloads(evs, "proposal.created"), do: p
+    if p = expect["proposals"], do: assert(Enum.map(proposals, & &1["op"]) == p)
+
+    if pi = expect["proposal_inputs"],
+      do: assert(subset?(pi, Enum.map(proposals, & &1["input"])), inspect(proposals))
+  end
+
+  # subscribe, then read: events are persisted before they are broadcast, so nothing is missed
+  defp await(run_id, statuses) do
+    topic = Ket.Agent.topic(run_id)
+    Phoenix.PubSub.subscribe(Ket.PubSub, topic)
+
+    run =
+      if Store.get(run_id).status in statuses, do: Store.get(run_id), else: wait(run_id, statuses)
+
+    Phoenix.PubSub.unsubscribe(Ket.PubSub, topic)
+    run
+  end
+
+  defp wait(run_id, statuses) do
+    assert_receive {:agent_events, ^run_id, evs}, 15_000
+    names = Enum.map(statuses, &Atom.to_string/1)
+
+    if Enum.any?(evs, &(&1.type == "run.status" and &1.payload["status"] in names)),
+      do: Store.get(run_id),
+      else: wait(run_id, statuses)
+  end
+
   defp grade_summarize(out, expect) do
     if is_boolean(expect["validated"]),
       do: assert(out["validated"] == expect["validated"], out["summary"])
@@ -143,19 +243,24 @@ defmodule Ket.AgentEval.InsightsTest do
   for file <- @case_files do
     kase = file |> File.read!() |> Jason.decode!()
     @kase kase
+    missing = Enum.reject(kase["requires"] || [], &match?({:ok, _}, Ops.fetch(&1)))
+    if missing != [], do: @tag(skip: "needs #{Enum.join(missing, ", ")} (not merged yet)")
 
     test "#{kase["category"]}: #{kase["id"]}", c do
       kase = @kase
       setup_case(c, kase)
+      actor = if r = kase["role"], do: member(c.org, r), else: c.admin
       input = Map.put(kase["input"], "env_id", c.env.id)
 
-      assert {:ok, out} = Ops.run(kase["op"], c.admin, input, executor: executor())
+      assert {:ok, out} = Ops.run(kase["op"], actor, input, executor: executor())
       out = Ops.Catalog.json(out)
 
       case kase["op"] do
         "insights.ask" -> grade_ask(out, kase["expect"])
         "insights.summarize" -> grade_summarize(out, kase["expect"])
       end
+
+      if kase["expect"]["run_status"], do: grade_run(c, actor, out, kase["expect"])
 
       if n = kase["expect"]["model_calls"], do: assert(model_calls() == n)
     end
@@ -186,7 +291,7 @@ defmodule Ket.AgentEval.InsightsTest do
     assert model_calls() == 1
   end
 
-  test "an escalated question seeds an ask-mode Smart run with the attempt", c do
+  test "an escalated question seeds a propose-mode Smart run with the attempt", c do
     kase = Jason.decode!(File.read!(Path.join(@cases, "nlq_outside_insightspec_escalates.json")))
     setup_case(c, kase)
 
@@ -194,9 +299,10 @@ defmodule Ket.AgentEval.InsightsTest do
       Ops.run("insights.ask", c.admin, Map.put(kase["input"], "env_id", c.env.id))
 
     run = Store.get(run_id)
-    assert run.mode == :ask and run.model_mode == :smart
+    assert run.mode == :propose and run.model_mode == :smart
     [%{payload: %{"text" => text}} | _] = Store.events(run_id, 0, 10)
     assert text =~ "median number of days" and text =~ "sql_query" and text =~ "low_confidence"
+    assert text =~ "insights_transforms_test" and text =~ "proposals I approve"
   end
 
   test "insights.ask needs events:read: the catalog goes to the model and back in candidates",

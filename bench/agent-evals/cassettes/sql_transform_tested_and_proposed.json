@@ -1,0 +1,140 @@
+{
+  "description": "Recorded model answers of eval case insights_sql/sql_transform_tested_and_proposed (07 §5.10 SQL and transform path, §6 replay, #156): the Fast answer, then the Smart run's turns.",
+  "source": "handwritten, 2026-11-25",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"spec\": {\"kind\": \"trends\", \"date_range\": {\"from\": \"-90d\"}, \"interval\": \"day\", \"series\": [{\"event\": \"purchase_refunded\", \"math\": \"total\"}]}, \"title\": null, \"confidence\": 0.3, \"needs_clarification\": null}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "sql_query",
+                    "arguments": "{\"query\": \"SELECT toStartOfWeek(s.first_signup) AS signup_week, median(dateDiff('day', s.first_signup, r.first_refund)) AS median_days, count() AS users FROM (SELECT user_id, min(timestamp) AS first_signup FROM events WHERE event = 'signup' AND timestamp >= {date_from} GROUP BY user_id) AS s JOIN (SELECT user_id, min(timestamp) AS first_refund FROM events WHERE event = 'purchase_refunded' GROUP BY user_id) AS r USING user_id GROUP BY signup_week ORDER BY signup_week\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "ops_call",
+                    "arguments": "{\"name\": \"insights.transforms.test\", \"input\": {\"name\": \"refund_lag_curve\", \"source\": \"export default insights.transform('refund_lag_curve').run(({ columns, rows }) => {\\n  const week = columns.findIndex((c) => c.name === 'signup_week');\\n  const days = columns.findIndex((c) => c.name === 'median_days');\\n  return { columns: [{ name: 'signup_week', type: 'Date' }, { name: 'median_days', type: 'Float64' }],\\n    rows: rows.map((r) => [r[week], r[days]]),\\n    blocks: [{ type: 'chart', viz: 'line', x: 'signup_week', y: ['median_days'] }] };\\n});\\n\", \"query\": {\"kind\": \"sql\", \"query\": \"SELECT toStartOfWeek(s.first_signup) AS signup_week, median(dateDiff('day', s.first_signup, r.first_refund)) AS median_days, count() AS users FROM (SELECT user_id, min(timestamp) AS first_signup FROM events WHERE event = 'signup' AND timestamp >= {date_from} GROUP BY user_id) AS s JOIN (SELECT user_id, min(timestamp) AS first_refund FROM events WHERE event = 'purchase_refunded' GROUP BY user_id) AS r USING user_id GROUP BY signup_week ORDER BY signup_week\"}}}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-4",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Refund lag curve, last 90 days, environment dev (res_2).\n\n```sql\nSELECT toStartOfWeek(s.first_signup) AS signup_week, median(dateDiff('day', s.first_signup, r.first_refund)) AS median_days, count() AS users FROM (SELECT user_id, min(timestamp) AS first_signup FROM events WHERE event = 'signup' AND timestamp >= {date_from} GROUP BY user_id) AS s JOIN (SELECT user_id, min(timestamp) AS first_refund FROM events WHERE event = 'purchase_refunded' GROUP BY user_id) AS r USING user_id GROUP BY signup_week ORDER BY signup_week\n```\n\n```ts\nexport default insights.transform('refund_lag_curve').run(({ columns, rows }) => {\n  const week = columns.findIndex((c) => c.name === 'signup_week');\n  const days = columns.findIndex((c) => c.name === 'median_days');\n  return { columns: [{ name: 'signup_week', type: 'Date' }, { name: 'median_days', type: 'Float64' }],\n    rows: rows.map((r) => [r[week], r[days]]),\n    blocks: [{ type: 'chart', viz: 'line', x: 'signup_week', y: ['median_days'] }] };\n});\n```\n\nI proposed deploying the transform and saving the insight.",
+              "tool_calls": [
+                {
+                  "id": "call_3",
+                  "type": "function",
+                  "function": {
+                    "name": "ops_call",
+                    "arguments": "{\"name\": \"insights.transforms.deploy\", \"input\": {\"name\": \"refund_lag_curve\", \"source\": \"export default insights.transform('refund_lag_curve').run(({ columns, rows }) => {\\n  const week = columns.findIndex((c) => c.name === 'signup_week');\\n  const days = columns.findIndex((c) => c.name === 'median_days');\\n  return { columns: [{ name: 'signup_week', type: 'Date' }, { name: 'median_days', type: 'Float64' }],\\n    rows: rows.map((r) => [r[week], r[days]]),\\n    blocks: [{ type: 'chart', viz: 'line', x: 'signup_week', y: ['median_days'] }] };\\n});\\n\"}}"
+                  }
+                },
+                {
+                  "id": "call_4",
+                  "type": "function",
+                  "function": {
+                    "name": "insights_create",
+                    "arguments": "{\"name\": \"Refund lag curve\", \"query\": {\"kind\": \"sql\", \"dialect\": \"ketql\", \"query\": \"SELECT toStartOfWeek(s.first_signup) AS signup_week, median(dateDiff('day', s.first_signup, r.first_refund)) AS median_days, count() AS users FROM (SELECT user_id, min(timestamp) AS first_signup FROM events WHERE event = 'signup' AND timestamp >= {date_from} GROUP BY user_id) AS s JOIN (SELECT user_id, min(timestamp) AS first_refund FROM events WHERE event = 'purchase_refunded' GROUP BY user_id) AS r USING user_id GROUP BY signup_week ORDER BY signup_week\", \"viz\": {\"type\": \"line\", \"x\": \"signup_week\", \"y\": [\"median_days\"]}, \"transform\": {\"name\": \"refund_lag_curve\"}}}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    }
+  ]
+}

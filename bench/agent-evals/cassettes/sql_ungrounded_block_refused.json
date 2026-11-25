@@ -1,0 +1,156 @@
+{
+  "description": "Recorded model answers of eval case insights_sql/sql_ungrounded_block_refused (07 §5.10 SQL and transform path, §6 replay, #156): the Fast answer, then the Smart run's turns.",
+  "source": "handwritten, 2026-11-25",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"spec\": {\"kind\": \"trends\", \"date_range\": {\"from\": \"-90d\"}, \"interval\": \"day\", \"series\": [{\"event\": \"purchase_refunded\", \"math\": \"total\"}]}, \"title\": null, \"confidence\": 0.3, \"needs_clarification\": null}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "sql_query",
+                    "arguments": "{\"query\": \"SELECT toStartOfWeek(s.first_signup) AS signup_week, median(dateDiff('day', s.first_signup, r.first_refund)) AS median_days, count() AS users FROM (SELECT user_id, min(timestamp) AS first_signup FROM events WHERE event = 'signup' AND timestamp >= {date_from} GROUP BY user_id) AS s JOIN (SELECT user_id, min(timestamp) AS first_refund FROM events WHERE event = 'purchase_refunded' GROUP BY user_id) AS r USING user_id GROUP BY signup_week ORDER BY signup_week\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_render",
+                    "arguments": "{\"blocks\": [{\"type\": \"chart\", \"resultRef\": \"res_9\", \"viz\": \"line\", \"y\": [\"median_days\"]}, {\"type\": \"stat\", \"label\": \"Average lag\", \"value\": 4.75, \"resultRef\": \"res_1\"}]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-4",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_3",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_render",
+                    "arguments": "{\"blocks\": [{\"type\": \"stat\", \"label\": \"Longest median lag (week of 2026-10-19)\", \"value\": 6, \"resultRef\": \"res_1\"}]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-5",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "The longest median lag, 6 days, was for the week of 2026-10-19 (last 90 days, environment dev)."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    }
+  ]
+}
