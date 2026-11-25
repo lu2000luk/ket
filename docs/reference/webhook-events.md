@@ -97,13 +97,13 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | Type | Subscribable | Description |
 |---|---|---|
 | `environment.created` | yes | An environment was created in one of the org's projects. |
-| `environment.deleted` | yes | An environment was deleted with its data (shredded). |
-| `member.added` | yes | A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership. |
-| `member.removed` | yes | A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held. |
-| `member.role_changed` | yes | A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
-| `project.created` | yes | A project was created in the org. |
-| `project.deleted` | yes | A project was deleted, with its environments and their data (shredded). |
-| `sso.connection_changed` | yes | An SSO (OIDC or SAML) connection of the org was created, updated, enabled, disabled or deleted; `change` names which. Secrets and certificates are never included. |
+| `environment.deleted` | yes | Not sent yet (no Op emits it in this version). An environment was deleted with its data (shredded). |
+| `member.added` | yes | Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership. |
+| `member.removed` | yes | Not sent yet (no Op emits it in this version). A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held. |
+| `member.role_changed` | yes | Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
+| `project.created` | yes | Not sent yet (no Op emits it in this version). A project was created in the org. |
+| `project.deleted` | yes | Not sent yet (no Op emits it in this version). A project was deleted, with its environments and their data (shredded). |
+| `sso.connection_changed` | yes | Not sent yet (no Op emits it in this version). An SSO (OIDC or SAML) connection of the org was created, updated, enabled, disabled or deleted; `change` names which. Secrets and certificates are never included. |
 
 ## Examples (`data.object`)
 
