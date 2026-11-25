@@ -743,7 +743,7 @@ Risks
 
 ## 5. Self-hosting
 
-Self-hosting is the only deployment model (R-1) and Docker is the only supported packaging (OD-85): docker-compose for one node, Helm for Kubernetes. No single binary, no bare-metal path. Image: `ghcr.io/<org>/ket` on GHCR only (OD-83; `<org>` is the GitHub org that hosts the repo, fixed when the repo is created; no Docker Hub mirror).
+Self-hosting is the only deployment model (R-1) and Docker is the only supported packaging (OD-85): docker-compose for one node, Helm for Kubernetes. No bare-metal path beyond the single-file binaries and the `ket-setup` CLI that R-25 adds (11 §11–§12). Image: `ghcr.io/<org>/ket` on GHCR only (OD-83; `<org>` is the GitHub org that hosts the repo, fixed when the repo is created; no Docker Hub mirror).
 
 ### 5.1 docker-compose (v1)
 
