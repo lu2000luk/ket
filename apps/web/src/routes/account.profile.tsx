@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { PageHeader } from "@/components/page";
+import { Section, SettingsPage } from "@/components/settings/kit";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/lib/api";
@@ -35,11 +35,10 @@ function Profile() {
   }
 
   return (
-    <>
-      <PageHeader title={t("account.profile")} />
-      <Card>
-        <CardPanel>
-          <form className="flex flex-col gap-4" onSubmit={submit}>
+    <SettingsPage title={t("account.profile")} description={t("account.profile_body")}>
+      <Section title={t("account.details")} variant="flush">
+        <form className="flex flex-col" onSubmit={submit}>
+          <div className="flex max-w-md flex-col gap-5 p-4">
             <Field>
               <FieldLabel>{t("account.name")}</FieldLabel>
               <Input
@@ -54,32 +53,40 @@ function Profile() {
               <Input value={me.member.email} readOnly />
               <FieldDescription>{t("account.email_help")}</FieldDescription>
             </Field>
-            <div>
-              <Button type="submit" loading={save.isPending}>
-                {t("common.save")}
-              </Button>
-            </div>
-          </form>
-        </CardPanel>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("account.memberships")}</CardTitle>
-          <CardDescription>{t("account.memberships_body")}</CardDescription>
-        </CardHeader>
-        <CardPanel>
-          <ul className="flex flex-col gap-2 text-sm">
-            {me.orgs.map((o) => (
-              <li key={o.id} className="flex justify-between gap-3">
-                <span className="min-w-0 truncate" title={o.name}>
+          </div>
+          <div className="flex min-h-12 items-center justify-between gap-4 rounded-b-xl border-t bg-muted/50 px-4 py-2.5">
+            <p className="text-meta text-muted-foreground" aria-live="polite">
+              {name !== (me.member.name ?? "") ? t("settings.unsaved") : ""}
+            </p>
+            <Button type="submit" loading={save.isPending}>
+              {t("common.save")}
+            </Button>
+          </div>
+        </form>
+      </Section>
+      <Section
+        title={t("account.memberships")}
+        description={t("account.memberships_body")}
+        variant="flush"
+      >
+        <ul className="divide-y">
+          {me.orgs.map((o) => (
+            <li key={o.id} className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate font-medium text-body" title={o.name}>
                   {o.name}
                 </span>
-                <span className="shrink-0 text-muted-foreground">{roleLabel(o.role)}</span>
-              </li>
-            ))}
-          </ul>
-        </CardPanel>
-      </Card>
-    </>
+                <span className="text-meta text-muted-foreground">
+                  {t("account.org_projects", { n: o.projects.length })}
+                </span>
+              </span>
+              <Badge variant="outline" className="shrink-0">
+                {roleLabel(o.role)}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    </SettingsPage>
   );
 }

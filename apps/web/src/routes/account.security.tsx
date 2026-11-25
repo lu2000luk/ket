@@ -1,43 +1,34 @@
-// `/account/security` (08 §2.5, §2.8): password and the session list with revoke. 2FA and passkeys arrive with
-// #126 (their server side does not exist yet).
+// `/account/security` (08 §2.5, §2.8): password and the session list with revoke (one or all others). 2FA and
+// passkeys arrive with #126 (their server side does not exist yet).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Laptop, Smartphone } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { PageHeader } from "@/components/page";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Ago, ConfirmButton, Section, SettingsPage } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { ApiError, useApi } from "@/lib/api";
-import { formatDateTime, t } from "@/lib/i18n";
-import { sessionsQuery } from "@/lib/session";
+import { t } from "@/lib/i18n";
+import { type SessionRow, sessionsQuery } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/account/security")({ component: Security });
 
 function Security() {
   return (
-    <>
-      <PageHeader title={t("account.security")} />
-      <PasswordCard />
-      <SessionsCard />
-    </>
+    <SettingsPage wide title={t("account.security")} description={t("security.page_body")}>
+      <PasswordSection />
+      <SessionsSection />
+    </SettingsPage>
   );
 }
 
-function PasswordCard() {
+function PasswordSection() {
   const api = useApi();
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
@@ -73,13 +64,9 @@ function PasswordCard() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("security.password")}</CardTitle>
-        <CardDescription>{t("security.password_body")}</CardDescription>
-      </CardHeader>
-      <CardPanel>
-        <form className="flex flex-col gap-4" onSubmit={submit}>
+    <Section title={t("security.password")} description={t("security.password_body")} variant="flush">
+      <form className="flex flex-col" onSubmit={submit}>
+        <div className="flex max-w-md flex-col gap-5 p-4">
           <Field>
             <FieldLabel>{t("security.current")}</FieldLabel>
             <Input
@@ -111,89 +98,144 @@ function PasswordCard() {
             />
           </Field>
           {error && (
-            <p role="alert" className="text-destructive-foreground text-sm">
+            <p role="alert" className="text-body text-destructive-foreground">
               {error}
             </p>
           )}
-          <div>
-            <Button type="submit" loading={change.isPending}>
-              {t("security.change")}
-            </Button>
-          </div>
-        </form>
-      </CardPanel>
-    </Card>
+        </div>
+        <div className="flex min-h-12 items-center justify-between gap-4 rounded-b-xl border-t bg-muted/50 px-4 py-2.5">
+          <p className="text-meta text-muted-foreground">{t("security.password_hint")}</p>
+          <Button type="submit" loading={change.isPending}>
+            {t("security.change")}
+          </Button>
+        </div>
+      </form>
+    </Section>
   );
 }
 
-function SessionsCard() {
+/** "Firefox on macOS" from a user agent; the raw string stays in the cell's title. */
+export function deviceName(ua: string | null | undefined): string | null {
+  if (!ua) return null;
+  const browser =
+    /Edg\//.test(ua) ? "Edge"
+    : /Firefox\//.test(ua) ? "Firefox"
+    : /Chrome\//.test(ua) ? "Chrome"
+    : /Safari\//.test(ua) ? "Safari"
+    : /curl\//.test(ua) ? "curl"
+    : null;
+  const os =
+    /iPhone|iPad/.test(ua) ? "iOS"
+    : /Android/.test(ua) ? "Android"
+    : /Mac OS X|Macintosh/.test(ua) ? "macOS"
+    : /Windows/.test(ua) ? "Windows"
+    : /Linux/.test(ua) ? "Linux"
+    : null;
+  if (browser && os) return t("security.browser_on", { browser, os });
+  return browser ?? os ?? ua;
+}
+
+function SessionsSection() {
   const api = useApi();
   const qc = useQueryClient();
   const q = useQuery(sessionsQuery(api));
+  const refresh = () => qc.invalidateQueries({ queryKey: sessionsQuery(api).queryKey });
   const revoke = useMutation({
     mutationFn: (id: string) => api.request("DELETE", `/me/sessions/${encodeURIComponent(id)}`),
     onSuccess: () => {
       toast.success(t("security.revoked"));
-      void qc.invalidateQueries({ queryKey: sessionsQuery(api).queryKey });
+      void refresh();
     },
     onError: (e) => toast.error(e),
   });
+  const others = (q.data?.items ?? []).filter((s) => !s.current);
+  const revokeOthers = useMutation({
+    mutationFn: async () => {
+      for (const s of others)
+        await api.request("DELETE", `/me/sessions/${encodeURIComponent(s.id)}`);
+    },
+    onSuccess: () => toast.success(t("security.revoked_all")),
+    onError: (e) => toast.error(e),
+    onSettled: () => void refresh(),
+  });
+
+  const columns: Column<SessionRow>[] = [
+    {
+      id: "device",
+      header: t("security.device"),
+      title: (s) => s.user_agent ?? undefined,
+      cell: (s) => (
+        <span className="flex min-w-0 items-center gap-2">
+          {/iPhone|Android|Mobile/.test(s.user_agent ?? "") ? (
+            <Smartphone aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <Laptop aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          )}
+          <span className="truncate">{deviceName(s.user_agent) ?? t("security.unknown_device")}</span>
+          {s.current && <StatusBadge status="active" label={t("security.this_session")} />}
+        </span>
+      ),
+    },
+    { id: "ip", header: t("security.ip"), cell: (s) => <span className="font-mono">{s.ip ?? "—"}</span> },
+    { id: "seen", header: t("security.last_seen"), cell: (s) => <Ago at={s.last_seen_at} /> },
+    {
+      id: "started",
+      header: t("security.signed_in"),
+      cell: (s) => <Ago at={s.inserted_at} />,
+      defaultHidden: true,
+    },
+    {
+      id: "actions",
+      header: <span className="sr-only">{t("security.actions")}</span>,
+      label: t("security.actions"),
+      hideable: false,
+      className: "w-24 text-end",
+      cell: (s) =>
+        !s.current && (
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={revoke.isPending && revoke.variables === s.id}
+            onClick={() => revoke.mutate(s.id)}
+            aria-label={t("security.revoke_label", { device: s.user_agent || s.id })}
+          >
+            {t("security.revoke")}
+          </Button>
+        ),
+    },
+  ];
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("security.sessions")}</CardTitle>
-        <CardDescription>{t("security.sessions_body")}</CardDescription>
-      </CardHeader>
-      <CardPanel>
-        {q.isPending ? (
-          <Skeleton className="h-24 w-full" />
-        ) : q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : (
-          <Table aria-label={t("security.sessions")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("security.device")}</TableHead>
-                <TableHead>{t("security.ip")}</TableHead>
-                <TableHead>{t("security.last_seen")}</TableHead>
-                <TableHead>
-                  <span className="sr-only">{t("security.actions")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {q.data.items.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell className="max-w-72 truncate" title={s.user_agent ?? ""}>
-                    {s.user_agent || t("security.unknown_device")}
-                    {s.current && (
-                      <Badge variant="success" className="ms-2">
-                        {t("security.this_session")}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="font-mono">{s.ip ?? "—"}</TableCell>
-                  <TableCell>{formatDateTime(s.last_seen_at)}</TableCell>
-                  <TableCell className="text-end">
-                    {!s.current && (
-                      <Button
-                        size="sm"
-                        variant="destructive-outline"
-                        loading={revoke.isPending && revoke.variables === s.id}
-                        onClick={() => revoke.mutate(s.id)}
-                        aria-label={t("security.revoke_label", { device: s.user_agent || s.id })}
-                      >
-                        {t("security.revoke")}
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardPanel>
-    </Card>
+    <Section
+      variant="bare"
+      title={t("security.sessions")}
+      description={t("security.sessions_body")}
+      actions={
+        others.length > 0 && (
+          <ConfirmButton
+            label={t("security.revoke_all")}
+            title={t("security.revoke_all_title")}
+            description={t("security.revoke_all_body", { n: others.length })}
+            confirmLabel={t("security.revoke_all")}
+            pending={revokeOthers.isPending}
+            onConfirm={() => revokeOthers.mutate()}
+          />
+        )
+      }
+    >
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="sessions"
+          label={t("security.sessions")}
+          columns={columns}
+          rows={q.data?.items}
+          loading={q.isPending}
+          rowKey={(s) => s.id}
+          controls={false}
+        />
+      )}
+    </Section>
   );
 }

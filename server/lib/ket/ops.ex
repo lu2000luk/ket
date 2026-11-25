@@ -580,6 +580,8 @@ defmodule Ket.Ops do
     Ket.Ops.Plugins.List,
     Ket.Ops.Plugins.Reload,
     Ket.Ops.Members.List,
+    Ket.Ops.Members.Remove,
+    Ket.Ops.Members.Update,
     Ket.Ops.Orgs.Get,
     Ket.Ops.Orgs.Update,
     Ket.Ops.Projects.Get,

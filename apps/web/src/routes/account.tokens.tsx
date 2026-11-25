@@ -3,8 +3,8 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { KeysManager } from "@/components/keys/keys-manager";
-import { PageHeader } from "@/components/page";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Page, PageHeader, Section } from "@/components/page";
+import { EmptyState, NoAccess } from "@/components/states";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
@@ -13,31 +13,25 @@ export const Route = createFileRoute("/account/tokens")({ component: Tokens });
 function Tokens() {
   const { me } = Route.useRouteContext();
   return (
-    <>
+    <Page width="reading" className="gap-8">
       <PageHeader title={t("keys.tokens_title")} description={t("keys.tokens_intro")} />
-      {me.orgs.length === 0 && <p className="text-muted-foreground text-sm">{t("keys.no_orgs")}</p>}
+      {me.orgs.length === 0 && <EmptyState title={t("keys.no_orgs")} />}
       {me.orgs.map((org) => (
-        <Card key={org.id}>
-          <CardHeader>
-            <CardTitle>{org.name}</CardTitle>
-            {!can(org, "keys:read") && (
-              <CardDescription>{t("keys.tokens_no_access")}</CardDescription>
-            )}
-          </CardHeader>
-          {can(org, "keys:read") && (
-            <CardPanel>
-              <KeysManager
-                scope={{
-                  mode: "account",
-                  org,
-                  memberId: me.member.id,
-                  canWrite: can(org, "keys:write"),
-                }}
-              />
-            </CardPanel>
+        <Section key={org.id} title={org.name}>
+          {can(org, "keys:read") ? (
+            <KeysManager
+              scope={{
+                mode: "account",
+                org,
+                memberId: me.member.id,
+                canWrite: can(org, "keys:write"),
+              }}
+            />
+          ) : (
+            <NoAccess description={t("keys.tokens_no_access")} />
           )}
-        </Card>
+        </Section>
       ))}
-    </>
+    </Page>
   );
 }

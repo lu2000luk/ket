@@ -3,6 +3,7 @@
 // server (a value or a function of the input). Unmocked Ops answer 501, so a missing fixture shows as an error
 // state in the PNG. Area agents add their routes here.
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
+import { SETTINGS_SHOTS } from "./shots.settings";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -12,6 +13,8 @@ export interface Shot {
   area: string;
   route: string;
   ops?: Record<string, Fixture>;
+  /** non-Op session routes by "METHOD /path" below /api/v1 (e.g. "GET /me/sessions") */
+  requests?: Record<string, unknown>;
   /** replaces the default signed-in member (`/me`) */
   me?: unknown;
   /** waits for this text before the screenshot (default: the page's h1) */
@@ -211,4 +214,5 @@ export const SHOTS: Shot[] = [
     },
   },
   { area: "gallery", name: "components", route: "/spike/gallery" },
+  ...SETTINGS_SHOTS,
 ];

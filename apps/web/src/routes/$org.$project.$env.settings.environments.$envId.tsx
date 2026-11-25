@@ -4,7 +4,10 @@ import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import {
+  Ago,
   ConfirmButton,
+  ConfirmDialog,
+  EnvKind,
   envKinds,
   type FieldSpec,
   Loaded,
@@ -14,30 +17,13 @@ import {
   ShownOnce,
   shortensRetention,
   useSave,
-  when,
 } from "@/components/settings/kit";
 import { NotFound } from "@/components/states";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { StatusBadge as Status } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { can, type MeProject } from "@/lib/session";
@@ -47,7 +33,7 @@ export const Route = createFileRoute("/$org/$project/$env/settings/environments/
 });
 
 function EnvironmentSettings() {
-  const { project } = Route.useRouteContext();
+  const { org, project, env: current } = Route.useRouteContext();
   const { envId } = Route.useParams();
   const target = project.environments.find((e) => e.id === envId);
   const q = useOpQuery<Schemas["EnvironmentDetail"]>(
@@ -59,7 +45,24 @@ function EnvironmentSettings() {
   const admin = can(project, "projects:admin");
 
   return (
-    <SettingsPage title={target.name} description={t("settings.env_body")}>
+    <SettingsPage
+      title={target.name}
+      description={t("settings.env_body")}
+      breadcrumb={[
+        {
+          label: t("nav.environments"),
+          href: `/${org.slug}/${project.slug}/${current.slug}/settings/environments`,
+        },
+        { label: target.name },
+      ]}
+      meta={
+        <>
+          <EnvKind kind={target.kind} />
+          <span className="font-mono">{target.slug}</span>
+          <span className="font-mono">{target.id}</span>
+        </>
+      }
+    >
       <Loaded q={q}>
         {(e) => (
           <>
@@ -118,32 +121,19 @@ function EnvGeneral({
           shortensRetention(env.retention_days, c.retention_days) ? setPending(c) : run(c)
         }
       />
-      <AlertDialog open={pending !== null} onOpenChange={(o) => !o && setPending(null)}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("settings.retention_confirm_title")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("settings.retention_confirm_body", {
-                days: String(pending?.retention_days ?? ""),
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (pending) run(pending);
-                setPending(null);
-              }}
-            >
-              {t("common.save")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(o) => !o && setPending(null)}
+        title={t("settings.retention_confirm_title")}
+        description={t("settings.retention_confirm_body", {
+          days: String(pending?.retention_days ?? ""),
+        })}
+        confirmLabel={t("common.save")}
+        onConfirm={() => {
+          if (pending) run(pending);
+          setPending(null);
+        }}
+      />
     </>
   );
 }
@@ -195,11 +185,15 @@ function Protection({ env, admin }: { env: Schemas["EnvironmentDetail"]; admin: 
   const [gates, setGates] = useState<string[]>(env.require_approval ?? []);
   const save = useSave("environments.protection_update");
   return (
-    <Section title={t("settings.protection")} description={t("settings.protection_body")}>
-      <fieldset className="flex flex-col gap-3">
+    <Section
+      title={t("settings.protection")}
+      description={t("settings.protection_body")}
+      variant="flush"
+    >
+      <fieldset className="flex flex-col divide-y">
         <legend className="sr-only">{t("settings.protection")}</legend>
         {GATES.map((g) => (
-          <Label key={g} className="flex items-center gap-2">
+          <Label key={g} className="flex items-center gap-3 px-4 py-3 font-normal">
             <Checkbox
               checked={gates.includes(g)}
               disabled={!admin}
@@ -212,9 +206,10 @@ function Protection({ env, admin }: { env: Schemas["EnvironmentDetail"]; admin: 
         ))}
       </fieldset>
       {admin && (
-        <div className="mt-4">
+        <div className="flex min-h-12 items-center justify-end gap-2 rounded-b-xl border-t bg-muted/50 px-4 py-2.5">
           {(env.require_approval ?? []).some((g) => !gates.includes(g)) ? (
             <ConfirmButton
+              size="default"
               variant="destructive"
               label={t("common.save")}
               title={t("settings.gate_remove_title")}
@@ -267,7 +262,7 @@ function IdentitySecrets({ envId, project }: { envId: string; project: MeProject
       <Loaded q={q}>
         {(d) => (
           <div className="flex flex-col gap-4">
-            <Label className="flex items-center gap-2">
+            <Label className="flex items-center gap-3 font-normal">
               <Switch
                 checked={!!d.require_verified_identity}
                 disabled={!can(project, "projects:admin") || update.isPending}
@@ -277,25 +272,17 @@ function IdentitySecrets({ envId, project }: { envId: string; project: MeProject
               />
               {t("settings.require_verified")}
             </Label>
-            <Table aria-label={t("settings.identity_keys")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("settings.kid")}</TableHead>
-                  <TableHead>{t("settings.created")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(d.secrets ?? []).map((s, i) => (
-                  <TableRow key={s.kid}>
-                    <TableCell className="font-mono">
-                      {s.kid}
-                      {i === 0 && ` (${t("settings.active")})`}
-                    </TableCell>
-                    <TableCell>{when(s.created_at)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <ul aria-label={t("settings.identity_keys")} className="divide-y rounded-xl border">
+              {(d.secrets ?? []).map((sec, i) => (
+                <li key={sec.kid} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-mono text-mono">{sec.kid}</span>
+                    {i === 0 && <Status status="active" label={t("settings.status_active")} />}
+                  </span>
+                  <Ago at={sec.created_at} className="shrink-0 text-meta text-muted-foreground" />
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </Loaded>

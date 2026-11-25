@@ -1,7 +1,7 @@
 // `/settings/general` (08 §2.5, P): project name and timezone (projects.get / projects.update).
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
-import { Loaded, OpSettings, Section, SettingsPage } from "@/components/settings/kit";
+import { Facts, Loaded, OpSettings, Section, SettingsPage } from "@/components/settings/kit";
 import { useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -23,8 +23,8 @@ function ProjectGeneral() {
   const q = useOpQuery<Schemas["Project"]>("projects.get", { project_id: project.id });
   const tz = ["UTC", ...zones().filter((z) => z !== "UTC")].map((z) => ({ value: z, label: z }));
   return (
-    <SettingsPage title={t("settings.project_general")} description={project.name}>
-      <Section title={t("settings.project")} description={t("settings.project_body")}>
+    <SettingsPage title={t("settings.project_general")} description={t("settings.project_body")}>
+      <Section title={t("settings.project")}>
         <Loaded q={q}>
           {(p) => (
             <OpSettings
@@ -45,7 +45,16 @@ function ProjectGeneral() {
             />
           )}
         </Loaded>
-        <p className="mt-4 text-muted-foreground text-xs">
+      </Section>
+      <Section title={t("settings.about")}>
+        <Facts
+          items={[
+            [t("settings.project_id"), project.id, true],
+            [t("settings.slug"), project.slug, true],
+            [t("nav.environments"), project.environments.map((e) => e.name).join(", ")],
+          ]}
+        />
+        <p className="mt-3 text-meta text-muted-foreground">
           {t("settings.slug_fixed", { slug: project.slug })}
         </p>
       </Section>

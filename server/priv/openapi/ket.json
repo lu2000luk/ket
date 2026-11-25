@@ -1875,6 +1875,24 @@
         "x-struct": "Elixir.Ket.Ops.Ingest.ListWarnings.Output",
         "x-validate": null
       },
+      "MembersRemoveOutput": {
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "removed": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MembersRemoveOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Members.Remove.Output",
+        "x-validate": null
+      },
       "AiEvaluator": {
         "description": "an evaluator (04 §15.3)",
         "properties": {
@@ -10526,69 +10544,7 @@
         "properties": {
           "members": {
             "items": {
-              "properties": {
-                "created_at": {
-                  "format": "date-time",
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "disabled": {
-                  "type": "boolean",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "email": {
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "grants": {
-                  "description": "project roles: project_admin, developer, analyst, viewer",
-                  "items": {
-                    "properties": {
-                      "project_id": {
-                        "type": "string",
-                        "x-struct": null,
-                        "x-validate": null
-                      },
-                      "role": {
-                        "type": "string",
-                        "x-struct": null,
-                        "x-validate": null
-                      }
-                    },
-                    "type": "object",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "type": "array",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "id": {
-                  "description": "`mem_` id",
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "name": {
-                  "nullable": true,
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "role": {
-                  "description": "org role: owner, admin, member, viewer",
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                }
-              },
-              "title": "OrgMember",
-              "type": "object",
-              "x-struct": null,
-              "x-validate": null
+              "$ref": "#/components/schemas/OrgMember"
             },
             "type": "array",
             "x-struct": null,
@@ -26229,7 +26185,7 @@
         },
         "title": "OrgMember",
         "type": "object",
-        "x-struct": null,
+        "x-struct": "Elixir.Ket.Ops.Members.Member",
         "x-validate": null
       },
       "BehaviorSpacesClustersOutput": {
@@ -42325,7 +42281,7 @@
     "/api/v1/orgs/{org_id}/keys": {
       "get": {
         "callbacks": {},
-        "description": "The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass\n`next` as `after`. Filter by `kind`, `member_id` (a member's personal tokens) or `env_id` (that environment's\nkeys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a\nservice account token whose grants its creating member no longer holds (01 §4.5). Revoked keys only with\n`include_revoked`.\n",
+        "description": "The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass\n`next` as `after`. Filter by `kind`, `member_id` (a member's personal tokens) or `env_id` (that environment's\nkeys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a\nservice account token whose grants its creating member no longer holds (01 §4.5). Revoked keys only with\n`include_revoked`.\nWithout `keys:read` a member lists only its own personal tokens (`kind: \"pat\"`, `member_id` = itself).\n",
         "operationId": "keys.list",
         "parameters": [
           {
@@ -42459,7 +42415,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\nnon-expiring key.\n",
+        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\nnon-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,\nrevoke and read the usage of its own `pat`s).\n",
         "operationId": "keys.create",
         "parameters": [
           {
@@ -54887,6 +54843,191 @@
         "x-ket-permission": "surveys:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/members/{member_id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes the member's org membership and its project roles in this organization; the member's account and its\r\nother organizations stay. Its personal access tokens for this org stop working because the member no longer has\r\nroles here. Only an owner removes an owner, and the organization always keeps one owner. Needs org owner or\r\nadmin.\r\n",
+        "operationId": "members.remove",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Member id (`mem_...`)",
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "description": "Member id (`mem_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersRemoveOutput"
+                }
+              }
+            },
+            "description": "Remove a member from an organization"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove a member from an organization",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "members:delete",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets the member's org role (owner, admin, member, viewer) and/or replaces its project roles (project_admin,\r\ndeveloper, analyst, viewer) in this organization's projects. Only an owner gives, changes or removes the owner\r\nrole, and the organization always keeps one owner. Needs org owner or admin. Audited with the old and new roles.\r\n",
+        "operationId": "members.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Member id (`mem_...`)",
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "description": "Member id (`mem_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "grants": {
+                    "description": "replaces every project role of the member in this org; [] removes them all",
+                    "items": {
+                      "properties": {
+                        "project_id": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "role": {
+                          "enum": [
+                            "project_admin",
+                            "developer",
+                            "analyst",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "project_id",
+                        "role"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 500,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "role": {
+                    "description": "new org role",
+                    "enum": [
+                      "owner",
+                      "admin",
+                      "member",
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Members.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgMember"
+                }
+              }
+            },
+            "description": "Change a member's org role or project roles"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a member's org role or project roles",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "members:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/event-definitions": {
@@ -75754,7 +75895,7 @@
     "/api/v1/orgs/{org_id}/members": {
       "get": {
         "callbacks": {},
-        "description": "The organization's members with their org role (owner, admin, member, viewer) and their project roles\n(project_admin, developer, analyst, viewer). Disabled members are listed with `disabled: true`. Needs org owner\nor admin. Paged with `limit`/`after`.\n",
+        "description": "The organization's members with their org role (owner, admin, member, viewer) and their project roles\r\n(project_admin, developer, analyst, viewer). Disabled members are listed with `disabled: true`. Needs org owner\r\nor admin. Paged with `limit`/`after`.\r\n",
         "operationId": "members.list",
         "parameters": [
           {

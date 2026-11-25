@@ -259,7 +259,7 @@ export const enSettings = {
   "settings.member": "Member",
   "settings.members": "Members",
   "settings.members_body":
-    "Who belongs to this organization and their roles. Invitations and role changes come in a later version.",
+    "Who belongs to this organization, their org role and their project roles.",
   "settings.minidump_max": "Max minidump size (bytes)",
   "settings.model_queries": "Allow model queries",
   "settings.model_queries_help":

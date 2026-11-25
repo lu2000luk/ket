@@ -10,6 +10,7 @@ import { insightsEn } from "./insights";
 import { issuesEn } from "./issues";
 import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
+import { settingsF } from "./settings-f";
 
 export const en = {
   ...compliance,
@@ -21,6 +22,7 @@ export const en = {
   ...insightsEn,
   ...issuesEn,
   ...scripts,
+  ...settingsF,
   ...scratchpad,
   "account.appearance": "Appearance",
   "account.email_help":

@@ -1,43 +1,40 @@
 // `/settings/environments` (08 §2.5, P): the project's environments, create one.
 import type { Schemas } from "@ket/api";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useState } from "react";
+import { type Column, DataGrid } from "@/components/data-grid";
 import {
+  EnvKind,
   envKinds,
-  Loaded,
-  Section,
   SettingsForm,
   SettingsPage,
   useSave,
 } from "@/components/settings/kit";
-import { Badge } from "@/components/ui/badge";
+import { QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Sheet,
+  SheetBody,
+  SheetDescription,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useOpQuery } from "@/lib/api";
-import { t } from "@/lib/i18n";
+import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
 export const Route = createFileRoute("/$org/$project/$env/settings/environments/")({
   component: Environments,
 });
 
+type Env = NonNullable<Schemas["EnvironmentsListOutput"]["environments"]>[number];
+
 function Environments() {
   const { org, project, env } = Route.useRouteContext();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const q = useOpQuery<Schemas["EnvironmentsListOutput"]>("environments.list", {
     project_id: project.id,
@@ -47,63 +44,84 @@ function Environments() {
   const base = `/${org.slug}/${project.slug}/${env.slug}/settings/environments`;
   const admin = can(project, "projects:admin");
   const byId = new Map((q.data?.environments ?? []).map((e) => [e.id, e]));
+  const columns: Column<Env>[] = [
+    {
+      id: "name",
+      header: t("settings.name"),
+      cell: (e) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <Link
+            className="truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            to={`${base}/${e.id}` as "/"}
+          >
+            {e.name}
+          </Link>
+          {e.id === env.id && <StatusBadge tone="brand" label={t("settings.current_env")} />}
+        </span>
+      ),
+    },
+    {
+      id: "slug",
+      header: t("settings.slug"),
+      cell: (e) => <span className="font-mono text-mono">{e.slug}</span>,
+    },
+    { id: "kind", header: t("settings.kind"), cell: (e) => <EnvKind kind={e.kind} /> },
+    {
+      id: "retention",
+      header: t("settings.retention"),
+      numeric: true,
+      unit: t("settings.days_unit"),
+      cell: (e) => (e.retention_days == null ? "—" : formatNumber(e.retention_days)),
+    },
+    {
+      id: "link",
+      header: t("settings.identity_link"),
+      cell: (e) =>
+        e.identity_link_env_id ? (
+          (byId.get(e.identity_link_env_id)?.name ?? e.identity_link_env_id)
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+  ];
 
   return (
     <SettingsPage
+      wide
       title={t("nav.environments")}
       description={t("settings.environments_body")}
-      actions={admin && <Button onClick={() => setOpen(true)}>{t("settings.env_create")}</Button>}
+      actions={
+        admin && (
+          <Button onClick={() => setOpen(true)}>
+            <Plus aria-hidden />
+            {t("settings.env_create")}
+          </Button>
+        )
+      }
     >
-      <Section title={t("nav.environments")}>
-        <Loaded q={q}>
-          {(d) => (
-            <Table aria-label={t("nav.environments")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("settings.name")}</TableHead>
-                  <TableHead>{t("settings.slug")}</TableHead>
-                  <TableHead>{t("settings.kind")}</TableHead>
-                  <TableHead>{t("settings.retention")}</TableHead>
-                  <TableHead>{t("settings.identity_link")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(d.environments ?? []).map((e) => (
-                  <TableRow key={e.id}>
-                    <TableCell>
-                      <Link className="underline" to={`${base}/${e.id}` as "/"}>
-                        {e.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="font-mono">{e.slug}</TableCell>
-                    <TableCell>
-                      <Badge variant={e.kind === "production" ? "error" : "outline"}>
-                        {e.kind ? t(`env.${e.kind}`) : "—"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      {t("settings.days", { n: e.retention_days ?? 0 })}
-                    </TableCell>
-                    <TableCell>
-                      {e.identity_link_env_id
-                        ? (byId.get(e.identity_link_env_id)?.name ?? e.identity_link_env_id)
-                        : "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </Loaded>
-      </Section>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPopup>
-          <DialogHeader>
-            <DialogTitle>{t("settings.env_create")}</DialogTitle>
-            <DialogDescription>{t("settings.env_create_body")}</DialogDescription>
-          </DialogHeader>
-          <DialogPanel>
+      {q.isError && !q.data ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="environments"
+          label={t("nav.environments")}
+          columns={columns}
+          rows={q.data?.environments}
+          loading={q.isPending}
+          rowKey={(e) => e.id ?? ""}
+          controls={false}
+          onOpen={(e) => void navigate({ href: `${base}/${e.id}` })}
+        />
+      )}
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetPopup className="[--sheet-w:32rem]">
+          <SheetHeader>
+            <SheetTitle>{t("settings.env_create")}</SheetTitle>
+            <SheetDescription>{t("settings.env_create_body")}</SheetDescription>
+          </SheetHeader>
+          <SheetBody>
             <SettingsForm
+              layout="plain"
               value={{ kind: "development" }}
               pending={create.isPending}
               saveLabel={t("settings.create")}
@@ -127,9 +145,9 @@ function Environments() {
               ]}
               onSave={(c) => create.mutate({ project_id: project.id, kind: "development", ...c })}
             />
-          </DialogPanel>
-        </DialogPopup>
-      </Dialog>
+          </SheetBody>
+        </SheetPopup>
+      </Sheet>
     </SettingsPage>
   );
 }

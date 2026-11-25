@@ -1,3 +1,49 @@
+defmodule Ket.Ops.Members.Member do
+  @moduledoc false
+  require OpenApiSpex
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "OrgMember",
+    type: :object,
+    properties: %{
+      id: %Schema{type: :string, description: "`mem_` id"},
+      email: %Schema{type: :string},
+      name: %Schema{type: :string, nullable: true},
+      role: %Schema{type: :string, description: "org role: owner, admin, member, viewer"},
+      disabled: %Schema{type: :boolean},
+      grants: %Schema{
+        type: :array,
+        description: "project roles: project_admin, developer, analyst, viewer",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            project_id: %Schema{type: :string},
+            role: %Schema{type: :string}
+          }
+        }
+      },
+      created_at: %Schema{type: :string, format: :"date-time"}
+    }
+  })
+
+  @doc false
+  def example(extra \\ %{}),
+    do:
+      Map.merge(
+        %{
+          id: "mem_01h455vb4pex5vsknk084sn02q",
+          email: "ada@example.com",
+          name: "Ada",
+          role: "member",
+          disabled: false,
+          grants: [%{project_id: "prj_01h455vb4pex5vsknk084sn02q", role: "developer"}],
+          created_at: "2026-03-01T10:00:00.000Z"
+        },
+        extra
+      )
+end
+
 defmodule Ket.Ops.Members.List do
   @moduledoc "Op `members.list` (08 §2.5 `/:org/settings/members`)."
   alias Ket.Ops.Page
@@ -29,29 +75,7 @@ defmodule Ket.Ops.Members.List do
       properties: %{
         members: %Schema{
           type: :array,
-          items: %Schema{
-            title: "OrgMember",
-            type: :object,
-            properties: %{
-              id: %Schema{type: :string, description: "`mem_` id"},
-              email: %Schema{type: :string},
-              name: %Schema{type: :string, nullable: true},
-              role: %Schema{type: :string, description: "org role: owner, admin, member, viewer"},
-              disabled: %Schema{type: :boolean},
-              grants: %Schema{
-                type: :array,
-                description: "project roles: project_admin, developer, analyst, viewer",
-                items: %Schema{
-                  type: :object,
-                  properties: %{
-                    project_id: %Schema{type: :string},
-                    role: %Schema{type: :string}
-                  }
-                }
-              },
-              created_at: %Schema{type: :string, format: :"date-time"}
-            }
-          }
+          items: Ket.Ops.Members.Member
         },
         next: Page.next()
       }
@@ -77,17 +101,7 @@ defmodule Ket.Ops.Members.List do
       %{
         input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
         output: %{
-          members: [
-            %{
-              id: "mem_01h455vb4pex5vsknk084sn02q",
-              email: "ada@example.com",
-              name: "Ada",
-              role: "member",
-              disabled: false,
-              grants: [%{project_id: "prj_01h455vb4pex5vsknk084sn02q", role: "developer"}],
-              created_at: "2026-03-01T10:00:00.000Z"
-            }
-          ],
+          members: [Ket.Ops.Members.Member.example()],
           next: nil
         },
         note: "one developer"
@@ -108,7 +122,8 @@ defmodule Ket.Ops.Members.List do
          do: {:ok, %{members: Enum.map(page, &render/1), next: next}}
   end
 
-  defp render(%{member: m, role: role, grants: grants}),
+  @doc false
+  def render(%{member: m, role: role, grants: grants}),
     do: %{
       id: m.id,
       email: m.email,
