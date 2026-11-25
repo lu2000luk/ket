@@ -53,14 +53,26 @@ defmodule Ket.Analytics.CHGoldenTest do
   }
 
   test "funnel correlation" do
-    for corr <- [
-          %{"min_users" => 1},
-          %{"type" => "properties", "properties" => ["plan"], "exclude_events" => ["x"]},
-          %{"type" => "event_properties", "event" => "c_a", "properties" => ["$os"]}
-        ],
-        ast = Map.put(@funnel, "correlation", corr),
-        match?({:ok, _}, Query.compile(ast, @opts)) do
-      {:ok, all} = Query.compile(ast, @opts)
+    sampled = Map.merge(@funnel, %{"sampling" => 0.1, "correlation" => %{"min_users" => 1}})
+
+    asts =
+      for corr <- [
+            %{"min_users" => 1},
+            %{
+              "type" => "properties",
+              "props" => [
+                %{"scope" => "event", "prop" => "$os"},
+                %{"scope" => "user", "prop" => "plan"}
+              ],
+              "exclude_events" => ["x"]
+            },
+            %{"type" => "user_properties", "max_props" => 10}
+          ],
+          do: Map.put(@funnel, "correlation", corr)
+
+    # every variant must compile: a silently dropped one would leave its SQL unpinned
+    for ast <- asts ++ [sampled] do
+      assert {:ok, all} = Query.compile(ast, @opts)
       Golden.check!("correlation", {ast, @opts}, all)
     end
   end
