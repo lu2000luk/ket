@@ -314,6 +314,82 @@ describe("invocations", () => {
   });
 });
 
+describe("hook output cache (03 §6.4)", () => {
+  it("lists the script's cached hooks with deps, TTL and hit rate, and clears them", async () => {
+    let cleared: OpInput | null = null;
+    const a = api({
+      "script_invocations.list": () => ({
+        invocations: [
+          {
+            inv_id: "inv_1",
+            hook: "ai.onRequest.initialPickModel",
+            status: "ok",
+            wall_us: 3,
+            cache: "hit",
+          },
+        ],
+        next: null,
+      }),
+      "script_handlers.list": () => ({
+        version: 3,
+        hooks: [
+          {
+            hook: "ai.onRequest.initialPickModel",
+            handlers: [
+              {
+                script: "hello",
+                script_id: "scr_1",
+                deps: ["user.flags.router"],
+                cache_ttl_ms: 3_600_000,
+              },
+              { script: "other", script_id: "scr_2", deps: ["user"] },
+            ],
+          },
+          { hook: "crash.report", handlers: [{ script: "hello", script_id: "scr_1" }] },
+        ],
+      }),
+      "script_handlers.stats": () => ({
+        hooks: { "ai.onRequest.initialPickModel": { counts: {}, cache: { hit: 30, miss: 10 } } },
+      }),
+      "script_cache.clear": (i) => {
+        cleared = i;
+        return { cleared: 4 };
+      },
+    });
+    const { findByRole, findByText, queryByText, user } = renderRoute(
+      "/acme/app/production/scripts/hello/invocations",
+      { api: a },
+    );
+    expect(await findByText("cached")).toBeTruthy();
+    await user.click(await findByRole("tab", { name: "Cache" }));
+    const table = await findByRole("table", { name: "Cache" });
+    expect(await within(table).findByText("user.flags.router")).toBeTruthy();
+    expect(within(table).getByText("1 h")).toBeTruthy();
+    expect(within(table).getByText("75 %")).toBeTruthy();
+    // another script's handler and hooks without deps stay out
+    expect(within(table).queryByText("user")).toBeNull();
+    expect(queryByText("crash.report")).toBeNull();
+    await user.click(await findByRole("button", { name: "Clear cache" }));
+    await waitFor(() => expect(cleared).toEqual({ env_id: "env_production", script_id: "scr_1" }));
+    expect(await findByText("Cleared 4 cached results")).toBeTruthy();
+  });
+
+  it("has no cache tab when the script declares no deps", async () => {
+    const a = api({
+      "script_invocations.list": () => ({ invocations: [], next: null }),
+      "script_handlers.list": () => ({
+        hooks: [{ hook: "crash.report", handlers: [{ script: "hello", script_id: "scr_1" }] }],
+      }),
+    });
+    const { findByRole, queryByRole } = renderRoute(
+      "/acme/app/production/scripts/hello/invocations",
+      { api: a },
+    );
+    expect(await findByRole("tab", { name: "Logs" })).toBeTruthy();
+    expect(queryByRole("tab", { name: "Cache" })).toBeNull();
+  });
+});
+
 describe("deploy requests", () => {
   it("a second member approves with a reason", async () => {
     let approved: OpInput | null = null;
