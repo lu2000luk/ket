@@ -204,7 +204,12 @@ defmodule Ket.Ops.Dashboards.Update do
         name: %Schema{type: :string, minLength: 1, maxLength: 200},
         description: %Schema{type: :string, maxLength: 1000},
         tiles: %Schema{type: :array, maxItems: 50, items: Dashboard.tile_schema()},
-        variables: Dashboard.variables_schema()
+        variables: Dashboard.variables_schema(),
+        expected_updated_at: %Schema{
+          type: :string,
+          format: :"date-time",
+          description: "the updated_at last read: a dashboard changed since is refused (conflict)"
+        }
       },
       required: [:project_id, :id],
       additionalProperties: false
@@ -217,6 +222,7 @@ defmodule Ket.Ops.Dashboards.Update do
     description: """
     Changes a dashboard's name, description, tiles (the whole list, in layout order) or variables; fields not
     passed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.
+    `expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.
     """,
     permission: "insights:write",
     resource_key: {:dashboard, {Ket.Ops.Dashboards.Dashboard, :name_of}},
@@ -247,7 +253,8 @@ defmodule Ket.Ops.Dashboards.Update do
     with {:ok, old} <- Dashboards.get(project_id, input.id),
          :ok <- renamable(actor, input.name, opts[:target]),
          {:ok, d} <- Dashboards.update(project_id, input.id, attrs) do
-      {:ok, Dashboard.render(d), Dashboard.diff(old, d, Map.keys(attrs))}
+      {:ok, Dashboard.render(d),
+       Dashboard.diff(old, d, Map.keys(attrs) -- [:expected_updated_at])}
     end
   end
 

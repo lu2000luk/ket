@@ -30,6 +30,7 @@ defmodule Ket.Insights.Dashboards do
   @max_tiles 50
   @max_text 10_000
   @max_json 16_384
+  @max_viz 4096
 
   schema "dashboards" do
     field :project_id, Ket.ID.Type, prefix: "prj"
@@ -61,10 +62,16 @@ defmodule Ket.Insights.Dashboards do
     end
   end
 
-  @doc "Changes name, description, tiles (the whole list) or variables; fields not in `attrs` are kept."
+  @doc """
+  Changes name, description, tiles (the whole list) or variables; fields not in `attrs` are kept. With
+  `expected_updated_at` (the `updated_at` the caller read) a dashboard changed since is refused with `:conflict`.
+  """
   @spec update(String.t(), String.t(), map) :: {:ok, t} | {:error, Error.t()}
   def update(project_id, id, attrs) do
-    with {:ok, d} <- get(project_id, id),
+    {expected, attrs} = Map.pop(attrs, :expected_updated_at)
+
+    with {:ok, d} <- get_for_update(project_id, id),
+         :ok <- unchanged(d, expected),
          {:ok, attrs} <- checked(project_id, attrs, d.tiles) do
       d |> changeset(attrs) |> Repo.update() |> result()
     end
@@ -102,7 +109,7 @@ defmodule Ket.Insights.Dashboards do
   @spec add_tile(String.t(), String.t(), map, non_neg_integer() | nil) ::
           {:ok, t, map} | {:error, Error.t()}
   def add_tile(project_id, id, tile, index \\ nil) do
-    with {:ok, d} <- get(project_id, id),
+    with {:ok, d} <- get_for_update(project_id, id),
          at = min(index || length(d.tiles), length(d.tiles)),
          {:ok, d} <- update(project_id, id, %{tiles: List.insert_at(d.tiles, at, tile)}) do
       {:ok, d, Enum.at(d.tiles, at)}
@@ -111,7 +118,7 @@ defmodule Ket.Insights.Dashboards do
 
   @spec remove_tile(String.t(), String.t(), String.t()) :: {:ok, t} | {:error, Error.t()}
   def remove_tile(project_id, id, tile_id) do
-    with {:ok, d} <- get(project_id, id) do
+    with {:ok, d} <- get_for_update(project_id, id) do
       case Enum.split_with(d.tiles, &(&1["id"] == tile_id)) do
         {[], _} -> {:error, Error.new(:not_found, "tile #{tile_id} is not on the dashboard")}
         {_, rest} -> d |> changeset(%{tiles: rest}) |> Repo.update() |> result()
@@ -125,7 +132,7 @@ defmodule Ket.Insights.Dashboards do
   """
   @spec layout(String.t(), String.t(), [map]) :: {:ok, t} | {:error, Error.t()}
   def layout(project_id, id, layout) do
-    with {:ok, d} <- get(project_id, id),
+    with {:ok, d} <- get_for_update(project_id, id),
          {:ok, tiles} <- relayout(d.tiles, stringify(layout)) do
       update(project_id, id, %{tiles: tiles})
     end
@@ -133,6 +140,33 @@ defmodule Ket.Insights.Dashboards do
 
   @spec variables(String.t(), String.t(), map) :: {:ok, t} | {:error, Error.t()}
   def variables(project_id, id, vars), do: update(project_id, id, %{variables: vars})
+
+  # the read-modify-write helpers run inside the Op's write transaction: on Postgres the row lock makes concurrent
+  # edits of one dashboard serialise instead of losing one (SQLite's IMMEDIATE write transaction already does)
+  defp get_for_update(project_id, id) do
+    with {:ok, d} <- get(project_id, id) do
+      if Repo.dialect() == :postgres,
+        do: {:ok, Repo.one!(from(x in __MODULE__, where: x.id == ^d.id, lock: "FOR UPDATE"))},
+        else: {:ok, d}
+    end
+  end
+
+  defp unchanged(_d, nil), do: :ok
+
+  defp unchanged(d, %DateTime{} = at), do: unchanged(d, DateTime.to_iso8601(at))
+
+  defp unchanged(d, expected) do
+    case DateTime.from_iso8601(to_string(expected)) do
+      {:ok, at, _} ->
+        if DateTime.compare(at, d.updated_at) == :eq,
+          do: :ok,
+          else:
+            {:error, Error.new(:conflict, "the dashboard changed since it was read; reload it")}
+
+      _ ->
+        bad("expected_updated_at is an ISO 8601 date-time")
+    end
+  end
 
   defp live(project_id),
     do: from(d in __MODULE__, where: d.project_id == ^project_id and is_nil(d.deleted_at))
@@ -218,6 +252,9 @@ defmodule Ket.Insights.Dashboards do
 
       not (is_nil(t["viz"]) or is_map(t["viz"])) ->
         bad("tile viz is an object")
+
+      t["viz"] && byte_size(Jason.encode!(t["viz"])) > @max_viz ->
+        bad("tile viz is at most #{@max_viz} bytes")
 
       true ->
         :ok
