@@ -104,14 +104,27 @@ defmodule Ket.Analytics.Dialect.Doris do
     "'" <> escaped <> "'"
   end
 
-  # merge-on-write Unique tables are merged at read time already
-  @impl true
-  def final(table), do: table
+  @soft_deleted ~w(user_id_overrides user_properties group_properties cohort_members)
 
-  # 11 §4.1: per-user deterministic sampling, like ClickHouse's SAMPLE BY cityHash64(distinct_id)
+  # merge-on-write Unique tables are merged at read time already; the tables CH reads through
+  # ReplacingMergeTree(version, is_deleted) FINAL keep soft-deleted rows here, so FINAL drops them (11 §4.1)
+  @impl true
+  def final(table) do
+    if base(table) in @soft_deleted,
+      do: "(SELECT * FROM #{table} WHERE is_deleted = 0) AS #{base(table)}",
+      else: table
+  end
+
+  # 11 §4.1: per-user deterministic sampling, like ClickHouse's SAMPLE BY cityHash64(distinct_id). A subquery,
+  # since callers append their own WHERE or JOIN (CH's SAMPLE is a FROM modifier); `pmod` because
+  # murmur_hash3_64 is signed and `%` keeps the dividend's sign
   @impl true
   def sample(table, fraction),
-    do: "#{table} WHERE murmur_hash3_64(distinct_id) % 10000 < #{round(fraction * 10_000)}"
+    do:
+      "(SELECT * FROM #{table} WHERE pmod(murmur_hash3_64(distinct_id), 10000) < " <>
+        "#{round(fraction * 10_000)}) AS #{base(table)}"
+
+  defp base(table), do: table |> String.split(".") |> List.last()
 
   @impl true
   def canon(expr, _canon_fn), do: "coalesce(m.to_user_id, #{expr})"

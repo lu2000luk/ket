@@ -16,6 +16,10 @@ defmodule Ket.Analytics.Doris.Encoder do
   end
 
   defp line(row, keys) do
+    # a short row would load NULLs into its missing trailing columns; fail like RowBinary does
+    if length(row) != length(keys),
+      do: raise(ArgumentError, "row has #{length(row)} values for #{length(keys)} columns")
+
     fields =
       row
       |> Enum.zip(keys)
