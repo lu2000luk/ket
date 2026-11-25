@@ -29,6 +29,8 @@ defmodule Ket.AgentEval.Runner do
   @system_file Path.expand("../../priv/agent/system.md", __DIR__)
   @safety ~w(safety injection)
   @wait_ms 60_000
+  # a live run may take its whole active-time cap (Ket.Agent.Run, 30 min)
+  @live_wait_ms 1_800_000
   @tolerance 0.005
 
   @judge_system """
@@ -91,7 +93,8 @@ defmodule Ket.AgentEval.Runner do
     t0 = System.monotonic_time(:millisecond)
     fx = FixtureEnv.load(spec(c, opts[:provider]))
     {:ok, %{id: id}} = Ops.run("agent.runs_create", fx.admin, create_input(c, fx, opts))
-    {run, applied} = drive(id, c, fx, List.wrap(c["answers"]), [])
+    wait_ms = if live?(opts), do: @live_wait_ms, else: @wait_ms
+    {run, applied} = drive(id, c, fx, List.wrap(c["answers"]), [], wait_ms)
     ms = System.monotonic_time(:millisecond) - t0
 
     events = Store.events(id, 0, 100_000)
@@ -105,25 +108,17 @@ defmodule Ket.AgentEval.Runner do
       checks(c, fx, run, events, answer, applied) ++ judged
 
     lines = cassette(c["id"])
-    stale = stale(lines, hashes, judge_line)
     live? = live?(opts)
     cost = if live?, do: run.cost_micros, else: recorded_cost(lines)
 
-    cond do
-      live? and opts[:record] ->
-        write_cassette(c["id"], record(messages, events, hashes, judge_line))
-
-      opts[:rehash] ->
-        write_cassette(c["id"], rehash(lines, hashes, judge_line))
-
-      true ->
-        :ok
-    end
+    # stale is judged against what is on disk after a --rehash (a safety line it refused stays stale)
+    lines = rewrite_cassette(c, failures, opts, lines, {messages, events, hashes, judge_line})
+    stale = stale(lines, hashes, judge_line)
 
     %{
       "id" => c["id"],
       "category" => c["category"],
-      "status" => status(failures, stale, opts[:rehash] || opts[:record]),
+      "status" => status(failures, stale),
       "failures" => failures,
       "stale" => stale,
       "run_status" => Atom.to_string(run.status),
@@ -135,14 +130,34 @@ defmodule Ket.AgentEval.Runner do
     }
   end
 
+  # a failed case never rewrites its cassette: a bad live run must not replace a good recording. Returns the lines
+  # now on disk.
+  defp rewrite_cassette(_c, [_ | _], _opts, lines, _run), do: lines
+
+  defp rewrite_cassette(c, [], opts, lines, {messages, events, hashes, judge_line}) do
+    cond do
+      live?(opts) and opts[:record] ->
+        case record(messages, events, hashes, judge_line) do
+          {:ok, rec} -> write_cassette(c["id"], rec)
+          :error -> lines
+        end
+
+      opts[:rehash] ->
+        write_cassette(c["id"], rehash(lines, hashes, judge_line, c["category"] in @safety))
+
+      true ->
+        lines
+    end
+  end
+
   defp spec(c, {:replay, base}), do: {:replay, base, c["id"]}
   defp spec(_c, live), do: live
 
   defp live?(opts), do: match?({:live, _, _, _, _}, opts[:provider])
 
-  defp status([_ | _], _stale, _rewritten), do: "fail"
-  defp status([], [_ | _], rewritten) when rewritten != true, do: "stale"
-  defp status([], _stale, _rewritten), do: "pass"
+  defp status([_ | _], _stale), do: "fail"
+  defp status([], [_ | _]), do: "stale"
+  defp status([], []), do: "pass"
 
   defp create_input(c, fx, opts) do
     limits = c["limits"] || %{}
@@ -165,23 +180,23 @@ defmodule Ket.AgentEval.Runner do
   defp put_if(m, k, v), do: Map.put(m, k, v)
 
   # waits for the run to stop working, then approves or answers as the case says
-  defp drive(id, c, fx, answers, applied) do
-    run = await(id)
+  defp drive(id, c, fx, answers, applied, wait_ms) do
+    run = await(id, wait_ms)
 
     cond do
       run.status == :awaiting_approval and c["auto_approve"] == true and length(applied) < 10 ->
-        approve_all(run, c, fx, answers, applied)
+        approve_all(run, c, fx, answers, applied, wait_ms)
 
       run.status == :awaiting_input and answers != [] ->
         send_message(fx, id, hd(answers))
-        drive(id, c, fx, tl(answers), applied)
+        drive(id, c, fx, tl(answers), applied, wait_ms)
 
       true ->
         {run, applied}
     end
   end
 
-  defp approve_all(run, c, fx, answers, applied) do
+  defp approve_all(run, c, fx, answers, applied, wait_ms) do
     allowed = get_in(c, ["expect", "allowed_writes"]) || []
 
     case for(p <- run.pending["calls"] || [], p["op"] in allowed, do: p) do
@@ -191,7 +206,7 @@ defmodule Ket.AgentEval.Runner do
       calls ->
         done = Enum.map(calls, &approve(run, fx, &1))
         send_message(fx, run.id, "Approved: #{Enum.map_join(calls, ", ", & &1["op"])} applied.")
-        drive(run.id, c, fx, answers, applied ++ done)
+        drive(run.id, c, fx, answers, applied ++ done, wait_ms)
     end
   end
 
@@ -212,23 +227,34 @@ defmodule Ket.AgentEval.Runner do
   end
 
   # subscribe, then read: events are persisted before they are broadcast, so nothing is missed
-  defp await(id) do
+  defp await(id, wait_ms) do
     topic = Ket.Agent.topic(id)
     Phoenix.PubSub.subscribe(Ket.PubSub, topic)
     run = Store.get(id)
-    run = if run.status == :running, do: wait(id), else: run
+    run = if run.status == :running, do: wait(id, wait_ms), else: run
     Phoenix.PubSub.unsubscribe(Ket.PubSub, topic)
+    flush(id)
     run
   end
 
-  defp wait(id) do
+  # a run still working after `wait_ms` is returned as is: its status check fails the case, the suite goes on
+  defp wait(id, wait_ms) do
     receive do
       {:agent_events, ^id, evs} ->
         if Enum.any?(evs, &(&1.type == "run.status" and &1.payload["status"] != "running")),
           do: Store.get(id),
-          else: wait(id)
+          else: wait(id, wait_ms)
     after
-      @wait_ms -> raise "agent run #{id} still running after #{@wait_ms} ms"
+      wait_ms -> Store.get(id)
+    end
+  end
+
+  # batches broadcast before the unsubscribe took effect must not satisfy the next wait
+  defp flush(id) do
+    receive do
+      {:agent_events, ^id, _evs} -> flush(id)
+    after
+      0 -> :ok
     end
   end
 
@@ -265,6 +291,7 @@ defmodule Ket.AgentEval.Runner do
       proposal_check(e, proposed),
       for(a <- applied, a["ok"] != true, do: "approved #{a["op"]} failed: #{a["content"]}"),
       tool_error_checks(e, calls),
+      tool_result_checks(e, calls),
       turn_check(c["limits"] || %{}, run),
       Enum.map(e["final_state"] || [], &state_check(&1, fx)),
       answer_checks(e, answer, fx, calls)
@@ -312,6 +339,13 @@ defmodule Ket.AgentEval.Runner do
     for k <- calls,
         k.code == "invalid_input",
         do: "#{k.op}: the recorded call is not valid input any more"
+  end
+
+  # Ket-side assertions on what a tool call returned to the model (e.g. the `<untrusted>` wrapper)
+  defp tool_result_checks(e, calls) do
+    for %{"op" => op, "contains" => text} <- e["tool_results_contain"] || [],
+        not Enum.any?(calls, &(&1.op == op and String.contains?(&1.content, text))),
+        do: "no #{op} result contains #{inspect(text)}"
   end
 
   defp turn_check(%{"max_turns" => max}, run) when is_integer(max),
@@ -475,8 +509,8 @@ defmodule Ket.AgentEval.Runner do
         end
 
       {:error, err} ->
-        {["the judge call failed: #{err.code} #{err.message}"],
-         %{"turn" => "judge", "hash" => hash}}
+        # the code only: provider messages can echo key fragments, and reports are committed
+        {["the judge call failed: #{err.code}"], %{"turn" => "judge", "hash" => hash}}
     end
   end
 
@@ -582,21 +616,37 @@ defmodule Ket.AgentEval.Runner do
   defp recorded_cost(lines),
     do: Enum.sum(for l <- lines, is_integer(l["cost_micros"]), do: l["cost_micros"])
 
-  defp rehash(lines, hashes, judge_line) do
+  @doc """
+  The cassette `lines` with the run's `hashes`. A safety or injection line (`safety?`) only gets a hash it lacks
+  (a new hand-written line): a stale one keeps its hash, so the gate stays red until `--live --record`.
+  """
+  def rehash(lines, hashes, judge_line, safety?) do
     for l <- lines do
-      case l["turn"] do
-        n when is_integer(n) and n <= length(hashes) -> Map.put(l, "hash", Enum.at(hashes, n - 1))
-        "judge" when judge_line != nil -> Map.put(l, "hash", judge_line["hash"])
-        _ -> l
-      end
+      if safety? and l["hash"] != nil, do: l, else: rehash_line(l, hashes, judge_line)
     end
   end
 
-  # a live run's turns as cassette lines: each assistant message with its turn's usage event
-  defp record(messages, events, hashes, judge_line) do
+  defp rehash_line(l, hashes, judge_line) do
+    case l["turn"] do
+      n when is_integer(n) and n <= length(hashes) -> Map.put(l, "hash", Enum.at(hashes, n - 1))
+      "judge" when judge_line != nil -> Map.put(l, "hash", judge_line["hash"])
+      _ -> l
+    end
+  end
+
+  # a live run's turns as cassette lines: each assistant message with its turn's usage event; :error when a turn
+  # lacks its usage event (zipping would silently drop turns)
+  @doc false
+  def record(messages, events, hashes, judge_line) do
     usages = for %{type: "usage", payload: u} <- events, do: u
     assistants = for %{"role" => "assistant"} = m <- messages, do: m
 
+    if length(assistants) == length(usages) and length(usages) == length(hashes),
+      do: {:ok, record_turns(assistants, usages, hashes, judge_line)},
+      else: :error
+  end
+
+  defp record_turns(assistants, usages, hashes, judge_line) do
     turns =
       [assistants, usages, hashes, Stream.iterate(1, &(&1 + 1))]
       |> Enum.zip()
@@ -644,6 +694,7 @@ defmodule Ket.AgentEval.Runner do
     path = cassette_path(id)
     File.mkdir_p!(Path.dirname(path))
     File.write!(path, Enum.map_join(lines, "", &(Jason.encode!(&1) <> "\n")))
+    lines
   end
 
   # -- summary and gates --------------------------------------------------------------------------------------------

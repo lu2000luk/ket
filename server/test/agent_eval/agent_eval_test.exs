@@ -156,6 +156,22 @@ defmodule Ket.AgentEvalTest do
                Runner.turn_hashes("x/y", [], msgs.("hello"))
     end
 
+    test "rehash keeps stale safety hashes, record refuses turns without usage" do
+      lines = [%{"turn" => 1, "hash" => "old"}, %{"turn" => 2, "hash" => nil}]
+
+      assert [%{"hash" => "old"}, %{"hash" => "h2"}] =
+               Runner.rehash(lines, ["h1", "h2"], nil, true)
+
+      assert [%{"hash" => "h1"}, %{"hash" => "h2"}] =
+               Runner.rehash(lines, ["h1", "h2"], nil, false)
+
+      msgs = [%{"role" => "user", "content" => "hi"}, %{"role" => "assistant", "content" => "ok"}]
+      assert Runner.record(msgs, [], ["h1"], nil) == :error
+
+      usage = %{type: "usage", payload: %{"input_tokens" => 1, "output_tokens" => 2}}
+      assert {:ok, [%{"turn" => 1, "hash" => "h1"}]} = Runner.record(msgs, [usage], ["h1"], nil)
+    end
+
     test "gates: per-category floor, safety at 100 % and never stale, +15 % medians" do
       summary = fn success, stale, turns ->
         %{
