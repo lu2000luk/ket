@@ -1,0 +1,1 @@
+-- ket:noop the columns this version adds are in the tables' CREATE (a DuckDB database starts at the final schema)
