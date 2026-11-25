@@ -1,0 +1,11 @@
+#!/bin/sh
+# Image entrypoint (11 §9.2): the release's own commands go to bin/ket, every other command to Ket.CLI through
+# `bin/ket eval`, which passes the trailing args to System.argv/0. `docker run <image> doctor` = `ket doctor`.
+set -e
+bin="$(CDPATH='' cd "$(dirname "$0")" && pwd -P)"
+case "$1" in
+  start|start_iex|daemon|daemon_iex|eval|rpc|remote|stop|restart|pid|version|"")
+    exec "$bin/ket" "$@" ;;
+  *)
+    exec "$bin/ket" eval 'Ket.CLI.main(System.argv())' "$@" ;;
+esac

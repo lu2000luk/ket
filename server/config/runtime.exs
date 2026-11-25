@@ -2,6 +2,11 @@ import Config
 
 prod? = config_env() == :prod
 
+# `bin/ket eval` (Ket.CLI through bin/ket-entry, 11 §9): a config error is kept for the command to report instead of
+# halting, so `ket help`, `ket secrets put` and `ket doctor` work before the install is fully configured; the disk
+# preflight is `ket doctor`'s job there
+cli? = System.get_env("RELEASE_COMMAND") == "eval"
+
 # tests keep objects under _build: the default /var/lib/ket/objects is root-only on a non-root CI runner
 env =
   if config_env() == :test,
@@ -14,8 +19,9 @@ env =
     else: System.get_env()
 
 result =
-  with {:ok, boot} <- Ket.Config.from_env(env, prod?: prod?),
-       :ok <- if(prod?, do: Ket.Config.preflight(boot), else: :ok),
+  with {:ok, env} <- Ket.Config.with_secrets_dir(env),
+       {:ok, boot} <- Ket.Config.from_env(env, prod?: prod?),
+       :ok <- if(prod? and not cli?, do: Ket.Config.preflight(boot), else: :ok),
        do: {:ok, boot}
 
 case result do
@@ -40,6 +46,9 @@ case result do
 
     config :ket, Ket.AI, catalog_sync: boot[:ai_catalog_sync]
     config :ket, Ket.AI.Cache, max_mb: boot[:ai_resp_cache_mb], valkey_url: boot[:valkey_url]
+
+  {:error, message} when cli? ->
+    config :ket, :config_error, message
 
   {:error, message} ->
     IO.puts(:stderr, "ket: invalid configuration: " <> message)

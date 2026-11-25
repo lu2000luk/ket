@@ -76,7 +76,9 @@ defmodule Ket.Config do
     connectors_allow_local_files: [type: :boolean, default: false],
     storage_url: [type: :string, default: "file:///var/lib/ket/objects"],
     ai_resp_cache_mb: [type: :pos_integer, default: 256],
-    valkey_url: [type: {:or, [:string, nil]}]
+    valkey_url: [type: {:or, [:string, nil]}],
+    data_dir: [type: :string, default: "/var/lib/ket"],
+    secrets_dir: [type: {:or, [:string, nil]}]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -171,7 +173,11 @@ defmodule Ket.Config do
     # optional Valkey/Redis (01 §6.2 L2): the AI response cache L2 (04 §8.7) and global AI rate limits (04 §10.3)
     {:valkey_url, "KET_VALKEY_URL", :url, false},
     # alert email (06 §2.10): smtp[s]://[user:pass@]host[:port][?from=address] (Ket.Alerts.SMTP)
-    {:smtp_url, "KET_SMTP_URL", :url, false}
+    {:smtp_url, "KET_SMTP_URL", :url, false},
+    # base of the default data paths (11 §5): app.db, wal/, objects/, geoip/, symcache/ (`data_dir_defaults/1`)
+    {:data_dir, "KET_DATA_DIR", :abs_path, false},
+    # one file per secret var, read when the var is unset (11 §5, `with_secrets_dir/1`, `ket secrets put`)
+    {:secrets_dir, "KET_SECRETS_DIR", :abs_path, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
@@ -193,10 +199,74 @@ defmodule Ket.Config do
   def from_env(env, opts \\ []) do
     prod? = Keyword.get(opts, :prod?, false)
 
-    with {:ok, parsed} <- parse_vars(env, prod?),
+    with {:ok, parsed} <- parse_vars(data_dir_defaults(env), prod?),
          {:ok, config} <- validate(parsed),
          :ok <- distinct_ports(config) do
       {:ok, config |> Keyword.update!(:roles, &with_implied_state/1) |> put_ch_credentials()}
+    end
+  end
+
+  @doc """
+  `env` with the files of `KET_SECRETS_DIR` (11 §5): each regular file named like a `KET_*` var supplies that var
+  when it is unset or blank (one trailing newline is stripped). A set var always wins. Without `KET_SECRETS_DIR`
+  `env` is unchanged. An unreadable directory is an error naming the var, never a value.
+  """
+  @spec with_secrets_dir(%{optional(String.t()) => String.t()}) ::
+          {:ok, %{optional(String.t()) => String.t()}} | {:error, String.t()}
+  def with_secrets_dir(env) do
+    case env |> Map.get("KET_SECRETS_DIR", "") |> String.trim() do
+      "" -> {:ok, env}
+      dir -> read_secrets_dir(env, dir)
+    end
+  end
+
+  @doc "Whether `name` may be a file in `KET_SECRETS_DIR`: `KET_` plus upper-case letters, digits and underscores."
+  @spec secret_name?(String.t()) :: boolean
+  def secret_name?(name), do: name =~ ~r/\AKET_[A-Z0-9_]{1,120}\z/
+
+  # dir is operator config (KET_SECRETS_DIR); only file names passing secret_name?/1 are read
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read_secrets_dir(env, dir) do
+    case File.ls(dir) do
+      {:ok, names} ->
+        names
+        |> Enum.filter(
+          &(secret_name?(&1) and blank?(env[&1]) and File.regular?(Path.join(dir, &1)))
+        )
+        |> Enum.reduce(env, fn name, acc ->
+          Map.put(acc, name, dir |> Path.join(name) |> File.read!() |> strip_newline())
+        end)
+        |> then(&{:ok, &1})
+
+      {:error, reason} ->
+        {:error,
+         "KET_SECRETS_DIR: #{inspect(dir)} is not readable (#{:file.format_error(reason)})"}
+    end
+  end
+
+  defp blank?(v), do: v == nil or String.trim(v) == ""
+
+  defp strip_newline(v),
+    do: v |> String.replace_suffix("\n", "") |> String.replace_suffix("\r", "")
+
+  defp put_blank({var, v}, env), do: if(blank?(env[var]), do: Map.put(env, var, v), else: env)
+
+  # KET_DATA_DIR moves every default data path under it; a path var that is set wins
+  defp data_dir_defaults(env) do
+    case env |> Map.get("KET_DATA_DIR", "") |> String.trim() do
+      "/" <> _ = dir ->
+        [
+          {"KET_APP_DB_URL", "file:" <> Path.join(dir, "app.db")},
+          {"KET_WAL_DIR", Path.join(dir, "wal")},
+          {"KET_STORAGE_URL", "file://" <> Path.join(dir, "objects")},
+          {"KET_GEOIP_DB", Path.join(dir, "geoip/dbip-city-lite.mmdb")},
+          {"KET_GEOIP_ASN_DB", Path.join(dir, "geoip/dbip-asn-lite.mmdb")},
+          {"KET_SYMCACHE_DIR", Path.join(dir, "symcache")}
+        ]
+        |> Enum.reduce(env, &put_blank/2)
+
+      _ ->
+        env
     end
   end
 
@@ -478,6 +548,9 @@ defmodule Ket.Config do
   defp parse(:storage_url, _raw), do: {:error, "file:///<absolute dir>"}
 
   defp parse(:string, raw), do: {:ok, raw}
+
+  defp parse(:abs_path, "/" <> _ = raw), do: {:ok, Path.expand(raw)}
+  defp parse(:abs_path, _raw), do: {:error, "an absolute path"}
 
   defp parse(:bool, raw) when raw in ~w(true false), do: {:ok, raw == "true"}
   defp parse(:bool, _raw), do: {:error, "true or false"}

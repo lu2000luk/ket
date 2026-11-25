@@ -255,4 +255,53 @@ defmodule Ket.ConfigTest do
     assert Ket.CH.conn_opts(c[:ch_url])[:hostname] == "ch"
     refute inspect(Ket.Config.redact(c)) =~ "p/a#s"
   end
+
+  test "KET_DATA_DIR moves the default data paths; set path vars win (11 §5)" do
+    assert {:ok, c} = Ket.Config.from_env(%{})
+    assert {c[:data_dir], c[:app_db_url]} == {"/var/lib/ket", nil}
+
+    assert {:ok, c} =
+             Ket.Config.from_env(%{"KET_DATA_DIR" => "/data/ket/", "KET_WAL_DIR" => "/fast/wal"})
+
+    assert {c[:data_dir], c[:app_db_url], c[:wal_dir], c[:storage_url], c[:geoip_db],
+            c[:symcache_dir]} ==
+             {"/data/ket", "file:/data/ket/app.db", "/fast/wal", "file:///data/ket/objects",
+              "/data/ket/geoip/dbip-city-lite.mmdb", "/data/ket/symcache"}
+
+    # the app DB default satisfies the prod requirement
+    refute match?(
+             {:error, "KET_APP_DB_URL" <> _},
+             Ket.Config.from_env(%{"KET_DATA_DIR" => "/d"}, prod?: true)
+           )
+
+    assert {:error, "KET_DATA_DIR: expected an absolute path" <> _} =
+             Ket.Config.from_env(%{"KET_DATA_DIR" => "data"})
+  end
+
+  @tag :tmp_dir
+  test "KET_SECRETS_DIR files supply unset vars (11 §5)", %{tmp_dir: dir} do
+    File.write!(Path.join(dir, "KET_SECRET_KEY_BASE"), String.duplicate("k", 64) <> "
+")
+    File.write!(Path.join(dir, "KET_CH_PASSWORD"), "from-file")
+    File.write!(Path.join(dir, "not_a_var"), "x")
+    File.mkdir_p!(Path.join(dir, "KET_DIR"))
+
+    env = %{"KET_SECRETS_DIR" => dir, "KET_CH_PASSWORD" => "from-env"}
+    assert {:ok, merged} = Ket.Config.with_secrets_dir(env)
+    assert merged["KET_SECRET_KEY_BASE"] == String.duplicate("k", 64)
+    assert merged["KET_CH_PASSWORD"] == "from-env"
+    refute Map.has_key?(merged, "not_a_var") or Map.has_key?(merged, "KET_DIR")
+
+    assert {:ok, %{"KET_CH_PASSWORD" => "from-file"}} =
+             Ket.Config.with_secrets_dir(%{env | "KET_CH_PASSWORD" => " "})
+
+    assert {:ok, %{}} = Ket.Config.with_secrets_dir(%{})
+
+    assert {:error, "KET_SECRETS_DIR: " <> msg} =
+             Ket.Config.with_secrets_dir(%{"KET_SECRETS_DIR" => Path.join(dir, "missing")})
+
+    assert msg =~ "is not readable"
+    assert {:ok, c} = Ket.Config.from_env(merged)
+    assert c[:secrets_dir] == dir
+  end
 end
