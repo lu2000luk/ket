@@ -111,6 +111,16 @@ defmodule Ket.Analytics do
   @spec insert_encoded(String.t() | atom, iodata, keyword) :: :ok | {:error, term}
   def insert_encoded(table, data, opts), do: backend().insert_encoded(table, data, opts)
 
+  @doc """
+  An insert token from the rows themselves (`<node>:<table>:<sha256>`), for writers that retry a buffer after an
+  error: a retry of a write that did commit (a timeout) is then dropped instead of doubling the rows.
+  """
+  @spec content_token(String.t() | atom, iodata) :: String.t()
+  def content_token(table, data) do
+    hash = :crypto.hash(:sha256, data) |> binary_part(0, 16) |> Base.encode16(case: :lower)
+    "#{node()}:#{table}:#{hash}"
+  end
+
   @doc "`INSERT INTO table <select>`."
   @spec insert_select(String.t() | atom, Ket.Analytics.Backend.stmt(), keyword) ::
           :ok | {:error, term}

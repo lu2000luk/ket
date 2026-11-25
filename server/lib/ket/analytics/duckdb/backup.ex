@@ -3,7 +3,8 @@ defmodule Ket.Analytics.DuckDB.Backup do
   Backups of the DuckDB file (11 §4.1, §7.2): `CHECKPOINT` (the WAL is folded into the file), then a copy of the
   file under the writer lock (no write runs meanwhile, so the copy is consistent), written as `.part` and renamed.
   Kept in `backups/` next to the database file (`:dir` overrides), the newest `:keep` (default 2) copies stay.
-  Restore: stop Ket, replace the database file with a copy, start Ket.
+  An open read transaction delays the checkpoint (`:checkpoint_retries`, default 5, 2 s apart), then
+  `FORCE CHECKPOINT` aborts it. Restore: stop Ket, replace the database file with a copy, start Ket.
   """
 
   alias Ket.Analytics.DuckDB.{Conn, Owner}
@@ -24,12 +25,42 @@ defmodule Ket.Analytics.DuckDB.Backup do
     stamp = DateTime.utc_now() |> DateTime.to_iso8601(:basic) |> String.replace(~r/[^0-9TZ]/, "")
     dest = Path.join(dir, "#{Path.basename(path, ".duckdb")}-#{stamp}.duckdb")
 
-    Conn.exec!(conn, "CHECKPOINT")
+    checkpoint!(conn, Keyword.get(opts, :checkpoint_retries, 5))
     File.mkdir_p!(dir)
-    File.cp!(path, dest <> ".part")
-    File.rename!(dest <> ".part", dest)
+
+    try do
+      File.cp!(path, dest <> ".part")
+      File.rename!(dest <> ".part", dest)
+    rescue
+      e ->
+        # a failed copy (disk full) leaves no database-sized orphan
+        File.rm(dest <> ".part")
+        reraise e, __STACKTRACE__
+    end
+
     prune(dir, Path.basename(path, ".duckdb"), Keyword.get(opts, :keep, 2))
     {:ok, dest}
+  end
+
+  # a read transaction open on another connection refuses a plain CHECKPOINT: retry 2 s apart (the writer lock
+  # holds new writes off meanwhile), then FORCE, which aborts those reads, so the copy has every committed row
+  defp checkpoint!(conn, retries) do
+    case Conn.query(conn, "CHECKPOINT", [], :write) do
+      {:ok, _} ->
+        :ok
+
+      {:error, %{message: m} = e} ->
+        cond do
+          not (m =~ "other transactions") -> raise e
+          retries > 0 ->
+            Process.sleep(2_000)
+            checkpoint!(conn, retries - 1)
+
+          true ->
+            Conn.exec!(conn, "FORCE CHECKPOINT")
+            :ok
+        end
+    end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
