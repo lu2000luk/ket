@@ -185,7 +185,7 @@ export interface CatalogModel {
   origin: "shipped" | "sync" | "override";
   overridden: boolean;
   direct_access: boolean;
-  on_client_abort: "cancel" | "drain" | "when";
+  on_client_abort: "cancel" | "drain" | "when" | null;
   effective_from: string | null;
   data: {
     kind?: Kind;
@@ -425,4 +425,16 @@ export function move<T>(list: T[], i: number, by: number): T[] {
   const [x] = out.splice(i, 1);
   out.splice(j, 0, x);
   return out;
+}
+
+/** One value per line, trimmed, empty and repeated ones dropped. Unlike parseIds, commas stay (regex `{13,16}`). */
+export function parseLines(text: string): string[] {
+  return [
+    ...new Set(
+      text
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean),
+    ),
+  ];
 }

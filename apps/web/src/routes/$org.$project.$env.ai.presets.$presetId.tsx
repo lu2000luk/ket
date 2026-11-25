@@ -167,12 +167,14 @@ function TemplateEditor({ preset: p }: { preset: Preset }) {
             label={t("ai.params")}
             value={params}
             onChange={setParams}
+            disabled={!canWrite}
             hint={t("ai.params_hint")}
           />
           <JsonField
             label={t("ai.provider_prefs")}
             value={provider}
             onChange={setProvider}
+            disabled={!canWrite}
             hint={t("ai.provider_prefs_hint")}
           />
         </div>
@@ -180,6 +182,7 @@ function TemplateEditor({ preset: p }: { preset: Preset }) {
           label={t("ai.plugins")}
           value={plugins}
           onChange={setPlugins}
+          disabled={!canWrite}
           hint={t("ai.plugins_hint")}
           rows={4}
         />
@@ -188,6 +191,7 @@ function TemplateEditor({ preset: p }: { preset: Preset }) {
             label={t("ai.transforms")}
             value={transforms}
             onChange={setTransforms}
+            disabled={!canWrite}
             rows={2}
             placeholder="middle-out"
           />
@@ -195,6 +199,7 @@ function TemplateEditor({ preset: p }: { preset: Preset }) {
             label={t("ai.guardrails")}
             value={guardrails}
             onChange={setGuardrails}
+            disabled={!canWrite}
             rows={2}
             placeholder="grd_…"
           />
@@ -208,6 +213,7 @@ function TemplateEditor({ preset: p }: { preset: Preset }) {
               ["full", t("ai.log_full")],
             ]}
             onChange={setLogLevel}
+            disabled={!canWrite}
           />
         </div>
         {canWrite && (

@@ -285,7 +285,7 @@ function BudgetSheet({ budget: b, onClose }: { budget: Budget | null; onClose: (
     env_id: env.id,
     name: name.trim(),
     scope,
-    scope_id: scopeId.trim() || null,
+    scope_id: scope === "env" ? null : scopeId.trim() || null,
     period,
     limit_cost_micros: costMicros,
     limit_tokens: tokenLimit ?? null,
@@ -550,7 +550,7 @@ function RateLimitSheet({ limit: r, onClose }: { limit: RateLimit | null; onClos
     env_id: env.id,
     name: name.trim(),
     scope,
-    scope_id: scopeId.trim() || null,
+    scope_id: scope === "env" ? null : scopeId.trim() || null,
     ...vals,
     global,
   };

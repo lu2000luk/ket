@@ -265,6 +265,7 @@ function SearchSheet({ sp, onClose }: { sp: SearchProvider | null; onClose: () =
         optional
         placeholder={DEFAULT_URL[kind]}
         onChange={setBaseUrl}
+        hint={sp ? t("ai.blank_keeps") : undefined}
       />
       <TextField
         label={sp?.has_key ? t("ai.new_key") : t("ai.api_key")}
@@ -287,6 +288,7 @@ function SearchSheet({ sp, onClose }: { sp: SearchProvider | null; onClose: () =
           placeholder="5"
           onChange={setMax}
           invalid={maxN === undefined}
+          hint={sp ? t("ai.blank_keeps") : undefined}
         />
         <TextField
           label={t("ai.price_per_search")}

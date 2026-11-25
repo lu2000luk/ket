@@ -3,7 +3,7 @@
 import { waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { pageLabel } from "@/components/shell/app-shell";
-import { dollarsToMicros, intOrNull, kexPosition, move, splitVariant } from "@/lib/ai";
+import { dollarsToMicros, intOrNull, kexPosition, move, parseLines, splitVariant } from "@/lib/ai";
 import { ApiError, type OpInput, type OpName } from "@/lib/api";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
@@ -78,6 +78,7 @@ describe("lib/ai helpers", () => {
     expect(move(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
     expect(move(["a", "b"], 0, -1)).toEqual(["a", "b"]);
     expect(splitVariant("smart:nitro")).toEqual(["smart", "nitro"]);
+    expect(parseLines(" \\d{13,16}\n\na,b\n\\d{13,16}")).toEqual(["\\d{13,16}", "a,b"]);
     expect(splitVariant("openrouter/x:y")).toEqual(["openrouter/x:y", ""]);
     expect(dollarsToMicros("$12.50")).toBe(12_500_000);
     expect(dollarsToMicros("-1")).toBeNull();
@@ -262,6 +263,35 @@ describe("/ai/catalog", () => {
       }),
     );
   });
+
+  it("does not offer to save a client abort for a model without direct access", async () => {
+    const a = api({
+      "ai_providers.list": () => ({ providers: [provider()], next: null }),
+      "ai_catalog.list": () => ({
+        models: [
+          {
+            model: "openrouter/openai/gpt-5-mini",
+            provider_id: "prv_1",
+            provider_slug: "openrouter",
+            upstream_model: "openai/gpt-5-mini",
+            origin: "sync",
+            overridden: false,
+            direct_access: false,
+            on_client_abort: null,
+            effective_from: null,
+            data: { kind: "chat", name: "GPT-5 mini" },
+          },
+        ],
+        next: null,
+      }),
+    });
+    const { findByRole, findByText, user } = renderRoute(`${BASE}/catalog`, { api: a });
+    const table = await findByRole("table", { name: "Catalog" });
+    await user.click(await within(table).findByText("GPT-5 mini"));
+    const sheet = await findByRole("dialog");
+    expect(await findByText(/Turn direct access on first/)).toBeTruthy();
+    expect(within(sheet).queryByRole("button", { name: /^Save for/ })).toBeNull();
+  });
 });
 
 const rule = (id: string, name: string) => ({
@@ -350,6 +380,36 @@ describe("/ai/guardrails", () => {
       config: { patterns: ["sk-[a-z]+"], case_insensitive: true },
       applies_to: {},
       enabled: true,
+    });
+  });
+
+  it("keeps commas inside regex patterns and unknown config keys when an existing check is saved", async () => {
+    const g = {
+      id: "grd_1",
+      name: "Cards",
+      check_kind: "regex_deny",
+      stage: "pre",
+      action: "block",
+      config: { patterns: [String.raw`\b\d{13,16}\b`], future_key: 1 },
+      applies_to: {},
+      stream_mode: "flag",
+      enabled: true,
+      position: 0,
+      updated_at: "2026-11-20T00:00:00Z",
+    };
+    const a = api({
+      "ai_guardrails.list": () => ({ guardrails: [g], next: null }),
+      "ai_guardrails.update": (i) => ({ ...g, ...i }),
+    });
+    const { findByRole, user } = renderRoute(`${BASE}/guardrails`, { api: a });
+    await user.click(await findByRole("button", { name: /^Cards/ }));
+    const sheet = await findByRole("dialog");
+    await user.type(within(sheet).getByLabelText("Name"), " v2");
+    await user.click(within(sheet).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent(a, "ai_guardrails.update")).toHaveLength(1));
+    expect(sent(a, "ai_guardrails.update")[0]?.config).toEqual({
+      patterns: [String.raw`\b\d{13,16}\b`],
+      future_key: 1,
     });
   });
 });
@@ -475,7 +535,7 @@ describe("/ai/budgets", () => {
 });
 
 describe("/ai/settings", () => {
-  it("saves logging and media settings together", async () => {
+  it("saves only the settings that were changed", async () => {
     const settings = {
       env_id: "env_production",
       log_level: "metadata",
@@ -484,7 +544,8 @@ describe("/ai/settings", () => {
       drain_max_ms: null,
       store_media: false,
       media_retention_days: 30,
-      media_max_bytes: 536_870_912,
+      // under 1 MiB: shown as 0 MB, must neither block the save nor be rewritten
+      media_max_bytes: 400_000,
       files_retention_days: 14,
       video_job_ttl_min: 120,
     };
@@ -509,14 +570,8 @@ describe("/ai/settings", () => {
     expect(sent(a, "ai_settings.update")[0]).toEqual({
       env_id: "env_production",
       log_level: "full",
-      body_retention_days: 30,
-      redact_patterns: [],
-      drain_max_ms: 0,
       store_media: true,
-      media_retention_days: 30,
-      media_max_bytes: 536_870_912,
       files_retention_days: 0,
-      video_job_ttl_min: 120,
     });
     expect(sent(a, "ai_satisfaction.update_settings")).toHaveLength(0);
   });

@@ -26,8 +26,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { CAPABILITIES, type CatalogModel, parseJson, perMtok } from "@/lib/ai";
-import { useOpMutation } from "@/lib/api";
+import { type AbortPolicy, CAPABILITIES, type CatalogModel, parseJson, perMtok } from "@/lib/ai";
+import { useOpMutation, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -98,11 +98,14 @@ function CatalogPage() {
     },
     {
       id: "kind",
+      className: "max-lg:hidden",
       header: t("ai.kind"),
       cell: (m) => <Badge variant="outline">{t(`ai.kind_${m.data.kind ?? "chat"}`)}</Badge>,
     },
     {
       id: "context",
+      // low priority below lg, so the row's main values stay on screen (DESIGN.md checklist 22)
+      className: "max-lg:hidden",
       header: t("ai.context"),
       numeric: true,
       unit: t("ai.tokens_unit"),
@@ -160,6 +163,7 @@ function CatalogPage() {
     },
     {
       id: "origin",
+      className: "max-lg:hidden",
       header: t("ai.origin"),
       cell: (m) => (
         <Badge variant={m.overridden ? "warning" : "outline"}>
@@ -295,8 +299,22 @@ function ModelSheet({ model: m, onClose }: { model: CatalogModel; onClose: () =>
   const { project, env } = Route.useRouteContext();
   const admin = can(project, "ai:admin");
   const [override, setOverride] = useState("");
-  const [abort, setAbort] = useState<"cancel" | "drain" | "when">(m.on_client_abort);
-  const [when, setWhen] = useState("");
+  const [abort, setAbort] = useState<"cancel" | "drain" | "when">(m.on_client_abort ?? "cancel");
+  // the catalog only labels a KEX policy "when"; its source comes from the direct model row
+  // shortcut: reads the first 200 direct models of this provider, page if a provider ever has more
+  const stored = useOpQuery<{
+    models: { upstream_model: string; on_client_abort: AbortPolicy | null }[];
+  }>(
+    "ai_direct_models.list",
+    { env_id: env.id, provider_id: m.provider_id, limit: 200 },
+    { enabled: m.on_client_abort === "when" },
+  );
+  const storedPolicy = stored.data?.models.find(
+    (x) => x.upstream_model === m.upstream_model,
+  )?.on_client_abort;
+  const [typedWhen, setWhen] = useState<string | null>(null);
+  const when =
+    typedWhen ?? (typeof storedPolicy === "object" && storedPolicy ? storedPolicy.when : "");
   const o = parseJson(override);
   const save = useOpMutation("ai_catalog.override", {
     onSuccess: () => {
@@ -400,7 +418,8 @@ function ModelSheet({ model: m, onClose }: { model: CatalogModel; onClose: () =>
             ["when", t("ai.abort_when")],
           ]}
           onChange={setAbort}
-          disabled={!admin}
+          disabled={!admin || !m.direct_access}
+          hint={m.direct_access ? undefined : t("ai.abort_needs_direct")}
         />
         {abort === "when" && (
           <KexField
@@ -411,7 +430,7 @@ function ModelSheet({ model: m, onClose }: { model: CatalogModel; onClose: () =>
             hint={t("ai.abort_when_hint")}
           />
         )}
-        {admin && (
+        {admin && m.direct_access && (
           <div className="flex items-center gap-3">
             <Button
               type="button"

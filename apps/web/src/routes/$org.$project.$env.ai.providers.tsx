@@ -96,6 +96,7 @@ function ProvidersPage() {
       id: "base_url",
       header: t("ai.base_url"),
       className: "max-w-60",
+      title: (p) => p.base_url,
       cell: (p) => <Mono className="text-muted-foreground">{p.base_url}</Mono>,
     },
     {

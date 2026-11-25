@@ -28,7 +28,14 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { kexPosition, type Provider, parseJson, splitVariant, VARIANTS } from "@/lib/ai";
+import {
+  kexPosition,
+  type Provider,
+  parseJson,
+  parseLines,
+  splitVariant,
+  VARIANTS,
+} from "@/lib/ai";
 import { ApiError, useOpQuery } from "@/lib/api";
 import { parseIds } from "@/lib/flags";
 import { type MessageKey, t } from "@/lib/i18n";
@@ -211,6 +218,8 @@ export function TextField({
         value={value}
         type={type}
         inputMode={type === "number" ? "numeric" : undefined}
+        // keeps browsers from offering to save a provider API key as a login
+        autoComplete={type === "password" ? "new-password" : undefined}
         placeholder={placeholder}
         className={cn(mono && "font-mono")}
         aria-invalid={invalid || undefined}
@@ -223,7 +232,7 @@ export function TextField({
   );
 }
 
-/** One value per line (or comma separated): allowlists, patterns, hosts. */
+/** One value per line (or comma separated unless `lines`, as regex patterns need): allowlists, patterns, hosts. */
 export function ListField({
   label,
   value,
@@ -231,6 +240,8 @@ export function ListField({
   hint,
   rows = 3,
   placeholder,
+  lines = false,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -238,14 +249,16 @@ export function ListField({
   hint?: ReactNode;
   rows?: number;
   placeholder?: string;
+  lines?: boolean;
+  disabled?: boolean;
 }) {
-  const n = parseIds(value).length;
+  const n = (lines ? parseLines(value) : parseIds(value)).length;
   return (
     <Field className="w-full">
       <FieldLabel>
         {label}
         <span className="font-normal text-muted-foreground tabular-nums">
-          {n > 0 ? `${n}` : t("ai.optional")}
+          {n > 0 ? `· ${n}` : t("ai.optional")}
         </span>
       </FieldLabel>
       <Textarea
@@ -253,6 +266,7 @@ export function ListField({
         className="font-mono"
         placeholder={placeholder}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       />
       {hint && <FieldDescription>{hint}</FieldDescription>}
@@ -268,6 +282,7 @@ export function JsonField({
   hint,
   rows = 5,
   optional = true,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -275,6 +290,7 @@ export function JsonField({
   hint?: ReactNode;
   rows?: number;
   optional?: boolean;
+  disabled?: boolean;
 }) {
   const parsed = parseJson(value);
   return (
@@ -290,6 +306,7 @@ export function JsonField({
         placeholder="{}"
         aria-invalid={!parsed.ok || undefined}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       />
       {!parsed.ok ? (
