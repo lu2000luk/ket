@@ -95,6 +95,97 @@ defmodule Ket.Analytics.DorisTest do
     end
 
     @tag :tmp_dir
+    test "ADD COLUMN IF NOT EXISTS is guarded too; each ALTER waits for its schema-change job",
+         %{tmp_dir: dir} do
+      File.write!(Path.join(dir, "0176_more.sql"), """
+      ALTER TABLE {database}.events ADD COLUMN IF NOT EXISTS `known` INT;
+      ALTER TABLE {database}.events ADD COLUMN `a` INT;
+      ALTER TABLE {database}.events ADD COLUMN `b` INT;
+      """)
+
+      {:ok, jobs} = Agent.start_link(fn -> ~w(RUNNING WAITING_TXN FINISHED FINISHED) end)
+      {:ok, st} = Agent.start_link(fn -> %{versions: [], columns: ["known"], md5: nil} end)
+
+      fe =
+        FakeMySQL.start(
+          handler: fn sql, _ ->
+            if sql =~ ~r/^SHOW ALTER TABLE COLUMN FROM ket WHERE TableName = 'events'/ do
+              state = Agent.get_and_update(jobs, fn [h | t] -> {h, t} end)
+              {:rows, ~w(JobId TableName CreateTime State), [["1", "events", "x", state]]}
+            else
+              migrator_answer(st, sql)
+            end
+          end
+        )
+
+      assert Migrator.run(mysql(fe), database: "ket", path: dir, alter_poll_ms: 0) == [176]
+      sql = Enum.filter(queries(fe), &(&1 =~ ~r/^(ALTER|SHOW ALTER)/))
+
+      # `a` polls until FINISHED before `b` runs; `known` (IF NOT EXISTS) is skipped
+      assert Enum.map(sql, &String.slice(&1, 0, 40)) ==
+               [
+                 "ALTER TABLE ket.events ADD COLUMN `a` IN",
+                 "SHOW ALTER TABLE COLUMN FROM ket WHERE T",
+                 "SHOW ALTER TABLE COLUMN FROM ket WHERE T",
+                 "SHOW ALTER TABLE COLUMN FROM ket WHERE T",
+                 "ALTER TABLE ket.events ADD COLUMN `b` IN",
+                 "SHOW ALTER TABLE COLUMN FROM ket WHERE T"
+               ]
+    end
+
+    @tag :tmp_dir
+    test "a cancelled schema change fails the migration", %{tmp_dir: dir} do
+      File.write!(
+        Path.join(dir, "0176_more.sql"),
+        "ALTER TABLE {database}.events ADD COLUMN `a` INT;
+"
+      )
+
+      {:ok, st} = Agent.start_link(fn -> %{versions: [], columns: [], md5: nil} end)
+
+      fe =
+        FakeMySQL.start(
+          handler: fn sql, _ ->
+            if sql =~ "SHOW ALTER TABLE COLUMN",
+              do: {:rows, ~w(State), [["CANCELLED"]]},
+              else: migrator_answer(st, sql)
+          end
+        )
+
+      assert_raise RuntimeError, ~r/cancelled/, fn ->
+        Migrator.run(mysql(fe), database: "ket", path: dir, alter_poll_ms: 0)
+      end
+    end
+
+    @tag :tmp_dir
+    test "a failing ket_funnel registration warns and never fails the migration", %{tmp_dir: dir} do
+      {:ok, st} = Agent.start_link(fn -> %{versions: [], columns: [], md5: nil} end)
+
+      fe =
+        FakeMySQL.start(
+          handler: fn sql, _ ->
+            if sql =~ "CREATE GLOBAL AGGREGATE FUNCTION",
+              do: {:error, 1105, "errCode = 2, cannot fetch the jar"},
+              else: migrator_answer(st, sql)
+          end
+        )
+
+      opts = [
+        database: "ket",
+        path: dir,
+        udf_url: "http://ket/_ket/doris/ket-udf.jar",
+        udf_md5: "a"
+      ]
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn -> assert Migrator.run(mysql(fe), opts) == [] end)
+
+      assert log =~ "ket_funnel not registered"
+      # the md5 is not recorded, so the next run tries again
+      assert Agent.get(st, & &1.md5) == nil
+    end
+
+    @tag :tmp_dir
     test "ket_funnel is registered when a jar is configured, re-created when its md5 changes", %{
       tmp_dir: dir
     } do
@@ -167,6 +258,10 @@ defmodule Ket.Analytics.DorisTest do
       assert load.label == "ket_" <> Doris.label("n@h:heatmap_points:0:0-0:1:ab")
       assert load.headers["strict_mode"] == "true"
       assert load.headers["format"] == "json"
+      assert load.headers["timezone"] == "UTC"
+
+      # the body went to the BE only; the fake FE refuses one (400) and requires Expect: 100-continue
+      refute Map.has_key?(load.headers, "expect")
       assert length(load.rows) == 3
       assert hd(load.rows)["type"] == "click"
       assert hd(load.rows)["env_id"] == "00000000-0000-0000-0000-000000000007"
@@ -183,6 +278,42 @@ defmodule Ket.Analytics.DorisTest do
 
       assert {:error, %Error{kind: :failed}} =
                insert(ctx.conn, :heatmap_points, heatmap_rows(1), token: "t2")
+    end
+
+    test "Publish Timeout is success for a direct load", ctx do
+      FakeStreamLoad.publish_timeout_next(ctx.sl)
+      assert :ok = insert(ctx.conn, :heatmap_points, heatmap_rows(1), token: "pt")
+    end
+
+    test "a staging load that is not visible yet is retried before the transaction reads it",
+         ctx do
+      rows = [Enum.map(Schema.types(:events), &sample/1)]
+      FakeStreamLoad.publish_timeout_next(ctx.sl)
+
+      assert {:error, %Error{kind: :failed}} = insert(ctx.conn, :events, rows, token: "pv")
+      refute Enum.any?(queries(ctx.fe), &String.starts_with?(&1, "BEGIN"))
+
+      # still COMMITTED on the replay: still not read back
+      assert {:error, %Error{kind: :failed}} = insert(ctx.conn, :events, rows, token: "pv")
+      refute Enum.any?(queries(ctx.fe), &String.starts_with?(&1, "BEGIN"))
+
+      FakeStreamLoad.put_label(ctx.sl, "ket_s_" <> Doris.label("pv"), "VISIBLE")
+      assert :ok = insert(ctx.conn, :events, rows, token: "pv")
+      assert FakeMySQL.labels(ctx.fe) == ["ket_r_" <> Doris.label("pv")]
+      assert length(FakeStreamLoad.loads(ctx.sl)) == 1
+    end
+
+    test "a used transaction label still in PREPARE is a retryable error, not a replay", ctx do
+      rows = [Enum.map(Schema.types(:events), &sample/1)]
+      label = "ket_r_" <> Doris.label("pp")
+      FakeMySQL.put_prepared(ctx.fe, label)
+
+      assert {:error, %Error{kind: :failed, message: m}} =
+               insert(ctx.conn, :events, rows, token: "pp")
+
+      assert m =~ "PREPARE"
+      assert "SHOW TRANSACTION WHERE LABEL = '#{label}'" in queries(ctx.fe)
+      refute "COMMIT" in queries(ctx.fe)
     end
 
     test "without a token the load uses group commit", ctx do
@@ -310,7 +441,10 @@ defmodule Ket.Analytics.DorisTest do
 
     test "a query id is the session trace id; cancel kills it by id", ctx do
       assert {:ok, _} = Doris.query({"SELECT 1", %{}}, conn: ctx.conn, query_id: "q-1")
-      assert ["SET session_context = 'trace_id:q-1'", "SELECT 1"] = queries(ctx.fe)
+      # the trace id is cleared after the statement, so a later cancel never hits another query
+      assert ["SET session_context = 'trace_id:q-1'", "SELECT 1", "SET session_context = ''"] =
+               queries(ctx.fe)
+
       assert :ok = Doris.cancel("q-1", conn: ctx.conn)
       assert List.last(queries(ctx.fe)) == "KILL QUERY 'q-1'"
       # an id that is not a trace id is never pasted into SQL

@@ -5,7 +5,9 @@ defmodule Ket.Analytics.Doris.Migrator do
 
   Doris DDL is not transactional, so statements run one by one and each must be idempotent: `CREATE … IF NOT
   EXISTS`, `DROP … IF EXISTS`, and `ALTER TABLE <db>.<t> ADD COLUMN <c> …` (one column per statement), which the
-  migrator skips when `information_schema.columns` already has the column. A version is recorded after all its
+  migrator skips when `information_schema.columns` already has the column. Doris runs an ADD COLUMN as a background
+  schema-change job and refuses a second ALTER on the table while it runs, so after each one the migrator polls
+  `SHOW ALTER TABLE COLUMN` until the table's latest job is `FINISHED` (`CANCELLED` raises). A version is recorded after all its
   statements ran, so a failure part-way re-runs them. A file holding only `-- ket:noop <reason>` records its
   version without a statement.
 
@@ -14,20 +16,23 @@ defmodule Ket.Analytics.Doris.Migrator do
 
   After the last version the `ket_funnel` Java UDAF (11 §7.6) is registered when a jar is available (`:udf_url` and
   its `:udf_md5`): created when missing, re-created when the md5 changed (kept in `<database>.ket_udfs`). Without a
-  jar nothing is registered and Doris funnels fail with `capability_missing` (dev builds without a JDK).
+  jar nothing is registered and Doris funnels fail with `capability_missing` (dev builds without a JDK). A failed
+  registration logs a warning and never fails the migration (the FE fetches the jar from `:udf_url`, which may be
+  Ket's own endpoint, not listening yet at boot); the md5 is recorded only on success, so the next run retries.
   """
   require Logger
 
   alias Ket.Analytics.Dialect.Doris, as: Dialect
 
   @ident ~r/^[A-Za-z_][A-Za-z0-9_]*$/
-  @add_column ~r/\AALTER\s+TABLE\s+(\w+)\.(\w+)\s+ADD\s+COLUMN\s+`?(\w+)`?/i
+  @add_column ~r/\AALTER\s+TABLE\s+(\w+)\.(\w+)\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?/i
+  @alter_polls 3600
   @udf_sig "BIGINT, BIGINT, BIGINT, TINYINT, BIGINT"
 
   @doc """
   Applies pending migrations through `conn` (a MyXQL connection, no database selected) and returns the applied
   versions. Options: `:database` (required), `:replication` (default 1), `:path` (default `priv/doris/migrations`),
-  `:udf_url`, `:udf_md5`.
+  `:udf_url`, `:udf_md5`, `:alter_poll_ms` (default 1000, the wait between schema-change job polls).
   """
   @spec run(DBConnection.conn(), keyword) :: [pos_integer]
   def run(conn, opts) do
@@ -38,7 +43,11 @@ defmodule Ket.Analytics.Doris.Migrator do
     unless is_integer(replication) and replication > 0,
       do: raise(ArgumentError, "bad replication")
 
-    vars = %{"database" => db, "replication" => Integer.to_string(replication)}
+    vars = %{
+      "database" => db,
+      "replication" => Integer.to_string(replication),
+      poll: Keyword.get(opts, :alter_poll_ms, 1000)
+    }
 
     exec(conn, "CREATE DATABASE IF NOT EXISTS {database}", vars)
     exec(conn, bookkeeping_ddl(), vars)
@@ -130,8 +139,43 @@ defmodule Ket.Analytics.Doris.Migrator do
     sql = render(sql, vars)
 
     case Regex.run(@add_column, sql) do
-      [_, db, table, column] -> unless column?(conn, db, table, column), do: query!(conn, sql)
-      nil -> query!(conn, sql)
+      [_, db, table, column] ->
+        unless column?(conn, db, table, column) do
+          query!(conn, sql)
+          await_alter(conn, db, table, vars.poll, @alter_polls)
+        end
+
+      nil ->
+        query!(conn, sql)
+    end
+  end
+
+  defp await_alter(_conn, db, table, _poll, 0),
+    do: raise(RuntimeError, "Doris schema change of #{db}.#{table} did not finish")
+
+  defp await_alter(conn, db, table, poll, n) do
+    sql =
+      "SHOW ALTER TABLE COLUMN FROM #{db} WHERE TableName = #{lit(table)} " <>
+        "ORDER BY CreateTime DESC LIMIT 1"
+
+    %MyXQL.Result{columns: cols, rows: rows} = raw!(conn, sql)
+
+    case rows do
+      [row | _] ->
+        case cols |> Enum.zip(row) |> Map.new() |> Map.get("State") do
+          "FINISHED" ->
+            :ok
+
+          "CANCELLED" ->
+            raise RuntimeError, "Doris schema change of #{db}.#{table} was cancelled"
+
+          _ ->
+            Process.sleep(poll)
+            await_alter(conn, db, table, poll, n - 1)
+        end
+
+      _ ->
+        :ok
     end
   end
 
@@ -147,7 +191,19 @@ defmodule Ket.Analytics.Doris.Migrator do
 
   defp register_udf(_conn, _db, url, md5) when url in [nil, ""] or md5 in [nil, ""], do: :ok
 
-  defp register_udf(conn, %{"database" => db} = vars, url, md5) do
+  defp register_udf(conn, vars, url, md5) do
+    create_udf(conn, vars, url, md5)
+  rescue
+    e in RuntimeError ->
+      Logger.warning(
+        "doris migrator: ket_funnel not registered, retried on the next run: " <>
+          Exception.message(e)
+      )
+
+      :ok
+  end
+
+  defp create_udf(conn, %{"database" => db} = vars, url, md5) do
     exec(conn, udf_ddl(), vars)
 
     current = query!(conn, "SELECT md5 FROM #{db}.ket_udfs WHERE name = 'ket_funnel'")
@@ -183,8 +239,12 @@ defmodule Ket.Analytics.Doris.Migrator do
   defp lit(v), do: Dialect.lit(v)
 
   defp query!(conn, sql) do
-    %MyXQL.Result{rows: rows} = MyXQL.query!(conn, sql, [], query_type: :text, timeout: 600_000)
+    %MyXQL.Result{rows: rows} = raw!(conn, sql)
     rows || []
+  end
+
+  defp raw!(conn, sql) do
+    MyXQL.query!(conn, sql, [], query_type: :text, timeout: 600_000)
   rescue
     e in [MyXQL.Error, DBConnection.ConnectionError] ->
       reraise RuntimeError,

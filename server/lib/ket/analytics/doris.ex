@@ -5,7 +5,8 @@ defmodule Ket.Analytics.Doris do
   (`Ket.Analytics.Doris.Rollups`).
 
   Pools (`KET_DORIS_URL`, reads on `KET_DORIS_READ_URL` when set): `Write` 4, `Read` 16, `Batch` 4, each session
-  initialized with its pool's limits (`query_timeout`, `exec_mem_limit`); a Finch pool for Stream Load
+  initialized with `time_zone = '+00:00'` (the dialect and DDL assume UTC, like CH's `DateTime64(3, 'UTC')`) and its
+  pool's limits (`query_timeout`, `exec_mem_limit`); a Finch pool for Stream Load
   (`KET_DORIS_HTTP_URL`, default the FE host on 8030). `KET_DORIS_USER` / `KET_DORIS_PASSWORD` replace the URL's
   userinfo.
 
@@ -15,7 +16,10 @@ defmodule Ket.Analytics.Doris do
   reused label of a finished load: success). A rollup source (`events`, `ai_requests`, `release_sessions`,
   `user_id_overrides`) is loaded into `stage_<table>` with a `_batch` column, then one labeled explicit transaction
   (`BEGIN WITH LABEL`) copies the batch into the table and every rollup (11 §7.5: the transaction path; the
-  async-MV fallback is not built). A replayed batch finds both labels used and returns `:ok`. Unlabeled writes
+  async-MV fallback is not built). The staging load must be visible before the transaction reads it back (a
+  `Publish Timeout` is retried). A replayed batch finds both labels used and returns `:ok` once
+  `SHOW TRANSACTION` reports the used label `VISIBLE` / `COMMITTED`; a label still in `PREPARE` (an attempt that
+  crashed before COMMIT, aborted later by Doris) is a retryable error. Unlabeled writes
   (`insert/3` without `:token`) get a random token on staged tables and `group_commit` on the others.
 
   Queries: parameters are inlined by `Ket.Analytics.Dialect.Doris.render/2`; `:settings` `max_execution_time` /
@@ -29,14 +33,18 @@ defmodule Ket.Analytics.Doris do
   alias Ket.Analytics.Doris.{Encoder, Migrator, Rollups, StreamLoad}
 
   @pools [
-    {Ket.Analytics.Doris.Write, :write, 4, "SET query_timeout = 600, insert_timeout = 600"},
-    {Ket.Analytics.Doris.Read, :read, 16, "SET query_timeout = 30, exec_mem_limit = 2000000000"},
-    {Ket.Analytics.Doris.Batch, :batch, 4, "SET query_timeout = 600, exec_mem_limit = 4000000000"}
+    {Ket.Analytics.Doris.Write, :write, 4,
+     "SET time_zone = '+00:00', query_timeout = 600, insert_timeout = 600"},
+    {Ket.Analytics.Doris.Read, :read, 16,
+     "SET time_zone = '+00:00', query_timeout = 30, exec_mem_limit = 2000000000"},
+    {Ket.Analytics.Doris.Batch, :batch, 4,
+     "SET time_zone = '+00:00', query_timeout = 600, exec_mem_limit = 4000000000"}
   ]
   @queries Ket.Analytics.Doris.Queries
   @finch Ket.Analytics.Doris.Finch
   @trace_id ~r/\A[A-Za-z0-9_:.\-]{1,128}\z/
   @already ~r/already (been )?used|already exists|label.*exist/i
+  @committed ~w(VISIBLE COMMITTED)
   @timeout 15_000
 
   @impl true
@@ -239,7 +247,8 @@ defmodule Ket.Analytics.Doris do
       with :ok <-
              StreamLoad.load(c.http, "stage_" <> table, columns, data,
                label: "ket_s_" <> label,
-               constants: [{"_batch", label}]
+               constants: [{"_batch", label}],
+               visible: true
              ) do
         transaction(
           c.sql,
@@ -270,18 +279,36 @@ defmodule Ket.Analytics.Doris do
 
   defp begin_and_run(c, label, stmts) do
     case text(c, "BEGIN WITH LABEL #{label}", 600_000) do
-      {:ok, _} -> run_all(c, stmts)
-      error -> replayed(error)
+      {:ok, _} -> run_all(c, label, stmts)
+      error -> replayed(c, label, error)
     end
   end
 
-  # a used label at BEGIN or COMMIT is a batch that already committed
-  defp replayed({:error, %MyXQL.Error{message: m}} = e),
-    do: if(m =~ @already, do: :ok, else: normalize(e))
+  # a used label at BEGIN or COMMIT: a batch that already committed, unless its transaction is still open
+  defp replayed(c, label, {:error, %MyXQL.Error{message: m}} = e) do
+    if m =~ @already, do: label_status(c, label), else: normalize(e)
+  end
 
-  defp replayed(error), do: normalize(error)
+  defp replayed(_c, _label, error), do: normalize(error)
 
-  defp run_all(c, stmts) do
+  defp label_status(c, label) do
+    case text(c, "SHOW TRANSACTION WHERE LABEL = '#{label}'", 60_000) do
+      {:ok, %MyXQL.Result{columns: cols, rows: [row | _]}} ->
+        status = cols |> Enum.zip(row) |> Map.new() |> Map.get("TransactionStatus")
+        if status in @committed, do: :ok, else: {:error, open_label(label, status)}
+
+      {:ok, _} ->
+        {:error, open_label(label, "unknown")}
+
+      error ->
+        normalize(error)
+    end
+  end
+
+  defp open_label(label, status),
+    do: %Error{kind: :failed, message: "doris transaction #{label} is #{status}, not committed"}
+
+  defp run_all(c, label, stmts) do
     failed =
       Enum.reduce_while(stmts, nil, fn sql, nil ->
         case text(c, sql, 600_000) do
@@ -294,14 +321,14 @@ defmodule Ket.Analytics.Doris do
       text(c, "ROLLBACK", 60_000)
       normalize(failed)
     else
-      commit(c)
+      commit(c, label)
     end
   end
 
-  defp commit(c) do
+  defp commit(c, label) do
     case text(c, "COMMIT", 600_000) do
       {:ok, _} -> :ok
-      error -> replayed(error)
+      error -> replayed(c, label, error)
     end
   end
 
@@ -365,6 +392,8 @@ defmodule Ket.Analytics.Doris do
       with {:ok, _} <- text(c, "SET session_context = 'trace_id:#{id}'", timeout),
            do: text(c, sql, timeout)
     after
+      # a stale trace id on the pooled session would let a later cancel(id) KILL an unrelated statement
+      text(c, "SET session_context = ''", 5_000)
       if registered, do: Registry.unregister(@queries, id)
     end
   end
@@ -467,7 +496,8 @@ defmodule Ket.Analytics.Doris do
         [id]
       end
 
-    c = conn(Keyword.get(opts, :conn, :write))
+    # the read pool: the write pool's 4 sessions hold 600 s transactions and would queue the KILL
+    c = conn(Keyword.get(opts, :conn, :read))
     for k <- ids, Regex.match?(@trace_id, k), do: text(c.sql, "KILL QUERY '#{k}'", 5_000)
     :ok
   catch
