@@ -4719,6 +4719,63 @@
         "x-struct": "Elixir.Ket.Ops.Experiments.List.Output",
         "x-validate": null
       },
+      "AgentModelView": {
+        "properties": {
+          "alias": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "available": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "effort": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_slug": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "alias: mapped in this environment; default: the OD-66 default of the first provider",
+            "enum": [
+              "alias",
+              "default"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_model": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AgentModelView",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Agent.Schemas.ModelView",
+        "x-validate": null
+      },
       "AiPlaygroundResult": {
         "properties": {
           "cost_micros": {
@@ -6425,6 +6482,186 @@
         "title": "WebhookEndpoint",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Webhooks.Endpoint",
+        "x-validate": null
+      },
+      "AgentRun": {
+        "properties": {
+          "budget_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cache_read_tokens": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "completed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`agr_...`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "input_tokens": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "chat",
+              "api",
+              "background",
+              "automation",
+              "eval",
+              "subrun"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_seq": {
+            "description": "seq of the last persisted event",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "member_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "enum": [
+              "ask",
+              "propose",
+              "auto",
+              "dry_run"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_alias": {
+            "description": "ket.agent.fast | ket.agent.smart",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_mode": {
+            "enum": [
+              "fast",
+              "smart"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "output_tokens": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "pending": {
+            "additionalProperties": true,
+            "description": "what a waiting run waits on: {turn, calls: [{call_id, tool, op, input, risk}], ask}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plan_first": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "shared": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "running",
+              "awaiting_approval",
+              "awaiting_input",
+              "completed",
+              "stopped_limit",
+              "cancelled",
+              "failed",
+              "interrupted"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tool_calls": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "turns": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AgentRun",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Agent.Schemas.Run",
         "x-validate": null
       },
       "EventsGetDefinitionOutput": {
@@ -13697,6 +13934,17 @@
             "x-struct": null,
             "x-validate": null
           },
+          "origin": {
+            "description": "app traffic, the dashboard agent (ket_agent) or a Ket feature (04 §17.2)",
+            "enum": [
+              "app",
+              "ket_agent",
+              "ket_feature"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "attempts": {
             "type": "integer",
             "x-struct": null,
@@ -13763,6 +14011,13 @@
             "x-validate": null
           },
           "upstream_model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "purpose": {
+            "description": "ket_agent: smart | fast | small; ket_feature: decision, judge, playground, ...",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -14851,6 +15106,23 @@
         "title": "AiSpendCurrentOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Spend.Current.Output",
+        "x-validate": null
+      },
+      "AgentSettings": {
+        "properties": {
+          "fast": {
+            "$ref": "#/components/schemas/AgentModelView"
+          },
+          "small": {
+            "$ref": "#/components/schemas/AgentModelView"
+          },
+          "smart": {
+            "$ref": "#/components/schemas/AgentModelView"
+          }
+        },
+        "title": "AgentSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Agent.Schemas.Settings",
         "x-validate": null
       },
       "ConnectorsTestOutput": {
@@ -17522,6 +17794,37 @@
         "x-struct": "Elixir.Ket.Ops.Issues.IssueView",
         "x-validate": null
       },
+      "AgentEvent": {
+        "properties": {
+          "at": {
+            "description": "epoch ms",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "seq": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "description": "run.status, msg.user, text.done, tool.start, tool.result, proposal.created, plan.updated, ask, usage, error",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AgentEvent",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Agent.Schemas.Event",
+        "x-validate": null
+      },
       "WebhooksListOutput": {
         "properties": {
           "endpoints": {
@@ -17891,6 +18194,29 @@
         "title": "Group",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Groups.Get.Output",
+        "x-validate": null
+      },
+      "AgentRunsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/AgentRun"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AgentRunsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Agent.RunsList.Output",
         "x-validate": null
       },
       "FlagsDiffOutput": {
@@ -18495,6 +18821,31 @@
         "title": "BehaviorSpacesStatusOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Status.Output",
+        "x-validate": null
+      },
+      "AgentEventsListOutput": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AgentEvent"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_seq": {
+            "description": "pass as after_seq to read on",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run": {
+            "$ref": "#/components/schemas/AgentRun"
+          }
+        },
+        "title": "AgentEventsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Agent.EventsList.Output",
         "x-validate": null
       },
       "FlagsCodeRefsOutput": {
@@ -37727,6 +38078,202 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/agent/settings": {
+      "get": {
+        "callbacks": {},
+        "description": "The models behind the agent's modes in this environment (OD-66): smart and fast (the member picks one per run)\nand small (titles, summaries). Each is a reserved model alias (ket.agent.smart, ket.agent.fast,\nket.agent.small): source alias when mapped here, default when it uses the first connected provider's default\n(Anthropic claude-opus-5-5 / claude-sonnet-5-5, OpenAI sol-6.2 / terra-6.1, Gemini gemini-4-neon /\ngemini-3.8-flash, OpenRouter the same as Gemini / OpenAI). available is false with error when no provider can\nserve the mode.\n",
+        "operationId": "agent.settings_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSettings"
+                }
+              }
+            },
+            "description": "Get the agent's Fast and Smart models"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the agent's Fast and Smart models",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "agent:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Points the agent's modes at models in this environment (Settings → Agent, OD-66): smart, fast and small each\ntake {provider_id, upstream_model} (written as the env mapping of the reserved alias ket.agent.<mode>, so\nrouting, fallbacks and observability apply) or null to go back to the provider default. Omitted modes keep\ntheir setting. Returns the resulting settings as agent.settings_get does. Human only: models cannot call it.\n",
+        "operationId": "agent.settings_update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "fast": {
+                    "additionalProperties": false,
+                    "description": "the model of this mode here; null goes back to the default",
+                    "nullable": true,
+                    "properties": {
+                      "provider_id": {
+                        "description": "`prv_...`",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "upstream_model": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "provider_id",
+                      "upstream_model"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "small": {
+                    "additionalProperties": false,
+                    "description": "the model of this mode here; null goes back to the default",
+                    "nullable": true,
+                    "properties": {
+                      "provider_id": {
+                        "description": "`prv_...`",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "upstream_model": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "provider_id",
+                      "upstream_model"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "smart": {
+                    "additionalProperties": false,
+                    "description": "the model of this mode here; null goes back to the default",
+                    "nullable": true,
+                    "properties": {
+                      "provider_id": {
+                        "description": "`prv_...`",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "upstream_model": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "provider_id",
+                      "upstream_model"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Agent.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSettings"
+                }
+              }
+            },
+            "description": "Set the agent's Fast and Smart models"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set the agent's Fast and Smart models",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "agent:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/insights": {
       "get": {
         "callbacks": {},
@@ -46145,6 +46692,70 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/agent/runs/{run_id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "description": "Cancels the member's agent run: the model call in flight is aborted, pending changes are answered not applied,\nand the run ends cancelled with its partial text kept. A change already running is not interrupted. Cancelling a\nfinished run returns it unchanged. A new message continues a cancelled run.\n",
+        "operationId": "agent.runs_cancel",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`agr_...`",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`agr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRun"
+                }
+              }
+            },
+            "description": "Cancel an agent run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel an agent run",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "agent:read",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/pii-findings": {
       "get": {
         "callbacks": {},
@@ -47318,6 +47929,96 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "computed:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/agent/runs/{run_id}/events": {
+      "get": {
+        "callbacks": {},
+        "description": "The run's persisted events after after_seq, ascending: run.status, msg.user, text.done (completed text\nblocks), tool.start and tool.result (each tool call with timing), proposal.created, plan.updated, ask, usage\n(tokens and cost per model turn) and error. Poll with the returned last_seq as after_seq until the run status is\nno longer running; the dashboard gets the same events live on the agent:<run_id> channel.\n",
+        "operationId": "agent.events_list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`agr_...`",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`agr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "events after this seq (default 0)",
+            "in": "query",
+            "name": "after_seq",
+            "required": false,
+            "schema": {
+              "description": "events after this seq (default 0)",
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 200",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "default 200",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEventsListOutput"
+                }
+              }
+            },
+            "description": "Read an agent run's events"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an agent run's events",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "agent:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -56626,6 +57327,230 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/agent/runs": {
+      "get": {
+        "callbacks": {},
+        "description": "The environment's agent runs the caller sees, newest first: their own and shared ones (every run for agent\nadmins). Filter by status. Paged with limit (default 50) and after.\n",
+        "operationId": "agent.runs_list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "running",
+                "awaiting_approval",
+                "awaiting_input",
+                "completed",
+                "stopped_limit",
+                "cancelled",
+                "failed",
+                "interrupted"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRunsListOutput"
+                }
+              }
+            },
+            "description": "List agent runs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List agent runs",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "runs"
+        },
+        "x-ket-permission": "agent:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Starts a dashboard agent run in the environment with the member's first message and returns at once (status\nrunning); follow it with agent.events_list or the agent:<run_id> channel. model_mode picks Fast or Smart, the\nmodels set in Settings → Agent (agent.settings_get). The agent calls models through Ket's AI proxy (rows with\norigin ket_agent) and acts only through tools that are Ket operations, as the member: mode ask allows no\nchanges (the only mode without agent:write), propose (default) turns every change into a pending proposal,\nauto runs plain writes in non-production environments, dry_run simulates changes. Budget default $2.\n",
+        "operationId": "agent.runs_create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`): the run's default environment",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`): the run's default environment",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "budget_micros": {
+                    "description": "µUSD, default $2",
+                    "maximum": 20000000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "description": "the member's message",
+                    "maxLength": 32000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mode": {
+                    "description": "what changes do: ask (none), propose (default: member approves), auto (non-production), dry_run",
+                    "enum": [
+                      "ask",
+                      "propose",
+                      "auto",
+                      "dry_run"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model_mode": {
+                    "description": "Fast or Smart (default smart)",
+                    "enum": [
+                      "fast",
+                      "smart"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "page_context": {
+                    "additionalProperties": true,
+                    "description": "{route, entity_type, entity_id, time_range, selection}: what the member is looking at",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "plan_first": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "message"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Agent.RunsCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRun"
+                }
+              }
+            },
+            "description": "Start an agent run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start an agent run",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "agent:read",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/users/linked/{kind}/{distinct_id}": {
       "get": {
         "callbacks": {},
@@ -58259,6 +59184,102 @@
         "x-ket-confirm": "production",
         "x-ket-idempotent": true,
         "x-ket-permission": "events:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/agent/runs/{run_id}/messages": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends the member's next message to their agent run and returns at once. A finished, failed, stopped or\ninterrupted run continues as the same conversation; a run waiting on agent_ask takes the message as the answer;\na run awaiting approval answers its pending changes \"not applied\" and continues with the message. A working\nrun (status running) refuses with conflict: wait or cancel.\n",
+        "operationId": "agent.messages_send",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`agr_...`",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`agr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "message": {
+                    "description": "the member's message",
+                    "maxLength": 32000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "page_context": {
+                    "additionalProperties": true,
+                    "description": "{route, entity_type, entity_id, time_range, selection}: what the member is looking at",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "message"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Agent.MessagesSend.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRun"
+                }
+              }
+            },
+            "description": "Send a message to an agent run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a message to an agent run",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "agent:read",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -62216,6 +63237,69 @@
         "x-ket-confirm": "production",
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/agent/runs/{run_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "One agent run: status, mode, Fast/Smart model, counters (turns, tool calls, tokens, cost_micros against\nbudget_micros), what a waiting run waits on (pending) and its error. Visible to its member, to everyone when\nshared, and to agent admins.\n",
+        "operationId": "agent.runs_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`agr_...`",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`agr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRun"
+                }
+              }
+            },
+            "description": "Get an agent run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an agent run",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "agent:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -68462,7 +69546,7 @@
     "/api/v1/environments/{env_id}/ai/requests": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's logged AI proxy requests, newest first: model, provider, status, usage, cost_micros,\nlatency, log level and whether bodies are stored. Requests at log level none have no row (they still count in\nspend). Filters: from/to, status, provider_id, upstream_model, requested_model, key_id, user_id,\nconversation_id, log_level, app. app_user_id is null without pii:read. Paged with limit (default 50) and after.\n",
+        "description": "Lists the environment's logged AI proxy requests, newest first: model, provider, status, usage, cost_micros,\nlatency, log level and whether bodies are stored. Requests at log level none have no row (they still count in\nspend). Filters: from/to, status, provider_id, upstream_model, requested_model, key_id, user_id,\nconversation_id, log_level, app, origin (app, ket_agent for the dashboard agent, ket_feature). app_user_id is\nnull without pii:read. Paged with limit (default 50) and after.\n",
         "operationId": "ai_requests.list",
         "parameters": [
           {
@@ -68557,6 +69641,23 @@
               "enum": [
                 "metadata",
                 "full"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "app traffic only, or Ket's own (agent, features)",
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "description": "app traffic only, or Ket's own (agent, features)",
+              "enum": [
+                "app",
+                "ket_agent",
+                "ket_feature"
               ],
               "type": "string",
               "x-struct": null,
@@ -86527,6 +87628,9 @@
   ],
   "servers": [],
   "tags": [
+    {
+      "name": "agent"
+    },
     {
       "name": "ai"
     },

@@ -6,3 +6,4 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [AI satisfaction estimation](ai-satisfaction.md)
 - [Consent and cookies](consent.md)
 - [Connecting MCP clients](mcp.md)
+- [The Ket agent](agent.md)
