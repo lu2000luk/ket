@@ -46,7 +46,7 @@ defmodule Ket.Scripts.Replay do
          {:ok, parsed} <- HookCatalog.parse_id(hook),
          {:ok, family} <- family(parsed.family),
          {:ok, tgt} <- version(target.env_id, hook, input, base),
-         {:ok, mode} <- mode(input),
+         {:ok, mode} <- mode(input, tgt),
          {:ok, ctx} <- ctx(target, input, base, opts) do
       v = HookCatalog.variant(family, parsed.variant)
       deadline = min(input[:deadline_ms] || v.default_timeout_ms, @max_deadline)
@@ -215,12 +215,28 @@ defmodule Ket.Scripts.Replay do
 
   defp mask(target, ctx), do: Redact.mask_pii(ctx, Writer.pii_keys(target.project_id))
 
-  defp mode(input) do
-    default = if input[:from], do: "live_read", else: "mock"
+  defp mode(input, tgt) do
+    # a version not deployed here runs its manifest's declared capabilities, which nobody granted (scripts:grant):
+    # it reads mocks only, unless the caller may grant them (`live_read_undeployed`)
+    locked =
+      tgt[:capabilities] not in [nil, []] and tgt[:undeployed] == true and
+        input[:live_read_undeployed] != true
+
+    default = if input[:from] && not locked, do: "live_read", else: "mock"
 
     case Map.fetch(@modes, input[:bridge] || default) do
-      {:ok, m} -> {:ok, m}
-      :error -> {:error, Error.new(:invalid_input, "bridge must be mock or live_read")}
+      {:ok, :live_read} when locked ->
+        {:error,
+         Error.new(
+           :forbidden,
+           "this version is not deployed here and declares capabilities nobody granted: test it with bridge mock, or deploy it first"
+         )}
+
+      {:ok, m} ->
+        {:ok, m}
+
+      :error ->
+        {:error, Error.new(:invalid_input, "bridge must be mock or live_read")}
     end
   end
 
@@ -239,7 +255,8 @@ defmodule Ket.Scripts.Replay do
              version_key: key,
              scv_id: scv(key),
              capabilities: input[:capabilities] || [],
-             script: input[:script]
+             script: input[:script],
+             undeployed: true
            }}
       end
     else

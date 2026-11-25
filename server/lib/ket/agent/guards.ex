@@ -60,7 +60,8 @@ defmodule Ket.Agent.Guards do
   @doc "The evidence a successful call of `op` with `args` and output `out` adds to the run (see the moduledoc)."
   @spec evidence(map(), map(), map()) :: [String.t()]
   def evidence(%{name: "scripts.typecheck"}, _args, out) do
-    if get(out, :ok) == true and is_binary(get(out, :source_sha)),
+    # a host without tsc answers ok with only a "type-check skipped" note: that proves nothing
+    if get(out, :ok) == true and is_binary(get(out, :source_sha)) and not tsc_skipped?(out),
       do: ["typecheck:" <> get(out, :source_sha)],
       else: []
   end
@@ -69,12 +70,18 @@ defmodule Ket.Agent.Guards do
     passed = get(out, :passed) || 0
 
     if is_binary(get(out, :version_id)) and passed >= 1 and get(out, :errored) == 0 and
-         get(out, :timed_out) == 0,
+         get(out, :timed_out) == 0 and (get(out, :skipped) || 0) == 0,
        do: ["tested:" <> get(out, :version_id)],
        else: []
   end
 
   def evidence(_op, _args, _out), do: []
+
+  defp tsc_skipped?(out) do
+    Enum.any?(get(out, :diagnostics) || [], fn d ->
+      String.starts_with?(to_string(get(d, :message)), "type-check skipped")
+    end)
+  end
 
   defp evidence(ctx), do: Map.get(ctx, :evidence) || MapSet.new()
 
