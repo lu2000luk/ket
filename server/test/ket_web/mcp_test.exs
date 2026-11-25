@@ -113,7 +113,7 @@ defmodule KetWeb.MCPTest do
       assert conn.status == 401, inspect(token)
 
       assert header(conn, "www-authenticate") =~
-               ~r/^Bearer resource_metadata=".*\/\.well-known\/oauth-protected-resource\/mcp", scope="mcp:connect"$/
+               ~r/^Bearer resource_metadata=".*\/\.well-known\/oauth-protected-resource\/mcp", scope="mcp:connect projects:read analytics:read [a-z: ]+"$/
 
       assert %{"error" => %{"code" => -32_001}} = json(conn)
     end

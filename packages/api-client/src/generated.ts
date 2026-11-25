@@ -3,6 +3,42 @@
 
 /** The component schemas of the document, by name. */
 export interface Schemas {
+  ActionProposal: {
+    /** the token that asked */
+    actor_key_id?: string | null;
+    /** the dashboard page that decides it */
+    approve_url?: string;
+    created_at?: string;
+    decided_at?: string | null;
+    decided_by?: string | null;
+    /** dashboard, mcp_form */
+    decided_via?: string | null;
+    decision_note?: string | null;
+    /** `{output}` of the Op's dry run, when it has one */
+    dry_run?: { [key: string]: unknown };
+    env_id?: string | null;
+    expires_at?: string;
+    /** `prp_` id */
+    id?: string;
+    /** the call's arguments */
+    input?: { [key: string]: unknown };
+    /** the Op that waits for a human, e.g. flags.update */
+    op?: string;
+    org_id?: string;
+    /** how a human confirms it (07 §4.7) */
+    policy?: "card" | "card_typed" | "form" | "url" | "second_member";
+    project_id?: string | null;
+    /** the member the call acts for */
+    requested_for?: string | null;
+    /** `{output}` or `{error}` once run */
+    result?: { [key: string]: unknown } | null;
+    risk?: "read" | "write" | "destructive" | "egress" | "irreversible";
+    source?: "agent" | "mcp" | "api";
+    status?: "pending" | "approved" | "applied" | "failed" | "rejected" | "expired" | "undone";
+    /** the Op the client called (ops.call wraps the gated op) */
+    tool?: string;
+    updated_at?: string;
+  };
   AdhocExport: {
     bytes?: number | null;
     created_at?: string;
@@ -4222,6 +4258,12 @@ export interface Schemas {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
   };
+  MCPSettings: {
+    /** hosts of the MCP clients members may connect (empty: any) */
+    allowed_client_hosts?: Array<string>;
+    /** standard: the 07 §4.7 matrix; strict: every form confirmation becomes a URL approval */
+    confirmation?: "standard" | "strict";
+  };
   MembersListOutput: {
     members?: Array<{
       created_at?: string;
@@ -4243,6 +4285,36 @@ export interface Schemas {
   };
   MetricsListOutput: {
     metrics?: Array<Schemas["ExperimentMetric"]>;
+    /** pass as `after` for the next page; null on the last page */
+    next?: string | null;
+  };
+  OAuthGrant: {
+    client?: {
+      /** CIMD URL, registered id or ket-cli */
+      client_id?: string;
+      client_uri?: string | null;
+      host?: string | null;
+      /** `oac_` id */
+      id?: string;
+      kind?: "cimd" | "dcr" | "preregistered";
+      logo_uri?: string | null;
+      name?: string;
+    };
+    created_at?: string;
+    expires_at?: string;
+    /** `aut_` id of the grant (its refresh-token family) */
+    id?: string;
+    last_used_at?: string | null;
+    member_id?: string;
+    restrictions?: {
+      env_ids?: Array<string>;
+      project_ids?: Array<string>;
+      read_only?: boolean;
+    };
+    scopes?: Array<string>;
+  };
+  OAuthGrantsListOutput: {
+    grants?: Array<Schemas["OAuthGrant"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
   };
@@ -4612,6 +4684,11 @@ export interface Schemas {
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
     projects?: Array<Schemas["Project"]>;
+  };
+  ProposalsListOutput: {
+    /** pass as `after` for the next page; null on the last page */
+    next?: string | null;
+    proposals?: Array<Schemas["ActionProposal"]>;
   };
   QueryHandleOutput: {
     /** failed or cancelled: {code, message, details} */
@@ -12201,6 +12278,24 @@ export interface Ops {
     };
     output: Schemas["ExperimentLayer"];
   };
+  /** Get the org's MCP settings */
+  "mcp_settings.get": {
+    input: {
+      /** Org id (`org_...`) */
+      org_id: string;
+    };
+    output: Schemas["MCPSettings"];
+  };
+  /** Update the org's MCP settings */
+  "mcp_settings.update": {
+    input: {
+      allowed_client_hosts?: Array<string>;
+      confirmation?: "standard" | "strict";
+      /** Org id (`org_...`) */
+      org_id: string;
+    };
+    output: Schemas["MCPSettings"];
+  };
   /** List the members of an organization */
   "members.list": {
     input: {
@@ -12282,6 +12377,30 @@ export interface Ops {
       winsorize_pct?: number;
     };
     output: Schemas["ExperimentMetric"];
+  };
+  /** List connected MCP apps */
+  "oauth_grants.list": {
+    input: {
+      /** `next` of the previous page */
+      after?: string;
+      /** every member's grants (needs mcp:admin) */
+      all?: boolean;
+      /** page size (default 50) */
+      limit?: number;
+      /** Org id (`org_...`) */
+      org_id: string;
+    };
+    output: Schemas["OAuthGrantsListOutput"]; page: "grants";
+  };
+  /** Disconnect an MCP app */
+  "oauth_grants.revoke": {
+    input: {
+      /** `aut_` grant id */
+      id: string;
+      /** Org id (`org_...`) */
+      org_id: string;
+    };
+    output: Schemas["OAuthGrant"];
   };
   /** Call a Ket tool by name */
   "ops.call": {
@@ -12730,6 +12849,53 @@ export interface Ops {
       timezone?: string;
     };
     output: Schemas["Project"];
+  };
+  /** Approve an action proposal */
+  "proposals.approve": {
+    input: {
+      /** `prp_` id */
+      id: string;
+      note?: string;
+      /** Org id (`org_...`) */
+      org_id: string;
+    };
+    output: Schemas["ActionProposal"];
+  };
+  /** Get an action proposal */
+  "proposals.get": {
+    input: {
+      /** `prp_` id */
+      id: string;
+      /** Org id (`org_...`) */
+      org_id: string;
+    };
+    output: Schemas["ActionProposal"];
+  };
+  /** List action proposals */
+  "proposals.list": {
+    input: {
+      /** `next` of the previous page */
+      after?: string;
+      /** page size (default 50) */
+      limit?: number;
+      /** only calls made for you (always on for a model) */
+      mine?: boolean;
+      /** Org id (`org_...`) */
+      org_id: string;
+      status?: "pending" | "approved" | "applied" | "failed" | "rejected" | "expired" | "undone";
+    };
+    output: Schemas["ProposalsListOutput"]; page: "proposals";
+  };
+  /** Reject an action proposal */
+  "proposals.reject": {
+    input: {
+      /** `prp_` id */
+      id: string;
+      note?: string;
+      /** Org id (`org_...`) */
+      org_id: string;
+    };
+    output: Schemas["ActionProposal"];
   };
   /** Archive a custom registry entry */
   "registries.archive": {
@@ -14842,12 +15008,16 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "layers.get": {"method":"GET","path":"/api/v1/environments/{env_id}/layers/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "layers.list": {"method":"GET","path":"/api/v1/environments/{env_id}/layers","pathParams":["env_id"],"query":{"after":"string","kind":"string","limit":"number"},"body":false,"stream":false,"page":"layers","permission":"experiments:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "layers.update": {"method":"PATCH","path":"/api/v1/environments/{env_id}/layers/{id}","pathParams":["env_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"deprecated":false},
+  "mcp_settings.get": {"method":"GET","path":"/api/v1/orgs/{org_id}/mcp-settings","pathParams":["org_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"mcp:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "mcp_settings.update": {"method":"PATCH","path":"/api/v1/orgs/{org_id}/mcp-settings","pathParams":["org_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"mcp:admin","scope":"org","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "members.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/members","pathParams":["org_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"members","permission":"members:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "metrics.create": {"method":"POST","path":"/api/v1/projects/{project_id}/metrics","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "metrics.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/metrics/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:write","scope":"project","risk":"destructive","confirm":"destructive","dryRun":false,"deprecated":false},
   "metrics.get": {"method":"GET","path":"/api/v1/projects/{project_id}/metrics/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"experiments:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "metrics.list": {"method":"GET","path":"/api/v1/projects/{project_id}/metrics","pathParams":["project_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"metrics","permission":"experiments:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "metrics.update": {"method":"PATCH","path":"/api/v1/projects/{project_id}/metrics/{id}","pathParams":["project_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"experiments:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
+  "oauth_grants.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/oauth-grants","pathParams":["org_id"],"query":{"after":"string","all":"boolean","limit":"number"},"body":false,"stream":false,"page":"grants","permission":"mcp:connect","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "oauth_grants.revoke": {"method":"POST","path":"/api/v1/orgs/{org_id}/oauth-grants/{id}/revoke","pathParams":["org_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"mcp:connect","scope":"org","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "ops.call": {"method":"POST","path":"/api/v1/orgs/{org_id}/ops/call","pathParams":["org_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"mcp:connect","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "ops.describe": {"method":"GET","path":"/api/v1/orgs/{org_id}/ops/describe","pathParams":["org_id"],"query":{"name":"string"},"body":false,"stream":false,"page":null,"permission":"mcp:connect","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "ops.search": {"method":"GET","path":"/api/v1/orgs/{org_id}/ops/search","pathParams":["org_id"],"query":{"limit":"number","query":"string","toolset":"string"},"body":false,"stream":false,"page":null,"permission":"mcp:connect","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
@@ -14884,6 +15054,10 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "projects.get": {"method":"GET","path":"/api/v1/projects/{project_id}","pathParams":["project_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"projects:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "projects.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/projects","pathParams":["org_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"projects","permission":"projects:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "projects.update": {"method":"PATCH","path":"/api/v1/projects/{project_id}","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"projects:admin","scope":"project","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
+  "proposals.approve": {"method":"POST","path":"/api/v1/orgs/{org_id}/proposals/{id}/approve","pathParams":["org_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"mcp:connect","scope":"org","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
+  "proposals.get": {"method":"GET","path":"/api/v1/orgs/{org_id}/proposals/{id}","pathParams":["org_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"mcp:connect","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "proposals.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/proposals","pathParams":["org_id"],"query":{"after":"string","limit":"number","mine":"boolean","status":"string"},"body":false,"stream":false,"page":"proposals","permission":"mcp:connect","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "proposals.reject": {"method":"POST","path":"/api/v1/orgs/{org_id}/proposals/{id}/reject","pathParams":["org_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"mcp:connect","scope":"org","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "registries.archive": {"method":"DELETE","path":"/api/v1/projects/{project_id}/registries","pathParams":["project_id"],"query":{"key":"string","kind":"string"},"body":false,"stream":false,"page":null,"permission":"projects:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "registries.list": {"method":"GET","path":"/api/v1/projects/{project_id}/registries","pathParams":["project_id"],"query":{"after":"string","kind":"string","limit":"number"},"body":false,"stream":false,"page":"entries","permission":"projects:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "registries.upsert": {"method":"PUT","path":"/api/v1/projects/{project_id}/registries","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"projects:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"deprecated":false},

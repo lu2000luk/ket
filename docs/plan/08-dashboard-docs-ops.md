@@ -183,7 +183,7 @@ As built (Milestone B, #99): `insights.query` has no `resolution` input, so the 
 
 ### 2.5 Information architecture — page map
 
-URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segments (cannot be org slugs): `login signup logout forgot reset invite verify sso oauth device setup account admin api i f c ai mcp socket assets s docs llms.txt llms-full.txt _shell.html _health .well-known`. Environment switch keeps the sub-path when the resource is project-level (flags, scripts), and goes to the area index otherwise. `P` = project-level definition, `E` = environment state.
+URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segments (cannot be org slugs): `login signup logout forgot reset invite verify sso oauth device setup account admin api i f c ai mcp socket assets s docs llms.txt llms-full.txt _shell.html _health .well-known approve`. Environment switch keeps the sub-path when the resource is project-level (flags, scripts), and goes to the area index otherwise. `P` = project-level definition, `E` = environment state.
 
 As built (Milestone B, #98): `Ket.Tenancy` rejects the reserved org slugs that are valid slugs (plus `ofrep`), the project slug `settings` (the `/:org/settings` area) and the env slug `agent` (the `/:org/:project/agent` area). The shell routes are `/login`, `/logout`, `/account/{profile,security,appearance}`, `/:org` (projects), `/:org/:project` (to the last-used env, else production, else the first; `ket:last-env`), `/:org/:project/:env` (overview from `events.volume`); nav areas whose page is not built yet resolve to a placeholder (`$org.$project.$env.$`, `$org.settings.$`), and an unknown org/project/env or one the member cannot see is the same 404. The sidebar lists only areas with Ops today and hides those the member's permissions do not cover; AI, reliability, feedback, compliance, experiments, policies, marketing and the agent join with their tracks. The env switch rule keeps the sub-path for `flags scripts configs computed behavior properties debug-artifacts settings events/definitions ai/models ai/prompts`, else goes to the area index (`events/*`, `ai/*`, `messaging/*`, `compliance/*` count two segments). The palette also lists every Op by name once the member types, opening an "Run an Op" dialog (JSON input, scope ids prefilled).
 
@@ -201,6 +201,7 @@ As built (Milestone B, #155): `/sql` is the SQL editor and the home of SQL insig
 | `/invite/$token` | accept org invitation | v1 |
 | `/sso/$orgSlug` | SSO start (OIDC v1, SAML later) | v1 |
 | `/oauth/consent` | MCP/OAuth client consent (scopes, projects) | v1 |
+| `/approve/$proposalId` | approve or reject an MCP client's confirmation-gated call (07 §4.7) **[added]** | v1 |
 | `/device` | CLI device-code approval (`ket login`) **[added]** | v1 |
 | `/setup` | first-run wizard (setup token, instance admin, SMTP test, first org/project, SDK snippet) **[added]** | v1 |
 | `/account/profile`, `/account/security` (password, 2FA, passkeys, sessions), `/account/tokens` (PATs, same grant editor as org API keys), `/account/notifications`, `/account/appearance` (theme, locale, density) | member settings | v1 |
@@ -223,6 +224,8 @@ As built (Milestone B, #155): `/sql` is the SQL editor and the home of SQL insig
 | `/:org/settings/ai-providers` | org-level AI providers (create, edit, rotate key, delete; `ai:admin` at org scope; 04 §4.1), with the projects that override or disable each | v1 |
 | `/:org/settings/audit` | audit log explorer (filter by actor/op/resource; agent runs linked) | v1 |
 | `/:org/settings/mcp` | connected MCP clients, revoke | v1 |
+
+As built (Milestone F, #109): `/oauth/consent` is a standalone card like `/login` (the app's name and host with how it is identified, a warning for self-registered apps, an org picker that blocks orgs whose client allowlist excludes the host, all projects or chosen environments, read-only, the scopes as sentences with the ones the member does not hold struck through) over `GET /api/v1/oauth/consent` and `POST /api/v1/oauth/decision`; `/approve/$proposalId?org=` shows the gated Op, where it runs, its arguments and dry run, the policy and expiry, with Approve/Reject and an optional note (`proposals.*`); `/:org/settings/mcp` lists connected apps (everyone's for `mcp:admin`) with revoke, the pending proposals, and the confirmation mode and client host allowlist (`mcp_settings.*`). `approve` joins the reserved first segments. The F screenshot harness (`e2e/shots.spec.ts`) is not on this branch, so these pages have Vitest coverage only.
 | `/:org/settings/webhooks` | org-level webhook endpoints (`member.*`, `project.*`, `environment.*`), delivery log, replay (OD-84) | v1 |
 | `/:org/settings/shares` | all public links/embeds in the org: owner, target, expiry, last viewed, revoke (§2.14) | v1 |
 

@@ -26,6 +26,8 @@ import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminHealthRouteImport } from './routes/admin.health'
 import { Route as AdminQueuesRouteImport } from './routes/admin.queues'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
+import { Route as ApproveProposalIdRouteImport } from './routes/approve.$proposalId'
+import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
 import { Route as SpikeGalleryRouteImport } from './routes/spike.gallery'
 import { Route as OrgProjectIndexRouteImport } from './routes/$org.$project.index'
 import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
@@ -34,6 +36,7 @@ import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
 import { Route as OrgSettingsApiKeysRouteImport } from './routes/$org.settings.api-keys'
 import { Route as OrgSettingsAuditRouteImport } from './routes/$org.settings.audit'
 import { Route as OrgSettingsGeneralRouteImport } from './routes/$org.settings.general'
+import { Route as OrgSettingsMcpRouteImport } from './routes/$org.settings.mcp'
 import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.members'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
@@ -205,6 +208,16 @@ const AdminSettingsRoute = AdminSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AdminRoute,
 } as any)
+const ApproveProposalIdRoute = ApproveProposalIdRouteImport.update({
+  id: '/approve/$proposalId',
+  path: '/approve/$proposalId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthConsentRoute = OauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SpikeGalleryRoute = SpikeGalleryRouteImport.update({
   id: '/spike/gallery',
   path: '/spike/gallery',
@@ -243,6 +256,11 @@ const OrgSettingsAuditRoute = OrgSettingsAuditRouteImport.update({
 const OrgSettingsGeneralRoute = OrgSettingsGeneralRouteImport.update({
   id: '/settings/general',
   path: '/settings/general',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgSettingsMcpRoute = OrgSettingsMcpRouteImport.update({
+  id: '/settings/mcp',
+  path: '/settings/mcp',
   getParentRoute: () => OrgRoute,
 } as any)
 const OrgSettingsMembersRoute = OrgSettingsMembersRouteImport.update({
@@ -754,6 +772,8 @@ export interface FileRoutesByFullPath {
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/approve/$proposalId': typeof ApproveProposalIdRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
@@ -763,6 +783,7 @@ export interface FileRoutesByFullPath {
   '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/settings/audit': typeof OrgSettingsAuditRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
+  '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
@@ -862,6 +883,8 @@ export interface FileRoutesByTo {
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/approve/$proposalId': typeof ApproveProposalIdRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org': typeof OrgIndexRoute
   '/account': typeof AccountIndexRoute
@@ -870,6 +893,7 @@ export interface FileRoutesByTo {
   '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/settings/audit': typeof OrgSettingsAuditRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
+  '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/settings': typeof OrgSettingsIndexRoute
@@ -972,6 +996,8 @@ export interface FileRoutesById {
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/approve/$proposalId': typeof ApproveProposalIdRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
@@ -981,6 +1007,7 @@ export interface FileRoutesById {
   '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/settings/audit': typeof OrgSettingsAuditRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
+  '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
@@ -1086,6 +1113,8 @@ export interface FileRouteTypes {
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
+    | '/approve/$proposalId'
+    | '/oauth/consent'
     | '/spike/gallery'
     | '/$org/'
     | '/account/'
@@ -1095,6 +1124,7 @@ export interface FileRouteTypes {
     | '/$org/settings/api-keys'
     | '/$org/settings/audit'
     | '/$org/settings/general'
+    | '/$org/settings/mcp'
     | '/$org/settings/members'
     | '/$org/$project/'
     | '/$org/settings/'
@@ -1194,6 +1224,8 @@ export interface FileRouteTypes {
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
+    | '/approve/$proposalId'
+    | '/oauth/consent'
     | '/spike/gallery'
     | '/$org'
     | '/account'
@@ -1202,6 +1234,7 @@ export interface FileRouteTypes {
     | '/$org/settings/api-keys'
     | '/$org/settings/audit'
     | '/$org/settings/general'
+    | '/$org/settings/mcp'
     | '/$org/settings/members'
     | '/$org/$project'
     | '/$org/settings'
@@ -1303,6 +1336,8 @@ export interface FileRouteTypes {
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
+    | '/approve/$proposalId'
+    | '/oauth/consent'
     | '/spike/gallery'
     | '/$org/'
     | '/account/'
@@ -1312,6 +1347,7 @@ export interface FileRouteTypes {
     | '/$org/settings/api-keys'
     | '/$org/settings/audit'
     | '/$org/settings/general'
+    | '/$org/settings/mcp'
     | '/$org/settings/members'
     | '/$org/$project/'
     | '/$org/settings/'
@@ -1408,6 +1444,8 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   LoginRoute: typeof LoginRoute
   LogoutRoute: typeof LogoutRoute
+  ApproveProposalIdRoute: typeof ApproveProposalIdRoute
+  OauthConsentRoute: typeof OauthConsentRoute
   SpikeGalleryRoute: typeof SpikeGalleryRoute
 }
 
@@ -1532,6 +1570,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/approve/$proposalId': {
+      id: '/approve/$proposalId'
+      path: '/approve/$proposalId'
+      fullPath: '/approve/$proposalId'
+      preLoaderRoute: typeof ApproveProposalIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/consent': {
+      id: '/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof OauthConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/spike/gallery': {
       id: '/spike/gallery'
       path: '/spike/gallery'
@@ -1586,6 +1638,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/general'
       fullPath: '/$org/settings/general'
       preLoaderRoute: typeof OrgSettingsGeneralRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/mcp': {
+      id: '/$org/settings/mcp'
+      path: '/settings/mcp'
+      fullPath: '/$org/settings/mcp'
+      preLoaderRoute: typeof OrgSettingsMcpRouteImport
       parentRoute: typeof OrgRoute
     }
     '/$org/settings/members': {
@@ -2429,6 +2488,7 @@ interface OrgRouteChildren {
   OrgSettingsApiKeysRoute: typeof OrgSettingsApiKeysRoute
   OrgSettingsAuditRoute: typeof OrgSettingsAuditRoute
   OrgSettingsGeneralRoute: typeof OrgSettingsGeneralRoute
+  OrgSettingsMcpRoute: typeof OrgSettingsMcpRoute
   OrgSettingsMembersRoute: typeof OrgSettingsMembersRoute
   OrgSettingsIndexRoute: typeof OrgSettingsIndexRoute
   OrgSettingsWebhooksWebhookIdRoute: typeof OrgSettingsWebhooksWebhookIdRoute
@@ -2442,6 +2502,7 @@ const OrgRouteChildren: OrgRouteChildren = {
   OrgSettingsApiKeysRoute: OrgSettingsApiKeysRoute,
   OrgSettingsAuditRoute: OrgSettingsAuditRoute,
   OrgSettingsGeneralRoute: OrgSettingsGeneralRoute,
+  OrgSettingsMcpRoute: OrgSettingsMcpRoute,
   OrgSettingsMembersRoute: OrgSettingsMembersRoute,
   OrgSettingsIndexRoute: OrgSettingsIndexRoute,
   OrgSettingsWebhooksWebhookIdRoute: OrgSettingsWebhooksWebhookIdRoute,
@@ -2492,6 +2553,8 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   LoginRoute: LoginRoute,
   LogoutRoute: LogoutRoute,
+  ApproveProposalIdRoute: ApproveProposalIdRoute,
+  OauthConsentRoute: OauthConsentRoute,
   SpikeGalleryRoute: SpikeGalleryRoute,
 }
 export const routeTree = rootRouteImport
