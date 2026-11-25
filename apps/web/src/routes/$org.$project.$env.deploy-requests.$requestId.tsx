@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Page, PageHeader, StatusBadge, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -82,7 +83,10 @@ function RequestPage() {
         </div>
         <div className="rounded-md border p-3">
           <dt className="text-muted-foreground text-xs">{t("requests.by")}</dt>
-          <dd className="truncate">{r.created_by}</dd>
+          <dd className="flex min-w-0 items-center gap-1.5">
+            {r.created_by && <PersonAvatar id={r.created_by} size={16} />}
+            <span className="truncate">{r.created_by}</span>
+          </dd>
         </div>
         <div className="rounded-md border p-3">
           <dt className="text-muted-foreground text-xs">{t("requests.created")}</dt>

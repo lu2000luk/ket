@@ -7,6 +7,7 @@ import { LoadMore, PageHeader } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { SaveCohortDialog } from "@/components/data/save-cohort";
 import { NoAccess, QueryError } from "@/components/states";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -117,9 +118,10 @@ function Users() {
                 <TableCell className="max-w-64 truncate" title={`${userLabel(u)} · ${u.user_id}`}>
                   <Link
                     to={`${base}/users/${encodeURIComponent(u.user_id)}` as "/"}
-                    className="font-medium"
+                    className="inline-flex max-w-full items-center gap-2 font-medium"
                   >
-                    {userLabel(u)}
+                    <PersonAvatar name={userLabel(u)} id={u.user_id} size={20} />
+                    <span className="truncate">{userLabel(u)}</span>
                   </Link>
                   <div className="truncate font-mono text-muted-foreground text-xs">
                     {u.user_id}

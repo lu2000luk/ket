@@ -2,6 +2,7 @@
 
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
 import type React from "react";
+import { initialsOf, personSeed, useIdenticon } from "@/lib/identicon";
 import { cn } from "@/lib/utils";
 
 const AVATAR_GROUP_CUT =
@@ -39,19 +40,120 @@ export function AvatarImage({
   );
 }
 
+/**
+ * Shown when there is no image (or it failed). With a `seed` it is the generated glass icon (DESIGN.md "Avatars and
+ * entity icons") and the children (initials) become its accessible text only; until the style module has loaded the
+ * initials show.
+ */
 export function AvatarFallback({
   className,
+  seed,
+  size = 32,
+  children,
   ...props
-}: AvatarPrimitive.Fallback.Props): React.ReactElement {
+}: AvatarPrimitive.Fallback.Props & {
+  seed?: string | null;
+  /** the rendered size in CSS px (16, 20, 24 or 32) */
+  size?: number;
+}): React.ReactElement {
+  const uri = useIdenticon(seed, size);
   return (
     <AvatarPrimitive.Fallback
       className={cn(
         "absolute inset-0 flex size-full items-center justify-center rounded-[inherit] bg-border",
+        uri && "bg-transparent",
         className,
       )}
       data-slot="avatar-fallback"
       {...props}
+    >
+      {uri ? (
+        <>
+          {/* a 1px inset outline keeps the glass edge visible on light and dark surfaces (no shadow) */}
+          <img
+            src={uri}
+            alt=""
+            aria-hidden
+            draggable={false}
+            className="size-full rounded-[inherit] outline-1 outline-black/10 -outline-offset-1 dark:outline-white/10"
+          />
+          <span className="sr-only">{children}</span>
+        </>
+      ) : (
+        children
+      )}
+    </AvatarPrimitive.Fallback>
+  );
+}
+
+const SIZE = { 16: "size-4", 20: "size-5", 24: "size-6", 32: "size-8" } as const;
+
+/** A person's glass icon (a circle): seeded by display name, else email, else id; initials as its accessible text. */
+export function PersonAvatar({
+  name,
+  email,
+  id,
+  src,
+  size = 20,
+  className,
+}: {
+  name?: string | null;
+  email?: string | null;
+  id?: string | null;
+  src?: string | null;
+  size?: keyof typeof SIZE;
+  className?: string;
+}): React.ReactElement {
+  const seed = personSeed({ name, email, id });
+  return (
+    <EntityAvatar
+      seed={seed}
+      label={initialsOf(name?.trim() || email?.trim() || id || "")}
+      src={src}
+      size={size}
+      className={className}
     />
+  );
+}
+
+/**
+ * A generated icon for an entity without an image: people are circles, orgs and projects 6px-radius squares. `label`
+ * (initials or the first letter) is the accessible text; `src` (an uploaded image) wins when it loads. Next to the
+ * entity's visible name the icon is decorative (hidden from assistive tech, so it does not repeat in link names);
+ * pass `decorative={false}` when it stands alone.
+ */
+export function EntityAvatar({
+  seed,
+  label,
+  src,
+  size = 24,
+  shape = "circle",
+  decorative = true,
+  className,
+}: {
+  decorative?: boolean;
+  seed: string;
+  label: string;
+  src?: string | null;
+  size?: keyof typeof SIZE;
+  shape?: "circle" | "square";
+  className?: string;
+}): React.ReactElement {
+  return (
+    <Avatar
+      aria-hidden={decorative || undefined}
+      className={cn(
+        SIZE[size],
+        "text-[10px]",
+        shape === "square" && "rounded-lg",
+        className,
+      )}
+    >
+      {src && <AvatarImage src={src} alt="" />}
+      <AvatarFallback seed={seed} size={size}>
+        {label}
+      </AvatarFallback>
+    </Avatar>
   );
 }
 

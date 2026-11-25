@@ -15,6 +15,7 @@ import {
 } from "@/components/feedback/parts";
 import { Page, PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -483,7 +484,14 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
               </TableCell>
               <TableCell className="whitespace-nowrap text-sm">
                 {r.assignee_member_id ? (
-                  memberName(members.get(r.assignee_member_id), r.assignee_member_id)
+                  <span className="flex items-center gap-1.5">
+                    <PersonAvatar
+                      name={memberName(members.get(r.assignee_member_id), r.assignee_member_id)}
+                      id={r.assignee_member_id}
+                      size={16}
+                    />
+                    {memberName(members.get(r.assignee_member_id), r.assignee_member_id)}
+                  </span>
                 ) : (
                   <span className="text-muted-foreground">—</span>
                 )}

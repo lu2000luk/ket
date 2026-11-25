@@ -230,6 +230,45 @@ export const SHOTS: Shot[] = [
     storage: { "ket:theme:base": "slate", "ket:theme:accent": "blue" },
   },
   { area: "shell", name: "org", route: "/acme" },
+  {
+    // generated glass avatars (DESIGN.md "Avatars and entity icons")
+    area: "shell",
+    name: "org-members",
+    route: "/acme/settings/members",
+    ops: {
+      "members.list": {
+        members: [
+          {
+            id: "mem_1",
+            email: "ada@example.com",
+            name: "Ada Lovelace",
+            role: "owner",
+            grants: [],
+            disabled: false,
+            created_at: "2026-01-04T10:00:00Z",
+          },
+          {
+            id: "mem_2",
+            email: "grace@example.com",
+            name: "Grace Hopper",
+            role: "admin",
+            grants: [],
+            disabled: false,
+            created_at: "2026-03-12T10:00:00Z",
+          },
+          {
+            id: "mem_3",
+            email: "linus@example.com",
+            name: null,
+            role: "member",
+            grants: [],
+            disabled: true,
+            created_at: "2026-06-01T10:00:00Z",
+          },
+        ],
+      },
+    },
+  },
   { area: "shell", name: "account-profile", route: "/account/profile" },
   { area: "shell", name: "account-appearance", route: "/account/appearance" },
   { area: "shell", name: "not-found", route: "/acme/nope", waitFor: "Page not found" },

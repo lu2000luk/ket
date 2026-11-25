@@ -3,6 +3,7 @@
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { Loaded, Section, SettingsPage, when } from "@/components/settings/kit";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -42,8 +43,9 @@ function Members() {
                 {(d.members ?? []).map((m) => (
                   <TableRow key={m.id}>
                     <TableCell className="max-w-72">
-                      <span className="block truncate" title={m.name ?? m.email}>
-                        {m.name ?? m.email}
+                      <span className="flex min-w-0 items-center gap-2" title={m.name ?? m.email}>
+                        <PersonAvatar name={m.name} email={m.email} id={m.id} size={20} />
+                        <span className="truncate">{m.name ?? m.email}</span>
                       </span>
                       <span className="text-muted-foreground text-xs" title={m.email}>
                         {m.email}

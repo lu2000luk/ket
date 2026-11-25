@@ -184,6 +184,13 @@ this density).
   widget (`widget:` variant = in a `Panel`, card or table cell) the empty state keeps the widget's normal height: a
   16 muted icon without a tile, a 13/500 title, a 12 description. Errors are per widget with Retry and copyable details. Destructive actions:
   Undo toast if reversible, typed-name confirmation only if irreversible.
+- **Avatars and entity icons:** an uploaded image wins; otherwise a generated DiceBear "glass" icon, rendered locally
+  (`lib/identicon.ts`: `createAvatar(glass, { seed })` → data URI, style module lazy-loaded, LRU per seed and size;
+  never the DiceBear HTTP API). Seeds are trimmed and lowercased: people by display name, else email, else id
+  (`personSeed`); orgs and projects by name. People are circles (`PersonAvatar`, `AvatarFallback seed`), orgs and
+  projects 6px-radius squares (`EntityAvatar shape="square"`). Sizes 16 (inline in tables, logs, lists), 20 (list
+  rows), 24 (sidebar, switcher, headers), 32 (profile); a 1px inset outline at black/white 10 % keeps the edge on both
+  themes, no shadow. Initials are only the accessible text (and show until the style loads). No letter tiles.
 - **Status:** one `StatusBadge` (dot + label) per row, for lifecycle state; never color alone.
 - **Details:** focus rings are 2px `ring` at offset 2 on page controls and inset inside tables, lists, menus and the
   sidebar (styles.css does it for `table`, `[role=grid|listbox|menu]`, `[data-slot=sidebar|list]`); row hover is

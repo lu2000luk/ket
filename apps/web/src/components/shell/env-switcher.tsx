@@ -6,6 +6,7 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useState } from "react";
+import { EntityAvatar } from "@/components/ui/avatar";
 import {
   Command,
   CommandCollection,
@@ -25,24 +26,15 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { t } from "@/lib/i18n";
+import { initialsOf } from "@/lib/identicon";
 import { defaultEnv, switchEnvPath } from "@/lib/paths";
 import { broadcast } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import type { Scope } from "./app-shell";
 
-/** The org's initial on a neutral tile (monochrome, DESIGN.md "Icons"). */
-function OrgTile({ name, className }: { name: string; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-md bg-gray-800 font-semibold text-[11px] text-gray-100",
-        className,
-      )}
-    >
-      {(Array.from(name.trim())[0] ?? "?").toUpperCase()}
-    </span>
-  );
+/** The org's generated glass icon (a 6px-radius square; DESIGN.md "Avatars and entity icons"). */
+function OrgTile({ name }: { name: string }) {
+  return <EntityAvatar seed={name} label={initialsOf(name, 1)} size={24} shape="square" />;
 }
 
 interface Choice {
@@ -145,6 +137,15 @@ export function ScopeSwitcher({ scope, rail = false }: { scope: Scope; rail?: bo
                               void navigate({ href: item.href });
                             }}
                           >
+                            <EntityAvatar
+                              seed={item.id.endsWith(":all") ? item.org : item.label}
+                              label={initialsOf(
+                                item.id.endsWith(":all") ? item.org : item.label,
+                                1,
+                              )}
+                              size={16}
+                              shape="square"
+                            />
                             <span
                               className={cn(
                                 "min-w-0 flex-1 truncate",

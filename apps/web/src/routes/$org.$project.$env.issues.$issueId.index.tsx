@@ -18,6 +18,7 @@ import { OccurrenceView } from "@/components/crashes/occurrence-view";
 import { Choice } from "@/components/data/parts";
 import { TimeChart } from "@/components/data/time-chart";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -533,7 +534,10 @@ function ActivityLog({
         <ol className="flex flex-col gap-3" aria-label={t("issues.activity")}>
           {rows.map((a) => (
             <li key={a.id} className="flex flex-col gap-0.5 border-s-2 ps-3">
-              <span className="text-muted-foreground text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
+                {a.actor_kind === "member" && a.actor_id && (
+                  <PersonAvatar name={names.get(a.actor_id)} id={a.actor_id} size={16} />
+                )}
                 {a.actor_kind === "member" && a.actor_id
                   ? assigneeLabel(a.actor_id, meId, names)
                   : a.actor_kind}{" "}

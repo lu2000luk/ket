@@ -17,6 +17,7 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { t } from "@/lib/i18n";
+import { initialsOf, personSeed } from "@/lib/identicon";
 import type { Me } from "@/lib/session";
 import {
   ACCENTS,
@@ -35,13 +36,7 @@ import {
 import { cn } from "@/lib/utils";
 
 // code points, not UTF-16 units, so "😀 Ada" does not render a lone surrogate; "?" when nothing is left
-export const initials = (me: Pick<Me, "member">) =>
-  (me.member.name || me.member.email)
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((s) => Array.from(s)[0].toUpperCase())
-    .join("") || "?";
+export const initials = (me: Pick<Me, "member">) => initialsOf(me.member.name || me.member.email);
 
 /** The member's row at the bottom of the sidebar (avatar and name; the avatar alone in the rail). */
 export function UserMenu({
@@ -75,7 +70,9 @@ export function UserMenu({
         aria-label={t("user.menu", { name: me.member.email })}
       >
         <Avatar className="size-6 text-[10px]">
-          <AvatarFallback>{initials(me)}</AvatarFallback>
+          <AvatarFallback seed={personSeed(me.member)} size={24}>
+            {initials(me)}
+          </AvatarFallback>
         </Avatar>
         {!rail && (
           <span className="min-w-0 flex-1 truncate font-medium text-foreground">

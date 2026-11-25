@@ -13,6 +13,7 @@ import { TimeChart } from "@/components/data/time-chart";
 import { FeedbackList } from "@/components/feedback/parts";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, NotFound, QueryError } from "@/components/states";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -78,7 +79,12 @@ function UserPage() {
   return (
     <div className="flex flex-col gap-6 p-6">
       <PageHeader
-        title={user ? userLabel(user) : userId}
+        title={
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <PersonAvatar name={user ? userLabel(user) : null} id={userId} size={24} />
+            <span className="min-w-0 break-words">{user ? userLabel(user) : userId}</span>
+          </span>
+        }
         actions={<OpenInScratchpad kind="user" id={id} />}
         description={
           user ? (

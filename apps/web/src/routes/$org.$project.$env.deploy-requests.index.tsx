@@ -11,6 +11,7 @@ import {
   When,
 } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -94,7 +95,12 @@ function DeployRequests() {
                 <TableCell className="text-xs">
                   {(r.changes ?? []).map((c) => c.slug ?? c.script).join(", ")}
                 </TableCell>
-                <TableCell className="text-xs">{r.created_by}</TableCell>
+                <TableCell className="text-xs">
+                  <span className="flex items-center gap-1.5">
+                    {r.created_by && <PersonAvatar id={r.created_by} size={16} />}
+                    {r.created_by}
+                  </span>
+                </TableCell>
                 <TableCell>
                   <When at={r.created_at} />
                 </TableCell>

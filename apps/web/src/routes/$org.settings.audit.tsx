@@ -18,6 +18,7 @@ import {
   when,
 } from "@/components/settings/kit";
 import { NoAccess, QueryError } from "@/components/states";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -177,7 +178,12 @@ function Log({ filters }: { filters: AuditFilters }) {
                   </TableCell>
                   <TableCell className="align-top">
                     <span className="block text-muted-foreground text-xs">{e.actor_kind}</span>
-                    <span className="font-mono text-xs">{e.actor_id}</span>
+                    <span className="flex items-center gap-1.5">
+                      {e.actor_kind === "member" && e.actor_id && (
+                        <PersonAvatar id={e.actor_id} size={16} />
+                      )}
+                      <span className="font-mono text-xs">{e.actor_id}</span>
+                    </span>
                     {e.on_behalf_of && (
                       <span className="block text-muted-foreground text-xs">
                         {t("audit.on_behalf_of", { id: e.on_behalf_of })}
