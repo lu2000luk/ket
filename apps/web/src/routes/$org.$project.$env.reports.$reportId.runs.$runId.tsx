@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Copy, ExternalLink, Link2, Share2 } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Page, PageHeader, Section } from "@/components/page";
 import { RunStatus } from "@/components/reports/bits";
 import { FrozenTiles, NarrativePanel } from "@/components/reports/frozen-run";
@@ -43,6 +43,7 @@ import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { factValue, type ReportRun, windowRange } from "@/lib/reports";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/$org/$project/$env/reports/$reportId/runs/$runId")({
   component: RunPage,
@@ -139,7 +140,7 @@ function RunPage() {
         <div className="grid min-w-0 gap-6 lg:grid-cols-2">
           <Section title={t("reports.facts")} description={t("reports.facts_body")}>
             {f.facts.length ? (
-              <div className="max-h-96 overflow-auto rounded-xl border">
+              <div className="overflow-x-auto rounded-xl border">
                 <Table aria-label={t("reports.facts")}>
                   <TableHeader>
                     <TableRow>
@@ -151,10 +152,10 @@ function RunPage() {
                     {f.facts.map((x, i) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: facts are positional
                       <TableRow key={i}>
-                        <TableCell className="max-w-0 truncate" title={x.label}>
+                        <TableCell className="whitespace-normal break-words py-2 leading-snug">
                           {x.label}
                         </TableCell>
-                        <TableCell className="text-end tabular-nums" title={String(x.value)}>
+                        <TableCell className="w-px text-end tabular-nums" title={String(x.value)}>
                           {factValue(x)}
                         </TableCell>
                       </TableRow>
@@ -180,30 +181,35 @@ function RunPage() {
                   <TableBody>
                     {r.deliveries.map((d, i) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: deliveries are positional
-                      <TableRow key={i}>
-                        <TableCell>
-                          <span className="flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:text-muted-foreground">
-                            {KIND_ICON[d.kind as keyof typeof KIND_ICON]}
-                            {t(`reports.kind_${d.kind}` as MessageKey)}
-                          </span>
-                        </TableCell>
-                        <TableCell className="max-w-0 truncate" title={d.target ?? undefined}>
-                          {d.target ?? "—"}
-                        </TableCell>
-                        <TableCell>
-                          <span className="flex min-w-0 flex-col items-start gap-0.5">
+                      <Fragment key={i}>
+                        <TableRow className={cn(d.error && "border-b-0")}>
+                          <TableCell>
+                            <span className="flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:text-muted-foreground">
+                              {KIND_ICON[d.kind as keyof typeof KIND_ICON]}
+                              {t(`reports.kind_${d.kind}` as MessageKey)}
+                            </span>
+                          </TableCell>
+                          <TableCell className="whitespace-normal break-all py-2 leading-snug">
+                            {d.target ?? "—"}
+                          </TableCell>
+                          <TableCell className="w-px">
                             <StatusBadge
                               status={d.status === "sent" ? "delivered" : "failed"}
                               label={d.status}
                             />
-                            {d.error && (
-                              <span className="text-meta text-destructive-foreground">
-                                {d.error}
-                              </span>
-                            )}
-                          </span>
-                        </TableCell>
-                      </TableRow>
+                          </TableCell>
+                        </TableRow>
+                        {d.error && (
+                          <TableRow>
+                            <TableCell
+                              colSpan={3}
+                              className="whitespace-normal break-words pt-0 pb-2 text-meta text-destructive-foreground leading-snug"
+                            >
+                              {d.error}
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </Fragment>
                     ))}
                   </TableBody>
                 </Table>

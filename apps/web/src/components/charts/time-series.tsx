@@ -31,6 +31,15 @@ export interface TimeSeriesProps {
   onSelect?: (x: number) => void;
 }
 
+// x tick steps (days) never finer than the bucket: a wide daily chart must not tick at 12am/12pm
+const DAY_S = 86_400;
+const DAY_STEPS = [1, 2, 3, 4, 5, 7, 10, 14, 15, 30, 60, 91, 182, 365, 730, 1825];
+const MIN_DAYS: Record<string, number> = { day: 1, week: 7, month: 30, quarter: 91, year: 365 };
+const xIncrs = (interval?: string | null) => {
+  const min = interval ? MIN_DAYS[interval] : undefined;
+  return min ? DAY_STEPS.filter((d) => d >= min).map((d) => d * DAY_S) : undefined;
+};
+
 const withAlpha = (c: string, a: number) =>
   `color-mix(in srgb, ${c} ${Math.round(a * 100)}%, transparent)`;
 
@@ -112,7 +121,12 @@ export function TimeSeries({
         : {}),
       axes: [
         // horizontal gridlines only (DESIGN.md "Charts"); the x axis keeps its tick labels
-        { stroke: ink, grid: { show: false }, ticks: { show: false } },
+        {
+          stroke: ink,
+          grid: { show: false },
+          ticks: { show: false },
+          ...(time && xIncrs(interval) ? { incrs: xIncrs(interval) } : {}),
+        },
         {
           stroke: ink,
           grid: { stroke: withAlpha(ink, 0.18), width: 1 },
@@ -155,7 +169,7 @@ export function TimeSeries({
       u.destroy();
       plot.current = null;
     };
-  }, [shown, hidden, mode, width, height, colors, nCurrent, canvas, time, timeZone]);
+  }, [shown, hidden, mode, width, height, colors, nCurrent, canvas, time, timeZone, interval]);
 
   if (!canvas)
     return (
