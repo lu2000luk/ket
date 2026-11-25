@@ -98964,7 +98964,7 @@
     "/api/v1/environments/{env_id}/insights/ask": {
       "post": {
         "callbacks": {},
-        "description": "Turns a natural-language question into an insight query (the fast path of the Insights Ask box): one Fast model\ncall through Ket's AI proxy (ket.agent.fast, origin ket_agent) with the project's schema digest, names checked\nagainst the event and property catalog (a close unknown name is substituted and listed in substitutions,\notherwise one repair round trip), then the spec runs as insights.query (run: false skips it). The spec is\neditable query-builder state; save it with insights.create. When the question needs SQL or clarification\n(confidence below 0.6, needs_clarification, or still invalid) it escalates to an ask-mode agent run (run_id,\nstatus escalated; needs agent:read; escalate: false returns the attempt instead).\n",
+        "description": "Turns a natural-language question into an insight query (the fast path of the Insights Ask box): one Fast model\ncall through Ket's AI proxy (ket.agent.fast, origin ket_agent) with the project's schema digest, names checked\nagainst the event and property catalog (a close unknown name is substituted and listed in substitutions,\notherwise one repair round trip), then the spec runs as insights.query (run: false skips it). The spec is\neditable query-builder state; save it with insights.create. When the question needs SQL or clarification\n(confidence below 0.6, needs_clarification, or still invalid) it escalates to an ask-mode agent run (run_id,\nstatus escalated; needs agent:read; escalate: false, or run: false without escalate: true, returns the attempt\ninstead). Needs events:read too (the catalog goes to the model); at most 30 questions a minute per member;\nevery call is audited (it spends model money).\n",
         "operationId": "insights.ask",
         "parameters": [
           {
@@ -98987,7 +98987,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "escalate": {
-                    "description": "start an ask-mode agent run when the fast path cannot answer (default true)",
+                    "description": "start an ask-mode agent run when the fast path cannot answer (default: the value of run)",
                     "type": "boolean",
                     "x-struct": null,
                     "x-validate": null

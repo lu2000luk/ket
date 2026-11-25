@@ -11633,7 +11633,7 @@ export interface Ops {
     input: {
       /** Environment id (`env_...`) */
       env_id: string;
-      /** start an ask-mode agent run when the fast path cannot answer (default true) */
+      /** start an ask-mode agent run when the fast path cannot answer (default: the value of run) */
       escalate?: boolean;
       /** what the member is looking at: {route, insight_id, ...} */
       page_context?: { [key: string]: unknown };
