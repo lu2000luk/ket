@@ -53,6 +53,20 @@ defmodule Ket.Agent.Store do
     {run, Enum.map(rows, &view/1)}
   end
 
+  @doc """
+  Sets a run's `title` / `shared` (the member's own fields: the run process never writes them, so its next
+  `persist/3`, which only writes what it changes, keeps them).
+  """
+  @spec update_meta(AgentRun.t(), map()) :: {:ok, AgentRun.t()} | {:error, Error.t()}
+  def update_meta(run, attrs) when map_size(attrs) == 0, do: {:ok, run}
+
+  def update_meta(run, attrs) do
+    case run |> Ecto.Changeset.change(attrs) |> Repo.update() do
+      {:ok, run} -> {:ok, run}
+      {:error, _} -> {:error, Error.new(:internal, "could not update the run")}
+    end
+  end
+
   @doc "Events of `run_id` after `after_seq`, ascending, at most `limit`."
   @spec events(String.t(), non_neg_integer(), pos_integer()) :: [map()]
   def events(run_id, after_seq, limit) do

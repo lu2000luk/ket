@@ -7,7 +7,8 @@ defmodule Ket.Agent do
   the run-mode permission model, agent-local tools) and the model modes of `Ket.AI.AgentModels` (Fast / Smart,
   OD-66) called through `Ket.AI.AgentCall` (every model call an `ai_requests` row with `origin='ket_agent'`). The
   Ops are `agent.runs_create`, `agent.messages_send`, `agent.runs_cancel`, `agent.runs_get`, `agent.runs_list`,
-  `agent.events_list`, `agent.settings_get` and `agent.settings_update` (`Ket.Ops.Agent.*`).
+  `agent.runs_update`, `agent.events_list`, `agent.proposals_decide`, `agent.proposals_undo`, `agent.settings_get`
+  and `agent.settings_update` (`Ket.Ops.Agent.*`).
 
   Permission model (07 §5.1, §5.7, OD-73): a run acts as `%Ket.Actor{kind: :agent, id: agr_id, on_behalf_of:
   mem_id}` with the commanding token's scopes, so every tool call is the member's live permissions ∩ those scopes,
@@ -16,9 +17,13 @@ defmodule Ket.Agent do
   resource grants cannot start or command runs (its grants would not bind the agent's calls). Two working runs per
   member (07 §5.15).
 
-  As built (Milestone F, #110): proposals, approvals and undo are #111. Until then a propose-mode change (or an
-  auto-mode destructive one) leaves the run `awaiting_approval` with the calls in `pending` and a
-  `proposal.created` event each; the member's next message answers them "not applied" and continues. Runs from a
+  Approval cards (#111, 07 §5.7): a change the run mode holds (every write in propose, confirm-marked or
+  gate-guarded ones in auto) is an `action_proposals` row (`source: agent`, `run_id`, `call_id`, the Op's dry run
+  when it has one); the run waits `awaiting_approval` with the calls in `pending`. `agent.proposals_decide` (the
+  run's member in a dashboard session) approves one (applied as the agent with the proposal, its inverse call
+  stored for undo; an irreversible one needs the env slug typed) or rejects it with a note; once no card of the turn
+  is left the run continues. `agent.proposals_undo` runs the inverse as a new card (`undo_of`) and marks the
+  original `undone`. A member message instead of a decision withdraws the open cards ("not applied"). Runs from a
   secret key (`kind='api'`) are not offered yet (the agent actor needs a member).
   """
   use Boundary,
@@ -101,6 +106,41 @@ defmodule Ket.Agent do
   @spec cancel(Actor.t(), map(), String.t()) :: {:ok, AgentRun.t()} | {:error, Error.t()}
   def cancel(actor, target, run_id) do
     with {:ok, run} <- owned(actor, target, run_id, :admin), do: cancel_run(run, actor)
+  end
+
+  @doc """
+  The run's member decides pending card `proposal_id` (07 §5.7, #111): `:approve` applies the change as the agent
+  (an irreversible one needs `confirm` = the environment slug), `:reject` answers it with `note`. When no card is
+  left the run continues with the results. Only a member in a dashboard session decides.
+  """
+  @spec decide(Actor.t(), map(), String.t(), String.t(), :approve | :reject, map()) ::
+          {:ok, AgentRun.t()} | {:error, Error.t()}
+  def decide(actor, target, run_id, proposal_id, decision, opts \\ %{}) do
+    with {:ok, run} <- owned(actor, target, run_id, :own),
+         {:ok, pid} <- ensure(run, actor) do
+      GenServer.call(
+        pid,
+        {:decide, proposal_id, decision, Map.put(opts, :member, actor)},
+        60_000
+      )
+    end
+  end
+
+  @doc "Undoes applied card `proposal_id` of the run (its inverse call, 07 §5.7); not while the run is working."
+  @spec undo(Actor.t(), map(), String.t(), String.t()) ::
+          {:ok, AgentRun.t()} | {:error, Error.t()}
+  def undo(actor, target, run_id, proposal_id) do
+    with {:ok, run} <- owned(actor, target, run_id, :own),
+         {:ok, pid} <- ensure(run, actor) do
+      GenServer.call(pid, {:undo, proposal_id, actor}, 60_000)
+    end
+  end
+
+  @doc "Renames or shares the run (`title`, `shared`; 07 §5.13 run header). Only its member."
+  @spec update(Actor.t(), map(), String.t(), map()) :: {:ok, AgentRun.t()} | {:error, Error.t()}
+  def update(actor, target, run_id, attrs) do
+    with {:ok, run} <- owned(actor, target, run_id, :own),
+         do: Store.update_meta(run, Map.take(attrs, [:title, :shared]))
   end
 
   defp cancel_run(run, actor) do
