@@ -110,6 +110,31 @@ defmodule KetWeb.OpsRouterSessionTest do
       assert conn.status == 403 and json(conn)["code"] == "reauth_required", op
     end
 
+    for op <- ~w(pause resume) do
+      conn = call(:post, "/api/v1/environments/#{prod.id}/scripts/hello/#{op}", c, %{}, csrf)
+      assert conn.status == 403 and json(conn)["code"] == "reauth_required", op
+    end
+
+    approve =
+      "/api/v1/environments/#{prod.id}/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q/approve"
+
+    assert json(call(:post, approve, c, %{}, csrf))["code"] == "reauth_required"
+
+    commit = %{message: "m", files: [%{path: "scripts/a/index.ts", content: "x"}]}
+    commits = "/api/v1/projects/#{prj.id}/git/commits"
+
+    conn = call(:post, commits, c, Map.put(commit, :branch, "env/prod"), csrf)
+    assert conn.status == 403 and json(conn)["code"] == "reauth_required"
+
+    refs = %{refs: [%{name: "refs/heads/env/prod", new: String.duplicate("0", 40)}]}
+    conn = call(:post, "/api/v1/projects/#{prj.id}/git/refs", c, refs, csrf)
+    assert json(conn)["code"] == "reauth_required"
+
+    for branch <- ~w(env/dev main) do
+      conn = call(:post, commits, c, Map.put(commit, :branch, branch), csrf)
+      refute json(conn)["code"] == "reauth_required", branch
+    end
+
     # outside production the call runs (and fails on its own: the script does not exist)
     conn = call(:post, "/api/v1/environments/#{dev.id}/scripts/hello/deploy", c, body, csrf)
     refute json(conn)["code"] == "reauth_required"

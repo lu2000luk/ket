@@ -184,6 +184,43 @@ describe("script editor", () => {
     );
   });
 
+  it("keeps the saved text in the editor after Save while the new head loads", async () => {
+    let head = HEAD;
+    let saved = false;
+    const a = api({
+      "git_refs.list": () => ({
+        refs: [{ name: "refs/heads/env/production", sha: head }],
+        next: null,
+      }),
+      "git_commits.create": () => {
+        saved = true;
+        head = "c".repeat(40);
+        return { branch: "env/production", commit: { sha: head }, messages: [] };
+      },
+      // the new head's files never arrive: the editor must not fall back to the old head's text
+      "git_blobs.get": (i) =>
+        saved
+          ? new Promise(() => {})
+          : {
+              encoding: "utf-8",
+              content: i.sha === "s1" ? "hooks.on('x', () => 1);\n" : '{"name":"Hello"}\n',
+            },
+    });
+    const { findByLabelText, getByRole, findByRole, user } = renderRoute(
+      "/acme/app/production/scripts/hello",
+      { api: a },
+    );
+    const code = await findByLabelText("Editor: index.ts", {}, { timeout: 5000 });
+    await user.clear(code);
+    await user.type(code, "export const a = 1;");
+    await user.click(getByRole("button", { name: "Save (1)" }));
+    expect(await findByRole("button", { name: "Save (0)" })).toBeTruthy();
+    await waitFor(() => expect(saved).toBe(true));
+    expect(((await findByLabelText("Editor: index.ts")) as HTMLTextAreaElement).value).toBe(
+      "export const a = 1;",
+    );
+  });
+
   it("a branch without the script starts from the template", async () => {
     const { findByLabelText, findByRole } = renderRoute(
       "/acme/app/production/scripts/hello?branch=main",

@@ -208,6 +208,8 @@ export function DiffEditor({ path, original, modified, label, inline }: DiffEdit
       useInlineViewWhenSpaceIsLimited: true,
       renderSideBySideInlineBreakpoint: 560,
       renderOverviewRuler: false,
+      // long lines wrap instead of clipping in the narrow side-by-side panes
+      wordWrap: "on",
       ariaLabel: label,
       theme: KET_THEME,
     });

@@ -381,6 +381,8 @@ export const scripts = {
   "scripts.hooks_body": "Hooks registered in this environment and the scripts that handle them.",
   "scripts.hosts_body": "One per line: api.example.com, *.example.com, an IP or a CIDR.",
   "scripts.live_in": "Live in {env}",
+  "scripts.list_truncated":
+    "This project has more than 200 scripts or deployments; only the first 200 are listed and counted.",
   "scripts.name": "Name",
   "scripts.new": "New script",
   "scripts.new_body": "The script starts with a template you can edit, test and deploy.",
@@ -487,7 +489,11 @@ export const scripts = {
   "canary.errors": "Errors",
   "canary.invocations": "Invocations",
   "canary.metric": "Metric",
-  "canary.next_action": "Next check: {action}",
+  "canary.next_action_hold": "Next: hold",
+  "canary.next_action_off": "Auto steps off",
+  "canary.next_action_promote": "Next: promote to 100 %",
+  "canary.next_action_rollback": "Next: roll back",
+  "canary.next_action_step": "Next: raise to {percent} %",
   "canary.share": "Canary share",
   "canary.worse": "worse than stable",
   "deployments.empty_body":
