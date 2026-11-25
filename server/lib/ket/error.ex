@@ -68,7 +68,19 @@ defmodule Ket.Error do
     # a model name with an unknown variant suffix (04 §25.1)
     invalid_model_variant: 400,
     # a video job's output is neither stored nor still at the provider (04 §24.4)
-    output_expired: 410
+    output_expired: 410,
+    # the OAuth 2.1 authorization server (07 §4.10): RFC 6749 §5.2 / RFC 7591 §3.2.2 / RFC 8707 error codes
+    invalid_request: 400,
+    invalid_client: 401,
+    invalid_grant: 400,
+    unauthorized_client: 400,
+    unsupported_grant_type: 400,
+    unsupported_response_type: 400,
+    invalid_scope: 400,
+    invalid_target: 400,
+    invalid_redirect_uri: 400,
+    invalid_client_metadata: 400,
+    access_denied: 403
   }
 
   @doc "The registered codes with their HTTP status (`internal` and unlisted codes are 500)."

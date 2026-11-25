@@ -12,7 +12,7 @@ defmodule KetWeb.MCP do
   2. `authorization: Bearer ket_pat_… | ket_sat_… | ket_mcp_…` (`Ket.Keys.authenticate/3` on the `mcp` surface):
      the key's `surfaces` must contain `mcp` and its scopes/grants `mcp:connect` (`Ket.MCP.connect?/1`); app keys
      (`sk`, `pk`) and agent tokens are refused. Missing or unusable: `401` with `WWW-Authenticate: Bearer
-     resource_metadata=…, scope="mcp:connect"`; without `mcp:connect`: `403 insufficient_scope`. The docs profile
+     resource_metadata=…, scope="mcp:connect analytics:read …"` (the minimal read set); without `mcp:connect`: `403 insufficient_scope`. The docs profile
      takes no token when `KET_MCP_PUBLIC_DOCS=true` (10 req/s per IP).
   3. Rate limit per token (07 §4.12, `config :ket, KetWeb.MCP, rate: {per_second, burst}`, default 20/s burst 60):
      `429` with `retry-after` and a JSON-RPC error.
@@ -26,6 +26,7 @@ defmodule KetWeb.MCP do
 
   alias Ket.{Ingest, Keys, MCP}
   alias Ket.MCP.Session
+  alias Ket.OAuth.Scopes
   alias KetWeb.{EventsTail, RequestId}
 
   @max_body 1_048_576
@@ -51,7 +52,8 @@ defmodule KetWeb.MCP do
           era: era,
           version: version,
           ip: client_ip(conn),
-          user_agent: header(conn, "user-agent")
+          user_agent: header(conn, "user-agent"),
+          base: base_url(conn)
         })
 
       :telemetry.execute([:ket, :mcp, :request], %{count: 1}, %{
@@ -132,13 +134,16 @@ defmodule KetWeb.MCP do
   defp public_docs?,
     do: Keyword.get(Application.get_env(:ket, :boot, []), :mcp_public_docs) == true
 
+  # the scope a client should ask for first: the minimal read set (07 §4.10), write scopes come by step-up
   defp unauthorized(conn, message),
-    do: {:http, challenge(conn, 401, "mcp:connect"), 401, MCP.error_reply(nil, -32_001, message)}
+    do:
+      {:http, challenge(conn, 401, Enum.join(Scopes.supported(), " ")), 401,
+       MCP.error_reply(nil, -32_001, message)}
 
   defp insufficient(scope),
     do: MCP.error_reply(nil, -32_003, "insufficient_scope: needs #{scope}", %{"scope" => scope})
 
-  # RFC 9728 / RFC 6750 challenge; the metadata document is served with the OAuth server (#109)
+  # RFC 9728 / RFC 6750 challenge; `KetWeb.OAuth` serves the metadata document
   defp challenge(conn, status, scope) do
     meta = "#{base_url(conn)}/.well-known/oauth-protected-resource/mcp"
 
@@ -150,12 +155,7 @@ defmodule KetWeb.MCP do
     put_resp_header(conn, "www-authenticate", value)
   end
 
-  defp base_url(conn) do
-    case Keyword.get(Application.get_env(:ket, :boot, []), :public_url) do
-      url when is_binary(url) -> String.trim_trailing(url, "/")
-      _ -> "#{conn.scheme}://#{conn.host}:#{conn.port}"
-    end
-  end
+  defp base_url(conn), do: KetWeb.OAuth.base_url(conn)
 
   # -- 3. rate limit ----------------------------------------------------------------------------------------------
 

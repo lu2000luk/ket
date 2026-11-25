@@ -91,20 +91,34 @@ defmodule Ket.Keys.Cache do
       id: if(key.kind == :pat, do: key.member_id, else: key.family_id || key.id),
       org_id: key.org_id,
       on_behalf_of: if(key.kind in [:mcp, :agt], do: key.member_id),
-      scopes: if(key.scopes == ["all"] or key.grants != nil, do: :all, else: key.scopes),
+      scopes: scopes(key),
       env_ids: if(key.env_id, do: [key.env_id], else: :all),
       key_kind: key.kind,
       grants: grants(key, env_projects)
     }
 
     limits =
-      if key.kind in Key.restricted_kinds(),
-        do: {List.wrap(key.surfaces), Grants.compile_cidrs(key.ip_allow)},
-        else: :any
+      cond do
+        key.kind in Key.restricted_kinds() ->
+          {List.wrap(key.surfaces), Grants.compile_cidrs(key.ip_allow)}
+
+        # 07 §4.10 audience: an OAuth access token is valid on /mcp only
+        key.kind == :mcp ->
+          {["mcp"], Grants.compile_cidrs(key.ip_allow)}
+
+        true ->
+          :any
+      end
 
     expires = key.expires_at && DateTime.to_unix(key.expires_at, :microsecond)
     {key.token_hash, actor, key.id, key.org_id, project_id, key.env_id, expires, limits}
   end
+
+  # an OAuth token keeps its granted scopes beside its restriction grants (07 §4.10: scopes ∩ restrictions ∩ RBAC)
+  defp scopes(%{scopes: ["all"]}), do: :all
+  defp scopes(%{kind: :mcp, scopes: scopes}), do: scopes
+  defp scopes(%{grants: grants}) when grants != nil, do: :all
+  defp scopes(%{scopes: scopes}), do: scopes
 
   defp grants(%{grants: nil}, _env_projects), do: :all
 

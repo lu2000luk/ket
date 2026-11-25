@@ -295,7 +295,7 @@ defmodule Ket.Ops.Meta.Call do
         |> then(&Catalog.defaults(op, actor, &1))
 
       with {:ok, result} <-
-             Ket.Ops.run(op.name, actor, args, Keyword.take(opts, [:ip, :user_agent])),
+             Ket.Ops.run(op.name, actor, args, Keyword.take(opts, [:ip, :user_agent, :proposal])),
            do: {:ok, %{op: op.name, result: result}}
     end
   end

@@ -193,6 +193,7 @@ defmodule Ket.Ops.Catalog do
         &Map.put(&1, "description", "Org id (`org_...`); defaults to the token's org")
       )
       |> Map.reject(fn {_, v} -> is_nil(v) end)
+      |> confirmable(op)
 
     required = (Map.get(s, "required", []) -- drop) -- ["org_id"]
 
@@ -201,6 +202,18 @@ defmodule Ket.Ops.Catalog do
     |> Map.put("properties", props)
     |> Map.put("additionalProperties", false)
     |> Map.put("required", required)
+  end
+
+  # 07 §4.7 path C: a call the confirmation gate may stop takes the id of the proposal a member approved
+  defp confirmable(props, op) do
+    if op.risk != :read or op.confirm != :never or op.name == "ops.call",
+      do:
+        Map.put(props, "confirmation_id", %{
+          "type" => "string",
+          "description" =>
+            "`prp_` id of an approved proposal: repeats a call that answered confirmation_required"
+        }),
+      else: props
   end
 
   defp description(op) do

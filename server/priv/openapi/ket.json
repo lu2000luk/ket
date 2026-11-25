@@ -3111,6 +3111,138 @@
         "x-struct": "Elixir.Ket.Ops.Keys.List.Output",
         "x-validate": null
       },
+      "OAuthGrant": {
+        "properties": {
+          "client": {
+            "properties": {
+              "client_id": {
+                "description": "CIMD URL, registered id or ket-cli",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "client_uri": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "host": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`oac_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "enum": [
+                  "cimd",
+                  "dcr",
+                  "preregistered"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "logo_uri": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`aut_` id of the grant (its refresh-token family)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "member_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "restrictions": {
+            "properties": {
+              "env_ids": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_ids": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "read_only": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OAuthGrant",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.OAuthGrants.Output",
+        "x-validate": null
+      },
       "GroupType": {
         "properties": {
           "display_name": {
@@ -9277,6 +9409,29 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Models.Output",
         "x-validate": null
       },
+      "OAuthGrantsListOutput": {
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/OAuthGrant"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OAuthGrantsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.OAuthGrants.List.ListOutput",
+        "x-validate": null
+      },
       "FlagsListOverrideHistoryOutput": {
         "properties": {
           "changes": {
@@ -10655,6 +10810,29 @@
         "title": "AiSpendQueryOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Spend.Query.Output",
+        "x-validate": null
+      },
+      "ProposalsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/ActionProposal"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ProposalsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Proposals.List.Output",
         "x-validate": null
       },
       "MembersListOutput": {
@@ -17017,6 +17195,181 @@
         "x-struct": "Elixir.Ket.Ops.Issues.Activity",
         "x-validate": null
       },
+      "ActionProposal": {
+        "properties": {
+          "actor_key_id": {
+            "description": "the token that asked",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "approve_url": {
+            "description": "the dashboard page that decides it",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decided_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decided_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decided_via": {
+            "description": "dashboard, mcp_form",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decision_note": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dry_run": {
+            "description": "`{output}` of the Op's dry run, when it has one",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`prp_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "input": {
+            "description": "the call's arguments",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "op": {
+            "description": "the Op that waits for a human, e.g. flags.update",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy": {
+            "description": "how a human confirms it (07 §4.7)",
+            "enum": [
+              "card",
+              "card_typed",
+              "form",
+              "url",
+              "second_member"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requested_for": {
+            "description": "the member the call acts for",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "`{output}` or `{error}` once run",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "risk": {
+            "enum": [
+              "read",
+              "write",
+              "destructive",
+              "egress",
+              "irreversible"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "agent",
+              "mcp",
+              "api"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "applied",
+              "failed",
+              "rejected",
+              "expired",
+              "undone"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tool": {
+            "description": "the Op the client called (ops.call wraps the gated op)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ActionProposal",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Proposals.Output",
+        "x-validate": null
+      },
       "InsightPaths": {
         "additionalProperties": false,
         "description": "kind paths (takes no series): per session, the time-ordered nodes with consecutive repeats collapsed. `types` (default all): event = every event but `$pageview`/`$screen`, page = `$pageview` by pathname, screen = `$screen` by screen_name. `start`: paths begin at the session's first `start`; `end`: paths stop at the first `end` (sessions without it are dropped); with only `end`, the last `steps` nodes up to it. `steps` (2..20, default 5), `edge_limit` (1..50, default 50) top edges and nodes per level, the rest fold into `$other`.",
@@ -18524,6 +18877,35 @@
         "title": "BehaviorSpacesStatusOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Status.Output",
+        "x-validate": null
+      },
+      "MCPSettings": {
+        "properties": {
+          "allowed_client_hosts": {
+            "description": "hosts of the MCP clients members may connect (empty: any)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "confirmation": {
+            "description": "standard: the 07 §4.7 matrix; strict: every form confirmation becomes a URL approval",
+            "enum": [
+              "standard",
+              "strict"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MCPSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.MCPSettings.Output",
         "x-validate": null
       },
       "FlagsCodeRefsOutput": {
@@ -27066,6 +27448,151 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/oauth-grants": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the live OAuth grants (MCP clients a member connected through the consent screen), newest first, paged\nwith `limit`/`after`: the client (name, host, CIMD/registered/built-in), granted scopes, the project or\nenvironment restriction and read-only switch, last use and expiry. Your own by default; `all` lists every\nmember's (mcp:admin).\n",
+        "operationId": "oauth_grants.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "every member's grants (needs mcp:admin)",
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "description": "every member's grants (needs mcp:admin)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "your connected apps",
+                    "value": {
+                      "grants": [
+                        {
+                          "client": {
+                            "client_id": "https://editor.example.com/oauth/client.json",
+                            "client_uri": "https://editor.example.com",
+                            "host": "editor.example.com",
+                            "id": "oac_01h455vb4pex5vsknk084sn02q",
+                            "kind": "cimd",
+                            "logo_uri": null,
+                            "name": "Example Editor"
+                          },
+                          "created_at": "2026-11-30T09:00:00.000000Z",
+                          "expires_at": "2026-12-30T10:00:00.000000Z",
+                          "id": "aut_01h455vb4pex5vsknk084sn02q",
+                          "last_used_at": "2026-11-30T10:00:00.000000Z",
+                          "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+                          "restrictions": {
+                            "env_ids": [],
+                            "project_ids": [],
+                            "read_only": true
+                          },
+                          "scopes": [
+                            "mcp:connect",
+                            "projects:read",
+                            "analytics:read"
+                          ]
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthGrantsListOutput"
+                }
+              }
+            },
+            "description": "List connected MCP apps"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List connected MCP apps",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "your connected apps"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "grants"
+        },
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/breakers": {
       "get": {
         "callbacks": {},
@@ -32510,6 +33037,119 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/orgs/{org_id}/oauth-grants/{id}/revoke": {
+      "post": {
+        "callbacks": {},
+        "description": "Revokes an OAuth grant: its refresh token and every access token minted from it stop working on every node at\nonce; the client must ask for consent again. Members revoke their own grants; mcp:admin revokes anyone's.\n",
+        "operationId": "oauth_grants.revoke",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aut_` grant id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`aut_` grant id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the editor loses access",
+                    "value": {
+                      "client": {
+                        "client_id": "https://editor.example.com/oauth/client.json",
+                        "client_uri": "https://editor.example.com",
+                        "host": "editor.example.com",
+                        "id": "oac_01h455vb4pex5vsknk084sn02q",
+                        "kind": "cimd",
+                        "logo_uri": null,
+                        "name": "Example Editor"
+                      },
+                      "created_at": "2026-11-30T09:00:00.000000Z",
+                      "expires_at": "2026-12-30T10:00:00.000000Z",
+                      "id": "aut_01h455vb4pex5vsknk084sn02q",
+                      "last_used_at": "2026-11-30T10:00:00.000000Z",
+                      "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+                      "restrictions": {
+                        "env_ids": [],
+                        "project_ids": [],
+                        "read_only": true
+                      },
+                      "scopes": [
+                        "mcp:connect",
+                        "projects:read",
+                        "analytics:read"
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthGrant"
+                }
+              }
+            },
+            "description": "Disconnect an MCP app"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Disconnect an MCP app",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "aut_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the editor loses access"
+          }
+        ],
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/scratch_runs/promote": {
       "post": {
         "callbacks": {},
@@ -35397,6 +36037,142 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/proposals/{id}/approve": {
+      "post": {
+        "callbacks": {},
+        "description": "Approves a pending action proposal: the MCP client (or agent) that asked may then run that exact call once,\nwithin 10 minutes. Policy url and form: only the member the call acts for approves; second_member (a protected\nproduction environment): only a different member. The approver needs the gated Op's permission and a\ndashboard session; models never approve.\n",
+        "operationId": "proposals.approve",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`prp_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`prp_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "note": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Proposals.Approve.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the client's retry now runs it",
+                    "value": {
+                      "actor_key_id": "key_01h455vb4pex5vsknk084sn02q",
+                      "approve_url": "https://ket.example.com/approve/prp_01h455vb4pex5vsknk084sn02q?org=org_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-11-30T10:00:00.000000Z",
+                      "decided_at": "2026-11-30T10:01:00.000000Z",
+                      "decided_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "decided_via": "dashboard",
+                      "decision_note": null,
+                      "dry_run": {},
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": "2026-11-30T10:10:00.000000Z",
+                      "id": "prp_01h455vb4pex5vsknk084sn02q",
+                      "input": {
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "key": "checkout-v2"
+                      },
+                      "op": "flags.update",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "policy": "form",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "requested_for": "mem_01h455vb4pex5vsknk084sn02q",
+                      "result": null,
+                      "risk": "write",
+                      "source": "mcp",
+                      "status": "approved",
+                      "tool": "flags.update",
+                      "updated_at": "2026-11-30T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ActionProposal"
+                }
+              }
+            },
+            "description": "Approve an action proposal"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Approve an action proposal",
+        "tags": [
+          "meta"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "prp_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the client's retry now runs it"
+          }
+        ],
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/ai/provider-presets": {
       "get": {
         "callbacks": {},
@@ -37663,6 +38439,200 @@
         ],
         "x-ket-permission": "pipelines:write",
         "x-ket-risk": "egress",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/mcp-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's MCP settings: the confirmation mode (standard = form confirmations for reversible changes and URL\napprovals for egress and irreversible ones; strict = URL approvals for everything) and the allowlist of MCP\nclient hosts members may connect (empty = any).\n",
+        "operationId": "mcp_settings.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the defaults",
+                    "value": {
+                      "allowed_client_hosts": [],
+                      "confirmation": "standard"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MCPSettings"
+                }
+              }
+            },
+            "description": "Get the org's MCP settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the org's MCP settings",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the defaults"
+          }
+        ],
+        "x-ket-permission": "mcp:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets the confirmation mode (standard or strict: strict turns every form confirmation into a URL approval on\nKet's own page, for MCP clients that auto-accept forms) and the allowlist of MCP client hosts (a CIMD client's\nURL host or a registered client's redirect host; empty = any). Existing connections keep working until revoked.\n",
+        "operationId": "mcp_settings.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allowed_client_hosts": {
+                    "items": {
+                      "pattern": "^[A-Za-z0-9.\\-]{1,253}$",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "confirmation": {
+                    "enum": [
+                      "standard",
+                      "strict"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.MCPSettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "URL approvals only, one client host",
+                    "value": {
+                      "allowed_client_hosts": [
+                        "claude.ai"
+                      ],
+                      "confirmation": "strict"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MCPSettings"
+                }
+              }
+            },
+            "description": "Update the org's MCP settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update the org's MCP settings",
+        "tags": [
+          "keys"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "allowed_client_hosts": [
+                "claude.ai"
+              ],
+              "confirmation": "strict",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "URL approvals only, one client host"
+          }
+        ],
+        "x-ket-permission": "mcp:admin",
+        "x-ket-risk": "write",
         "x-ket-scope": "org"
       }
     },
@@ -50256,6 +51226,173 @@
         "x-ket-sensitive": true
       }
     },
+    "/api/v1/orgs/{org_id}/proposals": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the org's action proposals, newest first, `limit` per page (default 50; `next` → `after`). A proposal is\nan MCP client's or the agent's call of a confirmation-gated Op (production writes, deletes, egress,\nirreversible changes) waiting for a human: pending ones expire after 10 minutes; approved ones run when the\nclient retries. Filter by status; `mine` lists only calls made for you (a model always sees only its own).\n",
+        "operationId": "proposals.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only calls made for you (always on for a model)",
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "description": "only calls made for you (always on for a model)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "approved",
+                "applied",
+                "failed",
+                "rejected",
+                "expired",
+                "undone"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "what waits for a decision",
+                    "value": {
+                      "next": null,
+                      "proposals": [
+                        {
+                          "actor_key_id": "key_01h455vb4pex5vsknk084sn02q",
+                          "approve_url": "https://ket.example.com/approve/prp_01h455vb4pex5vsknk084sn02q?org=org_01h455vb4pex5vsknk084sn02q",
+                          "created_at": "2026-11-30T10:00:00.000000Z",
+                          "decided_at": null,
+                          "decided_by": null,
+                          "decided_via": null,
+                          "decision_note": null,
+                          "dry_run": {},
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "expires_at": "2026-11-30T10:10:00.000000Z",
+                          "id": "prp_01h455vb4pex5vsknk084sn02q",
+                          "input": {
+                            "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                            "key": "checkout-v2"
+                          },
+                          "op": "flags.update",
+                          "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                          "policy": "form",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "requested_for": "mem_01h455vb4pex5vsknk084sn02q",
+                          "result": null,
+                          "risk": "write",
+                          "source": "mcp",
+                          "status": "pending",
+                          "tool": "flags.update",
+                          "updated_at": "2026-11-30T10:00:00.000000Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalsListOutput"
+                }
+              }
+            },
+            "description": "List action proposals"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List action proposals",
+        "tags": [
+          "meta"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "status": "pending"
+            },
+            "note": "what waits for a decision"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "proposals"
+        },
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/models": {
       "get": {
         "callbacks": {},
@@ -57256,6 +58393,119 @@
         "x-ket-permission": "computed:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/proposals/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "One action proposal: the gated call (tool, Op, arguments, dry run), its policy (form, url, second_member),\nstatus (pending, approved, applied, failed, rejected, expired) and, once decided, who decided, how and the\nrun's result. An MCP client polls it after a URL approval, then retries the tool call.\n",
+        "operationId": "proposals.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`prp_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`prp_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a production flag change waiting for its member",
+                    "value": {
+                      "actor_key_id": "key_01h455vb4pex5vsknk084sn02q",
+                      "approve_url": "https://ket.example.com/approve/prp_01h455vb4pex5vsknk084sn02q?org=org_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-11-30T10:00:00.000000Z",
+                      "decided_at": null,
+                      "decided_by": null,
+                      "decided_via": null,
+                      "decision_note": null,
+                      "dry_run": {},
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": "2026-11-30T10:10:00.000000Z",
+                      "id": "prp_01h455vb4pex5vsknk084sn02q",
+                      "input": {
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "key": "checkout-v2"
+                      },
+                      "op": "flags.update",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "policy": "form",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "requested_for": "mem_01h455vb4pex5vsknk084sn02q",
+                      "result": null,
+                      "risk": "write",
+                      "source": "mcp",
+                      "status": "pending",
+                      "tool": "flags.update",
+                      "updated_at": "2026-11-30T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ActionProposal"
+                }
+              }
+            },
+            "description": "Get an action proposal"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an action proposal",
+        "tags": [
+          "meta"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "prp_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a production flag change waiting for its member"
+          }
+        ],
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/keys/{key_id}/rotate": {
@@ -84499,6 +85749,143 @@
         "x-ket-permission": "ai:admin",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/proposals/{id}/reject": {
+      "post": {
+        "callbacks": {},
+        "description": "Rejects a pending action proposal: the call never runs and the client's retry gets rejected_by_user. The member\nit was made for may always reject it; anyone else needs the gated Op's permission. Dashboard sessions only.\n",
+        "operationId": "proposals.reject",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`prp_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`prp_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "note": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Proposals.Reject.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the change does not happen",
+                    "value": {
+                      "actor_key_id": "key_01h455vb4pex5vsknk084sn02q",
+                      "approve_url": "https://ket.example.com/approve/prp_01h455vb4pex5vsknk084sn02q?org=org_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-11-30T10:00:00.000000Z",
+                      "decided_at": "2026-11-30T10:01:00.000000Z",
+                      "decided_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "decided_via": "dashboard",
+                      "decision_note": "not during the sale",
+                      "dry_run": {},
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": "2026-11-30T10:10:00.000000Z",
+                      "id": "prp_01h455vb4pex5vsknk084sn02q",
+                      "input": {
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "key": "checkout-v2"
+                      },
+                      "op": "flags.update",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "policy": "form",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "requested_for": "mem_01h455vb4pex5vsknk084sn02q",
+                      "result": null,
+                      "risk": "write",
+                      "source": "mcp",
+                      "status": "rejected",
+                      "tool": "flags.update",
+                      "updated_at": "2026-11-30T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ActionProposal"
+                }
+              }
+            },
+            "description": "Reject an action proposal"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reject an action proposal",
+        "tags": [
+          "meta"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "prp_01h455vb4pex5vsknk084sn02q",
+              "note": "not during the sale",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the change does not happen"
+          }
+        ],
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/scheduled-changes/{id}/cancel": {

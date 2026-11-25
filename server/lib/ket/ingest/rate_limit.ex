@@ -136,6 +136,19 @@ defmodule Ket.Ingest.RateLimit do
   end
 
   @doc """
+  Takes one request from bucket `key` at `rate` per second (a fraction is fine, e.g. `10 / 3600` for 10 an hour)
+  with `burst`, counted on this node only (the OAuth server's registration and token limits, 07 §4.12).
+  `{:error, seconds}` is the `Retry-After`.
+  """
+  @spec check_local(term(), number(), pos_integer()) :: :ok | {:error, pos_integer()}
+  def check_local(key, rate, burst) do
+    take({:local, key}, 1, rate, burst)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
   The app API's per-actor bucket (08 §3.4: 600 requests/min, burst 100 by default): takes `cost` from `key`'s
   bucket at `{rate, burst}` per second, split across the `api` nodes. `{:ok, remaining, reset_s}` (whole requests
   left, seconds until the bucket is full again: the `ratelimit-*` headers) or `{:error, retry_after_s}`.

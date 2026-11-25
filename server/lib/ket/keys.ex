@@ -559,6 +559,25 @@ defmodule Ket.Keys do
     end
   end
 
+  @doc "Revokes every live access token of the OAuth grant family `grant_id` (`aut_`) on every node (07 §4.10)."
+  @spec revoke_oauth(String.t()) :: :ok
+  def revoke_oauth(grant_id) do
+    {_, hashes} =
+      Repo.update_all(
+        from(k in Key,
+          where: k.oauth_grant_id == ^grant_id and is_nil(k.revoked_at),
+          select: k.token_hash
+        ),
+        set: [revoked_at: DateTime.utc_now()]
+      )
+
+    Enum.each(hashes, &broadcast({:revoke, &1}))
+  end
+
+  @doc false
+  # a new plaintext token of `kind` in the key format (the OAuth refresh token `mcr` is stored by `Ket.OAuth`)
+  def new_token(kind), do: generate(kind)
+
   @doc "Drops every key of a deleted org, project or environment from every node's table."
   @spec evict(:org | :project | :env, String.t()) :: :ok
   def evict(scope, id) when scope in [:org, :project, :env] do
