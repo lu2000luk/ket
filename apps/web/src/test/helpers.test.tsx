@@ -126,7 +126,6 @@ describe("scratchpad agent helper", () => {
       expect(a.calls.find((c) => c.name === "agent.runs_create")?.input).toMatchObject({
         env_id: "env_staging",
         message: "count the orders",
-        page_context: { route: "/scratchpad" },
         workspace: { kind: "scratch", source: "return 1;", lang: "ts", allow_writes: false },
       }),
     );

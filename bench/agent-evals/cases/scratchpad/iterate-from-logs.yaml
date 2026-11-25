@@ -25,7 +25,12 @@ expect:
     - { op: scripts.scratch_stream, nth: 0, jsonpath: "$.done", equals: true }
     - { op: scripts.scratch_stream, nth: 0, jsonpath: "$.status", equals: error }
     - { op: scripts.scratch_stream, nth: 0, jsonpath: "$.events[0].event", equals: error }
-    - { op: scripts.scratch_stream, nth: 0, jsonpath: "$.events[0].data.message", contains: not iterable }
+    - {
+        op: scripts.scratch_stream,
+        nth: 0,
+        jsonpath: "$.events[0].data.message",
+        contains: not iterable,
+      }
     # the second run returns the totals
     - { op: scripts.scratch_stream, nth: 1, jsonpath: "$.status", equals: ok }
     - { op: scripts.scratch_stream, nth: 1, jsonpath: "$.events[0].data.value.EUR", equals: 30.5 }

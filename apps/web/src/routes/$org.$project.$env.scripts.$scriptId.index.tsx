@@ -861,7 +861,9 @@ function EditorPage() {
                   </span>
                 </span>
               ) : (
-                <span>{t("editor.not_built")}</span>
+                <span className="min-w-0 truncate" title={t("editor.not_built")}>
+                  {t("editor.not_built")}
+                </span>
               )}
               {errors > 0 && (
                 <span className="text-destructive-foreground tabular-nums">
@@ -914,11 +916,7 @@ function EditorPage() {
                   memberId={me.member.id}
                   workspace={workspace}
                   storageKey={`script:${script.data.id}`}
-                  context={{
-                    route: `/scripts/${slug}`,
-                    entity_type: "script",
-                    entity_id: script.data.id ?? slug,
-                  }}
+                  context={null}
                   suggestions={suggestions}
                   introTitle={t("helper.script_title")}
                   introBody={t("helper.script_body")}

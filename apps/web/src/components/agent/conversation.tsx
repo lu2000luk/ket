@@ -221,13 +221,19 @@ export function Conversation({
   }, []);
   const firstPending = thread.pending[0]?.id;
   const shownPending = useRef<string | undefined>(undefined);
+  // a past conversation opens at its end, like any chat
+  const opened = useRef<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs per new event and per first pending card
   useEffect(() => {
     if (firstPending && firstPending !== shownPending.current) {
       shownPending.current = firstPending;
+      opened.current = runId;
       document
         .querySelector(`[data-proposal-id="${CSS.escape(firstPending)}"]`)
         ?.scrollIntoView?.({ block: "start" });
+    } else if (runId && opened.current !== runId && live.events.length > 0) {
+      opened.current = runId;
+      end.current?.scrollIntoView?.({ block: "end" });
     } else if (working && atEnd.current) end.current?.scrollIntoView?.({ block: "end" });
   }, [live.events.length, firstPending]);
 

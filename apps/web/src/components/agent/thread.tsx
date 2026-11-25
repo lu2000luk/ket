@@ -155,18 +155,24 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
   const digest = r?.ok ? toolDigest(item.op, r.content) : null;
   return (
     <details className="group min-w-0 rounded-lg border bg-card">
-      <summary className="flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-body outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary
+        className={cn(
+          "flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-body outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
+          digest ? "min-h-9 py-1.5" : "h-9",
+        )}
+      >
         <ChevronRight
           aria-hidden
           className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) ease-out group-open:rotate-90 motion-reduce:transition-none"
         />
         <Wrench aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className="shrink-0 font-mono text-mono">{item.op}</span>
+        {/* what the call found reads under its Op: a result, an error, a pass count */}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-mono text-mono">{item.op}</span>
           {digest && (
             <span
               className={cn(
-                "min-w-0 truncate text-meta",
+                "truncate text-meta",
                 digest.tone === "error"
                   ? "text-destructive-foreground"
                   : digest.tone === "success"

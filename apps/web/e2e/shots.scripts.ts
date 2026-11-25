@@ -153,13 +153,13 @@ const TEMPLATE_TS = `export function render(name: string, vars: Record<string, s
   return \`<h1>Hi \${vars.name}</h1><p>You are on the \${vars.plan} plan.</p>\`;
 }
 `;
-const FILES: Record<string, string> = {
+export const FILES: Record<string, string> = {
   "index.ts": INDEX_TS,
   "lib/template.ts": TEMPLATE_TS,
   "script.json": '{\n  "name": "Welcome email",\n  "runtime": "js",\n  "entry": "index.ts"\n}\n',
 };
 
-const scriptOps: Record<string, Fixture> = {
+export const scriptOps: Record<string, Fixture> = {
   "scripts.get": SCRIPT,
   "git_refs.list": {
     refs: [

@@ -538,7 +538,8 @@ export function Scratchpad({
             )}
           </p>
         )}
-        <div className="h-[55vh] min-h-64">
+        {/* capped: a vh-only height grows without end in a tall window */}
+        <div className="h-[55vh] max-h-[36rem] min-h-64">
           <CodeEditor
             root={`scratch/${env.id}`}
             path={lang === "js" ? "scratch.js" : "scratch.ts"}
@@ -577,7 +578,7 @@ export function Scratchpad({
           "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card",
           // as tall as the editor beside it (the row's height), scrolling inside
           "lg:h-0 lg:min-h-full",
-          side === "agent" && "h-[70vh] lg:h-0",
+          side === "agent" && "h-[70vh] max-h-[44rem] lg:h-0 lg:max-h-none",
         )}
       >
         <div
@@ -634,7 +635,7 @@ export function Scratchpad({
               memberId={memberId}
               workspace={workspace}
               storageKey="scratch"
-              context={{ route: "/scratchpad" }}
+              context={null}
               suggestions={suggestions}
               introTitle={t("helper.scratch_title")}
               introBody={t("helper.scratch_body")}
