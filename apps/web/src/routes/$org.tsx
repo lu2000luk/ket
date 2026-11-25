@@ -4,6 +4,7 @@ import {
   KeyRound,
   ScrollText,
   Server,
+  Share2,
   SlidersHorizontal,
   UsersRound,
   Webhook,
@@ -59,6 +60,7 @@ function OrgNav({ org }: { org: MeOrg }) {
       {(can(org, "projects:read") ||
         can(org, "pipelines:read") ||
         can(org, "keys:read") ||
+        can(org, "dashboards:share") ||
         can(org, "audit:read")) && (
         <NavGroup label={t("nav.settings")}>
           {can(org, "projects:read") && (
@@ -82,6 +84,11 @@ function OrgNav({ org }: { org: MeOrg }) {
           {can(org, "keys:read") && (
             <NavLink href={`/${org.slug}/settings/api-keys`} icon={<KeyRound aria-hidden />}>
               {t("nav.api_keys")}
+            </NavLink>
+          )}
+          {can(org, "dashboards:share") && (
+            <NavLink href={`/${org.slug}/settings/shares`} icon={<Share2 aria-hidden />}>
+              {t("share.settings_title")}
             </NavLink>
           )}
           {can(org, "audit:read") && (

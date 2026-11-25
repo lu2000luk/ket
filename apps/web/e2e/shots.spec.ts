@@ -61,6 +61,11 @@ for (const shot of SHOTS) {
           : page.getByRole("heading", { level: 1 }).first()
         ).waitFor();
         await page.waitForLoadState("networkidle");
+        if (shot.click) {
+          await page.getByRole("button", { name: shot.click, exact: true }).first().click();
+          await page.getByRole("dialog").first().waitFor();
+          await page.waitForLoadState("networkidle");
+        }
         // skeletons gone (shaped placeholders carry aria-busy)
         await page
           .waitForFunction(() => !document.querySelector("[aria-busy=true]"), undefined, {
@@ -73,11 +78,12 @@ for (const shot of SHOTS) {
           const main = document.querySelector("#main");
           return main ? main.scrollHeight + (window.innerHeight - main.clientHeight) : 0;
         });
-        if (h > (page.viewportSize()?.height ?? 0))
+        // a dialog is fixed to the viewport: its shot keeps the window size
+        if (!shot.click && h > (page.viewportSize()?.height ?? 0))
           await page.setViewportSize({ width, height: Math.min(h, 6000) });
         await page.screenshot({
           path: join(OUT, shot.area, `${shot.name}-${theme}-${width}.png`),
-          fullPage: true,
+          fullPage: !shot.click,
         });
       });
     }

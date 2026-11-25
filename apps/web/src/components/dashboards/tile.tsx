@@ -63,8 +63,8 @@ import { cn } from "@/lib/utils";
 /** Grid row height and gap in px (the grid's `auto-rows` and `gap` match). */
 export const ROW_PX = 104;
 export const GAP_PX = 16;
-const HEADER_PX = 44;
-const tilePx = (h: number) => h * ROW_PX + (h - 1) * GAP_PX;
+export const HEADER_PX = 44;
+export const tilePx = (h: number) => h * ROW_PX + (h - 1) * GAP_PX;
 
 export interface TileContext {
   envId: string;
@@ -332,10 +332,40 @@ function AstTileBody({
     ) : (
       <ChartSkeleton height={Math.max(height - 8, 40)} />
     );
-  const r = result.data;
-  if (stat) return <AstStat label={tileLabel(tile, insight)} result={r} />;
   return (
-    <div className={cn(result.isFetching && "opacity-60")}>
+    <AstResult
+      result={result.data}
+      viz={viz}
+      stat={stat}
+      label={tileLabel(tile, insight)}
+      height={height}
+      timeZone={ctx.timeZone}
+      fetching={result.isFetching}
+    />
+  );
+}
+
+/** An AST insight's result drawn in a tile (also the shared view's tiles, `/s/$token`). */
+export function AstResult({
+  result: r,
+  viz,
+  stat,
+  label,
+  height,
+  timeZone,
+  fetching,
+}: {
+  result: InsightResult;
+  viz: Viz;
+  stat: boolean;
+  label: string;
+  height: number;
+  timeZone: string;
+  fetching?: boolean;
+}) {
+  if (stat) return <AstStat label={label} result={r} />;
+  return (
+    <div className={cn(fetching && "opacity-60")}>
       {r.kind === "trends" && viz.type !== "number" && viz.type !== "table" ? (
         <TrendsChart
           result={r}
@@ -348,7 +378,7 @@ function AstTileBody({
         <ResultView
           result={r}
           viz={viz}
-          timeZone={(r as { timezone?: string }).timezone ?? ctx.timeZone}
+          timeZone={(r as { timezone?: string }).timezone ?? timeZone}
         />
       )}
     </div>
@@ -442,7 +472,7 @@ function AstStat({ label, result: r }: { label: string; result: InsightResult })
   return <StatValue label={label} value={null} hint={t("dash.stat_unsupported")} />;
 }
 
-function StatValue({
+export function StatValue({
   label,
   value,
   previous,
@@ -552,7 +582,7 @@ function SqlTileBody({
   );
 }
 
-function Markdown({ text }: { text: string }): ReactNode {
+export function Markdown({ text }: { text: string }): ReactNode {
   const [html, setHtml] = useState<string | null>(null);
   useEffect(() => {
     let live = true;

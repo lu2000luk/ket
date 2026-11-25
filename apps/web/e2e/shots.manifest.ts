@@ -4,6 +4,7 @@
 // state in the PNG. Area agents add their routes here.
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
 import { insightShots } from "./shots.insights";
+import { shareShots } from "./shots.shares";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -17,6 +18,8 @@ export interface Shot {
   me?: unknown;
   /** waits for this text before the screenshot (default: the page's h1) */
   waitFor?: string;
+  /** then clicks the button with this name and shoots the dialog it opens */
+  click?: string;
 }
 
 const env = (slug: string, kind: string) => ({
@@ -213,4 +216,5 @@ export const SHOTS: Shot[] = [
   },
   { area: "gallery", name: "components", route: "/spike/gallery" },
   ...insightShots(ME),
+  ...shareShots,
 ];

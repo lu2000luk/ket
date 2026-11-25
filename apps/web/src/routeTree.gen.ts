@@ -26,6 +26,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminHealthRouteImport } from './routes/admin.health'
 import { Route as AdminQueuesRouteImport } from './routes/admin.queues'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
+import { Route as STokenRouteImport } from './routes/s.$token'
 import { Route as SpikeGalleryRouteImport } from './routes/spike.gallery'
 import { Route as OrgProjectIndexRouteImport } from './routes/$org.$project.index'
 import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
@@ -35,6 +36,7 @@ import { Route as OrgSettingsApiKeysRouteImport } from './routes/$org.settings.a
 import { Route as OrgSettingsAuditRouteImport } from './routes/$org.settings.audit'
 import { Route as OrgSettingsGeneralRouteImport } from './routes/$org.settings.general'
 import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.members'
+import { Route as OrgSettingsSharesRouteImport } from './routes/$org.settings.shares'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
 import { Route as OrgProjectEnvConfigsRouteImport } from './routes/$org.$project.$env.configs'
@@ -207,6 +209,11 @@ const AdminSettingsRoute = AdminSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AdminRoute,
 } as any)
+const STokenRoute = STokenRouteImport.update({
+  id: '/s/$token',
+  path: '/s/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SpikeGalleryRoute = SpikeGalleryRouteImport.update({
   id: '/spike/gallery',
   path: '/spike/gallery',
@@ -250,6 +257,11 @@ const OrgSettingsGeneralRoute = OrgSettingsGeneralRouteImport.update({
 const OrgSettingsMembersRoute = OrgSettingsMembersRouteImport.update({
   id: '/settings/members',
   path: '/settings/members',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgSettingsSharesRoute = OrgSettingsSharesRouteImport.update({
+  id: '/settings/shares',
+  path: '/settings/shares',
   getParentRoute: () => OrgRoute,
 } as any)
 const OrgProjectEnvIndexRoute = OrgProjectEnvIndexRouteImport.update({
@@ -768,6 +780,7 @@ export interface FileRoutesByFullPath {
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/s/$token': typeof STokenRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
@@ -778,6 +791,7 @@ export interface FileRoutesByFullPath {
   '/$org/settings/audit': typeof OrgSettingsAuditRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
+  '/$org/settings/shares': typeof OrgSettingsSharesRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
@@ -878,6 +892,7 @@ export interface FileRoutesByTo {
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/s/$token': typeof STokenRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org': typeof OrgIndexRoute
   '/account': typeof AccountIndexRoute
@@ -887,6 +902,7 @@ export interface FileRoutesByTo {
   '/$org/settings/audit': typeof OrgSettingsAuditRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
+  '/$org/settings/shares': typeof OrgSettingsSharesRoute
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/settings': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
@@ -990,6 +1006,7 @@ export interface FileRoutesById {
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/s/$token': typeof STokenRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
@@ -1000,6 +1017,7 @@ export interface FileRoutesById {
   '/$org/settings/audit': typeof OrgSettingsAuditRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
+  '/$org/settings/shares': typeof OrgSettingsSharesRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
@@ -1106,6 +1124,7 @@ export interface FileRouteTypes {
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
+    | '/s/$token'
     | '/spike/gallery'
     | '/$org/'
     | '/account/'
@@ -1116,6 +1135,7 @@ export interface FileRouteTypes {
     | '/$org/settings/audit'
     | '/$org/settings/general'
     | '/$org/settings/members'
+    | '/$org/settings/shares'
     | '/$org/$project/'
     | '/$org/settings/'
     | '/$org/$project/$env/$'
@@ -1216,6 +1236,7 @@ export interface FileRouteTypes {
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
+    | '/s/$token'
     | '/spike/gallery'
     | '/$org'
     | '/account'
@@ -1225,6 +1246,7 @@ export interface FileRouteTypes {
     | '/$org/settings/audit'
     | '/$org/settings/general'
     | '/$org/settings/members'
+    | '/$org/settings/shares'
     | '/$org/$project'
     | '/$org/settings'
     | '/$org/$project/$env/$'
@@ -1327,6 +1349,7 @@ export interface FileRouteTypes {
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
+    | '/s/$token'
     | '/spike/gallery'
     | '/$org/'
     | '/account/'
@@ -1337,6 +1360,7 @@ export interface FileRouteTypes {
     | '/$org/settings/audit'
     | '/$org/settings/general'
     | '/$org/settings/members'
+    | '/$org/settings/shares'
     | '/$org/$project/'
     | '/$org/settings/'
     | '/$org/$project/$env/$'
@@ -1434,6 +1458,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   LoginRoute: typeof LoginRoute
   LogoutRoute: typeof LogoutRoute
+  STokenRoute: typeof STokenRoute
   SpikeGalleryRoute: typeof SpikeGalleryRoute
 }
 
@@ -1558,6 +1583,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/s/$token': {
+      id: '/s/$token'
+      path: '/s/$token'
+      fullPath: '/s/$token'
+      preLoaderRoute: typeof STokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/spike/gallery': {
       id: '/spike/gallery'
       path: '/spike/gallery'
@@ -1619,6 +1651,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/members'
       fullPath: '/$org/settings/members'
       preLoaderRoute: typeof OrgSettingsMembersRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/shares': {
+      id: '/$org/settings/shares'
+      path: '/settings/shares'
+      fullPath: '/$org/settings/shares'
+      preLoaderRoute: typeof OrgSettingsSharesRouteImport
       parentRoute: typeof OrgRoute
     }
     '/$org/$project/$env/': {
@@ -2475,6 +2514,7 @@ interface OrgRouteChildren {
   OrgSettingsAuditRoute: typeof OrgSettingsAuditRoute
   OrgSettingsGeneralRoute: typeof OrgSettingsGeneralRoute
   OrgSettingsMembersRoute: typeof OrgSettingsMembersRoute
+  OrgSettingsSharesRoute: typeof OrgSettingsSharesRoute
   OrgSettingsIndexRoute: typeof OrgSettingsIndexRoute
   OrgSettingsWebhooksWebhookIdRoute: typeof OrgSettingsWebhooksWebhookIdRoute
   OrgSettingsWebhooksIndexRoute: typeof OrgSettingsWebhooksIndexRoute
@@ -2488,6 +2528,7 @@ const OrgRouteChildren: OrgRouteChildren = {
   OrgSettingsAuditRoute: OrgSettingsAuditRoute,
   OrgSettingsGeneralRoute: OrgSettingsGeneralRoute,
   OrgSettingsMembersRoute: OrgSettingsMembersRoute,
+  OrgSettingsSharesRoute: OrgSettingsSharesRoute,
   OrgSettingsIndexRoute: OrgSettingsIndexRoute,
   OrgSettingsWebhooksWebhookIdRoute: OrgSettingsWebhooksWebhookIdRoute,
   OrgSettingsWebhooksIndexRoute: OrgSettingsWebhooksIndexRoute,
@@ -2537,6 +2578,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   LoginRoute: LoginRoute,
   LogoutRoute: LogoutRoute,
+  STokenRoute: STokenRoute,
   SpikeGalleryRoute: SpikeGalleryRoute,
 }
 export const routeTree = rootRouteImport

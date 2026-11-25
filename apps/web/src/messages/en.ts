@@ -11,6 +11,7 @@ import { insightsEn } from "./insights";
 import { issuesEn } from "./issues";
 import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
+import { sharesEn } from "./shares";
 
 export const en = {
   ...compliance,
@@ -24,6 +25,7 @@ export const en = {
   ...issuesEn,
   ...scripts,
   ...scratchpad,
+  ...sharesEn,
   "account.appearance": "Appearance",
   "account.email_help":
     "Changing the sign-in email needs email verification, which is not available yet.",
@@ -49,6 +51,7 @@ export const en = {
   "common.cancel": "Cancel",
   "common.close": "Close",
   "common.confirm": "Confirm",
+  "common.done": "Done",
   "common.save": "Save",
   "env.custom": "custom",
   "env.development": "development",

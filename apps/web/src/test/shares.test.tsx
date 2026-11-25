@@ -1,0 +1,313 @@
+// Public links and embeds against a mocked API client (08 §2.14): the public page `/s/$token` (layout, tiles run
+// through `shares.view` with the token and signed params, dead links), the Share dialog on a dashboard (create a
+// signed embed, copy-once results, revoke) and `/:org/settings/shares`.
+import { configure, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { ApiError, type OpName } from "@/lib/api";
+import { isOrigin, parseOrigins } from "@/lib/shares";
+import { env, me, mockApi, org, project, signedIn } from "@/test/api";
+import { renderRoute } from "@/test/render";
+
+configure({ asyncUtilTimeout: 5000 });
+
+const TOKEN = "ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa";
+const at = "2026-11-22T10:00:00Z";
+
+const trends = {
+  kind: "trends",
+  interval: "day",
+  timezone: "UTC",
+  series: [
+    {
+      series: 0,
+      label: "signup",
+      event: "signup",
+      math: "total",
+      breakdown: null,
+      total: 300,
+      data: [
+        { bucket: "2026-11-21T00:00:00Z", ts: 1, value: 100 },
+        { bucket: "2026-11-22T00:00:00Z", ts: 2, value: 200 },
+      ],
+    },
+  ],
+  formula: null,
+  compare: [{ series: 0, label: "signup", breakdown: null, total: 150, data: [] }],
+  meta: { query_ms: 5, rows_read: 10, cached: false, computed_at: at },
+};
+
+const layout = (mode = "link") => ({
+  share: { mode, expires_at: "2026-12-22T10:00:00Z", max_range_days: 30, timezone: "Europe/Rome" },
+  target: {
+    type: "dashboard",
+    id: "dsh_1",
+    name: "Growth",
+    description: "The weekly numbers",
+    interval: null,
+    tiles: [
+      {
+        id: "num",
+        type: "stat",
+        title: "Signups",
+        w: 3,
+        h: 1,
+        insight: { name: "Signups", kind: "trends" },
+        available: true,
+      },
+      {
+        id: "orders",
+        type: "insight",
+        title: null,
+        w: 6,
+        h: 3,
+        insight: { name: "Orders by plan", kind: "sql" },
+        available: false,
+      },
+      {
+        id: "notes",
+        type: "text",
+        title: "Notes",
+        w: 3,
+        h: 2,
+        text: "Read **this** first",
+        insight: null,
+        available: true,
+      },
+    ],
+  },
+  range: "7d",
+  ranges: ["1h", "24h", "7d", "30d"],
+  result: null,
+});
+
+describe("the public page", () => {
+  it("draws the shared dashboard with the token as the only credential", async () => {
+    const api = mockApi({
+      ops: {
+        "shares.view": (input) => (input.tile_id ? { ...layout(), result: trends } : layout()),
+      },
+    });
+    const r = renderRoute(`/s/${TOKEN}?exp=1900000000&sig=abc&filters=e30`, { api });
+    expect(await r.findByRole("heading", { level: 1, name: "Growth" })).toBeTruthy();
+    // the stat runs through shares.view with its tile id and the signed params, never insights.query
+    expect(await r.findByText("300")).toBeTruthy();
+    expect(await r.findByText("Not available in shared views")).toBeTruthy();
+    expect((await r.findByText("this")).tagName).toBe("STRONG");
+    const run = api.calls.find(
+      (c) => c.name === "shares.view" && (c.input as { tile_id?: string }).tile_id,
+    );
+    expect(run?.input).toEqual({
+      token: TOKEN,
+      exp: 1900000000,
+      filters: "e30",
+      sig: "abc",
+      range: "7d",
+      tile_id: "num",
+    });
+    expect(api.calls.some((c) => c.name === "insights.query" || c.kind === "request")).toBe(false);
+    expect(r.getByText(/Times in Europe\/Rome/)).toBeTruthy();
+  });
+
+  it("offers only the ranges the share allows and puts the pick in the URL", async () => {
+    const api = mockApi({ ops: { "shares.view": () => layout() } });
+    const r = renderRoute(`/s/${TOKEN}`, { api });
+    await r.user.click(await r.findByRole("button", { name: "Time range" }));
+    const items = await r.findAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual([
+      "Last hour",
+      "Last 24 hours",
+      "Last 7 days",
+      "Last 30 days",
+    ]);
+    await r.user.click(items[3]);
+    await waitFor(() => expect(r.router.state.location.search).toMatchObject({ range: "30d" }));
+    await waitFor(() =>
+      expect(api.calls.some((c) => (c.input as { range?: string }).range === "30d")).toBe(true),
+    );
+  });
+
+  it("says a dead link is not available, without telling why", async () => {
+    const api = mockApi({
+      ops: {
+        "shares.view": () => {
+          throw new ApiError(404, "not_found", "share not found");
+        },
+      },
+    });
+    const r = renderRoute(`/s/${TOKEN}`, { api });
+    expect(await r.findByText("This link is not available")).toBeTruthy();
+  });
+});
+
+const member = me({
+  orgs: [
+    {
+      ...org(
+        "acme",
+        [
+          project(
+            "app",
+            [env("production", "production")],
+            ["insights:read", "insights:write", "dashboards:share", "members:read"],
+          ),
+        ],
+        "owner",
+      ),
+      permissions: ["dashboards:share", "members:read"],
+    },
+  ],
+});
+
+const share = (over: Record<string, unknown> = {}) => ({
+  id: "shl_1",
+  org_id: "org_acme",
+  project_id: "prj_app",
+  env_id: "env_production",
+  target_type: "dashboard",
+  target_id: "dsh_1",
+  target_name: "Growth",
+  mode: "link",
+  label: "Board meeting",
+  token_hint: "x9Qa",
+  signed: false,
+  allowed_origins: [],
+  locked_filters: [],
+  max_range_days: 90,
+  status: "active",
+  expires_at: "2099-12-22T10:00:00Z",
+  revoked_at: null,
+  last_viewed_at: null,
+  created_by: "mem_1",
+  created_at: at,
+  ...over,
+});
+
+const dashboard = {
+  id: "dsh_1",
+  project_id: "prj_app",
+  name: "Growth",
+  description: null,
+  tiles: [],
+  variables: { range: "7d" },
+  created_by: "mem_1",
+  created_at: at,
+  updated_at: at,
+};
+
+type Handler = (input: Record<string, unknown>) => unknown;
+const apiWith = (ops: Partial<Record<OpName, Handler>>) =>
+  mockApi({
+    requests: signedIn(member),
+    ops: { "insights.list": () => ({ insights: [] }), ...ops },
+  });
+
+describe("the Share dialog", () => {
+  it("creates a signed embed and shows the link, iframe and embed key once", async () => {
+    const api = apiWith({
+      "dashboards.get": () => dashboard,
+      "shares.list": () => ({ shares: [share()], next: null }),
+      "shares.create": () => ({
+        share: share({ mode: "embed", signed: true, id: "shl_2" }),
+        token: TOKEN,
+        url: `https://ket.example.com/s/${TOKEN}`,
+        embed_secret: "secret-key-1",
+      }),
+    });
+    const r = renderRoute("/acme/app/production/dashboards/dsh_1", { api });
+    await r.user.click(await r.findByRole("button", { name: "Share" }));
+    const dlg = await r.findByRole("dialog");
+    // the target's existing link is listed with its label
+    expect(await within(dlg).findByText("Board meeting")).toBeTruthy();
+    await r.user.click(within(dlg).getByRole("button", { name: "Embed" }));
+    const origins = within(dlg).getByRole("textbox", { name: "Allowed origins" });
+    await r.user.type(origins, "https://admin.example.com/");
+    await r.user.click(within(dlg).getByRole("switch", { name: "Require signed URLs" }));
+    await r.user.click(within(dlg).getByRole("button", { name: "Create embed" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "shares.create")?.input).toEqual({
+        env_id: "env_production",
+        target_type: "dashboard",
+        target_id: "dsh_1",
+        mode: "embed",
+        expires_in_days: 30,
+        max_range_days: 90,
+        allowed_origins: ["https://admin.example.com"],
+        signed: true,
+      }),
+    );
+    const done = await r.findByRole("dialog");
+    expect(
+      await within(done).findByDisplayValue(`https://ket.example.com/s/${TOKEN}`),
+    ).toBeTruthy();
+    expect(within(done).getByText("secret-key-1")).toBeTruthy();
+    expect(within(done).getByText(/<iframe src="https:\/\/ket.example.com\/s\//)).toBeTruthy();
+  });
+
+  it("refuses an origin that is not exact before calling the server", async () => {
+    const api = apiWith({
+      "dashboards.get": () => dashboard,
+      "shares.list": () => ({ shares: [], next: null }),
+    });
+    const r = renderRoute("/acme/app/production/dashboards/dsh_1", { api });
+    await r.user.click(await r.findByRole("button", { name: "Share" }));
+    const dlg = await r.findByRole("dialog");
+    await r.user.click(within(dlg).getByRole("button", { name: "Embed" }));
+    await r.user.type(
+      within(dlg).getByRole("textbox", { name: "Allowed origins" }),
+      "https://*.example.com",
+    );
+    await r.user.click(within(dlg).getByRole("button", { name: "Create embed" }));
+    expect(await within(dlg).findByRole("alert")).toBeTruthy();
+    expect(api.calls.some((c) => c.name === "shares.create")).toBe(false);
+  });
+});
+
+describe("/:org/settings/shares", () => {
+  it("lists the org's links and revokes one after confirming", async () => {
+    const api = apiWith({
+      "shares.list": () => ({
+        shares: [
+          share(),
+          share({ id: "shl_2", mode: "embed", signed: true, label: null, last_viewed_at: at }),
+        ],
+        next: null,
+      }),
+      "members.list": () => ({
+        members: [{ id: "mem_1", name: "Ada Lovelace", email: "ada@example.com" }],
+      }),
+      "shares.revoke": () => share({ status: "revoked" }),
+    });
+    const r = renderRoute("/acme/settings/shares", { api });
+    const table = await r.findByRole("table", { name: "Public links" });
+    expect(await within(table).findByText("Board meeting")).toBeTruthy();
+    expect(within(table).getByText(/Embed ··x9Qa · signed/)).toBeTruthy();
+    expect((await within(table).findAllByText("Ada Lovelace")).length).toBe(2);
+    expect(within(table).getAllByRole("link", { name: "Growth" })[0].getAttribute("href")).toBe(
+      "/acme/app/production/dashboards/dsh_1",
+    );
+    await r.user.click(within(table).getAllByRole("button", { name: "Actions for Growth" })[0]);
+    await r.user.click(await r.findByRole("menuitem", { name: "Revoke…" }));
+    const confirm = await r.findByRole("alertdialog");
+    await r.user.click(within(confirm).getByRole("button", { name: "Revoke" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "shares.revoke")?.input).toEqual({
+        env_id: "env_production",
+        id: "shl_1",
+      }),
+    );
+  });
+});
+
+describe("origin helpers", () => {
+  it("parses and checks exact origins", () => {
+    expect(parseOrigins("https://a.example.com/, https://b.example.com:8443\nhttp://x")).toEqual([
+      "https://a.example.com",
+      "https://b.example.com:8443",
+      "http://x",
+    ]);
+    expect(isOrigin("https://a.example.com")).toBe(true);
+    expect(isOrigin("https://a.example.com/path")).toBe(false);
+    expect(isOrigin("https://*.example.com")).toBe(false);
+    expect(isOrigin("ftp://a.example.com")).toBe(false);
+  });
+});
