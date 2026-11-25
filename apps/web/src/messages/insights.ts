@@ -199,6 +199,7 @@ export const insightsEn = {
   "insights.result": "Result",
   "insights.run_again": "Run again",
   "insights.sampling": "Sample fraction",
+  "insights.auto": "Auto",
   "insights.save_as": "Save as new",
   "insights.save_new": "Save insight",
   "insights.save_title": "Save changes",

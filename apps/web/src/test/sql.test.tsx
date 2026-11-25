@@ -457,6 +457,17 @@ describe("SQL editor", () => {
     expect(await r.findByRole("heading", { level: 1, name: /Weekly/ })).toBeTruthy();
   });
 
+  it("a deep link to a builder insight opens the builder", async () => {
+    const api = setup(
+      { "insights.get": () => insight({ query: { kind: "trends", series: [] } }) },
+      writer(),
+    );
+    const r = renderRoute(`${PATH}?insight=ins_1`, { api });
+    await waitFor(() =>
+      expect(r.router.state.location.pathname).toBe("/acme/app/production/insights/ins_1"),
+    );
+  });
+
   it("a deep link opens a saved query with its param defaults and can delete it", async () => {
     const api = setup(
       { "insights.get": () => insight(), "insights.delete": () => undefined },
