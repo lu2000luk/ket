@@ -236,9 +236,9 @@ defmodule KetWeb.OpsRouter do
   # shortcut: a fixed list until Ops carry a `sensitive` flag (08 §2.8 names secrets reveal, role changes, ...)
   @sudo_ops ~w(keys.create keys.rotate secrets.reveal)
   # changes to what runs in a production env (OXU-329): deploys, promotions, rollbacks, pauses of scripts, approved
-  # deploy requests and promoted scratches; commits and ref updates on `env/<prod>` below
+  # deploy requests; commits and ref updates on `env/<prod>` below (scripts.scratch_promote only drafts a script)
   @sudo_production_ops ~w(scripts.deploy scripts.promote scripts.rollback scripts.pause scripts.resume
-                          deploy_requests.approve scratch_runs.promote)
+                          deploy_requests.approve)
   @sudo_env_branch_ops ~w(git_commits.create git_refs.update)
 
   defp sudo(conn, "secrets.reveal", _path),

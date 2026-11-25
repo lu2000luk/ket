@@ -192,15 +192,17 @@ function BufferDiff({ base, proposal }: { base: Record<string, string>; proposal
             <span className="min-w-0 truncate font-mono text-mono" title={d.path}>
               {d.path}
             </span>
-            {d.status === "added" && (
-              <span className="text-muted-foreground">{t("helper.file_added")}</span>
+            {d.status !== "changed" && (
+              <span className="text-muted-foreground">
+                {t(d.status === "added" ? "helper.file_added" : "helper.file_deleted")}
+              </span>
             )}
             <span className="ms-auto shrink-0 tabular-nums">
               <span className="text-success-foreground">+{d.added}</span>{" "}
               <span className="text-destructive-foreground">−{d.removed}</span>
             </span>
           </div>
-          <UnifiedDiff diff={d.unified} />
+          <UnifiedDiff diff={d.unified} className="max-h-48" />
         </div>
       ))}
     </div>
@@ -328,16 +330,22 @@ function EditorPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: setSide only sets state and storage
   const focusHelper = useCallback(() => setSide("agent"), []);
 
-  // a card the member approved is the accepted diff: its files replace the buffer's (Save commits them)
+  // a card the member approved is the accepted diff: a version's complete files, so they replace the buffer and
+  // paths it leaves out are deleted (Save commits them); Undo restores the buffer, edits typed since included
   function onAgentEvents(fresh: AgentEvent[], all: AgentEvent[]) {
     for (const e of fresh) {
       if (e.type !== "proposal.resolved" || e.payload.status !== "applied") continue;
       const next = acceptedFiles(all, String(e.payload.proposal_id ?? ""));
       if (!next) continue;
+      const before = { edits, deleted };
       setEdits((x) => ({ ...x, ...next }));
-      setDeleted((d) => d.filter((p) => !(p in next)));
-      toast.success(
+      setDeleted((d) => [...new Set([...d, ...paths])].filter((p) => !(p in next)));
+      toast.undo(
         t("helper.accepted", { n: Object.keys(next).length }),
+        () => {
+          setEdits(before.edits);
+          setDeleted(before.deleted);
+        },
         t("helper.accepted_body"),
       );
     }
@@ -881,7 +889,7 @@ function EditorPage() {
           <div
             className={cn(
               "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card xl:h-[calc(100dvh-17rem)] xl:min-h-[560px]",
-              helper && side === "agent" && "h-[640px]",
+              helper && side === "agent" && "h-[min(640px,calc(100dvh-8rem))] min-h-[420px]",
             )}
           >
             {helper && (

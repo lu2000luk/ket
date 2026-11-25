@@ -433,7 +433,7 @@ defmodule Ket.Ops.Scripts.TestCases do
       # 07 §5.14 control 4: the agent always sees PII masked; only a human who may grant runs undeployed live reads
       |> Map.put(
         :mask_pii,
-        actor.kind == :agent or not Ket.Authz.can?(actor, "pii:read", opts[:target])
+        Ket.Actor.model?(actor) or not Ket.Authz.can?(actor, "pii:read", opts[:target])
       )
       |> Map.put(
         :live_read_undeployed,

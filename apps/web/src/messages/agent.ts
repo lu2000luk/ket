@@ -35,6 +35,7 @@ export const agentEn = {
   "helper.script_suggest_change_seed": "Change the script so that ",
   "helper.diff_against_buffer": "Against the files in your editor",
   "helper.file_added": "new file",
+  "helper.file_deleted": "deleted",
   "helper.no_changes": "Same as the files in your editor.",
   "helper.accept_into_editor": "Accept into editor",
   "helper.accepted": "Accepted into the editor ({n} files)",

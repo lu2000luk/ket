@@ -96,6 +96,17 @@ defmodule Ket.Scripts.ElixirDeployTest do
              })
 
     assert [] = Repo.all(Version)
+
+    # a card the member approved for this call applies (review fu_helpers M2)
+    approved = %{id: "prp_test", op: "script_versions.create"}
+
+    assert {:ok, %{id: _}} =
+             Ops.run(
+               "script_versions.create",
+               model,
+               %{project_id: c.prj.id, script_id: "eh", files: %{"hooks.ex" => @hooks}},
+               proposal: approved
+             )
   end
 
   test "an elixir version builds, deploys and dispatches like a JS one", c do

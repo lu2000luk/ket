@@ -337,7 +337,8 @@ export function ProposalCard({
         {t(`agent.undo.${proposal.undo}` as MessageKey)}
       </p>
       {pending && actions.canAct && (
-        <div className="flex min-w-0 flex-col gap-2 border-t pt-3">
+        // sticky: a long diff never pushes Approve / Reject out of the thread's view
+        <div className="-mx-3 -mb-3 sticky -bottom-3 z-10 flex min-w-0 flex-col gap-2 rounded-b-xl border-t bg-card p-3">
           {needsTyping && (
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={`${id}-typed`} className="text-meta text-muted-foreground">

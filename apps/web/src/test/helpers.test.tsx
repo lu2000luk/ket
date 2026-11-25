@@ -271,12 +271,13 @@ describe("helper pieces", () => {
     expect(h).toContain("-l10\n+changed");
     expect(h).not.toContain(" l0");
     const d = filesDiff(
-      { "a.ts": "x", "b.ts": "same" },
+      { "a.ts": "x", "b.ts": "same", "old.ts": "gone" },
       { "a.ts": "y", "b.ts": "same", "c.ts": "n" },
     );
     expect(d.map((f) => [f.path, f.status, f.added, f.removed])).toEqual([
       ["a.ts", "changed", 1, 1],
       ["c.ts", "added", 1, 0],
+      ["old.ts", "deleted", 0, 1],
     ]);
   });
 
