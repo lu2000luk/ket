@@ -20,7 +20,8 @@ defmodule Ket.Query.RetentionCompileTest do
   end
 
   defp compile!(over \\ %{}) do
-    {:ok, [c]} = Query.compile(ast(over), @opts)
+    {:ok, [c] = all} = Query.compile(ast(over), @opts)
+    Ket.Test.Golden.check!("retention", {ast(over), @opts}, all)
     c
   end
 

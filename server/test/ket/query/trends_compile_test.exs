@@ -21,7 +21,8 @@ defmodule Ket.Query.TrendsCompileTest do
   end
 
   defp compile!(over, opts \\ []) do
-    {:ok, [c | _]} = Query.compile(ast(over), @opts ++ opts)
+    {:ok, [c | _] = all} = Query.compile(ast(over), @opts ++ opts)
+    Ket.Test.Golden.check!("trends", {ast(over), @opts ++ opts}, all)
     c
   end
 

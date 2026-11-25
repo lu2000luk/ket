@@ -19,7 +19,8 @@ defmodule Ket.Query.StickinessLifecycleCompileTest do
   end
 
   defp compile!(kind, over) do
-    {:ok, [c]} = Query.compile(ast(kind, over), @opts)
+    {:ok, [c] = all} = Query.compile(ast(kind, over), @opts)
+    Ket.Test.Golden.check!("stickiness_lifecycle", {ast(kind, over), @opts}, all)
     c
   end
 

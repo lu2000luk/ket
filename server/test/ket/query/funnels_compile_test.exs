@@ -20,7 +20,8 @@ defmodule Ket.Query.FunnelsCompileTest do
   end
 
   defp compile!(over \\ %{}) do
-    {:ok, [c | _]} = Query.compile(ast(over), @opts)
+    {:ok, [c | _] = all} = Query.compile(ast(over), @opts)
+    Ket.Test.Golden.check!("funnels", {ast(over), @opts}, all)
     c
   end
 

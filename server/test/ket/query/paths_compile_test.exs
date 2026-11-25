@@ -12,7 +12,8 @@ defmodule Ket.Query.PathsCompileTest do
   end
 
   defp compile!(over \\ %{}) do
-    {:ok, [c]} = Query.compile(ast(over), @opts)
+    {:ok, [c] = all} = Query.compile(ast(over), @opts)
+    Ket.Test.Golden.check!("paths", {ast(over), @opts}, all)
     c
   end
 
