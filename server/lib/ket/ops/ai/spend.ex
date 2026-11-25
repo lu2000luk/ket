@@ -252,6 +252,7 @@ defmodule Ket.Ops.AI.Spend.Query do
     http: {:get, "/api/v1/environments/:env_id/ai/spend"},
     risk: :read,
     toolset: :ai,
+    core: true,
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", period: "day", group_by: "model"},

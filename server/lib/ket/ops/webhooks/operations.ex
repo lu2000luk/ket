@@ -217,7 +217,7 @@ defmodule Ket.Ops.Webhooks.Preview do
   def run(actor, input, opts),
     do:
       Ket.Webhooks.preview(opts[:target], input.id, input.type, input.object,
-        endpoint_key: actor.kind not in [:agent, :mcp]
+        endpoint_key: not Ket.Actor.model?(actor)
       )
 end
 

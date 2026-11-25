@@ -1,0 +1,10 @@
+---
+title: Weekly review
+description: The weekly digest on demand: key metrics, notable changes, crashes, flags and AI spend.
+arg project_id!: Project id (`prj_...`)
+---
+Write the weekly review of project `<%= args["project_id"] %>`.
+
+1. For each production environment (`environments_list`): the key metrics of the saved insights (`insights_list`, `insights_query`) for this week against last week.
+2. The top new and regressed crash issues (`issues_list`), flag changes (`flags_list`), script deployments (`scripts_list`) and AI spend (`ai_spend_query`).
+3. Five bullets at most for what changed and why it matters, then the numbers. Every number must come from a tool result.

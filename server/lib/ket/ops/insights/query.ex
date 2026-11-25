@@ -82,6 +82,7 @@ defmodule Ket.Ops.Insights.Query do
     http: {:post, "/api/v1/environments/:env_id/query"},
     risk: :read,
     toolset: :insights,
+    core: true,
     examples: [
       %{
         input: %{

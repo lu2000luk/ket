@@ -36,7 +36,8 @@ defmodule Ket.AI.Observe do
   `stream`, `attempts`, `status`, `abort_action`, `error`, `http_status`, `usage` (with `audio_seconds_in` /
   `audio_seconds_out` for realtime sessions), `usage_estimated`, `model_kind` (default `chat`),
   `finish_reason`, `prices` (`Ket.AI.Cost.prices/2`), `duration_us`, `ttft_us`, `overhead_us`, `upstream_us`,
-  `app`; `charge` when the proxy already computed `Ket.AI.Cost.charge/4`), the log inputs (`log_header`,
+  `app`, `origin` (`app` default, `ket_agent`, `ket_feature`) and `purpose` (04 §17.2); `charge` when the proxy already
+  computed `Ket.AI.Cost.charge/4`), the log inputs (`log_header`,
   `consent_denied`, `script_log_mode`) and the bodies (`request_body`, `response`: a binary or a
   `Ket.AI.Capture`, `response_kind`: `:json | :sse`). Returns the effective `{level, source}`.
   """
@@ -206,7 +207,9 @@ defmodule Ket.AI.Observe do
       body_key: "",
       model_kind: to_string(default(r[:model_kind], :chat)),
       audio_s_in: default(u[:audio_seconds_in], 0) * 1.0,
-      audio_s_out: default(u[:audio_seconds_out], 0) * 1.0
+      audio_s_out: default(u[:audio_seconds_out], 0) * 1.0,
+      origin: to_string(r[:origin] || :app),
+      purpose: to_string(r[:purpose] || "")
     }
   end
 

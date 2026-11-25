@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: jdx/mise-action@v5.2.10
         with:
-          install_args: erlang elixir rust
+          install_args: erlang elixir rust node pnpm
       - uses: actions/cache@v6.1.0
         with:
           path: |
@@ -65,6 +65,8 @@ jobs:
       # the sidecar binary Ket.Crashes.SymbolizerTest runs (06 §2.5)
       - run: cargo build --release --locked
         working-directory: native/symbolizer
+      # the MCP conformance harness (KetWeb.MCPConformanceTest, tag :node) runs the official MCP SDK client from @ket/cli
+      - run: pnpm install --frozen-lockfile --filter @ket/cli
       - run: mix test
         working-directory: server
       - if: failure()

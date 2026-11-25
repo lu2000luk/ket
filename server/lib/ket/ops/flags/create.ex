@@ -46,6 +46,7 @@ defmodule Ket.Ops.Flags.Create do
     http: {:post, "/api/v1/projects/:project_id/flags"},
     risk: :write,
     toolset: :flags,
+    core: true,
     undo: {:inverse, "flags.archive"},
     examples: [
       %{

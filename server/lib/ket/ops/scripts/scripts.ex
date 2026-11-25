@@ -39,6 +39,7 @@ defmodule Ket.Ops.Scripts.List do
     http: {:get, "/api/v1/projects/:project_id/scripts"},
     risk: :read,
     toolset: :scripts,
+    core: true,
     examples: [
       %{
         input: %{project_id: Schemas.ids().prj},
@@ -94,6 +95,7 @@ defmodule Ket.Ops.Scripts.Get do
     http: {:get, "/api/v1/projects/:project_id/scripts/:id"},
     risk: :read,
     toolset: :scripts,
+    core: true,
     examples: [
       %{
         input: %{project_id: Schemas.ids().prj, id: "welcome-mail"},
@@ -124,6 +126,8 @@ defmodule Ket.Ops.Scripts.Create do
   alias Ket.Ops.Scripts.{Schemas, Script}
   alias Ket.Scripts.Store
   alias OpenApiSpex.Schema
+
+  require Ket.Actor
 
   defmodule Input do
     @moduledoc false
@@ -167,6 +171,7 @@ defmodule Ket.Ops.Scripts.Create do
     http: {:post, "/api/v1/projects/:project_id/scripts"},
     risk: :write,
     toolset: :scripts,
+    core: true,
     examples: [
       %{
         input: %{project_id: Schemas.ids().prj, slug: "welcome-mail", name: "Welcome mail"},
@@ -181,14 +186,14 @@ defmodule Ket.Ops.Scripts.Create do
       input
       |> Ket.Op.params()
       |> Map.merge(%{project_id: opts[:target].project_id, created_by: actor.id})
-      |> Map.put_new(:origin, origin(actor.kind))
+      |> Map.put_new(:origin, origin(actor))
       |> Map.put_new(:runtime, "js")
 
     with {:ok, s} <- Store.create_script(attrs), do: {:ok, Schemas.render_script(s)}
   end
 
-  defp origin(kind) when kind in [:agent, :mcp], do: "agent"
-  defp origin(:api_key), do: "cli"
+  defp origin(actor) when Ket.Actor.is_model(actor), do: "agent"
+  defp origin(%{kind: :api_key}), do: "cli"
   defp origin(_), do: "dashboard"
 end
 
@@ -231,6 +236,7 @@ defmodule Ket.Ops.Scripts.Update do
     http: {:patch, "/api/v1/projects/:project_id/scripts/:id"},
     risk: :write,
     toolset: :scripts,
+    core: true,
     idempotent: true,
     examples: [
       %{

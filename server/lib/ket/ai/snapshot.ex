@@ -29,6 +29,7 @@ defmodule Ket.AI.Snapshot do
 
   alias Ket.AI.{
     AbortPolicy,
+    AgentModels,
     Aliases,
     Budgets,
     Catalog,
@@ -315,6 +316,21 @@ defmodule Ket.AI.Snapshot do
   # an unmapped ket.judge (evals, 04 §15.3) judges with ket.decider's targets
   defp alias_targets(%{aliases: %{"ket.decider" => d}} = snap, %{slug: "ket.judge", mapping: nil}),
        do: alias_targets(snap, d)
+
+  # the agent's unmapped modes use the first connected provider's default model (07 §5.2, OD-66)
+  defp alias_targets(snap, %{slug: "ket.agent." <> _ = slug, mapping: nil} = a) do
+    case AgentModels.default(snap.providers, slug) do
+      {p, m} ->
+        usable([alias_target(a, nil, p, %{"upstream_model" => m})], a)
+
+      nil ->
+        {:error,
+         Error.new(
+           :unknown_model,
+           "#{slug} has no target: connect an AI provider (Settings → AI)"
+         )}
+    end
+  end
 
   defp alias_targets(_snap, %{mapping: nil, slug: slug}),
     do:

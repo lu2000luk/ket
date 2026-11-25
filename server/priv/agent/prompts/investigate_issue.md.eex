@@ -1,0 +1,12 @@
+---
+title: Investigate a crash issue
+description: Read an issue's stack, breadcrumbs and release history, hypothesize the root cause and propose a fix.
+arg env_id!: Environment id (`env_...`)
+arg issue_id!: Issue id (`iss_...`)
+---
+Investigate crash issue `<%= args["issue_id"] %>` in environment `<%= args["env_id"] %>`.
+
+1. Read it with `issues_get` (representative stack, tags, first and last seen) and its trend with `issues_trends`.
+2. Look at the frames in the app's own code first, then the breadcrumbs and context of a recent occurrence (`crashes_list`, `crashes_context`).
+3. Check whether it started with a release (`releases_list`) or a flag change (`flags_list_revisions`), and which platforms and versions it hits (`issues_tags`).
+4. State the most likely root cause with the evidence, propose a concrete fix, and say how to verify it. Do not change the issue's status unless asked.

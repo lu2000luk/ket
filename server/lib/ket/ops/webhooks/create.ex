@@ -78,7 +78,7 @@ defmodule Ket.Ops.Webhooks.Create do
     with {:ok, e} <- Ket.Webhooks.create_endpoint(opts[:target], Ket.Op.params(input)) do
       out = Endpoint.render(e)
       # an agent/MCP caller reaching it anyway still never sees the secret
-      out = if actor.kind in [:agent, :mcp], do: out, else: Map.put(out, :secret, e.secret)
+      out = if Ket.Actor.model?(actor), do: out, else: Map.put(out, :secret, e.secret)
 
       {:ok, out, %{url: [nil, e.url], events: [nil, e.events]}}
     end

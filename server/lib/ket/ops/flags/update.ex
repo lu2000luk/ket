@@ -47,6 +47,7 @@ defmodule Ket.Ops.Flags.Update do
     http: {:patch, "/api/v1/environments/:env_id/flags/:key"},
     risk: :write,
     toolset: :flags,
+    core: true,
     confirm: :production,
     approval: true,
     examples: [

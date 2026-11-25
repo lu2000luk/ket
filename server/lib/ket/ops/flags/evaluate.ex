@@ -78,6 +78,7 @@ defmodule Ket.Ops.Flags.Evaluate do
     http: {:post, "/api/v1/environments/:env_id/flags/evaluate"},
     risk: :read,
     toolset: :flags,
+    core: true,
     examples: [
       %{
         input: %{

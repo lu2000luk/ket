@@ -22,6 +22,7 @@ defmodule KetWeb do
       Ket.Ingest,
       Ket.AI,
       Ket.Keys,
+      Ket.MCP,
       Ket.Ops,
       Ket.Revenue,
       Ket.Roles,
