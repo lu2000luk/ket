@@ -620,6 +620,167 @@ defmodule Ket.WebhooksTest do
     end
   end
 
+  defp org_endpoint(c, events) do
+    {:ok, e} =
+      Ops.run("webhooks.create", c.admin, %{org_id: c.org.id, url: c.url, events: events})
+
+    e
+  end
+
+  describe "org events (OD-84)" do
+    test "environments.create sends environment.created to org-level endpoints only", c do
+      org_e = org_endpoint(c, ["environment.created"])
+      _env_e = create(c, %{})
+
+      assert {:ok, env} =
+               Ops.run("environments.create", c.admin, %{
+                 project_id: c.prj.id,
+                 slug: "qa",
+                 name: "QA",
+                 kind: "staging"
+               })
+
+      drain()
+      assert_receive {:hook, headers, body}
+      verify!(headers, body, org_e.secret)
+
+      assert %{
+               "type" => "environment.created",
+               "org_id" => org_id,
+               "project_id" => nil,
+               "env_id" => nil,
+               "actor" => %{"kind" => "member"},
+               "data" => %{"object" => %{"id" => env_id, "slug" => "qa", "kind" => "staging"}}
+             } = Jason.decode!(body)
+
+      assert {org_id, env_id} == {c.org.id, env.id}
+      # the environment endpoint (computed.updated) got nothing
+      refute_receive {:hook, _, _}
+    end
+
+    test "an environment endpoint cannot subscribe to org events", c do
+      assert {:error, %Error{code: :invalid_input}} =
+               Ops.run("webhooks.create", c.admin, %{
+                 org_id: c.org.id,
+                 env_id: c.env,
+                 url: c.url,
+                 events: ["member.added"]
+               })
+
+      e = create(c, %{})
+
+      assert {:error, %Error{code: :invalid_input}} =
+               Ops.run("webhooks.update", c.admin, %{
+                 org_id: c.org.id,
+                 env_id: c.env,
+                 id: e.id,
+                 events: ["project.created"]
+               })
+
+      assert {:ok, %{event_types: types}} =
+               Ops.run("webhooks.event_types", c.admin, %{org_id: c.org.id, env_id: c.env})
+
+      assert %{scope: "org", subscribable: false} =
+               Enum.find(types, &(&1.type == "member.added"))
+    end
+
+    test "enqueue_org carries data.changes; unsubscribed and other orgs' endpoints get nothing",
+         c do
+      org_e = org_endpoint(c, ["member.role_changed"])
+      _other_type = org_endpoint(c, ["member.added"])
+      {:ok, other_org} = Tenancy.create_org(%{slug: "other", name: "Other"})
+
+      object = %{member_id: "mem_01h455vb4pex5vsknk084sn02q", role: "developer", project_id: nil}
+
+      Repo.transact_write(fn ->
+        :ok =
+          Webhooks.enqueue_org("member.role_changed", c.org.id, c.admin, object,
+            changes: %{role: ["viewer", "developer"]}
+          )
+
+        :ok = Webhooks.enqueue_org("member.role_changed", other_org.id, c.admin, object)
+        {:ok, :ok}
+      end)
+
+      drain()
+      assert_receive {:hook, headers, body}
+      verify!(headers, body, org_e.secret)
+
+      assert %{
+               "type" => "member.role_changed",
+               "env_id" => nil,
+               "data" => %{
+                 "object" => %{"role" => "developer"},
+                 "changes" => %{"role" => ["viewer", "developer"]}
+               }
+             } = Jason.decode!(body)
+
+      refute_receive {:hook, _, _}
+    end
+
+    test "webhooks.preview renders an org event for an org-level endpoint", c do
+      org_e = org_endpoint(c, ["project.created"])
+
+      assert {:ok, %{body: body, subscribed: true}} =
+               Ops.run("webhooks.preview", c.admin, %{
+                 org_id: c.org.id,
+                 id: org_e.id,
+                 type: "project.created"
+               })
+
+      assert %{"project_id" => nil, "data" => %{"object" => %{"slug" => "app"}}} =
+               Jason.decode!(body)
+    end
+  end
+
+  describe "secret rotation" do
+    test "webhooks.rotate_secret: new secret once, both signatures for 24 h, nothing secret audited",
+         c do
+      e = create(c, %{})
+      params = %{org_id: c.org.id, env_id: c.env, id: e.id}
+
+      assert {:ok, %{secret: "whsec_" <> _ = new, previous_secret_valid_until: %DateTime{}} = out} =
+               Ops.run("webhooks.rotate_secret", c.admin, params)
+
+      assert new != e.secret
+
+      assert {:ok, got} = Ops.run("webhooks.get", c.admin, params)
+      refute Map.has_key?(got, :secret)
+      assert got.previous_secret_valid_until == out.previous_secret_valid_until
+
+      {:ok, _} = Computed.put(@writer, c.env, "price", 3)
+      drain()
+      assert_receive {:hook, headers, body}
+      assert [_, _] = String.split(headers["webhook-signature"], " ")
+      # receivers on the old and on the new secret both accept it
+      verify!(headers, body, e.secret)
+      verify!(headers, body, new)
+
+      audit = Repo.all(from a in Ket.Audit.Entry, where: a.op == "webhooks.rotate_secret")
+      assert [row] = audit
+      refute inspect(row) =~ new
+      refute inspect(row) =~ e.secret
+
+      assert {:error, %Error{code: :invalid_input}} =
+               Ops.run("webhooks.rotate_secret", c.admin, Map.put(params, :secret, "nope"))
+    end
+
+    test "after 24 h only the new secret signs", c do
+      e = create(c, %{})
+      {:ok, rotated} = Webhooks.rotate_secret(%{org_id: c.org.id, env_id: c.env}, e.id)
+
+      rotated
+      |> Ecto.Changeset.change(previous_expires_at: DateTime.add(DateTime.utc_now(), -1))
+      |> Repo.update!()
+
+      {:ok, _} = Computed.put(@writer, c.env, "price", 4)
+      drain()
+      assert_receive {:hook, headers, body}
+      assert [_] = String.split(headers["webhook-signature"], " ")
+      verify!(headers, body, rotated.secret)
+    end
+  end
+
   describe "egress guard" do
     test "address classes" do
       assert Egress.blocked({127, 0, 0, 1}, true) == :loopback

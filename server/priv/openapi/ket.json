@@ -6406,8 +6406,16 @@
             "x-struct": null,
             "x-validate": null
           },
+          "previous_secret_valid_until": {
+            "description": "after webhooks.rotate_secret: until then requests are also signed with the old secret",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "secret": {
-            "description": "`whsec_` signing secret; only in the create result",
+            "description": "`whsec_` signing secret; only in the create and rotate_secret results",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -26212,7 +26220,7 @@
         "x-validate": null
       },
       "WebhooksEventTypesOutput": {
-        "description": "{event_types: [{type, subscribable, description, example}]}",
+        "description": "{event_types: [{type, scope, subscribable, description, example}]}",
         "properties": {},
         "title": "WebhooksEventTypesOutput",
         "type": "object",
@@ -32663,7 +32671,7 @@
     "/api/v1/orgs/{org_id}/webhooks/event-types": {
       "get": {
         "callbacks": {},
-        "description": "Every event type Ket sends to webhook endpoints: whether an endpoint can subscribe to it in `events`, what\ntriggers it and an example `data.object`. Every body is the same envelope: id (the webhook-id), type,\napi_version, created_at, org_id, project_id, env_id, actor and data.object.\n",
+        "description": "Every event type Ket sends to webhook endpoints: its scope (`environment`, or `org` for member.*, project.*,\nenvironment.* and sso.connection_changed, which only org-level endpoints receive), whether an endpoint of the\ngiven scope (`env_id`, or none for org-level) can subscribe to it in `events`, what triggers it and an example\n`data.object`. Every body is the same envelope: id (the webhook-id), type, api_version, created_at, org_id,\nproject_id, env_id (both null on org events), actor and data.object (plus data.changes on some).\n",
         "operationId": "webhooks.event_types",
         "parameters": [
           {
@@ -32706,6 +32714,7 @@
                             "id": "cmp_01h455vb4pex5vsknk084sn02q",
                             "value": 42
                           },
+                          "scope": "environment",
                           "subscribable": true,
                           "type": "computed.updated"
                         }
@@ -80613,6 +80622,138 @@
         "x-ket-permission": "compliance:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/webhooks/{id}/rotate-secret": {
+      "post": {
+        "callbacks": {},
+        "description": "Replaces the endpoint's `whsec_` signing secret (generated unless `secret` is given) and returns it once. For\n24 h every request carries two signatures in webhook-signature (space-separated): one with the new secret and\none with the old, so a receiver can switch to the new secret without rejecting a delivery. An agent or MCP\ncaller never passes or sees the secret.\n",
+        "operationId": "webhooks.rotate_secret",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`whk_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`whk_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "Environment id (`env_...`) of an environment endpoint; absent for an org-level one",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secret": {
+                    "description": "`whsec_<base64>`; generated when absent",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Webhooks.RotateSecret.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an org-level endpoint",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "disabled_reason": null,
+                      "enabled": true,
+                      "env_id": null,
+                      "events": [
+                        "member.added"
+                      ],
+                      "id": "whk_01h455vb4pex5vsknk084sn02q",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "previous_secret_valid_until": "2026-03-02T10:00:00.000Z",
+                      "secret": "whsec_c2VjcmV0LWV4YW1wbGUtc2VjcmV0LWV4YW1wbGU=",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "url": "https://example.com/hooks/ket"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpoint"
+                }
+              }
+            },
+            "description": "Rotate a webhook endpoint's secret"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rotate a webhook endpoint's secret",
+        "tags": [
+          "webhooks"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "whk_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an org-level endpoint"
+          }
+        ],
+        "x-ket-permission": "pipelines:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-secret-output": true
       }
     },
     "/api/v1/environments/{env_id}/ai/route": {

@@ -43,7 +43,7 @@ defmodule Ket.Webhooks.Deliver do
       {"user-agent", "Ket-Webhooks/1"},
       {"webhook-id", d.id},
       {"webhook-timestamp", Integer.to_string(ts)},
-      {"webhook-signature", Webhooks.sign(e.secret, d.id, ts, d.body)}
+      {"webhook-signature", Webhooks.signatures(e, d.id, ts, d.body)}
     ]
 
     case send_hook(e.url, headers, d.body) do

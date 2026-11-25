@@ -593,6 +593,7 @@ export const OPS = {
   "webhooks.list": ["GET", "/orgs/{org_id}/webhooks", "List webhook endpoints"],
   "webhooks.preview": ["POST", "/orgs/{org_id}/webhooks/{id}/preview", "Preview a webhook request"],
   "webhooks.redeliver": ["POST", "/orgs/{org_id}/webhooks/{id}/deliveries/{delivery_id}/redeliver", "Redeliver a webhook"],
+  "webhooks.rotate_secret": ["POST", "/orgs/{org_id}/webhooks/{id}/rotate-secret", "Rotate a webhook endpoint's secret"],
   "webhooks.test": ["POST", "/orgs/{org_id}/webhooks/{id}/test", "Send a test webhook"],
   "webhooks.update": ["PATCH", "/orgs/{org_id}/webhooks/{id}", "Update a webhook endpoint"],
 } as const satisfies Record<string, readonly [string, string, string]>;
