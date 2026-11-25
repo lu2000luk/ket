@@ -1,5 +1,5 @@
 // Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
-// registry); AI (track D), the rest of compliance (track E), experiments, policies, marketing and the agent
+// registry); the rest of compliance (track E), experiments, policies, marketing and the agent
 // join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
@@ -7,6 +7,7 @@ import {
   BellRing,
   Blocks,
   BookOpen,
+  Bot,
   Boxes,
   Braces,
   Brain,
@@ -21,11 +22,13 @@ import {
   Fingerprint,
   Flag,
   FolderGit2,
+  Gauge,
   GitBranch,
   GitPullRequest,
   Globe,
   Hourglass,
   KeyRound,
+  KeySquare,
   Layers,
   ListChecks,
   ListFilter,
@@ -36,11 +39,16 @@ import {
   MessageSquareText,
   Package,
   Plug,
+  Route,
+  SearchCode,
+  Server,
   Settings2,
   Share2,
   ShieldCheck,
+  ShieldHalf,
   Sigma,
   SlidersHorizontal,
+  SlidersVertical,
   SquareTerminal,
   Table2,
   Tags,
@@ -100,6 +108,19 @@ export const NAV: NavGroup[] = [
     items: [
       { to: "/flags", label: "nav.flags", icon: Flag, perm: "flags:read", key: "f" },
       { to: "/behavior", label: "nav.behavior", icon: Brain, perm: "experiments:read" },
+    ],
+  },
+  {
+    label: "nav.ai",
+    items: [
+      { to: "/ai/providers", label: "nav.ai_providers", icon: Server, perm: "ai:read" },
+      { to: "/ai/models", label: "nav.ai_models", icon: Bot, perm: "ai:read", key: "m" },
+      { to: "/ai/routing", label: "nav.ai_routing", icon: Route, perm: "ai:read" },
+      { to: "/ai/guardrails", label: "nav.ai_guardrails", icon: ShieldHalf, perm: "ai:read" },
+      { to: "/ai/keys", label: "nav.ai_keys", icon: KeySquare, perm: "keys:read" },
+      { to: "/ai/budgets", label: "nav.ai_budgets", icon: Gauge, perm: "ai:read" },
+      { to: "/ai/search-providers", label: "nav.ai_search", icon: SearchCode, perm: "ai:read" },
+      { to: "/ai/settings", label: "nav.ai_settings", icon: SlidersVertical, perm: "ai:read" },
     ],
   },
   {
