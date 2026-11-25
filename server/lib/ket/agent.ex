@@ -20,13 +20,31 @@ defmodule Ket.Agent do
   auto-mode destructive one) leaves the run `awaiting_approval` with the calls in `pending` and a
   `proposal.created` event each; the member's next message answers them "not applied" and continues. Runs from a
   secret key (`kind='api'`) are not offered yet (the agent actor needs a member).
+
+  Proactive (07 §8.2, §8.3, #115): `Ket.Agent.Anomalies` (hourly scan, `Ket.Agent.Jobs.AnomalyScan`),
+  `Ket.Agent.Findings` (the findings inbox, OD-69 notification gate) and `Ket.Agent.Digests` (weekly digest,
+  `Ket.Agent.Jobs.Digest`), Ops `findings.*` and `digests.*`.
   """
   use Boundary,
-    deps: [Ket.AI, Ket.Actor, Ket.Authz, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
-    exports: [AgentEvent, AgentRun, Store]
+    deps: [
+      Ket.AI,
+      Ket.Actor,
+      Ket.Audit,
+      Ket.Authz,
+      Ket.Crashes,
+      Ket.Error,
+      Ket.Experiments,
+      Ket.Feedback,
+      Ket.ID,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Types.JSON
+    ],
+    exports: [AgentEvent, AgentRun, Anomalies, Digest, Digests, Finding, Findings, Store]
 
   alias Ket.{Actor, Authz, Error}
   alias Ket.Agent.{AgentRun, Run, Store}
+  alias Ket.Agent.Jobs.{AnomalyScan, Digest}
   alias Ket.AI.{AgentModels, Aliases, Snapshot}
 
   @default_budget 2_000_000
@@ -38,6 +56,13 @@ defmodule Ket.Agent do
     do: [
       {Task.Supervisor, name: Ket.Agent.Tasks},
       {DynamicSupervisor, name: Ket.Agent.RunSupervisor, strategy: :one_for_one}
+    ]
+
+  @doc "Oban queues and crontab (`Ket.Jobs`): background agent work, the anomaly scan and the digest sweep."
+  def jobs,
+    do: [
+      queues: [agent: 2],
+      crontab: [AnomalyScan.cron(), Digest.cron()]
     ]
 
   @doc "The PubSub topic of a run's events (07 §5.12)."

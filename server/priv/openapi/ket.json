@@ -1303,6 +1303,22 @@
         "x-struct": "Elixir.Ket.Ops.AI.Requests.GetBody.Output",
         "x-validate": null
       },
+      "FindingsScanResult": {
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FindingsScanResult",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Findings.Scan.Output",
+        "x-validate": null
+      },
       "AiConversationsListOutput": {
         "properties": {
           "conversations": {
@@ -10460,6 +10476,57 @@
         "x-struct": "Elixir.Ket.Ops.Vault.Status.Output",
         "x-validate": null
       },
+      "FindingsSettings": {
+        "properties": {
+          "anomalies_enabled": {
+            "description": "anomaly detection runs in this env",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "anomalies_source": {
+            "description": "default: on for production envs, off for the others (OD-69)",
+            "enum": [
+              "env",
+              "default"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "channels": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "min_severity": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "notify": {
+            "description": "project: send new findings to channels (default false)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FindingsSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Findings.Settings",
+        "x-validate": null
+      },
       "ExperimentsReadoutOutput": {
         "properties": {
           "banners": {
@@ -14116,6 +14183,29 @@
         "x-struct": "Elixir.Ket.Ops.AI.Request",
         "x-validate": null
       },
+      "FindingsPage": {
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FindingsPage",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Findings.List.Output",
+        "x-validate": null
+      },
       "BehaviorSpacesRecomputeOutput": {
         "properties": {
           "env_id": {
@@ -17213,6 +17303,29 @@
         "x-struct": null,
         "x-validate": null
       },
+      "DigestsPage": {
+        "properties": {
+          "digests": {
+            "items": {
+              "$ref": "#/components/schemas/Digest"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DigestsPage",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Digests.List.Output",
+        "x-validate": null
+      },
       "CrashIssueActivity": {
         "properties": {
           "actor_id": {
@@ -17869,6 +17982,70 @@
         "title": "ReleasesDeploysOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Releases.Deploys.Output",
+        "x-validate": null
+      },
+      "Digest": {
+        "properties": {
+          "delivered": {
+            "additionalProperties": true,
+            "description": "{in_app: true, channels: [{type, ok, error?}]}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "facts": {
+            "additionalProperties": true,
+            "description": "the fact sheet: per env users, events, ai, crashes, changes, findings, feedback_topics",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`dig_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "narrative": {
+            "description": "generated (number-validated) or the fact template",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "period_end": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "period_start": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "validator": {
+            "additionalProperties": true,
+            "description": "{source: model | template, attempts, checked, unmatched}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Digest",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Digests.Item",
         "x-validate": null
       },
       "UsersKvListOutput": {
@@ -22088,6 +22265,31 @@
         "x-struct": "Elixir.Ket.Ops.Flags.UploadTargets.Output",
         "x-validate": null
       },
+      "DigestSettings": {
+        "properties": {
+          "channels": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "the weekly digest (Monday 08:00 project time)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DigestSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Digests.Settings",
+        "x-validate": null
+      },
       "CohortsImportCsvOutput": {
         "properties": {
           "accepted": {
@@ -24595,6 +24797,135 @@
         "title": "AiCatalogModel",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.CatalogModel",
+        "x-validate": null
+      },
+      "Finding": {
+        "properties": {
+          "baseline": {
+            "description": "median of the same window over 6 weeks",
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dedup_key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "facts": {
+            "additionalProperties": true,
+            "description": "history, mad, z, relative_change, top 3 contributors {dimension, value, share}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "family": {
+            "enum": [
+              "event_volume",
+              "dau",
+              "crash",
+              "new_issues",
+              "ai_cost",
+              "ai_errors",
+              "script_errors",
+              "srm"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`fnd_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metric": {
+            "additionalProperties": true,
+            "description": "{event} | {issue_id} | {model_alias} | {deployment_id} | {experiment} | {metric}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "notified_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "observed": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "score": {
+            "description": "robust z score (srm: -log10 p)",
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "open",
+              "acknowledged",
+              "dismissed",
+              "resolved"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "description": "generated explanation",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_end": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_start": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Finding",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Findings.Item",
         "x-validate": null
       },
       "FlagsListScheduledChangesOutput": {
@@ -47567,6 +47898,158 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/findings-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns whether anomaly detection runs in the environment (default on for production, off elsewhere, OD-69)\nand the project's finding notification settings: notify (default false: findings stay in the inbox and the\ndigest), min_severity (default warning) and the channels (alert actions, secrets by name).\n",
+        "operationId": "findings.settings_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsSettings"
+                }
+              }
+            },
+            "description": "Get anomaly detection settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get anomaly detection settings",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets anomaly detection for the environment (anomalies_enabled; null returns to the default, on for production)\nand the project's finding notifications: notify (off by default, OD-69: findings only land in the inbox and the\ndigest), min_severity and channels (the crash alert action shapes; *_secret fields name project secrets). When\nnotify is on, each new finding at or above min_severity is sent once to every channel. Omitted keys are kept.\n",
+        "operationId": "findings.settings_update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "anomalies_enabled": {
+                    "description": "this env; null returns to the default (on for production)",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channels": {
+                    "description": "0..10 of discord {url|url_secret}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret}, msteams {url|url_secret}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "min_severity": {
+                    "enum": [
+                      "info",
+                      "warning",
+                      "critical"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "notify": {
+                    "description": "project-wide",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Findings.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsSettings"
+                }
+              }
+            },
+            "description": "Change anomaly detection settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change anomaly detection settings",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/c/v1/values:batch_get": {
       "post": {
         "callbacks": {},
@@ -51228,6 +51711,164 @@
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/digests": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists a project's weekly digests, newest first. Each has the 7-day period, the fact sheet (per production\nenvironment: DAU/WAU, top events, AI requests and spend, crashes and crash-free users, new and regressed\nissues, flag changes, script deploys, experiment changes, top findings, feedback topics, with week-over-week\nchanges), the narrative (generated and number-validated, or the fact template), the validator result and the\ndelivery results. Digests are in-app for every project member.\n",
+        "operationId": "digests.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestsPage"
+                }
+              }
+            },
+            "description": "List weekly digests"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List weekly digests",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "digests"
+        },
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Builds the project's digest for the 7 days ending at period_end (default now) and stores it (a rerun for the\nsame period replaces it): the fact sheet from ClickHouse and the app DB, a narrative of at most 250 words from\nthe ket.agent.fast model whose every number must match the fact sheet (one retry, then the fact template).\nWith deliver it is also sent to the digest channels. The weekly digest runs by itself on Mondays 08:00\nproject time.\n",
+        "operationId": "digests.generate",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "deliver": {
+                    "description": "also send it to the digest channels (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "period_end": {
+                    "description": "end of the 7-day period (default: now, to the hour)",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Digests.Generate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            },
+            "description": "Build a weekly digest now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Build a weekly digest now",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/projects/{project_id}/releases": {
@@ -59475,6 +60116,292 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/findings/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns one finding: the metric family and metric, the window, observed vs baseline, the robust z score,\nseverity, the facts (6-week history, MAD, relative change, top 3 contributors) and the generated summary. Use\nit to start an investigation (the investigate_metric_change prompt takes the metric and period).\n",
+        "operationId": "findings.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fnd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fnd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            },
+            "description": "Get an anomaly finding"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an anomaly finding",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets a finding's status: open, acknowledged, dismissed (a false positive) or resolved. Dismissals are feedback:\nafter 3 dismissals of one metric family in an environment within 14 days, that family needs a z score of 6\ninstead of 5. A resolved finding reopens when the same metric fires again within 24 h; a dismissed one stays\ndismissed.\n",
+        "operationId": "findings.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fnd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fnd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "open",
+                      "acknowledged",
+                      "dismissed",
+                      "resolved"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Findings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            },
+            "description": "Triage an anomaly finding"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Triage an anomaly finding",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/findings": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the findings inbox of an environment, newest first: anomalies the hourly scan detected on event volume\n(top 50 events), daily active users, crash occurrences per issue, new crash issues, AI spend and AI errors per\nmodel alias, script errors per deployment, and experiment sample-ratio mismatches. Each has the observed value,\nthe baseline (median of the same hour-of-week over 6 weeks), a robust z score, severity, facts with the top 3\ncontributors (country, os, client, app version or release) and a generated summary. Filter by status, family\nor severity. Findings are sent nowhere unless the project enabled notifications (findings.settings_update).\n",
+        "operationId": "findings.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "family",
+            "required": false,
+            "schema": {
+              "enum": [
+                "event_volume",
+                "dau",
+                "crash",
+                "new_issues",
+                "ai_cost",
+                "ai_errors",
+                "script_errors",
+                "srm"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "enum": [
+                "info",
+                "warning",
+                "critical"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "acknowledged",
+                "dismissed",
+                "resolved"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsPage"
+                }
+              }
+            },
+            "description": "List anomaly findings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List anomaly findings",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "findings"
+        },
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/audit/verify": {
       "get": {
         "callbacks": {},
@@ -64761,6 +65688,69 @@
         "x-ket-confirm": "production",
         "x-ket-permission": "secrets:write",
         "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/digests/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns one weekly digest: its period, the full fact sheet, the narrative, the number validator result (source\nmodel or template, numbers checked, unmatched tokens) and the delivery results per channel.\n",
+        "operationId": "digests.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dig_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dig_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            },
+            "description": "Get a weekly digest"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a weekly digest",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "project"
       }
     },
@@ -71780,6 +72770,140 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/digest-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns the project's digest settings: enabled (the weekly digest, Monday 08:00 project time; default true) and\nthe delivery channels (none by default: digests are in-app only until a member adds email, webhook or chat\nchannels, OD-69).\n",
+        "operationId": "digests.settings_get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestSettings"
+                }
+              }
+            },
+            "description": "Get digest settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get digest settings",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets the project's digest settings: enabled (the weekly Monday digest) and channels. Digests are in-app for\nevery member; channels send each weekly digest by email (needs KET_SMTP_URL), a webhook (Slack-compatible\nJSON with text, plus digest_id and the period) or Slack, Discord, Teams. *_secret fields name project secrets.\nOmitted keys are kept; channels replaces the whole list.\n",
+        "operationId": "digests.settings_update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "channels": {
+                    "description": "0..10 of email {to}, webhook {url|url_secret, secret?} (Slack-compatible JSON: text), slack {url|url_secret} or {token_secret, channel}, discord {url|url_secret}, msteams {url|url_secret}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Digests.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestSettings"
+                }
+              }
+            },
+            "description": "Change digest settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change digest settings",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/revenue-customers": {
       "get": {
         "callbacks": {},
@@ -77439,6 +78563,78 @@
         "x-ket-permission": "members:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/findings/scan": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs the anomaly scan of an environment now (it also runs by itself at :07 every hour where anomaly detection\nis on) and returns the findings it recorded or updated. Checks the last complete hour (and, with daily, the last\nUTC day) against the same window of the previous 6 weeks; an anomaly needs |z| >= 5, a change of at least 30%\nand a volume of at least 50. Runs even where detection is off. One ClickHouse query per metric family.\n",
+        "operationId": "findings.scan",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "daily": {
+                    "description": "also scan the daily families (daily active users); default false",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Findings.Scan.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsScanResult"
+                }
+              }
+            },
+            "description": "Run the anomaly scan now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run the anomaly scan now",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/conversations/{conversation}/override": {

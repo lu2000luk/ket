@@ -134,6 +134,14 @@ defmodule Ket.Crashes.AlertRules do
 
   # -- validation
 
+  @doc """
+  Validates 0..10 channel actions (the `actions` shape above) of `project_id` for another notifier (anomaly
+  findings, digests); errors name `field`. `{:ok, actions}` normalized.
+  """
+  @spec validate_actions(term(), String.t(), String.t()) :: {:ok, [map()]} | {:error, Error.t()}
+  def validate_actions(actions, project_id, field),
+    do: list(actions, 0, 10, field, &action(stringify(&1), project_id))
+
   defp validate(p, project_id) do
     with {:ok, name} <- name(p["name"]),
          {:ok, match} <- one_of(p["match"] || "any", ~w(any all), "match"),
