@@ -110,7 +110,7 @@ defmodule Ket.Ops.Connectors.Configure do
 
     # a secret ref sends the secret's plaintext to the configured host: only for who may reveal it (never agent/MCP)
     refs? =
-      actor.kind not in [:agent, :mcp] and Ket.Authz.can?(actor, "secrets:reveal", opts[:target])
+      not Ket.Actor.model?(actor) and Ket.Authz.can?(actor, "secrets:reveal", opts[:target])
 
     with {:ok, _c, e, old} <-
            Ket.Connectors.configure(opts[:target], input.id, attrs, actor, secret_refs: refs?) do

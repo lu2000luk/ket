@@ -436,7 +436,7 @@ defmodule Ket.Ops.Scripts.ScratchPromote do
       slug: input.slug,
       name: input.name || input.slug,
       created_by: actor.id,
-      origin: if(actor.kind in [:agent, :mcp], do: "agent", else: "dashboard"),
+      origin: if(Ket.Actor.model?(actor), do: "agent", else: "dashboard"),
       runtime: "js"
     })
   end

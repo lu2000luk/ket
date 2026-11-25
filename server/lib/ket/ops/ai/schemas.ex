@@ -194,7 +194,7 @@ defmodule Ket.Ops.AI.Schemas do
   # a reused secret's plaintext goes to base_url: only for who may reveal it, never agent/MCP (as connector refs)
   def secret_ref_allowed(actor, attrs, target) do
     if not Map.has_key?(attrs, :api_key_secret) or
-         (actor.kind not in [:agent, :mcp] and Ket.Authz.can?(actor, "secrets:reveal", target)),
+         (not Ket.Actor.model?(actor) and Ket.Authz.can?(actor, "secrets:reveal", target)),
        do: :ok,
        else:
          {:error,

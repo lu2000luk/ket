@@ -97,6 +97,16 @@ defmodule KetWeb.MCPTest do
     end
   end
 
+  test "a foreign Origin is 403 unless configured; this host's origin passes", c do
+    {body, h} = modern("server/discover")
+
+    assert post(body, c.pat, [{"origin", "https://evil.test"} | h]).status == 403
+    assert post(body, c.pat, [{"origin", "http://www.example.com"} | h]).status == 200
+
+    Application.put_env(:ket, KetWeb.MCP, origins: ["https://evil.test"])
+    assert post(body, c.pat, [{"origin", "https://evil.test"} | h]).status == 200
+  end
+
   test "401 challenges: no token, a bad one, an sk, a key without the mcp surface", c do
     for token <- [nil, "ket_pat_nope", c.sk, c.rest_only] do
       conn = post(%{"jsonrpc" => "2.0", "id" => 1, "method" => "ping"}, token)

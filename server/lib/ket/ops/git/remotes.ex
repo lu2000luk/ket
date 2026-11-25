@@ -292,7 +292,7 @@ defmodule Ket.Ops.GitRemotes.Common do
       not sends_secret?(t, input, old, env, name) ->
         :ok
 
-      actor.kind not in [:agent, :mcp] and Authz.can?(actor, "secrets:reveal", scope) ->
+      not Ket.Actor.model?(actor) and Authz.can?(actor, "secrets:reveal", scope) ->
         :ok
 
       true ->
@@ -389,7 +389,7 @@ defmodule Ket.Ops.GitRemotes.Common do
   def render(actor, r, secret) do
     out = Remote.render(r)
 
-    if secret && actor.kind not in [:agent, :mcp] && out.webhook,
+    if secret && not Ket.Actor.model?(actor) && out.webhook,
       do: put_in(out.webhook[:secret], secret),
       else: out
   end

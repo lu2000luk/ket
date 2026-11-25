@@ -77,12 +77,14 @@ test("compat: initialize's version and session id ride on later messages; notifi
 
 test("HTTP errors without a JSON-RPC body and bad lines still answer the request", async () => {
   const { out } = await bridge(
-    ["{nope", { jsonrpc: "2.0", id: 7, method: "ping" }],
+    ["{nope", "null", "[1]", { jsonrpc: "2.0", id: 7, method: "ping" }],
     () => new Response("", { status: 429 }),
   );
   assert.equal(out[0].error.code, -32700);
-  assert.equal(out[1].id, 7);
-  assert.equal(out[1].error.code, -32603);
+  assert.equal(out[1].error.code, -32600);
+  assert.equal(out[2].error.code, -32600);
+  assert.equal(out[3].id, 7);
+  assert.equal(out[3].error.code, -32603);
 });
 
 test("headerValue base64-encodes non-ASCII", () => {

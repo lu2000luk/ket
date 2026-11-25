@@ -4,6 +4,8 @@ defmodule Ket.Ops.Environments.IdentityUpdate do
   alias Ket.Ops.Environments.IdentityGet
   alias OpenApiSpex.Schema
 
+  require Ket.Actor
+
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
@@ -50,7 +52,7 @@ defmodule Ket.Ops.Environments.IdentityUpdate do
 
   @impl true
   # turning it off lets any pk caller claim any user (07 §4.7): a model needs a human approval in every env
-  def run(%{kind: kind}, %{require_verified_identity: false}, _opts) when kind in [:agent, :mcp],
+  def run(actor, %{require_verified_identity: false}, _opts) when Ket.Actor.is_model(actor),
     do:
       {:error,
        Ket.Error.new(
