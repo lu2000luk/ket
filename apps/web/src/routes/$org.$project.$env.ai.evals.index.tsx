@@ -180,7 +180,8 @@ function Runs({ create, setCreate }: CreateProps) {
       id: "dataset",
       header: t("aio.dataset"),
       cell: (r) => lookups.datasetName(r.dataset_id),
-      className: "w-40",
+      // below lg the dataset and progress columns give their room to cost and start time
+      className: "hidden w-40 lg:table-cell",
     },
     {
       id: "progress",
@@ -193,7 +194,7 @@ function Runs({ create, setCreate }: CreateProps) {
           className="w-40"
         />
       ),
-      className: "w-48",
+      className: "hidden w-48 lg:table-cell",
     },
     {
       id: "cost",
@@ -950,8 +951,15 @@ function Online({ create, setCreate }: CreateProps) {
   const toggle = useOpMutation<OnlineEval, { env_id: string; id: string; enabled: boolean }>(
     "ai_online_evals.update",
     {
-      onSettled: (_d, _e, v) => setPending(({ [v.id]: _, ...rest }) => rest),
-      onError: (e) => toast.error(e),
+      // drop the optimistic value only once the list shows the saved one, so the switch does not flick back
+      onSuccess: async (_d, v) => {
+        await q.refetch();
+        setPending(({ [v.id]: _, ...rest }) => rest);
+      },
+      onError: (e, v) => {
+        setPending(({ [v.id]: _, ...rest }) => rest);
+        toast.error(e);
+      },
     },
   );
   const canWrite = can(project, "ai:write");

@@ -155,7 +155,6 @@ function Overview() {
           label={t("aio.mean_score")}
           value={cur.meanScore}
           previous={before?.meanScore}
-          series={cols.ys[0]}
           format={pct}
           exact={(n) => n.toFixed(3)}
           loading={total.isPending}
@@ -241,6 +240,8 @@ function Overview() {
                     interval="day"
                     timeZone={project.timezone}
                     format={(n) => `${Math.round(n)}%`}
+                    yMin={0}
+                    yMax={100}
                   />
                 )}
               </ChartFrame>

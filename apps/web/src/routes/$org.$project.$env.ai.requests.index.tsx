@@ -2,6 +2,7 @@
 // ai_requests.list, with URL filters (status, log level, model, and the key / user / conversation / app scopes other
 // pages link with), the time range, a live mode (5 s refetch) and a quick-look drawer; Enter or the drawer's link
 // opens the full request page.
+import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Radio, Search } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -57,14 +58,25 @@ function RequestsPage() {
     if (debounced !== (model ?? "")) setModel(debounced || undefined);
   }, [debounced]);
   const [live, setLive] = useState(false);
-  const [open, setOpen] = useState<AiRequest | null>(null);
+  const [picked, setOpen] = useState<AiRequest | null>(null);
+  const qc = useQueryClient();
+  const input = listInput(env.id, search, bounds);
 
-  const q = useOpPages<{ requests: AiRequest[]; next: string | null }>(
-    "ai_requests.list",
-    listInput(env.id, search, bounds),
-    { staleTime: live ? 0 : 15_000, refetchInterval: live ? 5000 : false },
-  );
+  const q = useOpPages<{ requests: AiRequest[]; next: string | null }>("ai_requests.list", input, {
+    staleTime: live ? 0 : 15_000,
+    refetchInterval: live ? 5000 : false,
+  });
   const rows = q.data?.pages.flatMap((p) => p.requests ?? []);
+  const open = picked && (rows?.find((r) => r.id === picked.id) ?? picked);
+  // a live tick refetches every loaded page: drop back to the first one when live turns on
+  const toggleLive = () => {
+    if (!live)
+      qc.setQueryData<InfiniteData<unknown, string | null>>(
+        ["ai_requests.list", input, "pages"],
+        (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) },
+      );
+    setLive(!live);
+  };
 
   const filters: FilterDef[] = [
     {
@@ -94,9 +106,9 @@ function RequestsPage() {
       header: t("aio.model"),
       cell: (r) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate">{r.requested_model ?? "?"}</span>
+          <span className="min-w-24 truncate">{r.requested_model ?? "?"}</span>
           {r.upstream_model && r.upstream_model !== r.requested_model && (
-            <span className="truncate font-normal text-meta text-muted-foreground">
+            <span className="hidden truncate font-normal text-meta text-muted-foreground lg:inline">
               {r.provider_slug ? `${r.provider_slug} / ` : ""}
               {r.upstream_model}
             </span>
@@ -182,7 +194,7 @@ function RequestsPage() {
             variant={live ? "secondary" : "outline"}
             size="sm"
             aria-pressed={live}
-            onClick={() => setLive(!live)}
+            onClick={toggleLive}
           >
             <Radio aria-hidden className={live ? "text-success-foreground" : undefined} />
             {live ? t("aio.live_on") : t("aio.live")}

@@ -29,6 +29,9 @@ export interface TimeSeriesProps {
   timeZone?: string;
   /** Enter on the crosshair or a click on the plot: the bucket's x value */
   onSelect?: (x: number) => void;
+  /** a fixed y axis (e.g. 0 and 100 for a percentage score), so small moves are not blown up */
+  yMin?: number;
+  yMax?: number;
 }
 
 const withAlpha = (c: string, a: number) =>
@@ -56,6 +59,8 @@ export function TimeSeries({
   interval,
   timeZone: tzIn,
   onSelect,
+  yMin,
+  yMax,
 }: TimeSeriesProps) {
   const timeZone = safeTimeZone(tzIn);
   const box = useRef<HTMLDivElement>(null);
@@ -109,9 +114,11 @@ export function TimeSeries({
       // filled shapes (area, stacked, bars) read as amounts: their y axis starts at zero
       scales: {
         x: { time },
-        ...(mode === "line"
-          ? {}
-          : { y: { range: (_u, min, max) => uPlot.rangeNum(Math.min(0, min), max, 0.1, true) } }),
+        ...(yMin != null && yMax != null
+          ? { y: { range: (): uPlot.Range.MinMax => [yMin, yMax] } }
+          : mode === "line"
+            ? {}
+            : { y: { range: (_u, min, max) => uPlot.rangeNum(Math.min(0, min), max, 0.1, true) } }),
       },
       ...(time && timeZone
         ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), timeZone) }
@@ -161,7 +168,7 @@ export function TimeSeries({
       u.destroy();
       plot.current = null;
     };
-  }, [shown, hidden, mode, width, height, colors, nCurrent, canvas, time, timeZone]);
+  }, [shown, hidden, mode, width, height, colors, nCurrent, canvas, time, timeZone, yMin, yMax]);
 
   if (!canvas)
     return (
