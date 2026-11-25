@@ -285,6 +285,15 @@ jobs:
           version: v0.70.0
           severity: CRITICAL
           exit-code: "1"
+      # 11 §9.2: the entrypoint runs release commands and Ket.CLI commands alike
+      - name: CLI passthrough smoke
+        run: |
+          docker run --rm ket:scan version
+          docker run --rm ket:scan help
+          test "$(docker run --rm ket:scan eval 'IO.puts(1 + 1)')" = 2
+          docker run --rm -e KET_SECRET_KEY_BASE="$(head -c 48 /dev/urandom | base64 -w0)" -e KET_CH_PASSWORD=x \
+            ket:scan doctor --offline
+          docker run --rm ket:scan migrate clickhouse sqlite && exit 1 || test $? -eq 2
       - uses: anchore/sbom-action@v0.24.3
         with:
           image: ket:scan
