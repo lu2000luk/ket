@@ -36,7 +36,7 @@ export function Delta({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-0.5 font-medium text-meta tabular-nums",
+        "inline-flex items-center gap-1 font-medium text-meta tabular-nums",
         good === null
           ? "text-muted-foreground"
           : good
@@ -44,7 +44,7 @@ export function Delta({
             : "text-destructive-foreground",
       )}
     >
-      <Icon aria-hidden className="size-3.5" />
+      <Icon aria-hidden className="size-3 shrink-0" />
       {/* the sign is spelled out: never color alone */}
       {flat ? "0%" : `${delta > 0 ? "+" : "−"}${pct.format(Math.abs(delta))}`}
       <span className="sr-only">{t("kpi.vs_previous")}</span>
@@ -83,7 +83,7 @@ export function KpiCard({
 }) {
   const body = (
     <>
-      <span className="truncate text-meta text-muted-foreground">{label}</span>
+      <span className="truncate font-medium text-meta text-muted-foreground">{label}</span>
       {loading ? (
         <Skeleton className="h-8 w-24" />
       ) : (

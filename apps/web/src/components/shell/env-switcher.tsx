@@ -118,7 +118,7 @@ export function ScopeSwitcher({ scope, rail = false }: { scope: Scope; rail?: bo
         >
           <PopoverPrimitive.Popup
             aria-label={t("switcher.label")}
-            className="flex w-72 origin-(--transform-origin) flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-float outline-none transition-[scale,opacity] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none"
+            className="flex w-72 origin-(--transform-origin) flex-col overflow-hidden rounded-xl border border-popover-border bg-popover text-popover-foreground outline-none transition-[scale,opacity] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none"
           >
             <Command
               items={groups}

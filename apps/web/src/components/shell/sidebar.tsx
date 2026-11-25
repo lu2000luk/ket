@@ -428,7 +428,7 @@ export function NavGroup({
             aria-hidden
             data-instant={instant || undefined}
             className={cn(
-              "size-3 shrink-0 opacity-60 transition-transform duration-(--duration-fast) ease-out group-hover/sec:opacity-100 data-instant:transition-none motion-reduce:transition-none",
+              "size-3 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) ease-out group-hover/sec:text-foreground data-instant:transition-none motion-reduce:transition-none",
               open && "rotate-90",
             )}
           />
@@ -492,7 +492,7 @@ export function NavLink({
       aria-current={active ? "page" : undefined}
       aria-label={rail ? children : undefined}
       className={cn(
-        "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-body text-sidebar-foreground outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
+        "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-body text-sidebar-foreground outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground",
         "data-active:bg-sidebar-accent data-active:font-medium data-active:text-foreground data-active:[&_svg]:text-foreground",
         nested && "ps-8",
         pin && pins && "group-hover/row:pe-7",
@@ -582,7 +582,7 @@ function HelpMenu({ rail, onShortcuts }: { rail: boolean; onShortcuts: () => voi
         aria-label={rail ? t("shell.help") : undefined}
         title={rail ? t("shell.help") : undefined}
         className={cn(
-          "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-body text-sidebar-foreground outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/60 [&_svg]:size-4 [&_svg]:text-muted-foreground",
+          "flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-body text-sidebar-foreground outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/60 [&_svg]:size-4 [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground",
           rail && "size-8 justify-center px-0",
         )}
       >

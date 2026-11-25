@@ -7,6 +7,7 @@ import {
   Scripts,
   useRouter,
 } from "@tanstack/react-router";
+import { LucideProvider } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { ReauthDialog } from "@/components/shell/reauth-dialog";
 import { NotFound, RouteError } from "@/components/states";
@@ -74,11 +75,15 @@ function RootComponent() {
   }, [api, queryClient, router]);
 
   return (
-    <ToastProvider>
-      <TooltipProvider>
-        <Outlet />
-        <ReauthDialog />
-      </TooltipProvider>
-    </ToastProvider>
+    // DESIGN.md "Icons": a 1.5 CSS px stroke at every icon size (Lucide scales its stroke with the size otherwise)
+    <LucideProvider strokeWidth={1.5} nonScalingStroke>
+      <ToastProvider>
+        {/* 400 ms before the first tooltip, then neighbors open instantly for 300 ms */}
+        <TooltipProvider delay={400} timeout={300}>
+          <Outlet />
+          <ReauthDialog />
+        </TooltipProvider>
+      </ToastProvider>
+    </LucideProvider>
   );
 }

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
-import { t } from "@/lib/i18n";
+import { locale, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { canvasSupported, DataTable } from "./chart-frame";
 import { type Columns, downsample, pointsBudget, stack } from "./data";
@@ -29,6 +29,13 @@ export interface TimeSeriesProps {
   timeZone?: string;
   /** Enter on the crosshair or a click on the plot: the bucket's x value */
   onSelect?: (x: number) => void;
+}
+
+/** One-row x tick labels (DESIGN.md "Charts"): hours within two days, days within a year, else months. */
+export function axisDateFormat(spanSeconds: number): Intl.DateTimeFormatOptions {
+  if (spanSeconds <= 2 * 86_400) return { hour: "numeric" };
+  if (spanSeconds <= 400 * 86_400) return { month: "short", day: "numeric" };
+  return { month: "short", year: "numeric" };
 }
 
 const withAlpha = (c: string, a: number) =>
@@ -106,17 +113,46 @@ export function TimeSeries({
       height,
       legend: { show: false },
       cursor: { drag: { x: true, y: false }, points: { size: 6 } },
-      scales: { x: { time } },
+      scales: {
+        x: { time },
+        // area and bar charts start at zero (a shaded area implies magnitude); lines may fit the data
+        ...(mode === "line"
+          ? {}
+          : {
+              y: {
+                range: (_u: uPlot, min: number, max: number): uPlot.Range.MinMax => {
+                  const lo = Math.min(0, min);
+                  const hi = max > lo ? max : lo + 1;
+                  return [lo, hi + (hi - lo) * 0.05];
+                },
+              },
+            }),
+      },
       ...(time && timeZone
         ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), timeZone) }
         : {}),
       axes: [
-        // horizontal gridlines only (DESIGN.md "Charts"); the x axis keeps its tick labels
-        { stroke: ink, grid: { show: false }, ticks: { show: false } },
+        // horizontal gridlines only (DESIGN.md "Charts"); at most 7 x labels on one row, 3-5 y ticks
+        {
+          stroke: ink,
+          grid: { show: false },
+          ticks: { show: false },
+          space: (_u, _i, _min, _max, dim) => Math.max(56, dim / 7),
+          ...(time
+            ? {
+                values: (u: uPlot, splits: number[]) => {
+                  const span = (u.scales.x.max ?? 0) - (u.scales.x.min ?? 0);
+                  const f = new Intl.DateTimeFormat(locale, { ...axisDateFormat(span), timeZone });
+                  return splits.map((v) => f.format(new Date(v * 1000)));
+                },
+              }
+            : {}),
+        },
         {
           stroke: ink,
           grid: { stroke: withAlpha(ink, 0.18), width: 1 },
           ticks: { show: false },
+          space: (_u, _i, _min, _max, dim) => Math.max(32, dim / 4),
           values: (_u, vals) => vals.map((v) => fmtRef.current(v)),
           size: 56,
         },
@@ -199,6 +235,19 @@ export function TimeSeries({
 
   return (
     <div className="flex flex-col gap-2">
+      <Legend
+        labels={shown.labels}
+        colors={colors}
+        nCurrent={nCurrent}
+        hidden={hidden}
+        onToggle={(k) =>
+          setHidden((h) => {
+            const n = new Set(h);
+            n.has(k) ? n.delete(k) : n.add(k);
+            return n;
+          })
+        }
+      />
       <div
         className="relative rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         role="application"
@@ -221,7 +270,7 @@ export function TimeSeries({
         <div ref={box} />
         {idx !== null && shown.xs[idx] !== undefined && (
           <div
-            className="pointer-events-none absolute top-2 z-10 min-w-40 max-w-72 rounded-md border bg-popover p-2 text-popover-foreground text-xs shadow-md"
+            className="pointer-events-none absolute top-2 z-10 min-w-40 max-w-72 rounded-md border border-popover-border bg-popover p-2 text-popover-foreground text-xs"
             style={{ left: Math.max(0, Math.min(tipLeft + 64, width - 288)) }}
           >
             <div className="mb-1 font-medium">{fmtX(shown.xs[idx])}</div>
@@ -248,19 +297,6 @@ export function TimeSeries({
           </div>
         )}
       </div>
-      <Legend
-        labels={shown.labels}
-        colors={colors}
-        nCurrent={nCurrent}
-        hidden={hidden}
-        onToggle={(k) =>
-          setHidden((h) => {
-            const n = new Set(h);
-            n.has(k) ? n.delete(k) : n.add(k);
-            return n;
-          })
-        }
-      />
       <span className="sr-only" aria-live="polite">
         {idx !== null && shown.xs[idx] !== undefined
           ? [
@@ -298,7 +334,7 @@ export function Legend({
     <span
       aria-hidden
       className={cn(
-        "inline-block h-2 w-3 shrink-0 rounded-sm",
+        "inline-block size-2 shrink-0 rounded-[2px]",
         k >= nCurrent && "border border-dashed bg-transparent!",
       )}
       style={{
@@ -308,7 +344,7 @@ export function Legend({
     />
   );
   return (
-    <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-sm">
+    <ul className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-meta">
       {labels.map((raw, k) => {
         const l = raw || t("insights.none_value");
         return (

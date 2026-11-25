@@ -1,5 +1,5 @@
 // Chart colors come from the `--chart-1…--chart-10` CSS variables (08 §2.2), read with getComputedStyle once per
-// theme change (canvas cannot read CSS variables); `.dark` on <html> is the theme switch.
+// theme change (canvas cannot read CSS variables); `.dark`, `data-base` and `data-accent` on <html> switch it.
 import { useEffect, useState } from "react";
 
 // the tokens' values (styles.css `--chart-*`): the same order in light and dark, every mark ≥ 3:1 on the content
@@ -29,7 +29,10 @@ export function useChartColors(): string[] {
   useEffect(() => {
     if (typeof MutationObserver === "undefined") return;
     const mo = new MutationObserver(() => setColors(readChartColors()));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "data-base", "data-accent"],
+    });
     return () => mo.disconnect();
   }, []);
   return colors;

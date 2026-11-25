@@ -8,7 +8,7 @@ export function Kbd({
   return (
     <kbd
       className={cn(
-        "pointer-events-none inline-flex h-5 min-w-5 select-none items-center justify-center gap-1 rounded-[.25rem] bg-muted px-1 font-medium font-sans text-muted-foreground text-xs [&_svg:not([class*='size-'])]:size-3",
+        "pointer-events-none inline-flex h-4.5 min-w-4.5 select-none items-center justify-center gap-1 rounded-sm border border-gray-400 bg-muted px-1 font-sans text-micro text-muted-foreground [&_svg:not([class*='size-'])]:size-3",
         className,
       )}
       data-slot="kbd"

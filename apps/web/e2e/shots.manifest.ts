@@ -213,6 +213,22 @@ export const SHOTS: Shot[] = [
     storage: { "ket:panel:sidebar": "rail" },
     ops: { "flags.list": { flags: [], next: null } },
   },
+  {
+    // the stone base in light too (dark is stone by default)
+    area: "shell",
+    name: "overview-stone",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:theme:base": "stone" },
+  },
+  {
+    // a non-default theme (DESIGN.md "Theming"): slate base, blue accent
+    area: "shell",
+    name: "overview-slate-blue",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:theme:base": "slate", "ket:theme:accent": "blue" },
+  },
   { area: "shell", name: "org", route: "/acme" },
   { area: "shell", name: "account-profile", route: "/account/profile" },
   { area: "shell", name: "account-appearance", route: "/account/appearance" },

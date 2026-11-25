@@ -1,12 +1,14 @@
 // The dashboard chrome (08 §2.5, §2.11, DESIGN.md "Shell" and "Sidebar"): the sidebar (`sidebar.tsx`: switcher, env
 // pill, search, pinned pages, collapsible sections, help and member; 224 px, a 56 px rail with `[`, a drawer below
-// `md`), a 48 px top bar with the breadcrumb (Org / Project / Env / Page), page actions and the pin button, the
-// command palette, shortcut sheet, scratchpad and Op runner.
+// `md`) sits on the app frame; the content is an inset panel (8 px from the window and the sidebar, radius 12, a
+// hairline border, one tone brighter) holding a 48 px top bar with the breadcrumb (Org / Project / Env / Page, or the
+// page's own crumbs), page actions and the pin button. Also the command palette, shortcut sheet, scratchpad and Op
+// runner.
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Menu as MenuIcon, Pin, PinOff, Search } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Breadcrumb, type Crumb } from "@/components/page";
+import { Breadcrumb, type Crumb, PageCrumbs } from "@/components/page";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
@@ -85,6 +87,7 @@ export function AppShell({
   const [rail, setRailState] = useState(initialRail);
   const [drawer, setDrawer] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [pageCrumbs, setPageCrumbs] = useState<Crumb[] | null>(null);
   const base = envBase(scope);
   const pathname = useLocation({ select: (l) => l.pathname });
   const pins = usePins(scope.me.member.id, scope.project?.id);
@@ -146,10 +149,12 @@ export function AppShell({
     ...(scope.env && base ? [{ label: scope.env.name, href: base }] : []),
   ];
   const page = pageLabel(pathname, base);
-  if (page && pathname !== base) crumbs.push({ label: page });
+  // a page's own crumbs (PageHeader `breadcrumb`) replace the area label, so the path shows once
+  if (pageCrumbs?.length) crumbs.push(...pageCrumbs);
+  else if (page && pathname !== base) crumbs.push({ label: page });
 
   return (
-    <div className="flex h-dvh min-w-0" data-env-kind={scope.env?.kind}>
+    <div className="flex h-dvh min-w-0 bg-frame" data-env-kind={scope.env?.kind}>
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
@@ -158,8 +163,9 @@ export function AppShell({
       </a>
       <aside
         data-rail={rail || undefined}
+        data-slot="sidebar"
         className={cn(
-          "hidden shrink-0 flex-col border-sidebar-border border-e bg-sidebar text-sidebar-foreground md:flex",
+          "hidden shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex",
           rail ? "w-(--sidebar-rail)" : "w-(--sidebar-w)",
         )}
       >
@@ -182,8 +188,9 @@ export function AppShell({
           />
         </SheetPopup>
       </Sheet>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-(--topbar-h) min-w-0 shrink-0 items-center gap-2 border-b border-t-2 border-t-(--env-accent) bg-background px-3 lg:px-4">
+      {/* the content floats in the frame: inset 8, radius 12, a hairline border, no shadow */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:my-2 md:me-2 md:rounded-3xl md:border">
+        <header className="flex h-(--topbar-h) min-w-0 shrink-0 items-center gap-2 border-b bg-background px-3 lg:px-4">
           <Button
             size="icon-sm"
             variant="ghost"
@@ -219,7 +226,9 @@ export function AppShell({
           </Button>
         </header>
         <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto outline-none">
-          <ActionsSlot.Provider value={slot}>{children}</ActionsSlot.Provider>
+          <PageCrumbs.Provider value={setPageCrumbs}>
+            <ActionsSlot.Provider value={slot}>{children}</ActionsSlot.Provider>
+          </PageCrumbs.Provider>
         </main>
       </div>
       <CommandPalette

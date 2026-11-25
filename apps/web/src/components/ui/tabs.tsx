@@ -10,11 +10,16 @@ import {
   segmentedControlItemSizeClassNames,
 } from "@/components/ui/segmented-control";
 
-type TabsVariant = "default" | "underline";
+// DESIGN.md "Tabs": navigation tabs are underline only (36 row, 13/500, gap 20, a neutral 2px indicator, horizontal
+// scroll, never wrap). `variant="segmented"` is the segmented control look, for view modes only.
+type TabsVariant = "default" | "underline" | "segmented";
 type TabsSize = SegmentedControlSize;
 
-const TabsListContext: React.Context<TabsSize> =
-  React.createContext<TabsSize>("default");
+const TabsListContext: React.Context<{ size: TabsSize; segmented: boolean }> =
+  React.createContext<{ size: TabsSize; segmented: boolean }>({
+    size: "default",
+    segmented: false,
+  });
 
 export function Tabs({
   className,
@@ -23,7 +28,7 @@ export function Tabs({
   return (
     <TabsPrimitive.Root
       className={cn(
-        "flex flex-col gap-2 data-[orientation=vertical]:flex-row",
+        "flex min-w-0 flex-col gap-4 data-[orientation=vertical]:flex-row",
         className,
       )}
       data-slot="tabs"
@@ -42,29 +47,32 @@ export function TabsList({
   size?: TabsSize;
   variant?: TabsVariant;
 }): React.ReactElement {
+  const segmented = variant === "segmented";
   return (
     <TabsPrimitive.List
       className={cn(
-        "relative z-0 flex w-fit items-center justify-center gap-x-0.5 text-muted-foreground",
-        "data-[orientation=vertical]:flex-col",
-        variant === "default"
-          ? "rounded-lg bg-muted p-0.5 text-muted-foreground"
-          : "data-[orientation=vertical]:px-1 data-[orientation=horizontal]:py-1 *:data-[slot=tabs-tab]:hover:bg-accent",
+        "relative z-0 flex items-center text-muted-foreground",
+        "data-[orientation=vertical]:flex-col data-[orientation=vertical]:items-stretch",
+        segmented
+          ? "w-fit justify-center gap-x-0.5 rounded-lg bg-muted p-0.5"
+          : "w-full min-w-0 gap-x-5 overflow-x-auto border-b [scrollbar-width:none] data-[orientation=vertical]:w-fit data-[orientation=vertical]:gap-y-1 data-[orientation=vertical]:border-e data-[orientation=vertical]:border-b-0",
         className,
+        !segmented && "flex-nowrap!",
       )}
       data-size={size}
       data-slot="tabs-list"
+      data-variant={segmented ? "segmented" : "underline"}
       {...props}
     >
-      <TabsListContext.Provider value={size}>
+      <TabsListContext.Provider value={{ size, segmented }}>
         {children}
       </TabsListContext.Provider>
       <TabsPrimitive.Indicator
         className={cn(
-          "absolute bottom-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) -translate-y-(--active-tab-bottom) transition-[width,translate] duration-200 ease-in-out motion-reduce:transition-none",
-          variant === "underline"
-            ? "z-10 bg-primary data-[orientation=horizontal]:h-0.5 data-[orientation=vertical]:w-0.5 data-[orientation=vertical]:-translate-x-px data-[orientation=horizontal]:translate-y-px"
-            : cn("-z-1", segmentedControlIndicatorSurfaceClassName),
+          "absolute bottom-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) -translate-y-(--active-tab-bottom) transition-[width,translate] duration-200 ease-out motion-reduce:transition-none",
+          segmented
+            ? cn("-z-1", segmentedControlIndicatorSurfaceClassName)
+            : "z-10 bg-foreground data-[orientation=horizontal]:h-0.5 data-[orientation=vertical]:w-0.5 data-[orientation=vertical]:-translate-x-px",
         )}
         data-slot="tab-indicator"
       />
@@ -79,15 +87,20 @@ export function TabsTab({
 }: TabsPrimitive.Tab.Props & {
   size?: TabsSize;
 }): React.ReactElement {
-  const contextSize: TabsSize = React.useContext(TabsListContext);
-  const resolvedSize: TabsSize = size ?? contextSize;
+  const ctx = React.useContext(TabsListContext);
+  const resolvedSize: TabsSize = size ?? ctx.size;
 
   return (
     <TabsPrimitive.Tab
       className={cn(
-        "relative flex shrink-0 grow cursor-pointer items-center justify-center whitespace-nowrap rounded-md border border-transparent font-medium text-base outline-none transition-[color,background-color,box-shadow] hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-[orientation=vertical]:w-full data-[orientation=vertical]:justify-start data-active:text-foreground data-disabled:opacity-64 sm:text-sm",
-        segmentedControlItemLayoutClassName,
-        segmentedControlItemSizeClassNames[resolvedSize],
+        "relative flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-disabled:pointer-events-none data-active:text-foreground data-disabled:opacity-64",
+        ctx.segmented
+          ? cn(
+              "grow justify-center rounded-sm border border-transparent",
+              segmentedControlItemLayoutClassName,
+              segmentedControlItemSizeClassNames[resolvedSize],
+            )
+          : "h-9 gap-1.5 text-sm data-[orientation=vertical]:h-8 data-[orientation=vertical]:px-3 [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
         className,
       )}
       data-size={resolvedSize}

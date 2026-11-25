@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Keyboard, LogOut, UserRound } from "lucide-react";
+import { Keyboard, LogOut, Palette, SwatchBook, UserRound } from "lucide-react";
 import { useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -11,11 +11,27 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
   MenuTrigger,
 } from "@/components/ui/menu";
 import { t } from "@/lib/i18n";
 import type { Me } from "@/lib/session";
-import { getTheme, setTheme, type Theme } from "@/lib/theme";
+import {
+  ACCENTS,
+  type Accent,
+  BASES,
+  type Base,
+  getAccent,
+  getBase,
+  getTheme,
+  SWATCH,
+  setAccent,
+  setBase,
+  setTheme,
+  type Theme,
+} from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 // code points, not UTF-16 units, so "😀 Ada" does not render a lone surrogate; "?" when nothing is left
@@ -39,9 +55,18 @@ export function UserMenu({
 }) {
   const navigate = useNavigate();
   const [theme, setThemeState] = useState<Theme>(getTheme);
+  const [base, setBaseState] = useState<Base>(getBase);
+  const [accent, setAccentState] = useState<Accent>(getAccent);
   return (
-    // the sidebar's theme button may have changed the theme since the last open
-    <Menu onOpenChange={(open) => open && setThemeState(getTheme())}>
+    // the sidebar's theme button (or the appearance page) may have changed the theme since the last open
+    <Menu
+      onOpenChange={(open) => {
+        if (!open) return;
+        setThemeState(getTheme());
+        setBaseState(getBase());
+        setAccentState(getAccent());
+      }}
+    >
       <MenuTrigger
         className={cn(
           "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
@@ -85,6 +110,55 @@ export function UserMenu({
           <MenuRadioItem value="dark">{t("appearance.dark")}</MenuRadioItem>
           <MenuRadioItem value="system">{t("appearance.system")}</MenuRadioItem>
         </MenuRadioGroup>
+        <MenuSub>
+          <MenuSubTrigger>
+            <Palette aria-hidden />
+            {t("appearance.base")}
+          </MenuSubTrigger>
+          <MenuSubPopup>
+            <MenuRadioGroup
+              value={base}
+              onValueChange={(v: Base) => {
+                setBase(v);
+                setBaseState(v);
+              }}
+            >
+              {BASES.map((b) => (
+                <MenuRadioItem key={b} value={b}>
+                  {t(`appearance.base_${b}`)}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuSubPopup>
+        </MenuSub>
+        <MenuSub>
+          <MenuSubTrigger>
+            <SwatchBook aria-hidden />
+            {t("appearance.accent")}
+          </MenuSubTrigger>
+          <MenuSubPopup>
+            <MenuRadioGroup
+              value={accent}
+              onValueChange={(v: Accent) => {
+                setAccent(v);
+                setAccentState(v);
+              }}
+            >
+              {ACCENTS.map((a) => (
+                <MenuRadioItem key={a} value={a}>
+                  <span className="flex items-center gap-2">
+                    <span
+                      aria-hidden
+                      className="size-3 rounded-full"
+                      style={{ background: SWATCH[a] }}
+                    />
+                    {t(`appearance.accent_${a}`)}
+                  </span>
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuSubPopup>
+        </MenuSub>
         <MenuSeparator />
         <MenuItem onClick={() => void navigate({ to: "/logout" })}>
           <LogOut aria-hidden />

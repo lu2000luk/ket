@@ -220,9 +220,7 @@ function TabLink({
       aria-current={on ? "page" : undefined}
       className={cn(
         "flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4",
-        on
-          ? "bg-background text-foreground shadow-xs"
-          : "text-muted-foreground hover:text-foreground",
+        on ? "bg-background text-foreground" : "text-muted-foreground hover:text-foreground",
       )}
     >
       {icon}
@@ -683,9 +681,7 @@ function BlobView({ refName, path, blame }: { refName: string; path: string; bla
                   onClick={() => setPreview(p)}
                   className={cn(
                     "rounded-md px-2.5 py-0.5 font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                    preview === p
-                      ? "bg-background shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
+                    preview === p ? "bg-background" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {p ? t("repo.preview") : t("repo.source")}
