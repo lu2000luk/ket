@@ -4,7 +4,7 @@ defmodule Ket.Experiments.E2ETest do
   # results with guardrails (one-sided harm test, banners, the webhook alert once per new breach, the opt-in stop),
   # the readout, and the lifecycle draft -> running -> stopped -> concluded with conclude shipping the winner through
   # flags.update; over Ops, REST (`/api/v1`) and an MCP actor. Oban and the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Experiments, Ops, Tenancy}
   alias Ket.Experiments.Experiment

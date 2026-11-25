@@ -4,7 +4,7 @@ defmodule Ket.Policies.ServingTest do
   # every combination) reference solver does; hysteresis and dwell, changed-only User Store writes, stale and
   # incremental runs, caps, cosine scoring; the `policy` flag rule (validation, step 7p in the evaluator); the
   # lifecycle, assignment, explain and preview Ops. Oban and the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
 

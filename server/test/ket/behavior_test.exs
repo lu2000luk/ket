@@ -3,7 +3,7 @@ defmodule Ket.BehaviorTest do
   # real migrations. The vectors are checked against a reference computation in Elixir over the same fixture
   # (02 §9.6 formulas): raw rates, log1p z-scores with population statistics, tf-idf with L2 rows, and the PCA
   # projection and nearest centroid with the stored artifacts. Oban and the app env are node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   import Ecto.Query, only: [from: 2]
 

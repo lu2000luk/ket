@@ -3,7 +3,7 @@ defmodule Ket.Experiments.GuardsTest do
   # rule's control group is tagged by the evaluator; a regression (crash rate, a library metric, AI errors, an
   # absolute cap) halts the plan through the experiments stats engine (OD-54). Oban and the app env are
   # node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Experiments, Ops, Tenancy}
   alias Ket.Audit.Entry

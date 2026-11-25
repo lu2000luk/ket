@@ -1,7 +1,7 @@
 defmodule Ket.Crashes.CrashOpsTest do
   # crash_settings.*, crashes.list / crashes.get against a real ClickHouse, crashes.spool_status and the spool
   # janitor sweep. The app env (boot ch_url, :ingest wal_dir) is node-global: not async.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Ops, Tenancy}
   alias Ket.Audit.Entry

@@ -1,6 +1,6 @@
 defmodule Ket.Users.UnmergeTest do
   # `users.unmerge` end to end on ClickHouse: merge, squash, unmerge, and the events come back apart.
-  use Ket.RepoCase, async: false
+  use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Error, Ops, Tenancy}
   alias Ket.Insights.Cache

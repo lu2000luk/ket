@@ -1,7 +1,7 @@
 defmodule Ket.Insights.TrendsMoreTest do
   # Trends maths and display options beyond 02 §10.2 (count per actor, first time, p75, cumulative, smoothing,
   # compare_to, DAU/MAU) and automatic sampling, on real ClickHouse with hand-computed expectations.
-  use ExUnit.Case, async: false
+  use Ket.AnalyticsCase
 
   alias Ket.Insights
   alias Ket.QueryFixture, as: F
@@ -60,10 +60,11 @@ defmodule Ket.Insights.TrendsMoreTest do
         over
       )
 
-    Insights.run(
-      ast,
+    ast
+    |> Insights.run(
       [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now] ++ opts
     )
+    |> parity(ast)
   end
 
   defp run!(fx, over, opts \\ []) do
