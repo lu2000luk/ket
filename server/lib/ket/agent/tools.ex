@@ -25,6 +25,7 @@ defmodule Ket.Agent.Tools do
   `Ket.Ops` and its catalog are called at runtime (`Module.concat`), as the scripts bridge does: the Ops boundary
   depends on this one for the `agent.*` Ops.
   """
+  alias Ket.Agent.Guards
   alias Ket.Error
 
   @inline_max 16_000
@@ -236,11 +237,18 @@ defmodule Ket.Agent.Tools do
       else: input
   end
 
-  # reads (and simulations the model asks for) always run; the rest by the run mode (moduledoc table)
+  # the authoring guards first (07 §5.9); then reads (and simulations the model asks for) always run, the rest by
+  # the run mode (moduledoc table)
   defp by_mode(ctx, op, args) do
-    if op.risk == :read or (op.dry_run and args["dry_run"] == true),
-      do: run_op(ctx, op, args),
-      else: write(ctx.run.mode, ctx, op, args)
+    case Guards.check(ctx, op, args) do
+      :ok ->
+        if op.risk == :read or (op.dry_run and args["dry_run"] == true),
+          do: run_op(ctx, op, args),
+          else: write(ctx.run.mode, ctx, op, args)
+
+      {:error, %Error{} = e} ->
+        {:done, Map.put(error_result(e), "ms", 0)}
+    end
   end
 
   defp write(:ask, _ctx, op, _args),
@@ -252,9 +260,11 @@ defmodule Ket.Agent.Tools do
   defp write(:dry_run, _ctx, op, _args),
     do: refused(:unsupported_feature, "#{op.name} cannot be simulated, and this run is a dry run")
 
-  # 07 §5.7: auto applies only W Ops with `confirm: :never`; anything confirm-marked becomes a proposal
-  defp write(:auto, %{production: false} = ctx, %{risk: :write, confirm: :never} = op, args),
-    do: run_op(ctx, op, args)
+  # 07 §5.7: auto applies only W Ops with `confirm: :never` (or `:production`, which a non-production env does not
+  # trigger: the 07 §4.7 gate in `Ket.Ops`); anything else confirm-marked becomes a proposal
+  defp write(:auto, %{production: false} = ctx, %{risk: :write, confirm: c} = op, args)
+       when c in [:never, :production],
+       do: run_op(ctx, op, args)
 
   defp write(_mode, _ctx, op, args),
     do: {:pending, %{"op" => op.name, "input" => args, "risk" => to_string(op.risk)}}
@@ -269,7 +279,12 @@ defmodule Ket.Agent.Tools do
 
     case result do
       {:ok, out} ->
-        stored(ctx, op, out, ms)
+        {:done, r} = stored(ctx, op, out, ms)
+
+        case Guards.evidence(op, args, out) do
+          [] -> {:done, r}
+          ev -> {:done, Map.put(r, "evidence", ev)}
+        end
 
       {:error, %Error{} = e} ->
         {:done, Map.put(error_result(e), "ms", ms)}
