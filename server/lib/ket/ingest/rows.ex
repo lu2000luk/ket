@@ -462,7 +462,12 @@ defmodule Ket.Ingest.Rows do
   @spec verify(DBConnection.conn(), table()) ::
           :ok | {:error, {expected :: list(), actual :: list()}}
   def verify(conn, table) do
-    %{rows: rows} = Ket.Analytics.query!({"DESCRIBE TABLE #{table}", %{}}, conn: conn)
+    rows =
+      case Ket.Analytics.describe(table, conn: conn) do
+        {:ok, rows} -> rows
+        {:error, %{__exception__: true} = e} -> raise e
+        {:error, e} -> raise RuntimeError, "analytics describe failed: #{inspect(e)}"
+      end
 
     actual =
       for [name, type | _] <- rows,

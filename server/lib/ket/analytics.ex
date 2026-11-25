@@ -15,11 +15,22 @@ defmodule Ket.Analytics do
   """
   use Boundary,
     deps: [Ket.CH, Ket.Config, Ket.Error],
-    exports: [Backend, Capabilities, Dialect, Error, Result, Schema]
+    exports: [
+      Backend,
+      Capabilities,
+      Dialect,
+      Error,
+      Janitor,
+      Jobs.Backup,
+      Result,
+      Rollups,
+      Schema
+    ]
 
-  alias Ket.Analytics.{Capabilities, Error, Result}
+  alias Ket.Analytics.{Capabilities, Error, Janitor, Result}
+  alias Ket.Analytics.Jobs.Backup
 
-  @backends %{clickhouse: Ket.Analytics.CH}
+  @backends %{clickhouse: Ket.Analytics.CH, duckdb: Ket.Analytics.DuckDB}
 
   @doc "The backend names `KET_ANALYTICS_DB` accepts (each later backend issue adds its own)."
   @spec names() :: [atom]
@@ -147,6 +158,20 @@ defmodule Ket.Analytics do
   @doc "Progress of the running statements whose query id starts with `prefix` (`%{}` when unknown)."
   @spec progress(String.t(), keyword) :: map
   def progress(prefix, opts \\ []), do: backend().progress(prefix, opts)
+
+  @doc "The columns of `table` as `[name, logical type]` rows (the ingest boot check, `Ket.Ingest.Rows.verify/2`)."
+  @spec describe(String.t() | atom, keyword) :: {:ok, [list]} | {:error, term}
+  def describe(table, opts \\ []), do: backend().describe(table, opts)
+
+  @doc """
+  A backup of an embedded analytics database (`{:ok, path}`); `{:ok, :none}` on a server backend, which its own
+  tooling backs up. Options: `:keep` (copies kept), `:dir`, `:conn`.
+  """
+  @spec backup(keyword) :: {:ok, term} | {:error, term}
+  def backup(opts \\ []), do: backend().backup(opts)
+
+  @doc "This context's `Ket.Jobs` contribution: the hourly TTL janitor and the daily embedded backup (`ch_maint`)."
+  def jobs, do: [crontab: [Janitor.cron(), Backup.cron()]]
 
   # ---- SQL editor isolation (02 §10.7.4) ----
 

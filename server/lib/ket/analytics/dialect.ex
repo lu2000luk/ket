@@ -81,4 +81,9 @@ defmodule Ket.Analytics.Dialect do
 
   # statement level
   @callback explain_estimate(sql) :: sql
+
+  # backends without native TTLs (`Ket.Analytics.Janitor`): the predicate of rows a ClickHouse TTL expression has
+  # expired by the `{now:DateTime64(3)}` parameter
+  @callback ttl_expired(ch_ttl :: sql) :: sql
+  @optional_callbacks ttl_expired: 1
 end

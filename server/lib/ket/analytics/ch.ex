@@ -288,6 +288,16 @@ defmodule Ket.Analytics.CH do
     :exit, _ -> %{}
   end
 
+  @impl true
+  def describe(table, opts) do
+    with {:ok, %Result{rows: rows}} <- query({"DESCRIBE TABLE #{table}", %{}}, opts),
+         do: {:ok, for([name, type | _] <- rows, do: [name, type])}
+  end
+
+  # ClickHouse is backed up by its own BACKUP (the ch_maint routine of 01 §10.3), not by Ket
+  @impl true
+  def backup(_opts), do: {:ok, :none}
+
   # ---- SQL editor ----
 
   @impl true
