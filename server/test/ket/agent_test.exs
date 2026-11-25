@@ -330,6 +330,19 @@ defmodule Ket.AgentTest do
     assert {:ok, %{status: "completed"}} =
              Ops.run("agent.runs_get", c.admin, %{"env_id" => c.env.id, "run_id" => id})
 
+    # another admin may read the run but not message it: the run acts with its owner's permissions
+    other = member(c.org, "admin")
+
+    assert {:ok, %{status: "completed"}} =
+             Ops.run("agent.runs_get", other, %{"env_id" => c.env.id, "run_id" => id})
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("agent.messages_send", other, %{
+               "env_id" => c.env.id,
+               "run_id" => id,
+               "message" => "x"
+             })
+
     # settings are human only and admin only
     assert {:error, %{code: :forbidden}} =
              Ops.run("agent.settings_update", c.viewer, %{"env_id" => c.env.id, "fast" => nil})
