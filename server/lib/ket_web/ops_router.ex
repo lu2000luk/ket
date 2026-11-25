@@ -238,7 +238,7 @@ defmodule KetWeb.OpsRouter do
   # changes to what runs in a production env (OXU-329): deploys, promotions, rollbacks, pauses of scripts, approved
   # deploy requests and promoted scratches; commits and ref updates on `env/<prod>` below
   @sudo_production_ops ~w(scripts.deploy scripts.promote scripts.rollback scripts.pause scripts.resume
-                          deploy_requests.approve scratch_runs.promote)
+                          deploy_requests.approve scripts.scratch_promote git_branches.promote)
   @sudo_env_branch_ops ~w(git_commits.create git_refs.update)
 
   defp sudo(conn, "secrets.reveal", _path),

@@ -3542,6 +3542,10 @@ export interface Schemas {
     commits?: Array<Schemas["GitCommit"]>;
     /** pass as `after` for the next page; null on the last page */
     next?: string | null;
+    /** with `count`: matching commits, at most 10,000 */
+    total?: number | null;
+    /** the 10,000-commit scan ended first */
+    total_capped?: boolean;
   };
   GitRef: {
     /** full ref name, e.g. `refs/heads/main` */
@@ -10631,6 +10635,8 @@ export interface Ops {
     input: {
       /** `next` of the previous page */
       after?: string;
+      /** also answer `total`: the number of matching commits from the start */
+      count?: boolean;
       /** page size (default 50) */
       limit?: number;
       /** only commits that changed this file or directory (vs. their first parent) */
@@ -10639,6 +10645,8 @@ export interface Ops {
       project_id: string;
       /** a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`) */
       ref?: string;
+      /** stop at this revision (excluded), e.g. the base of a compare: the commits of `ref` not in `until` */
+      until?: string;
     };
     output: Schemas["GitLogOutput"]; page: "commits";
   };
@@ -10703,6 +10711,8 @@ export interface Ops {
       branch: string;
       /** on an env branch: deploy the changes as a canary of this percent (like `-o ket.canary`) */
       canary?: number;
+      /** the branch must not exist yet (409 when it does) */
+      create?: boolean;
       files: Array<{
         /** new content (omit with delete) */
         content?: string;
@@ -10710,6 +10720,8 @@ export interface Ops {
         delete?: boolean;
         /** default utf-8 */
         encoding?: "utf-8" | "base64";
+        /** rename or move: the entry's current path; without `content` the file or directory moves unchanged */
+        from_path?: string;
         /** default 100644 */
         mode?: "100644" | "100755" | "120000";
         path: string;
@@ -10721,6 +10733,8 @@ export interface Ops {
       parent?: string;
       /** Project id (`prj_...`) */
       project_id: string;
+      /** with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing */
+      rebase?: boolean;
     };
     output: Schemas["GitCommitsCreateOutput"];
   };
@@ -14487,7 +14501,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "flags.upload_targets": {"method":"POST","path":"/api/v1/environments/{env_id}/flags/{key}/targets/upload","pathParams":["env_id","key"],"query":{},"body":true,"stream":false,"page":null,"permission":"flags:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"deprecated":false},
   "flags.validate_expression": {"method":"POST","path":"/api/v1/projects/{project_id}/flags/validate_expression","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"flags:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "git.blame": {"method":"GET","path":"/api/v1/projects/{project_id}/git/blame","pathParams":["project_id"],"query":{"path":"string","ref":"string"},"body":false,"stream":false,"page":null,"permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
-  "git.log": {"method":"GET","path":"/api/v1/projects/{project_id}/git/log","pathParams":["project_id"],"query":{"after":"string","limit":"number","path":"string","ref":"string"},"body":false,"stream":false,"page":"commits","permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "git.log": {"method":"GET","path":"/api/v1/projects/{project_id}/git/log","pathParams":["project_id"],"query":{"after":"string","count":"boolean","limit":"number","path":"string","ref":"string","until":"string"},"body":false,"stream":false,"page":"commits","permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "git_blobs.get": {"method":"GET","path":"/api/v1/projects/{project_id}/git/blobs","pathParams":["project_id"],"query":{"path":"string","ref":"string","sha":"string"},"body":false,"stream":false,"page":null,"permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "git_branches.create": {"method":"POST","path":"/api/v1/projects/{project_id}/git/branches","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "git_branches.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/git/branches/{name}","pathParams":["project_id","name"],"query":{},"body":false,"stream":false,"page":null,"permission":"scripts:write","scope":"project","risk":"destructive","confirm":"destructive","dryRun":false,"deprecated":false},

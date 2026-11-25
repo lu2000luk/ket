@@ -57,8 +57,44 @@ defmodule Ket.Git do
   @doc "Oban crontab of `Ket.Jobs`: the weekly GC (on the `default` queue)."
   def jobs, do: [crontab: [GC.cron()]]
 
-  @doc "Per-node children: the auth cache and failure counters."
-  def child_specs, do: [Ket.Git.Auth]
+  @browse_cache :ket_git_browse
+  @browse_entries 5_000
+
+  @doc "Per-node children: the auth cache and failure counters, and the repo browser's cache (`cached/2`)."
+  def child_specs do
+    import Cachex.Spec, only: [hook: 1]
+
+    [
+      Ket.Git.Auth,
+      Supervisor.child_spec(
+        {Cachex,
+         [
+           @browse_cache,
+           [hooks: [hook(module: Cachex.Limit.Scheduled, args: {@browse_entries, [], []})]]
+         ]},
+        id: @browse_cache
+      )
+    ]
+  end
+
+  @doc """
+  `fun.()` memoized per node under `key` (an LRU of 5,000 entries). Only for results fixed by their key, e.g. per
+  commit id: git objects never change, so nothing is invalidated. Without the cache (not started) it just runs.
+  """
+  def cached(key, fun) do
+    case Cachex.get(@browse_cache, key) do
+      {:ok, nil} ->
+        value = fun.()
+        _ = Cachex.put(@browse_cache, key, value)
+        value
+
+      {:ok, value} ->
+        value
+
+      {:error, _} ->
+        fun.()
+    end
+  end
 
   @doc "The live org of a `/<org>/...` path, or nil."
   def lookup_org(org_slug), do: Tenancy.get_org_by_slug(org_slug)
