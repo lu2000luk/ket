@@ -40,6 +40,7 @@ case result do
 
     config :ket, Ket.AI, catalog_sync: boot[:ai_catalog_sync]
     config :ket, Ket.AI.Cache, max_mb: boot[:ai_resp_cache_mb], valkey_url: boot[:valkey_url]
+    config :ket, Ket.Scripts.Dispatch.Cache, max_mb: boot[:hook_cache_max_mb]
 
   {:error, message} ->
     IO.puts(:stderr, "ket: invalid configuration: " <> message)

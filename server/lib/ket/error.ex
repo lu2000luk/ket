@@ -68,7 +68,9 @@ defmodule Ket.Error do
     # a model name with an unknown variant suffix (04 §25.1)
     invalid_model_variant: 400,
     # a video job's output is neither stored nor still at the provider (04 §24.4)
-    output_expired: 410
+    output_expired: 410,
+    # a write from a script hook with deps, whose result is cached (03 §6.4)
+    read_only_cached_hook: 403
   }
 
   @spec new(atom(), String.t(), map()) :: t()

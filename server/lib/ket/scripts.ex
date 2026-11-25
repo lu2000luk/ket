@@ -70,6 +70,7 @@ defmodule Ket.Scripts do
       Deps,
       DevBridge,
       Dispatch,
+      Dispatch.Cache,
       Dispatch.DurableBuffer,
       EgressPolicy,
       Dispatch.Registry,

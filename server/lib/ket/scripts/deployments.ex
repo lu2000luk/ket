@@ -687,7 +687,9 @@ defmodule Ket.Scripts.Deployments do
          prefilter: nil,
          decide: "decide" in List.wrap(d.granted_caps["ai"]),
          durable: h.durable,
-         schedule: schedule
+         schedule: schedule,
+         # 03 §6.4: part of the hook output cache key
+         reg_index: reg_index(v, h.hook_id)
        }
        |> Map.merge(handler_options(o))}
     end
@@ -705,8 +707,15 @@ defmodule Ket.Scripts.Deployments do
       cors: cors(o["cors"]),
       rate_limit: rate(o["rateLimit"]),
       # ai.* hooks: full request messages in the ctx (04 §7.3)
-      needs: if("messages" in List.wrap(o["needs"]), do: ["messages"])
+      needs: if("messages" in List.wrap(o["needs"]), do: ["messages"]),
+      # 03 §6.4 (R-27): the hook output cache; a list (even empty) turns it on
+      deps: if(is_list(o["deps"]), do: o["deps"]),
+      cache_ttl_ms: o["cacheTtlMs"]
     }
+
+  # the hook's position in the version's manifest (registration order)
+  defp reg_index(v, hook_id),
+    do: Enum.find_index(v.manifest["hooks"] || [], &(&1["id"] == hook_id)) || 0
 
   # the `schedule` `Ket.Scripts.Schedules` reads off a `schedules.cron:<name>` handler, from the version's manifest
   defp schedule(v, %{hook_id: id, options: o}) do

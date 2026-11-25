@@ -391,7 +391,8 @@ defmodule Ket.Scripts.Store do
 
   @doc """
   What changed from version `from` to `to` of the same script: per file `added`/`removed`/`changed` with a unified
-  line diff (3 lines of context), hooks added/removed, the capability escalation (what a deploy of `to` over `from`
+  line diff (3 lines of context), hooks added/removed and the cached hooks of `to` with their deps (03 §6.4), the
+  capability escalation (what a deploy of `to` over `from`
   would need `scripts:grant` for) and the removed capabilities, and dependency versions that changed.
   """
   def diff(project_id, from_id, to_id) do
@@ -416,7 +417,7 @@ defmodule Ket.Scripts.Store do
          to: b.id,
          files: files,
          package_json_changed: sa.package_json != sb.package_json,
-         hooks: %{added: hb -- ha, removed: ha -- hb},
+         hooks: %{added: hb -- ha, removed: ha -- hb, cached: cached_hooks(b)},
          capabilities: %{
            escalation: Capabilities.escalation(ca, cb),
            removed: Capabilities.escalation(cb, ca)
@@ -446,6 +447,15 @@ defmodule Ket.Scripts.Store do
   end
 
   defp hook_ids(v), do: Enum.map(v.manifest["hooks"] || [], & &1["id"])
+
+  # 03 §6.4: the hooks of `v` whose results are cached, with their deps (they run with a read-only bridge)
+  defp cached_hooks(v),
+    do:
+      for(
+        %{"id" => id, "options" => %{"deps" => deps} = o} <- v.manifest["hooks"] || [],
+        is_list(deps),
+        do: %{hook: id, deps: deps, cache_ttl_ms: o["cacheTtlMs"]}
+      )
 
   defp dep_changes(a, b) do
     for p <- Enum.sort(Enum.uniq(Map.keys(a || %{}) ++ Map.keys(b || %{}))),

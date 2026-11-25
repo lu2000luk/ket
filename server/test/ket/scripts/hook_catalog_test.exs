@@ -32,12 +32,32 @@ defmodule Ket.Scripts.HookCatalogTest do
     assert Enum.map(C.families(), &{&1.id, &1.index}) == Enum.with_index(@indexes)
   end
 
+  test "cacheable families (03 §6.4): a result, not http.route or a provider conversion" do
+    cacheable = for f <- C.families(), f.cacheable?, do: f.id
+
+    assert "ai.onRequest.initialPickModel" in cacheable and "flags.evaluate" in cacheable
+    assert "computed.compute" in cacheable
+
+    refute Enum.any?(
+             cacheable,
+             &(&1 == "http.route" or String.starts_with?(&1, "ai.provider.") or
+                 &1 == "crash.report")
+           )
+
+    {:ok, pick} = C.family("ai.onRequest.initialPickModel")
+    assert pick.dep_roots == ~w(user config env input request conversation)
+    {:ok, flag} = C.family("flags.evaluate")
+    assert flag.dep_roots == ~w(user config env input)
+    {:ok, route} = C.family("http.route")
+    assert route.dep_roots == []
+  end
+
   test "every family has exactly the §6.1 fields" do
     for f <- C.families() do
       assert Map.keys(f) |> Enum.sort() ==
                Enum.sort(
                  ~w(id index api fires call_site keyed? request_path? always_durable? no_background
-                            sync background ctx_schema ops_allowed max_handlers tier)a
+                            sync background ctx_schema ops_allowed max_handlers tier cacheable? dep_roots)a
                )
 
       assert Map.keys(f.sync) |> Enum.sort() ==

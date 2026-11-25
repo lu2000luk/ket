@@ -4033,7 +4033,7 @@
         "x-validate": null
       },
       "ScriptHandlersStatsOutput": {
-        "description": "{hooks: {hook_id: {counts: {status: n}, p50: {deployment_id: {p50_us, samples}}}}}",
+        "description": "{hooks: {hook_id: {counts: {status: n}, cache: {hit, miss, bypass}, p50: {deployment_id: {p50_us, samples}}}}}",
         "properties": {},
         "title": "ScriptHandlersStatsOutput",
         "type": "object",
@@ -13917,8 +13917,15 @@
             "x-validate": null
           },
           "invocation": {
-            "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx) and request_id",
+            "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id and cache (hit | miss | bypass for hooks with deps, else null)",
             "properties": {
+              "cache": {
+                "description": "hit, miss or bypass",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "ctx_ref": {
                 "nullable": true,
                 "type": "string",
@@ -14883,6 +14890,17 @@
               "added": {
                 "items": {
                   "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "cached": {
+                "description": "hooks of `to` declared with deps (cached results, read-only bridge): {hook, deps, cache_ttl_ms}",
+                "items": {
+                  "type": "object",
                   "x-struct": null,
                   "x-validate": null
                 },
@@ -20300,6 +20318,23 @@
         "x-struct": "Elixir.Ket.Ops.AI.RateLimits.List.Output",
         "x-validate": null
       },
+      "ScriptCacheClearOutput": {
+        "properties": {
+          "cleared": {
+            "description": "entries dropped, summed over the scripts nodes",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "cleared"
+        ],
+        "title": "ScriptCacheClearOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptCache.Clear.Output",
+        "x-validate": null
+      },
       "FlagScheduledChange": {
         "properties": {
           "applied_at": {
@@ -25644,8 +25679,15 @@
         "properties": {
           "invocations": {
             "items": {
-              "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx) and request_id",
+              "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx), request_id and cache (hit | miss | bypass for hooks with deps, else null)",
               "properties": {
+                "cache": {
+                  "description": "hit, miss or bypass",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "ctx_ref": {
                   "nullable": true,
                   "type": "string",
@@ -26727,7 +26769,7 @@
     "/api/v1/environments/{env_id}/scripts/breakers": {
       "get": {
         "callbacks": {},
-        "description": "The circuit breaker of every (deployment, hook) pair installed in the environment, per scripts node: state\n(closed, open, half_open), consecutive failures, milliseconds until an open breaker lets a probe through, and\nthe calls and failures of the current 10 s window. A breaker opens for 30 s after 5 consecutive failures or\nmore than 50 % failures over at least 20 calls in 10 s; while open the hook's fail mode applies.\n",
+        "description": "The circuit breaker of every (deployment, hook) pair installed in the environment, per scripts node: state\r\n(closed, open, half_open), consecutive failures, milliseconds until an open breaker lets a probe through, and\r\nthe calls and failures of the current 10 s window. A breaker opens for 30 s after 5 consecutive failures or\r\nmore than 50 % failures over at least 20 calls in 10 s; while open the hook's fail mode applies.\r\n",
         "operationId": "script_breakers.list",
         "parameters": [
           {
@@ -34515,6 +34557,79 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/scripts/cache/clear": {
+      "post": {
+        "callbacks": {},
+        "description": "Drops the cached results of hooks declared with deps (hook({deps: [...]})) in the environment, on every\nscripts node: all of them, or only those of script_id. The next call of each such hook runs the script again\nand caches its new result. A redeploy never needs this (the cache key holds the script version); use it when a\nhandler reads something its deps do not name (time, net.fetch bodies, config without \"config\") and the cached\nresults must not wait for their TTL.\n",
+        "operationId": "script_cache.clear",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "script_id": {
+                    "description": "`scr_` script whose entries to drop; all of the environment's when omitted",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ScriptCache.Clear.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptCacheClearOutput"
+                }
+              }
+            },
+            "description": "Clear the hook output cache"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Clear the hook output cache",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "scripts:deploy",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/f/v1/evaluate": {
       "post": {
         "callbacks": {},
@@ -42086,7 +42201,7 @@
     "/api/v1/environments/{env_id}/scripts/handlers/reload": {
       "post": {
         "callbacks": {},
-        "description": "Re-reads the environment's compiled hook registry from the deployments store and installs it on every node\n(they keep the newer version). Use it after a node restart or when a node serves stale handlers; deploys do it\nthemselves. Returns the installed version (the environment's config version; null when nothing is deployed)\nand number of hook ids.\n",
+        "description": "Re-reads the environment's compiled hook registry from the deployments store and installs it on every node\r\n(they keep the newer version). Use it after a node restart or when a node serves stale handlers; deploys do it\r\nthemselves. Returns the installed version (the environment's config version; null when nothing is deployed)\r\nand number of hook ids.\r\n",
         "operationId": "script_handlers.reload",
         "parameters": [
           {
@@ -48232,7 +48347,7 @@
     "/api/v1/environments/{env_id}/scripts/handlers": {
       "get": {
         "callbacks": {},
-        "description": "The hook handlers installed in the environment, as the dispatcher runs them: per hook id (for example\ncrash.report or http.route:GET /x/:id) its family, variant (sync or background) and handlers in run order, each\nwith the script, priority, stable and canary targets (deployment, version key, capabilities), canary share in\nbasis points, timeout, durable, fail mode, sampling, whether a `when` prefilter is set, and the route or compute\noptions. `version` is the registry version; null when nothing is installed.\n",
+        "description": "The hook handlers installed in the environment, as the dispatcher runs them: per hook id (for example\r\ncrash.report or http.route:GET /x/:id) its family, variant (sync or background) and handlers in run order, each\r\nwith the script, priority, stable and canary targets (deployment, version key, capabilities), canary share in\r\nbasis points, timeout, durable, fail mode, sampling, whether a `when` prefilter is set, the route or compute\r\noptions, and for cached hooks their deps and cache_ttl_ms. `version` is the registry version; null when nothing is installed.\r\n",
         "operationId": "script_handlers.list",
         "parameters": [
           {
@@ -61458,7 +61573,7 @@
     "/api/v1/projects/{project_id}/script_versions/{from}/diff/{to}": {
       "get": {
         "callbacks": {},
-        "description": "What changed between two versions of one script: files added, removed or changed with a unified diff, whether\npackage.json changed, hooks added and removed, the capability escalation a deploy would need scripts:grant for\n(and capabilities dropped), and npm packages whose pinned version changed.\n",
+        "description": "What changed between two versions of one script: files added, removed or changed with a unified diff, whether\r\npackage.json changed, hooks added and removed, the capability escalation a deploy would need scripts:grant for\r\n(and capabilities dropped), and npm packages whose pinned version changed.\r\n",
         "operationId": "script_versions.diff",
         "parameters": [
           {
@@ -63239,7 +63354,7 @@
     "/api/v1/environments/{env_id}/scripts/breakers/reset": {
       "post": {
         "callbacks": {},
-        "description": "Closes the circuit breaker of one handler (deployment and hook id, as script_breakers.list shows them) on\nevery scripts node, so the next call runs instead of waiting for the half-open probe. Use it after fixing what\nthe script depended on. A pair not installed in this environment is not_found.\n",
+        "description": "Closes the circuit breaker of one handler (deployment and hook id, as script_breakers.list shows them) on\r\nevery scripts node, so the next call runs instead of waiting for the half-open probe. Use it after fixing what\r\nthe script depended on. A pair not installed in this environment is not_found.\r\n",
         "operationId": "script_breakers.reset",
         "parameters": [
           {
@@ -71986,7 +72101,7 @@
     "/api/v1/projects/{project_id}/scripts/{script_id}/versions": {
       "get": {
         "callbacks": {},
-        "description": "The versions of a script, newest first (`limit` per page, default 50; pass `next` as `after`), optionally only\none status. Each has its manifest, pinned deps and build diagnostics.\n",
+        "description": "The versions of a script, newest first (`limit` per page, default 50; pass `next` as `after`), optionally only\r\none status. Each has its manifest, pinned deps and build diagnostics.\r\n",
         "operationId": "script_versions.list",
         "parameters": [
           {
@@ -72092,7 +72207,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Uploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir\nscript's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.\n",
+        "description": "Uploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\r\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\r\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\r\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\r\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them. An elixir\r\nscript's version (Elixir hook modules, or a loaded plugin) builds synchronously and returns ready or failed.\r\n",
         "operationId": "script_versions.create",
         "parameters": [
           {
@@ -75021,7 +75136,7 @@
     "/api/v1/environments/{env_id}/scripts/handlers/stats": {
       "get": {
         "callbacks": {},
-        "description": "Invocation counts per hook id and status (ok, error, timeout, rejected, shed, circuit_open, killed, filtered,\neffect_rejected, invalid_result) since the scripts nodes started, summed over them, and the median duration\nper deployment that the dispatcher uses to reject calls whose remaining deadline is too short. Take two reads\nfor a rate.\n",
+        "description": "Invocation counts per hook id and status (ok, error, timeout, rejected, shed, circuit_open, killed, filtered,\r\neffect_rejected, invalid_result) since the scripts nodes started, summed over them, and the median duration\r\nper deployment that the dispatcher uses to reject calls whose remaining deadline is too short, and for hooks\r\ndeclared with deps the hook output cache lookups (hit, miss, bypass; hit rate = hit / (hit + miss)). Take two\r\nreads for a rate.\r\n",
         "operationId": "script_handlers.stats",
         "parameters": [
           {
@@ -82294,7 +82409,7 @@
     "/api/v1/projects/{project_id}/script_versions/{id}": {
       "get": {
         "callbacks": {},
-        "description": "One version with its status, manifest, pinned deps, diagnostics and the hooks it registers. With wait_ms a\nbuilding version is awaited up to that long (at most 60 s), so a caller can create then wait in two calls.\nType-check diagnostics may be attached shortly after ready.\n",
+        "description": "One version with its status, manifest, pinned deps, diagnostics and the hooks it registers. With wait_ms a\r\nbuilding version is awaited up to that long (at most 60 s), so a caller can create then wait in two calls.\r\nType-check diagnostics may be attached shortly after ready.\r\n",
         "operationId": "script_versions.get",
         "parameters": [
           {

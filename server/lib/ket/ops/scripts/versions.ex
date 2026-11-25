@@ -300,7 +300,13 @@ defmodule Ket.Ops.ScriptVersions.Diff do
           type: :object,
           properties: %{
             added: %Schema{type: :array, items: %Schema{type: :string}},
-            removed: %Schema{type: :array, items: %Schema{type: :string}}
+            removed: %Schema{type: :array, items: %Schema{type: :string}},
+            cached: %Schema{
+              type: :array,
+              description:
+                "hooks of `to` declared with deps (cached results, read-only bridge): {hook, deps, cache_ttl_ms}",
+              items: %Schema{type: :object}
+            }
           }
         },
         capabilities: %Schema{
@@ -359,7 +365,17 @@ defmodule Ket.Ops.ScriptVersions.Diff do
             }
           ],
           package_json_changed: false,
-          hooks: %{added: ["events.trigger:signup"], removed: []},
+          hooks: %{
+            added: ["events.trigger:signup"],
+            removed: [],
+            cached: [
+              %{
+                hook: "ai.onRequest.initialPickModel",
+                deps: ["user.flags.new-router"],
+                cache_ttl_ms: nil
+              }
+            ]
+          },
           capabilities: %{escalation: ["kv: write"], removed: []},
           deps: [%{package: "nanoid", from: "5.1.5", to: "5.1.6"}]
         },

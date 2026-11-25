@@ -587,6 +587,7 @@ defmodule Ket.Ops do
     Ket.Ops.Projects.Update,
     Ket.Ops.ScriptBreakers.List,
     Ket.Ops.ScriptBreakers.Reset,
+    Ket.Ops.ScriptCache.Clear,
     Ket.Ops.ScriptDeadLetters.Discard,
     Ket.Ops.ScriptDeadLetters.List,
     Ket.Ops.ScriptDeadLetters.Retry,

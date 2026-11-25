@@ -76,6 +76,7 @@ defmodule Ket.Config do
     connectors_allow_local_files: [type: :boolean, default: false],
     storage_url: [type: :string, default: "file:///var/lib/ket/objects"],
     ai_resp_cache_mb: [type: :pos_integer, default: 256],
+    hook_cache_max_mb: [type: :pos_integer, default: 64],
     valkey_url: [type: {:or, [:string, nil]}]
   ]
 
@@ -168,6 +169,8 @@ defmodule Ket.Config do
     {:storage_url, "KET_STORAGE_URL", :storage_url, false},
     # AI response cache (04 §8.7): L1 size per node
     {:ai_resp_cache_mb, "KET_AI_RESP_CACHE_MB", :pos_int, false},
+    # hook output cache (03 §6.4): node-local size bound
+    {:hook_cache_max_mb, "KET_HOOK_CACHE_MAX_MB", :pos_int, false},
     # optional Valkey/Redis (01 §6.2 L2): the AI response cache L2 (04 §8.7) and global AI rate limits (04 §10.3)
     {:valkey_url, "KET_VALKEY_URL", :url, false},
     # alert email (06 §2.10): smtp[s]://[user:pass@]host[:port][?from=address] (Ket.Alerts.SMTP)
