@@ -18,11 +18,11 @@ import {
   Rocket,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Panel } from "@/components/page";
 import { useBase, useScope } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Empty,
   EmptyDescription,
@@ -149,7 +149,8 @@ export function RepoBrowser({ search }: { search: GitSearch }) {
     // shortcut: one page of 200 refs; page with `after` if repos grow past that
     limit: 200,
   });
-  if (repo.isError) return <QueryError error={repo.error} retry={() => repo.refetch()} />;
+  if (repo.isError)
+    return <QueryError error={repo.error} retry={() => repo.refetch()} className="" />;
   if (!repo.data) return <Skeleton className="h-64 w-full" />;
   const ref = search.ref ?? repo.data.default_branch ?? "main";
   const view = search.view ?? (search.sha ? "commit" : "tree");
@@ -177,7 +178,10 @@ export function RepoBrowser({ search }: { search: GitSearch }) {
         <nav aria-label={t("repo.breadcrumb")} className="min-w-0 flex-1">
           <Breadcrumb refName={ref} path={path} view={view} />
         </nav>
-        <nav aria-label={t("repo.title")} className="flex rounded-lg bg-muted p-0.5">
+        <nav
+          aria-label={t("repo.title")}
+          className="flex h-7 items-center gap-0.5 rounded-lg bg-muted p-0.5"
+        >
           <TabLink on={codeTab === "code"} search={{ ref }} icon={<Code2 aria-hidden />}>
             {t("repo.code")}
           </TabLink>
@@ -219,9 +223,9 @@ function TabLink({
       search={search}
       aria-current={on ? "page" : undefined}
       className={cn(
-        "flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4",
+        "flex h-6 items-center gap-1.5 rounded-md px-2.5 font-medium text-body outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5",
         on
-          ? "bg-background text-foreground shadow-xs"
+          ? "bg-background text-foreground ring-1 ring-border"
           : "text-muted-foreground hover:text-foreground",
       )}
     >
@@ -389,7 +393,7 @@ function Ago({ at }: { at?: string }) {
 
 function EmptyRepo({ title, body }: { title: string; body: string }) {
   return (
-    <Empty className="rounded-lg border">
+    <Empty className="rounded-xl border">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <Folder aria-hidden />
@@ -434,8 +438,8 @@ function TreeView({ refName, path }: { refName: string; path: string }) {
 
   return (
     <>
-      <Card className="gap-0 overflow-hidden py-0">
-        <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/40 px-4 py-2 text-sm">
+      <Panel className="overflow-hidden">
+        <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted px-4 py-2 text-sm">
           {latest ? (
             <>
               <span className="font-medium">{latest.author?.name}</span>
@@ -492,14 +496,14 @@ function TreeView({ refName, path }: { refName: string; path: string }) {
                 const c = commits.get(by.get(e.name ?? "") ?? "");
                 const dir = e.type === "tree";
                 return (
-                  <tr key={e.name} className="hover:bg-muted/40">
+                  <tr key={e.name} className="hover:bg-muted">
                     <td className="max-w-0 px-4 py-2 sm:w-1/3">
                       <GitLink
                         search={{ ref: refName, path: e.path, view: dir ? undefined : "blob" }}
                         className="flex min-w-0 items-center gap-2 underline-offset-4 hover:underline [&_svg]:size-4 [&_svg]:shrink-0"
                       >
                         {dir ? (
-                          <Folder aria-hidden className="text-sky-600 dark:text-sky-400" />
+                          <Folder aria-hidden className="text-muted-foreground" />
                         ) : (
                           <FileIcon aria-hidden className="text-muted-foreground" />
                         )}
@@ -535,7 +539,7 @@ function TreeView({ refName, path }: { refName: string; path: string }) {
             {t("repo.scan_truncated")}
           </p>
         )}
-      </Card>
+      </Panel>
       {readme?.path && <Readme refName={refName} path={readme.path} />}
     </>
   );
@@ -549,7 +553,7 @@ function Readme({ refName, path }: { refName: string; path: string }) {
     path,
   });
   return (
-    <Card className="gap-0 overflow-hidden py-0">
+    <Panel className="overflow-hidden">
       <h2 className="flex items-center gap-2 border-b px-4 py-2 font-medium text-sm [&_svg]:size-4">
         <FileText aria-hidden />
         {baseName(path)}
@@ -565,7 +569,7 @@ function Readme({ refName, path }: { refName: string; path: string }) {
           <pre className="whitespace-pre-wrap font-mono text-xs">{blob.data.content}</pre>
         )}
       </div>
-    </Card>
+    </Panel>
   );
 }
 
@@ -665,8 +669,8 @@ function BlobView({ refName, path, blame }: { refName: string; path: string; bla
   const md = isMarkdown(path) && text !== null && !blame;
 
   return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2 text-sm">
+    <Panel className="overflow-hidden">
+      <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-sm">
         <span className="text-muted-foreground">
           {text !== null && `${plural("repo.lines", lines.length)} · `}
           {plural("repo.bytes", blob.data.size ?? 0)}
@@ -766,7 +770,7 @@ function BlobView({ refName, path, blame }: { refName: string; path: string; bla
           onSelect={select}
         />
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -882,7 +886,7 @@ function CommitList({ refName, path }: { refName: string; path: string }) {
           <h2 className="font-medium text-muted-foreground text-sm">
             {t("repo.commits_on", { date: day })}
           </h2>
-          <Card className="gap-0 overflow-hidden py-0">
+          <Panel className="overflow-hidden">
             <ul className="divide-y">
               {cs.map((c) => (
                 <li key={c.sha} className="flex items-center gap-3 px-4 py-2.5">
@@ -918,7 +922,7 @@ function CommitList({ refName, path }: { refName: string; path: string }) {
                 </li>
               ))}
             </ul>
-          </Card>
+          </Panel>
         </div>
       ))}
       {q.isError && <QueryError error={q.error} retry={() => q.fetchNextPage()} />}
@@ -959,7 +963,7 @@ function CommitView({ sha, base, refName }: { sha: string; base?: string; refNam
 
   return (
     <div className="flex flex-col gap-4">
-      <Card className="gap-2 px-4 py-3">
+      <Panel className="flex flex-col gap-2 px-4 py-3">
         <h2 className="break-words font-semibold text-lg">{title}</h2>
         {body && (
           <pre className="whitespace-pre-wrap font-sans text-muted-foreground text-sm">{body}</pre>
@@ -1005,13 +1009,13 @@ function CommitView({ sha, base, refName }: { sha: string; base?: string; refNam
             {t("repo.browse_at", { sha: shortSha(commit?.sha) })}
           </GitLink>
         </div>
-      </Card>
+      </Panel>
       <p className="text-sm">
         {plural("repo.files_changed", files.length)}{" "}
-        <span className="font-mono text-emerald-600 text-xs dark:text-emerald-400">
+        <span className="font-mono text-mono text-success-foreground">
           +{formatNumber(q.data.additions ?? 0)}
         </span>{" "}
-        <span className="font-mono text-red-600 text-xs dark:text-red-400">
+        <span className="font-mono text-mono text-destructive-foreground">
           −{formatNumber(q.data.deletions ?? 0)}
         </span>
       </p>
@@ -1050,8 +1054,8 @@ function FileDiff({ file, commitSha, big }: { file: DiffFile; commitSha: string;
   const path = file.path ?? "";
   const status = file.status ?? "modified";
   return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-2 py-1.5 text-sm">
+    <Panel className="overflow-hidden">
+      <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-2 py-1.5 text-sm">
         <Button
           size="icon-sm"
           variant="ghost"
@@ -1066,8 +1070,8 @@ function FileDiff({ file, commitSha, big }: { file: DiffFile; commitSha: string;
           {t(`repo.status_${status}`)}
         </Badge>
         <span className="font-mono text-xs">
-          <span className="text-emerald-600 dark:text-emerald-400">+{file.additions ?? 0}</span>{" "}
-          <span className="text-red-600 dark:text-red-400">−{file.deletions ?? 0}</span>
+          <span className="text-success-foreground">+{file.additions ?? 0}</span>{" "}
+          <span className="text-destructive-foreground">−{file.deletions ?? 0}</span>
         </span>
         {status !== "removed" && (
           <Button
@@ -1104,7 +1108,7 @@ function FileDiff({ file, commitSha, big }: { file: DiffFile; commitSha: string;
             </table>
           </div>
         ))}
-    </Card>
+    </Panel>
   );
 }
 
@@ -1113,7 +1117,7 @@ function Hunk({ hunk }: { hunk: NonNullable<DiffFile["hunks"]>[number] }) {
   let n = hunk.new_start ?? 1;
   return (
     <>
-      <tr className="bg-sky-50 text-muted-foreground dark:bg-sky-400/10">
+      <tr className="bg-info/10 text-muted-foreground">
         <td colSpan={3} className="px-3 py-0.5">
           @@ -{hunk.old_start},{hunk.old_lines} +{hunk.new_start},{hunk.new_lines} @@
         </td>
@@ -1125,17 +1129,10 @@ function Hunk({ hunk }: { hunk: NonNullable<DiffFile["hunks"]>[number] }) {
           <tr
             // biome-ignore lint/suspicious/noArrayIndexKey: hunk lines are positional
             key={i}
-            className={cn(
-              k === "+" && "bg-emerald-50 dark:bg-emerald-400/10",
-              k === "-" && "bg-red-50 dark:bg-red-400/10",
-            )}
+            className={cn(k === "+" && "bg-success/10", k === "-" && "bg-destructive/10")}
           >
-            <td className="w-1 select-none px-2 text-right text-muted-foreground/70 tabular-nums">
-              {row[0]}
-            </td>
-            <td className="w-1 select-none px-2 text-right text-muted-foreground/70 tabular-nums">
-              {row[1]}
-            </td>
+            <td className="w-1 select-none px-2 text-right text-gray-600 tabular-nums">{row[0]}</td>
+            <td className="w-1 select-none px-2 text-right text-gray-600 tabular-nums">{row[1]}</td>
             <td className="whitespace-pre pr-4">
               <span aria-hidden className="inline-block w-4 select-none text-muted-foreground">
                 {k === " " ? "" : k === "-" ? "−" : k}

@@ -20,7 +20,7 @@ vi.mock("@/components/scripts/code-editor", () => ({
   ),
 }));
 
-const PERMS = ["scripts:read", "scripts:write", "scripts:test", "users:read", "flags:read"];
+const PERMS = ["scripts:read", "scripts:write", "users:read", "flags:read"];
 const ME = me({
   orgs: [
     org("acme", [
@@ -93,7 +93,7 @@ describe("/scratchpad", () => {
     const log = await findByRole("log", { name: "Console" });
     expect(await within(log).findByText("hello from scratch")).toBeTruthy();
     expect(within(log).getByText(/users\.get → ok/)).toBeTruthy();
-    expect(await findByText("Done", { selector: "[data-slot=badge]" })).toBeTruthy();
+    expect(await findByText("Done", { selector: "[data-slot=status-badge] span" })).toBeTruthy();
     expect(await findByText("CPU 2.5 ms · wall 4.1 ms")).toBeTruthy();
     expect(runs(a)[0]).toEqual({
       env_id: "env_staging",
@@ -166,7 +166,9 @@ describe("/scratchpad", () => {
     expect(await findByText("working")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(cancelled).toEqual({ env_id: "env_staging", run_id: "scr_run_1" }));
-    expect(await findByText("Cancelled", { selector: "[data-slot=badge]" })).toBeTruthy();
+    expect(
+      await findByText("Cancelled", { selector: "[data-slot=status-badge] span" }),
+    ).toBeTruthy();
     expect(getByRole("button", { name: "Run" })).toBeTruthy();
   });
 
@@ -187,7 +189,7 @@ describe("/scratchpad", () => {
     await user.click(getByRole("button", { name: "Run" }));
     expect(await findByText("script_error: boom")).toBeTruthy();
     expect(await findByText("at main:1")).toBeTruthy();
-    expect(await findByText("Failed", { selector: "[data-slot=badge]" })).toBeTruthy();
+    expect(await findByText("Failed", { selector: "[data-slot=status-badge] span" })).toBeTruthy();
   });
 
   it("explains a read-only refusal", async () => {
@@ -256,7 +258,7 @@ describe("/scratchpad", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${STG}/scripts/scr_9`));
   });
 
-  it("is a no-access state without scripts:test", async () => {
+  it("is a no-access state without scripts:write", async () => {
     const m = me({
       orgs: [org("acme", [project("app", [env("staging", "staging")], ["scripts:read"])])],
     });
@@ -372,8 +374,8 @@ describe("/scratchpad review fixes", () => {
     });
     await findByRole("textbox", { name: "Scratch source" }, SLOW);
     await user.click(getByRole("button", { name: "Run" }));
-    const badge = await findByText("Failed", { selector: "[data-slot=badge]" });
-    expect(badge.parentElement?.textContent).toContain("timeout");
+    const badge = await findByText("Failed", { selector: "[data-slot=status-badge] span" });
+    expect(badge.closest("[aria-live]")?.textContent).toContain("timeout");
     await user.click(getByRole("tab", { name: "Result" }));
     expect(await findByText(/Truncated at 1 MiB/)).toBeTruthy();
   });

@@ -1,7 +1,8 @@
 // Test runner panel (08 §2.4, 03 §14.4): runs one dry-run invocation through `scripts.test` on the sandbox pool,
 // with a fixture ctx and mocks, or replays a captured invocation / rebuilds the ctx from an event. The code under
 // test is the editor's (built as a version, run by its version key) or the version deployed in this env.
-import { useState } from "react";
+import { Check, FlaskConical, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import {
   Autocomplete,
   AutocompleteInput,
@@ -25,7 +26,8 @@ import {
 } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { errorMessage } from "@/lib/toast";
-import { ChoiceField, Json, JsonField, parseJson, StatusBadge, useScope } from "./parts";
+import { cn } from "@/lib/utils";
+import { ChoiceField, Json, JsonField, LogLines, parseJson, StatusBadge, useScope } from "./parts";
 
 type Result = Out<"scripts.test">;
 
@@ -94,147 +96,204 @@ export function TestPanel({
   const canRun = can(project, "scripts:write");
 
   return (
-    <section
-      aria-label={t("test.title")}
-      className="flex min-h-0 flex-col gap-3 overflow-auto rounded-lg border p-3"
-    >
-      <h2 className="font-medium text-sm">{t("test.title")}</h2>
-      <Tabs value={mode} onValueChange={(v) => setMode(v === "replay" ? "replay" : "fixture")}>
-        <TabsList>
-          <TabsTab value="fixture">{t("test.fixture_tab")}</TabsTab>
-          <TabsTab value="replay">{t("test.replay_tab")}</TabsTab>
-        </TabsList>
-        <div className="mt-3 flex flex-col gap-3">
-          <ChoiceField
-            label={t("test.code")}
-            value={code}
-            onChange={(v) => setCode(v === "deployed" ? "deployed" : "editor")}
-            choices={[
-              { value: "editor", label: t("test.code_editor") },
-              { value: "deployed", label: t("test.code_deployed", { env: env.name }) },
-            ]}
-          />
-          <Field className="w-full">
-            <FieldLabel>{t("test.hook")}</FieldLabel>
-            <Autocomplete items={hooks} value={hook} onValueChange={setHook}>
-              <AutocompleteInput aria-label={t("test.hook")} placeholder="events.trigger:signup" />
-              <AutocompletePopup>
-                <AutocompleteList>
-                  {(h: string) => (
-                    <AutocompleteItem key={h} value={h}>
-                      {h}
-                    </AutocompleteItem>
-                  )}
-                </AutocompleteList>
-              </AutocompletePopup>
-            </Autocomplete>
-          </Field>
-          <ChoiceField
-            label={t("test.bridge")}
-            value={bridge}
-            onChange={(v) => setBridge(v === "live_read" ? "live_read" : "mock")}
-            choices={[
-              { value: "mock", label: t("test.bridge_mock") },
-              { value: "live_read", label: t("test.bridge_live") },
-            ]}
-          />
-        </div>
-        <TabsPanel value="fixture" className="mt-3 flex flex-col gap-3">
-          <JsonField label={t("test.fixture")} value={fixture} onChange={setFixture} rows={8} />
-        </TabsPanel>
-        <TabsPanel value="replay" className="mt-3 flex flex-col gap-3">
-          <Field className="w-full">
-            <FieldLabel>{t("test.inv_id")}</FieldLabel>
-            <Input value={invId} onChange={(e) => setInvId(e.target.value)} placeholder="inv_…" />
-          </Field>
-          <Field className="w-full">
-            <FieldLabel>{t("test.event_id")}</FieldLabel>
-            <Input
-              value={eventId}
-              onChange={(e) => setEventId(e.target.value)}
-              disabled={!!invId}
-            />
-          </Field>
-        </TabsPanel>
-      </Tabs>
-      <JsonField
-        label={t("test.mocks")}
-        value={mocks}
-        onChange={setMocks}
-        rows={3}
-        description={t("test.mocks_body")}
-      />
-      <div>
-        <Button
-          onClick={() => void run()}
-          loading={busy}
-          disabled={!canRun || (mode === "replay" && !invId && !eventId)}
-        >
-          {t("test.run")}
-        </Button>
+    <section aria-label={t("test.title")} className="flex h-full min-h-0 flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
+        <FlaskConical aria-hidden className="size-3.5 text-muted-foreground" />
+        <h2 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
+          {t("test.title")}
+        </h2>
       </div>
-      {error && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {error}
-        </p>
-      )}
-      {result && <TestResult result={result} />}
+      <div className="@container min-h-0 flex-1 overflow-auto">
+        <div className="grid gap-4 p-3 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @3xl:gap-6 @3xl:p-4">
+          <div className="flex min-w-0 flex-col gap-4">
+            <Tabs
+              value={mode}
+              onValueChange={(v) => setMode(v === "replay" ? "replay" : "fixture")}
+            >
+              <TabsList className="w-full">
+                <TabsTab value="fixture">{t("test.fixture_tab")}</TabsTab>
+                <TabsTab value="replay">{t("test.replay_tab")}</TabsTab>
+              </TabsList>
+              <div className="mt-3 flex flex-col gap-3">
+                <ChoiceField
+                  label={t("test.code")}
+                  value={code}
+                  onChange={(v) => setCode(v === "deployed" ? "deployed" : "editor")}
+                  choices={[
+                    { value: "editor", label: t("test.code_editor") },
+                    { value: "deployed", label: t("test.code_deployed", { env: env.name }) },
+                  ]}
+                />
+                <Field className="w-full">
+                  <FieldLabel>{t("test.hook")}</FieldLabel>
+                  <Autocomplete items={hooks} value={hook} onValueChange={setHook}>
+                    <AutocompleteInput
+                      aria-label={t("test.hook")}
+                      placeholder="events.trigger:signup"
+                    />
+                    <AutocompletePopup>
+                      <AutocompleteList>
+                        {(h: string) => (
+                          <AutocompleteItem key={h} value={h}>
+                            {h}
+                          </AutocompleteItem>
+                        )}
+                      </AutocompleteList>
+                    </AutocompletePopup>
+                  </Autocomplete>
+                </Field>
+                <ChoiceField
+                  label={t("test.bridge")}
+                  value={bridge}
+                  onChange={(v) => setBridge(v === "live_read" ? "live_read" : "mock")}
+                  choices={[
+                    { value: "mock", label: t("test.bridge_mock") },
+                    { value: "live_read", label: t("test.bridge_live") },
+                  ]}
+                />
+              </div>
+              <TabsPanel value="fixture" className="mt-3 flex flex-col gap-3">
+                <JsonField
+                  label={t("test.fixture")}
+                  value={fixture}
+                  onChange={setFixture}
+                  rows={8}
+                />
+              </TabsPanel>
+              <TabsPanel value="replay" className="mt-3 flex flex-col gap-3">
+                <Field className="w-full">
+                  <FieldLabel>{t("test.inv_id")}</FieldLabel>
+                  <Input
+                    value={invId}
+                    onChange={(e) => setInvId(e.target.value)}
+                    placeholder="inv_…"
+                  />
+                </Field>
+                <Field className="w-full">
+                  <FieldLabel>{t("test.event_id")}</FieldLabel>
+                  <Input
+                    value={eventId}
+                    onChange={(e) => setEventId(e.target.value)}
+                    disabled={!!invId}
+                  />
+                </Field>
+              </TabsPanel>
+            </Tabs>
+            <JsonField
+              label={t("test.mocks")}
+              value={mocks}
+              onChange={setMocks}
+              rows={3}
+              description={t("test.mocks_body")}
+            />
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => void run()}
+              loading={busy}
+              disabled={!canRun || (mode === "replay" && !invId && !eventId)}
+            >
+              {t("test.run")}
+            </Button>
+          </div>
+          <div className="flex min-w-0 flex-col gap-4 @3xl:border-s @3xl:ps-6">
+            {error && (
+              <p role="alert" className="break-words text-destructive-foreground text-meta">
+                {error}
+              </p>
+            )}
+            {result ? (
+              <TestResult result={result} />
+            ) : (
+              !error && (
+                <p className="flex min-h-24 items-center justify-center rounded-xl border border-dashed px-4 py-6 text-center text-meta text-muted-foreground">
+                  {t("test.empty")}
+                </p>
+              )
+            )}
+          </div>
+        </div>
+      </div>
     </section>
+  );
+}
+
+function Block({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <h3 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
+        {title}
+      </h3>
+      {children}
+    </div>
   );
 }
 
 export function TestResult({ result }: { result: Result }) {
   return (
-    <section className="flex flex-col gap-2 text-sm" aria-label={t("test.result")}>
-      <p className="flex items-center gap-2">
+    <section className="flex min-w-0 flex-col gap-4" aria-label={t("test.result")}>
+      <p className="flex flex-wrap items-center gap-2 text-meta">
         <StatusBadge status={result.status} />
-        <span className="text-muted-foreground">
-          {result.hook} · {formatUs(result.wall_us)}
+        <span className="min-w-0 truncate font-mono text-muted-foreground">{result.hook}</span>
+        <span className="ms-auto text-muted-foreground tabular-nums">
+          {formatUs(result.wall_us)}
         </span>
       </p>
       {result.matches && (
-        <p className="text-xs">
-          {t("test.matches")}:{" "}
-          {Object.entries(result.matches)
-            .map(([k, v]) => `${k} ${v ? "✓" : "✗"}`)
-            .join(" · ")}
-        </p>
-      )}
-      {result.error && <Json value={result.error} />}
-      <h3 className="font-medium">{t("test.output")}</h3>
-      <Json value={result.result ?? null} />
-      {result.logs.length > 0 && (
-        <>
-          <h3 className="font-medium">{t("test.logs")}</h3>
-          <ol className="flex max-h-64 flex-col gap-0.5 overflow-auto rounded-md border bg-muted p-2 font-mono text-xs">
-            {result.logs.map((l, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: log lines have no id
-              <li key={i} className="whitespace-pre-wrap break-all">
-                <span className="text-muted-foreground">{String(l.level ?? "info")}</span>{" "}
-                {String(l.message ?? "")}
+        <Block title={t("test.matches")}>
+          <ul className="flex flex-wrap gap-1.5">
+            {Object.entries(result.matches).map(([k, v]) => (
+              <li
+                key={k}
+                className={cn(
+                  "inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-micro",
+                  v ? "text-success-foreground" : "text-destructive-foreground",
+                )}
+              >
+                {v ? (
+                  <Check aria-hidden className="size-3" />
+                ) : (
+                  <X aria-hidden className="size-3" />
+                )}
+                {k}
+                <span className="sr-only">{v ? t("test.match_yes") : t("test.match_no")}</span>
               </li>
             ))}
-          </ol>
-        </>
+          </ul>
+        </Block>
+      )}
+      {result.error && <Json value={result.error} className="border-destructive/40" />}
+      <Block title={t("test.output")}>
+        <Json value={result.result ?? null} />
+      </Block>
+      {result.logs.length > 0 && (
+        <Block title={t("test.logs")}>
+          <LogLines
+            label={t("test.logs")}
+            className="max-h-64"
+            lines={result.logs.map((l, i) => ({
+              key: String(i),
+              level: String(l.level ?? "info"),
+              message: String(l.message ?? ""),
+            }))}
+          />
+        </Block>
       )}
       {result.would_do.length > 0 && (
-        <>
-          <h3 className="font-medium">{t("test.would_do")}</h3>
+        <Block title={t("test.would_do")}>
           <Json value={result.would_do} />
-        </>
+        </Block>
       )}
       {result.effects.length > 0 && (
-        <>
-          <h3 className="font-medium">{t("test.effects")}</h3>
+        <Block title={t("test.effects")}>
           <Json value={result.effects} />
-        </>
+        </Block>
       )}
       {(result.spans ?? []).length > 0 && <Spans spans={result.spans ?? []} />}
       {result.original && (
-        <>
-          <h3 className="font-medium">{t("test.original")}</h3>
+        <Block title={t("test.original")}>
           <Json value={result.original} />
-        </>
+        </Block>
       )}
     </section>
   );
@@ -242,7 +301,9 @@ export function TestResult({ result }: { result: Result }) {
 
 /** Bridge spans as a waterfall: offset and duration relative to the slowest end. */
 export function Spans({ spans }: { spans: Record<string, unknown>[] }) {
-  const rows = spans.map((s) => ({
+  const rows = spans.map((s, n) => ({
+    // spans have no id: their position is the key
+    n,
     op: String(s.op ?? ""),
     start: Number(s.start_offset_us ?? 0),
     dur: Number(s.dur_us ?? 0),
@@ -250,25 +311,32 @@ export function Spans({ spans }: { spans: Record<string, unknown>[] }) {
   }));
   const end = Math.max(1, ...rows.map((r) => r.start + r.dur));
   return (
-    <div className="flex flex-col gap-1">
-      <h3 className="font-medium text-sm">{t("test.spans")}</h3>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <h3 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
+        {t("test.spans")}
+      </h3>
       <ol className="flex flex-col gap-1">
-        {rows.map((r, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: spans have no id
-          <li key={i} className="grid grid-cols-[9rem_1fr_auto] items-center gap-2 text-xs">
-            <span className="truncate font-mono" title={r.op}>
+        {rows.map((r) => (
+          <li
+            key={r.n}
+            className="grid grid-cols-[minmax(0,9rem)_1fr_4.5rem] items-center gap-2 text-meta"
+          >
+            <span className="truncate font-mono text-mono" title={r.op}>
               {r.op}
             </span>
-            <span className="relative h-2 rounded bg-muted" aria-hidden>
+            <span className="relative h-2 rounded-sm bg-muted" aria-hidden>
               <span
-                className={`absolute h-2 rounded ${r.status === "ok" ? "bg-primary" : "bg-destructive"}`}
+                className={`absolute h-2 rounded-sm ${r.status === "ok" ? "bg-brand" : "bg-destructive"}`}
                 style={{
                   left: `${(r.start / end) * 100}%`,
                   width: `${Math.max(1, (r.dur / end) * 100)}%`,
                 }}
               />
             </span>
-            <span className="text-end tabular-nums">{formatUs(r.dur)}</span>
+            <span className="text-end text-muted-foreground tabular-nums">
+              {formatUs(r.dur)}
+              {r.status !== "ok" && <span className="sr-only"> {r.status}</span>}
+            </span>
           </li>
         ))}
       </ol>

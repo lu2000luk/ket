@@ -423,6 +423,151 @@ defmodule Ket.Scripts.Deps do
 
   defp remaining(st), do: st.deadline - System.monotonic_time(:millisecond)
 
+  # --- editor types (08 §2.4) ------------------------------------------------------------------------------
+
+  @max_type_files 300
+  @max_type_bytes 8 * 1024 * 1024
+  @reference ~r{(///\s*<reference\s+path\s*=\s*)(["'])([^"'\n]+)\2}
+  @versioned ~r{^/(?:v\d+/)?((?:@[^/@]+/)?[^/@]+)@[^/]+/(.+)$}
+
+  @doc """
+  The `.d.ts` files of a lock's packages for the editor's Monaco (08 §2.4, Added Milestone F): from each package's
+  `types` URL (esm.sh `X-TypeScript-Types`), the declaration files it references, recursively (same origin only),
+  laid out as `node_modules/<pkg>/<path>` with a `package.json` naming the entry, and absolute imports between
+  files rewritten to bare `<pkg>/<path>` specifiers so TypeScript resolves them there. Cached like the modules
+  (`script-deps/`), so a locked package needs the network once. Limits: 300 files, 8 MB, `:budget_ms` (default
+  30 s) for the whole call. Returns `%{files: %{path => text}, packages: [%{name, version, typed}], truncated}`.
+  """
+  @spec types(map(), keyword()) :: map()
+  def types(lock, opts \\ []) do
+    st = %{
+      base: opts[:base] || base_url(),
+      deadline: System.monotonic_time(:millisecond) + Keyword.get(opts, :budget_ms, @budget_ms),
+      bytes: :counters.new(1, []),
+      fetched: :counters.new(1, []),
+      cached: :counters.new(1, []),
+      files: :counters.new(1, []),
+      memo: :ets.new(:ket_deps_types, [:public, :set])
+    }
+
+    try do
+      entries =
+        for {pkg, %{} = e} <- lock, into: %{} do
+          entry = is_binary(e["types"]) && type_path(e["types"], st.base)
+          {pkg, %{version: e["version"], entry: entry || nil}}
+        end
+
+      roots = for {_pkg, %{entry: "/" <> _ = p}} <- entries, do: p
+      {texts, truncated} = type_graph(roots, MapSet.new(roots), %{}, st)
+
+      packages =
+        for {pkg, e} <- Enum.sort(entries),
+            do: %{name: pkg, version: e.version, typed: Map.has_key?(texts, e.entry)}
+
+      %{files: type_files(texts, entries, st.base), packages: packages, truncated: truncated}
+    after
+      :ets.delete(st.memo)
+    end
+  end
+
+  defp type_files(texts, entries, base) do
+    files =
+      for {path, src} <- texts, local = type_local(path), local != nil, into: %{} do
+        {local, rewrite_types(src, path, base)}
+      end
+
+    manifests =
+      for {pkg, %{entry: "/" <> _ = p}} <- entries,
+          Map.has_key?(texts, p),
+          "node_modules/" <> _ = local <- [type_local(p)],
+          into: %{} do
+        rel = String.replace_prefix(local, "node_modules/#{pkg}/", "")
+        {"node_modules/#{pkg}/package.json", Jason.encode!(%{name: pkg, types: rel})}
+      end
+
+    Map.merge(files, manifests)
+  end
+
+  defp type_path(url, base) do
+    case same_origin(url, "/", base) do
+      {:ok, p} -> p
+      :error -> nil
+    end
+  end
+
+  defp type_graph([], _seen, acc, _st), do: {acc, false}
+
+  defp type_graph(paths, seen, acc, st) do
+    if map_size(acc) + length(paths) > @max_type_files or remaining(st) <= 0 do
+      {acc, true}
+    else
+      loaded =
+        for p <- paths, {:ok, src} <- [cached(p, nil, st) || fetch(p, nil, st)], do: {p, src}
+
+      acc = Enum.into(loaded, acc)
+
+      if :counters.get(st.bytes, 1) > @max_type_bytes,
+        do: {acc, true},
+        else: type_next(loaded, seen, acc, st)
+    end
+  end
+
+  defp type_next(loaded, seen, acc, st) do
+    next =
+      for {p, src} <- loaded,
+          dep <- type_refs(src, p, st.base),
+          not MapSet.member?(seen, dep),
+          uniq: true,
+          do: dep
+
+    type_graph(next, Enum.into(next, seen), acc, st)
+  end
+
+  defp type_refs(src, from, base) do
+    refs = for [_, _, _, spec] <- Regex.scan(@reference, src), do: spec
+    specs = for [_, _, _, spec] <- Regex.scan(@import, src), do: spec
+
+    for spec <- refs ++ specs,
+        p = to_path(spec, from, base),
+        p != nil,
+        p = typed(p),
+        type_local(p) != nil,
+        uniq: true,
+        do: p
+  end
+
+  # `./x.js` in a declaration file means `./x.d.ts`; a path without an extension too
+  defp typed(p) do
+    cond do
+      String.ends_with?(p, ".d.ts") or String.ends_with?(p, ".d.mts") -> p
+      String.ends_with?(p, ".js") -> String.replace_suffix(p, ".js", ".d.ts")
+      String.ends_with?(p, ".mjs") -> String.replace_suffix(p, ".mjs", ".d.mts")
+      true -> p <> ".d.ts"
+    end
+  end
+
+  # `/<pkg>@<version>/<rest>` (optionally under `/v<n>/`) → `node_modules/<pkg>/<rest>`
+  defp type_local(path) do
+    case Regex.run(@versioned, path |> String.split("?") |> hd()) do
+      [_, pkg, rest] -> "node_modules/#{pkg}/#{rest}"
+      _ -> nil
+    end
+  end
+
+  defp rewrite_types(src, from, base) do
+    swap = fn whole, kw, q, spec ->
+      with true <- not String.starts_with?(spec, "."),
+           p when p != nil <- to_path(spec, from, base),
+           "node_modules/" <> bare <- type_local(typed(p)) do
+        kw <> q <> String.replace(bare, ~r/\.d\.m?ts$/, "") <> q
+      else
+        _ -> whole
+      end
+    end
+
+    Regex.replace(@import, src, swap)
+  end
+
   # --- module graph ------------------------------------------------------------------------------------------
 
   @doc false

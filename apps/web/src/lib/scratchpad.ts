@@ -9,7 +9,8 @@ export const SCRATCH_OPS = {
   promote: "scripts.scratch_promote" as OpName,
 };
 
-export const SCRATCH_PERMISSION = "scripts:test";
+// the scratch Ops check scripts:write (03 §22: `scripts:test` is not a registered permission, so no member has it)
+export const SCRATCH_PERMISSION = "scripts:write";
 export const MAX_TIMEOUT_MS = 30_000;
 export const DEFAULT_TIMEOUT_MS = 10_000;
 

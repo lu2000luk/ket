@@ -40,7 +40,7 @@ defmodule KetWeb.OpsRouter do
 
   require Logger
 
-  alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops}
+  alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
   alias KetWeb.{EventsTail, Problem, RequestId, ScratchStream, Session}
 
   @max_body 8 * 1024 * 1024
@@ -158,7 +158,7 @@ defmodule KetWeb.OpsRouter do
     conn = deprecation(conn, op)
     mode = if op.secret_output, do: :secret, else: :store
 
-    case sudo(conn, name) do
+    case sudo(conn, name, path_params) do
       :ok -> serve(conn, rid, fn _ -> 1 end, &{run_op(&1, &2, &3, op, path_params), mode})
       {:error, e} -> Problem.send(conn, e)
     end
@@ -231,19 +231,41 @@ defmodule KetWeb.OpsRouter do
   # 08 §2.8 sudo mode: a browser session issues credentials only within 10 minutes of re-entering its password;
   # API credentials are not asked (they need keys:write themselves)
   # shortcut: a fixed list until Ops carry a `sensitive` flag (08 §2.8 names secrets reveal, role changes, ...)
-  @sudo_ops ~w(keys.create keys.rotate)
+  @sudo_ops ~w(keys.create keys.rotate secrets.reveal)
+  # changes to what runs in a production env (OXU-329): deploys, promotions and rollbacks of scripts
+  @sudo_production_ops ~w(scripts.deploy scripts.promote scripts.rollback)
 
-  defp sudo(conn, name) when name in @sudo_ops do
-    with [] <- get_req_header(conn, "authorization"),
-         {:ok, _token, session} <- session(conn),
-         false <- Accounts.sudo?(session) do
-      {:error, Error.new(:reauth_required, "re-enter your password to issue a credential")}
-    else
+  defp sudo(conn, "secrets.reveal", _path),
+    do: reauth(conn, "re-enter your password to reveal a secret")
+
+  defp sudo(conn, name, _path) when name in @sudo_ops,
+    do: reauth(conn, "re-enter your password to issue a credential")
+
+  defp sudo(conn, name, %{"env_id" => env_id}) when name in @sudo_production_ops do
+    case environment(env_id) do
+      %{kind: :production} -> reauth(conn, "re-enter your password to change production")
       _ -> :ok
     end
   end
 
-  defp sudo(_conn, _name), do: :ok
+  defp sudo(_conn, _name, _path), do: :ok
+
+  # malformed percent-encoding fails later in run_op (invalid_input), so nothing runs unchecked
+  defp environment(id) do
+    Tenancy.get_environment(URI.decode(id))
+  rescue
+    ArgumentError -> nil
+  end
+
+  defp reauth(conn, message) do
+    with [] <- get_req_header(conn, "authorization"),
+         {:ok, _token, session} <- session(conn),
+         false <- Accounts.sudo?(session) do
+      {:error, Error.new(:reauth_required, message)}
+    else
+      _ -> :ok
+    end
+  end
 
   defp client_ip(conn),
     do:

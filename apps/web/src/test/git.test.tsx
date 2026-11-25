@@ -218,7 +218,7 @@ describe("/git repo browser", () => {
 
     await user.click(within(code).getByRole("link", { name: "Line 2" }));
     await waitFor(() => expect(router.state.location.hash).toBe("L2"));
-    await waitFor(() => expect(code.querySelector("#L2")?.className).toContain("bg-amber"));
+    await waitFor(() => expect(code.querySelector("#L2")?.className).toContain("bg-warning"));
 
     await user.click(getByRole("link", { name: "Blame" }));
     const blame = await findByRole("table", { name: "Blame of scripts/a.ts" });

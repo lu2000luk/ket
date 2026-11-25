@@ -14,23 +14,47 @@ export interface CodeEditorProps {
   readOnly?: boolean;
   /** `.ket/env.d.ts` of the project (script_types.generate) */
   typesOverlay?: string;
+  /** `node_modules/<pkg>/…` declaration files of the pinned npm imports (script_versions.npm_types) */
+  npmTypes?: Record<string, string>;
   diagnostics?: Diagnostic[];
   label: string;
+  /** every file of the working copy (path → text), so imports between them resolve */
+  files?: Record<string, string>;
+}
+
+export interface DiffEditorProps {
+  /** the file path (its language) */
+  path: string;
+  original: string;
+  modified: string;
+  label: string;
+  /** one column instead of side by side */
+  inline?: boolean;
 }
 
 const Lazy = lazy(() => import("./code-editor"));
+const LazyDiff = lazy(() => import("./code-editor").then((m) => ({ default: m.DiffEditor })));
+
+const fallback = (
+  <Skeleton
+    className="h-full min-h-80 w-full rounded-none"
+    role="status"
+    aria-label={t("scripts.editor_loading")}
+  />
+);
+
+/** The lazy read-only Monaco diff of one file between two versions. */
+export function DiffEditor(props: DiffEditorProps) {
+  return (
+    <Suspense fallback={fallback}>
+      <LazyDiff {...props} />
+    </Suspense>
+  );
+}
 
 export function CodeEditor(props: CodeEditorProps) {
   return (
-    <Suspense
-      fallback={
-        <Skeleton
-          className="h-full min-h-80 w-full"
-          role="status"
-          aria-label={t("scripts.editor_loading")}
-        />
-      }
-    >
+    <Suspense fallback={fallback}>
       <Lazy {...props} />
     </Suspense>
   );
