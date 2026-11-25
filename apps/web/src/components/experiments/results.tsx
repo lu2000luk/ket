@@ -63,13 +63,7 @@ export function VerdictCard({ readout: r, actions }: { readout: Readout; actions
 const OUTCOME_TONE = { win: "success", loss: "error", inconclusive: "neutral" } as const;
 
 /** The interval of one treatment on the shared scale: a bar from lower to upper bound, a tick at the estimate. */
-export function CiStrip({
-  stat,
-  scale,
-}: {
-  stat: VariantStat;
-  scale: number;
-}) {
+export function CiStrip({ stat, scale }: { stat: VariantStat; scale: number }) {
   const iv = intervalOf(stat);
   const pos = (x: number) => `${Math.min(100, Math.max(0, 50 + (x / scale) * 50))}%`;
   const good =

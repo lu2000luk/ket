@@ -2,7 +2,7 @@
 // against the one before or against now (`flags.diff`) beside the list, and restoring a state version (dry run
 // first).
 import { createFileRoute } from "@tanstack/react-router";
-import { FileDiff, GitCompareArrows } from "lucide-react";
+import { FileDiff, GitCompareArrows, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { DiffView } from "@/components/flags/diff-view";
@@ -84,6 +84,8 @@ function History() {
     {
       id: "version",
       header: t("flags.version"),
+      // the first column truncates to the free width by default; the version and its badge stay whole
+      className: "w-auto max-w-none",
       cell: (r) => (
         <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
           <span className="font-medium">v{r.version}</span>
@@ -144,12 +146,13 @@ function History() {
           )}
           {canRestore && r.version !== latest && (
             <Button
-              size="xs"
-              variant="outline"
+              size="icon-xs"
+              variant="ghost"
               aria-label={t("flags.restore_version_of", { v: r.version })}
+              title={t("flags.restore_version")}
               onClick={() => setRestore(r.version)}
             >
-              {t("flags.restore_version")}
+              <RotateCcw aria-hidden />
             </Button>
           )}
         </div>
@@ -158,7 +161,7 @@ function History() {
   ];
 
   return (
-    <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
       <Section title={t("flags.revisions")} description={t("flags.revisions_help")}>
         {q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="" />

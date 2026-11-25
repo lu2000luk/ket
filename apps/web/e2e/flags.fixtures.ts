@@ -2,6 +2,8 @@
 // a checkout flag under a guarded rollout, a scheduled launch, an experiment with results and a pending approval.
 import type { Fixture, Shot } from "./shots.manifest";
 
+type In = Record<string, unknown>;
+
 const ago = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString();
 const ahead = (mins: number) => new Date(Date.now() + mins * 60_000).toISOString();
 const day = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
@@ -482,7 +484,9 @@ const REVISIONS = {
     env_id: "env_production",
     actor_kind: i === 2 ? "agent" : "member",
     actor_id: i === 2 ? "agt_1" : "mem_1",
-    comment: ["Rollout step 2 (25%)", null, "Agent: add staff rule", "Start rollout", null, null][i],
+    comment: ["Rollout step 2 (25%)", null, "Agent: add staff rule", "Start rollout", null, null][
+      i
+    ],
     created_at: ago(42 + i * 60 * 19),
     state: flag({ version }),
   })),
@@ -526,7 +530,7 @@ const CODE_REFS = {
 };
 
 const base: Record<string, Fixture> = {
-  "flags.list": (input) => ({
+  "flags.list": (input: In) => ({
     flags: FLAGS.map((f) => ({
       ...f,
       env_id: input.env_id,
@@ -534,7 +538,7 @@ const base: Record<string, Fixture> = {
     })),
     next: null,
   }),
-  "flags.get": (input) => ({
+  "flags.get": (input: In) => ({
     ...(FLAGS.find((f) => f.key === input.key) ?? FLAGS[0]),
     env_id: input.env_id,
   }),
@@ -564,23 +568,21 @@ const base: Record<string, Fixture> = {
       },
     ],
   },
-  "flags.list_rollout_plans": (input) => ({
+  "flags.list_rollout_plans": (input: In) => ({
     plans: input.key ? [PLAN].filter((p) => p.key === input.key) : [PLAN, HALTED],
     next: null,
   }),
-  "flags.list_scheduled_changes": (input) => ({
+  "flags.list_scheduled_changes": (input: In) => ({
     scheduled_changes: input.key ? SCHEDULED.filter((s) => s.key === input.key) : SCHEDULED,
     next: null,
   }),
-  "experiments.list": (input) => ({
-    experiments: input.status
-      ? EXPERIMENTS.filter((e) => e.status === input.status)
-      : EXPERIMENTS,
+  "experiments.list": (input: In) => ({
+    experiments: input.status ? EXPERIMENTS.filter((e) => e.status === input.status) : EXPERIMENTS,
     next: null,
   }),
-  "experiments.get": (input) =>
+  "experiments.get": (input: In) =>
     EXPERIMENTS.find((e) => e.key === input.id || e.id === input.id) ?? EXPERIMENTS[0],
-  "experiments.results": (input) =>
+  "experiments.results": (input: In) =>
     input.id === "search-ranking-v3"
       ? { results: [], next: null }
       : {
@@ -590,13 +592,13 @@ const base: Record<string, Fixture> = {
   "experiments.readout": READOUT,
   "experiments.power": { n_per_arm: 15_480, n_total: 30_960, baseline_units: 93_000 },
   "metrics.list": { metrics: METRICS, next: null },
-  "approval_requests.list": (input) => ({
+  "approval_requests.list": (input: In) => ({
     approval_requests:
       input.status === "pending" ? APPROVALS.filter((a) => a.status === "pending") : APPROVALS,
     next: null,
   }),
   "flags.list_flag_overrides": OVERRIDES,
-  "flags.validate_expression": (input) => ({
+  "flags.validate_expression": (input: In) => ({
     valid: true,
     locality: "local",
     errors: [],
@@ -692,3 +694,203 @@ export const FLAG_SHOTS: Shot[] = [
   { area: "flags", name: "experiment-new", route: `${root}/experiments/new`, ops: base },
   { area: "flags", name: "experiment-metrics", route: `${root}/experiments/metrics`, ops: base },
 ];
+
+// --- behavior policies (05 §8.6) -----------------------------------------------------------------------------------
+
+const DEF = {
+  space: "engagement",
+  candidates: [
+    {
+      flag: "pricing-page-experiment",
+      variants: ["control", "table", "slider"],
+      control: "control",
+    },
+  ],
+  targets: [
+    { key: "buyer", weight: 1, kind: "conditioned", event: "purchase", lookback_days: 7 },
+    { key: "retained", weight: 0.5, kind: "cohort", cohort: "weekly-active" },
+  ],
+  distance: "sq_euclidean",
+  delta_source: "observational",
+  explore_bp: 1000,
+  holdout_bp: 500,
+  min_margin_z: 1,
+  min_dwell_days: 7,
+  max_model_age_days: 14,
+  refit: "daily",
+};
+
+function policy(over: Record<string, unknown> = {}) {
+  return {
+    id: "pol_pricing",
+    env_id: "env_production",
+    key: "pricing-personalization",
+    name: "Pricing page personalization",
+    status: "active",
+    definition: DEF,
+    preset: "balanced",
+    experiment_id: "exp_pol",
+    current_model: 6,
+    fitted_at: ago(60 * 7),
+    assigned_model: 6,
+    assigned_at: ago(60 * 6),
+    halt_reason: null,
+    created_at: ago(60 * 24 * 30),
+    updated_at: ago(60 * 7),
+    ...over,
+  };
+}
+
+const POLICIES = [
+  policy(),
+  policy({
+    id: "pol_onb",
+    key: "onboarding-path",
+    name: "Onboarding path",
+    status: "halted",
+    preset: "conservative",
+    definition: {
+      ...DEF,
+      candidates: [{ flag: "new-onboarding", variants: ["off", "on"] }],
+      delta_source: "randomized",
+      explore_bp: 500,
+      holdout_bp: 1000,
+    },
+    current_model: 2,
+    halt_reason: { reason: "guardrail", note: "Crash rate +14% in the policy arm", at: ago(90) },
+    updated_at: ago(90),
+  }),
+  policy({
+    id: "pol_search",
+    key: "search-layout",
+    name: "Search results layout",
+    status: "learning",
+    preset: "aggressive",
+    definition: { ...DEF, delta_source: "randomized", explore_bp: 2000, holdout_bp: 200 },
+    current_model: 1,
+    fitted_at: ago(60 * 20),
+  }),
+  policy({
+    id: "pol_draft",
+    key: "checkout-upsell",
+    name: "Checkout upsell",
+    status: "draft",
+    preset: null,
+    current_model: null,
+    fitted_at: null,
+    updated_at: ago(60 * 24 * 2),
+  }),
+];
+
+const MODELS = [6, 5, 4, 3].map((version, i) => ({
+  id: `plm_${version}`,
+  version,
+  space_model_version: 2,
+  delta_source: "observational",
+  biased: true,
+  badge: "possibly biased (observational)",
+  state: i === 3 ? "blocked" : "ready",
+  current: i === 0,
+  fitted_at: ago(60 * 7 + i * 60 * 24),
+}));
+
+const policyOps: Record<string, Fixture> = {
+  ...base,
+  "policies.list": { policies: POLICIES, next: null },
+  "policies.get": (input: In) => POLICIES.find((p) => p.key === input.id) ?? POLICIES[0],
+  "policies.results": {
+    policy_id: "pol_pricing",
+    key: "pricing-personalization",
+    status: "active",
+    halt_reason: null,
+    halted: false,
+    experiment_id: "exp_pol",
+    experiment_status: "running",
+    started_at: ago(60 * 24 * 9),
+    control: "holdout",
+    arms: [
+      { arm: "policy", share: 0.85 },
+      { arm: "explore", share: 0.1 },
+      { arm: "holdout", share: 0.05 },
+    ],
+    biased: true,
+    badge: "possibly biased (observational)",
+    readout: {
+      verdict: "ship",
+      recommended_variant: "policy",
+      shipped_variant: null,
+      summary:
+        "The policy arm moves users 8.1% closer to the buyer target than the holdout (95% CI +3.0% to +13.2%); purchases +4.4%.",
+      computed_at: ago(40),
+      banners: [],
+    },
+    result: {
+      computed_at: ago(40),
+      window_end: ago(40),
+      result: {
+        ...RESULT,
+        control: "holdout",
+        banners: [],
+        metrics: RESULT.metrics.slice(0, 3).map((m) => ({
+          ...m,
+          variants: [
+            { ...m.variants[0], variant: "holdout", n: 2_310 },
+            {
+              ...m.variants[1],
+              variant: "explore",
+              n: 4_630,
+              outcome: "inconclusive",
+              significant: false,
+            },
+            { ...m.variants[1], variant: "policy", n: 39_120 },
+          ],
+        })),
+      },
+    },
+  },
+  "policies.models": { models: MODELS, next: null },
+  "policies.model": {
+    ...MODELS[0],
+    deltas: {
+      "pricing-page-experiment": {
+        table: { n: 4_210, exploitable: true, delta: [0.081, -0.004, 0.032, -0.051, 0.012] },
+        slider: { n: 3_980, exploitable: false, delta: [-0.022, 0.041, -0.007, 0.018, -0.064] },
+      },
+    },
+  },
+  "behavior_spaces.get": {
+    id: "bsp_1",
+    key: "engagement",
+    name: "Engagement",
+    dims: ["sessions_7d", "pricing_views", "searches", "support_tickets", "days_since_signup"],
+  },
+  "behavior_spaces.list": {
+    behavior_spaces: [{ id: "bsp_1", key: "engagement", name: "Engagement" }],
+    next: null,
+  },
+};
+
+FLAG_SHOTS.push(
+  { area: "flags", name: "policies", route: `${root}/policies`, ops: policyOps },
+  {
+    area: "flags",
+    name: "policy-active",
+    route: `${root}/policies/pricing-personalization`,
+    ops: policyOps,
+    waitFor: "Pricing page personalization",
+  },
+  {
+    area: "flags",
+    name: "policy-halted",
+    route: `${root}/policies/onboarding-path`,
+    ops: policyOps,
+    waitFor: "Onboarding path",
+  },
+  {
+    area: "flags",
+    name: "policy-draft",
+    route: `${root}/policies/checkout-upsell`,
+    ops: { ...policyOps, "policies.models": { models: [], next: null } },
+    waitFor: "Checkout upsell",
+  },
+);

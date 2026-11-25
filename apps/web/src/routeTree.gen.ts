@@ -83,6 +83,8 @@ import { Route as OrgProjectEnvInsightsIndexRouteImport } from './routes/$org.$p
 import { Route as OrgProjectEnvInsightsInsightIdRouteImport } from './routes/$org.$project.$env.insights.$insightId'
 import { Route as OrgProjectEnvInsightsNewRouteImport } from './routes/$org.$project.$env.insights.new'
 import { Route as OrgProjectEnvIssuesIndexRouteImport } from './routes/$org.$project.$env.issues.index'
+import { Route as OrgProjectEnvPoliciesIndexRouteImport } from './routes/$org.$project.$env.policies.index'
+import { Route as OrgProjectEnvPoliciesPolicyIdRouteImport } from './routes/$org.$project.$env.policies.$policyId'
 import { Route as OrgProjectEnvReleasesIndexRouteImport } from './routes/$org.$project.$env.releases.index'
 import { Route as OrgProjectEnvReleasesVersionRouteImport } from './routes/$org.$project.$env.releases.$version'
 import { Route as OrgProjectEnvScriptsIndexRouteImport } from './routes/$org.$project.$env.scripts.index'
@@ -531,6 +533,18 @@ const OrgProjectEnvIssuesIndexRoute =
     path: '/issues/',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvPoliciesIndexRoute =
+  OrgProjectEnvPoliciesIndexRouteImport.update({
+    id: '/policies/',
+    path: '/policies/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvPoliciesPolicyIdRoute =
+  OrgProjectEnvPoliciesPolicyIdRouteImport.update({
+    id: '/policies/$policyId',
+    path: '/policies/$policyId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvReleasesIndexRoute =
   OrgProjectEnvReleasesIndexRouteImport.update({
     id: '/releases/',
@@ -859,6 +873,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
+  '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
@@ -883,6 +898,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/issues/': typeof OrgProjectEnvIssuesIndexRoute
+  '/$org/$project/$env/policies/': typeof OrgProjectEnvPoliciesIndexRoute
   '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
@@ -972,6 +988,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/feedback/clusters': typeof OrgProjectEnvFeedbackClustersRoute
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
+  '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -995,6 +1012,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/groups': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/issues': typeof OrgProjectEnvIssuesIndexRoute
+  '/$org/$project/$env/policies': typeof OrgProjectEnvPoliciesIndexRoute
   '/$org/$project/$env/releases': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/scripts': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/surveys': typeof OrgProjectEnvSurveysIndexRoute
@@ -1092,6 +1110,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
+  '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
@@ -1116,6 +1135,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/issues/': typeof OrgProjectEnvIssuesIndexRoute
+  '/$org/$project/$env/policies/': typeof OrgProjectEnvPoliciesIndexRoute
   '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
@@ -1214,6 +1234,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
+    | '/$org/$project/$env/policies/$policyId'
     | '/$org/$project/$env/releases/$version'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/automation'
@@ -1238,6 +1259,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
     | '/$org/$project/$env/issues/'
+    | '/$org/$project/$env/policies/'
     | '/$org/$project/$env/releases/'
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/surveys/'
@@ -1327,6 +1349,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/feedback/clusters'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
+    | '/$org/$project/$env/policies/$policyId'
     | '/$org/$project/$env/releases/$version'
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/crash-alerts'
@@ -1350,6 +1373,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/groups'
     | '/$org/$project/$env/insights'
     | '/$org/$project/$env/issues'
+    | '/$org/$project/$env/policies'
     | '/$org/$project/$env/releases'
     | '/$org/$project/$env/scripts'
     | '/$org/$project/$env/surveys'
@@ -1446,6 +1470,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
+    | '/$org/$project/$env/policies/$policyId'
     | '/$org/$project/$env/releases/$version'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/automation'
@@ -1470,6 +1495,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
     | '/$org/$project/$env/issues/'
+    | '/$org/$project/$env/policies/'
     | '/$org/$project/$env/releases/'
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/surveys/'
@@ -2033,6 +2059,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvIssuesIndexRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/policies/': {
+      id: '/$org/$project/$env/policies/'
+      path: '/policies'
+      fullPath: '/$org/$project/$env/policies/'
+      preLoaderRoute: typeof OrgProjectEnvPoliciesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/policies/$policyId': {
+      id: '/$org/$project/$env/policies/$policyId'
+      path: '/policies/$policyId'
+      fullPath: '/$org/$project/$env/policies/$policyId'
+      preLoaderRoute: typeof OrgProjectEnvPoliciesPolicyIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/releases/': {
       id: '/$org/$project/$env/releases/'
       path: '/releases'
@@ -2462,6 +2502,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvFlagsFlagKeyRoute: typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   OrgProjectEnvInsightsInsightIdRoute: typeof OrgProjectEnvInsightsInsightIdRoute
   OrgProjectEnvInsightsNewRoute: typeof OrgProjectEnvInsightsNewRoute
+  OrgProjectEnvPoliciesPolicyIdRoute: typeof OrgProjectEnvPoliciesPolicyIdRoute
   OrgProjectEnvReleasesVersionRoute: typeof OrgProjectEnvReleasesVersionRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
   OrgProjectEnvSettingsAutomationRoute: typeof OrgProjectEnvSettingsAutomationRoute
@@ -2486,6 +2527,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvGroupsIndexRoute: typeof OrgProjectEnvGroupsIndexRoute
   OrgProjectEnvInsightsIndexRoute: typeof OrgProjectEnvInsightsIndexRoute
   OrgProjectEnvIssuesIndexRoute: typeof OrgProjectEnvIssuesIndexRoute
+  OrgProjectEnvPoliciesIndexRoute: typeof OrgProjectEnvPoliciesIndexRoute
   OrgProjectEnvReleasesIndexRoute: typeof OrgProjectEnvReleasesIndexRoute
   OrgProjectEnvScriptsIndexRoute: typeof OrgProjectEnvScriptsIndexRoute
   OrgProjectEnvSurveysIndexRoute: typeof OrgProjectEnvSurveysIndexRoute
@@ -2544,6 +2586,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvFlagsFlagKeyRoute: OrgProjectEnvFlagsFlagKeyRouteWithChildren,
   OrgProjectEnvInsightsInsightIdRoute: OrgProjectEnvInsightsInsightIdRoute,
   OrgProjectEnvInsightsNewRoute: OrgProjectEnvInsightsNewRoute,
+  OrgProjectEnvPoliciesPolicyIdRoute: OrgProjectEnvPoliciesPolicyIdRoute,
   OrgProjectEnvReleasesVersionRoute: OrgProjectEnvReleasesVersionRoute,
   OrgProjectEnvScriptsScriptIdRoute:
     OrgProjectEnvScriptsScriptIdRouteWithChildren,
@@ -2569,6 +2612,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvGroupsIndexRoute: OrgProjectEnvGroupsIndexRoute,
   OrgProjectEnvInsightsIndexRoute: OrgProjectEnvInsightsIndexRoute,
   OrgProjectEnvIssuesIndexRoute: OrgProjectEnvIssuesIndexRoute,
+  OrgProjectEnvPoliciesIndexRoute: OrgProjectEnvPoliciesIndexRoute,
   OrgProjectEnvReleasesIndexRoute: OrgProjectEnvReleasesIndexRoute,
   OrgProjectEnvScriptsIndexRoute: OrgProjectEnvScriptsIndexRoute,
   OrgProjectEnvSurveysIndexRoute: OrgProjectEnvSurveysIndexRoute,

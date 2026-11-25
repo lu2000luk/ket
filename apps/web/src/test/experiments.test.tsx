@@ -218,9 +218,10 @@ describe("experiments (08 §2.5 /experiments)", () => {
   it("lists experiments with their status and metric, and filters by status", async () => {
     const a = api({
       "experiments.list": (i) => ({
-        experiments: [experiment(), experiment({ id: "exp_2", key: "old", name: "Old test", status: "concluded" })].filter(
-          (e) => !i.status || e.status === i.status,
-        ),
+        experiments: [
+          experiment(),
+          experiment({ id: "exp_2", key: "old", name: "Old test", status: "concluded" }),
+        ].filter((e) => !i.status || e.status === i.status),
         next: null,
       }),
     });
@@ -289,5 +290,117 @@ describe("experiments (08 §2.5 /experiments)", () => {
     const dialog = await findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(callsOf(a, "experiments.stop")).toHaveLength(1));
+  });
+});
+
+const policy = (over: Record<string, unknown> = {}) => ({
+  id: "pol_1",
+  key: "pricing",
+  name: "Pricing personalization",
+  status: "active",
+  definition: {
+    space: "engagement",
+    candidates: [{ flag: "new-ui", variants: ["off", "on"] }],
+    targets: [{ key: "buyer", weight: 1, kind: "conditioned", event: "purchase" }],
+    delta_source: "observational",
+    explore_bp: 1000,
+    holdout_bp: 500,
+  },
+  preset: "balanced",
+  experiment_id: null,
+  current_model: null,
+  fitted_at: null,
+  assigned_model: null,
+  assigned_at: null,
+  halt_reason: null,
+  created_at: "2026-11-01T00:00:00Z",
+  updated_at: "2026-11-01T00:00:00Z",
+  ...over,
+});
+
+describe("behavior policies (08 §2.5 /policies)", () => {
+  it("lists policies with shares and the observational badge, and creates one", async () => {
+    const a = api({
+      "policies.list": () => ({ policies: [policy()], next: null }),
+      "behavior_spaces.list": () => ({
+        behavior_spaces: [{ id: "bsp_1", key: "engagement", name: "Engagement" }],
+        next: null,
+      }),
+      "policies.create": (i) => policy({ key: i.key, name: i.name, status: "draft" }),
+      "policies.get": () => policy({ key: "dark-mode", name: "Dark mode", status: "draft" }),
+      "policies.models": () => ({ models: [], next: null }),
+      "behavior_spaces.get": () => ({ dims: [] }),
+    });
+    const { findByRole, router, user } = renderRoute("/acme/app/staging/policies", { api: a });
+    const table = await findByRole("table", { name: "Policies" });
+    expect(await within(table).findByText("Pricing personalization")).toBeTruthy();
+    expect(within(table).getByText("10% explore · 5% holdout")).toBeTruthy();
+    expect(within(table).getByText("Observational")).toBeTruthy();
+
+    await user.click(await findByRole("button", { name: "New policy" }));
+    const sheet = await findByRole("dialog");
+    await user.type(within(sheet).getByLabelText("Name"), "Dark mode");
+    await user.click(within(sheet).getByRole("combobox", { name: "Behavior space" }));
+    await user.click(await findByRole("option", { name: "Engagement" }));
+    await user.click(within(sheet).getByRole("combobox", { name: "Candidate flag" }));
+    await user.click(await findByRole("option", { name: "New UI" }));
+    await user.click(within(sheet).getByRole("button", { name: "Create policy" }));
+    await waitFor(() => expect(callsOf(a, "policies.create")).toHaveLength(1));
+    expect(callsOf(a, "policies.create")[0]).toMatchObject({
+      env_id: "env_staging",
+      key: "dark-mode",
+      definition: {
+        space: "engagement",
+        candidates: [{ flag: "new-ui", variants: ["off", "on"] }],
+        preset: "balanced",
+        delta_source: "randomized",
+      },
+    });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/acme/app/staging/policies/dark-mode"),
+    );
+  });
+
+  it("halts an active policy after confirming and shows a halted one's reason", async () => {
+    let halted = false;
+    const a = api({
+      "policies.get": () =>
+        halted
+          ? policy({ status: "halted", halt_reason: { reason: "manual", note: "refunds up" } })
+          : policy(),
+      "policies.results": () => ({
+        status: "active",
+        halt_reason: null,
+        experiment_id: null,
+        started_at: null,
+        control: "holdout",
+        arms: [
+          { arm: "policy", share: 0.85 },
+          { arm: "holdout", share: 0.15 },
+        ],
+        biased: true,
+        badge: "possibly biased (observational)",
+        readout: null,
+        result: null,
+      }),
+      "policies.models": () => ({ models: [], next: null }),
+      "behavior_spaces.get": () => ({ dims: [] }),
+      "policies.halt": () => {
+        halted = true;
+        return policy({ status: "halted" });
+      },
+    });
+    const { findByRole, findByText, user } = renderRoute("/acme/app/staging/policies/pricing", {
+      api: a,
+    });
+    expect(await findByText("Policy arm")).toBeTruthy();
+    await user.click(await findByRole("button", { name: "Halt" }));
+    const dialog = await findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Halt" }));
+    await waitFor(() =>
+      expect(callsOf(a, "policies.halt")).toEqual([{ env_id: "env_staging", id: "pricing" }]),
+    );
+    expect(await findByText("Halted by hand")).toBeTruthy();
+    expect(await findByText("refunds up")).toBeTruthy();
   });
 });

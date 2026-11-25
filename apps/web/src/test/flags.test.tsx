@@ -148,7 +148,7 @@ describe("flags list (08 §2.5 /flags)", () => {
     });
     const { findByRole, user } = renderRoute("/acme/app/staging/flags?view=stale", { api: a });
     const table = await findByRole("table", { name: "Stale report" });
-    expect(within(table).getByText("Safe to archive")).toBeTruthy();
+    expect(await within(table).findByText("Safe to archive")).toBeTruthy();
     expect(callsOf(a, "flags.stale_report").at(-1)).toEqual({
       project_id: "prj_app",
       status: "stale",

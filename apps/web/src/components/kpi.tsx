@@ -143,7 +143,7 @@ export function KpiStrip({ children, label }: { children: ReactNode; label: stri
     <div
       role="group"
       aria-label={label}
-      className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-px overflow-hidden rounded-xl border bg-border"
+      className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-px overflow-hidden rounded-xl border bg-border"
     >
       {children}
     </div>

@@ -83,6 +83,7 @@ function ExperimentsPage() {
     {
       id: "experiment",
       header: t("exp.experiment"),
+      className: "min-w-48",
       title: (e) => e.name,
       cell: (e) => (
         <Link
