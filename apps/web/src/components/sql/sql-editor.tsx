@@ -1,10 +1,17 @@
 // The SQL editor's Monaco (08 §2.4): ESM from our bundle, only the base editor worker (SQL needs no language
-// worker), loaded lazily by the /sql route only. Completion comes from sql.schema (views, columns, property sugar,
-// cohorts, KetQL variables); a server error with a line/column becomes a marker.
+// worker), loaded lazily by the /sql route only. The language mode follows the dialect (11 §13: ClickHouse `sql`,
+// DuckDB `pgsql`, Doris `mysql`); completion comes from the dialect's words and sql.schema (views, columns, property
+// sugar, cohorts, KetQL variables); a server error with a line/column becomes a marker.
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import { useEffect, useRef } from "react";
-import type { SqlSchema } from "@/lib/sql";
+import {
+  completionWords,
+  type Dialect,
+  monacoLanguage,
+  type RawDialect,
+  type SqlSchema,
+} from "@/lib/sql";
 
 const env = self as unknown as { MonacoEnvironment?: monaco.Environment };
 // the script editor sets its own environment with language workers; keep it if it loaded first
@@ -23,96 +30,16 @@ export interface SqlEditorProps {
   /** Ctrl/Cmd+Enter */
   onRun(): void;
   schema?: SqlSchema;
+  /** the editor's dialect and the active backend's: Monaco language mode and completion follow them */
+  dialect: Dialect;
+  active: RawDialect;
   error?: { line: number; column: number; message: string } | null;
   label: string;
   onReady?(h: EditorHandle): void;
 }
 
-const KEYWORDS = [
-  "SELECT",
-  "FROM",
-  "WHERE",
-  "PREWHERE",
-  "GROUP BY",
-  "ORDER BY",
-  "HAVING",
-  "QUALIFY",
-  "LIMIT",
-  "OFFSET",
-  "WITH",
-  "AS",
-  "DISTINCT",
-  "JOIN",
-  "LEFT JOIN",
-  "INNER JOIN",
-  "ARRAY JOIN",
-  "ON",
-  "USING",
-  "UNION ALL",
-  "AND",
-  "OR",
-  "NOT",
-  "IN",
-  "BETWEEN",
-  "LIKE",
-  "ILIKE",
-  "IS NULL",
-  "IS NOT NULL",
-  "CASE",
-  "WHEN",
-  "THEN",
-  "ELSE",
-  "END",
-  "INTERVAL",
-  "DESC",
-  "ASC",
-  "FINAL",
-  "WITH ROLLUP",
-  "WITH TOTALS",
-  "WITH FILL",
-];
-const FUNCTIONS = [
-  "count",
-  "countIf",
-  "uniq",
-  "uniqExact",
-  "uniqIf",
-  "sum",
-  "sumIf",
-  "avg",
-  "min",
-  "max",
-  "quantile",
-  "median",
-  "any",
-  "argMax",
-  "argMin",
-  "groupArray",
-  "toStartOfMinute",
-  "toStartOfHour",
-  "toStartOfDay",
-  "toStartOfWeek",
-  "toStartOfMonth",
-  "toStartOfInterval",
-  "toDate",
-  "toDateTime",
-  "now",
-  "today",
-  "dateDiff",
-  "if",
-  "multiIf",
-  "coalesce",
-  "round",
-  "lower",
-  "upper",
-  "length",
-  "concat",
-  "splitByChar",
-  "arrayJoin",
-  "has",
-  "inCohort",
-];
-const VARIABLES = ["date_from", "date_to", "interval", "filters"];
+// one provider per language the editor can switch to; each answers for this editor's model only
+const LANGUAGES = ["sql", "pgsql", "mysql"];
 
 const isDark = () => document.documentElement.classList.contains("dark");
 
@@ -127,7 +54,7 @@ export default function SqlEditor(props: SqlEditorProps) {
   useEffect(() => {
     const editor = monaco.editor.create(el.current as HTMLElement, {
       value: props.value,
-      language: "sql",
+      language: monacoLanguage(props.dialect, props.active),
       automaticLayout: true,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
@@ -146,20 +73,23 @@ export default function SqlEditor(props: SqlEditorProps) {
         if (model) monaco.editor.setModelMarkers(model, "ket", []);
         live.current.onChange(editor.getValue());
       }),
-      monaco.languages.registerCompletionItemProvider("sql", {
-        triggerCharacters: [".", "{", "'"],
-        provideCompletionItems: (model, pos) => {
-          if (model !== editor.getModel()) return { suggestions: [] };
-          const word = model.getWordUntilPosition(pos);
-          const range = new monaco.Range(
-            pos.lineNumber,
-            word.startColumn,
-            pos.lineNumber,
-            word.endColumn,
-          );
-          return { suggestions: suggestions(live.current.schema, range) };
-        },
-      }),
+      ...LANGUAGES.map((lang) =>
+        monaco.languages.registerCompletionItemProvider(lang, {
+          triggerCharacters: [".", "{", "'"],
+          provideCompletionItems: (model, pos) => {
+            if (model !== editor.getModel()) return { suggestions: [] };
+            const word = model.getWordUntilPosition(pos);
+            const range = new monaco.Range(
+              pos.lineNumber,
+              word.startColumn,
+              pos.lineNumber,
+              word.endColumn,
+            );
+            const { schema, dialect, active } = live.current;
+            return { suggestions: suggestions(schema, dialect, active, range) };
+          },
+        }),
+      ),
     ];
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => live.current.onRun());
     const themeObserver = new MutationObserver(() =>
@@ -192,6 +122,12 @@ export default function SqlEditor(props: SqlEditorProps) {
     };
   }, []);
 
+  // the dialect toggle switches the language mode in place (keeps text, undo stack and cursor)
+  useEffect(() => {
+    const model = ed.current?.getModel();
+    if (model) monaco.editor.setModelLanguage(model, monacoLanguage(props.dialect, props.active));
+  }, [props.dialect, props.active]);
+
   // `value` only seeds the editor: syncing every prop change would let a stale render echo eat a keystroke, so
   // outside edits go through `EditorHandle.setText`
   useEffect(() => {
@@ -221,13 +157,16 @@ export default function SqlEditor(props: SqlEditorProps) {
 
 function suggestions(
   schema: SqlSchema | undefined,
+  dialect: Dialect,
+  active: RawDialect,
   range: monaco.IRange,
 ): monaco.languages.CompletionItem[] {
   const K = monaco.languages.CompletionItemKind;
+  const words = completionWords(dialect, active);
   const out: monaco.languages.CompletionItem[] = [
-    ...KEYWORDS.map((k) => ({ label: k, kind: K.Keyword, insertText: k, range })),
-    ...FUNCTIONS.map((f) => ({ label: f, kind: K.Function, insertText: `${f}(`, range })),
-    ...VARIABLES.map((v) => ({
+    ...words.keywords.map((k) => ({ label: k, kind: K.Keyword, insertText: k, range })),
+    ...words.functions.map((f) => ({ label: f, kind: K.Function, insertText: `${f}(`, range })),
+    ...words.variables.map((v) => ({
       label: `{${v}}`,
       kind: K.Variable,
       insertText: `{${v}}`,
@@ -246,6 +185,8 @@ function suggestions(
         range,
       });
   }
+  // property sugar and inCohort are KetQL; raw SQL gets the views and columns only
+  if (dialect !== "ketql") return out;
   for (const p of schema?.properties ?? []) {
     const label = `${p.scope === "user" ? "user.properties" : "properties"}.${p.key}`;
     out.push({ label, kind: K.Property, insertText: label, detail: p.type, range });

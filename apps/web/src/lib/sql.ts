@@ -1,6 +1,174 @@
 // SQL editor helpers (02 §10.7, §10.9): the Op shapes the editor reads and the pure bits the page and tests share.
 
-export type Dialect = "ketql" | "clickhouse";
+/** The analytics backends' raw SQL dialects (11 §3.4); the editor offers KetQL plus the active one only. */
+export type RawDialect = "clickhouse" | "duckdb" | "doris";
+export type Dialect = "ketql" | RawDialect;
+
+export const RAW_DIALECTS: readonly RawDialect[] = ["clickhouse", "duckdb", "doris"];
+
+export const DIALECT_LABEL: Record<Dialect, string> = {
+  ketql: "KetQL",
+  clickhouse: "ClickHouse",
+  duckdb: "DuckDB",
+  doris: "Doris",
+};
+
+const isRaw = (d: unknown): d is RawDialect => RAW_DIALECTS.includes(d as RawDialect);
+
+/** The active backend's raw dialect (`sql.schema` → `dialect`); older servers send none: ClickHouse. */
+export const activeDialect = (s: { dialect?: unknown } | undefined): RawDialect =>
+  isRaw(s?.dialect) ? s.dialect : "clickhouse";
+
+/** A dialect read from storage or the server: a known raw name, else KetQL. */
+export const asDialect = (d: unknown): Dialect => (isRaw(d) ? d : "ketql");
+
+/** What the editor runs a stored dialect as: the active raw dialect, else KetQL (another backend's raw SQL). */
+export const editorDialect = (d: unknown, active: RawDialect): Dialect =>
+  d === active ? active : "ketql";
+
+/** Monaco's built-in language closest to each backend (DuckDB speaks PostgreSQL, Doris the MySQL protocol). */
+export const monacoLanguage = (d: Dialect, active: RawDialect): string =>
+  ({ clickhouse: "sql", duckdb: "pgsql", doris: "mysql" })[d === "ketql" ? active : d];
+
+const COMMON_KEYWORDS = [
+  "SELECT",
+  "FROM",
+  "WHERE",
+  "GROUP BY",
+  "ORDER BY",
+  "HAVING",
+  "LIMIT",
+  "OFFSET",
+  "WITH",
+  "AS",
+  "DISTINCT",
+  "JOIN",
+  "LEFT JOIN",
+  "INNER JOIN",
+  "ON",
+  "USING",
+  "UNION ALL",
+  "AND",
+  "OR",
+  "NOT",
+  "IN",
+  "BETWEEN",
+  "LIKE",
+  "IS NULL",
+  "IS NOT NULL",
+  "CASE",
+  "WHEN",
+  "THEN",
+  "ELSE",
+  "END",
+  "INTERVAL",
+  "DESC",
+  "ASC",
+  "WITH ROLLUP",
+];
+const COMMON_FUNCTIONS = [
+  "count",
+  "sum",
+  "avg",
+  "min",
+  "max",
+  "coalesce",
+  "round",
+  "lower",
+  "upper",
+  "length",
+  "concat",
+  "now",
+];
+const WORDS: Record<RawDialect, { keywords: string[]; functions: string[] }> = {
+  clickhouse: {
+    keywords: ["PREWHERE", "QUALIFY", "ILIKE", "ARRAY JOIN", "FINAL", "WITH TOTALS", "WITH FILL"],
+    functions: [
+      "countIf",
+      "uniq",
+      "uniqExact",
+      "uniqIf",
+      "sumIf",
+      "quantile",
+      "median",
+      "any",
+      "argMax",
+      "argMin",
+      "groupArray",
+      "toStartOfMinute",
+      "toStartOfHour",
+      "toStartOfDay",
+      "toStartOfWeek",
+      "toStartOfMonth",
+      "toStartOfInterval",
+      "toDate",
+      "toDateTime",
+      "today",
+      "dateDiff",
+      "if",
+      "multiIf",
+      "splitByChar",
+      "arrayJoin",
+      "has",
+    ],
+  },
+  duckdb: {
+    keywords: ["QUALIFY", "ILIKE", "FILTER", "EXCLUDE", "UNNEST", "PIVOT", "USING SAMPLE"],
+    functions: [
+      "count_if",
+      "approx_count_distinct",
+      "quantile_cont",
+      "median",
+      "any_value",
+      "arg_max",
+      "arg_min",
+      "list",
+      "date_trunc",
+      "time_bucket",
+      "date_diff",
+      "strftime",
+      "current_date",
+      "json_extract_string",
+      "regexp_matches",
+      "list_contains",
+      "unnest",
+    ],
+  },
+  doris: {
+    keywords: ["LATERAL VIEW", "QUALIFY"],
+    functions: [
+      "count_if",
+      "approx_count_distinct",
+      "percentile_approx",
+      "any_value",
+      "max_by",
+      "min_by",
+      "collect_list",
+      "explode",
+      "date_trunc",
+      "datediff",
+      "date_format",
+      "curdate",
+      "ifnull",
+      "get_json_string",
+      "regexp",
+      "array_contains",
+      "window_funnel",
+      "if",
+    ],
+  },
+};
+
+/** Completion words of a dialect: KetQL is the active backend's SQL plus `inCohort` and the dashboard variables. */
+export function completionWords(d: Dialect, active: RawDialect) {
+  const raw = d === "ketql" ? active : d;
+  const ketql = d === "ketql";
+  return {
+    keywords: [...COMMON_KEYWORDS, ...WORDS[raw].keywords],
+    functions: [...COMMON_FUNCTIONS, ...WORDS[raw].functions, ...(ketql ? ["inCohort"] : [])],
+    variables: ketql ? ["date_from", "date_to", "interval", "filters"] : [],
+  };
+}
 
 export interface SqlColumn {
   name: string;
@@ -40,6 +208,8 @@ export interface SqlSchema {
   properties: { scope: "event" | "user"; key: string; type: string }[];
   group_types?: { name: string; index: number }[];
   cohorts?: { id: string; name: string }[];
+  /** the active backend's raw dialect; column types use its type names */
+  dialect?: RawDialect;
 }
 
 export interface HistoryRun {
@@ -88,6 +258,10 @@ export interface Variables {
 
 export const isSqlInsight = (i: Insight): i is Insight & { query: SqlInsightQuery } =>
   (i.query as { kind?: unknown }).kind === "sql";
+
+/** A saved raw SQL insight written for another backend (after `ket migrate`): it must be rewritten (11 §3.4). */
+export const needsRewrite = (i: Insight, active: RawDialect): boolean =>
+  isSqlInsight(i) && isRaw(i.query.dialect) && i.query.dialect !== active;
 
 /** The `{name:Type}` parameters of a query, in first-seen order (KetQL variables like `{date_from}` are untyped). */
 export function queryParams(query: string): { name: string; type: string }[] {

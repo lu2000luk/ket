@@ -26,6 +26,8 @@ vi.mock("@/components/sql/sql-editor", () => ({
         aria-label={p.label}
         value={p.value}
         data-error={p.error ? `${p.error.line}:${p.error.column}` : ""}
+        data-dialect={p.dialect}
+        data-active={p.active}
         onChange={(e) => p.onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && e.ctrlKey) p.onRun();
@@ -449,7 +451,8 @@ describe("SQL editor", () => {
     expect(await r.findByRole("heading", { name: /Signups by plan/ })).toBeTruthy();
     await waitFor(async () => expect((await editor(r)).value).toBe("SELECT {plan:String} AS p"));
     expect((r.getByRole("textbox", { name: /plan/ }) as HTMLInputElement).value).toBe("pro");
-    await r.user.click(r.getByRole("button", { name: "Delete" }));
+    await r.user.click(r.getByRole("button", { name: "More actions" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Delete" }));
     const dlg = await r.findByRole("alertdialog");
     expect(within(dlg).getByText(/read the view signups stop working/)).toBeTruthy();
     await r.user.click(within(dlg).getByRole("button", { name: "Delete" }));
@@ -467,5 +470,65 @@ describe("SQL editor", () => {
     await r.findByRole("table");
     await r.user.click(r.getByRole("tab", { name: "Chart" }));
     expect(await r.findByRole("img", { name: "Chart of n by event" })).toBeTruthy();
+  });
+
+  it("offers KetQL and the active backend's dialect only, and runs in it", async () => {
+    const api = setup({ "sql.schema": () => ({ ...schema(), dialect: "duckdb" }) });
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    const toggle = await r.findByRole("group", { name: "Dialect" });
+    await waitFor(() =>
+      expect(
+        within(toggle)
+          .getAllByRole("button")
+          .map((b) => b.textContent),
+      ).toEqual(["KetQL", "DuckDB"]),
+    );
+    expect(ed.dataset.dialect).toBe("ketql");
+    expect(ed.dataset.active).toBe("duckdb");
+    expect(r.getByText("Column types are DuckDB types.")).toBeTruthy();
+    await r.user.click(within(toggle).getByRole("button", { name: "DuckDB" }));
+    expect(
+      within(toggle).getByRole("button", { name: "DuckDB" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(ed.dataset.dialect).toBe("duckdb");
+    expect(r.getByRole("button", { name: "Show DuckDB SQL" })).toBeTruthy();
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.findByRole("table");
+    expect(api.calls.find((c) => c.name === "sql.query")?.input).toMatchObject({
+      dialect: "duckdb",
+    });
+  });
+
+  it("flags a saved raw query of another backend and opens it as KetQL", async () => {
+    const old = insight({
+      query: { kind: "sql", dialect: "clickhouse", query: "SELECT uniq(user_id) FROM events" },
+      view_name: null,
+    });
+    const api = setup({
+      "sql.schema": () => ({ ...schema(), dialect: "doris" }),
+      "insights.get": () => old,
+      "insights.list": () => ({ insights: [old, insight({ id: "ins_2", name: "Fine" })] }),
+    });
+    const r = renderRoute(`${PATH}?insight=ins_1`, { api });
+    expect(await r.findByText("Rewrite needed")).toBeTruthy();
+    expect(r.getByText(/saved as ClickHouse SQL, but this instance now runs Doris/)).toBeTruthy();
+    const ed = await editor(r);
+    await waitFor(() => expect(ed.value).toBe("SELECT uniq(user_id) FROM events"));
+    expect(ed.dataset.dialect).toBe("ketql");
+    await r.user.click(r.getByRole("tab", { name: "Saved" }));
+    const list = await r.findByRole("list", { name: "Saved" });
+    expect(within(list).getAllByText("Needs rewrite")).toHaveLength(1);
+  });
+
+  it("shows no rewrite banner for a raw query of the active backend", async () => {
+    const api = setup({
+      "insights.get": () =>
+        insight({ query: { kind: "sql", dialect: "clickhouse", query: "SELECT 1" } }),
+    });
+    const r = renderRoute(`${PATH}?insight=ins_1`, { api });
+    expect(await r.findByRole("heading", { name: /Signups by plan/ })).toBeTruthy();
+    await waitFor(async () => expect((await editor(r)).dataset.dialect).toBe("clickhouse"));
+    expect(r.queryByText("Rewrite needed")).toBeNull();
   });
 });

@@ -184,6 +184,7 @@ defmodule Ket.Ops do
     Ket.Ops.AI.RateLimits.Get,
     Ket.Ops.AI.RateLimits.List,
     Ket.Ops.AI.RateLimits.Update,
+    Ket.Ops.Admin.AnalyticsInfo,
     Ket.Ops.Admin.Config,
     Ket.Ops.Admin.Health,
     Ket.Ops.ApprovalRequests.Approve,

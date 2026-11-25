@@ -166,6 +166,214 @@ export const overviewOps: Record<string, Fixture> = {
 
 const empty = (key: string) => ({ [key]: [], next: null });
 
+// --- analytics backend (11 §13, #205) ------------------------------------------------------------------------------
+
+const CAPS = {
+  clickhouse: {
+    cluster: false,
+    native_ttl: true,
+    insert_dedup: "token",
+    rollups: "mv",
+    uniq_state: "sketch",
+    delete_predicate: "any",
+    update: "mutation",
+    physical_purge: "mask",
+    fold: "native",
+    canon: "udf",
+    editor_isolation: "db_users",
+    server_export: ["s3", "azure", "url", "file"],
+    sample: "sample_clause",
+    async_query: true,
+  },
+  duckdb: {
+    cluster: false,
+    native_ttl: false,
+    insert_dedup: "token_table",
+    rollups: "writer",
+    uniq_state: "exploded",
+    delete_predicate: "any",
+    update: "sync",
+    physical_purge: "rewrite",
+    fold: "native",
+    canon: "macro",
+    editor_isolation: "parse_tree",
+    server_export: ["file"],
+    sample: "hash_predicate",
+    async_query: true,
+  },
+  doris: {
+    cluster: true,
+    native_ttl: "partial",
+    insert_dedup: "label",
+    rollups: "writer",
+    uniq_state: "hll",
+    delete_predicate: "key_only",
+    update: "sync",
+    physical_purge: "compaction",
+    fold: "udaf",
+    canon: "join",
+    editor_isolation: "db_users",
+    server_export: ["s3"],
+    sample: "hash_predicate",
+    async_query: true,
+  },
+};
+const analyticsInfo = (backend: keyof typeof CAPS, over: Record<string, unknown> = {}) => ({
+  backend,
+  backends: ["clickhouse", "duckdb", "doris"],
+  version: { clickhouse: "25.8.33.6", duckdb: "v1.4.2", doris: "3.0.8" }[backend],
+  database: "ket",
+  configured: true,
+  running: true,
+  reachable: true,
+  dialects: ["ketql", backend],
+  capabilities: CAPS[backend],
+  freeze: { available: false, frozen: false, since: null, by: null },
+  janitor: null,
+  backup: null,
+  ...over,
+});
+const adminHealth = {
+  node: {
+    name: "ket@10.0.0.4",
+    version: "0.1.0",
+    roles: ["edge", "api", "jobs"],
+    admin_port: 9090,
+  },
+  cluster: { nodes: ["ket@10.0.0.4"], roles: { api: ["ket@10.0.0.4"] } },
+  ready: true,
+  checks: { app_db: "ok", clickhouse: "ok", wal: "ok", batchers: "ok" },
+  details: {},
+  queues: [],
+};
+const adminSettingsOps = (info: unknown) => ({
+  "instance.analytics_info": info,
+  "admin.config": {
+    config: {
+      analytics_db: "duckdb",
+      http_port: 8080,
+      app_db_url: "postgres://ket:[REDACTED]@db/ket",
+    },
+    env_vars: ["KET_ANALYTICS_DB", "KET_HTTP_PORT", "KET_APP_DB_URL"],
+  },
+  "vault.status": { backend: "keyring", active_kid: "k1", kids: [{ kid: "k1", values: 12 }] },
+  "plugins.list": { enabled: false, plugins: [] },
+});
+const sqlSchema = (dialect: string) => ({
+  dialect,
+  views: [
+    {
+      name: "events",
+      columns: [
+        { name: "uuid", type: "UUID" },
+        { name: "event", type: "VARCHAR" },
+        { name: "timestamp", type: "TIMESTAMP WITH TIME ZONE" },
+        { name: "properties", type: "JSON" },
+      ],
+    },
+    { name: "users", columns: [{ name: "user_id", type: "VARCHAR" }] },
+  ],
+  properties: [{ scope: "event", key: "plan", type: "String" }],
+  group_types: [],
+  cohorts: [],
+});
+const oldInsight = {
+  id: "ins_old",
+  project_id: "prj_app",
+  name: "Weekly uniques (ClickHouse era)",
+  description: "Saved before the move to DuckDB",
+  query: {
+    kind: "sql",
+    dialect: "clickhouse",
+    query:
+      "SELECT toStartOfWeek(timestamp) AS w, uniq(user_id) AS users\nFROM events\nGROUP BY w\nORDER BY w",
+    viz: { type: "table" },
+  },
+  view_name: null,
+  created_by: "mem_1",
+  created_at: "2026-10-01T00:00:00Z",
+  updated_at: "2026-10-01T00:00:00Z",
+};
+const sqlOps = (dialect: string) => ({
+  "sql.schema": sqlSchema(dialect),
+  "sql.history": { runs: [], next: null },
+  "insights.list": {
+    insights: [
+      oldInsight,
+      {
+        ...oldInsight,
+        id: "ins_new",
+        name: "Signups by plan",
+        description: null,
+        query: { ...oldInsight.query, dialect: "ketql" },
+      },
+    ],
+  },
+  "insights.get": oldInsight,
+});
+
+// raw SQL needs pii:read, which no Op checks (so it is not in PERMISSIONS)
+const sqlMe = {
+  ...ME,
+  orgs: ME.orgs.map((o) => ({
+    ...o,
+    projects: o.projects.map((pr) => ({ ...pr, permissions: [...pr.permissions, "pii:read"] })),
+  })),
+};
+
+export const ANALYTICS_SHOTS: Shot[] = [
+  {
+    area: "analytics",
+    name: "health-clickhouse",
+    route: "/admin/health",
+    ops: { "admin.health": adminHealth, "instance.analytics_info": analyticsInfo("clickhouse") },
+  },
+  {
+    area: "analytics",
+    name: "settings-duckdb",
+    route: "/admin/settings",
+    ops: adminSettingsOps(
+      analyticsInfo("duckdb", {
+        janitor: { last_run_at: "2026-11-25T03:00:00Z", deleted: 18234 },
+        backup: { last_run_at: "2026-11-25T02:00:00Z", status: "succeeded" },
+      }),
+    ),
+  },
+  {
+    area: "analytics",
+    name: "settings-doris-frozen",
+    route: "/admin/settings",
+    ops: adminSettingsOps(
+      analyticsInfo("doris", {
+        reachable: false,
+        version: null,
+        freeze: {
+          available: true,
+          frozen: true,
+          since: "2026-11-25T09:30:00Z",
+          by: "ada@example.com",
+        },
+      }),
+    ),
+  },
+  {
+    area: "analytics",
+    name: "sql-duckdb",
+    route: "/acme/app/production/sql",
+    ops: sqlOps("duckdb"),
+    me: sqlMe,
+    waitFor: "Column types are DuckDB types.",
+  },
+  {
+    area: "analytics",
+    name: "sql-needs-rewrite",
+    route: "/acme/app/production/sql?insight=ins_old",
+    ops: sqlOps("duckdb"),
+    me: sqlMe,
+    waitFor: "Rewrite needed",
+  },
+];
+
 export const SHOTS: Shot[] = [
   { area: "shell", name: "overview", route: "/acme/app/production", ops: overviewOps },
   {
@@ -211,4 +419,5 @@ export const SHOTS: Shot[] = [
     },
   },
   { area: "gallery", name: "components", route: "/spike/gallery" },
+  ...ANALYTICS_SHOTS,
 ];

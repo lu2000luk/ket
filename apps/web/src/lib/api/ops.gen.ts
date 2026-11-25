@@ -410,6 +410,7 @@ export const OPS = {
   "insights.update": ["PATCH", "/projects/{project_id}/insights/{id}", "Update a saved insight"],
   "insights.web": ["POST", "/environments/{env_id}/web", "Web analytics dashboard"],
   "insights.web_live": ["GET", "/environments/{env_id}/web/live", "Current visitors"],
+  "instance.analytics_info": ["GET", "/orgs/{org_id}/instance/analytics", "The analytics backend: kind, version, capabilities, freeze"],
   "issues.activities": ["GET", "/environments/{env_id}/issues/{id}/activities", "List a crash issue's activity"],
   "issues.bulk_update": ["POST", "/environments/{env_id}/issues/bulk-update", "Change many crash issues at once"],
   "issues.comment": ["POST", "/environments/{env_id}/issues/{id}/comments", "Comment on a crash issue"],
