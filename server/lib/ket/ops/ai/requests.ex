@@ -78,7 +78,18 @@ defmodule Ket.Ops.AI.Request do
         description: "what the provider charges (equals cost_micros unless insured)"
       },
       alias_id: %Schema{type: :string, nullable: true, description: "`mdl_...` the serving alias"},
-      alias: %Schema{type: :string, nullable: true}
+      alias: %Schema{type: :string, nullable: true},
+      origin: %Schema{
+        type: :string,
+        enum: ["app", "ket_agent", "ket_feature"],
+        description: "app traffic, the dashboard agent (ket_agent) or a Ket feature (04 §17.2)"
+      },
+      purpose: %Schema{
+        type: :string,
+        nullable: true,
+        description:
+          "ket_agent: smart | fast | small; ket_feature: decision, judge, playground, ..."
+      }
     }
   })
 
@@ -137,7 +148,9 @@ defmodule Ket.Ops.AI.Request do
           insured: false,
           provider_cost_micros: 5_460,
           alias_id: nil,
-          alias: nil
+          alias: nil,
+          origin: "app",
+          purpose: nil
         },
         extra
       )
@@ -171,7 +184,12 @@ defmodule Ket.Ops.AI.Requests.List do
             user_id: %Schema{type: :string, description: "`usr_...`"},
             conversation_id: %Schema{type: :string},
             log_level: %Schema{type: :string, enum: ["metadata", "full"]},
-            app: %Schema{type: :string, maxLength: 128, description: "the app attribution"}
+            app: %Schema{type: :string, maxLength: 128, description: "the app attribution"},
+            origin: %Schema{
+              type: :string,
+              enum: ["app", "ket_agent", "ket_feature"],
+              description: "app traffic only, or Ket's own (agent, features)"
+            }
           },
           Page.input()
         ),
@@ -198,7 +216,8 @@ defmodule Ket.Ops.AI.Requests.List do
     Lists the environment's logged AI proxy requests, newest first: model, provider, status, usage, cost_micros,
     latency, log level and whether bodies are stored. Requests at log level none have no row (they still count in
     spend). Filters: from/to, status, provider_id, upstream_model, requested_model, key_id, user_id,
-    conversation_id, log_level, app. app_user_id is null without pii:read. Paged with limit (default 50) and after.
+    conversation_id, log_level, app, origin (app, ket_agent for the dashboard agent, ket_feature). app_user_id is
+    null without pii:read. Paged with limit (default 50) and after.
     """,
     permission: "ai:read",
     scope: :environment,

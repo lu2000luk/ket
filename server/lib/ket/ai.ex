@@ -44,6 +44,8 @@ defmodule Ket.AI do
   Plugins (#163, §25.2): `Ket.AI.Plugins` (`web`, `file-parser`, `response-healing`), `Ket.AI.Search` (search
   providers, Ops `ai_search_providers.*`) and the `file-parser` cache (`Ket.AI.FileParse`, pruned by
   `Ket.AI.Jobs.FileParsePrune`).
+  Agent models (#110, 07 §5.2): `Ket.AI.AgentModels` (Fast/Smart/small reserved aliases and their per-provider
+  defaults, OD-66) and `Ket.AI.AgentCall` (the agent's in-process model call, rows tagged `origin='ket_agent'`).
   Semantic cache and model guardrails (#167): `Ket.AI.SemanticCache` (§8.8) and `Ket.AI.Internal` (Ket's own
   embedding, moderation and classifier calls).
   Satisfaction (#81): `Ket.AI.Satisfaction` (features, `heuristic-1`, scoring, option mapping),
@@ -92,6 +94,8 @@ defmodule Ket.AI do
     exports: [
       AbortPolicy,
       Adapter,
+      AgentCall,
+      AgentModels,
       Adapter.Custom,
       Adapter.Google.CacheManager,
       AliasMapping,
