@@ -304,4 +304,15 @@ defmodule Ket.ConfigTest do
     assert {:ok, c} = Ket.Config.from_env(merged)
     assert c[:secrets_dir] == dir
   end
+
+  # a regular file whose read fails even as root (tests run as root in the dev image)
+  @tag :tmp_dir
+  test "an unreadable KET_SECRETS_DIR file is a config error naming it, not a crash", %{
+    tmp_dir: dir
+  } do
+    File.ln_s!("/proc/self/mem", Path.join(dir, "KET_CH_PASSWORD"))
+
+    assert {:error, "KET_SECRETS_DIR: KET_CH_PASSWORD is not readable" <> _} =
+             Ket.Config.with_secrets_dir(%{"KET_SECRETS_DIR" => dir})
+  end
 end
