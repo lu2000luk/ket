@@ -127,13 +127,20 @@ defmodule Ket.Agent.Run do
   end
 
   def handle_info({:DOWN, ref, :process, _pid, reason}, %{task: %Task{ref: ref}} = state) do
-    Logger.warning("agent run #{state.run.id}: model call crashed: #{inspect(reason, limit: 5)}")
+    Logger.warning("agent run #{state.run.id}: model call crashed: #{crash_kind(reason)}")
     e = Error.new(:internal, "the model call failed")
     {:noreply, fail(%{state | task: nil}, e), @idle_ms}
   end
 
   def handle_info(:timeout, %{task: nil} = state), do: {:stop, :normal, state}
+
   def handle_info(_msg, state), do: {:noreply, state, @idle_ms}
+
+  # the exit reason's stack frames can carry the decrypted provider key: log only the exception's kind
+  defp crash_kind({%{__exception__: true} = e, _stack}), do: inspect(e.__struct__)
+  defp crash_kind({kind, _stack}) when is_atom(kind), do: inspect(kind)
+  defp crash_kind(reason) when is_atom(reason), do: inspect(reason)
+  defp crash_kind(_reason), do: "exit"
 
   # -- the loop -----------------------------------------------------------------------------------------------------
 
