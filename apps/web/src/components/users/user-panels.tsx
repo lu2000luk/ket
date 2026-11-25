@@ -282,7 +282,8 @@ export function UserPrivacy({
     {
       env_id: ctx.env.id,
       ...(userId.startsWith("usr_") ? { user_id: userId } : {}),
-      ...(appId ? { app_user_id: appId } : {}),
+      // app_user_id filter needs pii:read (else an existence oracle); usr_ id alone without it
+      ...(appId && can(ctx.project, "pii:read") ? { app_user_id: appId } : {}),
       limit: 50,
     },
     { enabled: can(ctx.project, "dsr:read") },
@@ -524,6 +525,7 @@ interface Evaluated {
 
 export function UserExperiments({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
   const base = baseOf(ctx);
+  const piiOk = can(ctx.project, "pii:read");
   const exps = useOpPages<{ experiments: Experiment[]; next?: string | null }>("experiments.list", {
     env_id: ctx.env.id,
     status: "running",
@@ -544,11 +546,14 @@ export function UserExperiments({ ctx, user }: { ctx: Ctx; user: UserProfile }) 
       context: { user: { ...unit, props: user.properties } },
       hooks: false,
     },
-    { enabled: running.length > 0 && !!unit },
+    { enabled: piiOk && running.length > 0 && !!unit },
   );
   return (
     <SidePanel title={t("user.experiments")}>
-      {exps.isPending || (evald.isPending && running.length > 0 && !!unit) ? (
+      {!piiOk ? (
+        // without pii:read users.get masks PII properties as "[pii]": rules on them would evaluate wrong
+        <p className="text-meta text-muted-foreground">{t("user.experiments_needs_pii")}</p>
+      ) : exps.isPending || (evald.isPending && running.length > 0 && !!unit) ? (
         <ListSkeleton rows={2} />
       ) : exps.isError ? (
         <QueryError error={exps.error} retry={() => exps.refetch()} className="" />
@@ -587,6 +592,9 @@ export function UserExperiments({ ctx, user }: { ctx: Ctx; user: UserProfile }) 
             );
           })}
         </ul>
+      )}
+      {piiOk && running.length > 0 && !!unit && evald.data && (
+        <p className="pt-1 text-micro text-muted-foreground">{t("user.experiments_approx")}</p>
       )}
     </SidePanel>
   );

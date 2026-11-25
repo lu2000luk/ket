@@ -50,7 +50,7 @@ defmodule Ket.Ops.Dsr.List do
     summary: "List data subject requests",
     description: """
     Lists the environment's data subject requests, newest first, optionally of one status or type, or naming one
-    person (user_id and/or app_user_id, matched exactly as the request named them), each with its per-store tasks (see dsr.get). subject.value is null for callers without pii:read. `limit` per page (default
+    person (user_id and/or app_user_id, matched exactly as the request named them), each with its per-store tasks (see dsr.get). subject.value is null for callers without pii:read, and filtering by app_user_id needs it. `limit` per page (default
     50); pass `next` as `after` for the following page.
     """,
     permission: "dsr:read",
@@ -70,7 +70,7 @@ defmodule Ket.Ops.Dsr.List do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     subjects =
       for {k, v} <- [user_id: input.user_id, app_user_id: input.app_user_id], v, do: {k, v}
 
@@ -82,7 +82,17 @@ defmodule Ket.Ops.Dsr.List do
       after: input.after
     }
 
-    with {:ok, {rows, next}} <- DSR.list(opts[:target].env_id, filters),
+    with :ok <- pii_filter(actor, input, opts[:target]),
+         {:ok, {rows, next}} <- DSR.list(opts[:target].env_id, filters),
          do: {:ok, %{requests: Enum.map(rows, &Item.view(&1, opts)), next: next}}
   end
+
+  # a filter by app_user_id would reveal whether a masked person has a request
+  defp pii_filter(actor, %{app_user_id: v}, target) when is_binary(v) do
+    if Ket.Authz.can?(actor, "pii:read", target),
+      do: :ok,
+      else: {:error, Ket.Error.new(:forbidden, "filtering by app_user_id needs pii:read")}
+  end
+
+  defp pii_filter(_actor, _input, _target), do: :ok
 end

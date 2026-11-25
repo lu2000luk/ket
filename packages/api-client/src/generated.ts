@@ -8649,6 +8649,8 @@ export interface Ops {
       release?: string;
       /** crash time < to */
       to?: string;
+      /** `usr_` id: one user's crashes */
+      user_id?: string;
     };
     output: Schemas["CrashesListOutput"]; page: "occurrences";
   };
@@ -8800,12 +8802,16 @@ export interface Ops {
     input: {
       /** `next` of the previous page */
       after?: string;
+      /** requests naming this app user id (with user_id: either) */
+      app_user_id?: string;
       /** Environment id (`env_...`) */
       env_id: string;
       /** page size (default 50) */
       limit?: number;
       status?: "received" | "resolving" | "processing" | "logically_complete" | "complete" | "failed" | "canceled";
       type?: "access" | "erase" | "object" | "restrict" | "rectify";
+      /** requests naming this `usr_` id */
+      user_id?: string;
     };
     output: Schemas["DsrListOutput"]; page: "requests";
   };
@@ -14321,7 +14327,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "crash_settings.update": {"method":"PATCH","path":"/api/v1/environments/{env_id}/crash-settings","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"crashes:admin","scope":"environment","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "crashes.context": {"method":"GET","path":"/api/v1/environments/{env_id}/crashes/{id}/context","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"crashes:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "crashes.get": {"method":"GET","path":"/api/v1/environments/{env_id}/crashes/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"crashes:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
-  "crashes.list": {"method":"GET","path":"/api/v1/environments/{env_id}/crashes","pathParams":["env_id"],"query":{"after":"string","from":"string","issue_id":"string","level":"string","limit":"number","platform":"string","release":"string","to":"string"},"body":false,"stream":false,"page":"occurrences","permission":"crashes:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "crashes.list": {"method":"GET","path":"/api/v1/environments/{env_id}/crashes","pathParams":["env_id"],"query":{"after":"string","from":"string","issue_id":"string","level":"string","limit":"number","platform":"string","release":"string","to":"string","user_id":"string"},"body":false,"stream":false,"page":"occurrences","permission":"crashes:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "crashes.spool_status": {"method":"GET","path":"/api/v1/orgs/{org_id}/crash-spool","pathParams":["org_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"instance:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "crashes.symbolicate": {"method":"POST","path":"/api/v1/projects/{project_id}/crashes/symbolicate","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"crashes:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "crashes.symbolizer_status": {"method":"GET","path":"/api/v1/orgs/{org_id}/symbolizer","pathParams":["org_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"instance:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
@@ -14333,7 +14339,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "dsr.create": {"method":"POST","path":"/api/v1/environments/{env_id}/dsr","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"dsr:write","scope":"environment","risk":"destructive","confirm":"always","dryRun":false,"deprecated":false},
   "dsr.download": {"method":"GET","path":"/api/v1/environments/{env_id}/dsr/{id}/download","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"data:export","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "dsr.get": {"method":"GET","path":"/api/v1/environments/{env_id}/dsr/{id}","pathParams":["env_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"dsr:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
-  "dsr.list": {"method":"GET","path":"/api/v1/environments/{env_id}/dsr","pathParams":["env_id"],"query":{"after":"string","limit":"number","status":"string","type":"string"},"body":false,"stream":false,"page":"requests","permission":"dsr:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "dsr.list": {"method":"GET","path":"/api/v1/environments/{env_id}/dsr","pathParams":["env_id"],"query":{"after":"string","app_user_id":"string","limit":"number","status":"string","type":"string","user_id":"string"},"body":false,"stream":false,"page":"requests","permission":"dsr:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "elixir_hooks.create": {"method":"POST","path":"/api/v1/projects/{project_id}/elixir_hooks","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"instance:admin","scope":"project","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "elixir_hooks.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/elixir_hooks/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"instance:admin","scope":"project","risk":"destructive","confirm":"destructive","dryRun":false,"deprecated":false},
   "elixir_hooks.get": {"method":"GET","path":"/api/v1/projects/{project_id}/elixir_hooks/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"instance:admin","scope":"project","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
