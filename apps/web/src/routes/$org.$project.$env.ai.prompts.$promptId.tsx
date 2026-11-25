@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   type Prompt,
@@ -98,12 +99,20 @@ function PromptPage() {
               projectId={project.id}
               canWrite={canWrite}
             />
-            {version && <Preview key={`r-${version.id}`} envId={env.id} slug={p.slug} version={version} />}
+            {version && (
+              <Preview key={`r-${version.id}`} envId={env.id} slug={p.slug} version={version} />
+            )}
           </>
         }
         side={
           <>
-            <Labels prompt={p} version={version} envId={env.id} envName={env.name} canWrite={canWrite} />
+            <Labels
+              prompt={p}
+              version={version}
+              envId={env.id}
+              envName={env.name}
+              canWrite={canWrite}
+            />
             <History versions={versions} shown={version?.number} />
           </>
         }
@@ -130,7 +139,9 @@ function Editor({
   const [model, setModel] = useState(version?.model ?? "");
   const [breaks, setBreaks] = useState<number[]>(version?.cache_breakpoints ?? []);
   const [params, setParams] = useState(
-    version?.params && Object.keys(version.params).length ? JSON.stringify(version.params, null, 2) : "",
+    version?.params && Object.keys(version.params).length
+      ? JSON.stringify(version.params, null, 2)
+      : "",
   );
   const [warnings, setWarnings] = useState<string[]>(version?.warnings ?? []);
   const parsed = parseParams(params);
@@ -147,7 +158,8 @@ function Editor({
     JSON.stringify(messages) !== JSON.stringify(version?.template ?? []) ||
     model !== (version?.model ?? "") ||
     JSON.stringify(breaks) !== JSON.stringify(version?.cache_breakpoints ?? []) ||
-    (typeof parsed === "object" && JSON.stringify(parsed) !== JSON.stringify(version?.params ?? {}));
+    (typeof parsed === "object" &&
+      JSON.stringify(parsed) !== JSON.stringify(version?.params ?? {}));
 
   const update = (i: number, m: Partial<TemplateMessage>) =>
     setMessages(messages.map((x, j) => (j === i ? { ...x, ...m } : x)));
@@ -186,8 +198,14 @@ function Editor({
         <Panel>
           <ol className="flex flex-col">
             {messages.map((m, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: template messages are positional
-              <li key={i} className={cn("flex flex-col gap-2 p-4 not-last:border-b", breaks.includes(i) && "border-b-2 border-b-brand/60 border-dashed")}>
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: template messages are positional
+                key={i}
+                className={cn(
+                  "flex flex-col gap-2 p-4 not-last:border-b",
+                  breaks.includes(i) && "border-b-2 border-b-brand/60 border-dashed",
+                )}
+              >
                 <div className="flex flex-wrap items-center gap-2">
                   <Choice
                     label={t("aio.role")}
@@ -196,16 +214,18 @@ function Editor({
                     onChange={(role) => update(i, { role })}
                     className="min-w-28"
                   />
-                  <label className="flex items-center gap-2 text-meta text-muted-foreground">
+                  <Label className="flex font-normal items-center gap-2 text-meta text-muted-foreground">
                     <Checkbox
                       checked={breaks.includes(i)}
                       disabled={!canWrite}
                       onCheckedChange={(on) =>
-                        setBreaks(on ? [...breaks, i].sort((a, b) => a - b) : breaks.filter((b) => b !== i))
+                        setBreaks(
+                          on ? [...breaks, i].sort((a, b) => a - b) : breaks.filter((b) => b !== i),
+                        )
                       }
                     />
                     {t("aio.ends_cached_prefix")}
-                  </label>
+                  </Label>
                   {messages.length > 1 && canWrite && (
                     <Button
                       type="button"
@@ -295,7 +315,9 @@ function Editor({
               {t("aio.save_version")}
             </Button>
             <span className="text-meta text-muted-foreground">
-              {dirty ? t("aio.save_version_hint", { n: (prompt.latest_version ?? 0) + 1 }) : t("aio.no_changes")}
+              {dirty
+                ? t("aio.save_version_hint", { n: (prompt.latest_version ?? 0) + 1 })
+                : t("aio.no_changes")}
             </span>
           </div>
         )}
@@ -304,7 +326,15 @@ function Editor({
   );
 }
 
-function Preview({ envId, slug, version }: { envId: string; slug: string; version: PromptVersion }) {
+function Preview({
+  envId,
+  slug,
+  version,
+}: {
+  envId: string;
+  slug: string;
+  version: PromptVersion;
+}) {
   const vars = templateVars(version.template ?? []);
   const [values, setValues] = useState<Record<string, string>>({});
   const render = useOpMutation<{ messages?: unknown[]; model?: string }>("ai_prompts.render", {
@@ -316,7 +346,12 @@ function Preview({ envId, slug, version }: { envId: string; slug: string; versio
         className="flex flex-col gap-4 p-4"
         onSubmit={(e) => {
           e.preventDefault();
-          render.mutate({ env_id: envId, prompt: slug, version: version.number, variables: values });
+          render.mutate({
+            env_id: envId,
+            prompt: slug,
+            version: version.number,
+            variables: values,
+          });
         }}
       >
         {vars.length > 0 && (
@@ -333,11 +368,21 @@ function Preview({ envId, slug, version }: { envId: string; slug: string; versio
             ))}
           </div>
         )}
-        <Button type="submit" size="sm" variant="outline" className="self-start" loading={render.isPending}>
+        <Button
+          type="submit"
+          size="sm"
+          variant="outline"
+          className="self-start"
+          loading={render.isPending}
+        >
           {t("aio.render")}
         </Button>
         {render.data && (
-          <CodeBlock value={render.data.messages ?? []} label={t("aio.rendered_messages")} maxHeight="20rem" />
+          <CodeBlock
+            value={render.data.messages ?? []}
+            label={t("aio.rendered_messages")}
+            maxHeight="20rem"
+          />
         )}
       </form>
     </Section>
@@ -366,7 +411,8 @@ function Labels({
     onError: (e) => toast.error(e),
   });
   const rollback = useOpMutation<PromptLabel>("ai_prompts.rollback_label", {
-    onSuccess: (l) => toast.success(t("aio.label_rolled_back", { label: l.label ?? "", n: l.version ?? 0 })),
+    onSuccess: (l) =>
+      toast.success(t("aio.label_rolled_back", { label: l.label ?? "", n: l.version ?? 0 })),
     onError: (e) => toast.error(e),
   });
   const del = useOpMutation("ai_prompts.delete_label", {
@@ -383,7 +429,10 @@ function Labels({
           {here.map((l) => (
             <li key={l.label} className="flex items-center gap-2 py-2">
               <span className="min-w-0 flex-1 truncate font-medium">{l.label}</span>
-              <StatusBadge tone={l.version === version?.number ? "brand" : "neutral"} label={`v${l.version}`} />
+              <StatusBadge
+                tone={l.version === version?.number ? "brand" : "neutral"}
+                label={`v${l.version}`}
+              />
               {canWrite && (
                 <>
                   <Button
@@ -445,7 +494,12 @@ function History({
   versions,
   shown,
 }: {
-  versions: { data?: { versions?: PromptVersion[] }; isError: boolean; error: unknown; refetch: () => unknown };
+  versions: {
+    data?: { versions?: PromptVersion[] };
+    isError: boolean;
+    error: unknown;
+    refetch: () => unknown;
+  };
   shown?: number;
 }) {
   const navigate = useNavigate();
@@ -470,7 +524,10 @@ function History({
                 <span className="w-8 shrink-0 font-medium tabular-nums">v{v.number}</span>
                 <Mono className="min-w-0 flex-1 text-muted-foreground">{v.model}</Mono>
                 {(v.warnings?.length ?? 0) > 0 && (
-                  <TriangleAlert aria-label={t("aio.cache_warnings")} className="size-3.5 text-warning" />
+                  <TriangleAlert
+                    aria-label={t("aio.cache_warnings")}
+                    className="size-3.5 text-warning"
+                  />
                 )}
                 <Ago iso={v.inserted_at} className="shrink-0 text-meta text-muted-foreground" />
               </button>

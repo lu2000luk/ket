@@ -28,6 +28,7 @@ import {
   type Conversation,
   type Estimate,
   fmtCost,
+  fmtCostExact,
   fmtMs,
   requestStatus,
   tokensOf,
@@ -80,7 +81,9 @@ function ConversationPage() {
   if (!q.data) return <PageSkeleton />;
   const c = q.data;
   const byMessage = new Map((est.data?.estimates ?? []).map((e) => [e.message_id, e]));
-  const scores = (est.data?.estimates ?? []).map((e) => e.score).filter((s) => s != null) as number[];
+  const scores = (est.data?.estimates ?? [])
+    .map((e) => e.score)
+    .filter((s) => s != null) as number[];
   const mean = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
   const turns = timeline(reqs.data?.requests ?? []);
 
@@ -108,14 +111,15 @@ function ConversationPage() {
           </>
         }
       />
-      <KpiStrip label={t("aio.conversation_totals")}>
-        <KpiCard label={t("aio.turns")} value={c.turns ?? 0} />
-        <KpiCard label={t("aio.tokens")} value={c.usage?.tokens ?? 0} />
+      <KpiStrip label={t("aio.conversation_totals")} className="grid-cols-2 lg:grid-cols-4">
+        <KpiCard label={t("aio.turns")} value={c.turns ?? 0} compare={false} />
+        <KpiCard label={t("aio.tokens")} value={c.usage?.tokens ?? 0} compare={false} />
         <KpiCard
           label={t("aio.cost")}
           value={c.usage?.cost_micros ?? 0}
           format={(n) => fmtCost(n)}
-          exact={(n) => fmtCost(n)}
+          exact={(n) => fmtCostExact(n)}
+          compare={false}
         />
         <KpiCard
           label={t("aio.satisfaction")}
@@ -123,6 +127,7 @@ function ConversationPage() {
           format={(n) => `${Math.round(n * 100)}%`}
           exact={(n) => n.toFixed(3)}
           loading={est.isPending}
+          compare={false}
           footer={
             <span className="text-meta text-muted-foreground">
               {t("aio.estimates_n", { n: scores.length })}
@@ -167,7 +172,9 @@ function ConversationPage() {
                           className="flex min-w-0 flex-1 flex-col gap-1 rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <span className="flex min-w-0 flex-wrap items-center gap-2">
-                            <span className="truncate font-medium">{r.upstream_model ?? r.requested_model}</span>
+                            <span className="truncate font-medium">
+                              {r.upstream_model ?? r.requested_model}
+                            </span>
                             {switched && (
                               <span className="inline-flex items-center gap-1 text-brand-text text-meta">
                                 <ArrowRightLeft aria-hidden className="size-3.5" />
@@ -192,7 +199,9 @@ function ConversationPage() {
                             <span>{fmtCost(r.cost_micros)}</span>
                             <span>{fmtMs(r.latency_ms)}</span>
                             {(r.usage?.cache_read ?? 0) > 0 && (
-                              <span>{t("aio.cached_n", { n: formatKpi(r.usage?.cache_read ?? 0) })}</span>
+                              <span>
+                                {t("aio.cached_n", { n: formatKpi(r.usage?.cache_read ?? 0) })}
+                              </span>
                             )}
                           </span>
                         </button>
@@ -215,6 +224,7 @@ function ConversationPage() {
                   t("aio.user"),
                   c.user_id ? (
                     <QLink
+                      key="k226"
                       href={`${base}/conversations?user_id=${encodeURIComponent(c.user_id)}`}
                       className="truncate font-mono text-mono underline-offset-4 hover:underline"
                     >

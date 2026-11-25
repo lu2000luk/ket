@@ -13,6 +13,7 @@ import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetBody,
@@ -39,7 +40,9 @@ import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/$org/$project/$env/ai/evals/runs/$runId")({ component: RunPage });
+export const Route = createFileRoute("/$org/$project/$env/ai/evals/runs/$runId")({
+  component: RunPage,
+});
 
 const ACTIVE = new Set(["queued", "running"]);
 const pct = (n: number | null) => (n == null ? "–" : `${Math.round(n * 100)}%`);
@@ -52,13 +55,19 @@ function RunPage() {
   const q = useOpQuery<EvalRun>(
     "ai_eval_runs.get",
     { env_id: env.id, id: runId },
-    { refetchInterval: (query) => (ACTIVE.has(String((query.state.data as EvalRun | undefined)?.status)) ? 3000 : false) },
+    {
+      refetchInterval: (query) =>
+        ACTIVE.has(String((query.state.data as EvalRun | undefined)?.status)) ? 3000 : false,
+    },
   );
   const evaluators = useOpQuery<{ evaluators?: Evaluator[] }>("ai_evaluators.list", {
     project_id: project.id,
     limit: 200,
   });
-  const datasets = useOpQuery<{ datasets?: Dataset[] }>("ai_eval_datasets.list", { project_id: project.id, limit: 200 });
+  const datasets = useOpQuery<{ datasets?: Dataset[] }>("ai_eval_datasets.list", {
+    project_id: project.id,
+    limit: 200,
+  });
   const stop = useOpMutation("ai_eval_runs.cancel", {
     onSuccess: () => {
       setCancel(false);
@@ -82,7 +91,10 @@ function RunPage() {
   return (
     <Page>
       <PageHeader
-        breadcrumb={[{ label: t("aio.evals_title"), href: `${base}/evals` }, { label: r.name ?? r.id }]}
+        breadcrumb={[
+          { label: t("aio.evals_title"), href: `${base}/evals` },
+          { label: r.name ?? r.id },
+        ]}
         title={r.name ?? r.id}
         meta={
           <>
@@ -106,7 +118,9 @@ function RunPage() {
       />
       {r.error && (
         <Alert variant={r.status === "capped" ? "warning" : "error"}>
-          <AlertTitle>{r.status === "capped" ? t("aio.run_capped") : t("aio.run_failed")}</AlertTitle>
+          <AlertTitle>
+            {r.status === "capped" ? t("aio.run_capped") : t("aio.run_failed")}
+          </AlertTitle>
           <AlertDescription>{r.error}</AlertDescription>
         </Alert>
       )}
@@ -165,8 +179,15 @@ function RunPage() {
                   {row.cells.map((c, i) => (
                     <td key={c.evaluator} className="px-3 py-2.5 text-end tabular-nums">
                       <span className="inline-flex flex-col items-end">
-                        <span className={cn("inline-flex items-center gap-1 font-medium", best[i] === row.index && "text-success-foreground")}>
-                          {best[i] === row.index && <Trophy aria-label={t("aio.best")} className="size-3.5" />}
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 font-medium",
+                            best[i] === row.index && "text-success-foreground",
+                          )}
+                        >
+                          {best[i] === row.index && (
+                            <Trophy aria-label={t("aio.best")} className="size-3.5" />
+                          )}
                           {c.mean == null ? "–" : c.mean.toFixed(2)}
                         </span>
                         <span className="text-meta text-muted-foreground">
@@ -195,7 +216,15 @@ function RunPage() {
   );
 }
 
-function Results({ run, evName, active }: { run: EvalRun; evName: (id: string) => string; active: boolean }) {
+function Results({
+  run,
+  evName,
+  active,
+}: {
+  run: EvalRun;
+  evName: (id: string) => string;
+  active: boolean;
+}) {
   const { env } = Route.useRouteContext();
   const [subject, setSubject] = useState("all");
   const [evaluator, setEvaluator] = useState("all");
@@ -220,8 +249,18 @@ function Results({ run, evName, active }: { run: EvalRun; evName: (id: string) =
       cell: (r) => r.output || <span className="text-muted-foreground">—</span>,
       title: (r) => r.output,
     },
-    { id: "subject", header: t("aio.subject"), cell: (r) => <Mono>{r.subject}</Mono>, className: "w-48" },
-    { id: "evaluator", header: t("aio.evaluator"), cell: (r) => evName(r.evaluator_id ?? ""), className: "w-40" },
+    {
+      id: "subject",
+      header: t("aio.subject"),
+      cell: (r) => <Mono>{r.subject}</Mono>,
+      className: "w-48",
+    },
+    {
+      id: "evaluator",
+      header: t("aio.evaluator"),
+      cell: (r) => evName(r.evaluator_id ?? ""),
+      className: "w-40",
+    },
     {
       id: "result",
       header: t("aio.result"),
@@ -231,13 +270,26 @@ function Results({ run, evName, active }: { run: EvalRun; evName: (id: string) =
         ) : (
           <StatusBadge
             tone={r.passed === false ? "error" : r.passed ? "success" : "neutral"}
-            label={r.passed === false ? t("aio.failed") : r.passed ? t("aio.passed") : t("aio.scored")}
+            label={
+              r.passed === false ? t("aio.failed") : r.passed ? t("aio.passed") : t("aio.scored")
+            }
           />
         ),
       className: "w-28",
     },
-    { id: "score", header: t("aio.score"), numeric: true, cell: (r) => (r.score == null ? "–" : r.score.toFixed(2)) },
-    { id: "latency", header: t("aio.latency"), numeric: true, cell: (r) => fmtMs(r.latency_ms), defaultHidden: true },
+    {
+      id: "score",
+      header: t("aio.score"),
+      numeric: true,
+      cell: (r) => (r.score == null ? "–" : r.score.toFixed(2)),
+    },
+    {
+      id: "latency",
+      header: t("aio.latency"),
+      numeric: true,
+      cell: (r) => fmtMs(r.latency_ms),
+      defaultHidden: true,
+    },
     {
       id: "cost",
       header: t("aio.cost"),
@@ -266,7 +318,10 @@ function Results({ run, evName, active }: { run: EvalRun; evName: (id: string) =
                 value={subject}
                 options={[
                   { value: "all", label: t("aio.all_subjects") },
-                  ...(run.subjects ?? []).map((s, i) => ({ value: String(i), label: subjectName(s) })),
+                  ...(run.subjects ?? []).map((s, i) => ({
+                    value: String(i),
+                    label: subjectName(s),
+                  })),
                 ]}
                 onChange={setSubject}
               />
@@ -279,10 +334,14 @@ function Results({ run, evName, active }: { run: EvalRun; evName: (id: string) =
                 ]}
                 onChange={setEvaluator}
               />
-              <label className="flex items-center gap-2 text-meta text-muted-foreground">
-                <Switch checked={failed} onCheckedChange={setFailed} aria-label={t("aio.failed_only")} />
+              <Label className="flex font-normal items-center gap-2 text-meta text-muted-foreground">
+                <Switch
+                  checked={failed}
+                  onCheckedChange={setFailed}
+                  aria-label={t("aio.failed_only")}
+                />
                 <span aria-hidden>{t("aio.failed_only")}</span>
-              </label>
+              </Label>
             </>
           }
           empty={
@@ -308,11 +367,14 @@ function Results({ run, evName, active }: { run: EvalRun; evName: (id: string) =
                 <Facts
                   items={[
                     [t("aio.score"), open.score == null ? "–" : open.score.toFixed(3)],
-                    [t("aio.result"), open.passed == null ? "—" : open.passed ? t("aio.passed") : t("aio.failed")],
+                    [
+                      t("aio.result"),
+                      open.passed == null ? "—" : open.passed ? t("aio.passed") : t("aio.failed"),
+                    ],
                     [t("aio.latency"), fmtMs(open.latency_ms)],
                     [t("aio.cost_subject"), <Cost key="s" micros={open.subject_cost_micros} />],
                     [t("aio.cost_eval"), <Cost key="e" micros={open.eval_cost_micros} />],
-                    [t("aio.item"), open.item_id ? <Mono>{open.item_id}</Mono> : null],
+                    [t("aio.item"), open.item_id ? <Mono key="k377">{open.item_id}</Mono> : null],
                   ]}
                 />
                 {open.error && (

@@ -9,7 +9,7 @@ import { FlaskConical, Play, Plus, Save, Trash2, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Cost, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
-import { Page, PageHeader, Panel, Section } from "@/components/page";
+import { Page, PageHeader, Panel } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -59,7 +60,9 @@ function PlaygroundPage() {
       <PageHeader title={t("aio.playground_title")} description={t("aio.playground_body")} />
       <Tabs
         value={mode}
-        onValueChange={(v) => void navigate({ to: ".", search: v === "decide" ? { mode: "decide" } : {} })}
+        onValueChange={(v) =>
+          void navigate({ to: ".", search: v === "decide" ? { mode: "decide" } : {} })
+        }
       >
         <TabsList aria-label={t("aio.views")}>
           <TabsTab value="compare">{t("aio.compare")}</TabsTab>
@@ -88,9 +91,12 @@ function Compare() {
   const [promptSlug, setPromptSlug] = useState("");
   const [label, setLabel] = useState("production");
   const [vars, setVars] = useState("");
-  const run = useOpMutation<{ results?: PlaygroundResult[]; run_id?: string }>("ai_playground.run", {
-    onError: (e) => toast.error(e),
-  });
+  const run = useOpMutation<{ results?: PlaygroundResult[]; run_id?: string }>(
+    "ai_playground.run",
+    {
+      onError: (e) => toast.error(e),
+    },
+  );
   const clean = cleanTargets(targets);
   const messages: TemplateMessage[] = [
     ...(system.trim() ? [{ role: "system", content: system }] : []),
@@ -186,7 +192,8 @@ function Compare() {
             <>
               <Field>
                 <FieldLabel>
-                  {t("aio.system_message")} <span className="text-muted-foreground">{t("aio.optional")}</span>
+                  {t("aio.system_message")}{" "}
+                  <span className="text-muted-foreground">{t("aio.optional")}</span>
                 </FieldLabel>
                 <Textarea rows={3} value={system} onChange={(e) => setSystem(e.target.value)} />
               </Field>
@@ -200,7 +207,11 @@ function Compare() {
               <div className="grid grid-cols-2 gap-3">
                 <Field>
                   <FieldLabel>{t("aio.prompt")}</FieldLabel>
-                  <Input size="sm" value={promptSlug} onChange={(e) => setPromptSlug(e.target.value)} />
+                  <Input
+                    size="sm"
+                    value={promptSlug}
+                    onChange={(e) => setPromptSlug(e.target.value)}
+                  />
                 </Field>
                 <Field>
                   <FieldLabel>{t("aio.label")}</FieldLabel>
@@ -218,7 +229,9 @@ function Compare() {
                   onChange={(e) => setVars(e.target.value)}
                 />
                 {varsBad && (
-                  <FieldDescription className="text-destructive-foreground">{t("aio.params_json")}</FieldDescription>
+                  <FieldDescription className="text-destructive-foreground">
+                    {t("aio.params_json")}
+                  </FieldDescription>
                 )}
               </Field>
             </>
@@ -226,17 +239,27 @@ function Compare() {
           <div className="grid grid-cols-2 gap-3">
             <Field>
               <FieldLabel>{t("aio.temperature")}</FieldLabel>
-              <Input size="sm" inputMode="decimal" value={temperature} onChange={(e) => setTemperature(e.target.value)} />
+              <Input
+                size="sm"
+                inputMode="decimal"
+                value={temperature}
+                onChange={(e) => setTemperature(e.target.value)}
+              />
             </Field>
             <Field>
               <FieldLabel>{t("aio.max_tokens")}</FieldLabel>
-              <Input size="sm" inputMode="numeric" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} />
+              <Input
+                size="sm"
+                inputMode="numeric"
+                value={maxTokens}
+                onChange={(e) => setMaxTokens(e.target.value)}
+              />
             </Field>
           </div>
         </Panel>
         <Button type="submit" loading={run.isPending} disabled={!ready} className="self-start">
           <Play aria-hidden />
-          {t("aio.run", { n: clean.length || 1 })}
+          {clean.length ? t("aio.run", { n: clean.length }) : t("aio.run_col")}
         </Button>
       </form>
       <section aria-label={t("aio.results")} className="flex min-w-0 flex-col gap-3">
@@ -274,12 +297,17 @@ function Compare() {
 
 function ResultCard({ r, messages }: { r: PlaygroundResult; messages: TemplateMessage[] | null }) {
   const [dialog, setDialog] = useState<null | "score" | "dataset" | "save">(null);
-  const tokens = (r.usage?.input ?? r.usage?.prompt_tokens ?? 0) + (r.usage?.output ?? r.usage?.completion_tokens ?? 0);
+  const tokens =
+    (r.usage?.input ?? r.usage?.prompt_tokens ?? 0) +
+    (r.usage?.output ?? r.usage?.completion_tokens ?? 0);
   return (
     <Panel className="flex min-w-0 flex-col">
       <div className="flex min-w-0 items-center gap-2 border-b px-4 py-3">
         <Mono className="min-w-0 flex-1 font-medium">{r.model}</Mono>
-        <StatusBadge status={r.ok ? "ok" : "error"} title={r.status ? `HTTP ${r.status}` : undefined} />
+        <StatusBadge
+          status={r.ok ? "ok" : "error"}
+          title={r.status ? `HTTP ${r.status}` : undefined}
+        />
       </div>
       <div className="min-h-32 flex-1 px-4 py-3">
         {r.ok ? (
@@ -328,12 +356,18 @@ function ResultCard({ r, messages }: { r: PlaygroundResult; messages: TemplateMe
           )}
         </div>
       )}
-      {dialog === "score" && <ScoreDialog r={r} messages={messages} onClose={() => setDialog(null)} />}
+      {dialog === "score" && (
+        <ScoreDialog r={r} messages={messages} onClose={() => setDialog(null)} />
+      )}
       {dialog === "dataset" && messages && (
         <DatasetDialog r={r} messages={messages} onClose={() => setDialog(null)} />
       )}
       {dialog === "save" && messages && (
-        <SavePromptDialog model={r.model ?? ""} messages={messages} onClose={() => setDialog(null)} />
+        <SavePromptDialog
+          model={r.model ?? ""}
+          messages={messages}
+          onClose={() => setDialog(null)}
+        />
       )}
     </Panel>
   );
@@ -356,7 +390,13 @@ function ScoreDialog({
   const [picked, setPicked] = useState<string[]>([]);
   const [expected, setExpected] = useState("");
   const score = useOpMutation<{
-    scores?: { evaluator_id?: string; score?: number | null; passed?: boolean | null; reason?: string; error?: string | null }[];
+    scores?: {
+      evaluator_id?: string;
+      score?: number | null;
+      passed?: boolean | null;
+      reason?: string;
+      error?: string | null;
+    }[];
   }>("ai_evals.score", { onError: (e) => toast.error(e) });
   const name = (id?: string) => evals.data?.evaluators?.find((e) => e.id === id)?.name ?? id;
   return (
@@ -375,14 +415,16 @@ function ScoreDialog({
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 font-medium text-body">{t("aio.evaluators")}</legend>
               {(evals.data?.evaluators ?? []).map((e) => (
-                <label key={e.id} className="flex items-center gap-2">
+                <Label key={e.id} className="flex font-normal items-center gap-2">
                   <Checkbox
                     checked={picked.includes(e.id)}
-                    onCheckedChange={(on) => setPicked(on ? [...picked, e.id] : picked.filter((x) => x !== e.id))}
+                    onCheckedChange={(on) =>
+                      setPicked(on ? [...picked, e.id] : picked.filter((x) => x !== e.id))
+                    }
                   />
                   <span>{e.name ?? e.slug}</span>
                   <span className="text-meta text-muted-foreground">{e.kind}</span>
-                </label>
+                </Label>
               ))}
             </fieldset>
           )}
@@ -403,7 +445,13 @@ function ScoreDialog({
                     ) : (
                       <StatusBadge
                         tone={s.passed === false ? "error" : s.passed ? "success" : "neutral"}
-                        label={s.score != null ? s.score.toFixed(2) : s.passed ? t("aio.passed") : t("aio.failed")}
+                        label={
+                          s.score != null
+                            ? s.score.toFixed(2)
+                            : s.passed
+                              ? t("aio.passed")
+                              : t("aio.failed")
+                        }
                       />
                     )}
                   </span>
@@ -461,7 +509,10 @@ function DatasetDialog({
     },
     onError: (e) => toast.error(e),
   });
-  const options = (sets.data?.datasets ?? []).map((d) => ({ value: d.slug, label: d.name ?? d.slug }));
+  const options = (sets.data?.datasets ?? []).map((d) => ({
+    value: d.slug,
+    label: d.name ?? d.slug,
+  }));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogPopup className="sm:max-w-md">
@@ -481,10 +532,10 @@ function DatasetDialog({
               className="w-full"
             />
           )}
-          <label className="flex items-center gap-2">
+          <Label className="flex font-normal items-center gap-2">
             <Checkbox checked={asExpected} onCheckedChange={(v) => setAsExpected(!!v)} />
             {t("aio.output_as_expected")}
-          </label>
+          </Label>
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
@@ -523,15 +574,21 @@ function SavePromptDialog({
   onClose: () => void;
 }) {
   const { project } = Route.useRouteContext();
-  const prompts = useOpQuery<{ prompts?: Prompt[] }>("ai_prompts.list", { project_id: project.id, limit: 200 });
-  const [slug, setSlug] = useState("");
-  const save = useOpMutation<{ number?: number; warnings?: string[] }>("ai_prompts.create_version", {
-    onSuccess: (v) => {
-      toast.success(t("aio.version_saved", { n: v.number ?? 0 }), v.warnings?.join(" · "));
-      onClose();
-    },
-    onError: (e) => toast.error(e),
+  const prompts = useOpQuery<{ prompts?: Prompt[] }>("ai_prompts.list", {
+    project_id: project.id,
+    limit: 200,
   });
+  const [slug, setSlug] = useState("");
+  const save = useOpMutation<{ number?: number; warnings?: string[] }>(
+    "ai_prompts.create_version",
+    {
+      onSuccess: (v) => {
+        toast.success(t("aio.version_saved", { n: v.number ?? 0 }), v.warnings?.join(" · "));
+        onClose();
+      },
+      onError: (e) => toast.error(e),
+    },
+  );
   const options = (prompts.data?.prompts ?? []).map((p) => ({ value: p.slug, label: p.slug }));
   const chosen = slug || options[0]?.value;
   return (
@@ -545,7 +602,13 @@ function SavePromptDialog({
           {options.length === 0 ? (
             <p className="text-meta text-muted-foreground">{t("aio.prompts_empty")}</p>
           ) : (
-            <Choice label={t("aio.prompt")} value={chosen ?? ""} options={options} onChange={setSlug} className="w-full" />
+            <Choice
+              label={t("aio.prompt")}
+              value={chosen ?? ""}
+              options={options}
+              onChange={setSlug}
+              className="w-full"
+            />
           )}
         </DialogPanel>
         <DialogFooter>
@@ -554,7 +617,8 @@ function SavePromptDialog({
             disabled={!chosen}
             loading={save.isPending}
             onClick={() =>
-              chosen && save.mutate({ project_id: project.id, prompt: chosen, model, template: messages })
+              chosen &&
+              save.mutate({ project_id: project.id, prompt: chosen, model, template: messages })
             }
           >
             {t("aio.save_version")}
@@ -591,7 +655,11 @@ function Decide() {
             mode,
             question,
             ...(input.trim() ? { input } : {}),
-            ...(mode === "classify" ? { labels: opts } : mode === "pickModel" ? { candidates: opts } : {}),
+            ...(mode === "classify"
+              ? { labels: opts }
+              : mode === "pickModel"
+                ? { candidates: opts }
+                : {}),
           });
         }}
       >
@@ -611,7 +679,8 @@ function Decide() {
           </Field>
           <Field>
             <FieldLabel>
-              {t("aio.decide_input")} <span className="text-muted-foreground">{t("aio.optional")}</span>
+              {t("aio.decide_input")}{" "}
+              <span className="text-muted-foreground">{t("aio.optional")}</span>
             </FieldLabel>
             <Textarea rows={4} value={input} onChange={(e) => setInput(e.target.value)} />
           </Field>
@@ -627,7 +696,9 @@ function Decide() {
                     size="sm"
                     value={o}
                     aria-label={t("aio.option_n", { n: i + 1 })}
-                    onChange={(e) => setOptions(options.map((x, j) => (j === i ? e.target.value : x)))}
+                    onChange={(e) =>
+                      setOptions(options.map((x, j) => (j === i ? e.target.value : x)))
+                    }
                   />
                   {options.length > 2 && (
                     <Button
@@ -642,7 +713,13 @@ function Decide() {
                   )}
                 </div>
               ))}
-              <Button type="button" size="sm" variant="ghost" className="self-start" onClick={() => setOptions([...options, ""])}>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="self-start"
+                onClick={() => setOptions([...options, ""])}
+              >
                 <Plus aria-hidden />
                 {t("aio.add_option")}
               </Button>
@@ -666,7 +743,10 @@ function Decide() {
                   {t("aio.confidence", { n: Math.round(decide.data.confidence * 100) })}
                 </span>
                 <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-                  <span className="block h-full bg-brand" style={{ width: `${decide.data.confidence * 100}%` }} />
+                  <span
+                    className="block h-full bg-brand"
+                    style={{ width: `${decide.data.confidence * 100}%` }}
+                  />
                 </span>
               </div>
             )}

@@ -65,6 +65,7 @@ export function KpiCard({
   selected,
   onSelect,
   footer,
+  compare = true,
 }: {
   label: string;
   value: number | null | undefined;
@@ -80,6 +81,8 @@ export function KpiCard({
   selected?: boolean;
   onSelect?: () => void;
   footer?: ReactNode;
+  /** false: a point-in-time value with no previous period, so no delta row */
+  compare?: boolean;
 }) {
   const body = (
     <>
@@ -95,18 +98,20 @@ export function KpiCard({
           {value == null ? "–" : format(value)}
         </span>
       )}
-      <span className="flex min-h-6 items-center justify-between gap-2">
-        {loading ? (
-          <Skeleton className="h-3 w-16" />
-        ) : error ? (
-          <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
-        ) : (
-          <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
-        )}
-        {!loading && series && series.length > 1 && (
-          <Sparkline values={series} label={t("kpi.trend", { label })} width={88} height={24} />
-        )}
-      </span>
+      {(compare || error) && (
+        <span className="flex min-h-6 items-center justify-between gap-2">
+          {loading ? (
+            <Skeleton className="h-3 w-16" />
+          ) : error ? (
+            <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
+          ) : (
+            <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
+          )}
+          {!loading && series && series.length > 1 && (
+            <Sparkline values={series} label={t("kpi.trend", { label })} width={88} height={24} />
+          )}
+        </span>
+      )}
       {footer}
     </>
   );
@@ -132,13 +137,25 @@ export function KpiCard({
 }
 
 /** KPI tiles side by side, sharing hairline borders (no card in card). */
-export function KpiStrip({ children, label }: { children: ReactNode; label: string }) {
+export function KpiStrip({
+  children,
+  label,
+  className,
+}: {
+  children: ReactNode;
+  label: string;
+  /** a fixed column count instead of auto-fit (e.g. 2 × 2 → 4 for four tiles, no orphan) */
+  className?: string;
+}) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a group of toggle tiles, not a fieldset of form controls
     <div
       role="group"
       aria-label={label}
-      className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-px overflow-hidden rounded-xl border bg-border"
+      className={cn(
+        "grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-px overflow-hidden rounded-xl border bg-border",
+        className,
+      )}
     >
       {children}
     </div>

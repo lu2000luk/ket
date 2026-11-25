@@ -171,25 +171,30 @@ export function CodeBlock({
       >
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
       </Button>
-      <pre
+      <section
         aria-label={label}
-        className="overflow-auto py-3 font-mono text-mono"
+        className="overflow-auto py-3"
         style={{ maxHeight }}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
         tabIndex={0}
       >
-        <code className="grid grid-cols-[auto_1fr]">
-          {lines.map((l, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-            <span key={i} className="contents">
-              <span aria-hidden className="select-none pe-3 ps-3 text-end text-muted-foreground/70">
-                {i + 1}
+        <pre className="font-mono text-mono">
+          <code className="grid grid-cols-[auto_1fr]">
+            {lines.map((l, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+              <span key={i} className="contents">
+                <span
+                  aria-hidden
+                  className="select-none pe-3 ps-3 text-end text-muted-foreground/70"
+                >
+                  {i + 1}
+                </span>
+                <span className="whitespace-pre-wrap pe-10 [overflow-wrap:anywhere]">{l}</span>
               </span>
-              <span className="whitespace-pre-wrap break-all pe-10">{l}</span>
-            </span>
-          ))}
-        </code>
-      </pre>
+            ))}
+          </code>
+        </pre>
+      </section>
     </div>
   );
 }
@@ -220,7 +225,10 @@ export function Meter({
         className="h-1.5 min-w-12 flex-1 overflow-hidden rounded-full bg-muted"
       >
         <span
-          className={cn("block h-full rounded-full", tone === "error" ? "bg-destructive" : "bg-brand")}
+          className={cn(
+            "block h-full rounded-full",
+            tone === "error" ? "bg-destructive" : "bg-brand",
+          )}
           style={{ width: `${pct}%` }}
         />
       </span>
@@ -234,7 +242,10 @@ export function Meter({
 /** A share bar for a ranked list (spend by group). */
 export function ShareBar({ share, className }: { share: number; className?: string }) {
   return (
-    <span aria-hidden className={cn("block h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}>
+    <span
+      aria-hidden
+      className={cn("block h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}
+    >
       <span
         className="block h-full rounded-full bg-chart-1"
         style={{ width: `${Math.max(0, Math.min(1, share)) * 100}%` }}
@@ -386,7 +397,10 @@ export function RequestDrawer({
                   [t("aio.kind"), r.model_kind ?? "chat"],
                   [t("aio.attempts"), formatNumber(r.attempts ?? 1)],
                   [t("aio.finish_reason"), r.finish_reason ?? null],
-                  [t("aio.error_code"), r.error_code ? <Mono>{r.error_code}</Mono> : null],
+                  [
+                    t("aio.error_code"),
+                    r.error_code ? <Mono key="k395">{r.error_code}</Mono> : null,
+                  ],
                   [t("aio.app"), r.app ?? null],
                   [t("aio.tokens"), formatNumber(tokensOf(r.usage))],
                 ]}

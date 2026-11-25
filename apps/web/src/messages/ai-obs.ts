@@ -25,7 +25,8 @@ export const aiObsEn = {
   "aio.add_subject": "Add subject",
   "aio.add_target": "Add target",
   "aio.add_to_dataset": "Add to dataset",
-  "aio.add_to_dataset_body": "Store these messages as an eval item, with this output as the expected answer if you like.",
+  "aio.add_to_dataset_body":
+    "Store these messages as an eval item, with this output as the expected answer if you like.",
   "aio.added": "Added",
   "aio.added_to_dataset": "Added to the dataset",
   "aio.alias": "Alias",
@@ -44,7 +45,8 @@ export const aiObsEn = {
   "aio.batch_cancelling": "Cancelling the batch",
   "aio.batches": "Batches",
   "aio.batches_empty": "No batches yet",
-  "aio.batches_empty_body": "Batches run many requests at half price within 24 hours. Upload a JSONL file, then start one.",
+  "aio.batches_empty_body":
+    "Batches run many requests at half price within 24 hours. Upload a JSONL file, then start one.",
   "aio.best": "Best",
   "aio.bodies": "Bodies",
   "aio.bodies_body": "The stored request and response, redacted as the env's logging settings say.",
@@ -55,7 +57,8 @@ export const aiObsEn = {
   "aio.cache_warnings": "Cached prefix warnings",
   "aio.cached_n": "{n} cached",
   "aio.cancel_batch": "Cancel batch",
-  "aio.cancel_batch_body": "Requests not started yet are dropped; finished results stay in the output file.",
+  "aio.cancel_batch_body":
+    "Requests not started yet are dropped; finished results stay in the output file.",
   "aio.cancel_job": "Cancel job",
   "aio.cancel_job_body": "The provider is asked to stop; the reserved spend is released.",
   "aio.cancel_run": "Cancel run",
@@ -69,7 +72,8 @@ export const aiObsEn = {
   "aio.close": "Close",
   "aio.compare": "Compare models",
   "aio.comparison": "Comparison",
-  "aio.comparison_body": "Mean score and pass rate per subject and evaluator. The best subject per column is marked.",
+  "aio.comparison_body":
+    "Mean score and pass rate per subject and evaluator. The best subject per column is marked.",
   "aio.completed": "Completed",
   "aio.completed_at": "Finished",
   "aio.confidence": "Confidence {n}%",
@@ -78,9 +82,11 @@ export const aiObsEn = {
   "aio.context": "Context",
   "aio.conversation": "Conversation",
   "aio.conversation_totals": "Conversation totals",
-  "aio.conversations_body": "Multi-turn chats grouped by the ket-conversation-id header, with their usage and overrides.",
+  "aio.conversations_body":
+    "Multi-turn chats grouped by the ket-conversation-id header, with their usage and overrides.",
   "aio.conversations_empty": "No conversations yet",
-  "aio.conversations_empty_body": "Send a conversation id with each request and turns are grouped here.",
+  "aio.conversations_empty_body":
+    "Send a conversation id with each request and turns are grouped here.",
   "aio.conversations_none_match": "No conversations for this user",
   "aio.conversations_title": "Conversations",
   "aio.copy": "Copy {what}",
@@ -99,13 +105,15 @@ export const aiObsEn = {
   "aio.coverage": "Coverage",
   "aio.create": "Create",
   "aio.created": "Created",
-  "aio.csv_hint": "Columns input, expected, metadata (JSON); any other column becomes a prompt variable.",
+  "aio.csv_hint":
+    "Columns input, expected, metadata (JSON); any other column becomes a prompt variable.",
   "aio.current": "Current",
   "aio.data": "Data",
   "aio.dataset": "Dataset",
   "aio.datasets": "Datasets",
   "aio.datasets_empty": "No datasets yet",
-  "aio.datasets_empty_body": "A dataset holds inputs and expected answers to run models and prompts against.",
+  "aio.datasets_empty_body":
+    "A dataset holds inputs and expected answers to run models and prompts against.",
   "aio.days_ago": "{n} days ago",
   "aio.decide": "Decide",
   "aio.decide_boolean": "Yes or no",
@@ -129,12 +137,14 @@ export const aiObsEn = {
   "aio.delete_selected": "Delete selected",
   "aio.description": "Description",
   "aio.details": "Details",
-  "aio.editor_body": "Versions are immutable: saving creates the next one. Use {{name}} for variables.",
+  "aio.editor_body":
+    "Versions are immutable: saving creates the next one. Use {{name}} for variables.",
   "aio.effort": "Reasoning effort",
   "aio.egress": "Sent as",
   "aio.enabled": "Enabled",
   "aio.ended": "Ended",
-  "aio.endpoint_30d": "30 days: {requests} requests, {errors} errors · weight {weight}, priority {priority}",
+  "aio.endpoint_30d":
+    "30 days: {requests} requests, {errors} errors · weight {weight}, priority {priority}",
   "aio.endpoints": "Model endpoints",
   "aio.endpoints_body": "Every target of a model with 30 days of uptime, latency and prices.",
   "aio.ends_cached_prefix": "Ends the cached prefix",
@@ -144,9 +154,11 @@ export const aiObsEn = {
   "aio.est_cost": "Estimated cost",
   "aio.estimated": "Estimated",
   "aio.estimates_n": "{n} estimates",
-  "aio.estimator_body": "The model that predicts satisfaction from signals, trained per project on labels.",
+  "aio.estimator_body":
+    "The model that predicts satisfaction from signals, trained per project on labels.",
   "aio.estimator_current": "Current estimator",
-  "aio.evals_body": "Score models and prompts on datasets, and sample live traffic with online evals.",
+  "aio.evals_body":
+    "Score models and prompts on datasets, and sample live traffic with online evals.",
   "aio.evals_title": "Evals",
   "aio.evaluate": "Evaluate now",
   "aio.evaluated": "Evaluation finished",
@@ -154,7 +166,8 @@ export const aiObsEn = {
   "aio.evaluator_body": "How an output is scored. Judges cost a model call per item.",
   "aio.evaluators": "Evaluators",
   "aio.evaluators_empty": "No evaluators yet",
-  "aio.evaluators_empty_body": "Start with a contains or regex check; add an LLM judge for open answers.",
+  "aio.evaluators_empty_body":
+    "Start with a contains or regex check; add an LLM judge for open answers.",
   "aio.expected": "Expected",
   "aio.expires": "Expires",
   "aio.factor": "Factor",
@@ -165,7 +178,8 @@ export const aiObsEn = {
   "aio.filename": "File",
   "aio.files": "Files",
   "aio.files_empty": "No files yet",
-  "aio.files_empty_body": "Files feed batches, vision and file inputs. Upload a JSONL file to start a batch.",
+  "aio.files_empty_body":
+    "Files feed batches, vision and file inputs. Upload a JSONL file to start a batch.",
   "aio.filter_user": "Filter by user id",
   "aio.finish_reason": "Finish reason",
   "aio.first_version": "First version",
@@ -198,7 +212,8 @@ export const aiObsEn = {
   "aio.items_empty": "No items yet",
   "aio.items_empty_body": "Import a CSV or JSONL file, or add items from the playground.",
   "aio.job_cancelled": "Job cancelled",
-  "aio.jobs_body": "Long-running AI work: batches, the files they read and write, and video generation.",
+  "aio.jobs_body":
+    "Long-running AI work: batches, the files they read and write, and video generation.",
   "aio.jobs_title": "Batches & jobs",
   "aio.jsonl_hint": "One object per line: input or messages, expected, variables, metadata.",
   "aio.judge_model": "Judge model",
@@ -249,7 +264,8 @@ export const aiObsEn = {
   "aio.m_n_hint": "Labelled messages held out",
   "aio.m_spearman": "Spearman",
   "aio.masked": "Personal data masked",
-  "aio.masked_body": "You can see these bodies without pii:read, so detected personal data is replaced.",
+  "aio.masked_body":
+    "You can see these bodies without pii:read, so detected personal data is replaced.",
   "aio.match": "Match",
   "aio.match_all": "All values",
   "aio.match_any": "Any value",
@@ -288,11 +304,14 @@ export const aiObsEn = {
   "aio.new_online": "New online eval",
   "aio.new_online_body": "Scores a sample of live responses in the background.",
   "aio.new_prompt": "New prompt",
-  "aio.new_prompt_body": "A managed prompt has immutable versions and per-env labels your code asks for.",
+  "aio.new_prompt_body":
+    "A managed prompt has immutable versions and per-env labels your code asks for.",
   "aio.new_run": "New run",
-  "aio.new_run_body": "Runs every item of a dataset through up to 4 subjects and scores the outputs.",
+  "aio.new_run_body":
+    "Runs every item of a dataset through up to 4 subjects and scores the outputs.",
   "aio.no_body": "No body stored",
-  "aio.no_body_body": "This request was logged at level {level}. Set the log level to full to keep bodies.",
+  "aio.no_body_body":
+    "This request was logged at level {level}. Set the log level to full to keep bodies.",
   "aio.no_changes": "No changes",
   "aio.no_datasets": "No datasets yet: create one in Evals.",
   "aio.no_endpoints": "No endpoints for this model",
@@ -314,7 +333,8 @@ export const aiObsEn = {
   "aio.online_chart": "Score and pass rate per day",
   "aio.online_drawer_body": "Samples {rate} of matching responses.",
   "aio.online_empty": "No online evals",
-  "aio.online_empty_body": "Online evals score a sample of production responses so regressions show up early.",
+  "aio.online_empty_body":
+    "Online evals score a sample of production responses so regressions show up early.",
   "aio.online_no_results": "No results yet",
   "aio.online_summary": "{n} recent results.",
   "aio.open_log": "Open the request log",
@@ -346,9 +366,11 @@ export const aiObsEn = {
   "aio.pattern": "Pattern",
   "aio.pattern_needed": "Give a pattern.",
   "aio.pick_model": "Pick a model to see its endpoints",
-  "aio.playground_body": "Send the same input to up to 4 models through the proxy and compare the answers.",
+  "aio.playground_body":
+    "Send the same input to up to 4 models through the proxy and compare the answers.",
   "aio.playground_empty": "Results appear here",
-  "aio.playground_empty_body": "Pick targets, write a message and run. Requests are billed like any other.",
+  "aio.playground_empty_body":
+    "Pick targets, write a message and run. Requests are billed like any other.",
   "aio.playground_title": "Playground",
   "aio.point_label": "Point a label at v{n}",
   "aio.preview": "Render preview",
@@ -359,9 +381,11 @@ export const aiObsEn = {
   "aio.progress": "Progress",
   "aio.prompt": "Prompt",
   "aio.prompt_created": "Prompt created",
-  "aio.prompts_body": "Versioned prompt templates. Code asks for a label; you move labels per environment.",
+  "aio.prompts_body":
+    "Versioned prompt templates. Code asks for a label; you move labels per environment.",
   "aio.prompts_empty": "No prompts yet",
-  "aio.prompts_empty_body": "Move a prompt out of your code to version, test and roll it back here.",
+  "aio.prompts_empty_body":
+    "Move a prompt out of your code to version, test and roll it back here.",
   "aio.prompts_title": "Prompts",
   "aio.properties": "Properties",
   "aio.providers": "Providers",
@@ -378,7 +402,8 @@ export const aiObsEn = {
   "aio.regenerate_rate": "Regenerate rate",
   "aio.remove": "Remove",
   "aio.remove_label": "Remove {label}",
-  "aio.remove_label_body": "Code asking for this label in {env} gets an error until it is set again.",
+  "aio.remove_label_body":
+    "Code asking for this label in {env} gets an error until it is set again.",
   "aio.remove_message": "Remove message {n}",
   "aio.remove_option": "Remove option {n}",
   "aio.remove_target": "Remove {n}",
@@ -388,7 +413,8 @@ export const aiObsEn = {
   "aio.requests_30d": "Requests 30 d",
   "aio.requests_body": "Every request through the AI proxy in this environment, newest first.",
   "aio.requests_empty": "No AI requests yet",
-  "aio.requests_empty_body": "Point an OpenAI-compatible client at Ket's proxy with an environment key.",
+  "aio.requests_empty_body":
+    "Point an OpenAI-compatible client at Ket's proxy with an environment key.",
   "aio.requests_none_match": "No requests match",
   "aio.requests_none_match_body": "Try a longer range or remove a filter.",
   "aio.requests_title": "Requests",
@@ -421,7 +447,8 @@ export const aiObsEn = {
   "aio.runs_empty_body": "Compare models or prompt versions on a dataset before you ship them.",
   "aio.sample_rate": "Sample",
   "aio.sample_rate_pct": "Sample rate (%)",
-  "aio.sat_body": "How satisfied users are with AI answers, estimated from behavior and checked against feedback.",
+  "aio.sat_body":
+    "How satisfied users are with AI answers, estimated from behavior and checked against feedback.",
   "aio.sat_breakdown": "Breakdown",
   "aio.sat_by_alias": "Alias",
   "aio.sat_by_model": "Model",
@@ -432,7 +459,8 @@ export const aiObsEn = {
   "aio.sat_chart_summary": "Mean satisfaction score {score} over the range.",
   "aio.sat_detail": "Predicted rating {rating}, confidence {confidence}%",
   "aio.sat_empty": "No satisfaction estimates yet",
-  "aio.sat_empty_body": "Estimates start once satisfaction is enabled and conversations send messages.",
+  "aio.sat_empty_body":
+    "Estimates start once satisfaction is enabled and conversations send messages.",
   "aio.sat_enabled": "Estimate satisfaction",
   "aio.sat_enabled_hint": "Scores each AI message from copy, regenerate and abandon signals.",
   "aio.sat_estimator": "Estimator",
@@ -465,12 +493,14 @@ export const aiObsEn = {
   "aio.share": "Share",
   "aio.size": "Size",
   "aio.slug": "Slug",
-  "aio.slug_bad": "Lowercase letters, digits, dots, dashes and underscores; start with a letter or digit.",
+  "aio.slug_bad":
+    "Lowercase letters, digits, dots, dashes and underscores; start with a letter or digit.",
   "aio.slug_hint": "Code refers to it by this name.",
   "aio.source": "Source",
   "aio.source_messages": "Messages",
   "aio.source_prompt": "Managed prompt",
-  "aio.spend_body": "What AI requests cost, live and over time, by alias, model, provider, key, user or app.",
+  "aio.spend_body":
+    "What AI requests cost, live and over time, by alias, model, provider, key, user or app.",
   "aio.spend_chart": "{metric} over time",
   "aio.spend_chart_grouped": "Stacked by {group}: the top 5, the rest as other.",
   "aio.spend_chart_total": "The dashed line is the previous period.",
@@ -549,11 +579,13 @@ export const aiObsEn = {
   "aio.version_n": "Version {n}",
   "aio.version_saved": "Saved version {n}",
   "aio.versions": "Versions",
-  "aio.versions_body": "Each retrain stores a version; the gate decides whether it replaces the current one.",
+  "aio.versions_body":
+    "Each retrain stores a version; the gate decides whether it replaces the current one.",
   "aio.versions_empty": "No trained versions yet",
   "aio.videos": "Videos",
   "aio.videos_empty": "No video jobs yet",
-  "aio.videos_empty_body": "Video generation requests run as jobs and show up here with their progress.",
+  "aio.videos_empty_body":
+    "Video generation requests run as jobs and show up here with their progress.",
   "aio.view_in_log": "View in the request log",
   "aio.views": "Views",
   "aio.worst": "Lowest scored conversations",

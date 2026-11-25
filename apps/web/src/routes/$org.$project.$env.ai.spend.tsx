@@ -33,7 +33,7 @@ type Group = (typeof GROUPS)[number];
 const METRICS = ["cost", "requests", "tokens"] as const;
 type Metric = (typeof METRICS)[number];
 
-const valueOf = (m: Metric) => (r: SpendRow | SpendWindow) =>
+const metricValue = (m: Metric) => (r: SpendRow | SpendWindow) =>
   m === "cost" ? (r.cost_micros ?? 0) : m === "requests" ? (r.requests ?? 0) : (r.tokens ?? 0);
 const fmtOf = (m: Metric) => (m === "cost" ? (n: number) => fmtCost(n) : formatKpi);
 
@@ -74,24 +74,24 @@ function SpendPage() {
 
   const tz = q.data?.timezone ?? current.data?.timezone ?? project.timezone;
   const rows = q.data?.rows ?? [];
-  const v = valueOf(metric);
+  const v = metricValue(metric);
   const fmt = fmtOf(metric);
   const metricLabel = t(`aio.metric_${metric}` as MessageKey);
   const labels = { other: t("aio.other"), none: t("aio.none_group") };
   const cols: Columns =
-    group === "none"
-      ? groupColumns(rows, v, 1, labels)
-      : groupColumns(rows, v, 5, labels);
+    group === "none" ? groupColumns(rows, v, 1, labels) : groupColumns(rows, v, 5, labels);
   if (group === "none") cols.labels = [metricLabel];
   const prevCols: Columns | null =
     group === "none" && prev.data
       ? { ...groupColumns(prev.data.rows ?? [], v, 1, labels), labels: [t("aio.previous_period")] }
       : null;
   const totals = groupTotals(rows, labels.none);
-  const grand = totals.reduce((a, g) => a + (metric === "cost" ? g.cost : metric === "requests" ? g.requests : g.tokens), 0);
+  const grand = totals.reduce(
+    (a, g) => a + (metric === "cost" ? g.cost : metric === "requests" ? g.requests : g.tokens),
+    0,
+  );
   const fmtX = (x: number) => fmtBucket(x, b.interval, tz);
-  const tableRows = () =>
-    cols.xs.map((x, i) => [fmtX(x), ...cols.ys.map((ys) => fmt(ys[i] ?? 0))]);
+  const tableRows = () => cols.xs.map((x, i) => [fmtX(x), ...cols.ys.map((ys) => fmt(ys[i] ?? 0))]);
 
   const windows = current.data?.windows ?? {};
   const kpis: { id: string; label: string }[] = [
@@ -136,8 +136,18 @@ function SpendPage() {
       },
       className: "w-44",
     },
-    { id: "requests", header: t("aio.metric_requests"), numeric: true, cell: (g) => formatNumber(g.requests) },
-    { id: "tokens", header: t("aio.metric_tokens"), numeric: true, cell: (g) => formatKpi(g.tokens) },
+    {
+      id: "requests",
+      header: t("aio.metric_requests"),
+      numeric: true,
+      cell: (g) => formatNumber(g.requests),
+    },
+    {
+      id: "tokens",
+      header: t("aio.metric_tokens"),
+      numeric: true,
+      cell: (g) => formatKpi(g.tokens),
+    },
     {
       id: "cost",
       header: t("aio.metric_cost"),
@@ -158,7 +168,7 @@ function SpendPage() {
         {current.isError ? (
           <QueryError error={current.error} retry={() => current.refetch()} className="" />
         ) : (
-          <KpiStrip label={t("aio.spend_now")}>
+          <KpiStrip label={t("aio.spend_now")} className="grid-cols-2 lg:grid-cols-4">
             {kpis.map((k) => (
               <KpiCard
                 key={k.id}
@@ -167,6 +177,7 @@ function SpendPage() {
                 format={(n) => fmtCost(n)}
                 exact={(n) => fmtCostExact(n)}
                 loading={current.isPending}
+                compare={false}
                 footer={
                   <span className="text-meta text-muted-foreground tabular-nums">
                     {t("aio.requests_tokens", {
@@ -193,7 +204,10 @@ function SpendPage() {
             value={group}
             options={GROUPS.map((g) => ({
               value: g,
-              label: g === "none" ? t("aio.group_total") : t("aio.by", { what: t(`aio.group_${g}` as MessageKey) }),
+              label:
+                g === "none"
+                  ? t("aio.group_total")
+                  : t("aio.by", { what: t(`aio.group_${g}` as MessageKey) }),
             }))}
             onChange={(g) => setGroup(g === "model" ? undefined : g)}
           />

@@ -17,10 +17,19 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/status")({ component: StatusPage });
 
-const up = (n: number | null | undefined) => (n == null ? "–" : `${n >= 99.995 ? "100" : n.toFixed(2)}%`);
+const up = (n: number | null | undefined) =>
+  n == null ? "–" : `${n >= 99.995 ? "100" : n.toFixed(2)}%`;
 /** ai_endpoints status codes: 0 healthy, -1 degraded, -2 half-open, -3 open. */
 const endpointStatus = (s?: number) =>
-  s === 0 ? "operational" : s === -1 ? "degraded" : s === -2 ? "half_open" : s === -3 ? "open" : undefined;
+  s === 0
+    ? "operational"
+    : s === -1
+      ? "degraded"
+      : s === -2
+        ? "half_open"
+        : s === -3
+          ? "open"
+          : undefined;
 const perMillion = (v: string | null | undefined) =>
   v == null || v === "" ? "–" : `$${(Number(v) * 1e6).toFixed(Number(v) * 1e6 < 1 ? 3 : 2)}`;
 
@@ -36,7 +45,14 @@ function StatusPage() {
       <PageHeader
         title={t("aio.status_title")}
         description={t("aio.status_body")}
-        meta={q.data?.status && <StatusBadge status={q.data.status} label={t(`aio.overall_${q.data.status}` as "aio.overall_operational")} />}
+        meta={
+          q.data?.status && (
+            <StatusBadge
+              status={q.data.status}
+              label={t(`aio.overall_${q.data.status}` as "aio.overall_operational")}
+            />
+          )
+        }
       />
       <Section title={t("aio.providers")} description={t("aio.providers_body")}>
         {q.isError ? (
@@ -68,48 +84,80 @@ function ProviderCard({ p }: { p: StatusProvider }) {
       <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
         <h3 className="font-medium text-body">{p.slug}</h3>
         <span className="text-meta text-muted-foreground">{p.api_type}</span>
-        <StatusBadge status={p.usable === false ? "disabled" : p.status} label={p.usable === false ? t("aio.unusable") : undefined} />
+        <StatusBadge
+          status={p.usable === false ? "disabled" : p.status}
+          label={p.usable === false ? t("aio.unusable") : undefined}
+        />
         {p.unusable_reason && (
-          <span className="text-meta text-muted-foreground">{p.unusable_reason.replace(/_/g, " ")}</span>
+          <span className="text-meta text-muted-foreground">
+            {p.unusable_reason.replace(/_/g, " ")}
+          </span>
         )}
       </div>
       {(p.targets ?? []).length === 0 ? (
         <p className="px-4 py-3 text-meta text-muted-foreground">{t("aio.no_targets")}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-body" aria-label={t("aio.targets_of", { provider: p.slug ?? "" })}>
+          <table
+            className="w-full border-collapse text-body"
+            aria-label={t("aio.targets_of", { provider: p.slug ?? "" })}
+          >
             <thead>
               <tr className="text-micro text-muted-foreground">
-                <th className="h-8 border-b bg-muted px-4 text-start font-medium">{t("aio.model")}</th>
-                <th className="h-8 border-b bg-muted px-3 text-start font-medium">{t("aio.breaker")}</th>
-                <th className="h-8 border-b bg-muted px-3 text-end font-medium">{t("aio.uptime_30m")}</th>
-                <th className="h-8 border-b bg-muted px-3 text-end font-medium">{t("aio.uptime_30d")}</th>
-                <th className="h-8 border-b bg-muted px-3 text-end font-medium">{t("aio.requests_30d")}</th>
-                <th className="h-8 border-b bg-muted px-3 text-end font-medium">{t("aio.factor")}</th>
-                <th className="h-8 border-b bg-muted px-4 text-start font-medium">{t("aio.last_incident")}</th>
+                <th className="h-8 whitespace-nowrap border-b bg-muted px-4 text-start font-medium">
+                  {t("aio.model")}
+                </th>
+                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-start font-medium">
+                  {t("aio.breaker")}
+                </th>
+                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-end font-medium">
+                  {t("aio.uptime_30m")}
+                </th>
+                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-end font-medium">
+                  {t("aio.uptime_30d")}
+                </th>
+                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-end font-medium">
+                  {t("aio.requests_30d")}
+                </th>
+                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-end font-medium">
+                  {t("aio.factor")}
+                </th>
+                <th className="h-8 whitespace-nowrap border-b bg-muted px-4 text-start font-medium">
+                  {t("aio.last_incident")}
+                </th>
               </tr>
             </thead>
             <tbody>
               {(p.targets ?? []).map((tg) => {
-                const last = [...(tg.incidents ?? [])].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
+                const last = [...(tg.incidents ?? [])].sort((a, b) =>
+                  String(b.started_at).localeCompare(String(a.started_at)),
+                )[0];
                 return (
                   <tr key={tg.upstream_model} className="h-(--row-h) border-b last:border-0">
                     <td className="px-4">
                       <Mono>{tg.upstream_model}</Mono>
                     </td>
                     <td className="px-3">
-                      <StatusBadge status={tg.state === "closed" ? "operational" : tg.state} label={tg.state?.replace(/_/g, " ")} />
+                      <StatusBadge
+                        status={tg.state === "closed" ? "operational" : tg.state}
+                        label={tg.state?.replace(/_/g, " ")}
+                      />
                     </td>
                     <td className="px-3 text-end tabular-nums">{up(tg.uptime_last_30m)}</td>
                     <td className="px-3 text-end tabular-nums">{up(tg.uptime_last_30d)}</td>
-                    <td className="px-3 text-end tabular-nums">{formatNumber(tg.requests_last_30d ?? 0)}</td>
-                    <td className="px-3 text-end tabular-nums">{tg.factor == null ? "–" : tg.factor.toFixed(2)}</td>
+                    <td className="px-3 text-end tabular-nums">
+                      {formatNumber(tg.requests_last_30d ?? 0)}
+                    </td>
+                    <td className="px-3 text-end tabular-nums">
+                      {tg.factor == null ? "–" : tg.factor.toFixed(2)}
+                    </td>
                     <td className="px-4 text-meta text-muted-foreground">
                       {last ? (
                         <span>
-                          {last.kind} · <Ago iso={last.started_at} />
+                          {last.kind?.replace(/_/g, " ")} · <Ago iso={last.started_at} />
                           {last.duration_ms != null && ` · ${fmtMs(last.duration_ms)}`}
-                          {(tg.incidents?.length ?? 0) > 1 && ` (+${(tg.incidents?.length ?? 1) - 1})`}
+                          {(tg.incidents?.length ?? 0) > 1 &&
+                            ` (+${(tg.incidents?.length ?? 1) - 1})`}
                         </span>
                       ) : (
                         t("aio.none")
@@ -128,7 +176,10 @@ function ProviderCard({ p }: { p: StatusProvider }) {
 
 function Endpoints() {
   const { env, project } = Route.useRouteContext();
-  const aliases = useOpQuery<{ aliases?: { slug?: string }[] }>("ai_aliases.list", { project_id: project.id, limit: 200 });
+  const aliases = useOpQuery<{ aliases?: { slug?: string }[] }>("ai_aliases.list", {
+    project_id: project.id,
+    limit: 200,
+  });
   const [modelParam, setModel] = useUrlFilter("model");
   const slugs = (aliases.data?.aliases ?? []).map((a) => a.slug).filter(Boolean) as string[];
   const model = modelParam ?? slugs[0];
@@ -147,7 +198,10 @@ function Endpoints() {
           <Choice
             label={t("aio.model")}
             value={model ?? ""}
-            options={[...new Set([...(model ? [model] : []), ...slugs])].map((s) => ({ value: s, label: s }))}
+            options={[...new Set([...(model ? [model] : []), ...slugs])].map((s) => ({
+              value: s,
+              label: s,
+            }))}
             onChange={(v) => setModel(v)}
           />
         ) : (
@@ -198,8 +252,11 @@ function EndpointCard({ e }: { e: Endpoint }) {
       </div>
       {bars.length > 0 && (
         <div className="flex flex-col gap-1">
-          {/* biome-ignore lint/a11y/useSemanticElements: a figure-like strip of bars */}
-          <div role="img" aria-label={t("aio.uptime_bars", { uptime: up(d30?.uptime) })} className="flex h-8 items-end gap-px">
+          <div
+            role="img"
+            aria-label={t("aio.uptime_bars", { uptime: up(d30?.uptime) })}
+            className="flex h-8 items-end gap-px"
+          >
             {bars.map((b, i) => (
               <span
                 // biome-ignore lint/suspicious/noArrayIndexKey: positional buckets
@@ -207,7 +264,13 @@ function EndpointCard({ e }: { e: Endpoint }) {
                 title={b == null ? t("aio.no_traffic") : `${(b * 100).toFixed(2)}%`}
                 className={cn(
                   "h-full flex-1 rounded-[1px]",
-                  b == null ? "bg-muted" : b >= 0.99 ? "bg-success" : b >= 0.95 ? "bg-warning" : "bg-destructive",
+                  b == null
+                    ? "bg-muted"
+                    : b >= 0.99
+                      ? "bg-success"
+                      : b >= 0.95
+                        ? "bg-warning"
+                        : "bg-destructive",
                 )}
               />
             ))}
@@ -224,7 +287,12 @@ function EndpointCard({ e }: { e: Endpoint }) {
           [
             [t("aio.uptime_30m"), up(e.uptime_last_30m)],
             [t("aio.ttft_30m"), fmtMs(e.latency_last_30m)],
-            [t("aio.throughput"), e.throughput_last_30m == null ? "–" : t("aio.tps", { n: Math.round(e.throughput_last_30m) })],
+            [
+              t("aio.throughput"),
+              e.throughput_last_30m == null
+                ? "–"
+                : t("aio.tps", { n: Math.round(e.throughput_last_30m) }),
+            ],
             [t("aio.context"), e.context_length ? formatNumber(e.context_length) : "–"],
             [t("aio.price_in"), perMillion(e.pricing?.prompt)],
             [t("aio.price_out"), perMillion(e.pricing?.completion)],

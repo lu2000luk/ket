@@ -50,10 +50,13 @@ function DatasetPage() {
   const navigate = useNavigate();
   const ref = { project_id: project.id, dataset: datasetId };
   const q = useOpQuery<Dataset>("ai_eval_datasets.get", ref);
-  const items = useOpPages<{ items: DatasetItem[]; next: string | null }>("ai_eval_datasets.list_items", {
-    ...ref,
-    limit: 100,
-  });
+  const items = useOpPages<{ items: DatasetItem[]; next: string | null }>(
+    "ai_eval_datasets.list_items",
+    {
+      ...ref,
+      limit: 100,
+    },
+  );
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<null | "add" | "import" | "delete-items" | "delete">(null);
   const delItems = useOpMutation("ai_eval_datasets.delete_items", {
@@ -133,7 +136,9 @@ function DatasetPage() {
         meta={
           <>
             <Mono>{d.slug}</Mono>
-            <span className="tabular-nums">{t("aio.n_items", { n: formatNumber(d.item_count ?? 0) })}</span>
+            <span className="tabular-nums">
+              {t("aio.n_items", { n: formatNumber(d.item_count ?? 0) })}
+            </span>
             <span>
               {t("aio.updated")} <Ago iso={d.updated_at} />
             </span>
@@ -173,7 +178,11 @@ function DatasetPage() {
                 <span className="text-meta text-muted-foreground tabular-nums">
                   {t("aio.n_selected", { n: selected.length })}
                 </span>
-                <Button size="sm" variant="destructive-outline" onClick={() => setDialog("delete-items")}>
+                <Button
+                  size="sm"
+                  variant="destructive-outline"
+                  onClick={() => setDialog("delete-items")}
+                >
                   <Trash2 aria-hidden />
                   {t("aio.delete_selected")}
                 </Button>
@@ -214,7 +223,11 @@ function DatasetPage() {
             <DialogDescription>{t("aio.delete_dataset_body", { slug: d.slug })}</DialogDescription>
           </DialogHeader>
           <DialogPanel>
-            <Input aria-label={t("aio.type_slug")} value={typed} onChange={(e) => setTyped(e.target.value)} />
+            <Input
+              aria-label={t("aio.type_slug")}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
@@ -268,7 +281,10 @@ function AddItem({ refInput, onClose }: { refInput: Record<string, string>; onCl
             disabled={!input.trim()}
             loading={add.isPending}
             onClick={() =>
-              add.mutate({ ...refInput, items: [{ input, ...(expected.trim() ? { expected } : {}) }] })
+              add.mutate({
+                ...refInput,
+                items: [{ input, ...(expected.trim() ? { expected } : {}) }],
+              })
             }
           >
             {t("aio.add")}
@@ -279,7 +295,13 @@ function AddItem({ refInput, onClose }: { refInput: Record<string, string>; onCl
   );
 }
 
-function ImportItems({ refInput, onClose }: { refInput: Record<string, string>; onClose: () => void }) {
+function ImportItems({
+  refInput,
+  onClose,
+}: {
+  refInput: Record<string, string>;
+  onClose: () => void;
+}) {
   const [format, setFormat] = useState<"csv" | "jsonl">("csv");
   const [data, setData] = useState("");
   const imp = useOpMutation<{ item_ids?: string[] }>("ai_eval_datasets.import", {
@@ -326,15 +348,25 @@ function ImportItems({ refInput, onClose }: { refInput: Record<string, string>; 
               rows={10}
               className="font-mono text-mono"
               value={data}
-              placeholder={format === "csv" ? "input,expected\nHow do I reset my password?,Settings > Security" : '{"input": "Hi", "expected": "Hello"}'}
+              placeholder={
+                format === "csv"
+                  ? "input,expected\nHow do I reset my password?,Settings > Security"
+                  : '{"input": "Hi", "expected": "Hello"}'
+              }
               onChange={(e) => setData(e.target.value)}
             />
-            <FieldDescription>{format === "csv" ? t("aio.csv_hint") : t("aio.jsonl_hint")}</FieldDescription>
+            <FieldDescription>
+              {format === "csv" ? t("aio.csv_hint") : t("aio.jsonl_hint")}
+            </FieldDescription>
           </Field>
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
-          <Button disabled={!data.trim()} loading={imp.isPending} onClick={() => imp.mutate({ ...refInput, format, data })}>
+          <Button
+            disabled={!data.trim()}
+            loading={imp.isPending}
+            onClick={() => imp.mutate({ ...refInput, format, data })}
+          >
             {t("aio.import")}
           </Button>
         </DialogFooter>

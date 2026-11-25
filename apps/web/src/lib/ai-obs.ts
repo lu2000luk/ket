@@ -119,7 +119,11 @@ export interface SatSummary {
   from?: string;
   to?: string;
   groups?: SatGroup[];
-  worst_conversations?: { conversation_id?: string; mean_score?: number | null; messages?: number }[];
+  worst_conversations?: {
+    conversation_id?: string;
+    mean_score?: number | null;
+    messages?: number;
+  }[];
 }
 
 export interface Estimate {
@@ -393,17 +397,18 @@ export interface Endpoint {
 // --- formats ---------------------------------------------------------------------------------------------------
 
 const usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD" });
-const usdSmall = new Intl.NumberFormat(locale, {
+const usd4 = new Intl.NumberFormat(locale, {
   style: "currency",
   currency: "USD",
-  maximumSignificantDigits: 3,
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
 });
 
-/** USD micros: cents for a cent or more, three significant digits below (AI calls often cost $0.00042). */
+/** USD micros: cents from a dollar up, four decimals below (AI calls often cost $0.0004), so columns line up. */
 export function fmtCost(micros: number | null | undefined): string {
   if (micros == null) return "–";
-  const usdV = micros / 1e6;
-  return usdV !== 0 && Math.abs(usdV) < 0.01 ? usdSmall.format(usdV) : usd.format(usdV);
+  const v = micros / 1e6;
+  return v !== 0 && Math.abs(v) < 1 ? usd4.format(v) : usd.format(v);
 }
 
 /** The exact USD amount of micros (hover titles). */
@@ -411,10 +416,13 @@ export const fmtCostExact = (micros: number | null | undefined) =>
   micros == null ? "–" : `$${(micros / 1e6).toFixed(6)}`;
 
 const plain = new Intl.NumberFormat(locale);
-/** Milliseconds as `840 ms` or `2.4 s`. */
+/** Milliseconds as `840 ms`, `2.4 s` or `3 min`. */
 export function fmtMs(ms: number | null | undefined): string {
   if (ms == null) return "–";
-  return ms < 1000 ? `${plain.format(Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`;
+  if (ms < 1000) return `${plain.format(Math.round(ms))} ms`;
+  return ms < 60_000
+    ? `${(ms / 1000).toFixed(1)} s`
+    : `${plain.format(Math.round(ms / 60_000))} min`;
 }
 
 const bytesFmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
@@ -515,7 +523,10 @@ export function satTotals(groups: SatGroup[]) {
     return den ? num / den : null;
   };
   const ratings = [0, 0, 0, 0, 0];
-  for (const g of groups) (g.predicted_ratings ?? []).forEach((c, i) => (ratings[i] += c ?? 0));
+  for (const g of groups)
+    (g.predicted_ratings ?? []).forEach((c, i) => {
+      ratings[i] += c ?? 0;
+    });
   return {
     messages: n,
     labelled: groups.reduce((a, g) => a + (g.labelled ?? 0), 0),

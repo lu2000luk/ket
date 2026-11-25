@@ -22,6 +22,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { type ModelVersion, type SatGroup, type SatSummary, satTotals } from "@/lib/ai-obs";
@@ -75,7 +76,9 @@ function Overview() {
   const navigate = useNavigate();
   const b = useBounds("7d");
   const [byParam, setBy] = useUrlFilter("by");
-  const by = BY.includes(byParam as (typeof BY)[number]) ? (byParam as (typeof BY)[number]) : "model";
+  const by = BY.includes(byParam as (typeof BY)[number])
+    ? (byParam as (typeof BY)[number])
+    : "model";
   const range = { env_id: env.id, from: b.from, to: b.to };
   const total = useOpQuery<SatSummary>("ai_satisfaction.summary", { ...range, group_by: "none" });
   const prev = useOpQuery<SatSummary>("ai_satisfaction.summary", {
@@ -87,7 +90,8 @@ function Overview() {
   const days = useOpQuery<SatSummary>("ai_satisfaction.summary", { ...range, group_by: "day" });
   const grouped = useOpQuery<SatSummary>("ai_satisfaction.summary", { ...range, group_by: by });
 
-  if (total.isError) return <QueryError error={total.error} retry={() => total.refetch()} className="" />;
+  if (total.isError)
+    return <QueryError error={total.error} retry={() => total.refetch()} className="" />;
   const cur = satTotals(total.data?.groups ?? []);
   const before = prev.data ? satTotals(prev.data.groups ?? []) : null;
   const dayGroups = [...(days.data?.groups ?? [])].sort((a, b2) =>
@@ -106,10 +110,16 @@ function Overview() {
     {
       id: "key",
       header: t(`aio.sat_by_${by}` as MessageKey),
-      cell: (g) => (by === "alias" || by === "model_version" ? <Mono>{g.key ?? "—"}</Mono> : (g.key ?? "—")),
+      cell: (g) =>
+        by === "alias" || by === "model_version" ? <Mono>{g.key ?? "—"}</Mono> : (g.key ?? "—"),
       title: (g) => g.key ?? undefined,
     },
-    { id: "messages", header: t("aio.messages"), numeric: true, cell: (g) => formatNumber(g.messages ?? 0) },
+    {
+      id: "messages",
+      header: t("aio.messages"),
+      numeric: true,
+      cell: (g) => formatNumber(g.messages ?? 0),
+    },
     {
       id: "score",
       header: t("aio.mean_score"),
@@ -123,14 +133,24 @@ function Overview() {
     },
     { id: "label", header: t("aio.mean_label"), numeric: true, cell: (g) => pct(g.mean_label) },
     { id: "copy", header: t("aio.copy_rate"), numeric: true, cell: (g) => pct(g.copy_rate) },
-    { id: "regen", header: t("aio.regenerate_rate"), numeric: true, cell: (g) => pct(g.regenerate_rate) },
-    { id: "abandon", header: t("aio.abandon_rate"), numeric: true, cell: (g) => pct(g.abandon_rate) },
+    {
+      id: "regen",
+      header: t("aio.regenerate_rate"),
+      numeric: true,
+      cell: (g) => pct(g.regenerate_rate),
+    },
+    {
+      id: "abandon",
+      header: t("aio.abandon_rate"),
+      numeric: true,
+      cell: (g) => pct(g.abandon_rate),
+    },
     { id: "coverage", header: t("aio.coverage"), numeric: true, cell: (g) => pct(g.coverage) },
   ];
 
   return (
     <>
-      <KpiStrip label={t("aio.sat_kpis")}>
+      <KpiStrip label={t("aio.sat_kpis")} className="grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label={t("aio.mean_score")}
           value={cur.meanScore}
@@ -203,7 +223,11 @@ function Overview() {
                   <DataTable
                     caption={t("aio.sat_chart")}
                     columns={["", t("aio.mean_score"), t("aio.messages")]}
-                    rows={dayGroups.map((g, i) => [fmtX(xs[i]), pct(g.mean_score), g.messages ?? 0])}
+                    rows={dayGroups.map((g, i) => [
+                      fmtX(xs[i]),
+                      pct(g.mean_score),
+                      g.messages ?? 0,
+                    ])}
                   />
                 )}
               >
@@ -306,7 +330,9 @@ function Overview() {
                 {(total.data?.worst_conversations ?? []).map((w) => (
                   <li key={w.conversation_id}>
                     <Link
-                      to={`${base}/conversations/${encodeURIComponent(w.conversation_id ?? "")}` as "/"}
+                      to={
+                        `${base}/conversations/${encodeURIComponent(w.conversation_id ?? "")}` as "/"
+                      }
                       className="flex min-w-0 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted focus-visible:bg-muted"
                     >
                       <Mono className="flex-1">{w.conversation_id}</Mono>
@@ -346,7 +372,10 @@ function Estimator() {
     "ai_satisfaction.retrain",
     {
       onSuccess: (r) =>
-        toast.success(t(`aio.retrain_${r.status ?? "not_promoted"}` as MessageKey), r.reason ?? undefined),
+        toast.success(
+          t(`aio.retrain_${r.status ?? "not_promoted"}` as MessageKey),
+          r.reason ?? undefined,
+        ),
       onError: (e) => toast.error(e),
     },
   );
@@ -369,8 +398,10 @@ function Estimator() {
       header: t("aio.version"),
       cell: (v) => (
         <span className="flex min-w-0 items-center gap-2">
-          <Mono>{v.id}</Mono>
-          {v.id === q.data?.current_version && <StatusBadge tone="brand" label={t("aio.current")} />}
+          <Mono className="shrink-0">{v.id}</Mono>
+          {v.id === q.data?.current_version && (
+            <StatusBadge tone="brand" label={t("aio.current")} />
+          )}
         </span>
       ),
     },
@@ -391,9 +422,15 @@ function Estimator() {
         header: t(`aio.m_${k}` as MessageKey),
         numeric: true,
         cell: (v) => metric(v.metrics ?? undefined, k),
+        // the secondary metrics start hidden (column menu), so the table fits narrow screens
+        defaultHidden: k === "brier" || k === "spearman",
       }),
     ),
-    { id: "at", header: t("aio.trained"), cell: (v) => <Ago iso={v.inserted_at} className="text-muted-foreground" /> },
+    {
+      id: "at",
+      header: t("aio.trained"),
+      cell: (v) => <Ago iso={v.inserted_at} className="text-muted-foreground" />,
+    },
   ];
 
   return (
@@ -423,18 +460,29 @@ function Estimator() {
           )
         }
       >
-        <KpiStrip label={t("aio.estimator_current")}>
+        <KpiStrip label={t("aio.estimator_current")} className="grid-cols-2 lg:grid-cols-4">
           {(["auc", "ece", "coverage", "n"] as const).map((k) => (
             <KpiCard
               key={k}
               label={t(`aio.m_${k}` as MessageKey)}
-              value={typeof current?.metrics?.[k] === "number" ? (current.metrics[k] as number) : null}
+              value={
+                typeof current?.metrics?.[k] === "number" ? (current.metrics[k] as number) : null
+              }
+              // the delta compares with the version it replaced (the gate's compared_metrics)
+              previous={
+                typeof current?.compared_metrics?.[k] === "number"
+                  ? (current.compared_metrics[k] as number)
+                  : undefined
+              }
+              compare={typeof current?.compared_metrics?.[k] === "number"}
               format={(n) => (k === "n" ? formatNumber(n) : n.toFixed(3))}
               exact={(n) => String(n)}
               higherIsBetter={k !== "ece"}
               loading={q.isPending}
               footer={
-                <span className="text-meta text-muted-foreground">{t(`aio.m_${k}_hint` as MessageKey)}</span>
+                <span className="text-meta text-muted-foreground">
+                  {t(`aio.m_${k}_hint` as MessageKey)}
+                </span>
               }
             />
           ))}
@@ -506,10 +554,25 @@ function Settings() {
   const q = useOpQuery<SatSettings>("ai_satisfaction.get_settings", { env_id: env.id });
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
   if (!q.data) return <ListSkeleton rows={3} />;
-  return <SettingsForm key={JSON.stringify(q.data)} s={q.data} envId={env.id} canAdmin={can(project, "ai:admin")} />;
+  return (
+    <SettingsForm
+      key={JSON.stringify(q.data)}
+      s={q.data}
+      envId={env.id}
+      canAdmin={can(project, "ai:admin")}
+    />
+  );
 }
 
-function SettingsForm({ s, envId, canAdmin }: { s: SatSettings; envId: string; canAdmin: boolean }) {
+function SettingsForm({
+  s,
+  envId,
+  canAdmin,
+}: {
+  s: SatSettings;
+  envId: string;
+  canAdmin: boolean;
+}) {
   const [enabled, setEnabled] = useState(!!s.enabled);
   const [judge, setJudge] = useState(String((s.judge_sample ?? 0) * 100));
   const [threshold, setThreshold] = useState(String(s.confidence_threshold ?? 0.5));
@@ -533,13 +596,13 @@ function SettingsForm({ s, envId, canAdmin }: { s: SatSettings; envId: string; c
     <form onSubmit={submit} className="flex max-w-[640px] flex-col gap-6">
       <Section title={t("aio.sat_settings")} description={t("aio.sat_settings_body")} bordered>
         <div className="flex flex-col gap-5 p-4">
-          <label className="flex items-start justify-between gap-4">
+          <Label className="flex font-normal items-start justify-between gap-4">
             <span className="flex flex-col gap-0.5">
               <span className="font-medium">{t("aio.sat_enabled")}</span>
               <span className="text-meta text-muted-foreground">{t("aio.sat_enabled_hint")}</span>
             </span>
             <Switch checked={enabled} disabled={!canAdmin} onCheckedChange={setEnabled} />
-          </label>
+          </Label>
           <Field>
             <FieldLabel>{t("aio.judge_sample")}</FieldLabel>
             <Input

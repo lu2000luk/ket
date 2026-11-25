@@ -40,7 +40,8 @@ function RequestPage() {
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <PageSkeleton />;
   const r = q.data;
-  const scoped = (key: string, value: string) => `${base}/requests?${key}=${encodeURIComponent(value)}`;
+  const scoped = (key: string, value: string) =>
+    `${base}/requests?${key}=${encodeURIComponent(value)}`;
   const link = (href: string, text: string) => (
     <QLink
       href={href}
@@ -56,13 +57,15 @@ function RequestPage() {
     [t("aio.key"), r.key_id ? link(scoped("key_id", r.key_id), r.key_id) : null],
     [t("aio.key_kind"), r.key_kind ?? null],
     [t("aio.user"), r.user_id ? link(scoped("user_id", r.user_id), r.user_id) : null],
-    [t("aio.app_user"), r.app_user_id ? <Mono>{r.app_user_id}</Mono> : null],
+    [t("aio.app_user"), r.app_user_id ? <Mono key="k60">{r.app_user_id}</Mono> : null],
     [
       t("aio.conversation"),
-      r.conversation_id ? link(`${base}/conversations/${r.conversation_id}`, r.conversation_id) : null,
+      r.conversation_id
+        ? link(`${base}/conversations/${r.conversation_id}`, r.conversation_id)
+        : null,
     ],
-    [t("aio.message"), r.message_id ? <Mono>{r.message_id}</Mono> : null],
-    [t("aio.trace"), r.trace_id ? <Mono>{r.trace_id}</Mono> : null],
+    [t("aio.message"), r.message_id ? <Mono key="k67">{r.message_id}</Mono> : null],
+    [t("aio.trace"), r.trace_id ? <Mono key="k68">{r.trace_id}</Mono> : null],
     [t("aio.app"), r.app ? link(scoped("app", r.app), r.app) : null],
     [t("aio.client"), r.client ?? null],
   ];

@@ -5,12 +5,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Radio, Search } from "lucide-react";
 import { useEffect, useState } from "react";
-import { aiBase, Ago, Cost, Mono, RequestDrawer, useBounds } from "@/components/ai-obs/parts";
+import { Ago, aiBase, Cost, Mono, RequestDrawer, useBounds } from "@/components/ai-obs/parts";
 import { LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import {
-  type FilterDef,
   FilterBar,
+  type FilterDef,
   TimeRangePicker,
   useUrlFilter,
   useUrlSearch,
@@ -20,13 +20,7 @@ import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  type AiRequest,
-  fmtMs,
-  REQUEST_STATUSES,
-  requestStatus,
-  tokensOf,
-} from "@/lib/ai-obs";
+import { type AiRequest, fmtMs, REQUEST_STATUSES, requestStatus, tokensOf } from "@/lib/ai-obs";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { useDebounced } from "@/lib/use-debounced";
@@ -99,7 +93,7 @@ function RequestsPage() {
       id: "model",
       header: t("aio.model"),
       cell: (r) => (
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{r.requested_model ?? "?"}</span>
           {r.upstream_model && r.upstream_model !== r.requested_model && (
             <span className="truncate font-normal text-meta text-muted-foreground">
@@ -211,7 +205,7 @@ function RequestsPage() {
               <div className="relative">
                 <Search
                   aria-hidden
-                  className="-translate-y-1/2 pointer-events-none absolute start-2 top-1/2 size-3.5 text-muted-foreground"
+                  className="-translate-y-1/2 pointer-events-none absolute start-2 top-1/2 z-10 size-3.5 text-muted-foreground"
                 />
                 <Input
                   size="sm"

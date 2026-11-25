@@ -32,7 +32,6 @@ import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/prompts/")({ component: PromptsPage });
 
-
 function PromptsPage() {
   const { org, project, env } = Route.useRouteContext();
   const base = aiBase(org, project, env);
@@ -51,7 +50,7 @@ function PromptsPage() {
       id: "slug",
       header: t("aio.prompt"),
       cell: (p) => (
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate font-mono text-mono">{p.slug}</span>
           {p.description && (
             <span className="truncate font-normal text-meta text-muted-foreground">
@@ -213,13 +212,16 @@ function CreatePrompt({
                 onBlur={() => setTouched(true)}
                 onChange={(e) => setSlug(e.target.value.toLowerCase())}
               />
-              <FieldDescription className={touched && slugBad ? "text-destructive-foreground" : undefined}>
+              <FieldDescription
+                className={touched && slugBad ? "text-destructive-foreground" : undefined}
+              >
                 {touched && slugBad ? t("aio.slug_bad") : t("aio.slug_hint")}
               </FieldDescription>
             </Field>
             <Field>
               <FieldLabel>
-                {t("aio.description")} <span className="text-muted-foreground">{t("aio.optional")}</span>
+                {t("aio.description")}{" "}
+                <span className="text-muted-foreground">{t("aio.optional")}</span>
               </FieldLabel>
               <Input value={description} onChange={(e) => setDescription(e.target.value)} />
             </Field>

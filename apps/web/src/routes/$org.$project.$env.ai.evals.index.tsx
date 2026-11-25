@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetBody,
@@ -97,7 +98,9 @@ function EvalsPage() {
       />
       <Tabs
         value={view}
-        onValueChange={(v) => void navigate({ to: ".", search: v === "runs" ? {} : { view: v as View } })}
+        onValueChange={(v) =>
+          void navigate({ to: ".", search: v === "runs" ? {} : { view: v as View } })
+        }
       >
         <TabsList aria-label={t("aio.views")}>
           <TabsTab value="runs">{t("aio.runs")}</TabsTab>
@@ -121,7 +124,10 @@ interface CreateProps {
 
 function useLookups() {
   const { project } = Route.useRouteContext();
-  const datasets = useOpQuery<{ datasets?: Dataset[] }>("ai_eval_datasets.list", { project_id: project.id, limit: 200 });
+  const datasets = useOpQuery<{ datasets?: Dataset[] }>("ai_eval_datasets.list", {
+    project_id: project.id,
+    limit: 200,
+  });
   const evaluators = useOpQuery<{ evaluators?: Evaluator[] }>("ai_evaluators.list", {
     project_id: project.id,
     limit: 200,
@@ -159,14 +165,15 @@ function Runs({ create, setCreate }: CreateProps) {
       id: "name",
       header: t("aio.run_col"),
       cell: (r) => (
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{r.name ?? r.id}</span>
-          <span className="truncate font-normal text-meta text-muted-foreground">
+          <span className="hidden truncate font-normal text-meta text-muted-foreground lg:inline">
             {(r.subjects ?? []).map(subjectName).join(" · ")}
           </span>
         </span>
       ),
-      title: (r) => r.name ?? r.id,
+      title: (r) => `${r.name ?? r.id}: ${(r.subjects ?? []).map(subjectName).join(", ")}`,
+      className: "min-w-48",
     },
     { id: "status", header: t("aio.status"), cell: (r) => <StatusBadge status={r.status} /> },
     {
@@ -179,7 +186,12 @@ function Runs({ create, setCreate }: CreateProps) {
       id: "progress",
       header: t("aio.progress"),
       cell: (r) => (
-        <Meter value={r.items_done ?? 0} total={r.items_total ?? 0} label={t("aio.progress")} className="w-40" />
+        <Meter
+          value={r.items_done ?? 0}
+          total={r.items_total ?? 0}
+          label={t("aio.progress")}
+          className="w-40"
+        />
       ),
       className: "w-48",
     },
@@ -333,7 +345,9 @@ function NewRun({
                     value={s}
                     placeholder={i === 0 ? "chat-fast" : "support-answer@production"}
                     aria-label={t("aio.subject_n", { n: i + 1 })}
-                    onChange={(e) => setSubjects(subjects.map((x, j) => (j === i ? e.target.value : x)))}
+                    onChange={(e) =>
+                      setSubjects(subjects.map((x, j) => (j === i ? e.target.value : x)))
+                    }
                   />
                   {subjects.length > 1 && (
                     <Button
@@ -349,7 +363,13 @@ function NewRun({
                 </div>
               ))}
               {subjects.length < 4 && (
-                <Button type="button" size="sm" variant="ghost" className="self-start" onClick={() => setSubjects([...subjects, ""])}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="self-start"
+                  onClick={() => setSubjects([...subjects, ""])}
+                >
                   <Plus aria-hidden />
                   {t("aio.add_subject")}
                 </Button>
@@ -362,14 +382,16 @@ function NewRun({
                 <FieldDescription>{t("aio.no_evaluators")}</FieldDescription>
               )}
               {lookups.evaluators.map((e) => (
-                <label key={e.id} className="flex items-center gap-2">
+                <Label key={e.id} className="flex font-normal items-center gap-2">
                   <Checkbox
                     checked={evals.includes(e.id)}
-                    onCheckedChange={(on) => setEvals(on ? [...evals, e.id] : evals.filter((x) => x !== e.id))}
+                    onCheckedChange={(on) =>
+                      setEvals(on ? [...evals, e.id] : evals.filter((x) => x !== e.id))
+                    }
                   />
                   {e.name ?? e.slug}
                   <span className="text-meta text-muted-foreground">{e.kind}</span>
-                </label>
+                </Label>
               ))}
             </fieldset>
             <div className="grid grid-cols-2 gap-3">
@@ -387,9 +409,14 @@ function NewRun({
               </Field>
               <Field>
                 <FieldLabel>
-                  {t("aio.max_items")} <span className="text-muted-foreground">{t("aio.optional")}</span>
+                  {t("aio.max_items")}{" "}
+                  <span className="text-muted-foreground">{t("aio.optional")}</span>
                 </FieldLabel>
-                <Input inputMode="numeric" value={maxItems} onChange={(e) => setMaxItems(e.target.value.replace(/\D/g, ""))} />
+                <Input
+                  inputMode="numeric"
+                  value={maxItems}
+                  onChange={(e) => setMaxItems(e.target.value.replace(/\D/g, ""))}
+                />
               </Field>
             </div>
           </DialogPanel>
@@ -431,9 +458,11 @@ function Datasets({ create, setCreate }: CreateProps) {
       id: "name",
       header: t("aio.dataset"),
       cell: (d) => (
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{d.name ?? d.slug}</span>
-          <span className="truncate font-mono font-normal text-meta text-muted-foreground">{d.slug}</span>
+          <span className="truncate font-mono font-normal text-meta text-muted-foreground">
+            {d.slug}
+          </span>
         </span>
       ),
     },
@@ -443,7 +472,12 @@ function Datasets({ create, setCreate }: CreateProps) {
       cell: (d) => d.description ?? <span className="text-muted-foreground">—</span>,
       title: (d) => d.description ?? undefined,
     },
-    { id: "items", header: t("aio.items"), numeric: true, cell: (d) => formatNumber(d.item_count ?? 0) },
+    {
+      id: "items",
+      header: t("aio.items"),
+      numeric: true,
+      cell: (d) => formatNumber(d.item_count ?? 0),
+    },
     {
       id: "updated",
       header: t("aio.updated"),
@@ -465,7 +499,12 @@ function Datasets({ create, setCreate }: CreateProps) {
           rowKey={(d) => d.id}
           loading={q.isPending}
           onOpen={(d) => void navigate({ to: `${base}/evals/datasets/${d.slug}` as "/" })}
-          empty={<EmptyState title={t("aio.datasets_empty")} description={t("aio.datasets_empty_body")} />}
+          empty={
+            <EmptyState
+              title={t("aio.datasets_empty")}
+              description={t("aio.datasets_empty_body")}
+            />
+          }
           footer={<LoadMore q={q} />}
         />
       )}
@@ -491,7 +530,11 @@ function Datasets({ create, setCreate }: CreateProps) {
             <DialogPanel className="flex flex-col gap-4">
               <Field>
                 <FieldLabel>{t("aio.slug")}</FieldLabel>
-                <Input value={slug} autoFocus onChange={(e) => setSlug(e.target.value.toLowerCase())} />
+                <Input
+                  value={slug}
+                  autoFocus
+                  onChange={(e) => setSlug(e.target.value.toLowerCase())}
+                />
                 <FieldDescription>{t("aio.slug_hint")}</FieldDescription>
               </Field>
               <Field>
@@ -502,7 +545,8 @@ function Datasets({ create, setCreate }: CreateProps) {
               </Field>
               <Field>
                 <FieldLabel>
-                  {t("aio.description")} <span className="text-muted-foreground">{t("aio.optional")}</span>
+                  {t("aio.description")}{" "}
+                  <span className="text-muted-foreground">{t("aio.optional")}</span>
                 </FieldLabel>
                 <Input value={description} onChange={(e) => setDescription(e.target.value)} />
               </Field>
@@ -554,9 +598,11 @@ function Evaluators({ create, setCreate }: CreateProps) {
       id: "name",
       header: t("aio.evaluator"),
       cell: (e) => (
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{e.name ?? e.slug}</span>
-          <span className="truncate font-mono font-normal text-meta text-muted-foreground">{e.slug}</span>
+          <span className="truncate font-mono font-normal text-meta text-muted-foreground">
+            {e.slug}
+          </span>
         </span>
       ),
     },
@@ -570,7 +616,12 @@ function Evaluators({ create, setCreate }: CreateProps) {
       ),
       className: "w-36",
     },
-    { id: "config", header: t("aio.config"), cell: (e) => <Mono>{configSummary(e)}</Mono>, title: configSummary },
+    {
+      id: "config",
+      header: t("aio.config"),
+      cell: (e) => <Mono>{configSummary(e)}</Mono>,
+      title: configSummary,
+    },
     {
       id: "updated",
       header: t("aio.updated"),
@@ -591,7 +642,12 @@ function Evaluators({ create, setCreate }: CreateProps) {
           rowKey={(e) => e.id}
           loading={q.isPending}
           onOpen={setEdit}
-          empty={<EmptyState title={t("aio.evaluators_empty")} description={t("aio.evaluators_empty_body")} />}
+          empty={
+            <EmptyState
+              title={t("aio.evaluators_empty")}
+              description={t("aio.evaluators_empty_body")}
+            />
+          }
           footer={<LoadMore q={q} />}
         />
       )}
@@ -609,7 +665,10 @@ function Evaluators({ create, setCreate }: CreateProps) {
 }
 
 /** The config object of the per-kind form fields, or an error message. */
-export function buildConfig(kind: EvaluatorKind, f: Record<string, string | boolean>): Record<string, unknown> | string {
+export function buildConfig(
+  kind: EvaluatorKind,
+  f: Record<string, string | boolean>,
+): Record<string, unknown> | string {
   switch (kind) {
     case "exact":
       return { case_sensitive: !!f.case_sensitive };
@@ -625,7 +684,10 @@ export function buildConfig(kind: EvaluatorKind, f: Record<string, string | bool
       return String(f.pattern ?? "") ? { pattern: String(f.pattern) } : t("aio.pattern_needed");
     case "llm_judge": {
       if (!String(f.rubric ?? "").trim()) return t("aio.rubric_needed");
-      const th = f.pass_threshold === "" || f.pass_threshold === undefined ? undefined : Number(f.pass_threshold);
+      const th =
+        f.pass_threshold === "" || f.pass_threshold === undefined
+          ? undefined
+          : Number(f.pass_threshold);
       if (th !== undefined && !(th >= 0 && th <= 1)) return t("aio.threshold_bad");
       return {
         rubric: String(f.rubric),
@@ -658,7 +720,13 @@ function fieldsOf(e: Evaluator | null): Record<string, string | boolean> {
   };
 }
 
-function EvaluatorSheet({ evaluator, onClose }: { evaluator: Evaluator | null; onClose: () => void }) {
+function EvaluatorSheet({
+  evaluator,
+  onClose,
+}: {
+  evaluator: Evaluator | null;
+  onClose: () => void;
+}) {
   const { project } = Route.useRouteContext();
   const [slug, setSlug] = useState(evaluator?.slug ?? "");
   const [name, setName] = useState(evaluator?.name ?? "");
@@ -682,7 +750,12 @@ function EvaluatorSheet({ evaluator, onClose }: { evaluator: Evaluator | null; o
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (typeof config === "string" || slugBad) return;
-    const body = { project_id: project.id, kind, config, ...(name.trim() ? { name: name.trim() } : {}) };
+    const body = {
+      project_id: project.id,
+      kind,
+      config,
+      ...(name.trim() ? { name: name.trim() } : {}),
+    };
     if (evaluator) update.mutate({ ...body, evaluator: evaluator.slug });
     else create.mutate({ ...body, slug });
   };
@@ -691,7 +764,9 @@ function EvaluatorSheet({ evaluator, onClose }: { evaluator: Evaluator | null; o
       <SheetPopup side="right" className="[--sheet-w:30rem]">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <SheetHeader>
-            <SheetTitle>{evaluator ? (evaluator.name ?? evaluator.slug) : t("aio.new_evaluator")}</SheetTitle>
+            <SheetTitle>
+              {evaluator ? (evaluator.name ?? evaluator.slug) : t("aio.new_evaluator")}
+            </SheetTitle>
             <SheetDescription>{t("aio.evaluator_body")}</SheetDescription>
           </SheetHeader>
           <SheetBody className="flex flex-col gap-4">
@@ -714,22 +789,32 @@ function EvaluatorSheet({ evaluator, onClose }: { evaluator: Evaluator | null; o
                 label={t("aio.kind")}
                 value={kind}
                 className="w-full"
-                options={EVALUATOR_KINDS.map((k) => ({ value: k, label: t(`aio.kind_${k}` as MessageKey) }))}
+                options={EVALUATOR_KINDS.map((k) => ({
+                  value: k,
+                  label: t(`aio.kind_${k}` as MessageKey),
+                }))}
                 onChange={(k) => setKind(k as EvaluatorKind)}
               />
               <FieldDescription>{t(`aio.kind_${kind}_hint` as MessageKey)}</FieldDescription>
             </Field>
             {(kind === "exact" || kind === "contains") && (
-              <label className="flex items-center gap-2">
-                <Checkbox checked={!!f.case_sensitive} onCheckedChange={(v) => set("case_sensitive", !!v)} />
+              <Label className="flex font-normal items-center gap-2">
+                <Checkbox
+                  checked={!!f.case_sensitive}
+                  onCheckedChange={(v) => set("case_sensitive", !!v)}
+                />
                 {t("aio.case_sensitive")}
-              </label>
+              </Label>
             )}
             {kind === "contains" && (
               <>
                 <Field>
                   <FieldLabel>{t("aio.values")}</FieldLabel>
-                  <Textarea rows={4} value={String(f.values)} onChange={(e) => set("values", e.target.value)} />
+                  <Textarea
+                    rows={4}
+                    value={String(f.values)}
+                    onChange={(e) => set("values", e.target.value)}
+                  />
                   <FieldDescription>{t("aio.values_hint")}</FieldDescription>
                 </Field>
                 <Choice
@@ -746,43 +831,75 @@ function EvaluatorSheet({ evaluator, onClose }: { evaluator: Evaluator | null; o
             {kind === "regex" && (
               <Field>
                 <FieldLabel>{t("aio.pattern")}</FieldLabel>
-                <Input className="font-mono text-mono" value={String(f.pattern)} onChange={(e) => set("pattern", e.target.value)} />
+                <Input
+                  className="font-mono text-mono"
+                  value={String(f.pattern)}
+                  onChange={(e) => set("pattern", e.target.value)}
+                />
               </Field>
             )}
             {kind === "llm_judge" && (
               <>
                 <Field>
                   <FieldLabel>{t("aio.rubric")}</FieldLabel>
-                  <Textarea rows={6} value={String(f.rubric)} onChange={(e) => set("rubric", e.target.value)} />
+                  <Textarea
+                    rows={6}
+                    value={String(f.rubric)}
+                    onChange={(e) => set("rubric", e.target.value)}
+                  />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field>
                     <FieldLabel>
-                      {t("aio.judge_model")} <span className="text-muted-foreground">{t("aio.optional")}</span>
+                      {t("aio.judge_model")}{" "}
+                      <span className="text-muted-foreground">{t("aio.optional")}</span>
                     </FieldLabel>
-                    <Input value={String(f.model)} placeholder="ket.judge" onChange={(e) => set("model", e.target.value)} />
+                    <Input
+                      value={String(f.model)}
+                      placeholder="ket.judge"
+                      onChange={(e) => set("model", e.target.value)}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel>
-                      {t("aio.pass_threshold")} <span className="text-muted-foreground">{t("aio.optional")}</span>
+                      {t("aio.pass_threshold")}{" "}
+                      <span className="text-muted-foreground">{t("aio.optional")}</span>
                     </FieldLabel>
-                    <Input inputMode="decimal" value={String(f.pass_threshold)} onChange={(e) => set("pass_threshold", e.target.value)} />
+                    <Input
+                      inputMode="decimal"
+                      value={String(f.pass_threshold)}
+                      onChange={(e) => set("pass_threshold", e.target.value)}
+                    />
                   </Field>
                 </div>
               </>
             )}
             {(kind === "json_schema" || kind === "script") && (
               <Field>
-                <FieldLabel>{kind === "json_schema" ? t("aio.schema") : t("aio.config")}</FieldLabel>
-                <Textarea rows={10} className="font-mono text-mono" value={String(f.json)} onChange={(e) => set("json", e.target.value)} />
+                <FieldLabel>
+                  {kind === "json_schema" ? t("aio.schema") : t("aio.config")}
+                </FieldLabel>
+                <Textarea
+                  rows={10}
+                  className="font-mono text-mono"
+                  value={String(f.json)}
+                  onChange={(e) => set("json", e.target.value)}
+                />
               </Field>
             )}
-            {typeof config === "string" && <p className="text-destructive-foreground text-meta">{config}</p>}
+            {typeof config === "string" && (
+              <p className="text-destructive-foreground text-meta">{config}</p>
+            )}
           </SheetBody>
           {canWrite && (
             <SheetFooter className="flex items-center gap-2 border-t">
               {evaluator && (
-                <Button type="button" variant="destructive-outline" className="me-auto" onClick={() => setConfirm(true)}>
+                <Button
+                  type="button"
+                  variant="destructive-outline"
+                  className="me-auto"
+                  onClick={() => setConfirm(true)}
+                >
                   {t("aio.delete")}
                 </Button>
               )}
@@ -820,17 +937,23 @@ function EvaluatorSheet({ evaluator, onClose }: { evaluator: Evaluator | null; o
 function Online({ create, setCreate }: CreateProps) {
   const { env, project } = Route.useRouteContext();
   const lookups = useLookups();
-  const q = useOpPages<{ online_evals: OnlineEval[]; next: string | null }>("ai_online_evals.list", {
-    env_id: env.id,
-    limit: 100,
-  });
+  const q = useOpPages<{ online_evals: OnlineEval[]; next: string | null }>(
+    "ai_online_evals.list",
+    {
+      env_id: env.id,
+      limit: 100,
+    },
+  );
   const rows = q.data?.pages.flatMap((p) => p.online_evals ?? []);
   const [open, setOpen] = useState<OnlineEval | null>(null);
   const [pending, setPending] = useState<Record<string, boolean>>({});
-  const toggle = useOpMutation<OnlineEval, { env_id: string; id: string; enabled: boolean }>("ai_online_evals.update", {
-    onSettled: (_d, _e, v) => setPending(({ [v.id]: _, ...rest }) => rest),
-    onError: (e) => toast.error(e),
-  });
+  const toggle = useOpMutation<OnlineEval, { env_id: string; id: string; enabled: boolean }>(
+    "ai_online_evals.update",
+    {
+      onSettled: (_d, _e, v) => setPending(({ [v.id]: _, ...rest }) => rest),
+      onError: (e) => toast.error(e),
+    },
+  );
   const canWrite = can(project, "ai:write");
   const columns: Column<OnlineEval>[] = [
     { id: "name", header: t("aio.name"), cell: (o) => o.name ?? o.id },
@@ -882,7 +1005,9 @@ function Online({ create, setCreate }: CreateProps) {
           rowKey={(o) => o.id}
           loading={q.isPending}
           onOpen={setOpen}
-          empty={<EmptyState title={t("aio.online_empty")} description={t("aio.online_empty_body")} />}
+          empty={
+            <EmptyState title={t("aio.online_empty")} description={t("aio.online_empty_body")} />
+          }
           footer={<LoadMore q={q} />}
         />
       )}
@@ -892,7 +1017,13 @@ function Online({ create, setCreate }: CreateProps) {
   );
 }
 
-function NewOnline({ lookups, onClose }: { lookups: ReturnType<typeof useLookups>; onClose: () => void }) {
+function NewOnline({
+  lookups,
+  onClose,
+}: {
+  lookups: ReturnType<typeof useLookups>;
+  onClose: () => void;
+}) {
   const { env } = Route.useRouteContext();
   const [name, setName] = useState("");
   const [rate, setRate] = useState("5");
@@ -916,7 +1047,10 @@ function NewOnline({ lookups, onClose }: { lookups: ReturnType<typeof useLookups
           onSubmit={(e) => {
             e.preventDefault();
             if (!ready) return;
-            const ms = models.split(",").map((m) => m.trim()).filter(Boolean);
+            const ms = models
+              .split(",")
+              .map((m) => m.trim())
+              .filter(Boolean);
             create.mutate({
               env_id: env.id,
               name: name.trim(),
@@ -938,26 +1072,41 @@ function NewOnline({ lookups, onClose }: { lookups: ReturnType<typeof useLookups
             </Field>
             <Field>
               <FieldLabel>{t("aio.sample_rate_pct")}</FieldLabel>
-              <Input inputMode="decimal" className="w-28" value={rate} onChange={(e) => setRate(e.target.value)} />
-              {rateBad && <FieldDescription className="text-destructive-foreground">{t("aio.rate_bad")}</FieldDescription>}
+              <Input
+                inputMode="decimal"
+                className="w-28"
+                value={rate}
+                onChange={(e) => setRate(e.target.value)}
+              />
+              {rateBad && (
+                <FieldDescription className="text-destructive-foreground">
+                  {t("aio.rate_bad")}
+                </FieldDescription>
+              )}
             </Field>
             <Field>
               <FieldLabel>
                 {t("aio.models")} <span className="text-muted-foreground">{t("aio.optional")}</span>
               </FieldLabel>
-              <Input value={models} placeholder="chat-fast, openai/gpt-4o-mini" onChange={(e) => setModels(e.target.value)} />
+              <Input
+                value={models}
+                placeholder="chat-fast, openai/gpt-4o-mini"
+                onChange={(e) => setModels(e.target.value)}
+              />
               <FieldDescription>{t("aio.models_hint")}</FieldDescription>
             </Field>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 font-medium text-body">{t("aio.evaluators")}</legend>
               {lookups.evaluators.map((e) => (
-                <label key={e.id} className="flex items-center gap-2">
+                <Label key={e.id} className="flex font-normal items-center gap-2">
                   <Checkbox
                     checked={evals.includes(e.id)}
-                    onCheckedChange={(on) => setEvals(on ? [...evals, e.id] : evals.filter((x) => x !== e.id))}
+                    onCheckedChange={(on) =>
+                      setEvals(on ? [...evals, e.id] : evals.filter((x) => x !== e.id))
+                    }
                   />
                   {e.name ?? e.slug}
-                </label>
+                </Label>
               ))}
             </fieldset>
           </DialogPanel>
@@ -1023,7 +1172,9 @@ function OnlineDrawer({ online, onClose }: { online: OnlineEval | null; onClose:
             <SheetHeader>
               <SheetTitle>{online.name ?? online.id}</SheetTitle>
               <SheetDescription>
-                {t("aio.online_drawer_body", { rate: `${Math.round((online.sample_rate ?? 0) * 1000) / 10}%` })}
+                {t("aio.online_drawer_body", {
+                  rate: `${Math.round((online.sample_rate ?? 0) * 1000) / 10}%`,
+                })}
               </SheetDescription>
             </SheetHeader>
             <SheetBody className="flex flex-col gap-6">
@@ -1072,7 +1223,15 @@ function OnlineDrawer({ online, onClose }: { online: OnlineEval | null; onClose:
                       {r.output || r.reason || "—"}
                     </span>
                     <StatusBadge
-                      tone={r.error ? "error" : r.passed === false ? "error" : r.passed ? "success" : "neutral"}
+                      tone={
+                        r.error
+                          ? "error"
+                          : r.passed === false
+                            ? "error"
+                            : r.passed
+                              ? "success"
+                              : "neutral"
+                      }
                       label={r.error ? t("aio.failed") : r.score != null ? r.score.toFixed(2) : "—"}
                     />
                     <Ago iso={r.ts} className="text-meta text-muted-foreground" />

@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetBody,
@@ -98,7 +99,9 @@ function JobsPage() {
       />
       <Tabs
         value={view}
-        onValueChange={(v) => void navigate({ to: ".", search: v === "batches" ? {} : { view: v as View } })}
+        onValueChange={(v) =>
+          void navigate({ to: ".", search: v === "batches" ? {} : { view: v as View } })
+        }
       >
         <TabsList aria-label={t("aio.views")}>
           <TabsTab value="batches">{t("aio.batches")}</TabsTab>
@@ -147,7 +150,7 @@ function Batches() {
       id: "id",
       header: t("aio.batch"),
       cell: (b) => (
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
           <Mono>{b.id}</Mono>
           <span className="truncate font-normal text-meta text-muted-foreground">
             {b.endpoint} · {b.model ?? b.ket?.upstream_model ?? "—"}
@@ -155,7 +158,12 @@ function Batches() {
         </span>
       ),
     },
-    { id: "status", header: t("aio.status"), cell: (b) => <StatusBadge status={b.status} />, className: "w-32" },
+    {
+      id: "status",
+      header: t("aio.status"),
+      cell: (b) => <StatusBadge status={b.status} />,
+      className: "w-32",
+    },
     {
       id: "progress",
       header: t("aio.progress"),
@@ -220,7 +228,9 @@ function Batches() {
                 title={t("aio.batches_empty")}
                 description={t("aio.batches_empty_body")}
                 action={
-                  <code className="rounded-md border bg-muted px-2 py-1 font-mono text-mono">POST /ai/v1/batches</code>
+                  <code className="rounded-md border bg-muted px-2 py-1 font-mono text-mono">
+                    POST /ai/v1/batches
+                  </code>
                 }
               />
             )
@@ -251,14 +261,33 @@ function Batches() {
                   items={[
                     [t("aio.completed"), formatNumber(open.request_counts?.completed ?? 0)],
                     [t("aio.failed"), formatNumber(open.request_counts?.failed ?? 0)],
-                    [t("aio.cost"), open.ket?.cost_micros != null ? <Cost micros={open.ket.cost_micros} /> : null],
+                    [
+                      t("aio.cost"),
+                      open.ket?.cost_micros != null ? (
+                        <Cost key="k266" micros={open.ket.cost_micros} />
+                      ) : null,
+                    ],
                     [t("aio.est_cost"), <Cost key="e" micros={open.ket?.est_cost_micros} />],
                     [t("aio.mode"), open.ket?.mode ?? null],
-                    [t("aio.input_file"), open.input_file_id ? <Mono>{open.input_file_id}</Mono> : null],
-                    [t("aio.output_file"), open.output_file_id ? <Mono>{open.output_file_id}</Mono> : null],
-                    [t("aio.error_file"), open.error_file_id ? <Mono>{open.error_file_id}</Mono> : null],
+                    [
+                      t("aio.input_file"),
+                      open.input_file_id ? <Mono key="k272">{open.input_file_id}</Mono> : null,
+                    ],
+                    [
+                      t("aio.output_file"),
+                      open.output_file_id ? <Mono key="k276">{open.output_file_id}</Mono> : null,
+                    ],
+                    [
+                      t("aio.error_file"),
+                      open.error_file_id ? <Mono key="k280">{open.error_file_id}</Mono> : null,
+                    ],
                     [t("aio.created"), <Ago key="c" iso={unixIso(open.created_at)} />],
-                    [t("aio.completed_at"), open.completed_at ? <Ago iso={unixIso(open.completed_at)} /> : null],
+                    [
+                      t("aio.completed_at"),
+                      open.completed_at ? (
+                        <Ago key="k285" iso={unixIso(open.completed_at)} />
+                      ) : null,
+                    ],
                     [t("aio.expires"), <Ago key="x" iso={unixIso(open.expires_at)} />],
                   ]}
                 />
@@ -309,7 +338,7 @@ function Files({ upload, setUpload }: { upload: boolean; setUpload: (o: boolean)
       id: "name",
       header: t("aio.filename"),
       cell: (f) => (
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{f.filename ?? f.id}</span>
           <Mono className="font-normal text-meta text-muted-foreground">{f.id}</Mono>
         </span>
@@ -333,7 +362,12 @@ function Files({ upload, setUpload }: { upload: boolean; setUpload: (o: boolean)
     {
       id: "expires",
       header: t("aio.expires"),
-      cell: (f) => (f.expires_at ? <Ago iso={unixIso(f.expires_at)} className="text-muted-foreground" /> : t("aio.never")),
+      cell: (f) =>
+        f.expires_at ? (
+          <Ago iso={unixIso(f.expires_at)} className="text-muted-foreground" />
+        ) : (
+          t("aio.never")
+        ),
       className: "w-32",
     },
     ...(canWrite
@@ -408,11 +442,15 @@ function Files({ upload, setUpload }: { upload: boolean; setUpload: (o: boolean)
 
 /** The file's content for ai_files.create: text as utf8, anything else base64. */
 async function encodeFile(f: File): Promise<{ content: string; encoding: "utf8" | "base64" }> {
-  if (/^(text\/|application\/(json|jsonl|x-ndjson))/.test(f.type) || /\.(jsonl|json|txt|csv|md)$/i.test(f.name))
+  if (
+    /^(text\/|application\/(json|jsonl|x-ndjson))/.test(f.type) ||
+    /\.(jsonl|json|txt|csv|md)$/i.test(f.name)
+  )
     return { content: await f.text(), encoding: "utf8" };
   const bytes = new Uint8Array(await f.arrayBuffer());
   let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return { content: btoa(bin), encoding: "base64" };
 }
 
@@ -501,13 +539,18 @@ function Videos() {
       id: "model",
       header: t("aio.model"),
       cell: (j) => (
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{j.model ?? j.upstream_model ?? "—"}</span>
           <Mono className="font-normal text-meta text-muted-foreground">{j.id}</Mono>
         </span>
       ),
     },
-    { id: "status", header: t("aio.status"), cell: (j) => <StatusBadge status={j.status} />, className: "w-32" },
+    {
+      id: "status",
+      header: t("aio.status"),
+      cell: (j) => <StatusBadge status={j.status} />,
+      className: "w-32",
+    },
     {
       id: "progress",
       header: t("aio.progress"),
@@ -533,7 +576,12 @@ function Videos() {
           </span>
         ),
     },
-    { id: "key", header: t("aio.key"), cell: (j) => <Mono>{j.key_id ?? "—"}</Mono>, defaultHidden: true },
+    {
+      id: "key",
+      header: t("aio.key"),
+      cell: (j) => <Mono>{j.key_id ?? "—"}</Mono>,
+      defaultHidden: true,
+    },
     {
       id: "created",
       header: t("aio.created"),
@@ -585,15 +633,33 @@ function Videos() {
                     <AlertDescription>{open.error.message}</AlertDescription>
                   </Alert>
                 )}
-                {open.progress != null && <Meter value={open.progress} total={100} label={t("aio.progress")} />}
+                {open.progress != null && (
+                  <Meter value={open.progress} total={100} label={t("aio.progress")} />
+                )}
                 <Facts
                   items={[
-                    [t("aio.cost"), open.cost_micros != null ? <Cost micros={open.cost_micros} /> : null],
+                    [
+                      t("aio.cost"),
+                      open.cost_micros != null ? (
+                        <Cost key="k639" micros={open.cost_micros} />
+                      ) : null,
+                    ],
                     [t("aio.reserved"), <Cost key="r" micros={open.est_cost_micros} />],
-                    [t("aio.upstream_model"), open.upstream_model ? <Mono>{open.upstream_model}</Mono> : null],
-                    [t("aio.key"), open.key_id ? <Mono>{`${open.key_kind ?? ""} ${open.key_id}`}</Mono> : null],
+                    [
+                      t("aio.upstream_model"),
+                      open.upstream_model ? <Mono key="k644">{open.upstream_model}</Mono> : null,
+                    ],
+                    [
+                      t("aio.key"),
+                      open.key_id ? (
+                        <Mono key="k648">{`${open.key_kind ?? ""} ${open.key_id}`}</Mono>
+                      ) : null,
+                    ],
                     [t("aio.created"), <Ago key="c" iso={open.inserted_at} />],
-                    [t("aio.completed_at"), open.completed_at ? <Ago iso={open.completed_at} /> : null],
+                    [
+                      t("aio.completed_at"),
+                      open.completed_at ? <Ago key="k653" iso={open.completed_at} /> : null,
+                    ],
                     [t("aio.expires"), <Ago key="x" iso={open.expires_at} />],
                   ]}
                 />
@@ -616,7 +682,9 @@ function Videos() {
                           <span className="text-meta tabular-nums">{fmtBytes(o.bytes)}</span>
                           <StatusBadge
                             tone={o.stored ? "success" : "neutral"}
-                            label={o.stored ? t("aio.stored") : (o.not_stored ?? t("aio.not_stored"))}
+                            label={
+                              o.stored ? t("aio.stored") : (o.not_stored ?? t("aio.not_stored"))
+                            }
                           />
                         </li>
                       ))}
@@ -626,10 +694,10 @@ function Videos() {
               </SheetBody>
               {JOB_ACTIVE.has(open.status ?? "") && can(project, "ai:write") && (
                 <SheetFooter className="flex items-center justify-between gap-3 border-t">
-                  <label className="flex items-center gap-2 text-meta">
+                  <Label className="flex font-normal items-center gap-2 text-meta">
                     <Checkbox checked={dropOutputs} onCheckedChange={(v) => setDropOutputs(!!v)} />
                     {t("aio.delete_outputs")}
-                  </label>
+                  </Label>
                   <Button variant="destructive-outline" onClick={() => setCancel(true)}>
                     {t("aio.cancel_job")}
                   </Button>
@@ -647,7 +715,12 @@ function Videos() {
         action={t("aio.cancel_job")}
         loading={stop.isPending}
         onConfirm={() =>
-          open && stop.mutate({ env_id: env.id, id: open.id, ...(dropOutputs ? { delete_outputs: true } : {}) })
+          open &&
+          stop.mutate({
+            env_id: env.id,
+            id: open.id,
+            ...(dropOutputs ? { delete_outputs: true } : {}),
+          })
         }
       />
     </>
