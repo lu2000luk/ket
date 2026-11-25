@@ -85,7 +85,9 @@ defmodule Ket.MixProject do
       {:sobelow, "~> 0.19.0", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1.5", only: [:dev, :test], runtime: false},
       {:benchee, "~> 1.5.1", only: [:dev, :test]},
-      {:stream_data, "~> 1.4.0", only: [:dev, :test]}
+      {:stream_data, "~> 1.4.0", only: [:dev, :test]},
+      # the agent eval cases (07 §6, bench/agent-evals/cases/*.yaml); already locked through mix_audit
+      {:yaml_elixir, "~> 2.12.2", only: [:dev, :test]}
     ]
   end
 end

@@ -77,6 +77,10 @@ defmodule KetMock.Provider do
       `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2), or with the
       next of its `upstream_responses` list (one per request, the last repeats: re-ask tests): `status` with a JSON
       `body`, raw bytes (`body_base64`, `content_type`), or `sse` (a list of JSON events sent as `data:` frames)
+    * `cassette` (header only): the agent eval replay (07 §6): answer each request with the next line of
+      `bench/agent-evals/cassettes/<cassette>.jsonl` (`{"turn", "hash", "response": {"status", "body"}}`, the last
+      repeats); a `{{<call_id>.<path>}}` string in a recorded body becomes that value of the call's JSON result in
+      the request's messages, so recorded tool calls name the ids the replayed run created
     * `content` (header only): the answer text instead of `tok ` tokens (split over `chunks` when streamed)
     * audio (04 §24.5, §24.6): speech honours `response_format` and `stream_format: sse`, `status`, `chunks`,
       `chunk_ms`, `fail_after`; transcriptions answer plain text for `response_format` text/srt/vtt; Gemini
@@ -97,6 +101,7 @@ defmodule KetMock.Provider do
   import Plug.Conn
 
   @fixtures Path.expand("../../fixtures/ai", __DIR__)
+  @cassettes Path.expand("../../agent-evals/cassettes", __DIR__)
 
   @doc "Starts the mock (an Agent for video jobs plus Bandit). Opts: `port` (0), `ip` (:loopback), `notify`."
   def start_link(opts \\ []) do
@@ -149,13 +154,75 @@ defmodule KetMock.Provider do
       )
     end
 
-    case golden(conn, opts) do
+    case cassette(conn, body, opts) || golden(conn, opts) do
       {status, %{"body" => reply}} -> json(conn, status, reply)
       {status, %{"body_base64" => b64} = r} -> raw(conn, status, r["content_type"], Base.decode64!(b64))
       {status, %{"sse" => events}} -> sse(conn, status, events)
       nil -> route(conn, conn.method, Enum.reverse(conn.path_info), body, opts)
     end
   end
+
+  # `x-mock-cassette: <case>` answers turn by turn from bench/agent-evals/cassettes/<case>.jsonl (07 §6 replay)
+  defp cassette(conn, body, opts) do
+    with [name] <- get_req_header(conn, "x-mock-cassette"),
+         true <- Regex.match?(~r/\A[a-z0-9_-]{1,64}(\/[a-z0-9_-]{1,64}){0,3}\z/, name),
+         {:ok, raw} <- File.read(Path.join(@cassettes, name <> ".jsonl")),
+         [_ | _] = lines <- raw |> String.split(~r/\r?\n/, trim: true) |> Enum.map(&JSON.decode!/1) do
+      i = Agent.get_and_update(opts.jobs, fn s -> {Map.get(s, {:cassette, name}, 0), Map.update(s, {:cassette, name}, 1, &(&1 + 1))} end)
+      %{"response" => %{"status" => status, "body" => reply}} = Enum.at(lines, min(i, length(lines) - 1))
+
+      results =
+        case JSON.decode(body) do
+          {:ok, %{"messages" => msgs}} when is_list(msgs) -> tool_results(msgs)
+          _ -> %{}
+        end
+
+      {status, %{"body" => fill(reply, results)}}
+    else
+      _ -> nil
+    end
+  end
+
+  # the JSON results of the request's tool calls by call id (Ket wraps them in <untrusted ...>...</untrusted>)
+  defp tool_results(msgs) do
+    for %{"role" => "tool", "tool_call_id" => id, "content" => c} <- msgs, is_binary(c), into: %{} do
+      inner = c |> String.replace(~r/\A<untrusted[^>]*>/, "") |> String.replace(~r/<\/untrusted>.*\z/s, "")
+
+      case JSON.decode(inner) do
+        {:ok, v} -> {id, v}
+        _ -> {id, nil}
+      end
+    end
+  end
+
+  # "{{<call_id>.<path>}}" inside a recorded string becomes that value of the call's result in this replay, so a
+  # recorded tool call can name ids the replayed run created (a dotted path, numbers index lists)
+  defp fill(v, results) when is_map(v), do: Map.new(v, fn {k, x} -> {k, fill(x, results)} end)
+  defp fill(v, results) when is_list(v), do: Enum.map(v, &fill(&1, results))
+
+  defp fill(v, results) when is_binary(v) do
+    Regex.replace(~r/\{\{([A-Za-z0-9_-]+)\.([A-Za-z0-9_.]+)\}\}/, v, fn whole, id, path ->
+      case dig(results[id], String.split(path, ".")) do
+        x when is_binary(x) -> x
+        x when is_number(x) or is_boolean(x) -> to_string(x)
+        _ -> whole
+      end
+    end)
+  end
+
+  defp fill(v, _results), do: v
+
+  defp dig(v, []), do: v
+  defp dig(%{} = m, [k | rest]), do: dig(m[k], rest)
+
+  defp dig(l, [k | rest]) when is_list(l) do
+    case Integer.parse(k) do
+      {i, ""} -> dig(Enum.at(l, i), rest)
+      _ -> nil
+    end
+  end
+
+  defp dig(_v, _path), do: nil
 
   # `x-mock-fixture: <name>` answers with `upstream_response` of bench/fixtures/ai/kinds/<name>.json (golden tests)
   defp golden(conn, opts) do
