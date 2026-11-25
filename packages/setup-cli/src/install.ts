@@ -17,7 +17,6 @@ export interface InstallOpts {
   pollMs?: number;
   /** health polls before giving up. */
   polls?: number;
-  fetchReady?: (url: string) => Promise<boolean>;
 }
 
 export interface DockerInfo {
@@ -235,23 +234,56 @@ export async function preflight(docker: Docker, a: Answers, steps: Step[]): Prom
   }
   if (taken.length > 0) {
     throw new SetupError(
-      `an install named ${a.name} already exists (${taken.join(", ")}). Pick another name, or remove it first.`,
+      `an install named ${a.name} already exists (${taken.join(", ")}). Pick another name, or remove it first (docker rm -f / docker network rm / docker volume rm of the objects named).`,
     );
   }
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function defaultFetchReady(url: string): Promise<boolean> {
-  try {
-    const r = await fetch(url);
-    return r.status === 200;
-  } catch {
-    return false;
-  }
+/** `r.err`'s first line with every word of the step's stdin (a secret, or SQL holding one) masked. */
+export function redacted(err: string, input: string | undefined): string {
+  let line = err.trim().split("\n")[0] ?? "";
+  if (input === undefined) return line;
+  const words = input.split(/[\s'"();,]+/).filter((w) => w.length >= 4);
+  for (const w of words.sort((x, y) => y.length - x.length)) line = line.replaceAll(w, "***");
+  return line;
 }
 
-/** Step 5: run the plan, each step a spinner line. */
+/** Commands that remove what this run created, newest first (re-running needs them; uninstall is #204). */
+export function cleanupCommands(done: Step[]): string[] {
+  const out: string[] = [];
+  for (const s of done) {
+    if (s.kind !== "docker") continue;
+    const [verb, sub] = s.args;
+    const last = s.args[s.args.length - 1];
+    if (verb === "network" && sub === "create") out.push(`docker network rm ${last}`);
+    else if (verb === "volume" && sub === "create") out.push(`docker volume rm ${last}`);
+    else if (verb === "run" && sub === "-d")
+      out.push(`docker rm -f ${s.args[s.args.indexOf("--name") + 1]}`);
+  }
+  return out.reverse();
+}
+
+/** One health poll: done, still starting, or a failure message (crash loop or unhealthy). */
+async function healthPoll(docker: Docker, container: string): Promise<"healthy" | "wait" | string> {
+  const r = await docker([
+    "inspect",
+    "-f",
+    "{{.State.Status}} {{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{end}}",
+    container,
+  ]);
+  const [state = "", restarts = "0", health = ""] = r.out.trim().split(/\s+/);
+  if (health === "healthy") return "healthy";
+  const crashed = state === "exited" || state === "dead" || Number(restarts) >= 2;
+  if (!crashed && health !== "unhealthy") return "wait";
+  const logs = await docker(["logs", "--tail", "20", container]);
+  const tail = `${logs.out}${logs.err}`.trim();
+  const why = crashed ? `keeps exiting (${state}, ${restarts} restarts)` : "is unhealthy";
+  return `${container} ${why}${tail === "" ? "" : `; last log lines:\n${tail}`}\n(docker logs ${container})`;
+}
+
+/** Step 5: run the plan, each step a spinner line; on failure print how to remove what was created. */
 export async function apply(
   docker: Docker,
   ui: Ui,
@@ -260,30 +292,43 @@ export async function apply(
 ): Promise<void> {
   const pollMs = opts.pollMs ?? 2000;
   const polls = opts.polls ?? 300;
-  const fetchReady = opts.fetchReady ?? defaultFetchReady;
-  for (const s of steps) {
-    await ui.spin(s.label, async () => {
-      if (s.kind === "docker") {
-        const r = await docker(s.args, s.input === undefined ? undefined : { input: s.input });
-        if (r.code !== 0) throw new SetupError(`${s.label}: ${r.err.trim() || `exit ${r.code}`}`);
-        return;
-      }
-      for (let i = 0; i < polls; i++) {
-        if (s.kind === "healthy") {
-          const r = await docker(["inspect", "-f", "{{.State.Health.Status}}", s.container]);
-          const status = r.out.trim();
-          if (status === "healthy") return;
-          if (status === "unhealthy") {
-            throw new SetupError(`${s.container} is unhealthy: see docker logs ${s.container}`);
+  const done: Step[] = [];
+  try {
+    for (const s of steps) {
+      await ui.spin(s.label, async () => {
+        if (s.kind === "docker") {
+          const r = await docker(s.args, s.input === undefined ? undefined : { input: s.input });
+          if (r.code !== 0) {
+            throw new SetupError(`${s.label}: ${redacted(r.err, s.input) || `exit ${r.code}`}`);
           }
-        } else if (await fetchReady(s.url)) {
           return;
         }
-        await sleep(pollMs);
-      }
-      const name = s.kind === "healthy" ? s.container : "the Ket container";
-      throw new SetupError(`timed out waiting for ${name}: see docker logs`);
-    });
+        for (let i = 0; i < polls; i++) {
+          const h = await healthPoll(docker, s.container);
+          if (h === "healthy") return;
+          if (h !== "wait") throw new SetupError(h);
+          await sleep(pollMs);
+        }
+        throw new SetupError(
+          `timed out waiting for ${s.container}: see docker logs ${s.container}`,
+        );
+      });
+      done.push(s);
+    }
+  } catch (e) {
+    const cmds = cleanupCommands(done);
+    // a failed docker run may still leave its container behind
+    const failed = steps[done.length];
+    if (failed?.kind === "docker" && failed.args[0] === "run" && failed.args[1] === "-d") {
+      cmds.unshift(...cleanupCommands([failed]));
+    }
+    if (cmds.length > 0) {
+      ui.warn(
+        "Nothing was rolled back. To remove this partial install before running ket-setup again:",
+      );
+      for (const c of cmds) ui.say(`  ${c}`);
+    }
+    throw e;
   }
 }
 
@@ -293,12 +338,10 @@ export function printPlan(ui: Ui, steps: Step[]): void {
       ui.say(
         `${commandLine(s.args)}${s.input === undefined ? "" : "   # stdin: secret, not shown"}`,
       );
-    } else if (s.kind === "healthy") {
+    } else {
       ui.say(
         `# wait until ${s.container} is healthy (docker inspect -f '{{.State.Health.Status}}')`,
       );
-    } else {
-      ui.say(`# wait for ${s.url}`);
     }
   }
 }

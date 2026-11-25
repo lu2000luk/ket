@@ -61,14 +61,15 @@ export function makeUi(t: Term): Ui {
     return k;
   };
 
-  const readLine = async (): Promise<string> => {
-    const l = await t.line();
-    // never echo the answer itself: it may be a password
-    if (t.echo) t.write("\n");
+  const readLine = async (secret = false): Promise<string> => {
+    const l = await t.line(secret);
+    // never echo the answer itself: it may be a password (a hidden line's newline is not echoed either)
+    if (t.echo || secret) t.write("\n");
     if (l === null) {
       throw new SetupError("no answer: input ended (answer every prompt on stdin)", 2);
     }
-    return l.trim();
+    // a secret keeps its spaces, as in TTY mode
+    return secret ? l : l.trim();
   };
 
   // one line of input on a TTY: printable keys, backspace, enter; `mask` hides it
@@ -187,7 +188,7 @@ export function makeUi(t: Term): Ui {
         v = await edit(`${cyan("?")} ${bold(message)} `, def, mask);
       } else {
         t.write(`? ${message}${def !== "" && !mask ? ` [${def}]` : ""} `);
-        const a = await readLine();
+        const a = await readLine(mask);
         v = a === "" ? def : a;
       }
       const error = validate ? validate(v) : null;
