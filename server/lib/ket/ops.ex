@@ -64,6 +64,7 @@ defmodule Ket.Ops do
       Ket.Ingest,
       Ket.Insights,
       Ket.Keys,
+      Ket.OAuth,
       Ket.Op,
       Ket.Pipelines,
       Ket.Policies,
@@ -80,7 +81,7 @@ defmodule Ket.Ops do
       Ket.Vault,
       Ket.Webhooks
     ],
-    exports: [Catalog]
+    exports: [Catalog, Proposals]
 
   require Logger
 
@@ -325,6 +326,12 @@ defmodule Ket.Ops do
     Ket.Ops.Issues.Link,
     Ket.Ops.Issues.Trends,
     Ket.Ops.Issues.Tags,
+    Ket.Ops.OAuthGrants.List,
+    Ket.Ops.OAuthGrants.Revoke,
+    Ket.Ops.Proposals.Approve,
+    Ket.Ops.Proposals.Get,
+    Ket.Ops.Proposals.List,
+    Ket.Ops.Proposals.Reject,
     Ket.Ops.Releases.Create,
     Ket.Ops.Releases.List,
     Ket.Ops.Releases.Deploy,
@@ -526,6 +533,8 @@ defmodule Ket.Ops do
     Ket.Ops.Layers.Get,
     Ket.Ops.Layers.List,
     Ket.Ops.Layers.Update,
+    Ket.Ops.MCPSettings.Get,
+    Ket.Ops.MCPSettings.Update,
     Ket.Ops.Meta.Call,
     Ket.Ops.Meta.Describe,
     Ket.Ops.Meta.Search,
@@ -754,7 +763,7 @@ defmodule Ket.Ops do
     with {:ok, target} <- resolve(op.scope, input),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
-         :ok <- confirm(actor, op, target),
+         :ok <- confirm(actor, op, target, input, opts),
          {:ok, opts} <- op.module.prepare(actor, input, Keyword.put(opts, :target, target)),
          do: {:ok, Keyword.delete(opts, :target)}
   end
@@ -825,7 +834,7 @@ defmodule Ket.Ops do
     with {:ok, target} <- resolve(op.scope, input),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
-         :ok <- confirm(actor, op, target),
+         :ok <- confirm(actor, op, target, input, opts),
          opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
          {:ok, result, changes} <- run_op(op, actor, input, opts),
          :ok <- audit(op, actor, target, result, changes, opts) do
@@ -912,19 +921,60 @@ defmodule Ket.Ops do
     do: Map.put(target, :key, {"#{m}", Map.get(input, field)})
 
   # 01 §9.3 confirm gate, 07 §4.7 matrix. Ops not scoped to an environment have no env kind: treated as production.
-  defp confirm(%Actor{kind: kind, via: via}, op, target) when model?(kind, via) do
-    production = is_nil(target.env) or target.env.kind == :production
-
-    needed =
-      op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
-        (production and (op.risk == :write or op.confirm == :production))
-
-    if needed,
-      do: {:error, Error.new(:confirmation_required, "#{op.name} needs a human approval")},
-      else: :ok
+  # A dry run of an Op that supports one changes nothing; `opts[:proposal]` is a proposal a human approved for this
+  # Op (`Ket.Ops.Proposals.claim/3` took it for this very call).
+  defp confirm(%Actor{kind: kind, via: via}, op, target, input, opts) when model?(kind, via) do
+    cond do
+      not confirm_needed?(op, target) -> :ok
+      op.dry_run and Map.get(input, :dry_run) == true -> :ok
+      approved?(opts[:proposal], op.name) -> :ok
+      true -> {:error, confirmation(op, target)}
+    end
   end
 
-  defp confirm(_actor, _op, _target), do: :ok
+  defp confirm(_actor, _op, _target, _input, _opts), do: :ok
+
+  defp confirm_needed?(op, target) do
+    production = is_nil(target.env) or target.env.kind == :production
+
+    op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
+      (production and (op.risk == :write or op.confirm == :production))
+  end
+
+  defp approved?(%{op: name}, name), do: true
+  defp approved?(_proposal, _name), do: false
+
+  # 07 §4.7: form for reversible changes, url (approve on Ket's own page) for egress and irreversible ones or in an
+  # org with `settings.mcp.confirmation = "strict"`, a second member on a protected production environment
+  defp confirmation(op, target) do
+    env = target.env
+
+    protected =
+      env != nil and env.kind == :production and
+        List.wrap((env.settings || %{})["require_approval"]) != []
+
+    policy =
+      cond do
+        protected -> "second_member"
+        op.risk in [:egress, :irreversible] or strict?(target.org_id) -> "url"
+        true -> "form"
+      end
+
+    Error.new(:confirmation_required, "#{op.name} needs a human approval", %{
+      confirm: %{
+        policy: policy,
+        op: op.name,
+        risk: to_string(op.risk),
+        org_id: target.org_id,
+        project_id: target.project_id,
+        env_id: target.env_id
+      }
+    })
+  end
+
+  defp strict?(org_id) do
+    match?(%{settings: %{"mcp" => %{"confirmation" => "strict"}}}, Tenancy.get_org(org_id))
+  end
 
   defp run_op(op, actor, input, opts) do
     case op.module.run(actor, input, opts) do
@@ -967,6 +1017,11 @@ defmodule Ket.Ops do
     changes =
       if opts[:approval_request],
         do: Map.put(changes, :approval_request, [nil, opts[:approval_request]]),
+        else: changes
+
+    changes =
+      if opts[:proposal],
+        do: Map.put(changes, :proposal, [nil, opts[:proposal].id]),
         else: changes
 
     attrs = %{

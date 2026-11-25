@@ -17,15 +17,18 @@ defmodule Ket.MCP do
   see `listed?/2`. A tool call runs `Ket.Ops.run/4` as the token's actor; its `%Ket.Error{}` becomes a tool result
   with `isError: true` and `structuredContent: {code, message, ...details}` (07 §4.13), except a permission the
   token's scopes lack, which is an HTTP 403 `insufficient_scope` step-up (`{:step_up, scope, reply}`).
-  `confirmation_required` (07 §4.7 path C) is such a tool error until #109 adds proposals and MRTR elicitation.
+  A call `Ket.Ops` gates for confirmation goes through `Ket.MCP.Confirm` (07 §4.7: a proposal, then MRTR form or
+  URL elicitation, or `confirmation_required` with an approval URL).
 
   As built (Milestone F, #108): no `subscriptions/listen` (the catalog changes only with a release, so
   `listChanged` is false), no tasks extension and no MCP Apps `ui://` views yet.
   """
-  use Boundary, deps: [Ket.Actor, Ket.Authz, Ket.Docs, Ket.Error, Ket.Ops], exports: [Session]
+  use Boundary,
+    deps: [Ket.Actor, Ket.Authz, Ket.Docs, Ket.Error, Ket.Ops, Ket.Tenancy],
+    exports: [RequestState, Session]
 
   alias Ket.{Actor, Error}
-  alias Ket.MCP.{Prompts, Resources}
+  alias Ket.MCP.{Confirm, Prompts, Resources}
   alias Ket.Ops.Catalog
 
   @modern "2026-07-28"
@@ -45,7 +48,8 @@ defmodule Ket.MCP do
           optional(:read_only) => boolean(),
           optional(:profile) => :full | :docs,
           optional(:ip) => String.t() | nil,
-          optional(:user_agent) => String.t() | nil
+          optional(:user_agent) => String.t() | nil,
+          optional(:base) => String.t()
         }
 
   @doc "The protocol versions this server speaks (`server/discover` `supportedVersions`)."
@@ -231,7 +235,7 @@ defmodule Ket.MCP do
 
     with {:ok, _tool, op} <- callable(name, ctx),
          true <- is_map(args) || {:error, -32_602, "arguments must be an object", nil} do
-      call_tool(op, args, ctx)
+      call_tool(op, args, params, ctx)
     end
   end
 
@@ -343,7 +347,7 @@ defmodule Ket.MCP do
     end
   end
 
-  defp call_tool(op, args, %{actor: nil}) do
+  defp call_tool(op, args, _params, %{actor: nil}) do
     # public docs profile (KET_MCP_PUBLIC_DOCS): no actor, only the docs Ops, which read bundled files
     result =
       with {:ok, input} <- Ket.Ops.cast_input(op, Map.put(args, "org_id", "public")),
@@ -352,10 +356,12 @@ defmodule Ket.MCP do
     {:ok, tool_result(result)}
   end
 
-  defp call_tool(op, args, ctx) do
-    args = Catalog.defaults(op, ctx.actor, args)
-    opts = [ip: ctx[:ip], user_agent: ctx[:user_agent]]
-    {:ok, tool_result(Ket.Ops.run(op.name, ctx.actor, args, opts))}
+  defp call_tool(op, args, params, ctx) do
+    case Confirm.call(op, args, params, ctx) do
+      {:result, result} -> {:ok, tool_result(result)}
+      {:input_required, result} -> {:ok, result}
+      {:rpc_error, code, message} -> {:error, code, message, nil}
+    end
   end
 
   defp tool_result({:ok, out}) do

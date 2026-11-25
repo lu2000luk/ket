@@ -33,6 +33,8 @@ defmodule Ket.Keys.Key do
     field :surfaces, Ket.Types.JSON, default: ["rest", "mcp", "git", "sdk"]
     field :family_id, Ket.ID.Type, prefix: "key"
     field :rotated_from, Ket.ID.Type, prefix: "key"
+    # an OAuth access token's grant family (07 §4.10, `Ket.OAuth`)
+    field :oauth_grant_id, Ket.ID.Type, prefix: "aut"
     field :description, :string
     field :expires_at, :utc_datetime_usec
     field :last_used_at, :utc_datetime_usec
@@ -66,7 +68,8 @@ defmodule Ket.Keys.Key do
       :expires_at,
       :created_by,
       :family_id,
-      :rotated_from
+      :rotated_from,
+      :oauth_grant_id
     ])
     |> validate_required([:org_id, :kind, :name])
     |> validate_length(:name, max: 200)
@@ -111,7 +114,8 @@ defmodule Ket.Keys.Key do
       nil ->
         cs
 
-      grants when kind in @restricted_kinds ->
+      # an OAuth token's project/env restriction (07 §4.10) is a grant list too
+      grants when kind in @restricted_kinds or kind == :mcp ->
         case Grants.validate(grants) do
           {:ok, normalized} -> put_change(cs, :grants, normalized)
           {:error, msg} -> add_error(cs, :grants, msg)
