@@ -29,7 +29,12 @@ defmodule Ket.Test.FakeMySQL do
   def start(opts \\ []) do
     {:ok, store} =
       Agent.start(fn ->
-        %{log: [], labels: [], handler: opts[:handler] || fn _sql, _params -> {:ok, 0, 0} end}
+        %{
+          log: [],
+          labels: [],
+          prepared: [],
+          handler: opts[:handler] || fn _sql, _params -> {:ok, 0, 0} end
+        }
       end)
 
     {:ok, l} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true, ip: {127, 0, 0, 1}])
@@ -53,6 +58,13 @@ defmodule Ket.Test.FakeMySQL do
 
   @doc "The labels of committed `BEGIN WITH LABEL` transactions, oldest first."
   def labels(%__MODULE__{store: s}), do: Agent.get(s, &Enum.reverse(&1.labels))
+
+  @doc """
+  Marks `label` as the label of a transaction still in PREPARE (began, never committed): `BEGIN WITH LABEL` answers
+  "already been used" and `SHOW TRANSACTION WHERE LABEL = '<label>'` reports `PREPARE`.
+  """
+  def put_prepared(%__MODULE__{store: s}, label),
+    do: Agent.update(s, &%{&1 | prepared: [label | &1.prepared]})
 
   defp accept(l, store, creds, id) do
     case :gen_tcp.accept(l) do
@@ -293,7 +305,7 @@ defmodule Ket.Test.FakeMySQL do
       m = Regex.run(~r/^begin with label (\w+)$/, norm) ->
         label = List.last(m)
 
-        if label in Agent.get(store, & &1.labels),
+        if label in Agent.get(store, &(&1.labels ++ &1.prepared)),
           do:
             {{:error, 1105,
               "errCode = 2, detailMessage = Label [#{label}] has already been used"}, st},
@@ -306,6 +318,16 @@ defmodule Ket.Test.FakeMySQL do
       norm == "rollback" ->
         {{:ok, 0, 0}, %{st | in_trans: false, tx_ro: false, label: nil}}
 
+      true ->
+        doris_admin(norm, store, st)
+    end
+  end
+
+  defp doris_admin(norm, store, st) do
+    cond do
+      m = Regex.run(~r/^show transaction where label = '(\w+)'$/, norm) ->
+        {{:rows, ~w(TransactionId Label TransactionStatus), transaction(store, List.last(m))}, st}
+
       String.starts_with?(norm, "kill query") ->
         {{:ok, 0, 0}, st}
 
@@ -314,6 +336,16 @@ defmodule Ket.Test.FakeMySQL do
 
       true ->
         nil
+    end
+  end
+
+  defp transaction(store, label) do
+    s = Agent.get(store, & &1)
+
+    cond do
+      label in s.labels -> [["1", label, "VISIBLE"]]
+      label in s.prepared -> [["1", label, "PREPARE"]]
+      true -> []
     end
   end
 

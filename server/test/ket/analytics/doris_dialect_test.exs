@@ -6,6 +6,25 @@ defmodule Ket.Analytics.DorisDialectTest do
   alias Ket.Analytics.Dialect.Doris, as: D
   alias Ket.Analytics.Doris.Encoder
 
+  describe "final/1 and sample/2" do
+    test "final drops soft-deleted rows of the is_deleted tables, other tables stay bare" do
+      assert D.final("ket.cohort_members") ==
+               "(SELECT * FROM ket.cohort_members WHERE is_deleted = 0) AS cohort_members"
+
+      for t <- ~w(user_id_overrides user_properties group_properties),
+          do: assert(D.final("ket." <> t) =~ "WHERE is_deleted = 0) AS #{t}")
+
+      assert D.final("ket.events") == "ket.events"
+    end
+
+    test "sample is a FROM item with a non-negative hash bucket" do
+      sql = D.sample("ket.events", 0.1)
+
+      assert sql ==
+               "(SELECT * FROM ket.events WHERE pmod(murmur_hash3_64(distinct_id), 10000) < 1000) AS events"
+    end
+  end
+
   describe "render/2" do
     test "placeholders become typed literals; string literals in the SQL are left alone" do
       uuid = <<1::128>>
@@ -121,6 +140,14 @@ defmodule Ket.Analytics.DorisDialectTest do
 
     test "a value the type cannot hold raises (the batcher counts it as encode_failed)" do
       assert_raise ArgumentError, fn -> Encoder.encode([[{:tuple}]], ["UInt8"]) end
+    end
+
+    test "a row shorter or longer than its types raises instead of loading NULLs" do
+      assert_raise ArgumentError, ~r/1 values for 2 columns/, fn ->
+        Encoder.encode([[1]], ["UInt8", "UInt8"])
+      end
+
+      assert_raise ArgumentError, fn -> Encoder.encode([[1, 2]], ["UInt8"]) end
     end
   end
 end

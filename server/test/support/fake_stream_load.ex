@@ -2,13 +2,16 @@ defmodule Ket.Test.FakeStreamLoad do
   @moduledoc """
   A Doris Stream Load endpoint for the Doris backend's tests (11 §8; no Doris container, R-25): Bandit on a random
   port acting as FE and BE. `PUT /api/<db>/<table>/_stream_load` on the FE answers `307` to the BE path
-  (`?be=1`); the BE checks basic auth, reads the JSON lines, maps them through the `jsonpaths` and `columns`
+  (`?be=1`) when the request carries `Expect: 100-continue` and no body (a body sent to the FE answers 400: the real
+  FE does not read it and may reset the socket; a missing Expect header fails like Doris's "There is no
+  100-continue header"); the BE checks basic auth, reads the JSON lines, maps them through the `jsonpaths` and `columns`
   headers (constants like `` `_batch`='x' `` included) and records the load.
 
   Doris behaviour: a label already loaded answers `Label Already Exists` with its job status (`FINISHED`, or what
   `put_label/3` set); `strict_mode` rows the `:reject` function refuses fail the whole load with
   `NumberFilteredRows` and an `ErrorURL` (the label stays free); `fail_next/2` makes the next requests answer the
-  given HTTP statuses (backoff tests). `loads/1` lists the recorded loads, oldest first (`%{table, label, headers,
+  given HTTP statuses (backoff tests); `publish_timeout_next/1` makes the next successful labeled load answer
+  `Publish Timeout` with its label left `COMMITTED` (`put_label/3` turns it `VISIBLE`). `loads/1` lists the recorded loads, oldest first (`%{table, label, headers,
   rows}`, rows as column-name maps); `requests/1` the `{:fe | :be, table}` hits.
   """
   use Boundary, check: [in: false, out: false]
@@ -30,6 +33,7 @@ defmodule Ket.Test.FakeStreamLoad do
           loads: [],
           labels: %{},
           fail: [],
+          publish_timeout: false,
           requests: [],
           reject: opts[:reject] || fn _row -> false end,
           auth: "Basic " <> Base.encode64("#{user}:#{password}")
@@ -70,6 +74,9 @@ defmodule Ket.Test.FakeStreamLoad do
   def fail_next(%__MODULE__{store: s}, statuses), do: Agent.update(s, &%{&1 | fail: statuses})
   def set_reject(%__MODULE__{store: s}, fun), do: Agent.update(s, &%{&1 | reject: fun})
 
+  def publish_timeout_next(%__MODULE__{store: s}),
+    do: Agent.update(s, &%{&1 | publish_timeout: true})
+
   def put_label(%__MODULE__{store: s}, label, status),
     do: Agent.update(s, &%{&1 | labels: Map.put(&1.labels, label, status)})
 
@@ -103,9 +110,17 @@ defmodule Ket.Test.FakeStreamLoad do
   def call(conn, _store), do: send_resp(conn, 404, "not found")
 
   defp handle(:fe, conn, _store, db, table) do
-    {_, conn} = read_all(conn)
-    location = "http://127.0.0.1:#{conn.port}/api/#{db}/#{table}/_stream_load?be=1"
-    conn |> put_resp_header("location", location) |> send_resp(307, "")
+    cond do
+      header(conn, "content-length") not in [nil, "0"] ->
+        send_resp(conn, 400, "the FE does not read a stream load body")
+
+      header(conn, "expect") != "100-continue" ->
+        reply(conn, %{"Status" => "Fail", "Message" => "There is no 100-continue header"})
+
+      true ->
+        location = "http://127.0.0.1:#{conn.port}/api/#{db}/#{table}/_stream_load?be=1"
+        conn |> put_resp_header("location", location) |> send_resp(307, "")
+    end
   end
 
   defp handle(:be, conn, store, _db, table) do
@@ -144,14 +159,17 @@ defmodule Ket.Test.FakeStreamLoad do
   defp load(conn, store, table, label, rows, 0) do
     headers = Map.new(conn.req_headers)
 
-    Agent.update(store, fn s ->
-      labels = if label, do: Map.put(s.labels, label, "FINISHED"), else: s.labels
-      entry = %{table: table, label: label, headers: headers, rows: rows}
-      %{s | loads: [entry | s.loads], labels: labels}
-    end)
+    timeout =
+      Agent.get_and_update(store, fn s ->
+        timeout = s.publish_timeout and label != nil
+        status = if timeout, do: "COMMITTED", else: "FINISHED"
+        labels = if label, do: Map.put(s.labels, label, status), else: s.labels
+        entry = %{table: table, label: label, headers: headers, rows: rows}
+        {timeout, %{s | loads: [entry | s.loads], labels: labels, publish_timeout: false}}
+      end)
 
     reply(conn, %{
-      "Status" => "Success",
+      "Status" => if(timeout, do: "Publish Timeout", else: "Success"),
       "Message" => "OK",
       "Label" => label,
       "NumberTotalRows" => length(rows),
