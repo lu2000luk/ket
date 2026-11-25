@@ -326,7 +326,8 @@ defmodule Ket.Agent.Tools do
            "risk" => to_string(op.risk),
            "policy" => to_string(policy),
            "dry_run" => preview,
-           "undo" => undo_kind(op)
+           "undo" => undo_kind(op),
+           "expires_at" => DateTime.to_iso8601(p.expires_at)
          }}
 
       {:error, %Error{} = e} ->
@@ -387,7 +388,7 @@ defmodule Ket.Agent.Tools do
              op: op,
              args: input,
              target: %{org_id: p.org_id, project_id: p.project_id, env_id: p.env_id},
-             policy: :card,
+             policy: undo_policy(p),
              source: :agent,
              run_id: p.run_id,
              call_id: p.call_id,
@@ -397,6 +398,26 @@ defmodule Ket.Agent.Tools do
       {r, _} = apply_call(ctx, %{"proposal_id" => u.id, "input" => input})
       if r["ok"], do: proposals().mark_undone(p.id)
       {:ok, Map.put(r, "undo_proposal_id", u.id)}
+    end
+  end
+
+  @doc """
+  The card policy an undo of `p` runs under: `:card_typed` when its inverse Op is destructive or irreversible (the
+  member types the environment slug, as for an irreversible card), else `:card`.
+  """
+  @spec undo_policy(map()) :: :card | :card_typed
+  def undo_policy(%{undo: %{"op" => name}}) do
+    if undo_risk(name) in ["destructive", "irreversible"], do: :card_typed, else: :card
+  end
+
+  def undo_policy(_p), do: :card
+
+  @doc "The risk of Op `name` (an undo's inverse) as a string; `write` when it is unknown."
+  @spec undo_risk(String.t()) :: String.t()
+  def undo_risk(name) do
+    case fetch_op(name) do
+      {:ok, op} -> Atom.to_string(op.risk)
+      {:error, _} -> "write"
     end
   end
 

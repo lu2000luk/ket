@@ -5637,6 +5637,8 @@ export interface Ops {
   /** Undo a change an agent applied */
   "agent.proposals_undo": {
     input: {
+      /** the environment slug, typed to undo with a destructive or irreversible inverse */
+      confirm?: string;
       /** Environment id (`env_...`) */
       env_id: string;
       /** `prp_...` of an applied card */
@@ -14614,7 +14616,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "agent.events_list": {"method":"GET","path":"/api/v1/environments/{env_id}/agent/runs/{run_id}/events","pathParams":["env_id","run_id"],"query":{"after_seq":"number","limit":"number"},"body":false,"stream":false,"page":null,"permission":"agent:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "agent.messages_send": {"method":"POST","path":"/api/v1/environments/{env_id}/agent/runs/{run_id}/messages","pathParams":["env_id","run_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"agent:read","scope":"environment","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "agent.proposals_decide": {"method":"POST","path":"/api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/decide","pathParams":["env_id","run_id","proposal_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"agent:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
-  "agent.proposals_undo": {"method":"POST","path":"/api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/undo","pathParams":["env_id","run_id","proposal_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"agent:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
+  "agent.proposals_undo": {"method":"POST","path":"/api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/undo","pathParams":["env_id","run_id","proposal_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"agent:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "agent.runs_cancel": {"method":"POST","path":"/api/v1/environments/{env_id}/agent/runs/{run_id}/cancel","pathParams":["env_id","run_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"agent:read","scope":"environment","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "agent.runs_create": {"method":"POST","path":"/api/v1/environments/{env_id}/agent/runs","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"agent:read","scope":"environment","risk":"write","confirm":"never","dryRun":false,"deprecated":false},
   "agent.runs_get": {"method":"GET","path":"/api/v1/environments/{env_id}/agent/runs/{run_id}","pathParams":["env_id","run_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"agent:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},

@@ -4,7 +4,7 @@
 import { fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { type AgentEvent, buildThread, opOf, pageContext } from "@/lib/agent";
-import type { OpInput } from "@/lib/api";
+import { ApiError, type OpInput } from "@/lib/api";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 
@@ -144,6 +144,21 @@ describe("agent thread", () => {
     expect(th.pending).toEqual([]);
   });
 
+  it("a pending card past its expiry reads as expired, not decidable", () => {
+    const th = buildThread(
+      [
+        ev(1, "tool.start", { call_id: "c1", tool: "flags_create", input: {}, turn: 1 }),
+        ev(2, "proposal.created", {
+          proposal: card("prp_x", "c1", "flags.create", { expires_at: "2026-11-24T10:00:00Z" }),
+        }),
+      ],
+      Date.parse("2026-11-25T10:00:00Z"),
+    );
+    expect(th.pending).toEqual([]);
+    const [item] = th.items;
+    expect(item.kind === "tool" && item.proposal?.status).toBe("expired");
+  });
+
   it("page context names the entity below the env", () => {
     expect(pageContext("/acme/app/prod/insights/ins_1", "/acme/app/prod")).toEqual({
       route: "/insights/ins_1",
@@ -245,6 +260,93 @@ describe("run page", () => {
       }),
     );
   });
+
+  it("an undo whose inverse is destructive shows the call and needs the slug typed", async () => {
+    const events = [
+      ...WAITING.slice(0, 4),
+      ev(5, "proposal.resolved", {
+        proposal_id: "prp_a",
+        status: "applied",
+        undo_available: true,
+        undo_op: "ai_aliases.delete",
+        undo_input: { slug: "smart" },
+        undo_risk: "destructive",
+      }),
+      ev(6, "tool.result", { call_id: "c1", ok: true, summary: "ok", ms: 4 }),
+    ];
+    const { api } = agentApi(events, "completed");
+    const { findByRole, user } = renderRoute("/acme/app/staging/agent/agr_1", { api });
+    const c = await findByRole("article");
+    // a resolved card does not read as a request any more
+    expect(within(c).queryByText(/Wants to/)).toBeNull();
+    await user.click(within(c).getByRole("button", { name: "Undo" }));
+    expect(api.calls.some((x) => x.name === "agent.proposals_undo")).toBe(false);
+    expect(within(c).getByText("ai_aliases.delete")).toBeTruthy();
+    const go = within(c).getByRole("button", { name: /Undo change/ }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    await user.type(within(c).getByLabelText("Type staging to undo"), "staging");
+    await user.click(go);
+    await waitFor(() =>
+      expect(api.calls.find((x) => x.name === "agent.proposals_undo")?.input).toMatchObject({
+        proposal_id: "prp_a",
+        confirm: "staging",
+      }),
+    );
+  });
+
+  it("approve all leaves destructive cards out; those take Shift+A", async () => {
+    const events = [
+      ...WAITING.slice(0, 6),
+      ev(7, "tool.start", { call_id: "c3", tool: "flags_create", input: {}, turn: 1 }),
+      ev(8, "proposal.created", {
+        proposal: card("prp_c", "c3", "flags.create", { input: { key: "other" } }),
+      }),
+      ev(9, "tool.start", { call_id: "c4", tool: "flags_delete", input: {}, turn: 1 }),
+      ev(10, "proposal.created", {
+        proposal: card("prp_d", "c4", "flags.delete", { risk: "destructive" }),
+      }),
+    ];
+    const { api, decided } = agentApi(events);
+    const { findByRole, findAllByRole, findByText, user } = renderRoute(
+      "/acme/app/staging/agent/agr_1",
+      { api },
+    );
+    expect(await findByText("1 more need a decision each")).toBeTruthy();
+    await user.click(await findByRole("button", { name: /Approve all/ }));
+    await waitFor(() =>
+      expect(decided.map((d) => d.proposal_id)).toEqual(["prp_a", "prp_b", "prp_c"]),
+    );
+    const risky = (await findAllByRole("article"))[3];
+    risky.focus();
+    fireEvent.keyDown(risky, { key: "a" });
+    expect(decided).toHaveLength(3);
+    fireEvent.keyDown(risky, { key: "A", shiftKey: true });
+    await waitFor(() => expect(decided.at(-1)?.proposal_id).toBe("prp_d"));
+  });
+
+  it("keeps reading a working run after a failed read", async () => {
+    let calls = 0;
+    const api = mockApi({
+      requests: signedIn(member()),
+      ops: {
+        "agent.settings_get": () => settings,
+        "agent.runs_get": () => run("running"),
+        "agent.runs_list": () => ({ runs: [run("running")], next: null }),
+        "agent.events_list": () => {
+          calls += 1;
+          if (calls === 2) throw new ApiError(503, "unavailable", "deploying");
+          return {
+            run: run(calls >= 3 ? "completed" : "running"),
+            events: calls >= 3 ? WAITING.slice(0, 2) : WAITING.slice(0, 1),
+            last_seq: calls >= 3 ? 2 : 1,
+          };
+        },
+      },
+    });
+    const { findByText } = renderRoute("/acme/app/staging/agent/agr_1", { api });
+    expect(await findByText("Connection lost, retrying…", {}, { timeout: 3000 })).toBeTruthy();
+    expect(await findByText("Two changes for you.", {}, { timeout: 5000 })).toBeTruthy();
+  }, 10_000);
 
   it("a viewer sees cards without decisions and asks only", async () => {
     const viewer = member(["agent:read", "flags:read"]);

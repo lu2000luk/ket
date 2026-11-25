@@ -14,6 +14,7 @@ import {
   isWorking,
   type PageContext,
   prefs,
+  RISKY,
   useRunEvents,
 } from "@/lib/agent";
 import { opQuery, useApi, useOpMutation } from "@/lib/api";
@@ -106,11 +107,11 @@ export function Conversation({
     );
   };
 
-  const doUndo = (id: string) => {
+  const doUndo = (id: string, confirm?: string) => {
     if (!runId) return;
     setBusy(id);
     undo.mutate(
-      { env_id: env.id, run_id: runId, proposal_id: id },
+      { env_id: env.id, run_id: runId, proposal_id: id, ...(confirm ? { confirm } : {}) },
       {
         onSuccess: () => toast.success(t("agent.undo_done")),
         onError: (e) => toast.error(e),
@@ -154,7 +155,7 @@ export function Conversation({
 
   // 07 §5.7: one decision per card, in order, stopping at the first failure
   const approveAll = async () => {
-    for (const p of thread.pending.filter((x) => x.policy !== "card_typed")) {
+    for (const p of batch) {
       setBusy(p.id);
       try {
         await decideOne(p.id, "approve");
@@ -175,7 +176,33 @@ export function Conversation({
     );
 
   const noModels = settings.data && !settings.data.smart.available && !settings.data.fast.available;
-  const batch = thread.pending.filter((p) => p.policy !== "card_typed");
+  // typed, destructive and data-egress cards are approved one at a time, after reading them
+  const batch = thread.pending.filter((p) => p.policy !== "card_typed" && !RISKY.has(p.risk));
+  const single = thread.pending.length - batch.length;
+
+  // the thread follows new content while the member is at its end; a turn that ends on cards scrolls to the first
+  const end = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  useEffect(() => {
+    const el = end.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => {
+      atEnd.current = e.isIntersecting;
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const firstPending = thread.pending[0]?.id;
+  const shownPending = useRef<string | undefined>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs per new event and per first pending card
+  useEffect(() => {
+    if (firstPending && firstPending !== shownPending.current) {
+      shownPending.current = firstPending;
+      document
+        .querySelector(`[data-proposal-id="${CSS.escape(firstPending)}"]`)
+        ?.scrollIntoView?.({ block: "start" });
+    } else if (working && atEnd.current) end.current?.scrollIntoView?.({ block: "end" });
+  }, [live.events.length, firstPending]);
 
   // a quick action that sends at once
   const sentSeed = useRef(0);
@@ -183,8 +210,9 @@ export function Conversation({
   useEffect(() => {
     if (!seed?.send || runId || seed.n === sentSeed.current) return;
     sentSeed.current = seed.n;
+    // a quick action only reads (explain a chart, summarise): page data can carry injected text
     send(seed.text, {
-      mode: canWrite ? "propose" : "ask",
+      mode: "ask",
       modelMode: prefs.modelMode(),
       planFirst: false,
       pageContext: seed.context ?? context,
@@ -232,7 +260,7 @@ export function Conversation({
               onFill={(text) => setFill((f) => ({ text, n: (f?.n ?? 0) + 1 }))}
               onPick={(text) =>
                 send(text, {
-                  mode: canWrite ? "propose" : "ask",
+                  mode: "ask",
                   modelMode: prefs.modelMode(),
                   planFirst: false,
                   pageContext: context,
@@ -248,6 +276,7 @@ export function Conversation({
             status={run?.status}
             env={env}
             compact={compact}
+            reconnecting={!!live.error}
             actions={{
               canAct,
               busy,
@@ -258,6 +287,7 @@ export function Conversation({
             }}
           />
         )}
+        <div ref={end} aria-hidden className={cn("h-px", !compact && "scroll-mb-48")} />
       </div>
       <div
         className={cn(
@@ -269,6 +299,11 @@ export function Conversation({
           <div className="flex min-w-0 items-center gap-2 rounded-lg border border-warning/48 bg-warning/4 px-3 py-2">
             <span className="min-w-0 flex-1 text-body">
               {t("agent.approve_all_n", { n: batch.length })}
+              {single > 0 && (
+                <span className="block text-meta text-muted-foreground">
+                  {t("agent.approve_all_skipped", { n: single })}
+                </span>
+              )}
             </span>
             <Button size="sm" onClick={approveAll} disabled={!!busy}>
               <CheckCheck aria-hidden className="size-4" />
