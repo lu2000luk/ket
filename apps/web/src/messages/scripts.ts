@@ -95,6 +95,7 @@ export const scripts = {
     "Steps are the shares the canary moves to automatically while it stays healthy; it rolls back on errors or latency.",
   "deploy.confirm_production": "I understand this deploys to production",
   "deploy.deploying": "Deploying…",
+  "deploy.caps_needed": "This deploy adds capabilities (needs scripts:grant):",
   "deploy.done": "Deployed to {env}",
   "deploy.env": "Environment",
   "deploy.percent": "Share (%)",
@@ -358,6 +359,9 @@ export const scripts = {
   "requests.title": "Deploy requests",
   "requests.to_env": "to {env} on {branch}",
   "requests.withdraw": "Withdraw",
+  "scripts.all_caps": "all capabilities",
+  "scripts.all_caps_title":
+    'capabilities("all"): every capability at its widest level, current and future',
   "scripts.allow_hosts": "Allowed hosts",
   "scripts.block_private": "Block private network targets",
   "scripts.canary_at": "canary {percent} %",

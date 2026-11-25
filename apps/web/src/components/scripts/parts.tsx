@@ -10,6 +10,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -60,6 +61,24 @@ export function EnvLink({
 
 export { Page, PageHeader } from "@/components/page";
 export { StatusBadge } from "@/components/status-badge";
+
+/** `capabilities("all")` (R-26): a manifest or `granted_caps` of `{all: true}`. */
+export const allCaps = (caps: unknown): boolean =>
+  typeof caps === "object" && caps !== null && (caps as { all?: unknown }).all === true;
+
+/** The "all capabilities" tag of a script whose deployment or version holds `{all: true}`; nothing otherwise. */
+export function AllCapsBadge({ caps }: { caps: unknown }) {
+  if (!allCaps(caps)) return null;
+  return (
+    <Badge variant="warning" title={t("scripts.all_caps_title")}>
+      {t("scripts.all_caps")}
+    </Badge>
+  );
+}
+
+/** A capability diff as the deploy reads it: `+ kv: write, + all capabilities (current and future)`. */
+export const capDiff = (caps: readonly string[] | null | undefined, sign: "+" | "-" = "+") =>
+  (caps ?? []).map((c) => `${sign} ${c}`).join(", ");
 
 export function Json({ value, className }: { value: unknown; className?: string }) {
   return (

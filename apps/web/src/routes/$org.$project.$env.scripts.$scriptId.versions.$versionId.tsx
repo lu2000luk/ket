@@ -3,7 +3,7 @@
 // capabilities that need scripts:grant, deps.
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { Json, StatusBadge, When } from "@/components/scripts/parts";
+import { AllCapsBadge, capDiff, Json, StatusBadge, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -85,8 +85,9 @@ function VersionPage() {
           <CardHeader>
             <CardTitle>{t("versions.capabilities")}</CardTitle>
           </CardHeader>
-          <CardPanel className="flex flex-col gap-3">
-            <Json value={manifest.capabilities ?? {}} />
+          <CardPanel className="flex flex-col items-start gap-3">
+            <AllCapsBadge caps={manifest.capabilities} />
+            <Json value={manifest.capabilities ?? {}} className="w-full" />
             {(manifest.schedules ?? []).length > 0 && (
               <ul className="text-sm">
                 {(manifest.schedules ?? []).map((s) => (
@@ -150,12 +151,12 @@ function Diff({ from, to }: { from: string; to: string }) {
       <CardPanel className="flex flex-col gap-4">
         {(diff.capabilities?.escalation ?? []).length > 0 && (
           <p className="text-warning-foreground text-sm" role="note">
-            {t("versions.escalation")}: {(diff.capabilities?.escalation ?? []).join(", ")}
+            {t("versions.escalation")}: {capDiff(diff.capabilities?.escalation)}
           </p>
         )}
         {(diff.capabilities?.removed ?? []).length > 0 && (
           <p className="text-sm">
-            {t("versions.caps_removed")}: {(diff.capabilities?.removed ?? []).join(", ")}
+            {t("versions.caps_removed")}: {capDiff(diff.capabilities?.removed, "-")}
           </p>
         )}
         {((diff.hooks?.added ?? []).length > 0 || (diff.hooks?.removed ?? []).length > 0) && (

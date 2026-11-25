@@ -18,11 +18,11 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { invalidateOp, useApi } from "@/lib/api";
+import { ApiError, invalidateOp, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { Out, Script, ScriptVersion } from "@/lib/scripts";
 import { errorMessage, toast } from "@/lib/toast";
-import { ChoiceField, useScope } from "./parts";
+import { ChoiceField, capDiff, useScope } from "./parts";
 
 export function DeployDialog({
   open,
@@ -51,6 +51,8 @@ export function DeployDialog({
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // the escalation a refused deploy names (confirmation_required / forbidden, details.capabilities)
+  const [caps, setCaps] = useState<string[]>([]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the dialog opens
   useEffect(() => {
@@ -58,6 +60,7 @@ export function DeployDialog({
     setTarget(envId ?? env.id);
     setConfirmed(false);
     setError(null);
+    setCaps([]);
   }, [open]);
 
   const targetEnv = project.environments.find((e) => e.id === target) ?? env;
@@ -66,6 +69,7 @@ export function DeployDialog({
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setCaps([]);
     try {
       setBusy(t("deploy.building"));
       const v = await version();
@@ -107,6 +111,8 @@ export function DeployDialog({
       } else toast.success(t("deploy.done", { env: targetEnv.name }));
     } catch (err) {
       setError(errorMessage(err));
+      const list = err instanceof ApiError ? err.details.capabilities : undefined;
+      if (Array.isArray(list)) setCaps(list.map(String));
     } finally {
       setBusy(null);
     }
@@ -194,6 +200,16 @@ export function DeployDialog({
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}
               </p>
+            )}
+            {caps.length > 0 && (
+              <div className="text-sm">
+                <p className="text-muted-foreground">{t("deploy.caps_needed")}</p>
+                <ul className="font-mono text-xs">
+                  {caps.map((c) => (
+                    <li key={c}>{capDiff([c])}</li>
+                  ))}
+                </ul>
+              </div>
             )}
           </DialogPanel>
           <DialogFooter>

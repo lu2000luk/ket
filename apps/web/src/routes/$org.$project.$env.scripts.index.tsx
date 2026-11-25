@@ -3,7 +3,15 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { EnvLink, Page, PageHeader, StatusBadge, useBase, When } from "@/components/scripts/parts";
+import {
+  AllCapsBadge,
+  EnvLink,
+  Page,
+  PageHeader,
+  StatusBadge,
+  useBase,
+  When,
+} from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -130,6 +138,7 @@ function ScriptRow({
         {stable ? (
           <span className="flex items-center gap-2">
             <StatusBadge status={stable.status} />
+            <AllCapsBadge caps={stable.granted_caps} />
             <code className="text-xs">{stable.version_id}</code>
             {canary && (
               <span className="text-info-foreground text-xs">

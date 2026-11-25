@@ -2,7 +2,7 @@
 // versions, deployments, invocations).
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Page, StatusBadge, useBase } from "@/components/scripts/parts";
+import { AllCapsBadge, Page, StatusBadge, useBase } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
 import {
@@ -74,6 +74,7 @@ function ScriptLayout() {
               {live ? (
                 <>
                   <StatusBadge status={live.status} />
+                  <AllCapsBadge caps={live.granted_caps} />
                   <code className="break-all text-xs">{live.version_id}</code>
                 </>
               ) : (

@@ -314,6 +314,84 @@ describe("invocations", () => {
   });
 });
 
+describe('capabilities("all") (R-26)', () => {
+  const ALL = { all: true };
+  const LABEL = "all capabilities (current and future)";
+
+  it("the script list marks a deployment granted all capabilities", async () => {
+    const a = api({
+      "scripts.list": () => ({ scripts: [SCRIPT], next: null }),
+      "script_deployments.list": (i) => ({
+        deployments:
+          i.track === "canary"
+            ? []
+            : [
+                {
+                  script_id: "scr_1",
+                  status: "active",
+                  version_id: "scv_1",
+                  track: "stable",
+                  granted_caps: ALL,
+                },
+              ],
+        next: null,
+      }),
+      "script_handlers.list": () => ({ version: 1, hooks: [] }),
+      "script_settings.get": () => ({ env_id: "env_production", capture_ok_rate: 0 }),
+      "script_egress.get": () => ({
+        allow_hosts: [],
+        deny_hosts: [],
+        block_private_network: false,
+      }),
+    });
+    const { findByRole } = renderRoute("/acme/app/production/scripts", { api: a });
+    const table = await findByRole("table", { name: "Scripts" });
+    expect(await within(table).findByText("all capabilities")).toBeTruthy();
+  });
+
+  it("the script page shows the badge and a refused deploy lists + all capabilities", async () => {
+    const a = api({
+      "scripts.get": () => ({
+        ...SCRIPT,
+        live: [{ ...SCRIPT.live[0], granted_caps: ALL }],
+      }),
+      "scripts.deploy": () => {
+        throw new ApiError(409, "confirmation_required", `the deploy adds capabilities: ${LABEL}`, {
+          capabilities: [LABEL],
+          permission: "scripts:grant",
+        });
+      },
+    });
+    const { findByRole, findByText, getByRole, user } = renderRoute(
+      "/acme/app/production/scripts/hello",
+      { api: a },
+    );
+    expect(await findByText("all capabilities")).toBeTruthy();
+    await user.click(await findByRole("button", { name: "Deploy" }));
+    await user.click(getByRole("checkbox", { name: "I understand this deploys to production" }));
+    await user.click(await findByRole("button", { name: "Deploy to Production" }));
+    expect(await findByText(`+ ${LABEL}`)).toBeTruthy();
+  });
+
+  it("a deploy request's capability diff reads + all capabilities", async () => {
+    const a = api({
+      "deploy_requests.get": () => ({
+        id: "dpr_7",
+        env_id: "env_production",
+        status: "pending",
+        source: "push",
+        branch: "env/production",
+        commit: HEAD,
+        created_by: "mem_2",
+        cap_diff: { hello: [LABEL] },
+        changes: [],
+      }),
+    });
+    const { findByText } = renderRoute("/acme/app/production/deploy-requests/dpr_7", { api: a });
+    expect(await findByText(/: \+ all capabilities \(current and future\)$/)).toBeTruthy();
+  });
+});
+
 describe("deploy requests", () => {
   it("a second member approves with a reason", async () => {
     let approved: OpInput | null = null;
