@@ -158,8 +158,8 @@ defmodule Ket.Agent.Tools do
     clean =
       for %{} = i <- items,
           do: %{
-            "id" => to_string(i["id"] || ""),
-            "text" => i["text"] |> to_string() |> String.slice(0, 500),
+            "id" => scalar(i["id"]),
+            "text" => i["text"] |> scalar() |> String.slice(0, 500),
             "status" =>
               if(i["status"] in ~w(todo doing done skipped), do: i["status"], else: "todo")
           }
@@ -189,7 +189,8 @@ defmodule Ket.Agent.Tools do
 
         done(
           true,
-          "#{part}\n[#{ref}: characters #{offset}..#{offset + String.length(part)} of #{total}; #{rest} more]",
+          untrusted(ref, part) <>
+            "\n[#{ref}: characters #{offset}..#{offset + String.length(part)} of #{total}; #{rest} more]",
           "#{ref} read",
           0
         )
@@ -200,6 +201,10 @@ defmodule Ket.Agent.Tools do
   end
 
   defp local(_ctx, name, _args), do: refused(:invalid_input, "#{name}: invalid arguments")
+
+  # model input: a map or list here must not crash the run process
+  defp scalar(v) when is_binary(v) or is_number(v) or is_boolean(v), do: to_string(v)
+  defp scalar(_v), do: ""
 
   defp non_neg(n, _default) when is_integer(n) and n >= 0, do: n
   defp non_neg(_n, default), do: default
@@ -247,7 +252,8 @@ defmodule Ket.Agent.Tools do
   defp write(:dry_run, _ctx, op, _args),
     do: refused(:unsupported_feature, "#{op.name} cannot be simulated, and this run is a dry run")
 
-  defp write(:auto, %{production: false} = ctx, %{risk: :write} = op, args),
+  # 07 §5.7: auto applies only W Ops with `confirm: :never`; anything confirm-marked becomes a proposal
+  defp write(:auto, %{production: false} = ctx, %{risk: :write, confirm: :never} = op, args),
     do: run_op(ctx, op, args)
 
   defp write(_mode, _ctx, op, args),
@@ -298,7 +304,7 @@ defmodule Ket.Agent.Tools do
       ref = "res_#{ctx.next_ref}"
 
       content =
-        untrusted(op, String.slice(text, 0, @digest_chars)) <>
+        untrusted(op.name, String.slice(text, 0, @digest_chars)) <>
           "\n[truncated: #{size} characters; stored as #{ref}, read more with result_get]"
 
       {:done,
@@ -311,11 +317,15 @@ defmodule Ket.Agent.Tools do
          "stored" => text
        }}
     else
-      {:done, %{"ok" => true, "content" => untrusted(op, text), "summary" => summary, "ms" => ms}}
+      {:done,
+       %{"ok" => true, "content" => untrusted(op.name, text), "summary" => summary, "ms" => ms}}
     end
   end
 
-  defp untrusted(op, text), do: ~s(<untrusted source="#{op.name}">) <> text <> "</untrusted>"
+  # `<` only occurs inside JSON strings here, so < keeps the JSON valid and the data cannot close the block
+  defp untrusted(source, text),
+    do:
+      ~s(<untrusted source="#{source}">) <> String.replace(text, "<", "\\u003c") <> "</untrusted>"
 
   defp error_result(%Error{} = e) do
     details =
