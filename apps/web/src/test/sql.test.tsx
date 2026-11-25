@@ -449,7 +449,8 @@ describe("SQL editor", () => {
     expect(await r.findByRole("heading", { name: /Signups by plan/ })).toBeTruthy();
     await waitFor(async () => expect((await editor(r)).value).toBe("SELECT {plan:String} AS p"));
     expect((r.getByRole("textbox", { name: /plan/ }) as HTMLInputElement).value).toBe("pro");
-    await r.user.click(r.getByRole("button", { name: "Delete" }));
+    await r.user.click(r.getByRole("button", { name: "More query actions" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Delete" }));
     const dlg = await r.findByRole("alertdialog");
     expect(within(dlg).getByText(/read the view signups stop working/)).toBeTruthy();
     await r.user.click(within(dlg).getByRole("button", { name: "Delete" }));
@@ -466,6 +467,7 @@ describe("SQL editor", () => {
     await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
     await r.findByRole("table");
     await r.user.click(r.getByRole("tab", { name: "Chart" }));
-    expect(await r.findByRole("img", { name: "Chart of n by event" })).toBeTruthy();
+    // a text x column draws a bar list
+    expect(await r.findByRole("figure", { name: "Chart of n by event" })).toBeTruthy();
   });
 });

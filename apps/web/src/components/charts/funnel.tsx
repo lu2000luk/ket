@@ -32,7 +32,7 @@ export function Funnel({
         aria-describedby={describedBy}
       >
         {steps.map((s, i) => (
-          <li key={`${s.step}-${s.event}`} className="flex min-w-36 flex-1 flex-col gap-2">
+          <li key={`${s.step}-${s.event}`} className="flex min-w-32 flex-1 flex-col gap-2">
             <div className="truncate font-medium text-sm" title={s.label}>
               {i + 1}. {s.label}
             </div>
@@ -103,7 +103,7 @@ export function Funnel({
               </ul>
             )}
             {!many && (
-              <dl className="grid grid-cols-2 gap-x-2 text-xs">
+              <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-xs [&_dt]:truncate">
                 <dt className="text-muted-foreground">{t("funnel.users")}</dt>
                 <dd className="text-end tabular-nums">{fmtNumber(s.count)}</dd>
                 <dt className="text-muted-foreground">{t("funnel.conversion")}</dt>

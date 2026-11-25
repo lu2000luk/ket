@@ -196,8 +196,8 @@ const tiles = [
     w: 4,
     h: 3,
   },
-  { id: "t_funnel", type: "insight", insight_id: "ins_funnel", w: 6, h: 4 },
-  { id: "t_plans", type: "insight", insight_id: "ins_plans", w: 6, h: 4 },
+  { id: "t_funnel", type: "insight", insight_id: "ins_funnel", w: 6, h: 3 },
+  { id: "t_plans", type: "insight", insight_id: "ins_plans", w: 6, h: 3 },
   { id: "t_sig", type: "insight", insight_id: "ins_signups", w: 12, h: 3 },
 ];
 

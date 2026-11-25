@@ -68,7 +68,8 @@ export function ChoiceField<T extends string>({
         value={value ?? null}
         onValueChange={(v) => v != null && onChange(v as T)}
       >
-        <SelectTrigger size="sm" aria-label={label}>
+        {/* the trigger's own min-w-36 would overflow the narrow fixed widths of the builder rows */}
+        <SelectTrigger size="sm" aria-label={label} className="min-w-0">
           <SelectValue />
         </SelectTrigger>
         <SelectPopup>
