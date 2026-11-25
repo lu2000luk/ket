@@ -376,3 +376,38 @@ export function BuilderLayout({
     </div>
   );
 }
+
+/**
+ * A row of an activity list (not a data grid): min 48 high, radius 8, an instant hover fill, a one-line title that
+ * truncates, optional secondary line, leading icon and trailing meta (badge, time). Data tables keep the grid rules.
+ */
+export function ListRow({
+  title,
+  secondary,
+  icon,
+  meta,
+  className,
+  ...props
+}: Omit<ComponentProps<"div">, "title"> & {
+  title: ReactNode;
+  secondary?: ReactNode;
+  icon?: ReactNode;
+  meta?: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-h-12 min-w-0 items-center gap-3 rounded-xl px-3 py-2 hover:bg-muted [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+        className,
+      )}
+      {...props}
+    >
+      {icon}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body">{title}</span>
+        {secondary != null && <span className="truncate text-meta text-muted-foreground">{secondary}</span>}
+      </div>
+      {meta != null && <div className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground">{meta}</div>}
+    </div>
+  );
+}

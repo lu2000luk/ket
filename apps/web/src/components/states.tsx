@@ -98,13 +98,13 @@ export function TableSkeleton({ rows = 8, cols = 4 }: { rows?: number; cols?: nu
 /** A KPI strip loading: one tile per KPI, label, value and sparkline lines. */
 export function KpiStripSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <Busy className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
+    <Busy className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: placeholder tiles
-        <div key={i} className="flex flex-col gap-2 bg-card p-4">
+        <div key={i} className="flex flex-col gap-2 rounded-3xl border bg-card p-4">
           <Skeleton className="h-3 w-20" />
           <Skeleton className="h-7 w-24" />
-          <Skeleton className="h-6 w-full" />
+          <Skeleton className="h-8 w-full" />
         </div>
       ))}
     </Busy>
@@ -112,10 +112,29 @@ export function KpiStripSkeleton({ count = 4 }: { count?: number }) {
 }
 
 /** A chart loading: the plot area at the chart's height. */
+/** A chart loading: the dashed grid and a pulsing trend path, not a spinner (still with reduced motion). */
 export function ChartSkeleton({ height = 280 }: { height?: number }) {
   return (
-    <Busy>
-      <Skeleton className="w-full rounded-xl" style={{ height }} />
+    <Busy className="relative w-full">
+      <div className="flex h-full flex-col justify-between" style={{ height }}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="border-gray-400 border-t border-dashed" />
+        ))}
+      </div>
+      <svg
+        aria-hidden
+        className="absolute inset-0 h-full w-full animate-pulse text-gray-500 motion-reduce:animate-none"
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+      >
+        <path
+          d="M0 30 C 12 26, 20 28, 30 22 S 50 24, 60 16 S 80 18, 100 10"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
     </Busy>
   );
 }
