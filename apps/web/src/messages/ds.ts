@@ -11,6 +11,7 @@ export const dsEn = {
   "grid.empty": "Nothing here yet.",
   "kpi.no_previous": "No previous period",
   "kpi.trend": "{label} trend",
+  "kpi.error": "Couldn't load",
   "kpi.vs_previous": "vs the previous period",
   "overview.activity": "Recent activity",
   "overview.activity_body": "Changes to this project, newest first.",

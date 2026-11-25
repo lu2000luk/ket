@@ -3,7 +3,7 @@
 // then the top events, the top unresolved issues and the project's recent activity. The range sits top right
 // (`?range=`), the selected KPI in `?metric=`. Widgets the member cannot read are left out; each fails on its own.
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import type { Columns } from "@/components/charts/data";
 import { fmtBucket, fmtMicros } from "@/components/charts/format";
@@ -70,6 +70,18 @@ export function perBucket<R>(
   return { xs, ys: xs.map((x) => m.get(x) as number) };
 }
 
+const nowMinute = () => Math.floor(Date.now() / 60_000) * 60_000;
+
+/** The current time rounded down to the minute, ticking every minute. */
+function useMinute() {
+  const [minute, setMinute] = useState(nowMinute);
+  useEffect(() => {
+    const id = setInterval(() => setMinute(nowMinute()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return minute;
+}
+
 const sum = (ys: number[]) => ys.reduce((a, b) => a + b, 0);
 const is403 = (e: unknown) => e instanceof ApiError && e.status === 403;
 
@@ -78,8 +90,9 @@ type Metric = "events" | "ai_requests" | "ai_spend";
 function Overview() {
   const { org, project, env } = Route.useRouteContext();
   const [range] = useRange("7d");
-  // minute-rounded: the query keys stay put across renders and remounts
-  const b = useMemo(() => rangeBounds(range, Math.floor(Date.now() / 60_000) * 60_000), [range]);
+  // minute-rounded: the query keys stay put across renders, and move with the clock so an open tab stays live
+  const minute = useMinute();
+  const b = useMemo(() => rangeBounds(range, minute), [range, minute]);
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const events = can(project, "events:read");
   const ai = can(project, "ai:read");
@@ -106,7 +119,11 @@ function Overview() {
       <div className="grid min-w-0 gap-6 lg:grid-cols-2">
         {events && <TopEvents envId={env.id} bounds={b} range={range} base={base} />}
         {can(project, "issues:read") && <TopIssues envId={env.id} base={base} />}
-        {can(org, "audit:read") && <RecentActivity orgId={org.id} projectId={project.id} />}
+        {can(org, "audit:read") && (
+          <div className="min-w-0 lg:col-span-2">
+            <RecentActivity orgId={org.id} projectId={project.id} />
+          </div>
+        )}
       </div>
     </Page>
   );
@@ -260,6 +277,7 @@ function Metrics({
             format={k.format}
             exact={k.id === "ai_spend" ? (n) => fmtMicros(n) : formatNumber}
             loading={k.q.isPending}
+            error={k.q.isError}
             selected={k.id === selected.id}
             onSelect={
               shown.length > 1
@@ -390,6 +408,7 @@ function TopEvents({
       ) : (
         <DataGrid
           id="overview-top-events"
+          controls={false}
           label={t("overview.top_events")}
           columns={columns}
           rows={q.data ? (q.data.rows ?? []).slice(0, 10) : undefined}

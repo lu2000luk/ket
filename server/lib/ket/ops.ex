@@ -881,11 +881,20 @@ defmodule Ket.Ops do
 
   @doc false
   def authorize(actor, op, target, input) do
-    if Ket.Authz.can?(actor, op.permission, keyed(actor, op.resource_key, target, input)),
-      do: :ok,
-      else:
-        {:error,
-         Error.new(:forbidden, "missing permission #{op.permission}", %{permission: op.permission})}
+    if Ket.Authz.can?(actor, op.permission, keyed(actor, op.resource_key, target, input)) or
+         self_service?(actor, op, target, input),
+       do: :ok,
+       else:
+         {:error,
+          Error.new(:forbidden, "missing permission #{op.permission}", %{
+            permission: op.permission
+          })}
+  end
+
+  # `Ket.Op` `self_service?/3`: an Op that lets an actor act on its own records without the permission
+  defp self_service?(actor, op, target, input) do
+    Code.ensure_loaded?(op.module) and function_exported?(op.module, :self_service?, 3) and
+      op.module.self_service?(actor, input, target)
   end
 
   # R-19: the name a key grant's `match` is checked against (01 §4.5); actors without key grants skip the lookup
