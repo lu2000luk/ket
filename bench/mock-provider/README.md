@@ -12,6 +12,9 @@ no dependency beyond Plug and Bandit and never calls a real provider (OD-72).
   `GET /res/v1/web/search`), answers a chosen text with the `content` header knob (malformed JSON for healing,
   markdown links for citations), and serves a fixture's `upstream_responses` one per request (the healing re-ask).
   The native-search and healing golden fixtures are `bench/fixtures/ai/kinds/plugin_*.json`.
+- The agent eval suite (#114, 07 §6) replays its cassettes through it: `x-mock-cassette: <case id>` answers each
+  OpenAI Chat turn with the matching line of `bench/agent-evals/cassettes/<case id>.jsonl` (see
+  `bench/agent-evals/README.md`).
 - Load scenarios run it standalone on the load machine: `elixir bench/mock-provider/run.exs --port 19400`, then
   `bench/k6/ai_proxy_mock.js` and `bench/k6/ai_stream_mock.js` (see `bench/k6/README.md`).
 
