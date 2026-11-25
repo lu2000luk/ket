@@ -1,0 +1,99 @@
+{
+  "id": "explain_breakdown_leaders",
+  "category": "explain_chart",
+  "op": "insights.summarize",
+  "input": {
+    "result": {
+      "kind": "trends",
+      "interval": "day",
+      "timezone": "UTC",
+      "series": [
+        {
+          "label": "signup",
+          "breakdown_value": "DE",
+          "data": [
+            40,
+            60
+          ],
+          "labels": [
+            "2026-03-01",
+            "2026-03-02"
+          ]
+        },
+        {
+          "label": "signup",
+          "breakdown_value": "US",
+          "data": [
+            100,
+            90
+          ],
+          "labels": [
+            "2026-03-01",
+            "2026-03-02"
+          ]
+        },
+        {
+          "label": "signup",
+          "breakdown_value": "FR",
+          "data": [
+            5,
+            7
+          ],
+          "labels": [
+            "2026-03-01",
+            "2026-03-02"
+          ]
+        }
+      ],
+      "meta": {
+        "query_ms": 3
+      }
+    }
+  },
+  "expect": {
+    "validated": true,
+    "leaders": [
+      "US",
+      "DE",
+      "FR"
+    ]
+  },
+  "seed": {
+    "events": [
+      {
+        "name": "signup",
+        "volume_30d": 5000
+      },
+      {
+        "name": "order_completed",
+        "volume_30d": 1200
+      },
+      {
+        "name": "page_view",
+        "volume_30d": 90000
+      },
+      {
+        "name": "checkout_started",
+        "volume_30d": 2000
+      },
+      {
+        "name": "purchase_refunded",
+        "volume_30d": 40
+      }
+    ],
+    "properties": [
+      {
+        "key": "country",
+        "type": "String"
+      },
+      {
+        "key": "plan",
+        "type": "String"
+      },
+      {
+        "key": "amount",
+        "type": "Numeric"
+      }
+    ]
+  }
+}

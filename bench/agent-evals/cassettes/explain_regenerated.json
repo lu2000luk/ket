@@ -1,0 +1,54 @@
+{
+  "description": "Recorded model answers of eval case insights/explain_regenerated (07 §6 replay, #113).",
+  "source": "handwritten, 2026-11-25",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Signups rose to 999 a day, about 2.5x more than before."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 900,
+          "completion_tokens": 60,
+          "total_tokens": 960
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "From 2026-03-01 to 2026-03-04 signups grew from 120 to 180 (50%), 580 in total."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 900,
+          "completion_tokens": 60,
+          "total_tokens": 960
+        }
+      }
+    }
+  ]
+}

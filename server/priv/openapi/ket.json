@@ -2899,6 +2899,67 @@
         "x-struct": "Elixir.Ket.Ops.Plugins.Reload.Output",
         "x-validate": null
       },
+      "InsightsSummarizeOutput": {
+        "properties": {
+          "cached": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "facts": {
+            "additionalProperties": true,
+            "description": "the fact sheet: range, series, breakdown_leaders, compare, releases",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fallback": {
+            "description": "the fact-sheet template replaced a narrative that failed validation twice",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "description": "≤ 80 words",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unmatched": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "validated": {
+            "description": "every number matched the fact sheet",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "summary",
+          "facts",
+          "validated",
+          "fallback",
+          "cached",
+          "cost_micros"
+        ],
+        "title": "InsightsSummarizeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Insights.Summarize.Output",
+        "x-validate": null
+      },
       "PiiRulesTestResult": {
         "properties": {
           "dropped": {
@@ -10150,6 +10211,125 @@
         "title": "ConfigVarsResolveOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ConfigVars.Resolve.Output",
+        "x-validate": null
+      },
+      "InsightsAskOutput": {
+        "properties": {
+          "confidence": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "description": "what is still wrong: unknown names with candidates, or validation errors",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "escalation": {
+            "description": "low_confidence, needs_clarification, invalid_spec",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "escalation_error": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "needs_clarification": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "question": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repaired": {
+            "description": "a repair round trip ran",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "the insights.query result when status is ok",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_id": {
+            "description": "the escalated agent run",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spec": {
+            "additionalProperties": true,
+            "description": "the InsightSpec (insights.query input without env_id), editable builder state",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "escalated",
+              "needs_clarification",
+              "low_confidence",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "substitutions": {
+            "description": "names replaced by a near match: {kind, from, to, similarity, candidates}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "status",
+          "question",
+          "confidence",
+          "substitutions",
+          "errors",
+          "cost_micros"
+        ],
+        "title": "InsightsAskOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Insights.Ask.Output",
         "x-validate": null
       },
       "WebhooksPreviewOutput": {
@@ -52799,6 +52979,136 @@
         ],
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/insights/summarize": {
+      "post": {
+        "callbacks": {},
+        "description": "Explains an insight result in at most 80 words (the \"Explain this chart\" button): a fact sheet of the result\n(range; per series start, end, min, max, total, change % and the top 3 bucket-over-bucket changes; breakdown\nleaders; the comparison period; releases first seen in the range) and a narrative from ket.agent.small through\nKet's AI proxy. Every number in the narrative must match the fact sheet; otherwise it is regenerated once, then\nreplaced by the fact-sheet template (fallback). Give insight_id (a saved insight), query (an insight AST) or\nresult (what the page shows). Cached per insight and result.\n",
+        "operationId": "insights.summarize",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "insight_id": {
+                    "description": "a saved insight (`ins_...`), run first",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "additionalProperties": true,
+                    "description": "an insight AST (insights.query input), run first unless result is given",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "description": "skip the cached explanation",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "result": {
+                    "additionalProperties": true,
+                    "description": "the insights.query result the page already shows",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Insights.Summarize.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "explain a saved insight",
+                    "value": {
+                      "cached": false,
+                      "cost_micros": 42,
+                      "facts": {
+                        "range": {
+                          "from": "2026-03-01",
+                          "to": "2026-03-07"
+                        },
+                        "series": []
+                      },
+                      "fallback": false,
+                      "summary": "From 2026-03-01 to 2026-03-07 signups rose from 120 to 180 (50%), with the biggest jump on 2026-03-04.",
+                      "unmatched": [],
+                      "validated": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsSummarizeOutput"
+                }
+              }
+            },
+            "description": "Explain this chart"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Explain this chart",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "insight_id": "ins_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "explain a saved insight"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -98647,6 +98957,161 @@
           }
         ],
         "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/insights/ask": {
+      "post": {
+        "callbacks": {},
+        "description": "Turns a natural-language question into an insight query (the fast path of the Insights Ask box): one Fast model\ncall through Ket's AI proxy (ket.agent.fast, origin ket_agent) with the project's schema digest, names checked\nagainst the event and property catalog (a close unknown name is substituted and listed in substitutions,\notherwise one repair round trip), then the spec runs as insights.query (run: false skips it). The spec is\neditable query-builder state; save it with insights.create. When the question needs SQL or clarification\n(confidence below 0.6, needs_clarification, or still invalid) it escalates to an ask-mode agent run (run_id,\nstatus escalated; needs agent:read; escalate: false returns the attempt instead).\n",
+        "operationId": "insights.ask",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "escalate": {
+                    "description": "start an ask-mode agent run when the fast path cannot answer (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "page_context": {
+                    "additionalProperties": true,
+                    "description": "what the member is looking at: {route, insight_id, ...}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "question": {
+                    "maxLength": 2000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "run": {
+                    "description": "run the spec (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "question"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Insights.Ask.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "answered by the fast path",
+                    "value": {
+                      "confidence": 0.92,
+                      "cost_micros": 310,
+                      "errors": [],
+                      "needs_clarification": null,
+                      "question": "Daily signups last 2 weeks",
+                      "repaired": false,
+                      "result": {
+                        "kind": "trends",
+                        "series": [
+                          {
+                            "data": [
+                              12,
+                              15
+                            ],
+                            "label": "signup"
+                          }
+                        ]
+                      },
+                      "run_id": null,
+                      "spec": {
+                        "date_range": {
+                          "from": "-14d"
+                        },
+                        "interval": "day",
+                        "kind": "trends",
+                        "series": [
+                          {
+                            "event": "signup",
+                            "math": "total"
+                          }
+                        ]
+                      },
+                      "status": "ok",
+                      "substitutions": [],
+                      "title": "Daily signups"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsAskOutput"
+                }
+              }
+            },
+            "description": "Ask a question, get an insight"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Ask a question, get an insight",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "question": "Daily signups last 2 weeks"
+            },
+            "note": "answered by the fast path"
+          }
+        ],
+        "x-ket-permission": "insights:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
