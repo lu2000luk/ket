@@ -4,7 +4,8 @@ defmodule Ket.CLI.Migrate do
   (both app DB kinds or both analytics kinds) and the flags, then hands
   `%{from: kind, to: kind, family: :app_db | :analytics, opts: keyword}` to the migrate engine's `run/2`
   (`engine.run(plan, cli_opts)` returning an exit code; the engine module is `config :ket, :migrate_engine`,
-  default `Ket.Migrate`, built by #200 / #201). Until an engine is in the build the command exits 2 saying so.
+  default `Ket.Migrate`: app DB kinds in `Ket.Migrate.AppDB` (#201), analytics kinds by #200). Without an engine
+  the command exits 2 saying so.
   """
 
   alias Ket.CLI.Prompt
