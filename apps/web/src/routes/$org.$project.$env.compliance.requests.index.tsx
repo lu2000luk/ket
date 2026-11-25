@@ -12,38 +12,24 @@ import {
   unlessAll,
   withAll,
 } from "@/components/compliance/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { Choice, LoadMore } from "@/components/data/parts";
-import { SettingsPage, useSave, when } from "@/components/settings/kit";
-import { NoAccess, QueryError } from "@/components/states";
+import { KpiCard, KpiStrip } from "@/components/kpi";
+import { Ago, SettingsPage, useSave } from "@/components/settings/kit";
+import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Sheet,
+  SheetBody,
+  SheetDescription,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -69,9 +55,23 @@ const SUBJECT_KINDS = ["app_user_id", "anonymous_id", "user_id", "email"] as con
 const RECTIFY_KINDS = ["app_user_id", "anonymous_id"] as const;
 const REGIONS = ["gdpr", "ccpa", "lgpd"] as const;
 
+type Dsr = NonNullable<Schemas["DsrListOutput"]["requests"]>[number];
+const OPEN = new Set(["received", "resolving", "processing"]);
+
+/** Open requests, open ones past their deadline and finished ones among the loaded rows. Exported for tests. */
+export function dsrStats(rows: Dsr[], now = Date.now()) {
+  const open = rows.filter((r) => OPEN.has(r.status ?? ""));
+  return {
+    open: open.length,
+    overdue: open.filter((r) => r.deadline_at && Date.parse(r.deadline_at) < now).length,
+    done: rows.filter((r) => r.status === "complete" || r.status === "logically_complete").length,
+  };
+}
+
 function RequestsPage() {
   const { project, env } = Route.useRouteContext();
   const params = Route.useParams();
+  const navigate = useNavigate();
   const [status, setStatus] = useState(ALL);
   const [type, setType] = useState(ALL);
   const [open, setOpen] = useState(false);
@@ -81,9 +81,68 @@ function RequestsPage() {
     { enabled: can(project, "dsr:read") },
   );
   if (!can(project, "dsr:read")) return <NoAccess />;
-  const rows = q.data?.pages.flatMap((p) => p.requests ?? []) ?? [];
+  const rows = q.data?.pages.flatMap((p) => p.requests ?? []);
+  const stats = dsrStats(rows ?? []);
+  const filtered = status !== ALL || type !== ALL;
+  const go = (r: Dsr) =>
+    r.id &&
+    void navigate({
+      to: "/$org/$project/$env/compliance/requests/$requestId",
+      params: { ...params, requestId: r.id },
+    });
+  const columns: Column<Dsr>[] = [
+    {
+      id: "id",
+      header: t("dsr.request"),
+      className: "min-w-44",
+      cell: (r) => (
+        <span className="flex min-w-0 flex-col">
+          <Link
+            to="/$org/$project/$env/compliance/requests/$requestId"
+            params={{ ...params, requestId: r.id ?? "" }}
+            className="truncate rounded-sm font-mono font-normal text-mono outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {r.id}
+          </Link>
+          {r.reference && (
+            <span className="truncate font-normal text-meta text-muted-foreground">
+              {r.reference}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    { id: "type", header: t("dsr.type"), cell: (r) => r.type },
+    { id: "status", header: t("dsr.status"), cell: (r) => <StateBadge state={r.status} /> },
+    {
+      id: "subject",
+      header: t("dsr.subject"),
+      className: "max-w-64",
+      cell: (r) => (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="shrink-0 text-meta text-muted-foreground">{r.subject?.kind}</span>
+          <MaybeMasked value={r.subject?.value} />
+        </span>
+      ),
+    },
+    { id: "region", header: t("dsr.region"), cell: (r) => r.region ?? "—", defaultHidden: true },
+    { id: "requested", header: t("dsr.requested"), cell: (r) => <Ago at={r.requested_at} /> },
+    {
+      id: "deadline",
+      header: t("dsr.deadline"),
+      cell: (r) =>
+        r.deadline_at && OPEN.has(r.status ?? "") && Date.parse(r.deadline_at) < Date.now() ? (
+          <span className="text-destructive-foreground">
+            <Ago at={r.deadline_at} />
+          </span>
+        ) : (
+          <Ago at={r.deadline_at} />
+        ),
+    },
+  ];
   return (
     <SettingsPage
+      wide
       title={t("nav.requests")}
       description={t("dsr.body")}
       actions={
@@ -95,82 +154,87 @@ function RequestsPage() {
         )
       }
     >
-      <div className="flex flex-wrap gap-2">
-        <Choice
-          label={t("dsr.status")}
-          value={status}
-          options={withAll(DSR_STATUSES)}
-          onChange={setStatus}
-        />
-        <Choice
-          label={t("dsr.type")}
-          value={type}
-          options={withAll(DSR_TYPES)}
-          onChange={setType}
-        />
-      </div>
+      {rows && rows.length > 0 && !filtered && (
+        <KpiStrip label={t("dsr.stats_label")}>
+          <KpiCard delta={false} label={t("dsr.stat_open")} value={stats.open} />
+          <KpiCard
+            delta={false}
+            label={t("dsr.stat_overdue")}
+            value={stats.overdue}
+            footer={
+              stats.overdue > 0 && (
+                <span className="text-destructive-foreground text-meta">
+                  {t("dsr.stat_overdue_hint")}
+                </span>
+              )
+            }
+          />
+          <KpiCard delta={false} label={t("dsr.stat_done")} value={stats.done} />
+        </KpiStrip>
+      )}
       {q.isError && !q.data ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : q.isPending ? (
-        <Skeleton className="h-48 w-full" />
-      ) : rows.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FileLock2 aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle>{t("dsr.empty")}</EmptyTitle>
-            <EmptyDescription>{t("dsr.empty_body")}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
-        <>
-          <Table aria-label={t("nav.requests")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("dsr.request")}</TableHead>
-                <TableHead>{t("dsr.type")}</TableHead>
-                <TableHead>{t("dsr.status")}</TableHead>
-                <TableHead>{t("dsr.subject")}</TableHead>
-                <TableHead>{t("dsr.reference")}</TableHead>
-                <TableHead>{t("dsr.requested")}</TableHead>
-                <TableHead>{t("dsr.deadline")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <Link
-                      to="/$org/$project/$env/compliance/requests/$requestId"
-                      params={{ ...params, requestId: r.id ?? "" }}
-                      className="font-mono text-xs underline-offset-2 hover:underline focus-visible:underline"
-                    >
-                      {r.id}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{r.type}</TableCell>
-                  <TableCell>
-                    <StateBadge state={r.status} />
-                  </TableCell>
-                  <TableCell>
-                    <span className="mr-1 text-muted-foreground text-xs">{r.subject?.kind}</span>
-                    <MaybeMasked value={r.subject?.value} />
-                  </TableCell>
-                  <TableCell className="text-xs">{r.reference ?? "—"}</TableCell>
-                  <TableCell className="whitespace-nowrap text-xs">
-                    {when(r.requested_at)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-xs">{when(r.deadline_at)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <p className="text-muted-foreground text-xs" aria-live="polite">
-            {t("compliance.loaded", { n: formatNumber(rows.length) })}
-          </p>
-          <LoadMore q={q} />
-        </>
+        <DataGrid
+          id="dsr"
+          label={t("nav.requests")}
+          columns={columns}
+          rows={rows}
+          loading={q.isPending}
+          rowKey={(r) => r.id ?? ""}
+          onOpen={go}
+          toolbar={
+            <>
+              <Choice
+                label={t("dsr.status")}
+                value={status}
+                options={withAll(DSR_STATUSES)}
+                onChange={setStatus}
+              />
+              <Choice
+                label={t("dsr.type")}
+                value={type}
+                options={withAll(DSR_TYPES)}
+                onChange={setType}
+              />
+            </>
+          }
+          empty={
+            filtered ? (
+              <EmptyState
+                variant="no-results"
+                title={t("dsr.no_match")}
+                action={
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setStatus(ALL);
+                      setType(ALL);
+                    }}
+                  >
+                    {t("filter.clear_all")}
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={<FileLock2 aria-hidden />}
+                title={t("dsr.empty")}
+                description={t("dsr.empty_body")}
+              />
+            )
+          }
+          footer={
+            rows && rows.length > 0 && (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
+                  {t("compliance.loaded", { n: formatNumber(rows.length) })}
+                </p>
+                <LoadMore q={q} />
+              </div>
+            )
+          }
+        />
       )}
       <CreateDialog open={open} onOpenChange={setOpen} />
     </SettingsPage>
@@ -234,14 +298,14 @@ function CreateDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{t("dsr.new")}</DialogTitle>
-          <DialogDescription>{t("dsr.new_body")}</DialogDescription>
-        </DialogHeader>
-        <DialogPanel>
-          <form className="flex flex-col gap-4" onSubmit={submit}>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetPopup className="[--sheet-w:34rem]">
+        <SheetHeader>
+          <SheetTitle>{t("dsr.new")}</SheetTitle>
+          <SheetDescription>{t("dsr.new_body")}</SheetDescription>
+        </SheetHeader>
+        <SheetBody>
+          <form className="flex flex-col gap-5" onSubmit={submit}>
             <Field>
               <FieldLabel>{t("dsr.type")}</FieldLabel>
               <Choice
@@ -295,7 +359,7 @@ function CreateDialog({
                 <Input name="deadline" type="datetime-local" />
               </Field>
             </div>
-            <p className="-mt-2 text-muted-foreground text-xs">{t("dsr.deadline_help")}</p>
+            <p className="-mt-3 text-meta text-muted-foreground">{t("dsr.deadline_help")}</p>
             {type === "rectify" && (
               <Field>
                 <FieldLabel>{t("dsr.rectify_set")}</FieldLabel>
@@ -318,7 +382,7 @@ function CreateDialog({
               </div>
             )}
             {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
+              <p role="alert" className="text-body text-destructive-foreground">
                 {error}
               </p>
             )}
@@ -332,9 +396,9 @@ function CreateDialog({
               </Button>
             </div>
           </form>
-        </DialogPanel>
-      </DialogPopup>
-    </Dialog>
+        </SheetBody>
+      </SheetPopup>
+    </Sheet>
   );
 }
 
@@ -348,7 +412,7 @@ function Toggle({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <div className="flex items-center gap-3 text-sm">
+    <div className="flex items-center gap-3 text-body">
       <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
       <span aria-hidden>{label}</span>
     </div>

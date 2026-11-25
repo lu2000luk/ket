@@ -5,33 +5,17 @@ import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import {
+  Ago,
+  ConfirmDialog,
   Loaded,
   Section,
   SettingsPage,
   shortensRetention,
   useSave,
-  when,
 } from "@/components/settings/kit";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useOpQuery } from "@/lib/api";
 import { type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -51,25 +35,19 @@ function RetentionPage() {
   });
   const admin = can(project, "compliance:admin");
   return (
-    <SettingsPage title={t("nav.retention")} description={t("retention.body")}>
-      <Section title={t("retention.policies")} description={t("retention.policies_body")}>
+    <SettingsPage wide title={t("nav.retention")} description={t("retention.body")}>
+      <Section
+        title={t("retention.policies")}
+        description={t("retention.policies_body")}
+        variant="flush"
+      >
         <Loaded q={q}>
           {(d) => (
-            <Table aria-label={t("retention.policies")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("retention.kind")}</TableHead>
-                  <TableHead>{t("retention.stores")}</TableHead>
-                  <TableHead>{t("retention.days")}</TableHead>
-                  <TableHead>{t("retention.updated")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(d.policies ?? []).map((p) => (
-                  <PolicyRow key={`${p.data_kind}:${p.days}`} p={p} admin={admin} />
-                ))}
-              </TableBody>
-            </Table>
+            <ul aria-label={t("retention.policies")} className="divide-y">
+              {(d.policies ?? []).map((p) => (
+                <PolicyRow key={`${p.data_kind}:${p.days}`} p={p} admin={admin} />
+              ))}
+            </ul>
           )}
         </Loaded>
       </Section>
@@ -109,71 +87,60 @@ function PolicyRow({ p, admin }: { p: Policy; admin: boolean }) {
 
   const label = p.data_kind ?? "";
   return (
-    <TableRow>
-      <TableCell className="font-mono text-xs">
-        {label}
-        {p.custom && (
-          <Badge variant="info" className="ml-2">
-            {t("retention.custom")}
-          </Badge>
-        )}
-      </TableCell>
-      <TableCell className="text-muted-foreground text-xs">{p.stores}</TableCell>
-      <TableCell>
-        {admin ? (
-          <form className="flex flex-wrap items-center gap-2" onSubmit={submit}>
-            <Input
-              type="number"
-              className="w-28"
-              aria-label={t("retention.days_for", { kind: label })}
-              min={p.min_days}
-              max={p.max_days}
-              step={1}
-              value={text}
-              placeholder={p.default_days == null ? t("retention.off") : String(p.default_days)}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <Button type="submit" size="sm" variant="outline" loading={save.isPending}>
-              {t("common.save")}
+    <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
+      <div className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
+        <span className="flex items-center gap-2">
+          <span className="font-medium font-mono text-mono">{label}</span>
+          {p.custom && <StatusBadge tone="info" label={t("retention.custom")} />}
+        </span>
+        <span className="text-meta text-muted-foreground">{p.stores}</span>
+      </div>
+      {admin ? (
+        <form className="flex flex-wrap items-center gap-2" onSubmit={submit}>
+          <span className="text-meta text-muted-foreground tabular-nums">
+            {t("retention.range", { min: p.min_days ?? 1, max: p.max_days ?? 3650 })}
+          </span>
+          <Input
+            type="number"
+            size="sm"
+            className="w-24 text-end tabular-nums"
+            aria-label={t("retention.days_for", { kind: label })}
+            min={p.min_days}
+            max={p.max_days}
+            step={1}
+            value={text}
+            placeholder={p.default_days == null ? t("retention.off") : String(p.default_days)}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <span className="text-meta text-muted-foreground">{t("settings.days_unit")}</span>
+          <Button type="submit" size="sm" variant="outline" loading={save.isPending}>
+            {t("common.save")}
+          </Button>
+          {p.custom && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => change(null)}>
+              {t("retention.reset")}
             </Button>
-            {p.custom && (
-              <Button type="button" size="sm" variant="ghost" onClick={() => change(null)}>
-                {t("retention.reset")}
-              </Button>
-            )}
-            <span className="text-muted-foreground text-xs">
-              {t("retention.range", { min: p.min_days ?? 1, max: p.max_days ?? 3650 })}
-            </span>
-          </form>
-        ) : (
-          <span className="tabular-nums">{p.days ?? t("retention.off")}</span>
-        )}
-      </TableCell>
-      <TableCell className="whitespace-nowrap text-xs">{when(p.updated_at)}</TableCell>
-      <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("retention.shorten_title", { kind: label })}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("retention.shorten_body", { days: confirm?.days ?? 0 })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (confirm !== null) send(confirm.send);
-                setConfirm(null);
-              }}
-            >
-              {t("retention.shorten")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
-    </TableRow>
+          )}
+        </form>
+      ) : (
+        <span className="tabular-nums">
+          {p.days == null ? t("retention.off") : t("settings.days", { n: p.days })}
+        </span>
+      )}
+      <span className="w-28 text-end text-meta text-muted-foreground">
+        <Ago at={p.updated_at} />
+      </span>
+      <ConfirmDialog
+        open={confirm !== null}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={t("retention.shorten_title", { kind: label })}
+        description={t("retention.shorten_body", { days: confirm?.days ?? 0 })}
+        confirmLabel={t("retention.shorten")}
+        onConfirm={() => {
+          if (confirm !== null) send(confirm.send);
+          setConfirm(null);
+        }}
+      />
+    </li>
   );
 }

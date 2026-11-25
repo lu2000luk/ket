@@ -145,7 +145,9 @@ export function KpiStrip({ children, label }: { children: ReactNode; label: stri
     <div
       role="group"
       aria-label={label}
-      className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-px overflow-hidden rounded-xl border bg-border"
+      // hairlines drawn by each tile (end and bottom, pulled 1px under the frame's edge), so a short last row
+      // leaves card background, not a grey gap
+      className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] overflow-hidden rounded-xl border bg-card [&>*]:-me-px [&>*]:-mb-px [&>*]:border-e [&>*]:border-b"
     >
       {children}
     </div>

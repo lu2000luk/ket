@@ -711,9 +711,9 @@ export function ConfirmButton({
 /** A secret shown once (identity secret, webhook signing secret) with a copy button. */
 export function ShownOnce({ label, secret }: { label: string; secret: string }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/8 p-3">
-      <p className="font-medium text-sm">{label}</p>
-      <code className="break-all font-mono text-xs">{secret}</code>
+    <div className="flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning/8 p-4">
+      <p className="font-medium text-body">{label}</p>
+      <code className="break-all font-mono text-mono">{secret}</code>
       <div>
         <Button
           size="sm"
@@ -740,7 +740,7 @@ export function CodeBlock({ label, text }: { label: string; text: string }) {
   return (
     <figure aria-label={label}>
       <pre
-        className="max-h-96 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs"
+        className="max-h-96 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-mono"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
         tabIndex={0}
       >

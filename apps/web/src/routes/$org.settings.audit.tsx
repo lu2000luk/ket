@@ -58,11 +58,11 @@ export type AuditFilters = Partial<
 type Entry = NonNullable<Schemas["AuditListOutput"]["entries"]>[number];
 
 const TEXT_FILTERS = [
-  ["actor_id", "audit.actor", "mem_…", "w-40"],
-  ["actor_kind", "audit.actor_kind", "member", "w-32"],
-  ["op", "audit.op", "flags.*", "w-36"],
-  ["resource_type", "audit.resource_type", "flags", "w-32"],
-  ["resource_id", "audit.resource_id", "", "w-40"],
+  ["op", "audit.op", "Op: flags.*", "w-36"],
+  ["actor_id", "audit.actor", "", "w-36"],
+  ["actor_kind", "audit.actor_kind", "", "w-32"],
+  ["resource_type", "audit.resource_type", "", "w-36"],
+  ["resource_id", "audit.resource_id", "", "w-36"],
 ] as const;
 // shortcut: an export stops after 10 calls (100,000 entries); narrow the filters for more, or page the Op directly
 const MAX_EXPORT_CALLS = 10;
@@ -82,7 +82,7 @@ function AuditPage() {
         <Log filters={filters} onFilters={setFilters} />
       </Section>
       <Section title={t("audit.integrity")} description={t("audit.integrity_body")}>
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
           <Verify />
           <Checkpoints />
         </div>
@@ -119,7 +119,7 @@ function Filters({ onApply }: { onApply: (f: AuditFilters) => void }) {
           name={name}
           size="sm"
           aria-label={t(label)}
-          placeholder={placeholder ? `${t(label)}: ${placeholder}` : t(label)}
+          placeholder={placeholder || t(label)}
           autoComplete="off"
           className={width}
         />
@@ -412,7 +412,7 @@ function Verify() {
   const r = run.data;
   type Day = NonNullable<Schemas["AuditVerifyOutput"]["days"]>[number];
   const columns: Column<Day>[] = [
-    { id: "day", header: t("audit.day"), cell: (d) => d.day },
+    { id: "day", header: t("audit.day"), className: "w-28 max-w-none", cell: (d) => d.day },
     { id: "status", header: t("audit.status"), cell: (d) => <StatusBadge status={d.status} /> },
     {
       id: "entries",
@@ -500,7 +500,7 @@ function Checkpoints() {
   const q = useOpQuery<Schemas["AuditCheckpointsOutput"]>("audit.checkpoints", { org_id: org.id });
   type Cp = NonNullable<Schemas["AuditCheckpointsOutput"]["checkpoints"]>[number];
   const columns: Column<Cp>[] = [
-    { id: "day", header: t("audit.day"), cell: (c) => c.day },
+    { id: "day", header: t("audit.day"), className: "w-28 max-w-none", cell: (c) => c.day },
     {
       id: "root",
       header: t("audit.root"),

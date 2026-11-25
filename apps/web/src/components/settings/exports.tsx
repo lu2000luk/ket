@@ -139,6 +139,7 @@ export function Destinations({
       id: "url",
       header: t("exports.url"),
       title: (x) => x.url,
+      className: "min-w-48",
       cell: (x) => (
         <span className="flex min-w-0 flex-col">
           <Link
@@ -165,11 +166,10 @@ export function Destinations({
           <Status status="paused" label={t("exports.paused")} />
         ),
     },
-    { id: "kind", header: t("exports.kind"), cell: (x) => x.kind },
     {
       id: "schedule",
       header: t("exports.schedule"),
-      cell: (x) => `${x.interval ?? "—"} · ${x.format ?? "—"}`,
+      cell: (x) => [x.kind, x.interval, x.format].filter(Boolean).join(" · "),
     },
     {
       id: "tables",
@@ -181,7 +181,7 @@ export function Destinations({
     {
       id: "next",
       header: t("exports.next_window"),
-      cell: (x) => (x.enabled ? when(x.next_window_at) : "—"),
+      cell: (x) => (x.enabled ? <Ago at={x.next_window_at} /> : "—"),
     },
   ];
   return (

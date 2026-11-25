@@ -7,6 +7,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { StateBadge } from "@/components/compliance/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { KpiCard, KpiStrip } from "@/components/kpi";
 import {
   CodeBlock,
   ConfirmButton,
@@ -19,14 +21,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useApi, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -40,9 +34,9 @@ export const Route = createFileRoute("/$org/$project/$env/compliance/kit")({
 function KitPage() {
   const { org, project } = Route.useRouteContext();
   return (
-    <SettingsPage title={t("nav.kit")} description={t("kit.body")}>
-      {can(org, "compliance:admin") && <Evidence />}
+    <SettingsPage wide title={t("nav.kit")} description={t("kit.body")}>
       {can(org, "compliance:read") && <Controls />}
+      {can(org, "compliance:admin") && <Evidence />}
       {can(org, "compliance:read") && <Subprocessors />}
       <Notice />
       {can(project, "dsr:write") && <Reapply />}
@@ -108,46 +102,70 @@ function Evidence() {
   );
 }
 
+type Control = NonNullable<Schemas["ComplianceControlsOutput"]["controls"]>[number];
+type Sub = NonNullable<Schemas["ComplianceSubprocessorsOutput"]["items"]>[number];
+
 function Controls() {
   const { org } = Route.useRouteContext();
   const q = useOpQuery<Schemas["ComplianceControlsOutput"]>("compliance.controls", {
     org_id: org.id,
   });
+  const columns: Column<Control>[] = [
+    {
+      id: "control",
+      header: t("kit.control"),
+      title: (c) => c.control,
+      className: "min-w-72",
+      cell: (c) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{c.area}</span>
+          <span className="truncate font-normal text-meta text-muted-foreground">{c.control}</span>
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: t("kit.status"),
+      cell: (c) => <StateBadge state={c.status === "built" ? "done" : c.status} />,
+    },
+    { id: "tsc", header: "SOC 2", cell: (c) => <span className="font-mono text-mono">{c.tsc}</span> },
+    {
+      id: "iso",
+      header: "ISO 27001",
+      cell: (c) => <span className="font-mono text-mono">{(c.iso ?? []).join(", ")}</span>,
+    },
+    {
+      id: "evidence",
+      header: t("kit.evidence_files"),
+      title: (c) => (c.evidence ?? []).join(", "),
+      className: "max-w-64",
+      cell: (c) => <span className="font-mono text-mono">{(c.evidence ?? []).join(", ")}</span>,
+    },
+  ];
   return (
-    <Section title={t("kit.controls")} description={t("kit.controls_body")}>
+    <Section variant="bare" title={t("kit.controls")} description={t("kit.controls_body")}>
       <Loaded q={q}>
-        {(d) => (
-          <div className="overflow-x-auto">
-            <Table aria-label={t("kit.controls")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("kit.area")}</TableHead>
-                  <TableHead>{t("kit.control")}</TableHead>
-                  <TableHead>SOC 2</TableHead>
-                  <TableHead>ISO 27001</TableHead>
-                  <TableHead>{t("kit.status")}</TableHead>
-                  <TableHead>{t("kit.evidence_files")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(d.controls ?? []).map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-medium">{c.area}</TableCell>
-                    <TableCell className="min-w-64 text-xs">{c.control}</TableCell>
-                    <TableCell className="whitespace-nowrap text-xs">{c.tsc}</TableCell>
-                    <TableCell className="text-xs">{(c.iso ?? []).join(", ")}</TableCell>
-                    <TableCell>
-                      <StateBadge state={c.status === "built" ? "done" : c.status} />
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {(c.evidence ?? []).join(", ")}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+        {(d) => {
+          const all = d.controls ?? [];
+          const built = all.filter((c) => c.status === "built").length;
+          return (
+            <div className="flex flex-col gap-3">
+              <KpiStrip label={t("kit.controls")}>
+                <KpiCard delta={false} label={t("kit.stat_controls")} value={all.length} />
+                <KpiCard delta={false} label={t("kit.stat_built")} value={built} />
+                <KpiCard delta={false} label={t("kit.stat_other")} value={all.length - built} />
+              </KpiStrip>
+              <DataGrid
+                id="kit-controls"
+                label={t("kit.controls")}
+                columns={columns}
+                rows={all}
+                rowKey={(c) => c.id ?? ""}
+                maxHeight="36rem"
+              />
+            </div>
+          );
+        }}
       </Loaded>
     </Section>
   );
@@ -158,36 +176,34 @@ function Subprocessors() {
   const q = useOpQuery<Schemas["ComplianceSubprocessorsOutput"]>("compliance.subprocessors", {
     org_id: org.id,
   });
+  const columns: Column<Sub>[] = [
+    { id: "name", header: t("kit.name"), cell: (s) => s.name },
+    { id: "category", header: t("kit.category"), cell: (s) => s.category },
+    {
+      id: "host",
+      header: t("kit.host"),
+      cell: (s) => (
+        <span className="flex flex-col">
+          <span className="font-mono text-mono">{s.host ?? t("kit.inside")}</span>
+          {s.region && <span className="text-meta text-muted-foreground">{s.region}</span>}
+        </span>
+      ),
+    },
+    { id: "purpose", header: t("kit.purpose"), title: (s) => s.purpose, cell: (s) => s.purpose },
+    { id: "data", header: t("kit.data"), title: (s) => s.data, cell: (s) => s.data },
+  ];
   return (
-    <Section title={t("kit.subprocessors")} description={t("kit.subprocessors_body")}>
+    <Section variant="bare" title={t("kit.subprocessors")} description={t("kit.subprocessors_body")}>
       <Loaded q={q}>
         {(d) => (
-          <div className="flex flex-col gap-4">
-            <Table aria-label={t("kit.subprocessors")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("kit.category")}</TableHead>
-                  <TableHead>{t("kit.name")}</TableHead>
-                  <TableHead>{t("kit.host")}</TableHead>
-                  <TableHead>{t("kit.purpose")}</TableHead>
-                  <TableHead>{t("kit.data")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(d.items ?? []).map((s) => (
-                  <TableRow key={`${s.category}:${s.name}:${s.host}`}>
-                    <TableCell className="text-xs">{s.category}</TableCell>
-                    <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {s.host ?? t("kit.inside")}
-                      {s.region && <span className="block text-muted-foreground">{s.region}</span>}
-                    </TableCell>
-                    <TableCell className="text-xs">{s.purpose}</TableCell>
-                    <TableCell className="text-xs">{s.data}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          <div className="flex flex-col gap-3">
+            <DataGrid
+              label={t("kit.subprocessors")}
+              columns={columns}
+              rows={d.items ?? []}
+              rowKey={(s) => `${s.category}:${s.name}:${s.host}`}
+              controls={false}
+            />
             <MarkdownBlock label={t("kit.subprocessors_md")} text={d.markdown ?? ""} />
           </div>
         )}

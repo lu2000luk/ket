@@ -71,11 +71,14 @@ function EventPicker({
   value,
   onChange,
   disabled,
+  bare,
 }: {
   types: EventType[];
   value: string[];
   onChange: (v: string[]) => void;
   disabled?: boolean;
+  /** under a section that already says "Events": the legend is for screen readers only */
+  bare?: boolean;
 }) {
   const all = value.includes("*");
   // `*` replaces the list (it already means every type), so the saved list is never ["a", "*"]
@@ -86,14 +89,16 @@ function EventPicker({
   const subscribable = types.filter((x) => x.subscribable !== false);
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 font-medium text-body">{t("webhooks.events")}</legend>
+      <legend className={bare ? "sr-only" : "mb-1 font-medium text-body"}>
+        {t("webhooks.events")}
+      </legend>
       <div className="overflow-hidden rounded-xl border">
         <Label className="flex items-center gap-2.5 border-b bg-muted/40 px-3 py-2.5 font-medium">
           <Checkbox checked={all} disabled={disabled} onCheckedChange={(c) => toggle("*", !!c)} />
           {t("webhooks.all_events")}
         </Label>
         {!all && (
-          <div className="max-h-72 overflow-auto">
+          <div className="max-h-96 overflow-auto">
             {subscribable.map((x) => (
               <Label
                 key={x.type}
@@ -178,6 +183,7 @@ export function OutgoingWebhooks({
       id: "url",
       header: t("webhooks.url"),
       title: (w) => w.url,
+      className: "min-w-56",
       cell: (w) => (
         <span className="flex min-w-0 flex-col">
           <Link
@@ -452,7 +458,7 @@ function EndpointForm({
         />
       </Section>
       <Section title={t("webhooks.events")} description={t("webhooks.events_body")} variant="bare">
-        <EventPicker types={types} value={events} onChange={setEvents} disabled={!canWrite} />
+        <EventPicker bare types={types} value={events} onChange={setEvents} disabled={!canWrite} />
       </Section>
     </div>
   );
