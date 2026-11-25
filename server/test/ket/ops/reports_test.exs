@@ -532,7 +532,7 @@ defmodule Ket.Ops.ReportsTest do
       assert {:ok, %{token: token, path: path, expires_at: exp}} =
                op(c, "report_runs.share", %{"id" => r.id, "run_id" => run.id, "days" => 7})
 
-      assert path == "/share/report/#{c.env.id}/#{token}"
+      assert path == "/s/report/#{c.env.id}/#{token}"
       assert DateTime.diff(exp, DateTime.utc_now()) in (7 * 86_400 - 60)..(7 * 86_400)
 
       assert {:ok, %{shared: true}} =

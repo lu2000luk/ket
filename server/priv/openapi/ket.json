@@ -15611,7 +15611,7 @@
             "x-validate": null
           },
           "path": {
-            "description": "the read-only page: /share/report/<env_id>/<token>",
+            "description": "the read-only page: /s/report/<env_id>/<token>",
             "type": "string",
             "x-struct": null,
             "x-validate": null

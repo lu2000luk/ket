@@ -63,7 +63,7 @@ import { cn } from "@/lib/utils";
 /** Grid row height and gap in px (the grid's `auto-rows` and `gap` match). */
 export const ROW_PX = 104;
 export const GAP_PX = 16;
-const HEADER_PX = 44;
+export const HEADER_PX = 44;
 const tilePx = (h: number) => h * ROW_PX + (h - 1) * GAP_PX;
 
 export interface TileContext {
@@ -358,7 +358,7 @@ function AstTileBody({
 const tileLabel = (tile: Tile, insight: SavedInsight) => tile.title || insight.name;
 
 /** A funnel in a tile: one bar per step (users), its conversion from the first step beside it. */
-function FunnelSteps({ result: r }: { result: FunnelResult }) {
+export function FunnelSteps({ result: r }: { result: FunnelResult }) {
   const steps = r.results?.[0]?.steps ?? [];
   const last = steps.at(-1);
   return (
@@ -384,7 +384,7 @@ function FunnelSteps({ result: r }: { result: FunnelResult }) {
   );
 }
 
-function TrendsChart({
+export function TrendsChart({
   result: r,
   mode,
   height,
@@ -414,7 +414,7 @@ function TrendsChart({
   );
 }
 
-function AstStat({ label, result: r }: { label: string; result: InsightResult }) {
+export function AstStat({ label, result: r }: { label: string; result: InsightResult }) {
   if (r.kind === "trends") {
     const s = r.series[0];
     const p = r.compare?.[0];
@@ -442,7 +442,7 @@ function AstStat({ label, result: r }: { label: string; result: InsightResult })
   return <StatValue label={label} value={null} hint={t("dash.stat_unsupported")} />;
 }
 
-function StatValue({
+export function StatValue({
   label,
   value,
   previous,
@@ -552,7 +552,7 @@ function SqlTileBody({
   );
 }
 
-function Markdown({ text }: { text: string }): ReactNode {
+export function Markdown({ text }: { text: string }): ReactNode {
   const [html, setHtml] = useState<string | null>(null);
   useEffect(() => {
     let live = true;

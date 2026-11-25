@@ -779,7 +779,7 @@ defmodule Ket.Ops.Reports.Runs.Share do
         token: %Schema{type: :string, description: "shown once"},
         path: %Schema{
           type: :string,
-          description: "the read-only page: /share/report/<env_id>/<token>"
+          description: "the read-only page: /s/report/<env_id>/<token>"
         },
         url: %Schema{type: :string},
         expires_at: %Schema{type: :string, format: :"date-time"}
@@ -814,8 +814,8 @@ defmodule Ket.Ops.Reports.Runs.Share do
         },
         output: %{
           token: "kQ2…",
-          path: "/share/report/env_01h455vb4pex5vsknk084sn02q/kQ2…",
-          url: "https://ket.example.com/share/report/env_01h455vb4pex5vsknk084sn02q/kQ2…",
+          path: "/s/report/env_01h455vb4pex5vsknk084sn02q/kQ2…",
+          url: "https://ket.example.com/s/report/env_01h455vb4pex5vsknk084sn02q/kQ2…",
           expires_at: "2026-03-09T07:00:00.000000Z"
         },
         note: "a week-long link"
@@ -828,7 +828,7 @@ defmodule Ket.Ops.Reports.Runs.Share do
 
     with {:ok, run} <- ReportRun.get(env_id, input.id, input.run_id),
          {:ok, run, token} <- ReportRun.share(run, input.days || 30) do
-      path = "/share/report/#{env_id}/#{token}"
+      path = "/s/report/#{env_id}/#{token}"
 
       base =
         (Application.get_env(:ket, :boot, [])[:public_url] || "") |> String.trim_trailing("/")

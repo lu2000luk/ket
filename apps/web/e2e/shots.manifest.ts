@@ -4,6 +4,7 @@
 // state in the PNG. Area agents add their routes here.
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
 import { insightShots } from "./shots.insights";
+import { reportShots } from "./shots.reports";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -213,4 +214,5 @@ export const SHOTS: Shot[] = [
   },
   { area: "gallery", name: "components", route: "/spike/gallery" },
   ...insightShots(ME),
+  ...reportShots,
 ];
