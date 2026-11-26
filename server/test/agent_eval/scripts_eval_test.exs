@@ -113,7 +113,7 @@ defmodule Ket.AgentEval.ScriptsTest do
     for _ <- 1..2, do: assert_receive(:proc_ready, 10_000)
   end
 
-  for path <- Path.wildcard(Path.join(@cases_dir, "scripts/**/*.yaml")) do
+  for path <- Path.wildcard(Path.join(@cases_dir, "{scripts,scratchpad}/**/*.yaml")) do
     id = path |> Path.relative_to(@cases_dir) |> Path.rootname()
     @tag eval_case: path
     test("case #{id}", ctx, do: run_case(ctx, ctx.eval_case))
@@ -155,16 +155,19 @@ defmodule Ket.AgentEval.ScriptsTest do
   end
 
   defp play(c, env) do
-    {:ok, %{id: run_id}} =
-      Ops.run("agent.runs_create", env.admin, %{
+    input =
+      %{
         "env_id" => env.env.id,
         "message" => c["prompt"],
         "page_context" => c["page_context"] || %{},
         "mode" => c["mode"] || "propose",
         "model_mode" => c["model_mode"] || "smart"
-      })
+      }
+      |> then(&if(c["workspace"], do: Map.put(&1, "workspace", c["workspace"]), else: &1))
 
-    run = await(run_id)
+    {:ok, %{id: run_id}} = Ops.run("agent.runs_create", env.admin, input)
+
+    run = run_id |> await() |> approve(c["approve"], env)
 
     {:ok, %{events: events}} =
       Ops.run("agent.events_list", env.admin, %{
@@ -175,6 +178,24 @@ defmodule Ket.AgentEval.ScriptsTest do
 
     {run, events}
   end
+
+  # `approve: all` (08 §13 helpers): the member approves every card the run waits on, one decision each, as the
+  # dashboard's Approve does, until the run stops waiting on cards
+  defp approve(%{status: :awaiting_approval} = run, "all", env) do
+    for %{"proposal_id" => id, "status" => "pending"} <- run.pending["calls"] || [] do
+      {:ok, _} =
+        Ops.run("agent.proposals_decide", env.admin, %{
+          "env_id" => env.env.id,
+          "run_id" => run.id,
+          "proposal_id" => id,
+          "decision" => "approve"
+        })
+    end
+
+    run.id |> await() |> approve("all", env)
+  end
+
+  defp approve(run, _approve, _env), do: run
 
   defp held_out(%{} = h, env, vars, call),
     do:

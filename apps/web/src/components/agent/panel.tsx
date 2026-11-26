@@ -13,6 +13,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { isMac } from "@/components/shell/hotkeys";
@@ -38,11 +39,19 @@ interface AgentScope {
 interface AgentApi {
   open: boolean;
   setOpen: (v: boolean) => void;
+  /** the top-bar button: an embedded helper when the page has one, else the side panel */
+  toggle: (v: boolean) => void;
   runId: string | null;
   setRunId: (id: string | null) => void;
   /** opens the panel on a new conversation with `text` in the composer, or sent at once with `send` */
   ask: (s: Omit<Seed, "n">) => void;
   seed?: Seed;
+  /**
+   * A page with its own agent helper (the scratchpad, the script editor; 08 §13): while one is mounted the side
+   * panel stays closed and ⌘J / the top-bar button bring up that helper instead.
+   */
+  embedded: boolean;
+  embed: (focus: (() => void) | null) => void;
 }
 
 const AgentContext = createContext<AgentApi | null>(null);
@@ -58,6 +67,12 @@ export function AgentProvider({ scope, children }: { scope: AgentScope; children
     env ? prefs.panelRun(env.id) : null,
   );
   const [seed, setSeed] = useState<Seed>();
+  const helper = useRef<(() => void) | null>(null);
+  const [embedded, setEmbedded] = useState(false);
+  const embed = useCallback((focus: (() => void) | null) => {
+    helper.current = focus;
+    setEmbedded(!!focus);
+  }, []);
 
   // the run belongs to the environment: switching env shows that env's last run
   useEffect(() => {
@@ -82,6 +97,7 @@ export function AgentProvider({ scope, children }: { scope: AgentScope; children
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
+        if (helper.current) return helper.current();
         setOpenState((o) => {
           prefs.setOpen(!o);
           return !o;
@@ -101,9 +117,14 @@ export function AgentProvider({ scope, children }: { scope: AgentScope; children
     [setOpen, setRunId],
   );
 
+  // a quick action elsewhere still opens the side panel: only the toggle goes to the helper
+  const toggle = useCallback(
+    (v: boolean) => (helper.current ? helper.current() : setOpen(v)),
+    [setOpen],
+  );
   const value = useMemo<AgentApi>(
-    () => ({ open, setOpen, runId, setRunId, ask, seed }),
-    [open, setOpen, runId, setRunId, ask, seed],
+    () => ({ open, setOpen, toggle, runId, setRunId, ask, seed, embedded, embed }),
+    [open, setOpen, toggle, runId, setRunId, ask, seed, embedded, embed],
   );
   if (!enabled) return children;
   return <AgentContext.Provider value={value}>{children}</AgentContext.Provider>;
@@ -130,7 +151,7 @@ export function AgentDock({ scope }: { scope: AgentScope }) {
   const narrow = useNarrow();
   // the full run page shows the same conversation: no second copy beside it
   const onAgentPage = useLocation({ select: (l) => /\/agent(\/|$)/.test(l.pathname) });
-  if (!agent || !scope.env || !scope.project || !scope.org) return null;
+  if (!agent || !scope.env || !scope.project || !scope.org || agent.embedded) return null;
   const body = <PanelBody scope={scope as Required<AgentScope>} />;
   if (narrow)
     return (
@@ -318,12 +339,12 @@ export function AgentTopBar({ scope }: { scope: AgentScope }) {
       )}
       <Button
         size="sm"
-        variant={agent.open ? "secondary" : "outline"}
-        aria-pressed={agent.open}
+        variant={agent.open && !agent.embedded ? "secondary" : "outline"}
+        aria-pressed={agent.open && !agent.embedded}
         aria-keyshortcuts="Meta+J Control+J"
         title={`${t("agent.toggle")} (${isMac() ? "⌘" : "Ctrl+"}J)`}
-        className={cn("shrink-0", !agent.open && "text-muted-foreground")}
-        onClick={() => agent.setOpen(!agent.open)}
+        className={cn("shrink-0", (!agent.open || agent.embedded) && "text-muted-foreground")}
+        onClick={() => agent.toggle(!agent.open)}
       >
         <Sparkles aria-hidden className="size-4" />
         <span className="hidden lg:inline">{t("agent.open")}</span>

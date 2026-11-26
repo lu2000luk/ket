@@ -38,7 +38,10 @@ import {
   ProposalPreview,
   ProposalStatusBadge,
   RiskBadge,
+  toolDigest,
+  untrustedValue,
 } from "./parts";
+import { useWorkspace } from "./workspace";
 
 export interface ThreadActions {
   /** whether this member may decide and undo (the run's own member, not working) */
@@ -149,15 +152,39 @@ function Item({ item, env, actions }: { item: ThreadItem; env: MeEnv; actions: T
 function ToolCard({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
   const r = item.result;
   const Icon = !r ? LoaderCircle : r.ok ? CircleCheck : CircleX;
+  const digest = r?.ok ? toolDigest(item.op, r.content) : null;
   return (
     <details className="group min-w-0 rounded-lg border bg-card">
-      <summary className="flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-body outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary
+        className={cn(
+          "flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-body outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
+          digest ? "min-h-9 py-1.5" : "h-9",
+        )}
+      >
         <ChevronRight
           aria-hidden
           className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) ease-out group-open:rotate-90 motion-reduce:transition-none"
         />
         <Wrench aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate font-mono text-mono">{item.op}</span>
+        {/* what the call found reads under its Op: a result, an error, a pass count */}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-mono text-mono">{item.op}</span>
+          {digest && (
+            <span
+              className={cn(
+                "truncate text-meta",
+                digest.tone === "error"
+                  ? "text-destructive-foreground"
+                  : digest.tone === "success"
+                    ? "text-success-foreground"
+                    : "text-muted-foreground",
+              )}
+              title={digest.text}
+            >
+              {digest.text}
+            </span>
+          )}
+        </span>
         {item.risk !== "read" && <RiskBadge risk={item.risk} />}
         {r && (
           <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
@@ -194,24 +221,13 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
             <p className={cn("break-words text-body", !r.ok && "text-destructive-foreground")}>
               {r.summary}
             </p>
-            {r.content && <JsonBlock value={untrusted(r.content)} className="max-h-48" />}
+            {r.content && <JsonBlock value={untrustedValue(r.content)} className="max-h-48" />}
           </>
         )}
       </div>
     </details>
   );
 }
-
-// the model's copy of a result is wrapped in <untrusted>; show the data inside
-const untrusted = (s: string) => {
-  const m = /^<untrusted source="[^"]*">([\s\S]*)<\/untrusted>/.exec(s);
-  const inner = m ? m[1].replace(/\\u003c/g, "<") : s;
-  try {
-    return JSON.parse(inner);
-  } catch {
-    return inner;
-  }
-};
 
 // --- approval card ---------------------------------------------------------------------------------------------
 
@@ -230,6 +246,7 @@ export function ProposalCard({
   const [undoing, setUndoing] = useState(false);
   const [undoTyped, setUndoTyped] = useState("");
   const id = useId();
+  const approveLabel = useWorkspace()?.approveLabel?.(proposal) ?? t("agent.approve");
   const risky = RISKY.has(proposal.risk);
   const undoCall = proposal.undoCall;
   const undoNeedsTyping = undoCall?.risk === "destructive" || undoCall?.risk === "irreversible";
@@ -386,7 +403,7 @@ export function ProposalCard({
                 loading={busy}
               >
                 <Check aria-hidden className="size-4" />
-                {t("agent.approve")}
+                {approveLabel}
               </Button>
             </div>
           )}

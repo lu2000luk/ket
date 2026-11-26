@@ -168,6 +168,9 @@ defmodule Ket.Scripts.Scratch do
   defp context(_), do: nil
 
   @doc false
+  # an agent run's scratch belongs to its member (08 §13 agent helpers): the scratchpad streams what the agent ran,
+  # and the agent shares the member's run rate and concurrency limits
+  def owner(%Actor{kind: :agent, on_behalf_of: m}) when is_binary(m), do: {:member, m}
   def owner(%Actor{kind: kind, id: id}), do: {kind, id}
 
   @doc """
@@ -212,6 +215,42 @@ defmodule Ket.Scripts.Scratch do
           {:ok, map()} | {:error, Error.t()}
   def subscribe(actor, env_id, run_id, after_id),
     do: call(run_id, {:events, owner(actor), env_id, after_id, :all, self()})
+
+  @doc """
+  As `events/5`, first waiting up to `wait_ms` for the run's `done` event (an agent reading a run it just started,
+  08 §13). The subscription lives in a short task, so no event reaches the caller's mailbox.
+  """
+  @spec wait(
+          Actor.t(),
+          String.t(),
+          String.t(),
+          non_neg_integer(),
+          pos_integer(),
+          non_neg_integer()
+        ) ::
+          {:ok, map()} | {:error, Error.t()}
+  def wait(actor, env_id, run_id, after_id, limit, wait_ms) when wait_ms > 0 do
+    task =
+      Task.async(fn ->
+        case subscribe(actor, env_id, run_id, after_id) do
+          {:ok, %{done: false}} -> await_done(run_id)
+          _ -> :ok
+        end
+      end)
+
+    _ = Task.yield(task, wait_ms) || Task.shutdown(task, :brutal_kill)
+    events(actor, env_id, run_id, after_id, limit)
+  end
+
+  def wait(actor, env_id, run_id, after_id, limit, _wait_ms),
+    do: events(actor, env_id, run_id, after_id, limit)
+
+  defp await_done(run_id) do
+    receive do
+      {:ket_scratch_event, ^run_id, %{event: "done"}} -> :ok
+      {:ket_scratch_event, ^run_id, _ev} -> await_done(run_id)
+    end
+  end
 
   @doc "Cancels run `run_id`: its bridge authority ends at once and its `done` event says `cancelled`."
   @spec cancel(Actor.t(), String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}

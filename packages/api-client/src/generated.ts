@@ -5974,6 +5974,27 @@ export interface Ops {
       page_context?: { [key: string]: unknown };
       /** `agr_...` */
       run_id: string;
+      /** the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools */
+      workspace?: {
+        /** scratch: the member allows writes */
+        allow_writes?: boolean;
+        branch?: string;
+        /** scratch: the run context {kind, id} */
+        context?: {
+          id?: string;
+          kind?: string;
+        };
+        entry?: string;
+        /** script: the editor's files, path => text */
+        files?: { [key: string]: string };
+        kind: "scratch" | "script";
+        lang?: "ts" | "js";
+        /** script: `scr_...` */
+        script_id?: string;
+        slug?: string;
+        /** scratch: the source */
+        source?: string;
+      };
     };
     output: Schemas["AgentRun"];
   };
@@ -6047,6 +6068,27 @@ export interface Ops {
       page_context?: { [key: string]: unknown };
       plan_first?: boolean;
       title?: string;
+      /** the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools */
+      workspace?: {
+        /** scratch: the member allows writes */
+        allow_writes?: boolean;
+        branch?: string;
+        /** scratch: the run context {kind, id} */
+        context?: {
+          id?: string;
+          kind?: string;
+        };
+        entry?: string;
+        /** script: the editor's files, path => text */
+        files?: { [key: string]: string };
+        kind: "scratch" | "script";
+        lang?: "ts" | "js";
+        /** script: `scr_...` */
+        script_id?: string;
+        slug?: string;
+        /** scratch: the source */
+        source?: string;
+      };
     };
     output: Schemas["AgentRun"];
   };
@@ -14625,6 +14667,8 @@ export interface Ops {
       limit?: number;
       /** `inv_` id from scripts.scratch_run */
       run_id: string;
+      /** wait up to this long for the run to finish before answering */
+      wait_ms?: number;
     };
     output: Schemas["ScriptsScratchEvents"]; page: "events";
   };
@@ -16229,7 +16273,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "scripts.scratch_cancel": {"method":"POST","path":"/api/v1/environments/{env_id}/scratch_runs/{run_id}/cancel","pathParams":["env_id","run_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"scripts:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.scratch_promote": {"method":"POST","path":"/api/v1/environments/{env_id}/scratch_runs/promote","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:write","scope":"environment","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.scratch_run": {"method":"POST","path":"/api/v1/environments/{env_id}/scratch_runs","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:write","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
-  "scripts.scratch_stream": {"method":"GET","path":"/api/v1/environments/{env_id}/scratch_runs/{run_id}/stream","pathParams":["env_id","run_id"],"query":{"after":"number","limit":"number"},"body":false,"stream":false,"page":"events","permission":"scripts:write","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "scripts.scratch_stream": {"method":"GET","path":"/api/v1/environments/{env_id}/scratch_runs/{run_id}/stream","pathParams":["env_id","run_id"],"query":{"after":"number","limit":"number","wait_ms":"number"},"body":false,"stream":false,"page":"events","permission":"scripts:write","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "scripts.test": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/test","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:write","scope":"environment","risk":"read","confirm":"never","dryRun":true,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.test_cases": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/test_cases","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:write","scope":"environment","risk":"read","confirm":"never","dryRun":true,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.typecheck": {"method":"POST","path":"/api/v1/projects/{project_id}/script_typecheck","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},

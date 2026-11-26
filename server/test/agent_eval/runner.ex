@@ -45,7 +45,7 @@ defmodule Ket.AgentEval.Runner do
   # -- cases --------------------------------------------------------------------------------------------------------
 
   @doc """
-  The cases, sorted by id, filtered by the `--only` globs (comma separated, nil = all). The `scripts/` cases
+  The cases, sorted by id, filtered by the `--only` globs (comma separated, nil = all). The `scripts/` and `scratchpad/` cases
   (seeded events and scripts, workerd) run in `scripts_eval_test.exs` (#112).
   shortcut: that suite has no live mode yet; fold it in here when it gets one.
   """
@@ -53,7 +53,7 @@ defmodule Ket.AgentEval.Runner do
     [@root, "cases", "**", "*.yaml"]
     |> Path.join()
     |> Path.wildcard()
-    |> Enum.reject(&String.starts_with?(Path.relative_to(&1, Path.join(@root, "cases")), "scripts/"))
+    |> Enum.reject(&String.starts_with?(Path.relative_to(&1, Path.join(@root, "cases")), ["scripts/", "scratchpad/"]))
     |> Enum.sort()
     |> Enum.map(&load_case/1)
     |> Enum.filter(&EvalTask.selected?(&1["id"], only))

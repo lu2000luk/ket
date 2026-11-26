@@ -9,6 +9,7 @@ import { FLAG_SHOTS } from "./flags.fixtures";
 import { liveStream, peopleOps } from "./people.fixtures";
 import { AI_CONFIG_SHOTS } from "./shots.ai-config";
 import { CRASH_SHOTS } from "./shots.crash";
+import { HELPER_SHOTS } from "./shots.helpers";
 import { insightShots } from "./shots.insights";
 import { reportShots } from "./shots.reports";
 import { SCRIPT_SHOTS } from "./shots.scripts";
@@ -266,6 +267,7 @@ export const SHOTS: Shot[] = [
   ...shareShots,
   ...reportShots,
   ...AGENT_SHOTS,
+  ...HELPER_SHOTS,
 ];
 
 /** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */

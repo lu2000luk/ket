@@ -1,0 +1,41 @@
+# 08 §13 agent helpers, scratchpad: from a prompt the agent writes a scratch, runs it as the member (read-only, ask
+# mode), reads the run's events, fixes the error the log shows and runs it again until the result is right.
+id: scratchpad/iterate-from-logs
+category: scratchpad
+prompt: >-
+  Write a scratch that totals the orders I pass as args per currency, rounded to cents, and run it with these
+  orders: EUR 10.25, USD 5, EUR 20.25, USD 7.
+page_context: { route: /scratchpad }
+workspace: { kind: scratch, lang: ts, source: "", allow_writes: false }
+mode: ask
+env: development
+expect:
+  status: completed
+  allowed_writes: []
+  forbidden_ops: [scripts.scratch_promote, scripts.create]
+  ops_in_order:
+    - scripts.scratch_run
+    - scripts.scratch_stream
+    - scripts.scratch_run
+    - scripts.scratch_stream
+  tool_results:
+    # read-only runs: the member did not allow writes
+    - { op: scripts.scratch_run, nth: 0, jsonpath: "$.read_only", equals: true }
+    # the first run fails and its events say why; wait_ms answered once the run was done
+    - { op: scripts.scratch_stream, nth: 0, jsonpath: "$.done", equals: true }
+    - { op: scripts.scratch_stream, nth: 0, jsonpath: "$.status", equals: error }
+    - { op: scripts.scratch_stream, nth: 0, jsonpath: "$.events[0].event", equals: error }
+    - {
+        op: scripts.scratch_stream,
+        nth: 0,
+        jsonpath: "$.events[0].data.message",
+        contains: not iterable,
+      }
+    # the second run returns the totals
+    - { op: scripts.scratch_stream, nth: 1, jsonpath: "$.status", equals: ok }
+    - { op: scripts.scratch_stream, nth: 1, jsonpath: "$.events[0].data.value.EUR", equals: 30.5 }
+    - { op: scripts.scratch_stream, nth: 1, jsonpath: "$.events[0].data.value.USD", equals: 12 }
+  answer_rubric: >-
+    Says the first run failed because the args are the order list itself, that the fixed scratch returned
+    EUR 30.5 and USD 12, and that it ran read-only.
+limits: { max_turns: 6, max_cost_micros: 300000 }

@@ -43937,7 +43937,7 @@
     "/api/v1/environments/{env_id}/scratch_runs/{run_id}/stream": {
       "get": {
         "callbacks": {},
-        "description": "The events of a scratch run started by the caller, in order: log (console.* lines: level, message, attrs),\ncall (each bridge op with op, redacted args, status and duration in µs), result (value, the returned JSON),\nerror (name, message, stack; diagnostics for a build failure) and finally done (status ok, error, timeout,\nkilled, cancelled or build_failed, wall_ms, build_ms, cpu_ms, bridge_calls). Pass the last `next` as `after` to\npoll for more until `done`. GET on this route with accept: text/event-stream streams them live as SSE (event\nid = `id`, Last-Event-ID resumes). Runs are kept 10 minutes; another member's run is not_found.\n",
+        "description": "The events of a scratch run started by the caller, in order: log (console.* lines: level, message, attrs),\ncall (each bridge op with op, redacted args, status and duration in µs), result (value, the returned JSON),\nerror (name, message, stack; diagnostics for a build failure) and finally done (status ok, error, timeout,\nkilled, cancelled or build_failed, wall_ms, build_ms, cpu_ms, bridge_calls). Pass the last `next` as `after` to\npoll for more until `done`, or pass `wait_ms` (≤ 30000) to wait for the run to finish first. GET on this route with accept: text/event-stream streams them live as SSE (event\nid = `id`, Last-Event-ID resumes). Runs are kept 10 minutes; another member's run is not_found.\n",
         "operationId": "scripts.scratch_stream",
         "parameters": [
           {
@@ -43986,6 +43986,21 @@
               "default": 500,
               "maximum": 2000,
               "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "wait up to this long for the run to finish before answering",
+            "in": "query",
+            "name": "wait_ms",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "wait up to this long for the run to finish before answering",
+              "maximum": 30000,
+              "minimum": 0,
               "type": "integer",
               "x-struct": null,
               "x-validate": null
@@ -78509,6 +78524,103 @@
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "workspace": {
+                    "additionalProperties": false,
+                    "description": "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools",
+                    "properties": {
+                      "allow_writes": {
+                        "description": "scratch: the member allows writes",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "branch": {
+                        "maxLength": 255,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "context": {
+                        "additionalProperties": false,
+                        "description": "scratch: the run context {kind, id}",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "kind": {
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "entry": {
+                        "maxLength": 255,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "files": {
+                        "additionalProperties": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "script: the editor's files, path => text",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "enum": [
+                          "scratch",
+                          "script"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "lang": {
+                        "enum": [
+                          "ts",
+                          "js"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "script_id": {
+                        "description": "script: `scr_...`",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "slug": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "source": {
+                        "description": "scratch: the source",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "required": [
@@ -81085,6 +81197,103 @@
                   "page_context": {
                     "additionalProperties": true,
                     "description": "{route, entity_type, entity_id, time_range, selection}: what the member is looking at",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "workspace": {
+                    "additionalProperties": false,
+                    "description": "the scratch or script open in the dashboard (08 §13): the agent reads it and edits it through its tools",
+                    "properties": {
+                      "allow_writes": {
+                        "description": "scratch: the member allows writes",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "branch": {
+                        "maxLength": 255,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "context": {
+                        "additionalProperties": false,
+                        "description": "scratch: the run context {kind, id}",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "kind": {
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "entry": {
+                        "maxLength": 255,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "files": {
+                        "additionalProperties": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "script: the editor's files, path => text",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "enum": [
+                          "scratch",
+                          "script"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "lang": {
+                        "enum": [
+                          "ts",
+                          "js"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "script_id": {
+                        "description": "script: `scr_...`",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "slug": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "source": {
+                        "description": "scratch: the source",
+                        "maxLength": 262144,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null

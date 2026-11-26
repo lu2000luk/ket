@@ -100,3 +100,16 @@ recorded model answers in `bench/agent-evals/cassettes/<id>.json`. They replay t
 `bench/mock-provider` at no model cost: `MIX_ENV=test mix test test/agent_eval`. The prompt → insight cases with SQL and
 transforms are `bench/agent-evals/cases/insights_sql/*.json`: the escalated run's turns come from the same cassette
 and its ClickHouse reads from the case's `tool_replay`.
+
+## In the scratchpad and the script editor
+
+Both pages have an **Agent** tab next to their output (⌘J opens it there). It works on what you see: every message
+carries the scratch or the editor's files, unsaved edits included.
+
+- **Scratchpad**: describe what the scratch should do. The agent writes it into your editor, runs it as you, reads
+  the console and fixes it until it does what you asked (each version it runs replaces the editor text; *Restore
+  yours* brings back what you had). Runs are read-only. With *Allow writes* on, the agent may ask to run with
+  writes: that run is an approval card first, and in production approving it is the confirmation.
+- **Script editor**: the agent type-checks a change and proposes it as a version. The card shows the diff against
+  your editor; *Accept into editor* puts the files in your buffer (Save commits them, Deploy ships them) and keeps
+  the version for tests, which the agent runs on real events before it may propose a deploy.

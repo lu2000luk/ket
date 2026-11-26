@@ -185,7 +185,14 @@ defmodule Ket.Ops.Scripts.ScratchStream do
             default: 0,
             description: "last event id seen"
           },
-          limit: %Schema{type: :integer, minimum: 1, maximum: 2_000, default: 500}
+          limit: %Schema{type: :integer, minimum: 1, maximum: 2_000, default: 500},
+          wait_ms: %Schema{
+            type: :integer,
+            minimum: 0,
+            maximum: 30_000,
+            default: 0,
+            description: "wait up to this long for the run to finish before answering"
+          }
         },
         [:run_id]
       )
@@ -211,7 +218,7 @@ defmodule Ket.Ops.Scripts.ScratchStream do
     call (each bridge op with op, redacted args, status and duration in µs), result (value, the returned JSON),
     error (name, message, stack; diagnostics for a build failure) and finally done (status ok, error, timeout,
     killed, cancelled or build_failed, wall_ms, build_ms, cpu_ms, bridge_calls). Pass the last `next` as `after` to
-    poll for more until `done`. GET on this route with accept: text/event-stream streams them live as SSE (event
+    poll for more until `done`, or pass `wait_ms` (≤ 30000) to wait for the run to finish first. GET on this route with accept: text/event-stream streams them live as SSE (event
     id = `id`, Last-Event-ID resumes). Runs are kept 10 minutes; another member's run is not_found.
     """,
     permission: "scripts:write",
@@ -260,8 +267,18 @@ defmodule Ket.Ops.Scripts.ScratchStream do
     env = opts[:target].env_id
 
     case opts[:subscribe] do
-      true -> Scratch.subscribe(actor, env, input.run_id, input.after || 0)
-      _ -> Scratch.events(actor, env, input.run_id, input.after || 0, input.limit || 500)
+      true ->
+        Scratch.subscribe(actor, env, input.run_id, input.after || 0)
+
+      _ ->
+        Scratch.wait(
+          actor,
+          env,
+          input.run_id,
+          input.after || 0,
+          input.limit || 500,
+          input.wait_ms || 0
+        )
     end
   end
 end

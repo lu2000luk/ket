@@ -17,6 +17,9 @@ defmodule Ket.Agent.Tools do
   | `auto` | runs | runs (non-production env) | pending |
   | `dry_run` | runs | runs with `dry_run: true` (refused if the Op cannot simulate) | same |
 
+  A `scripts.scratch_run` with `allow_writes` counts as a change (08 §13 agent helpers): a card in propose and auto,
+  refused in ask and dry run.
+
   A pending call is an approval card the member decides (#111; the run goes `awaiting_approval`); in auto mode a
   write the Ops gate still guards (a project-wide Op counts as production) becomes one too. A call the model makes
   with `dry_run: true` on an Op that supports it always runs. `ops_call` is judged by the Op it calls. A result over
@@ -523,12 +526,35 @@ defmodule Ket.Agent.Tools do
   defp by_mode(ctx, op, args) do
     case Guards.check(ctx, op, args) do
       :ok ->
-        if op.risk == :read or (op.dry_run and args["dry_run"] == true),
-          do: run_op(ctx, op, args),
-          else: write(ctx.run.mode, ctx, op, args)
+        cond do
+          scratch_writes?(op, args) -> propose_or_refuse(ctx, op, args)
+          op.risk == :read or (op.dry_run and args["dry_run"] == true) -> run_op(ctx, op, args)
+          true -> write(ctx.run.mode, ctx, op, args)
+        end
 
       {:error, %Error{} = e} ->
         {:done, Map.put(error_result(e), "ms", 0)}
+    end
+  end
+
+  # a scratch run is a read Op, but with `allow_writes` its script may change anything the member may (08 §13):
+  # never without the member, so it is a card in every mode that can hold one
+  defp scratch_writes?(%{name: "scripts.scratch_run"}, %{"allow_writes" => true}), do: true
+  defp scratch_writes?(_op, _args), do: false
+
+  defp propose_or_refuse(%{run: %{mode: mode}}, op, _args) when mode in [:ask, :dry_run],
+    do:
+      refused(
+        :forbidden,
+        "this run is in #{mode} mode: #{op.name} with allow_writes would change something; run it read-only"
+      )
+
+  # the member's approval of the card is the production confirmation the scratch needs (03 §22); the card reads as
+  # the write it is, not as the read Op it runs
+  defp propose_or_refuse(ctx, op, args) do
+    case propose(ctx, op, Map.put(args, "confirm", true)) do
+      {:pending, p} -> {:pending, Map.put(p, "risk", "write")}
+      done -> done
     end
   end
 

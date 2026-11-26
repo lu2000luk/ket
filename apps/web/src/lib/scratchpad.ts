@@ -1,5 +1,6 @@
 // Scratchpad (03 §22, 08 §13, R-23): run a script once as yourself. Op names, the run's SSE event shapes, the page
 // context a run starts with, and the browser-only list of recent scratches.
+import { opOf } from "@/lib/agent";
 import type { OpName } from "@/lib/api";
 
 // shortcut: the scratch Ops (#171) are cast until the regenerated OpenAPI/@ket/api routes carry them
@@ -192,4 +193,25 @@ export function clearRecent(envId: string) {
   } catch {
     // blocked storage: nothing to clear
   }
+}
+
+// --- the agent helper (08 §13) ---------------------------------------------------------------------------------
+
+const rec = (v: unknown) =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/** The `scripts.scratch_run` input of an agent tool call, or null for any other call. */
+export function agentScratch(payload: Record<string, unknown>): Record<string, unknown> | null {
+  const input = rec(payload.input);
+  const tool = typeof payload.tool === "string" ? payload.tool : "";
+  if (opOf(tool, input) !== SCRATCH_OPS.run) return null;
+  const args = tool === "ops_call" ? rec(input.input) : input;
+  return typeof args.source === "string" ? args : null;
+}
+
+/** The run id in a `scripts.scratch_run` tool result (the model's wrapped JSON copy). */
+export function scratchRunId(content: unknown): string | null {
+  if (typeof content !== "string") return null;
+  const m = /"run_id":"(inv_[A-Za-z0-9]+)"/.exec(content);
+  return m ? m[1] : null;
 }

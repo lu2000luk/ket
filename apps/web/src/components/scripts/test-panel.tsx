@@ -35,10 +35,13 @@ export function TestPanel({
   script,
   build,
   lastBuild,
+  bare,
 }: {
   script: Script;
   build: () => Promise<ScriptVersion>;
   lastBuild?: ScriptVersion;
+  /** without its title bar (the editor's column tabs name it) */
+  bare?: boolean;
 }) {
   const { project, env } = useScope();
   const api = useApi();
@@ -97,12 +100,14 @@ export function TestPanel({
 
   return (
     <section aria-label={t("test.title")} className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
-        <FlaskConical aria-hidden className="size-3.5 text-muted-foreground" />
-        <h2 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
-          {t("test.title")}
-        </h2>
-      </div>
+      {!bare && (
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
+          <FlaskConical aria-hidden className="size-3.5 text-muted-foreground" />
+          <h2 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
+            {t("test.title")}
+          </h2>
+        </div>
+      )}
       <div className="@container min-h-0 flex-1 overflow-auto">
         <div className="grid gap-4 p-3 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @3xl:gap-6 @3xl:p-4">
           <div className="flex min-w-0 flex-col gap-4">

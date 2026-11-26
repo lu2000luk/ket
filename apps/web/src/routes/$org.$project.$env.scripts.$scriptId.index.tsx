@@ -1,21 +1,28 @@
 // Script editor (08 §2.4, §2.5; 03 §21.4): Monaco with @ket/script-types and the project overlay, a file tree of
 // `scripts/<slug>/` on the picked branch (`?branch=`, default `env/<env>`), Save = a commit to that branch,
-// Deploy = a build plus `scripts.deploy` (a commit on `env/<env>`), and the test panel (fixture or replay).
+// Deploy = a build plus `scripts.deploy` (a commit on `env/<env>`), and beside the code the test panel (fixture or
+// replay) or the agent helper (08 §13): it proposes changes as versions whose diff against the buffer the member
+// accepts into the editor, and tests them before any deploy.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import {
   CircleAlert,
   FileCode2,
   FilePlus,
+  FlaskConical,
   GitBranch,
   Info,
   Rocket,
   Save,
+  Sparkles,
   Split,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AgentHelper, canUseHelper } from "@/components/agent/helper";
+import { UnifiedDiff } from "@/components/agent/parts";
+import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
 import { CodeEditor } from "@/components/scripts/editor-loader";
 import { useBase } from "@/components/scripts/parts";
@@ -44,7 +51,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import {
+  type AgentEvent,
+  acceptedFiles,
+  type ProposalView,
+  textFiles,
+  VERSION_CREATE,
+} from "@/lib/agent";
 import { type Api, ApiError, invalidateOp, useApi, useOpQuery } from "@/lib/api";
+import { filesDiff } from "@/lib/diff";
 import { formatNumber, t } from "@/lib/i18n";
 import {
   branchRoutes,
@@ -144,8 +160,55 @@ function pathError(raw: string, existing: string[]): string | null {
 const branchError = (name: string): string | null =>
   isEnvBranch(name) ? t("editor.branch_env") : null;
 
+const SIDE_KEY = "ket.editor.side";
+type Side = "tests" | "agent";
+function loadSide(): Side {
+  try {
+    return localStorage.getItem(SIDE_KEY) === "agent" ? "agent" : "tests";
+  } catch {
+    return "tests";
+  }
+}
+
+/** A proposed version against the editor buffer: per file, its hunks (08 §13 "proposes diffs"). */
+function BufferDiff({ base, proposal }: { base: Record<string, string>; proposal: ProposalView }) {
+  const next = textFiles(proposal.input.files) ?? {};
+  if (proposal.status === "applied")
+    return (
+      <p className="text-meta text-success-foreground">
+        {t("helper.accepted_note", { n: Object.keys(next).length })}
+      </p>
+    );
+  const diffs = filesDiff(base, next);
+  if (diffs.length === 0)
+    return <p className="text-meta text-muted-foreground">{t("helper.no_changes")}</p>;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <p className="text-meta text-muted-foreground">{t("helper.diff_against_buffer")}</p>
+      {diffs.map((d) => (
+        <div key={d.path} className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 items-center gap-2 text-meta">
+            <FileCode2 aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 truncate font-mono text-mono" title={d.path}>
+              {d.path}
+            </span>
+            {d.status === "added" && (
+              <span className="text-muted-foreground">{t("helper.file_added")}</span>
+            )}
+            <span className="ms-auto shrink-0 tabular-nums">
+              <span className="text-success-foreground">+{d.added}</span>{" "}
+              <span className="text-destructive-foreground">−{d.removed}</span>
+            </span>
+          </div>
+          <UnifiedDiff diff={d.unified} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function EditorPage() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env, me } = Route.useRouteContext();
   const search = Route.useSearch();
   const navigate = useNavigate();
   const base = useBase();
@@ -251,6 +314,65 @@ function EditorPage() {
   });
   const current =
     active && active in files ? active : (paths.find((p) => /^index\.[jt]s$/.test(p)) ?? paths[0]);
+
+  // the column beside the code: Tests or the agent helper (remembered per viewer)
+  const [side, setSideState] = useState<Side>(loadSide);
+  const setSide = (v: Side) => {
+    setSideState(v);
+    try {
+      localStorage.setItem(SIDE_KEY, v);
+    } catch {
+      // blocked storage: the choice lasts for this page only
+    }
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: setSide only sets state and storage
+  const focusHelper = useCallback(() => setSide("agent"), []);
+
+  // a card the member approved is the accepted diff: its files replace the buffer's (Save commits them)
+  function onAgentEvents(fresh: AgentEvent[], all: AgentEvent[]) {
+    for (const e of fresh) {
+      if (e.type !== "proposal.resolved" || e.payload.status !== "applied") continue;
+      const next = acceptedFiles(all, String(e.payload.proposal_id ?? ""));
+      if (!next) continue;
+      setEdits((x) => ({ ...x, ...next }));
+      setDeleted((d) => d.filter((p) => !(p in next)));
+      toast.success(
+        t("helper.accepted", { n: Object.keys(next).length }),
+        t("helper.accepted_body"),
+      );
+    }
+  }
+
+  const workspace: AgentWorkspace = {
+    kind: "script",
+    label: t("helper.files_attached", { n: paths.length }),
+    snapshot: () => ({
+      kind: "script",
+      script_id: script.data?.id ?? "",
+      slug,
+      branch,
+      entry: paths.find((p) => /^index\.[jt]s$/.test(p)) ?? "index.ts",
+      files,
+    }),
+    preview: (p) =>
+      p.op === VERSION_CREATE && textFiles(p.input.files) ? (
+        <BufferDiff base={files} proposal={p} />
+      ) : null,
+    approveLabel: (p) => (p.op === VERSION_CREATE ? t("helper.accept_into_editor") : undefined),
+  };
+  const suggestions: HelperSuggestion[] = [
+    {
+      label: t("helper.script_suggest_review"),
+      text: t("helper.script_suggest_review"),
+      send: true,
+    },
+    {
+      label: t("helper.script_suggest_test"),
+      text: t("helper.script_suggest_test"),
+      send: true,
+    },
+    { label: t("helper.script_suggest_change"), text: t("helper.script_suggest_change_seed") },
+  ];
 
   async function build(): Promise<ScriptVersion> {
     const v = await buildVersion(
@@ -365,6 +487,7 @@ function EditorPage() {
   const choices = Array.from(new Set([branch, envBranch(env.slug), ...branches]));
   const pending = changed.length + removed.length;
   const errors = diagnostics.filter((d) => d.severity !== "warning").length;
+  const helper = canUseHelper(project);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -738,7 +861,9 @@ function EditorPage() {
                   </span>
                 </span>
               ) : (
-                <span>{t("editor.not_built")}</span>
+                <span className="min-w-0 truncate" title={t("editor.not_built")}>
+                  {t("editor.not_built")}
+                </span>
               )}
               {errors > 0 && (
                 <span className="text-destructive-foreground tabular-nums">
@@ -753,8 +878,53 @@ function EditorPage() {
           </section>
         </div>
         {script.data && (
-          <div className="min-w-0 overflow-hidden rounded-xl border bg-card xl:h-[calc(100dvh-17rem)] xl:min-h-[560px]">
-            <TestPanel script={script.data} build={build} lastBuild={lastBuild} />
+          <div
+            className={cn(
+              "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card xl:h-[calc(100dvh-17rem)] xl:min-h-[560px]",
+              helper && side === "agent" && "h-[640px]",
+            )}
+          >
+            {helper && (
+              <div className="flex h-10 shrink-0 items-center border-b px-2">
+                <Tabs
+                  value={side}
+                  onValueChange={(v) => setSide(v === "agent" ? "agent" : "tests")}
+                >
+                  <TabsList size="sm">
+                    <TabsTab value="tests">
+                      <FlaskConical aria-hidden className="size-4" />
+                      {t("test.title")}
+                    </TabsTab>
+                    <TabsTab value="agent">
+                      <Sparkles aria-hidden className="size-4" />
+                      {t("helper.title")}
+                    </TabsTab>
+                  </TabsList>
+                </Tabs>
+              </div>
+            )}
+            <div hidden={helper && side !== "tests"} className="min-h-0 flex-1">
+              <TestPanel script={script.data} build={build} lastBuild={lastBuild} bare={helper} />
+            </div>
+            {helper && (
+              // mounted while hidden: a card approved earlier still lands in the buffer from the Tests tab
+              <div hidden={side !== "agent"} className="min-h-0 flex-1">
+                <AgentHelper
+                  org={org}
+                  project={project}
+                  env={env}
+                  memberId={me.member.id}
+                  workspace={workspace}
+                  storageKey={`script:${script.data.id}`}
+                  context={null}
+                  suggestions={suggestions}
+                  introTitle={t("helper.script_title")}
+                  introBody={t("helper.script_body")}
+                  onFresh={onAgentEvents}
+                  onFocusRequest={focusHelper}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

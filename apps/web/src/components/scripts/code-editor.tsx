@@ -43,7 +43,7 @@ ts.typescriptDefaults.addExtraLib(REMOTE_MODULES, "file:///node_modules/@ket/rem
 ts.javascriptDefaults.addExtraLib(REMOTE_MODULES, "file:///node_modules/@ket/remote-modules.d.ts");
 
 // the runtime has console.* (workerd; a scratch run streams it), and a scratch source is a function body, so a
-// top-level `return` (TS1108) is fine there; a script that does it gets the server build's diagnostic instead
+// top-level `return` (TS1108) and `await` (TS1375, TS1378: the body is async) are fine there; a script that does it gets the server build's diagnostic instead
 const RUNTIME_GLOBALS = `declare var console: {
   log(...a: unknown[]): void; info(...a: unknown[]): void; warn(...a: unknown[]): void;
   error(...a: unknown[]): void; debug(...a: unknown[]): void;
@@ -51,7 +51,10 @@ const RUNTIME_GLOBALS = `declare var console: {
 `;
 for (const d of [ts.typescriptDefaults, ts.javascriptDefaults]) {
   d.addExtraLib(RUNTIME_GLOBALS, "file:///node_modules/@ket/runtime-globals.d.ts");
-  d.setDiagnosticsOptions({ ...d.getDiagnosticsOptions(), diagnosticCodesToIgnore: [1108] });
+  d.setDiagnosticsOptions({
+    ...d.getDiagnosticsOptions(),
+    diagnosticCodesToIgnore: [1108, 1375, 1378],
+  });
 }
 
 let overlay: monaco.IDisposable[] = [];

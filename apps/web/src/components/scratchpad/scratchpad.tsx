@@ -3,8 +3,10 @@
 // Nothing is stored server side but an audit row; recent scratches stay in this browser (per env).
 // Used by the `/scratchpad` page and the command-palette overlay, so it takes its scope as props.
 import { useNavigate } from "@tanstack/react-router";
-import { Braces, Play, Square, Timer, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Braces, Play, Sparkles, Square, Timer, Undo2, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { AgentHelper, canUseHelper } from "@/components/agent/helper";
+import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
 import { CodeEditor } from "@/components/scripts/editor-loader";
 import { ConfirmDialog, JsonField, parseJson } from "@/components/scripts/parts";
 import { Spans } from "@/components/scripts/test-panel";
@@ -33,9 +35,11 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import type { AgentEvent } from "@/lib/agent";
 import { ApiError, useApi } from "@/lib/api";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import {
+  agentScratch,
   callDur,
   callSpans,
   clearRecent,
@@ -51,6 +55,7 @@ import {
   SCRATCH_OPS,
   SCRATCH_PERMISSION,
   type ScratchContext,
+  scratchRunId,
   streamPath,
   toEntry,
 } from "@/lib/scratchpad";
@@ -77,6 +82,16 @@ function loadDraft(key: string): string | null {
     return null;
   }
 }
+const SIDE_KEY = "ket.scratchpad.side";
+type Side = "output" | "agent";
+const loadSide = (): Side => (loadDraft(SIDE_KEY) === "agent" ? "agent" : "output");
+const saveSide = (s: Side) => {
+  try {
+    localStorage.setItem(SIDE_KEY, s);
+  } catch {
+    // blocked storage: the choice lasts for this page only
+  }
+};
 
 export function Scratchpad({
   org,
@@ -84,12 +99,15 @@ export function Scratchpad({
   env,
   initialContext,
   className,
+  memberId,
 }: {
   org: MeOrg;
   project: MeProject;
   env: MeEnv;
   initialContext?: ScratchContext;
   className?: string;
+  /** the signed-in member: shows the agent helper beside the console (the page, not the palette overlay) */
+  memberId?: string;
 }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -111,6 +129,16 @@ export function Scratchpad({
   const [tab, setTab] = useState("console");
   const [recent, setRecent] = useState<Recent[]>(() => loadRecent(env.id));
   const [promoting, setPromoting] = useState(false);
+  const helper = !!memberId && canUseHelper(project);
+  const [side, setSideState] = useState<Side>(() => (helper ? loadSide() : "output"));
+  const setSide = (v: Side) => {
+    setSideState(v);
+    saveSide(v);
+  };
+  // the source the agent last ran is in the editor; `mine` is the member's text it replaced (Restore)
+  const [byAgent, setByAgent] = useState(false);
+  const mine = useRef<string | null>(null);
+  const agentCalls = useRef(new Map<string, number>());
   const stream = useRef<AbortController | null>(null);
   const statusRef = useRef(status);
   statusRef.current = status;
@@ -258,12 +286,86 @@ export function Scratchpad({
     }
   }
 
+  // the agent's work, as it happens (08 §13): each scratch it runs goes into the editor, and its run's events into
+  // the console (the run belongs to this member, so its stream is ours to read)
+  function onAgentEvents(fresh: AgentEvent[]) {
+    for (const e of fresh) {
+      const callId = String(e.payload.call_id ?? "");
+      if (e.type === "tool.start") {
+        const args = agentScratch(e.payload);
+        if (!args) continue;
+        agentCalls.current.set(callId, e.at);
+        if (!byAgent && mine.current === null) mine.current = source;
+        setSource(String(args.source));
+        setLang(args.lang === "js" ? "js" : "ts");
+        setByAgent(true);
+      } else if (e.type === "tool.result" && agentCalls.current.has(callId) && e.payload.ok) {
+        const id = scratchRunId(e.payload.content);
+        if (!id || LIVE.has(statusRef.current)) continue;
+        setProblem(null);
+        setEntries([]);
+        setRunId(id);
+        setStatus("running");
+        void follow(id, agentCalls.current.get(callId) ?? Date.now());
+      }
+    }
+  }
+
+  function restoreMine() {
+    if (mine.current !== null) setSource(mine.current);
+    mine.current = null;
+    setByAgent(false);
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: setSide only sets state and storage
+  const focusHelper = useCallback(() => setSide("agent"), []);
+
+  const lines = source.split(/\n/).length;
+  const workspace: AgentWorkspace = {
+    kind: "scratch",
+    label: t("helper.scratch_attached", { n: lines }),
+    snapshot: () => ({
+      kind: "scratch",
+      source,
+      lang,
+      allow_writes: allowWrites,
+      ...(context ? { context } : {}),
+    }),
+    preview: (p) =>
+      p.op === SCRATCH_OPS.run && typeof p.input.source === "string" ? (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <p className="text-meta text-warning-foreground">
+            {t(prod ? "helper.writes_card_production" : "helper.writes_card", { env: env.name })}
+          </p>
+          <pre className="max-h-64 overflow-auto rounded-lg border bg-muted px-3 py-2 font-mono text-mono">
+            {p.input.source}
+          </pre>
+        </div>
+      ) : null,
+    approveLabel: (p) => (p.op === SCRATCH_OPS.run ? t("helper.run_with_writes") : undefined),
+  };
+  const suggestions: HelperSuggestion[] = [
+    {
+      label: t("helper.scratch_suggest_users"),
+      text: t("helper.scratch_suggest_users"),
+      send: true,
+    },
+    {
+      label: t("helper.scratch_suggest_explain"),
+      text: t("helper.scratch_suggest_explain"),
+      send: true,
+    },
+    { label: t("helper.scratch_suggest_write"), text: t("helper.scratch_suggest_write_seed") },
+  ];
+
   function restore(r: Recent) {
     if (live) return;
     setSource(r.source);
     setLang(r.lang === "js" ? "js" : "ts");
     setContext(r.context);
     setTab("console");
+    setByAgent(false);
+    mine.current = null;
   }
 
   const tone: Tone =
@@ -424,12 +526,32 @@ export function Scratchpad({
             </Button>
           </p>
         )}
-        <div className="h-[55vh] min-h-64">
+        {byAgent && (
+          <p className="flex min-w-0 items-center gap-2 border-b bg-gray-200 px-3 py-1.5 text-meta">
+            <Sparkles aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">{t("helper.written_by_agent")}</span>
+            {mine.current !== null && (
+              <Button size="xs" variant="ghost" onClick={restoreMine} disabled={live}>
+                <Undo2 aria-hidden />
+                {t("helper.restore_mine")}
+              </Button>
+            )}
+          </p>
+        )}
+        {/* capped: a vh-only height grows without end in a tall window */}
+        <div className="h-[55vh] max-h-[36rem] min-h-64">
           <CodeEditor
             root={`scratch/${env.id}`}
             path={lang === "js" ? "scratch.js" : "scratch.ts"}
             value={source}
-            onChange={setSource}
+            onChange={(v) => {
+              setSource(v);
+              // the member's own edit makes it theirs again
+              if (byAgent) {
+                setByAgent(false);
+                mine.current = null;
+              }
+            }}
             label={t("scratch.source")}
           />
         </div>
@@ -451,18 +573,42 @@ export function Scratchpad({
       </section>
 
       <section
-        aria-label={t("scratch.output")}
-        className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card"
+        aria-label={side === "agent" ? t("helper.title") : t("scratch.output")}
+        className={cn(
+          "flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card",
+          // as tall as the editor beside it (the row's height), scrolling inside
+          "lg:h-0 lg:min-h-full",
+          side === "agent" && "h-[70vh] max-h-[44rem] lg:h-0 lg:max-h-none",
+        )}
       >
         <div
-          className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 text-meta"
+          className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1.5 text-meta"
           aria-live="polite"
         >
-          {statusBadge}
-          {status === "error" && done && typeof done.data.outcome === "string" && (
-            <span className="text-destructive-foreground">{done.data.outcome}</span>
+          {helper && (
+            <Tabs value={side} onValueChange={(v) => setSide(v === "agent" ? "agent" : "output")}>
+              <TabsList size="sm">
+                <TabsTab value="output">
+                  {t("scratch.output_tab")}
+                  {side === "agent" && live && (
+                    <span aria-hidden className="size-1.5 rounded-full bg-info" />
+                  )}
+                </TabsTab>
+                <TabsTab value="agent">
+                  <Sparkles aria-hidden className="size-4" />
+                  {t("helper.title")}
+                </TabsTab>
+              </TabsList>
+            </Tabs>
           )}
-          {runId && (
+          {side === "output" && statusBadge}
+          {side === "output" &&
+            status === "error" &&
+            done &&
+            typeof done.data.outcome === "string" && (
+              <span className="text-destructive-foreground">{done.data.outcome}</span>
+            )}
+          {side === "output" && runId && (
             <code
               className="min-w-0 max-w-full truncate font-mono text-mono text-muted-foreground"
               title={runId}
@@ -470,7 +616,7 @@ export function Scratchpad({
               {runId}
             </code>
           )}
-          {done && typeof done.data.wall_us === "number" && (
+          {side === "output" && done && typeof done.data.wall_us === "number" && (
             <span className="ms-auto text-muted-foreground tabular-nums">
               {t("scratch.times", {
                 cpu: formatUs(Number(done.data.cpu_us ?? 0)),
@@ -479,7 +625,26 @@ export function Scratchpad({
             </span>
           )}
         </div>
-        {problem && (
+        {helper && memberId && (
+          // mounted while hidden: the agent's runs keep reaching the editor and console from the Output tab
+          <div hidden={side !== "agent"} className="min-h-0 flex-1">
+            <AgentHelper
+              org={org}
+              project={project}
+              env={env}
+              memberId={memberId}
+              workspace={workspace}
+              storageKey="scratch"
+              context={null}
+              suggestions={suggestions}
+              introTitle={t("helper.scratch_title")}
+              introBody={t("helper.scratch_body")}
+              onFresh={onAgentEvents}
+              onFocusRequest={focusHelper}
+            />
+          </div>
+        )}
+        {side === "output" && problem && (
           <p
             role="alert"
             className="break-words border-b px-3 py-2 text-body text-destructive-foreground"
@@ -488,9 +653,10 @@ export function Scratchpad({
           </p>
         )}
         <Tabs
+          hidden={side !== "output"}
           value={tab}
           onValueChange={(v) => setTab(String(v))}
-          className="flex min-h-0 flex-1 flex-col gap-0 p-3"
+          className="flex min-h-0 flex-1 flex-col gap-0 overflow-auto p-3"
         >
           <TabsList className="w-fit">
             <TabsTab value="console">{t("scratch.console")}</TabsTab>
