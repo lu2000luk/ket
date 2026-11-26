@@ -8,6 +8,7 @@ import { liveStream, peopleOps } from "./people.fixtures";
 import { SCRIPT_SHOTS } from "./shots.scripts";
 import { FLAG_SHOTS } from "./flags.fixtures";
 import { CRASH_SHOTS } from "./shots.crash";
+import { AI_CONFIG_SHOTS } from "./shots.ai-config";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -246,6 +247,7 @@ export const SHOTS: Shot[] = [
   ...insightShots(ME),
   ...SCRIPT_SHOTS,
   ...CRASH_SHOTS,
+  ...AI_CONFIG_SHOTS,
 ];
 
 /** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */

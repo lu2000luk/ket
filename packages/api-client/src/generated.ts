@@ -1415,13 +1415,23 @@ export interface Schemas {
     /** longest a drain runs after the client left (ms); null = the node default (300 s) */
     drain_max_ms?: number | null;
     env_id?: string;
+    /** AI files TTL (§25.6); null = kept until deleted */
+    files_retention_days?: number | null;
     log_level?: "none" | "metadata" | "full";
+    /** largest media object stored (bytes) */
+    media_max_bytes?: number;
+    /** stored media TTL (default 30) */
+    media_retention_days?: number;
     redact_patterns?: Array<{
       /** placeholder label */
       name?: string;
       /** PCRE, no lookaround */
       pattern: string;
     }>;
+    /** store generated media outputs (04 §24.8) */
+    store_media?: boolean;
+    /** video job TTL (default 120) */
+    video_job_ttl_min?: number;
   };
   AiSpendCurrentOutput: {
     id?: string | null;
@@ -7869,13 +7879,19 @@ export interface Ops {
       drain_max_ms?: number;
       /** Environment id (`env_...`) */
       env_id: string;
+      /** 1..3650 days; 0 keeps files until deleted */
+      files_retention_days?: number;
       log_level?: "none" | "metadata" | "full";
+      media_max_bytes?: number;
+      media_retention_days?: number;
       redact_patterns?: Array<{
         /** placeholder label */
         name?: string;
         /** PCRE, no lookaround */
         pattern: string;
       }>;
+      store_media?: boolean;
+      video_job_ttl_min?: number;
     };
     output: Schemas["AiSettings"];
   };

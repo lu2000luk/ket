@@ -1,7 +1,7 @@
 // Sidebar / palette navigation (08 §2.5, DESIGN.md "Sidebar"): the ONE config of the env sidebar. Each section is a
 // collapsible group (its icon is the rail flyout); items may nest one level (`children`). Area pages add their item
 // here and the layout, rail, palette, shortcut sheet and breadcrumb follow. Only areas whose server side exists
-// today are listed; AI pages, experiments, policies, marketing and the agent join when their pages land. Pages not
+// today are listed; experiments, policies, marketing and the agent join when their pages land. Pages not
 // built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   BookOpen,
   Boxes,
   Braces,
+  Bot,
   Brain,
   Bug,
   ChartLine,
@@ -31,6 +32,7 @@ import {
   Globe,
   Hourglass,
   KeyRound,
+  KeySquare,
   Layers,
   LayoutDashboard,
   ListChecks,
@@ -42,13 +44,17 @@ import {
   MessageSquareText,
   Package,
   Plug,
-  Settings,
   Route,
+  SearchCode,
+  Server,
+  Settings,
   Settings2,
   Share2,
   ShieldCheck,
+  ShieldHalf,
   Sigma,
   SlidersHorizontal,
+  SlidersVertical,
   SquareTerminal,
   Table2,
   Tags,
@@ -74,7 +80,12 @@ export interface NavItem {
   key?: string;
   /** one nested level, indented under this item */
   children?: NavItem[];
+  /** other paths below the env that belong to this item (tabs of one area): breadcrumb and active state */
+  also?: string[];
 }
+
+/** The item's own path and its `also` paths. */
+export const navPaths = (i: NavItem) => [i.to, ...(i.also ?? [])];
 
 export interface NavSection {
   /** stable id: the collapsed state is stored under it */
@@ -145,6 +156,33 @@ export const NAV: NavSection[] = [
       },
       { to: "/policies", label: "nav.policies", icon: Route, perm: "experiments:read" },
       { to: "/behavior", label: "nav.behavior", icon: Brain, perm: "experiments:read" },
+    ],
+  },
+  {
+    id: "ai",
+    label: "nav.ai",
+    icon: Bot,
+    items: [
+      { to: "/ai/providers", label: "nav.ai_providers", icon: Server, perm: "ai:read" },
+      {
+        to: "/ai/models",
+        label: "nav.ai_models",
+        icon: Bot,
+        perm: "ai:read",
+        key: "m",
+        also: ["/ai/catalog", "/ai/presets"],
+      },
+      { to: "/ai/routing", label: "nav.ai_routing", icon: Route, perm: "ai:read" },
+      { to: "/ai/guardrails", label: "nav.ai_guardrails", icon: ShieldHalf, perm: "ai:read" },
+      {
+        to: "/ai/keys",
+        label: "nav.ai_keys",
+        icon: KeySquare,
+        perm: "keys:read",
+        also: ["/ai/budgets"],
+      },
+      { to: "/ai/search-providers", label: "nav.ai_search", icon: SearchCode, perm: "ai:read" },
+      { to: "/ai/settings", label: "nav.ai_settings", icon: SlidersVertical, perm: "ai:read" },
     ],
   },
   {
@@ -299,12 +337,13 @@ export const NAV_ITEMS: NavItem[] = NAV.flatMap((s) => s.items.flatMap(withChild
 /** The item (longest prefix) and section a path below the env belongs to. */
 export function findNav(rest: string): { item: NavItem; section: NavSection } | undefined {
   let best: { item: NavItem; section: NavSection } | undefined;
+  let bestLen = 0;
   for (const section of NAV)
     for (const item of section.items.flatMap(withChildren))
-      if (
-        (rest === item.to || rest.startsWith(`${item.to}/`)) &&
-        (!best || item.to.length > best.item.to.length)
-      )
-        best = { item, section };
+      for (const to of navPaths(item))
+        if ((rest === to || rest.startsWith(`${to}/`)) && (!best || to.length > bestLen)) {
+          best = { item, section };
+          bestLen = to.length;
+        }
   return best;
 }
