@@ -1,0 +1,332 @@
+defmodule Ket.Insights.Dashboards do
+  @moduledoc """
+  Saved dashboards (`dashboards`, `dsh_` ids, project level; 02 §10.9 "Tiles and views", §15 `dashboards.*`).
+
+  A dashboard is a name, a description, an ordered list of `tiles` and dashboard-level `variables`. A tile is
+
+      %{"id" => "t1a2b3c4", "type" => "insight" | "text" | "stat" | "view", "insight_id" => "ins_…",
+        "text" => "markdown", "title" => "…", "w" => 1..12, "h" => 1..8, "viz" => %{...}}
+
+  `insight` draws a saved insight; `stat` shows one number of it (a trend's total, a SQL result's first value);
+  `view` is a SQL insight whose transform returns UiBlocks (until transforms run, the tile shows its untransformed
+  table); `text` is markdown. `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
+  the layout order. `variables` (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`) apply to every
+  tile: AST insights take the date range and interval, SQL insights get them as `{date_from}`/`{date_to}`/
+  `{interval}`/`{filters}` and `params` as their declared params.
+  """
+  use Ket.ID.Schema, prefix: "dsh"
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Ket.{Error, Repo}
+  alias Ket.Insights.Saved
+
+  @type t :: %__MODULE__{}
+
+  @types ~w(insight text stat view)
+  @tile_keys ~w(id type insight_id text title w h viz)
+  @variable_keys ~w(range date_from date_to interval filters params)
+  @intervals ~w(minute hour day week month year)
+  @max_tiles 50
+  @max_text 10_000
+  @max_json 16_384
+
+  schema "dashboards" do
+    field :project_id, Ket.ID.Type, prefix: "prj"
+    field :name, :string
+    field :description, :string
+    field :tiles, Ket.Types.JSON, default: []
+    field :variables, Ket.Types.JSON, default: %{}
+    field :created_by, :string
+    timestamps()
+    field :deleted_at, :utc_datetime_usec
+  end
+
+  @doc false
+  def changeset(d, attrs) do
+    d
+    |> cast(attrs, [:name, :description, :tiles, :variables])
+    |> validate_required([:name])
+    |> validate_length(:name, min: 1, max: 200)
+    |> validate_length(:description, max: 1000)
+  end
+
+  @spec create(String.t(), map, String.t() | nil) :: {:ok, t} | {:error, Error.t()}
+  def create(project_id, attrs, created_by) do
+    with {:ok, attrs} <- checked(project_id, attrs) do
+      %__MODULE__{project_id: project_id, created_by: created_by}
+      |> changeset(attrs)
+      |> Repo.insert()
+      |> result()
+    end
+  end
+
+  @doc "Changes name, description, tiles (the whole list) or variables; fields not in `attrs` are kept."
+  @spec update(String.t(), String.t(), map) :: {:ok, t} | {:error, Error.t()}
+  def update(project_id, id, attrs) do
+    with {:ok, d} <- get(project_id, id),
+         {:ok, attrs} <- checked(project_id, attrs, d.tiles) do
+      d |> changeset(attrs) |> Repo.update() |> result()
+    end
+  end
+
+  @spec delete(String.t(), String.t()) :: {:ok, t} | {:error, Error.t()}
+  def delete(project_id, id) do
+    with {:ok, d} <- get(project_id, id) do
+      d |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() |> result()
+    end
+  end
+
+  @spec get(String.t(), String.t()) :: {:ok, t} | {:error, Error.t()}
+  def get(project_id, id) do
+    with {:ok, id} when is_binary(id) <- Ecto.Type.cast(__schema__(:type, :id), id),
+         %__MODULE__{} = d <- Repo.one(from d in live(project_id), where: d.id == ^id) do
+      {:ok, d}
+    else
+      _ -> {:error, Error.new(:not_found, "dashboard not found")}
+    end
+  end
+
+  @doc "One page of the project's live dashboards, newest first (`Ket.Repo.Page`): `opts` `limit`, `after`."
+  @spec page(String.t(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  def page(project_id, opts),
+    do:
+      Repo.Page.query(
+        live(project_id),
+        [desc: :inserted_at, desc: :id],
+        opts[:limit],
+        opts[:after]
+      )
+
+  @doc "Appends a tile (or puts it at `index`); its id is generated when it has none."
+  @spec add_tile(String.t(), String.t(), map, non_neg_integer() | nil) ::
+          {:ok, t, map} | {:error, Error.t()}
+  def add_tile(project_id, id, tile, index \\ nil) do
+    with {:ok, d} <- get(project_id, id),
+         at = min(index || length(d.tiles), length(d.tiles)),
+         {:ok, d} <- update(project_id, id, %{tiles: List.insert_at(d.tiles, at, tile)}) do
+      {:ok, d, Enum.at(d.tiles, at)}
+    end
+  end
+
+  @spec remove_tile(String.t(), String.t(), String.t()) :: {:ok, t} | {:error, Error.t()}
+  def remove_tile(project_id, id, tile_id) do
+    with {:ok, d} <- get(project_id, id) do
+      case Enum.split_with(d.tiles, &(&1["id"] == tile_id)) do
+        {[], _} -> {:error, Error.new(:not_found, "tile #{tile_id} is not on the dashboard")}
+        {_, rest} -> d |> changeset(%{tiles: rest}) |> Repo.update() |> result()
+      end
+    end
+  end
+
+  @doc """
+  Reorders and resizes the tiles: `layout` is `[%{"id", "w", "h"}]` naming every tile once, in the new order
+  (`w`/`h` optional: kept when left out).
+  """
+  @spec layout(String.t(), String.t(), [map]) :: {:ok, t} | {:error, Error.t()}
+  def layout(project_id, id, layout) do
+    with {:ok, d} <- get(project_id, id),
+         {:ok, tiles} <- relayout(d.tiles, stringify(layout)) do
+      update(project_id, id, %{tiles: tiles})
+    end
+  end
+
+  @spec variables(String.t(), String.t(), map) :: {:ok, t} | {:error, Error.t()}
+  def variables(project_id, id, vars), do: update(project_id, id, %{variables: vars})
+
+  defp live(project_id),
+    do: from(d in __MODULE__, where: d.project_id == ^project_id and is_nil(d.deleted_at))
+
+  defp result({:ok, _} = ok), do: ok
+  defp result({:error, cs}), do: {:error, Error.from_changeset(cs)}
+
+  # ---- checks ----
+
+  defp checked(project_id, attrs, current \\ []) do
+    with {:ok, attrs} <- checked_tiles(project_id, attrs, current) do
+      checked_variables(attrs)
+    end
+  end
+
+  defp checked_tiles(project_id, %{tiles: tiles} = attrs, current) when is_list(tiles) do
+    if length(tiles) > @max_tiles do
+      bad("a dashboard has at most #{@max_tiles} tiles")
+    else
+      with {:ok, tiles} <-
+             each_tile(project_id, stringify(tiles), Map.new(current, &{&1["id"], &1})),
+           do: {:ok, %{attrs | tiles: tiles}}
+    end
+  end
+
+  defp checked_tiles(_project_id, %{tiles: _}, _current), do: bad("tiles is a list")
+
+  defp checked_tiles(_project_id, attrs, _current), do: {:ok, attrs}
+
+  defp each_tile(project_id, tiles, taken) do
+    tiles
+    |> Enum.reduce_while({:ok, [], MapSet.new()}, fn t, {:ok, acc, seen} ->
+      case tile(project_id, t, taken, seen) do
+        {:ok, t} -> {:cont, {:ok, [t | acc], MapSet.put(seen, t["id"])}}
+        err -> {:halt, err}
+      end
+    end)
+    |> case do
+      {:ok, tiles, _} -> {:ok, Enum.reverse(tiles)}
+      err -> err
+    end
+  end
+
+  defp tile(project_id, t, taken, seen) when is_map(t) do
+    t =
+      t
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+      |> Map.put_new("type", "insight")
+      |> Map.put_new_lazy("id", fn -> new_id(taken, seen) end)
+
+    with :ok <- tile_shape(t),
+         :ok <- unique(t["id"], seen),
+         :ok <- tile_target(project_id, t, taken[t["id"]]) do
+      {:ok, Map.merge(%{"w" => default_w(t["type"]), "h" => default_h(t["type"])}, t)}
+    end
+  end
+
+  defp tile(_project_id, _t, _taken, _seen), do: bad("a tile is an object")
+
+  defp tile_shape(t) do
+    cond do
+      map_size(Map.drop(t, @tile_keys)) > 0 ->
+        bad("a tile takes #{Enum.join(@tile_keys, ", ")}")
+
+      t["type"] not in @types ->
+        bad("tile type is one of #{Enum.join(@types, ", ")}")
+
+      not (is_binary(t["id"]) and Regex.match?(~r/\A[A-Za-z0-9_-]{1,32}\z/, t["id"])) ->
+        bad("a tile id is 1 to 32 letters, digits, - or _")
+
+      true ->
+        tile_fields(t)
+    end
+  end
+
+  defp tile_fields(t) do
+    cond do
+      not span?(t["w"], 12) or not span?(t["h"], 8) ->
+        bad("tile w is 1..12 and h is 1..8")
+
+      not optional_string?(t["title"], 200) ->
+        bad("a tile title is a string of at most 200 characters")
+
+      not (is_nil(t["viz"]) or is_map(t["viz"])) ->
+        bad("tile viz is an object")
+
+      true ->
+        :ok
+    end
+  end
+
+  defp span?(nil, _max), do: true
+  defp span?(n, max), do: is_integer(n) and n in 1..max
+
+  defp optional_string?(nil, _max), do: true
+  defp optional_string?(s, max), do: is_binary(s) and String.length(s) <= max
+
+  defp unique(id, seen),
+    do: if(MapSet.member?(seen, id), do: bad("tile id #{id} is used twice"), else: :ok)
+
+  # a tile kept as it was is not checked again (its insight may be gone since: the tile then shows that)
+  defp tile_target(project_id, t, old) do
+    if old && Map.take(old, ~w(type insight_id text)) == Map.take(t, ~w(type insight_id text)),
+      do: :ok,
+      else: target(project_id, t)
+  end
+
+  defp target(_project_id, %{"type" => "text"} = t) do
+    if is_binary(t["text"]) and byte_size(t["text"]) <= @max_text and
+         not Map.has_key?(t, "insight_id"),
+       do: :ok,
+       else: bad("a text tile has text (markdown, at most #{@max_text} bytes) and no insight_id")
+  end
+
+  defp target(project_id, t) do
+    with true <- is_binary(t["insight_id"]) and not Map.has_key?(t, "text"),
+         {:ok, i} <- Saved.get(project_id, t["insight_id"]) do
+      if t["type"] == "view" and i.query["kind"] != "sql",
+        do: bad("a view tile shows a SQL insight"),
+        else: :ok
+    else
+      false -> bad("an #{t["type"]} tile names a saved insight (insight_id) and has no text")
+      {:error, _} -> bad("insight #{t["insight_id"]} is not a saved insight of this project")
+    end
+  end
+
+  defp default_w("stat"), do: 3
+  defp default_w(_), do: 6
+  defp default_h("stat"), do: 1
+  defp default_h("text"), do: 2
+  defp default_h(_), do: 3
+
+  defp new_id(taken, seen) do
+    id = "t" <> Base.encode16(:crypto.strong_rand_bytes(4), case: :lower)
+    if Map.has_key?(taken, id) or MapSet.member?(seen, id), do: new_id(taken, seen), else: id
+  end
+
+  defp relayout(tiles, layout) when is_list(layout) do
+    by_id = Map.new(tiles, &{&1["id"], &1})
+    ids = Enum.map(layout, &(is_map(&1) && &1["id"]))
+
+    cond do
+      not Enum.all?(layout, &(is_map(&1) and map_size(Map.drop(&1, ~w(id w h))) == 0)) ->
+        bad("a layout entry is {id, w, h}")
+
+      Enum.sort(ids) != Enum.sort(Map.keys(by_id)) ->
+        bad("the layout names every tile of the dashboard once")
+
+      true ->
+        {:ok, Enum.map(layout, &Map.merge(by_id[&1["id"]], Map.take(&1, ~w(w h))))}
+    end
+  end
+
+  defp relayout(_tiles, _layout), do: bad("layout is a list")
+
+  defp checked_variables(%{variables: vars} = attrs) when is_map(vars) do
+    vars = stringify(vars)
+
+    cond do
+      map_size(Map.drop(vars, @variable_keys)) > 0 ->
+        bad("dashboard variables are #{Enum.join(@variable_keys, ", ")}")
+
+      byte_size(Jason.encode!(vars)) > @max_json ->
+        bad("dashboard variables are at most #{@max_json} bytes")
+
+      true ->
+        with :ok <- variable_values(vars),
+             do: {:ok, %{attrs | variables: Map.reject(vars, fn {_, v} -> is_nil(v) end)}}
+    end
+  end
+
+  defp checked_variables(%{variables: _}), do: bad("variables is an object")
+  defp checked_variables(attrs), do: {:ok, attrs}
+
+  defp variable_values(vars) do
+    cond do
+      Enum.any?(~w(range date_from date_to), &(not optional_string?(vars[&1], 40))) ->
+        bad("range, date_from and date_to are strings")
+
+      vars["interval"] not in [nil | @intervals] ->
+        bad("interval is one of #{Enum.join(@intervals, ", ")}")
+
+      not (is_nil(vars["filters"]) or is_list(vars["filters"])) ->
+        bad("filters is a list")
+
+      not (is_nil(vars["params"]) or is_map(vars["params"])) ->
+        bad("params is an object")
+
+      true ->
+        :ok
+    end
+  end
+
+  defp stringify(v), do: v |> Jason.encode!() |> Jason.decode!()
+
+  defp bad(msg), do: {:error, Error.new(:invalid_input, msg)}
+end

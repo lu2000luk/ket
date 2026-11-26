@@ -1,0 +1,575 @@
+// One dashboard tile (02 §10.9 "Tiles and views"): a saved insight drawn at the tile's size under the dashboard's
+// variables, one number of it (stat, with the previous period's delta and a sparkline for trends), an SQL view tile
+// (until transforms run: its untransformed table), or markdown text. Each tile loads, fails and retries on its own
+// (DESIGN.md "States": per-widget errors), and its menu opens, refreshes, resizes, moves and removes it.
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Ellipsis,
+  Pencil,
+  RefreshCw,
+  SquareArrowOutUpRight,
+  Trash2,
+} from "lucide-react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { BarList } from "@/components/charts/bar-list";
+import { DataTable } from "@/components/charts/chart-frame";
+import { toColumns } from "@/components/charts/data";
+import { fmtNumber, fmtRatio } from "@/components/charts/format";
+import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
+import type { Range } from "@/components/filter-bar";
+import { renderMarkdown } from "@/components/git/highlight";
+import { KindLabel } from "@/components/insights/kinds";
+import { ResultView, type Viz } from "@/components/insights/result-view";
+import { formatKpi, KpiCard } from "@/components/kpi";
+import { Panel } from "@/components/page";
+import { SqlChart } from "@/components/sql/sql-chart";
+import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { useOpQuery } from "@/lib/api";
+import {
+  type DashboardVariables,
+  SIZES,
+  type Size,
+  sizeOf,
+  type Tile,
+  withVariables,
+} from "@/lib/dashboards";
+import { type MessageKey, t } from "@/lib/i18n";
+import type {
+  FunnelResult,
+  InsightQuery,
+  InsightResult,
+  SavedInsight,
+  TrendsResult,
+} from "@/lib/insights/types";
+import { useInsightQuery } from "@/lib/insights/use-insight-query";
+import { cellText, defaultViz, isNumericType, type SqlResult, type Viz as SqlViz } from "@/lib/sql";
+import { cn } from "@/lib/utils";
+
+/** Grid row height and gap in px (the grid's `auto-rows` and `gap` match). */
+export const ROW_PX = 104;
+export const GAP_PX = 16;
+const HEADER_PX = 44;
+const tilePx = (h: number) => h * ROW_PX + (h - 1) * GAP_PX;
+
+export interface TileContext {
+  envId: string;
+  timeZone: string;
+  range: Range;
+  variables: DashboardVariables;
+  /** `insights.run` variables of SQL tiles (bounds fixed at the last refresh) */
+  sqlVariables: Record<string, unknown>;
+  /** bumps on "Refresh all" */
+  refresh: number;
+}
+
+export interface TileActions {
+  canWrite: boolean;
+  first: boolean;
+  last: boolean;
+  onResize: (size: Size) => void;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+  onEditText: () => void;
+}
+
+export function DashboardTile({
+  tile,
+  insight,
+  insightsLoading,
+  href,
+  ctx,
+  actions,
+}: {
+  tile: Tile;
+  insight: SavedInsight | undefined;
+  insightsLoading: boolean;
+  /** the insight's page (builder or SQL editor) */
+  href?: string;
+  ctx: TileContext;
+  actions: TileActions;
+}) {
+  const [refreshing, setRefreshing] = useState(0);
+  const title =
+    tile.title || insight?.name || (tile.type === "text" ? "" : t("dash.tile_missing_title"));
+  // below `lg` tiles stack (stats two by two) at their content's height; from `lg` they take their grid size
+  const style = { "--w": tile.w, "--h": tile.h } as CSSProperties;
+  const span = cn(
+    tile.type === "stat" ? "col-span-6" : "col-span-12",
+    "lg:[grid-column:span_var(--w)/span_var(--w)] lg:[grid-row:span_var(--h)/span_var(--h)]",
+  );
+  const bodyPx = tilePx(tile.h) - HEADER_PX - GAP_PX;
+  const menu = (
+    <TileMenu
+      tile={tile}
+      href={insight ? href : undefined}
+      actions={actions}
+      onRefresh={tile.type === "text" ? undefined : () => setRefreshing((n) => n + 1)}
+    />
+  );
+  const tick = ctx.refresh + refreshing;
+
+  const body = (() => {
+    if (tile.type === "text") return <Markdown text={tile.text ?? ""} />;
+    if (!insight)
+      return insightsLoading ? (
+        <ChartSkeleton height={Math.max(bodyPx - 8, 40)} />
+      ) : (
+        <EmptyState
+          variant="error"
+          title={t("dash.tile_missing")}
+          description={t("dash.tile_missing_body")}
+          action={
+            actions.canWrite && (
+              <Button size="sm" variant="outline" onClick={actions.onRemove}>
+                {t("dash.remove_tile")}
+              </Button>
+            )
+          }
+        />
+      );
+    return insight.query.kind === "sql" ? (
+      <SqlTileBody tile={tile} insight={insight} ctx={ctx} tick={tick} height={bodyPx} />
+    ) : (
+      <AstTileBody tile={tile} insight={insight} ctx={ctx} tick={tick} height={bodyPx} />
+    );
+  })();
+
+  // a stat, and a text tile without a title, have no header: the menu floats top right
+  if (tile.type === "stat" || (tile.type === "text" && !tile.title))
+    return (
+      <Panel
+        className={cn("relative flex flex-col overflow-hidden", span)}
+        style={style}
+        data-tile={tile.id}
+      >
+        <div className="absolute end-2 top-2 z-10">{menu}</div>
+        {tile.type === "text" ? (
+          <div className="min-h-0 flex-1 overflow-auto p-4 pe-12">{body}</div>
+        ) : (
+          body
+        )}
+      </Panel>
+    );
+
+  return (
+    <Panel
+      className={cn("flex min-w-0 flex-col overflow-hidden", span)}
+      style={style}
+      data-tile={tile.id}
+    >
+      <header className="flex h-11 shrink-0 items-center gap-2 ps-4 pe-2">
+        {title && (
+          <h2 className="min-w-0 truncate text-section" title={title}>
+            {href && insight ? (
+              <Link
+                to={href as "/"}
+                className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {title}
+              </Link>
+            ) : (
+              title
+            )}
+          </h2>
+        )}
+        {insight && tile.w >= 4 && (
+          <KindLabel kind={insight.query.kind} className="shrink-0 text-meta" />
+        )}
+        <div className="ms-auto shrink-0">{menu}</div>
+      </header>
+      <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">{body}</div>
+    </Panel>
+  );
+}
+
+function TileMenu({
+  tile,
+  href,
+  actions,
+  onRefresh,
+}: {
+  tile: Tile;
+  href?: string;
+  actions: TileActions;
+  onRefresh?: () => void;
+}) {
+  const name = tile.title || t("dash.tile");
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("dash.tile_actions", { name })}
+            className="text-muted-foreground"
+          />
+        }
+      >
+        <Ellipsis aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="end" className="min-w-48">
+        {href && (
+          <MenuItem render={<Link to={href as "/"} />}>
+            <SquareArrowOutUpRight aria-hidden />
+            {t("dash.open_insight")}
+          </MenuItem>
+        )}
+        {onRefresh && (
+          <MenuItem onClick={onRefresh}>
+            <RefreshCw aria-hidden />
+            {t("dash.refresh_tile")}
+          </MenuItem>
+        )}
+        {actions.canWrite && (
+          <>
+            {tile.type === "text" && (
+              <MenuItem onClick={actions.onEditText}>
+                <Pencil aria-hidden />
+                {t("dash.edit_text")}
+              </MenuItem>
+            )}
+            <MenuSeparator />
+            <MenuGroup>
+              <MenuGroupLabel>{t("dash.size")}</MenuGroupLabel>
+              <MenuRadioGroup
+                value={sizeOf(tile)}
+                onValueChange={(v: string) => actions.onResize(v as Size)}
+              >
+                {(Object.keys(SIZES) as Size[]).map((s) => (
+                  <MenuRadioItem key={s} value={s}>
+                    {t(`dash.size_${s}` as MessageKey)}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuGroup>
+            <MenuSeparator />
+            <MenuItem disabled={actions.first} onClick={() => actions.onMove(-1)}>
+              <ArrowLeft aria-hidden />
+              {t("dash.move_earlier")}
+            </MenuItem>
+            <MenuItem disabled={actions.last} onClick={() => actions.onMove(1)}>
+              <ArrowRight aria-hidden />
+              {t("dash.move_later")}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem variant="destructive" onClick={actions.onRemove}>
+              <Trash2 aria-hidden />
+              {t("dash.remove_tile")}
+            </MenuItem>
+          </>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** Re-runs `refresh` when `tick` changes after the first render (a tile's or the dashboard's Refresh). */
+function useTick(tick: number, refresh: () => void) {
+  const seen = useRef(tick);
+  useEffect(() => {
+    if (seen.current === tick) return;
+    seen.current = tick;
+    refresh();
+  }, [tick, refresh]);
+}
+
+const seriesName = (s: { label: string; breakdown: string | null }) =>
+  s.breakdown == null ? s.label : `${s.label} · ${s.breakdown || t("insights.none_value")}`;
+const sum = (data: { value: number | null }[]) => data.reduce((a, p) => a + (p.value ?? 0), 0);
+
+function AstTileBody({
+  tile,
+  insight,
+  ctx,
+  tick,
+  height,
+}: {
+  tile: Tile;
+  insight: SavedInsight;
+  ctx: TileContext;
+  tick: number;
+  height: number;
+}) {
+  const { viz: saved, ...ast } = insight.query as InsightQuery & { viz?: Viz };
+  const viz = { ...saved, ...(tile.viz as Viz | undefined) };
+  const stat = tile.type === "stat";
+  const filtersKey = JSON.stringify(ctx.variables.filters ?? []);
+  // the saved query is identified by the insight's version, the dashboard filters by their JSON
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  const sent = useMemo(() => {
+    const q = withVariables(
+      ast as InsightQuery,
+      ctx.range,
+      ctx.variables.interval,
+      ctx.variables.filters,
+    );
+    return stat && q.kind === "trends" ? { ...q, compare: "previous_period" as const } : q;
+  }, [insight.id, insight.updated_at, ctx.range, ctx.variables.interval, filtersKey, stat]);
+  const result = useInsightQuery(ctx.envId, sent);
+  useTick(tick, result.refresh);
+
+  if (result.isError)
+    return <QueryError error={result.error} retry={() => void result.refetch()} className="m-4" />;
+  if (!result.data)
+    return stat ? (
+      <StatValue label={tileLabel(tile, insight)} loading />
+    ) : (
+      <ChartSkeleton height={Math.max(height - 8, 40)} />
+    );
+  const r = result.data;
+  if (stat) return <AstStat label={tileLabel(tile, insight)} result={r} />;
+  return (
+    <div className={cn(result.isFetching && "opacity-60")}>
+      {r.kind === "trends" && viz.type !== "number" && viz.type !== "table" ? (
+        <TrendsChart
+          result={r}
+          mode={(viz.type ?? "line") as TimeSeriesMode}
+          height={height - 36}
+        />
+      ) : r.kind === "funnel" && r.results?.length ? (
+        <FunnelSteps result={r} />
+      ) : (
+        <ResultView
+          result={r}
+          viz={viz}
+          timeZone={(r as { timezone?: string }).timezone ?? ctx.timeZone}
+        />
+      )}
+    </div>
+  );
+}
+
+const tileLabel = (tile: Tile, insight: SavedInsight) => tile.title || insight.name;
+
+/** A funnel in a tile: one bar per step (users), its conversion from the first step beside it. */
+function FunnelSteps({ result: r }: { result: FunnelResult }) {
+  const steps = r.results?.[0]?.steps ?? [];
+  const last = steps.at(-1);
+  return (
+    <div className="flex flex-col gap-3">
+      {last && (
+        <p className="text-meta text-muted-foreground tabular-nums">
+          {t("dash.funnel_summary", {
+            rate: fmtRatio(last.conversion_rate),
+            users: fmtNumber(last.count),
+          })}
+        </p>
+      )}
+      <BarList
+        label={t("insights.chart", { kind: t("kind.funnel") })}
+        format={fmtNumber}
+        rows={steps.map((s) => ({
+          label: `${s.step + 1}. ${s.label}`,
+          value: s.count,
+          note: fmtRatio(s.conversion_rate),
+        }))}
+      />
+    </div>
+  );
+}
+
+function TrendsChart({
+  result: r,
+  mode,
+  height,
+}: {
+  result: TrendsResult;
+  mode: TimeSeriesMode;
+  height: number;
+}) {
+  const shown = r.formula?.length ? r.formula : r.series;
+  const cols = useMemo(
+    () => toColumns(shown.map((s) => ({ label: seriesName(s), data: s.data }))),
+    [shown],
+  );
+  if (!cols.xs.length)
+    return (
+      <p className="py-8 text-center text-muted-foreground text-sm">{t("insights.no_data")}</p>
+    );
+  return (
+    <TimeSeries
+      cols={cols}
+      mode={mode}
+      height={Math.max(height, 80)}
+      label={t("insights.chart", { kind: t("kind.trends") })}
+      interval={r.interval}
+      timeZone={r.timezone}
+    />
+  );
+}
+
+function AstStat({ label, result: r }: { label: string; result: InsightResult }) {
+  if (r.kind === "trends") {
+    const s = r.series[0];
+    const p = r.compare?.[0];
+    return (
+      <StatValue
+        label={label}
+        value={s ? (s.total ?? sum(s.data)) : null}
+        previous={p ? (p.total ?? sum(p.data)) : null}
+        series={s?.data.map((x) => x.value)}
+      />
+    );
+  }
+  if (r.kind === "funnel") {
+    const steps = (r as FunnelResult).results?.[0]?.steps ?? [];
+    const rate = steps.at(-1)?.conversion_rate ?? null;
+    return (
+      <StatValue
+        label={label}
+        value={rate}
+        format={(n) => fmtRatio(n)}
+        exact={(n) => fmtRatio(n)}
+      />
+    );
+  }
+  return <StatValue label={label} value={null} hint={t("dash.stat_unsupported")} />;
+}
+
+function StatValue({
+  label,
+  value,
+  previous,
+  series,
+  format = formatKpi,
+  exact = fmtNumber,
+  loading,
+  hint,
+}: {
+  label: string;
+  value?: number | null;
+  previous?: number | null;
+  series?: (number | null)[];
+  format?: (n: number) => string;
+  exact?: (n: number) => string;
+  loading?: boolean;
+  hint?: string;
+}) {
+  return (
+    <KpiCard
+      label={label}
+      value={value}
+      previous={previous}
+      series={series}
+      format={format}
+      exact={exact}
+      loading={loading}
+      footer={hint && <span className="text-meta text-muted-foreground">{hint}</span>}
+    />
+  );
+}
+
+function SqlTileBody({
+  tile,
+  insight,
+  ctx,
+  tick,
+  height,
+}: {
+  tile: Tile;
+  insight: SavedInsight;
+  ctx: TileContext;
+  tick: number;
+  height: number;
+}) {
+  const q = insight.query as { viz?: SqlViz; transform?: { name: string } };
+  const run = useOpQuery<SqlResult>(
+    "insights.run",
+    {
+      env_id: ctx.envId,
+      id: insight.id,
+      variables: ctx.sqlVariables,
+      ...(ctx.variables.params ? { params: ctx.variables.params } : {}),
+    },
+    { staleTime: 0, refetchOnWindowFocus: false },
+  );
+  useTick(tick, run.refetch);
+  const label = tileLabel(tile, insight);
+
+  if (run.isError)
+    return <QueryError error={run.error} retry={() => void run.refetch()} className="m-4" />;
+  if (!run.data)
+    return tile.type === "stat" ? (
+      <StatValue label={label} loading />
+    ) : (
+      <ChartSkeleton height={Math.max(height - 8, 40)} />
+    );
+  const r = run.data;
+  if (tile.type === "stat") {
+    const col = r.columns.findIndex((c) => isNumericType(c.type));
+    const value = col >= 0 && r.rows[0] ? Number(r.rows[0][col]) : null;
+    return (
+      <StatValue
+        label={label}
+        value={value != null && Number.isFinite(value) ? value : null}
+        series={r.rows.length > 1 && col >= 0 ? r.rows.map((row) => Number(row[col])) : undefined}
+        hint={col < 0 ? t("dash.stat_no_number") : undefined}
+      />
+    );
+  }
+  const viz = (tile.viz as SqlViz | undefined) ?? q.viz ?? defaultViz(r.columns);
+  const table = (
+    <DataTable
+      caption={label}
+      columns={r.columns.map((c) => c.name)}
+      rows={r.rows.slice(0, 200).map((row) => row.map((v) => (v == null ? null : cellText(v))))}
+      numeric={(i) => isNumericType(r.columns[i]?.type ?? "")}
+    />
+  );
+  return (
+    <div className={cn("flex flex-col gap-3", run.isFetching && "opacity-60")}>
+      {tile.type === "view" && (
+        <Alert variant="info">
+          <AlertDescription>
+            {q.transform
+              ? t("dash.view_untransformed", { name: q.transform.name })
+              : t("dash.view_no_transform")}
+          </AlertDescription>
+        </Alert>
+      )}
+      {tile.type !== "view" && viz && viz.type !== "table" && viz.x && viz.y?.length ? (
+        <SqlChart result={r} viz={viz} label={label} height={height - 36} timeZone={ctx.timeZone} />
+      ) : (
+        table
+      )}
+    </div>
+  );
+}
+
+function Markdown({ text }: { text: string }): ReactNode {
+  const [html, setHtml] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    renderMarkdown(text)
+      .then((h) => live && setHtml(h))
+      .catch(() => live && setHtml(null));
+    return () => {
+      live = false;
+    };
+  }, [text]);
+  if (!text.trim()) return <p className="text-muted-foreground text-sm">{t("dash.text_empty")}</p>;
+  if (html === null) return <p className="whitespace-pre-wrap text-body">{text}</p>;
+  return (
+    <div
+      className="markdown max-w-none text-body"
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify in renderMarkdown
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}

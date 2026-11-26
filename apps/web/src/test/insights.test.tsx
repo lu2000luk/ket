@@ -257,12 +257,19 @@ describe("saved insights", () => {
     });
     const { findByRole, user, queryByRole } = renderRoute(`${BASE}/insights`, { api });
     const table = await findByRole("table", { name: "Insights" });
-    expect(within(table).getByRole("link", { name: "Signups" }).getAttribute("href")).toBe(
-      `${BASE}/insights/ins_9`,
+    expect(
+      within(table)
+        .getByRole("link", { name: /^Signups/ })
+        .getAttribute("href"),
+    ).toBe(`${BASE}/insights/ins_9`);
+    // a SQL insight opens in the SQL editor
+    expect(within(table).getByRole("link", { name: /^Raw/ }).getAttribute("href")).toBe(
+      `${BASE}/sql?insight=ins_2`,
     );
     await user.type(await findByRole("searchbox", { name: "Search" }), "raw");
-    expect(queryByRole("link", { name: "Signups" })).toBeNull();
-    await user.click(await findByRole("button", { name: "Delete Raw" }));
+    expect(queryByRole("link", { name: /^Signups/ })).toBeNull();
+    await user.click(await findByRole("button", { name: "Actions for Raw" }));
+    await user.click(await findByRole("menuitem", { name: "Delete insight" }));
     await user.click(
       within(await findByRole("alertdialog")).getByRole("button", { name: "Delete insight" }),
     );
@@ -297,19 +304,13 @@ describe("saved insights", () => {
     );
   });
 
-  it("a SQL insight shows its query and run result", async () => {
+  it("a SQL insight opens in the SQL editor", async () => {
     const api = apiWith({
       "insights.get": saved({ kind: "sql", dialect: "ketql", query: "SELECT event FROM events" }),
-      "insights.run": () => ({
-        columns: [{ name: "event" }],
-        rows: [["signup"]],
-        sql: "",
-        meta: {},
-      }),
     });
-    const { findByText, findByRole } = renderRoute(`${BASE}/insights/ins_9`, { api });
-    expect(await findByText("SELECT event FROM events")).toBeTruthy();
-    expect(within(await findByRole("table", { name: "Result" })).getByText("signup")).toBeTruthy();
+    const { router } = renderRoute(`${BASE}/insights/ins_9`, { api });
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/sql`));
+    expect(router.state.location.search).toEqual({ insight: "ins_9" });
   });
 });
 

@@ -31,6 +31,7 @@ import {
   Hourglass,
   KeyRound,
   Layers,
+  LayoutDashboard,
   ListChecks,
   ListFilter,
   ListTree,
@@ -92,6 +93,13 @@ export const NAV: NavSection[] = [
     defaultOpen: true,
     items: [
       { to: "/insights", label: "nav.insights", icon: BarChart3, perm: "insights:read", key: "i" },
+      {
+        to: "/dashboards",
+        label: "nav.dashboards",
+        icon: LayoutDashboard,
+        perm: "insights:read",
+        key: "d",
+      },
       { to: "/web", label: "nav.web", icon: Globe, perm: "insights:read", key: "w" },
       { to: "/revenue", label: "nav.revenue", icon: DollarSign, perm: "insights:read" },
       { to: "/sql", label: "nav.sql", icon: Terminal, perm: "sql:read", key: "q" },

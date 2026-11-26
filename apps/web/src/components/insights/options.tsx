@@ -29,10 +29,11 @@ import type { Vocab } from "./vocab";
 
 type Patch = (patch: Partial<InsightQuery>) => void;
 
+/** One group of the builder's settings panel: a title and its controls, hairlines between groups. */
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-2" aria-label={title}>
-      <h3 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">{title}</h3>
+    <section className="flex flex-col gap-3 border-t p-4 first:border-t-0" aria-label={title}>
+      <h3 className="text-section">{title}</h3>
       {children}
     </section>
   );

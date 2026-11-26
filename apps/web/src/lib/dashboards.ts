@@ -1,0 +1,102 @@
+// Saved dashboards (`dsh_`, `dashboards.*`, 02 §10.9): tiles in layout order on a 12-column grid, and dashboard
+// variables every tile gets (the time range and interval; SQL tiles also their declared params).
+import { isRange, type Range, rangeBounds } from "@/components/filter-bar";
+import type { InsightFilter, InsightQuery, Interval } from "@/lib/insights/types";
+
+export type TileType = "insight" | "stat" | "text" | "view";
+
+export interface Tile {
+  id: string;
+  type: TileType;
+  insight_id?: string;
+  text?: string;
+  title?: string;
+  /** width in twelfths of the grid */
+  w: number;
+  /** height in rows */
+  h: number;
+  viz?: Record<string, unknown>;
+}
+
+export interface DashboardVariables {
+  range?: string;
+  date_from?: string;
+  date_to?: string;
+  interval?: Interval;
+  filters?: InsightFilter[];
+  params?: Record<string, unknown>;
+}
+
+export interface Dashboard {
+  id: string;
+  project_id: string;
+  name: string;
+  description: string | null;
+  tiles: Tile[];
+  variables: DashboardVariables;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The sizes a tile offers in its menu: width in twelfths × height in rows. */
+export const SIZES = {
+  s: { w: 3, h: 2 },
+  m: { w: 6, h: 3 },
+  l: { w: 8, h: 4 },
+  full: { w: 12, h: 4 },
+} as const;
+export type Size = keyof typeof SIZES;
+
+/** The named size closest to a tile's width (for the checked item of the size menu). */
+export function sizeOf(tile: Pick<Tile, "w">): Size {
+  return tile.w <= 3 ? "s" : tile.w <= 6 ? "m" : tile.w < 12 ? "l" : "full";
+}
+
+/** The dashboard's saved range, or 7 days. */
+export const savedRange = (v: DashboardVariables): Range => (isRange(v.range) ? v.range : "7d");
+
+/** The filters of a list that are filled in (a half-written filter row is not applied yet). */
+export const readyFilters = (fs: InsightFilter[] | undefined): InsightFilter[] =>
+  (fs ?? []).filter((f) => (f.scope === "cohort" ? !!f.value : !!f.prop));
+
+/**
+ * An AST insight run under the dashboard's range and interval (the range's bucket when none is set), with the
+ * dashboard's filters added to its own.
+ */
+export function withVariables(
+  q: InsightQuery,
+  range: Range,
+  interval?: Interval,
+  filters?: InsightFilter[],
+): InsightQuery {
+  const next: InsightQuery = { ...q, date_range: { from: `-${range}` } };
+  if (q.kind !== "paths" && q.kind !== "funnel_correlation")
+    next.interval = interval ?? rangeBounds(range).interval;
+  if (filters?.length) next.filters = [...(q.filters ?? []), ...filters];
+  return next;
+}
+
+/** `insights.run` variables of a SQL tile: ISO bounds of the range, the interval and filters. */
+export function sqlVariables(range: Range, v: DashboardVariables, now = Date.now()) {
+  const b = rangeBounds(range, now);
+  return {
+    date_from: b.from,
+    date_to: b.to,
+    interval: v.interval ?? b.interval,
+    ...(v.filters?.length ? { filters: v.filters } : {}),
+  };
+}
+
+/** Moves the tile at `from` by `by` places (clamped), for the keyboard reorder. */
+export function move<T>(list: T[], from: number, by: number): T[] {
+  const to = Math.max(0, Math.min(list.length - 1, from + by));
+  if (to === from) return list;
+  const next = [...list];
+  const [x] = next.splice(from, 1);
+  next.splice(to, 0, x);
+  return next;
+}
+
+/** The `dashboards.layout_update` input of a tile list. */
+export const layoutOf = (tiles: Tile[]) => tiles.map(({ id, w, h }) => ({ id, w, h }));

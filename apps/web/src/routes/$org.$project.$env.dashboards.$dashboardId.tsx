@@ -1,0 +1,526 @@
+// `/dashboards/$dashboardId` (08 §2.5, 02 §10.9): the tile grid (12 columns, tiles span their width in twelfths and
+// their height in rows; one column of tiles below `lg`), the dashboard's variables (time range in the URL, interval)
+// applied to every tile, "Refresh all", "Add tile" (an insight as a chart or a number, or text), and per-tile menus
+// to open, refresh, resize, move or remove a tile (removal undoable). Layout changes are optimistic with rollback.
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+  BarChart3,
+  ChevronDown,
+  Ellipsis,
+  ListFilter,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Save,
+  Trash2,
+  Type,
+} from "lucide-react";
+import { type CSSProperties, useState } from "react";
+import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
+import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
+import { isRange, RANGES, type Range, useRange } from "@/components/filter-bar";
+import { insightHref } from "@/components/insights/area";
+import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
+import { FilterList } from "@/components/insights/filters";
+import { useVocab } from "@/components/insights/vocab";
+import { Page, PageHeader } from "@/components/page";
+import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { opQuery, useOpMutation, useOpQuery } from "@/lib/api";
+import {
+  type Dashboard,
+  type DashboardVariables,
+  layoutOf,
+  move,
+  readyFilters,
+  SIZES,
+  savedRange,
+  sqlVariables,
+  type Tile,
+} from "@/lib/dashboards";
+import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
+import { INTERVALS } from "@/lib/insights/ast";
+import type { InsightFilter, Interval, SavedInsight } from "@/lib/insights/types";
+import { can } from "@/lib/session";
+import { toast } from "@/lib/toast";
+
+export const Route = createFileRoute("/$org/$project/$env/dashboards/$dashboardId")({
+  validateSearch: (s: Record<string, unknown>): { range?: Range; interval?: Interval } => ({
+    ...(isRange(s.range) ? { range: s.range } : {}),
+    ...(INTERVALS.includes(s.interval as Interval) ? { interval: s.interval as Interval } : {}),
+  }),
+  loader: ({ context, params }) =>
+    context.queryClient.ensureQueryData(
+      opQuery<Dashboard>(context.api, "dashboards.get", {
+        project_id: context.project.id,
+        id: params.dashboardId,
+      }),
+    ),
+  component: DashboardPage,
+});
+
+const getKey = (projectId: string, id: string) => ["dashboards.get", { project_id: projectId, id }];
+
+function DashboardPage() {
+  const { project } = Route.useRouteContext();
+  const { dashboardId } = Route.useParams();
+  const q = useOpQuery<Dashboard>("dashboards.get", { project_id: project.id, id: dashboardId });
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  if (!q.data) return <PageSkeleton />;
+  return <DashboardView dashboard={q.data} />;
+}
+
+function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
+  const { org, project, env } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const search = Route.useSearch();
+  const qc = useQueryClient();
+  const base = `/${org.slug}/${project.slug}/${env.slug}`;
+  const canWrite = can(project, "insights:write");
+  const [range, setRange] = useRange(savedRange(d.variables));
+  const interval = search.interval ?? d.variables.interval;
+  const [filterRows, setFilters] = useState<InsightFilter[]>(() => d.variables.filters ?? []);
+  const filters = readyFilters(filterRows);
+  const [refreshedAt, setRefreshedAt] = useState(() => Date.now());
+  const [refresh, setRefresh] = useState(0);
+  const [dialog, setDialog] = useState<
+    "insight" | "text" | "rename" | "delete" | { text: Tile } | null
+  >(null);
+  const insights = useOpQuery<{ insights: SavedInsight[] }>("insights.list", {
+    project_id: project.id,
+  });
+  const byId = new Map((insights.data?.insights ?? []).map((i) => [i.id, i]));
+  const key = getKey(project.id, d.id);
+
+  // optimistic: the grid moves at once, a failed save puts the old dashboard back
+  const put = (next: Dashboard) => qc.setQueryData(key, next);
+  const onSaved = (saved: Dashboard) => put(saved);
+  const layout = useOpMutation<Dashboard>("dashboards.layout_update", {
+    onSuccess: onSaved,
+    onError: (e) => {
+      put(d);
+      toast.error(e);
+    },
+  });
+  const addTile = useOpMutation<Dashboard>("dashboards.add_tile", { onSuccess: onSaved });
+  const removeTile = useOpMutation<Dashboard>("dashboards.remove_tile", {
+    onSuccess: onSaved,
+    onError: (e) => {
+      put(d);
+      toast.error(e);
+    },
+  });
+  const update = useOpMutation<Dashboard>("dashboards.update", { onSuccess: onSaved });
+  const variables = useOpMutation<Dashboard>("dashboards.variables_update", {
+    onSuccess: (saved) => {
+      onSaved(saved);
+      toast.success(t("dash.defaults_saved"));
+    },
+    onError: (e) => toast.error(e),
+  });
+  const del = useOpMutation("dashboards.delete", {
+    onSuccess: () => {
+      toast.success(t("dash.deleted"));
+      void navigate({ href: `${base}/dashboards` });
+    },
+    onError: (e) => toast.error(e),
+  });
+
+  const relayout = (tiles: Tile[]) => {
+    put({ ...d, tiles });
+    layout.mutate({ project_id: project.id, id: d.id, layout: layoutOf(tiles) });
+  };
+  const remove = (tile: Tile, index: number) => {
+    put({ ...d, tiles: d.tiles.filter((x) => x.id !== tile.id) });
+    removeTile.mutate(
+      { project_id: project.id, id: d.id, tile_id: tile.id },
+      {
+        onSuccess: () =>
+          toast.undo(t("dash.tile_removed"), () =>
+            addTile.mutate(
+              { project_id: project.id, id: d.id, tile, index },
+              { onError: (e) => toast.error(e) },
+            ),
+          ),
+      },
+    );
+  };
+
+  const ctx: TileContext = {
+    envId: env.id,
+    timeZone: project.timezone,
+    range,
+    variables: { ...d.variables, ...(interval ? { interval } : {}), filters },
+    sqlVariables: sqlVariables(range, { ...d.variables, interval, filters }, refreshedAt),
+    refresh,
+  };
+  const dirty =
+    range !== savedRange(d.variables) ||
+    (interval ?? null) !== (d.variables.interval ?? null) ||
+    JSON.stringify(filters) !== JSON.stringify(readyFilters(d.variables.filters));
+  const setInterval = (v: Interval | undefined) =>
+    void navigate({
+      to: ".",
+      replace: true,
+      search: ((prev: Record<string, unknown>) => ({ ...prev, interval: v })) as never,
+    });
+
+  return (
+    <Page>
+      <PageHeader
+        breadcrumb={[{ label: t("nav.dashboards"), href: `${base}/dashboards` }, { label: d.name }]}
+        title={d.name}
+        description={d.description ?? undefined}
+        meta={
+          <>
+            <span>{t("dash.n_tiles", { n: d.tiles.length })}</span>
+            <time dateTime={d.updated_at} title={formatDateTime(d.updated_at)}>
+              {t("dash.updated_ago", { ago: formatAgo(d.updated_at) })}
+            </time>
+          </>
+        }
+        actions={
+          <>
+            <DashboardFilters rows={filterRows} applied={filters.length} onChange={setFilters} />
+            <VariablesMenu
+              range={range}
+              interval={interval}
+              onRange={setRange}
+              onInterval={setInterval}
+            />
+            {canWrite && dirty && (
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={variables.isPending}
+                onClick={() =>
+                  variables.mutate({
+                    project_id: project.id,
+                    id: d.id,
+                    // an unset interval is left out of the JSON: the saved default goes back to auto
+                    variables: {
+                      ...d.variables,
+                      range,
+                      interval,
+                      filters: filters.length ? filters : undefined,
+                    } satisfies DashboardVariables,
+                  })
+                }
+              >
+                <Save aria-hidden />
+                {t("dash.save_defaults")}
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={t("dash.refresh_all")}
+              title={t("dash.refresh_all")}
+              onClick={() => {
+                setRefreshedAt(Date.now());
+                setRefresh((n) => n + 1);
+              }}
+            >
+              <RefreshCw aria-hidden />
+            </Button>
+            {canWrite && (
+              <>
+                <AddTileMenu onPick={setDialog} />
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <Button variant="ghost" size="icon" aria-label={t("dash.more_actions")} />
+                    }
+                  >
+                    <Ellipsis aria-hidden />
+                  </MenuTrigger>
+                  <MenuPopup align="end">
+                    <MenuItem onClick={() => setDialog("rename")}>
+                      <Pencil aria-hidden />
+                      {t("dash.rename")}
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
+                      <Trash2 aria-hidden />
+                      {t("dash.delete")}
+                    </MenuItem>
+                  </MenuPopup>
+                </Menu>
+              </>
+            )}
+          </>
+        }
+      />
+
+      {d.tiles.length === 0 ? (
+        <div className="rounded-xl border border-dashed">
+          <EmptyState
+            title={t("dash.no_tiles")}
+            description={t("dash.no_tiles_body")}
+            action={
+              canWrite && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button variant="outline" onClick={() => setDialog("insight")}>
+                    <BarChart3 aria-hidden />
+                    {t("dash.add_insight")}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setDialog("text")}>
+                    <Type aria-hidden />
+                    {t("dash.add_text")}
+                  </Button>
+                </div>
+              )
+            }
+          />
+        </div>
+      ) : (
+        <section
+          aria-label={t("dash.tiles")}
+          className="grid grid-cols-12 lg:auto-rows-(--row)"
+          style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
+        >
+          {d.tiles.map((tile, i) => {
+            const ins = tile.insight_id ? byId.get(tile.insight_id) : undefined;
+            return (
+              <DashboardTile
+                key={tile.id}
+                tile={tile}
+                insight={ins}
+                insightsLoading={insights.isPending}
+                href={ins ? insightHref(base, ins) : undefined}
+                ctx={ctx}
+                actions={{
+                  canWrite,
+                  first: i === 0,
+                  last: i === d.tiles.length - 1,
+                  onResize: (size) =>
+                    relayout(
+                      d.tiles.map((x) =>
+                        x.id === tile.id
+                          ? {
+                              ...x,
+                              ...(x.type === "stat"
+                                ? { w: SIZES[size].w, h: Math.min(SIZES[size].h, 2) }
+                                : SIZES[size]),
+                            }
+                          : x,
+                      ),
+                    ),
+                  onMove: (by) => relayout(move(d.tiles, i, by)),
+                  onRemove: () => remove(tile, i),
+                  onEditText: () => setDialog({ text: tile }),
+                }}
+              />
+            );
+          })}
+        </section>
+      )}
+
+      <InsightPickerDialog
+        open={dialog === "insight"}
+        insights={insights.data?.insights ?? []}
+        onClose={() => setDialog(null)}
+        onPick={({ insight, type }) =>
+          addTile
+            .mutateAsync({
+              project_id: project.id,
+              id: d.id,
+              tile: { type, insight_id: insight.id },
+            })
+            .catch((e) => {
+              toast.error(e);
+              throw e;
+            })
+        }
+      />
+      <TextTileDialog
+        open={dialog === "text" || (typeof dialog === "object" && dialog !== null)}
+        initial={typeof dialog === "object" && dialog ? dialog.text : undefined}
+        onClose={() => setDialog(null)}
+        onSave={async ({ title, text }) => {
+          const editing = typeof dialog === "object" && dialog ? dialog.text : null;
+          const tile = { type: "text", text, ...(title ? { title } : {}) };
+          await (editing
+            ? update.mutateAsync({
+                project_id: project.id,
+                id: d.id,
+                tiles: d.tiles.map((x) =>
+                  x.id === editing.id ? { ...x, ...tile, title: title || undefined } : x,
+                ),
+              })
+            : addTile.mutateAsync({ project_id: project.id, id: d.id, tile, index: 0 })
+          ).catch((e) => {
+            toast.error(e);
+            throw e;
+          });
+        }}
+      />
+      <SaveDialog
+        open={dialog === "rename"}
+        title={t("dash.rename")}
+        name={d.name}
+        description={d.description ?? ""}
+        onClose={() => setDialog(null)}
+        onSave={async ({ name, description }) => {
+          await update.mutateAsync({ project_id: project.id, id: d.id, name, description });
+          setDialog(null);
+          toast.success(t("dash.saved"));
+        }}
+      />
+      <ConfirmDialog
+        open={dialog === "delete"}
+        title={t("dash.delete_title", { name: d.name })}
+        body={t("dash.delete_body")}
+        action={t("dash.delete")}
+        onClose={() => setDialog(null)}
+        onConfirm={() => del.mutate({ project_id: project.id, id: d.id })}
+      />
+    </Page>
+  );
+}
+
+/** Dashboard filters: added to every AST tile's own filters and bound as `{filters}` in SQL tiles. */
+function DashboardFilters({
+  rows,
+  applied,
+  onChange,
+}: {
+  rows: InsightFilter[];
+  applied: number;
+  onChange: (f: InsightFilter[]) => void;
+}) {
+  const { project, env } = Route.useRouteContext();
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button variant="outline" />}>
+        <ListFilter aria-hidden />
+        {t("dash.filters")}
+        {applied > 0 && (
+          <Badge variant="secondary" className="tabular-nums">
+            {applied}
+          </Badge>
+        )}
+      </PopoverTrigger>
+      <PopoverPopup align="end" className="w-[min(36rem,calc(100vw-2rem))]">
+        <PopoverTitle>{t("dash.filters")}</PopoverTitle>
+        <p className="mt-1 mb-3 text-meta text-muted-foreground">{t("dash.filters_body")}</p>
+        <DashboardFilterList rows={rows} onChange={onChange} project={project} env={env} />
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+// the vocabulary loads once the popover opens (the popup mounts its children lazily)
+function DashboardFilterList({
+  rows,
+  onChange,
+  project,
+  env,
+}: {
+  rows: InsightFilter[];
+  onChange: (f: InsightFilter[]) => void;
+  project: Parameters<typeof useVocab>[0];
+  env: Parameters<typeof useVocab>[1];
+}) {
+  const vocab = useVocab(project, env);
+  return <FilterList label={t("dash.filter")} filters={rows} vocab={vocab} onChange={onChange} />;
+}
+
+function VariablesMenu({
+  range,
+  interval,
+  onRange,
+  onInterval,
+}: {
+  range: Range;
+  interval?: Interval;
+  onRange: (r: Range) => void;
+  onInterval: (i: Interval | undefined) => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            variant="outline"
+            aria-label={t("dash.variables_label", {
+              range: t(`range.${range}`),
+              interval: interval ? t(`sql.interval_${interval}` as MessageKey) : t("dash.auto"),
+            })}
+          />
+        }
+      >
+        {t(`range.${range}`)}
+        {interval && (
+          <span className="text-muted-foreground">
+            · {t(`sql.interval_${interval}` as MessageKey)}
+          </span>
+        )}
+        <ChevronDown aria-hidden className="-me-1 opacity-70" />
+      </MenuTrigger>
+      <MenuPopup align="end" className="min-w-48">
+        <MenuGroup>
+          <MenuGroupLabel>{t("range.title")}</MenuGroupLabel>
+          <MenuRadioGroup value={range} onValueChange={(v: string) => onRange(v as Range)}>
+            {RANGES.map((r) => (
+              <MenuRadioItem key={r} value={r}>
+                {t(`range.${r}`)}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>{t("insights.interval")}</MenuGroupLabel>
+          <MenuRadioGroup
+            value={interval ?? "auto"}
+            onValueChange={(v: string) => onInterval(v === "auto" ? undefined : (v as Interval))}
+          >
+            <MenuRadioItem value="auto">{t("dash.auto")}</MenuRadioItem>
+            {(["hour", "day", "week", "month"] as const).map((i) => (
+              <MenuRadioItem key={i} value={i}>
+                {t(`sql.interval_${i}`)}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+function AddTileMenu({ onPick }: { onPick: (d: "insight" | "text") => void }) {
+  return (
+    <Menu>
+      <MenuTrigger render={<Button />}>
+        <Plus aria-hidden />
+        {t("dash.add_tile")}
+        <ChevronDown aria-hidden className="-me-1 opacity-70" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuItem onClick={() => onPick("insight")}>
+          <BarChart3 aria-hidden />
+          {t("dash.add_insight_ellipsis")}
+        </MenuItem>
+        <MenuItem onClick={() => onPick("text")}>
+          <Type aria-hidden />
+          {t("dash.add_text_ellipsis")}
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
+  );
+}

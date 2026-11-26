@@ -1,21 +1,28 @@
-// `/insights/$insightId` (08 §2.5): a saved insight in the builder (edit, save, save as, delete). SQL insights
-// (`kind: "sql"`, #155) show their query and run result read-only until the SQL insight editor lands.
-import { createFileRoute } from "@tanstack/react-router";
+// `/insights/$insightId` (08 §2.5): a saved insight in the builder (edit, save, save as, add to a dashboard,
+// delete). SQL insights (`kind: "sql"`) live in the SQL editor: they redirect to `/sql?insight=<id>`.
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { InsightEditor } from "@/components/insights/editor";
 import type { Viz } from "@/components/insights/result-view";
-import { SqlInsight } from "@/components/insights/sql-insight";
-import { QueryError } from "@/components/states";
+import { PageSkeleton, QueryError } from "@/components/states";
 import { opQuery, useOpQuery } from "@/lib/api";
 import type { InsightQuery, SavedInsight } from "@/lib/insights/types";
 
 export const Route = createFileRoute("/$org/$project/$env/insights/$insightId")({
-  loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(
+  loader: async ({ context, params }) => {
+    const ins = await context.queryClient.ensureQueryData(
       opQuery<SavedInsight>(context.api, "insights.get", {
         project_id: context.project.id,
         id: params.insightId,
       }),
-    ),
+    );
+    if (ins.query.kind === "sql")
+      throw redirect({
+        to: "/$org/$project/$env/sql",
+        params: { org: params.org, project: params.project, env: params.env },
+        search: { insight: ins.id } as never,
+        replace: true,
+      });
+  },
   component: SavedInsightPage,
 });
 
@@ -25,8 +32,7 @@ function SavedInsightPage() {
   const q = useOpQuery<SavedInsight>("insights.get", { project_id: project.id, id: insightId });
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   const ins = q.data;
-  if (!ins) return null;
-  if (ins.query.kind === "sql") return <SqlInsight insight={ins} project={project} env={env} />;
+  if (!ins) return <PageSkeleton />;
   const { viz, ...ast } = ins.query as InsightQuery & { viz?: Viz };
   return (
     <InsightEditor

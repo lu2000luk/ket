@@ -12722,6 +12722,71 @@
         "x-struct": "Elixir.Ket.Ops.Flags.Exposures.Output",
         "x-validate": null
       },
+      "Dashboard": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`dsh_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variables": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Dashboard",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Dashboard",
+        "x-validate": null
+      },
       "AiRateLimit": {
         "description": "an AI rate limit (04 §10.3)",
         "properties": {
@@ -16621,6 +16686,29 @@
         "title": "PiiRules",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.PiiRules.Rules",
+        "x-validate": null
+      },
+      "DashboardsListOutput": {
+        "properties": {
+          "dashboards": {
+            "items": {
+              "$ref": "#/components/schemas/Dashboard"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DashboardsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.List.Output",
         "x-validate": null
       },
       "SqlHistoryOutput": {
@@ -31473,6 +31561,187 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/dashboards/{id}/layout": {
+      "put": {
+        "callbacks": {},
+        "description": "Sets the layout of a dashboard: `layout` names every tile once, in the new order, with an optional new width\n(`w`, twelfths) and height (`h`, rows). Tile contents are unchanged.\n",
+        "operationId": "dashboards.layout_update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "layout": {
+                    "description": "every tile once, in the new order: [{id, w?, h?}]",
+                    "items": {
+                      "properties": {
+                        "h": {
+                          "maximum": 8,
+                          "minimum": 1,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "id": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "w": {
+                          "maximum": 12,
+                          "minimum": 1,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "layout"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.LayoutUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "resize the first tile",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Growth",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Reorder and resize a dashboard's tiles"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reorder and resize a dashboard's tiles",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "layout": [
+                {
+                  "id": "t1a2b3c4d",
+                  "w": 6
+                },
+                {
+                  "id": "t5e6f7a8b"
+                }
+              ],
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "resize the first tile"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/issues/{id}/merge": {
       "post": {
         "callbacks": {},
@@ -33043,6 +33312,159 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/projects/{project_id}/dashboards/{id}/tiles": {
+      "post": {
+        "callbacks": {},
+        "description": "Adds one tile to a dashboard, at the end or at `index`: an insight, stat or view tile naming a saved insight\nof the project, or a markdown text tile. A tile without `id` gets one.\n",
+        "operationId": "dashboards.add_tile",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "index": {
+                    "description": "position in the layout (default: the end)",
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tile": {
+                    "additionalProperties": true,
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\", \"insight_id\"?: \"ins_…\" (insight, stat, view),\n\"text\"?: markdown (text), \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "tile"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.AddTile.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "add a note",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Growth",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Add a tile to a dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Add a tile to a dashboard",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "tile": {
+                "text": "## Notes",
+                "type": "text"
+              }
+            },
+            "note": "add a note"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/orgs/{org_id}/audit_sinks/{id}": {
       "delete": {
         "callbacks": {},
@@ -33754,6 +34176,153 @@
         "x-ket-permission": "instance:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/projects/{project_id}/dashboards/{id}/variables": {
+      "put": {
+        "callbacks": {},
+        "description": "Replaces a dashboard's saved variables, the defaults every viewer starts from: `range` or `date_from`/\n`date_to`, `interval`, `filters` and SQL `params`. AST tiles take the date range and interval; SQL tiles get\nthem as {date_from}, {date_to}, {interval}, {filters} and their declared params.\n",
+        "operationId": "dashboards.variables_update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "variables"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.VariablesUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "last 30 days by day",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Growth",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Set a dashboard's variables"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set a dashboard's variables",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "variables": {
+                "interval": "day",
+                "range": "30d"
+              }
+            },
+            "note": "last 30 days by day"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/dsr/{id}/download": {
@@ -46419,6 +46988,136 @@
         "x-ket-permission": "projects:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/dashboards/{id}/tiles/{tile_id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes one tile from a dashboard; the insight it showed stays saved. Undo with dashboards.add_tile.",
+        "operationId": "dashboards.remove_tile",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the tile's `id`",
+            "in": "path",
+            "name": "tile_id",
+            "required": true,
+            "schema": {
+              "description": "the tile's `id`",
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "remove a tile",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Growth",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Remove a tile from a dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove a tile from a dashboard",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "tile_id": "t9c0d1e2f"
+            },
+            "note": "remove a tile"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/query": {
@@ -80725,6 +81424,399 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/dashboards/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a dashboard. Its insights stay: tiles only point at saved insights, which are not deleted.",
+        "operationId": "dashboards.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "delete",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Growth",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Delete a dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a dashboard",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "delete"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Returns one dashboard of the project with its tiles and variables; run each tile's insight with insights.run.",
+        "operationId": "dashboards.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one dashboard",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Growth",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Get a dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a dashboard",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one dashboard"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a dashboard's name, description, tiles (the whole list, in layout order) or variables; fields not\npassed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n",
+        "operationId": "dashboards.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tiles": {
+                    "items": {
+                      "additionalProperties": true,
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\", \"insight_id\"?: \"ins_…\" (insight, stat, view),\n\"text\"?: markdown (text), \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "rename",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Growth",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Update a dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a dashboard",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "name": "Growth",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "rename"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/explain": {
       "post": {
         "callbacks": {},
@@ -102117,6 +103209,311 @@
         "x-ket-permission": "experiments:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/dashboards": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's dashboards with their tiles, newest first, `limit` per page (default 50); pass `next` as\n`after` for the following page.\n",
+        "operationId": "dashboards.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the project's dashboards",
+                    "value": {
+                      "dashboards": [
+                        {
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "description": "Weekly growth review",
+                          "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                          "name": "Growth",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "tiles": [
+                            {
+                              "h": 3,
+                              "id": "t1a2b3c4d",
+                              "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                              "type": "insight",
+                              "w": 6
+                            },
+                            {
+                              "h": 2,
+                              "id": "t5e6f7a8b",
+                              "text": "## Notes",
+                              "type": "text",
+                              "w": 6
+                            }
+                          ],
+                          "updated_at": "2026-03-01T10:00:00.000Z",
+                          "variables": {
+                            "interval": "day",
+                            "range": "30d"
+                          }
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsListOutput"
+                }
+              }
+            },
+            "description": "List dashboards"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List dashboards",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the project's dashboards"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "dashboards"
+        },
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile.\n",
+        "operationId": "dashboards.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tiles": {
+                    "items": {
+                      "additionalProperties": true,
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\", \"insight_id\"?: \"ins_…\" (insight, stat, view),\n\"text\"?: markdown (text), \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a dashboard with a chart and a note",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Growth",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Create a dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a dashboard",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "description": "Weekly growth review",
+              "name": "Growth",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "tiles": [
+                {
+                  "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                  "type": "insight"
+                },
+                {
+                  "text": "## Notes",
+                  "type": "text"
+                }
+              ],
+              "variables": {
+                "interval": "day",
+                "range": "30d"
+              }
+            },
+            "note": "a dashboard with a chart and a note"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/ownership-rules": {

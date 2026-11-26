@@ -1,5 +1,7 @@
 // SQL editor helpers (02 §10.7, §10.9): the Op shapes the editor reads and the pure bits the page and tests share.
 
+import type { InsightFilter } from "@/lib/insights/types";
+
 export type Dialect = "ketql" | "clickhouse";
 
 export interface SqlColumn {
@@ -84,6 +86,8 @@ export interface Variables {
   date_from?: string;
   date_to?: string;
   interval?: string;
+  /** `{filters}`: the insight filter AST (02 §10.3) */
+  filters?: InsightFilter[];
 }
 
 export const isSqlInsight = (i: Insight): i is Insight & { query: SqlInsightQuery } =>
@@ -112,7 +116,9 @@ export function sqlInput(
       .filter((p) => s.params[p.name] !== undefined && s.params[p.name] !== "")
       .map((p) => [p.name, s.params[p.name]]),
   );
-  const variables = Object.fromEntries(Object.entries(s.variables).filter(([, v]) => v));
+  const variables = Object.fromEntries(
+    Object.entries(s.variables).filter(([, v]) => (Array.isArray(v) ? v.length > 0 : v)),
+  );
   return {
     env_id: envId,
     query: s.query,
