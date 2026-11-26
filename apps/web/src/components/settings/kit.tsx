@@ -3,8 +3,15 @@
 // confirm button for destructive or egress Ops.
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { Page, PageHeader } from "@/components/page";
-import { QueryError } from "@/components/states";
+import {
+  type Crumb,
+  Page,
+  PageHeader,
+  Section as PageSection,
+  type PageTab,
+  Panel,
+} from "@/components/page";
+import { QueryError, useDelayed } from "@/components/states";
 import { StatusBadge as SharedStatusBadge } from "@/components/status-badge";
 import {
   AlertDialog,
@@ -16,7 +23,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -30,77 +36,158 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { type OpInput, type OpName, useOpMutation } from "@/lib/api";
-import { formatDateTime, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
+/**
+ * A settings page (DESIGN.md "Forms and settings"): one title, then sections in a single column. `wide` is for
+ * pages whose sections hold tables (members, audit, findings); forms stay in the 640 column either way.
+ */
 export function SettingsPage({
   title,
   description,
   actions,
+  meta,
+  breadcrumb,
+  tabs,
+  wide,
   children,
 }: {
-  title: string;
-  description?: string;
+  title: ReactNode;
+  description?: ReactNode;
   actions?: ReactNode;
+  meta?: ReactNode;
+  breadcrumb?: Crumb[];
+  tabs?: PageTab[];
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Page width="reading">
-      <PageHeader title={title} description={description} actions={actions} />
+    <Page width={wide ? "reading" : "form"} className="gap-8">
+      <PageHeader
+        title={title}
+        description={description}
+        actions={actions}
+        meta={meta}
+        breadcrumb={breadcrumb}
+        tabs={tabs}
+      />
       {children}
     </Page>
   );
 }
 
+/**
+ * A titled settings group: the title and one-line description above, the content in one hairline panel.
+ * `variant`: `panel` pads the content, `flush` leaves the padding to it (a SettingsForm with its save bar, a list),
+ * `bare` draws no panel (a DataGrid frames itself; no card in card).
+ */
 export function Section({
   title,
   description,
   actions,
+  variant = "panel",
+  tone,
   children,
 }: {
-  title: string;
-  description?: string;
+  title: ReactNode;
+  description?: ReactNode;
   actions?: ReactNode;
+  variant?: "panel" | "flush" | "bare";
+  /** `danger` outlines the panel for irreversible actions */
+  tone?: "danger";
   children: ReactNode;
 }) {
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {/* CardTitle's look on a real heading (its default tag is a div) */}
-          <h2 className="break-words text-section">{title}</h2>
-          {description && <CardDescription>{description}</CardDescription>}
+    <PageSection
+      title={title}
+      description={description}
+      actions={actions}
+      // a form keeps a readable width on wide pages (DESIGN.md: forms ≤ 640 plus the panel padding)
+      className="has-[[data-slot=settings-form]]:max-w-3xl"
+    >
+      {variant === "bare" ? (
+        children
+      ) : (
+        <Panel
+          className={cn(
+            // a SettingsForm brings its own padding and save bar
+            variant === "panel" && "p-4 has-[>[data-slot=settings-form]]:p-0",
+            tone === "danger" && "border-destructive/40",
+          )}
+        >
+          {children}
+        </Panel>
+      )}
+    </PageSection>
+  );
+}
+
+/** Label / value pairs (an entity's facts: ids, times, states), two columns, wraps long values. */
+export function Facts({
+  items,
+  className,
+}: {
+  items: [ReactNode, ReactNode, boolean?][];
+  className?: string;
+}) {
+  return (
+    <dl
+      className={cn(
+        "grid grid-cols-[minmax(7rem,max-content)_minmax(0,1fr)] gap-x-6 gap-y-2 text-body",
+        className,
+      )}
+    >
+      {items.map(([k, v, mono], i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: positional facts
+        <div key={i} className="contents">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className={cn("min-w-0 break-words", mono && "font-mono text-mono")}>{v ?? "—"}</dd>
         </div>
-        {actions}
-      </CardHeader>
-      <CardPanel>{children}</CardPanel>
-    </Card>
+      ))}
+    </dl>
   );
 }
 
 /**
- * Skeleton while pending, the inline error (403 → no access) on failure, else `children(data)`. A failed background
- * refetch keeps the last data on screen under a small notice instead of blanking the page.
+ * Nothing for the first 200 ms, then a skeleton shaped like a form, the inline error (403 → no access) on failure,
+ * else `children(data)`. A failed background refetch keeps the last data on screen under a small notice instead of
+ * blanking the page.
  */
 export function Loaded<T>({
   q,
   children,
+  rows = 3,
 }: {
   q: UseQueryResult<T>;
   children: (data: T) => ReactNode;
+  /** skeleton lines */
+  rows?: number;
 }) {
+  const show = useDelayed(q.isPending);
   if (q.isPending)
     return (
       <div role="status" aria-busy="true" aria-label={t("state.loading")}>
-        <Skeleton className="h-24 w-full" />
+        {show && (
+          <div className="flex flex-col gap-4 p-1">
+            {Array.from({ length: rows }, (_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
+              <div key={i} className="flex flex-col gap-2">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-8 w-full max-w-md" />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   if (q.isError && q.data === undefined)
-    return <QueryError error={q.error} retry={() => q.refetch()} />;
+    return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
   return (
     <>
       {q.isError && (
-        <p role="status" className="mb-3 flex items-center gap-2 text-muted-foreground text-xs">
+        <p role="status" className="mb-3 flex items-center gap-2 text-meta text-muted-foreground">
           {t("settings.stale")}
           <Button size="xs" variant="ghost" onClick={() => q.refetch()}>
             {t("state.retry")}
@@ -118,7 +205,28 @@ export const envKinds = () =>
     label: t(`env.${k}`),
   }));
 
+/** An environment kind with its accent dot (production red, staging amber; DESIGN.md "Color"). */
+export function EnvKind({ kind }: { kind: string | null | undefined }) {
+  if (!kind) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span data-env-kind={kind} className="inline-flex items-center gap-1.5">
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-(--env-accent)" />
+      {t(`env.${kind}` as "env.production")}
+    </span>
+  );
+}
+
 export const when = (iso: string | null | undefined) => (iso ? formatDateTime(iso) : "—");
+
+/** A relative time ("3 h ago") with the absolute time on hover (DESIGN.md checklist 24). */
+export function Ago({ at, className }: { at: string | null | undefined; className?: string }) {
+  if (!at) return <span className="text-muted-foreground">—</span>;
+  return (
+    <time dateTime={at} title={formatDateTime(at)} className={cn("tabular-nums", className)}>
+      {formatAgo(at)}
+    </time>
+  );
+}
 
 export function StatusBadge({ status }: { status: string | null | undefined }) {
   // the status word as sent (tests and docs name it), with the shared dot tone
@@ -174,6 +282,8 @@ export interface FieldSpec {
   /** number: input step; default "any" so fractions pass the browser's constraint check */
   step?: number | "any";
   placeholder?: string;
+  /** textarea: monospaced (SQL, code) */
+  mono?: boolean;
 }
 
 type Draft = Record<string, string | boolean>;
@@ -255,6 +365,8 @@ export function SettingsForm({
   disabled,
   saveLabel,
   extra,
+  layout = "panel",
+  hint,
 }: {
   fields: FieldSpec[];
   value: Record<string, unknown>;
@@ -264,10 +376,17 @@ export function SettingsForm({
   saveLabel?: string;
   /** changes made outside the fields (e.g. an event picker), sent with the next save */
   extra?: Record<string, unknown>;
+  /** `panel`: padded fields over a save bar (inside a Section); `plain`: fields and a button (dialogs, sheets) */
+  layout?: "panel" | "plain";
+  /** a line in the save bar (where the setting applies, who can change it) */
+  hint?: ReactNode;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => toDraft(fields, value));
+  const [initial] = useState<Draft>(() => toDraft(fields, value));
+  const [draft, setDraft] = useState<Draft>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (name: string, v: string | boolean) => setDraft((d) => ({ ...d, [name]: v }));
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(initial) || Object.keys(extra ?? {}).length > 0;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -282,23 +401,54 @@ export function SettingsForm({
     onSave(changes);
   }
 
+  const inputs = fields.map((f) => (
+    <FieldInput
+      key={f.name}
+      spec={f}
+      value={draft[f.name]}
+      error={errors[f.name]}
+      disabled={disabled}
+      onChange={(v) => set(f.name, v)}
+    />
+  ));
+  const save = (
+    <Button type="submit" loading={pending}>
+      {saveLabel ?? t("common.save")}
+    </Button>
+  );
+
+  if (layout === "plain")
+    return (
+      <form className="flex flex-col gap-5" onSubmit={submit}>
+        {inputs}
+        {!disabled && <div>{save}</div>}
+      </form>
+    );
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit}>
-      {fields.map((f) => (
-        <FieldInput
-          key={f.name}
-          spec={f}
-          value={draft[f.name]}
-          error={errors[f.name]}
-          disabled={disabled}
-          onChange={(v) => set(f.name, v)}
-        />
-      ))}
-      {!disabled && (
-        <div>
-          <Button type="submit" loading={pending}>
-            {saveLabel ?? t("common.save")}
-          </Button>
+    <form data-slot="settings-form" className="flex flex-col" onSubmit={submit}>
+      <div className="flex max-w-xl flex-col gap-5 p-4">{inputs}</div>
+      {(!disabled || hint) && (
+        <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-b-xl border-t bg-muted/50 px-4 py-2.5">
+          <p className="min-w-0 text-meta text-muted-foreground" aria-live="polite">
+            {dirty && !disabled ? t("settings.unsaved") : hint}
+          </p>
+          {!disabled && (
+            <div className="ms-auto flex items-center gap-2">
+              {dirty && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setDraft(initial);
+                    setErrors({});
+                  }}
+                >
+                  {t("settings.reset")}
+                </Button>
+              )}
+              {save}
+            </div>
+          )}
         </div>
       )}
     </form>
@@ -374,7 +524,7 @@ function FieldInput({
         <Textarea
           value={text}
           rows={f.kind === "json" ? 6 : 3}
-          className={f.kind === "json" || f.kind === "lines" ? "font-mono" : undefined}
+          className={f.kind === "json" || f.kind === "lines" || f.mono ? "font-mono" : undefined}
           placeholder={f.placeholder}
           disabled={disabled}
           aria-invalid={!!error || undefined}
@@ -436,6 +586,81 @@ export function OpSettings({
 
 // --- confirm ----------------------------------------------------------------------------------------------------
 
+/**
+ * A controlled confirmation (opened from a button or a row menu). `typed`: irreversible actions wait until that
+ * text is typed (DESIGN.md "States").
+ */
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  pending,
+  destructive = true,
+  typed,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  pending?: boolean;
+  destructive?: boolean;
+  typed?: string;
+}) {
+  const [text, setText] = useState("");
+  const typedId = useId();
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) setText("");
+        onOpenChange(o);
+      }}
+    >
+      <AlertDialogPopup>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="[overflow-wrap:anywhere]">{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {typed && (
+          <div className="flex flex-col gap-2 px-6 pb-2">
+            <label htmlFor={typedId} className="text-body">
+              {t("settings.type_to_confirm", { text: typed })}
+            </label>
+            <Input
+              id={typedId}
+              value={text}
+              autoComplete="off"
+              className="font-mono"
+              onChange={(e) => setText(e.target.value)}
+            />
+          </div>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogClose render={<Button variant="outline" />}>
+            {t("common.cancel")}
+          </AlertDialogClose>
+          <Button
+            variant={destructive ? "destructive" : "default"}
+            loading={pending}
+            disabled={typed !== undefined && text !== typed}
+            onClick={() => {
+              onOpenChange(false);
+              onConfirm();
+            }}
+          >
+            {confirmLabel ?? t("common.confirm")}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
+  );
+}
+
 /** A button that asks first, then runs `onConfirm` (destructive, egress or production changes). */
 export function ConfirmButton({
   label,
@@ -447,6 +672,8 @@ export function ConfirmButton({
   variant = "destructive-outline",
   disabled,
   ariaLabel,
+  typed,
+  size = "sm",
 }: {
   label: string;
   title: string;
@@ -454,15 +681,18 @@ export function ConfirmButton({
   confirmLabel?: string;
   onConfirm: () => void;
   pending?: boolean;
-  variant?: "destructive-outline" | "outline" | "destructive" | "default";
+  variant?: "destructive-outline" | "outline" | "destructive" | "default" | "ghost";
   disabled?: boolean;
   ariaLabel?: string;
+  /** irreversible actions: the confirm button waits until this text is typed */
+  typed?: string;
+  size?: "sm" | "default";
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button
-        size="sm"
+        size={size}
         variant={variant}
         loading={pending}
         disabled={disabled}
@@ -471,28 +701,16 @@ export function ConfirmButton({
       >
         {label}
       </Button>
-      <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{title}</AlertDialogTitle>
-            <AlertDialogDescription>{description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant={variant === "outline" || variant === "default" ? "default" : "destructive"}
-              onClick={() => {
-                setOpen(false);
-                onConfirm();
-              }}
-            >
-              {confirmLabel ?? t("common.confirm")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={title}
+        description={description}
+        confirmLabel={confirmLabel}
+        onConfirm={onConfirm}
+        destructive={!(variant === "outline" || variant === "default" || variant === "ghost")}
+        typed={typed}
+      />
     </>
   );
 }
@@ -500,9 +718,9 @@ export function ConfirmButton({
 /** A secret shown once (identity secret, webhook signing secret) with a copy button. */
 export function ShownOnce({ label, secret }: { label: string; secret: string }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/8 p-3">
-      <p className="font-medium text-sm">{label}</p>
-      <code className="break-all font-mono text-xs">{secret}</code>
+    <div className="flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning/8 p-4">
+      <p className="font-medium text-body">{label}</p>
+      <code className="break-all font-mono text-mono">{secret}</code>
       <div>
         <Button
           size="sm"
@@ -529,7 +747,7 @@ export function CodeBlock({ label, text }: { label: string; text: string }) {
   return (
     <figure aria-label={label}>
       <pre
-        className="max-h-96 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs"
+        className="max-h-96 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-mono"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
         tabIndex={0}
       >

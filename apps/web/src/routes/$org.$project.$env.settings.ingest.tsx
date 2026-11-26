@@ -1,16 +1,18 @@
 // `/settings/ingest` (08 §2.5, E): how the edge treats this environment's events (ingest.get_settings /
-// ingest.update_settings) and the recent ingest warnings (ingest.list_warnings).
+// ingest.update_settings, in three forms that each save their own fields) and the recent ingest warnings
+// (ingest.list_warnings).
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
-import { Loaded, OpSettings, Section, SettingsPage, when } from "@/components/settings/kit";
+import { type Column, DataGrid } from "@/components/data-grid";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Ago,
+  type FieldSpec,
+  Loaded,
+  OpSettings,
+  Section,
+  SettingsPage,
+} from "@/components/settings/kit";
+import { EmptyState, QueryError } from "@/components/states";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -18,6 +20,84 @@ import { can } from "@/lib/session";
 export const Route = createFileRoute("/$org/$project/$env/settings/ingest")({
   component: IngestSettings,
 });
+
+type Warning = Schemas["IngestListWarningsOutput"]["warnings"][number];
+
+const GROUPS: { title: () => string; description: () => string; fields: () => FieldSpec[] }[] = [
+  {
+    title: () => t("settings.ingest_collection"),
+    description: () => t("settings.ingest_collection_body"),
+    fields: () => [
+      {
+        name: "store_ip",
+        label: t("settings.store_ip"),
+        kind: "select",
+        options: [
+          { value: "none", label: t("settings.ip_none") },
+          { value: "truncated", label: t("settings.ip_truncated") },
+          { value: "full", label: t("settings.ip_full") },
+        ],
+      },
+      {
+        name: "bot_policy",
+        label: t("settings.bot_policy"),
+        kind: "select",
+        options: [
+          { value: "tag", label: t("settings.bot_tag") },
+          { value: "drop", label: t("settings.bot_drop") },
+        ],
+      },
+      {
+        name: "strict_schema",
+        label: t("settings.strict_schema"),
+        kind: "bool",
+        help: t("settings.strict_schema_help"),
+      },
+    ],
+  },
+  {
+    title: () => t("settings.ingest_filtering"),
+    description: () => t("settings.ingest_filtering_body"),
+    fields: () => [
+      {
+        name: "blocked_events",
+        label: t("settings.blocked_events"),
+        kind: "lines",
+        help: t("settings.lines_help"),
+      },
+      {
+        name: "event_allowlist",
+        label: t("settings.event_allowlist"),
+        kind: "lines",
+        help: t("settings.allowlist_help"),
+      },
+      {
+        name: "property_allowlist",
+        label: t("settings.property_allowlist"),
+        kind: "lines",
+        help: t("settings.allowlist_help"),
+      },
+    ],
+  },
+  {
+    title: () => t("settings.ingest_advanced"),
+    description: () => t("settings.ingest_advanced_body"),
+    fields: () => [
+      {
+        name: "pii_props",
+        label: t("settings.pii_props"),
+        kind: "json",
+        help: t("settings.pii_props_help"),
+      },
+      {
+        name: "key_settings",
+        label: t("settings.key_settings"),
+        kind: "json",
+        help: t("settings.key_settings_help"),
+      },
+    ],
+  },
+];
 
 function IngestSettings() {
   const { project, env } = Route.useRouteContext();
@@ -27,114 +107,70 @@ function IngestSettings() {
     { env_id: env.id, limit: 100 },
     { staleTime: 0 },
   );
+  const columns: Column<Warning>[] = [
+    {
+      id: "code",
+      header: t("settings.code"),
+      cell: (x) => <span className="font-mono font-normal text-mono">{x.code}</span>,
+    },
+    {
+      id: "event",
+      header: t("settings.event"),
+      cell: (x) => <span className="font-mono text-mono">{x.event ?? "—"}</span>,
+    },
+    {
+      id: "count",
+      header: t("settings.count"),
+      numeric: true,
+      cell: (x) => formatNumber(x.count ?? 0),
+    },
+    { id: "seen", header: t("settings.last_seen"), cell: (x) => <Ago at={x.last_seen} /> },
+    {
+      id: "sample",
+      header: t("settings.sample"),
+      title: (x) => x.sample ?? undefined,
+      className: "max-w-72",
+      cell: (x) => <span className="font-mono text-mono">{x.sample ?? "—"}</span>,
+    },
+  ];
   return (
-    <SettingsPage title={t("nav.ingest")} description={t("settings.ingest_body")}>
-      <Section title={t("settings.ingest_rules")}>
-        <Loaded q={q}>
-          {(s) => (
-            <OpSettings
-              value={s}
-              update="ingest.update_settings"
-              input={{ env_id: env.id }}
-              canWrite={can(project, "events:write")}
-              fields={[
-                {
-                  name: "store_ip",
-                  label: t("settings.store_ip"),
-                  kind: "select",
-                  options: [
-                    { value: "none", label: t("settings.ip_none") },
-                    { value: "truncated", label: t("settings.ip_truncated") },
-                    { value: "full", label: t("settings.ip_full") },
-                  ],
-                },
-                {
-                  name: "bot_policy",
-                  label: t("settings.bot_policy"),
-                  kind: "select",
-                  options: [
-                    { value: "tag", label: t("settings.bot_tag") },
-                    { value: "drop", label: t("settings.bot_drop") },
-                  ],
-                },
-                {
-                  name: "strict_schema",
-                  label: t("settings.strict_schema"),
-                  kind: "bool",
-                  help: t("settings.strict_schema_help"),
-                },
-                {
-                  name: "blocked_events",
-                  label: t("settings.blocked_events"),
-                  kind: "lines",
-                  help: t("settings.lines_help"),
-                },
-                {
-                  name: "event_allowlist",
-                  label: t("settings.event_allowlist"),
-                  kind: "lines",
-                  help: t("settings.allowlist_help"),
-                },
-                {
-                  name: "property_allowlist",
-                  label: t("settings.property_allowlist"),
-                  kind: "lines",
-                  help: t("settings.allowlist_help"),
-                },
-                {
-                  name: "pii_props",
-                  label: t("settings.pii_props"),
-                  kind: "json",
-                  help: t("settings.pii_props_help"),
-                },
-                {
-                  name: "key_settings",
-                  label: t("settings.key_settings"),
-                  kind: "json",
-                  help: t("settings.key_settings_help"),
-                },
-              ]}
-            />
-          )}
-        </Loaded>
-      </Section>
+    <SettingsPage wide title={t("nav.ingest")} description={t("settings.ingest_body")}>
       <Section
+        variant="bare"
         title={t("settings.ingest_warnings")}
         description={t("settings.ingest_warnings_body")}
       >
-        <Loaded q={w}>
-          {(d) =>
-            d.warnings.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t("settings.no_warnings")}</p>
-            ) : (
-              <Table aria-label={t("settings.ingest_warnings")}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("settings.code")}</TableHead>
-                    <TableHead>{t("settings.event")}</TableHead>
-                    <TableHead>{t("settings.count")}</TableHead>
-                    <TableHead>{t("settings.last_seen")}</TableHead>
-                    <TableHead>{t("settings.sample")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {d.warnings.map((x) => (
-                    <TableRow key={`${x.code}-${x.event}`}>
-                      <TableCell className="font-mono">{x.code}</TableCell>
-                      <TableCell className="font-mono">{x.event ?? "—"}</TableCell>
-                      <TableCell className="tabular-nums">{formatNumber(x.count ?? 0)}</TableCell>
-                      <TableCell>{when(x.last_seen)}</TableCell>
-                      <TableCell className="max-w-72 truncate" title={x.sample ?? ""}>
-                        {x.sample ?? "—"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )
-          }
-        </Loaded>
+        {w.isError && !w.data ? (
+          <QueryError error={w.error} retry={() => w.refetch()} className="" />
+        ) : (
+          <DataGrid
+            id="ingest-warnings"
+            label={t("settings.ingest_warnings")}
+            columns={columns}
+            rows={w.data?.warnings}
+            loading={w.isPending}
+            rowKey={(x) => `${x.code}-${x.event}`}
+            controls={false}
+            maxHeight="24rem"
+            empty={<EmptyState title={t("settings.no_warnings")} />}
+          />
+        )}
       </Section>
+      {GROUPS.map((g) => (
+        <Section key={g.title()} title={g.title()} description={g.description()}>
+          <Loaded q={q}>
+            {(s) => (
+              <OpSettings
+                value={s}
+                update="ingest.update_settings"
+                input={{ env_id: env.id }}
+                canWrite={can(project, "events:write")}
+                fields={g.fields()}
+              />
+            )}
+          </Loaded>
+        </Section>
+      ))}
     </SettingsPage>
   );
 }

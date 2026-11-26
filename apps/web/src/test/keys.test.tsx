@@ -81,7 +81,7 @@ describe("/:org/settings/api-keys", () => {
     });
     const { findByRole } = renderRoute("/acme/settings/api-keys", { api });
     const table = await findByRole("table", { name: "API keys" });
-    expect(within(table).getByText("ci deploys")).toBeTruthy();
+    expect(await within(table).findByText("ci deploys")).toBeTruthy();
     expect(within(table).getAllByText("flags:write on APP · Staging").length).toBe(2);
     expect(within(table).getAllByText("REST API, Git · 1 IP ranges").length).toBe(2);
     expect(within(table).getAllByText("Never").length).toBe(2);
@@ -419,7 +419,7 @@ describe("/account/tokens", () => {
     });
     const { findByRole, user } = renderRoute("/account/tokens", { api });
     const table = await findByRole("table", { name: "Personal access tokens" });
-    expect(within(table).getByText("laptop")).toBeTruthy();
+    expect(await within(table).findByText("laptop")).toBeTruthy();
     expect(within(table).getByText("Your roles (no grants)")).toBeTruthy();
     expect(api.calls.find((c) => c.name === "keys.list")?.input).toEqual({
       org_id: "org_acme",

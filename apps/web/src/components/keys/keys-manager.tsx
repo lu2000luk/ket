@@ -3,8 +3,13 @@
 // allowed" checks. Everything goes through the keys.* Ops.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Copy, KeyRound, MoreHorizontal, Plus, TriangleAlert } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
-import { QueryError } from "@/components/states";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { KpiCard, KpiStrip } from "@/components/kpi";
+import { Panel } from "@/components/page";
+import { Ago } from "@/components/settings/kit";
+import { Delayed, EmptyState, KpiStripSkeleton, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -15,7 +20,6 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -27,14 +31,6 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,16 +43,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Sheet,
+  SheetBody,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, type OpInput, useApi, useOpMutation, useOpQuery } from "@/lib/api";
@@ -79,6 +75,8 @@ import {
   SURFACES,
   sameGrants,
   type Usage,
+  type UsageCount,
+  type UsageRow,
 } from "@/lib/keys";
 import type { MeOrg } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
@@ -106,26 +104,53 @@ function Choice<T extends string>({
 }: {
   label: string;
   value: T;
-  options: [T, string, boolean?][];
+  /** value, label, disabled, description (any description turns the options into radio cards) */
+  options: [T, string, boolean?, string?][];
   onChange: (v: T) => void;
   disabled?: boolean;
 }) {
+  const cards = options.some((o) => o[3]);
+  const id = useId();
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 font-medium text-sm">{label}</legend>
+      <legend className="mb-2 font-medium text-body">{label}</legend>
       <RadioGroup
         aria-label={label}
         value={value}
         onValueChange={(v) => onChange(v as T)}
-        className="flex flex-wrap gap-x-4 gap-y-2"
+        className={
+          cards ? "grid grid-cols-1 gap-2 sm:grid-cols-3" : "flex flex-wrap gap-x-4 gap-y-2"
+        }
         disabled={disabled}
       >
-        {options.map(([v, text, off]) => (
-          <Label key={v} className="flex items-center gap-2">
-            <Radio value={v} disabled={off} />
-            {text}
-          </Label>
-        ))}
+        {options.map(([v, text, off, help]) =>
+          cards ? (
+            <Label
+              key={v}
+              className="flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 font-normal hover:bg-muted/60 has-data-checked:border-brand has-data-checked:bg-brand-subtle"
+            >
+              <span className="flex items-center gap-2 font-medium text-body">
+                <Radio
+                  value={v}
+                  disabled={off}
+                  aria-describedby={help ? `${id}-${v}` : undefined}
+                />
+                {text}
+              </span>
+              {help && (
+                // described, not part of the radio's name
+                <span id={`${id}-${v}`} aria-hidden className="text-meta text-muted-foreground">
+                  {help}
+                </span>
+              )}
+            </Label>
+          ) : (
+            <Label key={v} className="flex items-center gap-2">
+              <Radio value={v} disabled={off} />
+              {text}
+            </Label>
+          ),
+        )}
       </RadioGroup>
     </fieldset>
   );
@@ -142,7 +167,7 @@ function SurfacePicker({
 }) {
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 font-medium text-sm">{t("keys.surfaces")}</legend>
+      <legend className="mb-2 font-medium text-body">{t("keys.surfaces")}</legend>
       <div className="flex flex-wrap gap-4">
         {SURFACES.map((s) => (
           <Label key={s} className="flex items-center gap-2">
@@ -157,7 +182,7 @@ function SurfacePicker({
           </Label>
         ))}
       </div>
-      <p className="text-muted-foreground text-xs">{t("keys.surfaces_help")}</p>
+      <p className="text-meta text-muted-foreground">{t("keys.surfaces_help")}</p>
     </fieldset>
   );
 }
@@ -206,6 +231,18 @@ type Dialogs =
 
 const ORG_KINDS = ["sat", "sk", "pk"] as const;
 
+const DAY = 86_400_000;
+
+/** The list's headline numbers (OXU-339): live keys, live keys expiring within 30 days, live keys idle 30 days. */
+export function keyStats(keys: ApiKey[], now = Date.now()) {
+  const live = keys.filter((k) => keyState(k, now) === "active");
+  return {
+    active: live.length,
+    expiring: live.filter((k) => k.expires_at && Date.parse(k.expires_at) - now < 30 * DAY).length,
+    idle: live.filter((k) => !k.last_used_at || now - Date.parse(k.last_used_at) > 30 * DAY).length,
+  };
+}
+
 export function KeysManager({ scope }: { scope: KeysScope }) {
   const api = useApi();
   const [filter, setFilter] = useState<string>("all");
@@ -234,98 +271,175 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
   });
   const keys = q.data?.pages.flatMap((p) => p.keys) ?? [];
   const rotatedFrom = new Set(keys.map((k) => k.rotated_from).filter(Boolean));
+  const stats = keyStats(keys);
+  const newLabel = scope.mode === "org" ? t("keys.new_key") : t("keys.new_token");
+
+  const columns: Column<ApiKey>[] = [
+    {
+      id: "name",
+      header: t("keys.name"),
+      title: (k) => k.description ?? k.name,
+      className: "min-w-52",
+      cell: (k) => (
+        <span className="flex min-w-0 flex-col">
+          <button
+            type="button"
+            className="max-w-full truncate rounded-sm text-start outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setDialog({ kind: "detail", key: k })}
+          >
+            {k.name}
+          </button>
+          <span className="truncate font-mono font-normal text-meta text-muted-foreground">
+            {k.display_prefix}…
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: "state",
+      header: t("keys.state"),
+      cell: (k) => <KeyStateBadges k={k} rotated={rotatedFrom.has(k.id)} />,
+    },
+    ...(scope.mode === "org"
+      ? [{ id: "kind", header: t("keys.kind_col"), cell: (k: ApiKey) => kindLabel(k.kind) }]
+      : []),
+    {
+      id: "access",
+      header: t("keys.access"),
+      className: "min-w-56 max-w-72",
+      cell: (k) => <AccessSummary k={k} org={scope.org} />,
+    },
+    {
+      id: "expires",
+      header: t("keys.expires"),
+      cell: (k) =>
+        k.expires_at ? (
+          <time dateTime={k.expires_at} title={formatDateTime(k.expires_at)}>
+            {formatDay(k.expires_at)}
+          </time>
+        ) : (
+          <span className="text-muted-foreground">{t("keys.never")}</span>
+        ),
+    },
+    {
+      id: "last_used",
+      header: t("keys.last_used"),
+      cell: (k) =>
+        k.last_used_at ? (
+          <span className="flex flex-col">
+            <Ago at={k.last_used_at} />
+            {k.last_used_ip && (
+              <span className="font-mono text-meta text-muted-foreground">{k.last_used_ip}</span>
+            )}
+            {k.last_deprecated_op && k.last_deprecated_call_at && (
+              <StatusBadge
+                tone="warning"
+                className="mt-1 self-start"
+                title={t("keys.deprecated_help", {
+                  op: k.last_deprecated_op,
+                  at: formatDateTime(k.last_deprecated_call_at),
+                })}
+                label={t("keys.deprecated_call", { op: k.last_deprecated_op })}
+              />
+            )}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">{t("keys.never_used")}</span>
+        ),
+    },
+    {
+      id: "actions",
+      header: <span className="sr-only">{t("security.actions")}</span>,
+      label: t("security.actions"),
+      hideable: false,
+      className: "w-10",
+      cell: (k) => <KeyMenu k={k} scope={scope} open={setDialog} />,
+    },
+  ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        {scope.mode === "org" ? (
-          <Choice
-            label={t("keys.filter")}
-            value={filter}
-            onChange={setFilter}
-            options={[
-              ["all", t("keys.filter_all")],
-              ...ORG_KINDS.map((k): [string, string] => [k, kindLabel(k)]),
-              ["pat", kindLabel("pat")],
-            ]}
+    <div className="flex flex-col gap-6">
+      {keys.length > 0 && (
+        <KpiStrip label={t("keys.summary")}>
+          <KpiCard
+            delta={false}
+            label={t("keys.stat_active")}
+            value={stats.active}
+            footer={<KpiHint>{t("keys.stat_active_hint", { n: keys.length })}</KpiHint>}
           />
-        ) : (
-          <span />
-        )}
-        <div className="flex items-center gap-4">
-          <Label className="flex items-center gap-2 text-sm">
-            <Switch checked={revoked} onCheckedChange={setRevoked} />
-            {t("keys.show_revoked")}
-          </Label>
-          {scope.canWrite && (
-            <Button onClick={() => setDialog({ kind: "create" })}>
-              <Plus aria-hidden />
-              {scope.mode === "org" ? t("keys.new_key") : t("keys.new_token")}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {q.isPending ? (
-        <Skeleton className="h-32 w-full" role="status" aria-label={t("state.loading")} />
-      ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : keys.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <KeyRound aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle>
-              {scope.mode === "org" ? t("keys.empty") : t("keys.empty_tokens")}
-            </EmptyTitle>
-            <EmptyDescription>{t("keys.empty_body")}</EmptyDescription>
-          </EmptyHeader>
-          {scope.canWrite && (
-            <EmptyContent>
-              <Button onClick={() => setDialog({ kind: "create" })}>
-                {scope.mode === "org" ? t("keys.new_key") : t("keys.new_token")}
-              </Button>
-            </EmptyContent>
-          )}
-        </Empty>
-      ) : (
-        <Table aria-label={scope.mode === "org" ? t("keys.title") : t("keys.tokens_title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("keys.name")}</TableHead>
-              <TableHead>{t("keys.kind_col")}</TableHead>
-              <TableHead>{t("keys.access")}</TableHead>
-              <TableHead>{t("keys.expires")}</TableHead>
-              <TableHead>{t("keys.last_used")}</TableHead>
-              <TableHead>
-                <span className="sr-only">{t("security.actions")}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {keys.map((k) => (
-              <KeyRow
-                key={k.id}
-                k={k}
-                scope={scope}
-                rotated={rotatedFrom.has(k.id)}
-                open={(d) => setDialog(d)}
-              />
-            ))}
-          </TableBody>
-        </Table>
+          <KpiCard
+            delta={false}
+            label={t("keys.stat_expiring")}
+            value={stats.expiring}
+            footer={<KpiHint>{t("keys.stat_expiring_hint")}</KpiHint>}
+          />
+          <KpiCard
+            delta={false}
+            label={t("keys.stat_idle")}
+            value={stats.idle}
+            footer={<KpiHint>{t("keys.stat_idle_hint")}</KpiHint>}
+          />
+        </KpiStrip>
       )}
-      {q.hasNextPage && (
-        <div>
-          <Button
-            variant="outline"
-            loading={q.isFetchingNextPage}
-            onClick={() => q.fetchNextPage()}
-          >
-            {t("keys.load_more")}
-          </Button>
-        </div>
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id={`keys-${scope.mode}`}
+          label={scope.mode === "org" ? t("keys.title") : t("keys.tokens_title")}
+          columns={columns}
+          rows={q.data ? keys : undefined}
+          loading={q.isPending}
+          rowKey={(k) => k.id}
+          onOpen={(k) => setDialog({ kind: "detail", key: k })}
+          toolbar={
+            <>
+              {scope.mode === "org" && (
+                <Tabs value={filter} onValueChange={(v) => setFilter(String(v))}>
+                  <TabsList aria-label={t("keys.filter")}>
+                    <TabsTab value="all">{t("keys.filter_all")}</TabsTab>
+                    {[...ORG_KINDS, "pat" as const].map((k) => (
+                      <TabsTab key={k} value={k}>
+                        {kindLabel(k)}
+                      </TabsTab>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              )}
+              <Label className="flex items-center gap-2 text-body text-muted-foreground">
+                <Switch checked={revoked} onCheckedChange={setRevoked} />
+                {t("keys.show_revoked")}
+              </Label>
+              {scope.canWrite && (
+                <Button className="ms-auto" onClick={() => setDialog({ kind: "create" })}>
+                  <Plus aria-hidden />
+                  {newLabel}
+                </Button>
+              )}
+            </>
+          }
+          empty={
+            <EmptyState
+              icon={<KeyRound aria-hidden />}
+              title={scope.mode === "org" ? t("keys.empty") : t("keys.empty_tokens")}
+              description={t("keys.empty_body")}
+            />
+          }
+          footer={
+            q.hasNextPage && (
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={q.isFetchingNextPage}
+                  onClick={() => q.fetchNextPage()}
+                >
+                  {t("keys.load_more")}
+                </Button>
+              </div>
+            )
+          }
+        />
       )}
 
       {dialog?.kind === "create" && (
@@ -356,6 +470,8 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
           k={keys.find((x) => x.id === dialog.key.id) ?? dialog.key}
           scope={scope}
           tab={dialog.tab}
+          rotated={rotatedFrom.has(dialog.key.id)}
+          open={setDialog}
           onClose={() => setDialog(null)}
         />
       )}
@@ -363,146 +479,103 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
   );
 }
 
-function KeyRow({
-  k,
-  scope,
-  rotated,
-  open,
-}: {
-  k: ApiKey;
-  scope: KeysScope;
-  rotated: boolean;
-  open: (d: Dialogs) => void;
-}) {
+const KpiHint = ({ children }: { children: ReactNode }) => (
+  <span className="truncate text-meta text-muted-foreground">{children}</span>
+);
+
+const formatDay = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+
+function KeyStateBadges({ k, rotated }: { k: ApiKey; rotated: boolean }) {
   const state = keyState(k);
-  const live = state === "active";
-  const env = scope.org.projects
+  return (
+    <span className="flex flex-wrap gap-1">
+      {state === "revoked" ? (
+        <StatusBadge status="revoked" tone="error" label={t("keys.revoked")} />
+      ) : state === "expired" ? (
+        <StatusBadge status="expired" tone="neutral" label={t("keys.expired")} />
+      ) : rotated ? (
+        <StatusBadge status="rotating" tone="info" label={t("keys.rotating")} />
+      ) : (
+        <StatusBadge status="active" label={t("keys.active")} />
+      )}
+      {k.exceeds_creator && (
+        <StatusBadge tone="warning" label={t("keys.exceeds")} title={t("keys.exceeds_help")} />
+      )}
+    </span>
+  );
+}
+
+function AccessSummary({ k, org }: { k: ApiKey; org: MeOrg }) {
+  const env = org.projects
     .flatMap((p) => p.environments.map((e) => ({ p, e })))
     .find((x) => x.e.id === k.env_id);
   return (
-    <TableRow>
-      <TableCell className="max-w-80">
-        <button
-          type="button"
-          className="block max-w-full truncate text-start font-medium hover:underline focus-visible:underline"
-          title={k.name}
-          onClick={() => open({ kind: "detail", key: k })}
-        >
-          {k.name}
-        </button>
-        <div className="font-mono text-muted-foreground text-xs">{k.display_prefix}…</div>
-        {k.description && (
-          <div className="truncate text-muted-foreground text-xs" title={k.description}>
-            {k.description}
-          </div>
-        )}
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-wrap gap-1">
-          <Badge variant="outline">{kindLabel(k.kind)}</Badge>
-          {state === "revoked" && <Badge variant="error">{t("keys.revoked")}</Badge>}
-          {state === "expired" && <Badge variant="warning">{t("keys.expired")}</Badge>}
-          {rotated && live && <Badge variant="info">{t("keys.rotating")}</Badge>}
-          {k.exceeds_creator && (
-            <Badge variant="warning" title={t("keys.exceeds_help")}>
-              {t("keys.exceeds")}
-            </Badge>
+    <span className="flex min-w-0 flex-col text-meta">
+      {env && (
+        <span className="truncate">
+          {env.p.name} · {env.e.name}
+        </span>
+      )}
+      {k.grants ? (
+        <>
+          {k.grants.slice(0, 2).map((g) => (
+            <span key={JSON.stringify(g)} className="truncate text-foreground">
+              {grantLabel(g, org)}
+            </span>
+          ))}
+          {k.grants.length > 2 && (
+            <span className="text-muted-foreground">
+              {t("keys.more_grants", { n: k.grants.length - 2 })}
+            </span>
           )}
-        </div>
-      </TableCell>
-      <TableCell className="max-w-96 text-xs">
-        {env && (
-          <div>
-            {env.p.name} · {env.e.name}
-          </div>
+        </>
+      ) : (
+        <span className="text-muted-foreground">
+          {k.kind === "pat" ? t("keys.member_roles") : t("keys.unrestricted")}
+        </span>
+      )}
+      <span className="truncate text-muted-foreground">
+        {k.surfaces.map(surfaceLabel).join(", ")}
+        {k.ip_allow.length > 0 && ` · ${t("keys.ip_count", { n: k.ip_allow.length })}`}
+      </span>
+    </span>
+  );
+}
+
+function KeyMenu({ k, scope, open }: { k: ApiKey; scope: KeysScope; open: (d: Dialogs) => void }) {
+  const live = keyState(k) === "active";
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("keys.actions_for", { name: k.name })}
+          />
+        }
+      >
+        <MoreHorizontal aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuItem onClick={() => open({ kind: "detail", key: k })}>{t("keys.details")}</MenuItem>
+        <MenuItem onClick={() => open({ kind: "detail", key: k, tab: "usage" })}>
+          {t("keys.usage")}
+        </MenuItem>
+        <MenuItem onClick={() => open({ kind: "detail", key: k, tab: "audit" })}>
+          {t("keys.audit")}
+        </MenuItem>
+        {scope.canWrite && live && ["pk", "sk", "sat", "pat"].includes(k.kind) && (
+          <MenuItem onClick={() => open({ kind: "rotate", key: k })}>{t("keys.rotate")}</MenuItem>
         )}
-        {k.grants ? (
-          <ul>
-            {k.grants.slice(0, 3).map((g) => (
-              <li key={JSON.stringify(g)} className="truncate">
-                {grantLabel(g, scope.org)}
-              </li>
-            ))}
-            {k.grants.length > 3 && (
-              <li className="text-muted-foreground">
-                {t("keys.more_grants", { n: k.grants.length - 3 })}
-              </li>
-            )}
-          </ul>
-        ) : (
-          <span className="text-muted-foreground">
-            {k.kind === "pat" ? t("keys.member_roles") : t("keys.unrestricted")}
-          </span>
+        {scope.canWrite && !k.revoked_at && (
+          <MenuItem variant="destructive" onClick={() => open({ kind: "revoke", key: k })}>
+            {t("keys.revoke")}
+          </MenuItem>
         )}
-        <div className="text-muted-foreground">
-          {k.surfaces.map(surfaceLabel).join(", ")}
-          {k.ip_allow.length > 0 && ` · ${t("keys.ip_count", { n: k.ip_allow.length })}`}
-        </div>
-      </TableCell>
-      <TableCell className="text-xs">
-        {k.expires_at ? formatDateTime(k.expires_at) : t("keys.never")}
-      </TableCell>
-      <TableCell className="text-xs">
-        {k.last_used_at ? (
-          <>
-            {formatDateTime(k.last_used_at)}
-            {k.last_used_ip && (
-              <div className="font-mono text-muted-foreground">{k.last_used_ip}</div>
-            )}
-            {k.last_deprecated_op && k.last_deprecated_call_at && (
-              <Badge
-                variant="warning"
-                className="mt-1"
-                title={t("keys.deprecated_help", {
-                  op: k.last_deprecated_op,
-                  at: formatDateTime(k.last_deprecated_call_at),
-                })}
-              >
-                {t("keys.deprecated_call", { op: k.last_deprecated_op })}
-              </Badge>
-            )}
-          </>
-        ) : (
-          t("keys.never_used")
-        )}
-      </TableCell>
-      <TableCell className="text-end">
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("keys.actions_for", { name: k.name })}
-              />
-            }
-          >
-            <MoreHorizontal aria-hidden />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem onClick={() => open({ kind: "detail", key: k })}>
-              {t("keys.details")}
-            </MenuItem>
-            <MenuItem onClick={() => open({ kind: "detail", key: k, tab: "usage" })}>
-              {t("keys.usage")}
-            </MenuItem>
-            <MenuItem onClick={() => open({ kind: "detail", key: k, tab: "audit" })}>
-              {t("keys.audit")}
-            </MenuItem>
-            {scope.canWrite && live && ["pk", "sk", "sat", "pat"].includes(k.kind) && (
-              <MenuItem onClick={() => open({ kind: "rotate", key: k })}>
-                {t("keys.rotate")}
-              </MenuItem>
-            )}
-            {scope.canWrite && !k.revoked_at && (
-              <MenuItem variant="destructive" onClick={() => open({ kind: "revoke", key: k })}>
-                {t("keys.revoke")}
-              </MenuItem>
-            )}
-          </MenuPopup>
-        </Menu>
-      </TableCell>
-    </TableRow>
+      </MenuPopup>
+    </Menu>
   );
 }
 
@@ -594,17 +667,19 @@ function CreateDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} disablePointerDismissal>
-      <DialogPopup className="max-w-5xl">
-        <form onSubmit={submit} className="contents">
-          <DialogHeader>
-            <DialogTitle>{pat ? t("keys.new_token") : t("keys.new_key")}</DialogTitle>
-            <DialogDescription>
+    <Sheet open onOpenChange={(o) => !o && onClose()} disablePointerDismissal>
+      <SheetPopup className="[--sheet-w:44rem]">
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+          <SheetHeader>
+            <SheetTitle>{pat ? t("keys.new_token") : t("keys.new_key")}</SheetTitle>
+            <SheetDescription>
               {pat ? t("keys.new_token_body") : t("keys.new_key_body")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogPanel className="flex flex-col gap-5">
-            {!pat && (
+            </SheetDescription>
+          </SheetHeader>
+          <SheetBody className="flex flex-col gap-6">
+            {pat ? (
+              <p className="text-body text-muted-foreground">{t("keys.kind_help.pat")}</p>
+            ) : (
               <Choice
                 label={t("keys.kind_col")}
                 value={kind}
@@ -613,12 +688,14 @@ function CreateDialog({
                   // a pk ships inside client apps: an expiry would break every installed copy
                   setExpiry(k === "pk" ? "never" : "90");
                 }}
-                options={ORG_KINDS.map((k): [KeyKind, string] => [k, kindLabel(k)])}
+                options={ORG_KINDS.map((k): [KeyKind, string, boolean, string] => [
+                  k,
+                  kindLabel(k),
+                  false,
+                  t(`keys.kind_help.${k}` as MessageKey),
+                ])}
               />
             )}
-            <p className="text-muted-foreground text-sm">
-              {t(`keys.kind_help.${kind}` as MessageKey)}
-            </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field>
                 <FieldLabel>{t("keys.name")}</FieldLabel>
@@ -634,8 +711,8 @@ function CreateDialog({
             )}
             {restricted && (
               <div className="flex flex-col gap-2">
-                <h3 className="font-medium text-sm">{t("keys.grants")}</h3>
-                <p className="text-muted-foreground text-xs">
+                <h3 className="text-section">{t("keys.grants")}</h3>
+                <p className="text-meta text-muted-foreground">
                   {kind === "sat"
                     ? t("keys.grants_help_sat")
                     : kind === "pat"
@@ -680,27 +757,27 @@ function CreateDialog({
                 </Field>
               )}
               {expiry === "never" && (
-                <p className="text-muted-foreground text-xs">{t("keys.never_help")}</p>
+                <p className="text-meta text-muted-foreground">{t("keys.never_help")}</p>
               )}
             </div>
             {localError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
+              <p role="alert" className="text-body text-destructive-foreground">
                 {localError}
               </p>
             )}
             <FormError error={create.error} />
-          </DialogPanel>
-          <DialogFooter>
-            <Button variant="outline" onClick={onClose}>
+          </SheetBody>
+          <SheetFooter>
+            <Button variant="ghost" onClick={onClose}>
               {t("common.cancel")}
             </Button>
             <Button type="submit" loading={create.isPending}>
               {t("keys.create")}
             </Button>
-          </DialogFooter>
+          </SheetFooter>
         </form>
-      </DialogPopup>
-    </Dialog>
+      </SheetPopup>
+    </Sheet>
   );
 }
 
@@ -751,21 +828,21 @@ function TokenDialog({
               </Button>
             </div>
           </Field>
-          <div className="flex flex-col gap-1 text-sm">
-            <h3 className="font-medium">{t("keys.how_to_use")}</h3>
+          <div className="flex flex-col gap-2 text-body">
+            <h3 className="text-section">{t("keys.how_to_use")}</h3>
             {k.surfaces.includes("rest") && ["sat", "pat"].includes(k.kind) && (
-              <code className="block break-all rounded bg-muted p-2 text-xs">
+              <code className="block break-all rounded-lg border bg-muted/50 p-2.5 font-mono text-mono">
                 curl -H "Authorization: Bearer {token}" {origin}/api/v1/orgs/{org.id}/keys
               </code>
             )}
             {k.surfaces.includes("git") && ["sat", "pat"].includes(k.kind) && (
-              <code className="block break-all rounded bg-muted p-2 text-xs">
+              <code className="block break-all rounded-lg border bg-muted/50 p-2.5 font-mono text-mono">
                 git clone {origin.replace("://", `://token:${token}@`)}/{org.slug}
                 /&lt;project&gt;.git
               </code>
             )}
             {k.surfaces.includes("mcp") && ["sat", "pat"].includes(k.kind) && (
-              <p className="text-muted-foreground text-xs">{t("keys.mcp_help")}</p>
+              <p className="text-meta text-muted-foreground">{t("keys.mcp_help")}</p>
             )}
           </div>
         </DialogPanel>
@@ -872,27 +949,56 @@ function DetailDialog({
   k,
   scope,
   tab,
+  rotated,
+  open,
   onClose,
 }: {
   k: ApiKey;
   scope: KeysScope;
   tab?: string;
+  rotated: boolean;
+  open: (d: Dialogs) => void;
   onClose: () => void;
 }) {
+  const live = keyState(k) === "active";
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogPopup className="max-w-5xl">
-        <DialogHeader>
-          <DialogTitle className="break-words [overflow-wrap:anywhere]">{k.name}</DialogTitle>
-          <DialogDescription>
-            <span className="font-mono">{k.display_prefix}…</span> · {kindLabel(k.kind)} ·{" "}
-            {t("keys.created_at", { at: formatDateTime(k.created_at) })}
-            {k.expires_at
-              ? ` · ${t("keys.expires_at", { at: formatDateTime(k.expires_at) })}`
-              : ` · ${t("keys.never_expires")}`}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogPanel>
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetPopup className="[--sheet-w:56rem]">
+        <SheetHeader className="gap-2">
+          <SheetTitle className="[overflow-wrap:anywhere]">{k.name}</SheetTitle>
+          <SheetDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <KeyStateBadges k={k} rotated={rotated} />
+            <span className="font-mono">{k.display_prefix}…</span>
+            <span>{kindLabel(k.kind)}</span>
+            <span>{t("keys.created_at", { at: formatDateTime(k.created_at) })}</span>
+            <span>
+              {k.expires_at
+                ? t("keys.expires_at", { at: formatDateTime(k.expires_at) })
+                : t("keys.never_expires")}
+            </span>
+          </SheetDescription>
+          {scope.canWrite && !k.revoked_at && (
+            <div className="flex gap-2 pt-1">
+              {live && ["pk", "sk", "sat", "pat"].includes(k.kind) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => open({ kind: "rotate", key: k })}
+                >
+                  {t("keys.rotate")}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="destructive-outline"
+                onClick={() => open({ kind: "revoke", key: k })}
+              >
+                {t("keys.revoke")}
+              </Button>
+            </div>
+          )}
+        </SheetHeader>
+        <SheetBody>
           {k.exceeds_creator && (
             <Alert variant="warning" className="mb-4">
               <TriangleAlert aria-hidden />
@@ -900,8 +1006,8 @@ function DetailDialog({
               <AlertDescription>{t("keys.exceeds_help")}</AlertDescription>
             </Alert>
           )}
-          <Tabs defaultValue={tab ?? "settings"}>
-            <TabsList>
+          <Tabs defaultValue={tab ?? "settings"} className="gap-4">
+            <TabsList variant="underline">
               <TabsTab value="settings">{t("keys.settings")}</TabsTab>
               <TabsTab value="usage">{t("keys.usage")}</TabsTab>
               <TabsTab value="audit">{t("keys.audit")}</TabsTab>
@@ -920,9 +1026,9 @@ function DetailDialog({
               <CheckPanel k={k} org={scope.org} />
             </TabsPanel>
           </Tabs>
-        </DialogPanel>
-      </DialogPopup>
-    </Dialog>
+        </SheetBody>
+      </SheetPopup>
+    </Sheet>
   );
 }
 
@@ -972,7 +1078,7 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
   }
 
   return (
-    <form onSubmit={save} className="flex flex-col gap-5 pt-2">
+    <form onSubmit={save} className="flex flex-col gap-5">
       <fieldset disabled={!editable} className="contents">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field>
@@ -991,8 +1097,8 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
         </div>
         {restricted && (
           <div className="flex flex-col gap-2">
-            <h3 className="font-medium text-sm">{t("keys.grants")}</h3>
-            <p className="text-muted-foreground text-xs">
+            <h3 className="text-section">{t("keys.grants")}</h3>
+            <p className="text-meta text-muted-foreground">
               {grantsLock
                 ? t(grantsLock)
                 : k.grants
@@ -1021,7 +1127,7 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
           </div>
         )}
       </fieldset>
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 rounded-xl border bg-muted/30 p-3 text-body">
         <dt className="text-muted-foreground">{t("keys.id")}</dt>
         <dd className="font-mono">{k.id}</dd>
         {k.family_id && (
@@ -1044,7 +1150,7 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
         )}
       </dl>
       {localError && (
-        <p role="alert" className="text-destructive-foreground text-sm">
+        <p role="alert" className="text-body text-destructive-foreground">
           {localError}
         </p>
       )}
@@ -1088,9 +1194,33 @@ function UsagePanel({ k }: { k: ApiKey }) {
   });
   const first = q.data?.pages[0];
   const rows = q.data?.pages.flatMap((p) => p.rows) ?? [];
+  const total = first?.summary.total;
+  const series = first?.summary.series ?? [];
+
+  const opColumns: Column<UsageCount & { op: string }>[] = [
+    { id: "op", header: t("keys.op"), cell: (o) => <span className="font-mono">{o.op}</span> },
+    { id: "calls", header: t("keys.calls"), numeric: true, cell: (o) => formatNumber(o.calls) },
+    { id: "errors", header: t("keys.errors"), numeric: true, cell: (o) => formatNumber(o.errors) },
+  ];
+  const rowColumns: Column<UsageRow>[] = [
+    { id: "op", header: t("keys.op"), cell: (r) => <span className="font-mono">{r.op}</span> },
+    {
+      id: "surface",
+      header: t("keys.surface"),
+      cell: (r) => (r.surface ? surfaceLabel(r.surface) : "—"),
+    },
+    {
+      id: "ip",
+      header: t("security.ip"),
+      cell: (r) => <span className="font-mono">{r.ip ?? "—"}</span>,
+    },
+    { id: "calls", header: t("keys.calls"), numeric: true, cell: (r) => formatNumber(r.calls) },
+    { id: "errors", header: t("keys.errors"), numeric: true, cell: (r) => formatNumber(r.errors) },
+    { id: "last", header: t("keys.last_call"), cell: (r) => <Ago at={r.last_at} /> },
+  ];
 
   return (
-    <div className="flex flex-col gap-4 pt-2">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <Choice
           label={t("keys.window")}
@@ -1098,85 +1228,72 @@ function UsagePanel({ k }: { k: ApiKey }) {
           onChange={setDays}
           options={WINDOWS.map(([v, m]): [string, string] => [v, t(m)])}
         />
-        <Label className="flex items-center gap-2 text-sm">
+        <Label className="flex items-center gap-2 text-body text-muted-foreground">
           <Switch checked={family} onCheckedChange={setFamily} />
           {t("keys.include_family")}
         </Label>
       </div>
       {q.isPending ? (
-        <Skeleton className="h-40 w-full" role="status" aria-label={t("state.loading")} />
+        <Delayed>
+          <KpiStripSkeleton count={3} />
+        </Delayed>
       ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : first && first.summary.total.calls === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("keys.no_usage")}</p>
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : total && total.calls === 0 ? (
+        <EmptyState title={t("keys.no_usage")} description={t("keys.usage_lag")} />
       ) : (
-        first && (
+        first &&
+        total && (
           <>
-            <p className="text-sm">
+            <p className="sr-only">
               {t("keys.usage_total", {
-                calls: formatNumber(first.summary.total.calls),
-                errors: formatNumber(first.summary.total.errors),
+                calls: formatNumber(total.calls),
+                errors: formatNumber(total.errors),
               })}
             </p>
+            <KpiStrip label={t("keys.usage")}>
+              <KpiCard
+                delta={false}
+                label={t("keys.calls")}
+                value={total.calls}
+                series={series.map((p) => p.calls)}
+              />
+              <KpiCard
+                delta={false}
+                label={t("keys.errors")}
+                value={total.errors}
+                series={series.map((p) => p.errors)}
+              />
+              <KpiCard
+                delta={false}
+                label={t("keys.error_rate")}
+                value={total.calls ? (total.errors / total.calls) * 100 : 0}
+                format={(n) => `${n.toFixed(n < 10 ? 1 : 0)}%`}
+              />
+            </KpiStrip>
             {first.truncated && (
               <Alert variant="warning">
                 <AlertDescription>{t("keys.truncated")}</AlertDescription>
               </Alert>
             )}
-            <UsageChart series={first.summary.series} />
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_2fr]">
-              <Table aria-label={t("keys.by_op")}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("keys.op")}</TableHead>
-                    <TableHead className="text-end">{t("keys.calls")}</TableHead>
-                    <TableHead className="text-end">{t("keys.errors")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {first.summary.ops.map((o) => (
-                    <TableRow key={o.op}>
-                      <TableCell className="font-mono text-xs">{o.op}</TableCell>
-                      <TableCell className="text-end tabular-nums">
-                        {formatNumber(o.calls)}
-                      </TableCell>
-                      <TableCell className="text-end tabular-nums">
-                        {formatNumber(o.errors)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <div className="flex flex-col gap-2">
-                <Table aria-label={t("keys.by_op_surface_ip")}>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t("keys.op")}</TableHead>
-                      <TableHead>{t("keys.surface")}</TableHead>
-                      <TableHead>{t("security.ip")}</TableHead>
-                      <TableHead className="text-end">{t("keys.calls")}</TableHead>
-                      <TableHead className="text-end">{t("keys.errors")}</TableHead>
-                      <TableHead>{t("keys.last_call")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.map((r) => (
-                      <TableRow key={`${r.op}|${r.surface}|${r.ip}`}>
-                        <TableCell className="font-mono text-xs">{r.op}</TableCell>
-                        <TableCell>{r.surface ? surfaceLabel(r.surface) : "—"}</TableCell>
-                        <TableCell className="font-mono text-xs">{r.ip ?? "—"}</TableCell>
-                        <TableCell className="text-end tabular-nums">
-                          {formatNumber(r.calls)}
-                        </TableCell>
-                        <TableCell className="text-end tabular-nums">
-                          {formatNumber(r.errors)}
-                        </TableCell>
-                        <TableCell className="text-xs">{formatDateTime(r.last_at)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                {q.hasNextPage && (
+            <Panel className="p-3">
+              <UsageChart series={series} />
+            </Panel>
+            <DataGrid
+              label={t("keys.by_op")}
+              columns={opColumns}
+              rows={first.summary.ops}
+              rowKey={(o) => o.op}
+              controls={false}
+            />
+            <DataGrid
+              id="key-usage-rows"
+              label={t("keys.by_op_surface_ip")}
+              columns={rowColumns}
+              rows={rows}
+              rowKey={(r) => `${r.op}|${r.surface}|${r.ip}`}
+              footer={
+                q.hasNextPage && (
                   <div>
                     <Button
                       variant="outline"
@@ -1187,10 +1304,10 @@ function UsagePanel({ k }: { k: ApiKey }) {
                       {t("keys.load_more")}
                     </Button>
                   </div>
-                )}
-              </div>
-            </div>
-            <p className="text-muted-foreground text-xs">{t("keys.usage_lag")}</p>
+                )
+              }
+            />
+            <p className="text-meta text-muted-foreground">{t("keys.usage_lag")}</p>
           </>
         )
       )}
@@ -1213,56 +1330,71 @@ function AuditPanel({ k }: { k: ApiKey }) {
     getNextPageParam: (p) => p.next,
   });
   const entries = q.data?.pages.flatMap((p) => p.entries) ?? [];
-  if (q.isPending)
-    return <Skeleton className="mt-2 h-32 w-full" role="status" aria-label={t("state.loading")} />;
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (entries.length === 0)
-    return <p className="pt-2 text-muted-foreground text-sm">{t("keys.no_audit")}</p>;
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+  const columns: Column<AuditEntry>[] = [
+    { id: "at", header: t("keys.when"), cell: (e) => <Ago at={e.at} /> },
+    {
+      id: "op",
+      header: t("keys.op"),
+      title: (e) => e.resource_id ?? undefined,
+      cell: (e) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-mono font-normal">{e.op}</span>
+          {e.resource_id && (
+            <span className="truncate font-mono font-normal text-meta text-muted-foreground">
+              {e.resource_id}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "actor",
+      header: t("keys.actor"),
+      title: (e) => e.actor_id,
+      cell: (e) => (
+        <span className="flex min-w-0 flex-col">
+          <span>{e.actor_kind}</span>
+          <span className="truncate font-mono text-meta text-muted-foreground">{e.actor_id}</span>
+        </span>
+      ),
+    },
+    { id: "via", header: t("keys.surface"), cell: (e) => (e.via ? surfaceLabel(e.via) : "—") },
+    {
+      id: "ip",
+      header: t("security.ip"),
+      cell: (e) => <span className="font-mono">{e.ip ?? "—"}</span>,
+    },
+    {
+      id: "request",
+      header: t("keys.request"),
+      cell: (e) => <span className="font-mono">{e.request_id ?? "—"}</span>,
+    },
+  ];
   return (
-    <div className="flex flex-col gap-2 pt-2">
-      <Table aria-label={t("keys.audit")}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("keys.when")}</TableHead>
-            <TableHead>{t("keys.op")}</TableHead>
-            <TableHead>{t("keys.actor")}</TableHead>
-            <TableHead>{t("keys.surface")}</TableHead>
-            <TableHead>{t("security.ip")}</TableHead>
-            <TableHead>{t("keys.request")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {entries.map((e) => (
-            <TableRow key={e.id}>
-              <TableCell className="text-xs">{formatDateTime(e.at)}</TableCell>
-              <TableCell className="font-mono text-xs">
-                {e.op}
-                {e.resource_id && <div className="text-muted-foreground">{e.resource_id}</div>}
-              </TableCell>
-              <TableCell className="text-xs">
-                {e.actor_kind}
-                <div className="font-mono text-muted-foreground">{e.actor_id}</div>
-              </TableCell>
-              <TableCell>{e.via ? surfaceLabel(e.via) : "—"}</TableCell>
-              <TableCell className="font-mono text-xs">{e.ip ?? "—"}</TableCell>
-              <TableCell className="font-mono text-xs">{e.request_id ?? "—"}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {q.hasNextPage && (
-        <div>
-          <Button
-            variant="outline"
-            size="sm"
-            loading={q.isFetchingNextPage}
-            onClick={() => q.fetchNextPage()}
-          >
-            {t("keys.load_more")}
-          </Button>
-        </div>
-      )}
-    </div>
+    <DataGrid
+      id="key-audit"
+      label={t("keys.audit")}
+      columns={columns}
+      rows={q.data ? entries : undefined}
+      loading={q.isPending}
+      rowKey={(e) => e.id}
+      empty={<EmptyState title={t("keys.no_audit")} />}
+      footer={
+        q.hasNextPage && (
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={q.isFetchingNextPage}
+              onClick={() => q.fetchNextPage()}
+            >
+              {t("keys.load_more")}
+            </Button>
+          </div>
+        )
+      }
+    />
   );
 }
 
@@ -1307,8 +1439,8 @@ function CheckPanel({ k, org }: { k: ApiKey; org: MeOrg }) {
     );
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 pt-2">
-      <p className="text-muted-foreground text-sm">{t("keys.check_body")}</p>
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <p className="text-body text-muted-foreground">{t("keys.check_body")}</p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field>
           <FieldLabel>{t("keys.op")}</FieldLabel>

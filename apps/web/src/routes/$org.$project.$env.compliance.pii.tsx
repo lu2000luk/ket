@@ -15,29 +15,22 @@ import {
   withAll,
 } from "@/components/compliance/parts";
 import { Choice, LoadMore } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
 import {
+  Ago,
   CodeBlock,
   Loaded,
   OpSettings,
   Section,
   SettingsPage,
   useSave,
-  when,
 } from "@/components/settings/kit";
-import { QueryError } from "@/components/states";
+import { EmptyState, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
@@ -61,41 +54,44 @@ function PiiPage() {
   });
   const rules = useOpQuery<Rules>("pii_rules.list", { env_id: env.id, limit: 200 });
   return (
-    <SettingsPage title={t("nav.pii")} description={t("pii.body")}>
-      <Section title={t("pii.privacy")} description={t("pii.privacy_body")}>
-        <Loaded q={privacy}>
-          {(p) => (
-            <OpSettings
-              value={p}
-              update="privacy_settings.update"
-              input={{ env_id: env.id }}
-              canWrite={admin}
-              fields={[
-                {
-                  name: "ip_mode",
-                  label: t("pii.ip_mode"),
-                  kind: "select",
-                  help: t("pii.ip_mode_help"),
-                  options: codes(["drop", "truncate", "full"]),
-                },
-                {
-                  name: "geo_precision",
-                  label: t("pii.geo_precision"),
-                  kind: "select",
-                  options: codes(["city", "region", "country", "none"]),
-                },
-                {
-                  name: "ua_mode",
-                  label: t("pii.ua_mode"),
-                  kind: "select",
-                  help: t("pii.ua_mode_help"),
-                  options: codes(["parsed", "full"]),
-                },
-              ]}
-            />
-          )}
-        </Loaded>
-      </Section>
+    <SettingsPage wide title={t("nav.pii")} description={t("pii.body")}>
+      <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-2">
+        <Section title={t("pii.privacy")} description={t("pii.privacy_body")}>
+          <Loaded q={privacy}>
+            {(p) => (
+              <OpSettings
+                value={p}
+                update="privacy_settings.update"
+                input={{ env_id: env.id }}
+                canWrite={admin}
+                fields={[
+                  {
+                    name: "ip_mode",
+                    label: t("pii.ip_mode"),
+                    kind: "select",
+                    help: t("pii.ip_mode_help"),
+                    options: codes(["drop", "truncate", "full"]),
+                  },
+                  {
+                    name: "geo_precision",
+                    label: t("pii.geo_precision"),
+                    kind: "select",
+                    options: codes(["city", "region", "country", "none"]),
+                  },
+                  {
+                    name: "ua_mode",
+                    label: t("pii.ua_mode"),
+                    kind: "select",
+                    help: t("pii.ua_mode_help"),
+                    options: codes(["parsed", "full"]),
+                  },
+                ]}
+              />
+            )}
+          </Loaded>
+        </Section>
+        <Sandbox />
+      </div>
       <Loaded q={rules}>
         {(r) => (
           <>
@@ -127,11 +123,12 @@ function PiiPage() {
           </>
         )}
       </Loaded>
-      <Sandbox />
       <Findings />
     </SettingsPage>
   );
 }
+
+type Detector = NonNullable<Rules["detectors"]>[number];
 
 function Detectors({ rules, admin }: { rules: Rules; admin: boolean }) {
   const { env } = Route.useRouteContext();
@@ -143,49 +140,66 @@ function Detectors({ rules, admin }: { rules: Rules; admin: boolean }) {
       env_id: env.id,
       disabled: on ? disabled.filter((n) => n !== name) : [...disabled, name],
     });
+  const columns: Column<Detector>[] = [
+    {
+      id: "name",
+      header: t("pii.detector"),
+      title: (d) => d.pattern ?? undefined,
+      cell: (d) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-mono font-normal text-mono">{d.name}</span>
+          {d.pattern && (
+            <span className="truncate font-mono font-normal text-meta text-muted-foreground">
+              {d.pattern}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "class",
+      header: t("pii.class"),
+      cell: (d) => <Badge variant="outline">{d.class}</Badge>,
+    },
+    {
+      id: "kind",
+      header: t("pii.kind"),
+      cell: (d) => (
+        <span className="text-muted-foreground">
+          {d.builtin ? t("pii.builtin") : t("pii.custom_kind")}
+          {d.locked && ` · ${t("pii.locked")}`}
+        </span>
+      ),
+    },
+    {
+      id: "enabled",
+      header: t("pii.enabled"),
+      className: "w-20",
+      cell: (d) => (
+        <Switch
+          aria-label={t("pii.enable_detector", { name: d.name ?? "" })}
+          checked={!!d.enabled}
+          // custom detectors are removed from the list below, not switched off
+          disabled={!admin || !d.builtin || d.locked || save.isPending}
+          onCheckedChange={(on) => d.name && toggle(d.name, on)}
+        />
+      ),
+    },
+  ];
   return (
     <Section
+      variant="bare"
       title={t("pii.detectors")}
       description={rules.production ? t("pii.detectors_production") : t("pii.detectors_body")}
     >
-      <Table aria-label={t("pii.detectors")}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("pii.detector")}</TableHead>
-            <TableHead>{t("pii.class")}</TableHead>
-            <TableHead>{t("pii.kind")}</TableHead>
-            <TableHead>{t("pii.enabled")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {detectors.map((d) => (
-            <TableRow key={d.name}>
-              <TableCell className="font-mono text-xs">
-                {d.name}
-                {d.pattern && (
-                  <span className="block break-all text-muted-foreground">{d.pattern}</span>
-                )}
-              </TableCell>
-              <TableCell>
-                <Badge variant="outline">{d.class}</Badge>
-              </TableCell>
-              <TableCell className="text-muted-foreground text-xs">
-                {d.builtin ? t("pii.builtin") : t("pii.custom_kind")}
-                {d.locked && ` · ${t("pii.locked")}`}
-              </TableCell>
-              <TableCell>
-                <Switch
-                  aria-label={t("pii.enable_detector", { name: d.name ?? "" })}
-                  checked={!!d.enabled}
-                  // custom detectors are removed from the list below, not switched off
-                  disabled={!admin || !d.builtin || d.locked || save.isPending}
-                  onCheckedChange={(on) => d.name && toggle(d.name, on)}
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataGrid
+        id="pii-detectors"
+        label={t("pii.detectors")}
+        columns={columns}
+        rows={detectors}
+        rowKey={(d) => d.name ?? ""}
+        controls={false}
+      />
     </Section>
   );
 }
@@ -207,40 +221,38 @@ function ActionMatrix({ rules, admin }: { rules: Rules; admin: boolean }) {
   const changes = matrixChanges(before, draft);
   const dirty = Object.keys(changes).length > 0;
   return (
-    <Section
-      title={t("pii.actions")}
-      description={t("pii.actions_body")}
-      actions={
-        admin && (
-          <Button
-            size="sm"
-            disabled={!dirty}
-            loading={save.isPending}
-            onClick={() => save.mutate({ env_id: env.id, actions: changes })}
-          >
-            {t("common.save")}
-          </Button>
-        )
-      }
-    >
+    <Section title={t("pii.actions")} description={t("pii.actions_body")} variant="flush">
       <div className="overflow-x-auto">
-        <Table aria-label={t("pii.actions")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("pii.class")}</TableHead>
+        <table aria-label={t("pii.actions")} className="w-full border-collapse text-body">
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                className="h-8 border-b bg-muted px-3 text-start font-medium text-micro text-muted-foreground"
+              >
+                {t("pii.class")}
+              </th>
               {PII_CONTEXTS.map((c) => (
-                <TableHead key={c}>{c}</TableHead>
+                <th
+                  key={c}
+                  scope="col"
+                  className="h-8 whitespace-nowrap border-b bg-muted px-3 text-start font-medium font-mono text-micro text-muted-foreground"
+                >
+                  {c}
+                </th>
               ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+            </tr>
+          </thead>
+          <tbody>
             {PII_CLASSES.map((cls) => (
-              <TableRow key={cls}>
-                <TableCell className="font-medium">{cls}</TableCell>
+              <tr key={cls} className="border-b last:border-0">
+                <th scope="row" className="px-3 py-2 text-start font-medium">
+                  {cls}
+                </th>
                 {PII_CONTEXTS.map((ctx) => {
                   const v = draft[cls]?.[ctx] ?? "";
                   return (
-                    <TableCell key={ctx}>
+                    <td key={ctx} className="px-2 py-2">
                       {admin ? (
                         <Choice
                           label={t("pii.action_for", { cls, ctx })}
@@ -251,19 +263,42 @@ function ActionMatrix({ rules, admin }: { rules: Rules; admin: boolean }) {
                           }
                         />
                       ) : (
-                        <span className="font-mono text-xs">{v || "—"}</span>
+                        <span className="font-mono text-mono">{v || "—"}</span>
                       )}
-                    </TableCell>
+                    </td>
                   );
                 })}
-              </TableRow>
+              </tr>
             ))}
-          </TableBody>
-        </Table>
+          </tbody>
+        </table>
       </div>
+      {admin && (
+        <div className="flex min-h-12 items-center justify-between gap-4 rounded-b-xl border-t bg-muted/50 px-4 py-2.5">
+          <p className="text-meta text-muted-foreground" aria-live="polite">
+            {dirty ? t("settings.unsaved") : ""}
+          </p>
+          <div className="flex gap-2">
+            {dirty && (
+              <Button variant="ghost" onClick={() => setDraft(before)}>
+                {t("settings.reset")}
+              </Button>
+            )}
+            <Button
+              disabled={!dirty}
+              loading={save.isPending}
+              onClick={() => save.mutate({ env_id: env.id, actions: changes })}
+            >
+              {t("common.save")}
+            </Button>
+          </div>
+        </div>
+      )}
     </Section>
   );
 }
+
+type TestFinding = NonNullable<Schemas["PiiRulesTestResult"]["findings"]>[number];
 
 function Sandbox() {
   const { env } = Route.useRouteContext();
@@ -280,37 +315,54 @@ function Sandbox() {
     if (text.trim()) run.mutate();
   }
   const r = run.data;
+  const columns: Column<TestFinding & { i: number }>[] = [
+    {
+      id: "detector",
+      header: t("pii.detector"),
+      cell: (f) => <span className="font-mono font-normal text-mono">{f.detector}</span>,
+    },
+    { id: "class", header: t("pii.class"), cell: (f) => f.class },
+    { id: "action", header: t("pii.action"), cell: (f) => f.action },
+    {
+      id: "path",
+      header: t("pii.path"),
+      cell: (f) => <span className="font-mono text-mono">{f.path || "—"}</span>,
+    },
+  ];
   return (
     <Section title={t("pii.test")} description={t("pii.test_body")}>
-      <form className="flex flex-col gap-3" onSubmit={submit}>
+      <form className="flex flex-col gap-4" onSubmit={submit}>
         <Field>
           <FieldLabel>{t("pii.sample")}</FieldLabel>
           <Textarea
             value={text}
             rows={3}
             maxLength={65_536}
+            className="font-mono"
             placeholder="mail ada@example.com, card 4111 1111 1111 1111"
             onChange={(e) => setText(e.target.value)}
           />
         </Field>
-        <div className="flex flex-wrap items-end gap-3">
-          <Field className="w-48">
-            <FieldLabel>{t("pii.context")}</FieldLabel>
-            <Choice
-              label={t("pii.context")}
-              value={context}
-              options={codes(PII_CONTEXTS)}
-              onChange={setContext}
-            />
-          </Field>
-          <Button type="submit" loading={run.isPending} disabled={!text.trim()}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Choice
+            label={t("pii.context")}
+            value={context}
+            options={codes(PII_CONTEXTS)}
+            onChange={setContext}
+          />
+          <Button
+            type="submit"
+            loading={run.isPending}
+            disabled={!text.trim()}
+            title={text.trim() ? undefined : t("pii.sample_first")}
+          >
             {t("pii.run_test")}
           </Button>
         </div>
       </form>
       {r && (
         <div className="mt-4 flex flex-col gap-3" aria-live="polite">
-          {r.dropped && <Badge variant="error">{t("pii.dropped")}</Badge>}
+          {r.dropped && <StatusBadge tone="error" label={t("pii.dropped")} />}
           <CodeBlock
             label={t("pii.result")}
             text={
@@ -321,37 +373,24 @@ function Sandbox() {
                   : JSON.stringify(r.result, null, 2)
             }
           />
-          {(r.findings ?? []).length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("pii.no_findings")}</p>
-          ) : (
-            <Table aria-label={t("pii.test_findings")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("pii.detector")}</TableHead>
-                  <TableHead>{t("pii.class")}</TableHead>
-                  <TableHead>{t("pii.action")}</TableHead>
-                  <TableHead>{t("pii.path")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(r.findings ?? []).map((f, i) => (
-                  // findings have no id; the same detector can match twice at one path
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a static result list
-                  <TableRow key={i}>
-                    <TableCell className="font-mono text-xs">{f.detector}</TableCell>
-                    <TableCell>{f.class}</TableCell>
-                    <TableCell>{f.action}</TableCell>
-                    <TableCell className="font-mono text-xs">{f.path || "—"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+          <DataGrid
+            label={t("pii.test_findings")}
+            columns={columns}
+            // findings have no id; the same detector can match twice at one path
+            rows={(r.findings ?? []).map((f, i) => ({ ...f, i }))}
+            rowKey={(f) => String(f.i)}
+            controls={false}
+            empty={
+              <p className="px-3 py-6 text-center text-muted-foreground">{t("pii.no_findings")}</p>
+            }
+          />
         </div>
       )}
     </Section>
   );
 }
+
+type Finding = NonNullable<Schemas["PiiFindingsPage"]["findings"]>[number];
 
 function Findings() {
   const { env } = Route.useRouteContext();
@@ -363,69 +402,81 @@ function Findings() {
     class: unlessAll(cls),
     limit: 50,
   });
-  const rows = q.data?.pages.flatMap((p) => p.findings ?? []) ?? [];
+  const rows = q.data?.pages.flatMap((p) => p.findings ?? []);
+  const columns: Column<Finding>[] = [
+    {
+      id: "path",
+      header: t("pii.path"),
+      title: (f) => f.path,
+      cell: (f) => <span className="font-mono font-normal text-mono">{f.path}</span>,
+    },
+    { id: "context", header: t("pii.context"), cell: (f) => f.context },
+    {
+      id: "detector",
+      header: t("pii.detector"),
+      cell: (f) => <span className="font-mono text-mono">{f.detector}</span>,
+    },
+    {
+      id: "class",
+      header: t("pii.class"),
+      cell: (f) => <Badge variant="outline">{f.class}</Badge>,
+    },
+    { id: "action", header: t("pii.action"), cell: (f) => f.action },
+    {
+      id: "ref",
+      header: t("pii.ref"),
+      defaultHidden: true,
+      cell: (f) => <span className="font-mono text-mono">{f.ref ?? "—"}</span>,
+    },
+    {
+      id: "at",
+      header: t("compliance.time"),
+      numeric: true,
+      cell: (f) => <Ago at={f.inserted_at} />,
+    },
+  ];
   return (
-    <Section
-      title={t("pii.findings")}
-      description={t("pii.findings_body")}
-      actions={
-        <div className="flex flex-wrap gap-2">
-          <Choice
-            label={t("pii.context")}
-            value={context}
-            options={withAll(PII_CONTEXTS)}
-            onChange={setContext}
-          />
-          <Choice
-            label={t("pii.class")}
-            value={cls}
-            options={withAll(PII_CLASSES)}
-            onChange={setCls}
-          />
-        </div>
-      }
-    >
+    <Section variant="bare" title={t("pii.findings")} description={t("pii.findings_body")}>
       {q.isError && !q.data ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : q.isPending ? (
-        <Skeleton className="h-24 w-full" />
-      ) : rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("pii.findings_empty")}</p>
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
-        <>
-          <Table aria-label={t("pii.findings")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("compliance.time")}</TableHead>
-                <TableHead>{t("pii.context")}</TableHead>
-                <TableHead>{t("pii.detector")}</TableHead>
-                <TableHead>{t("pii.class")}</TableHead>
-                <TableHead>{t("pii.action")}</TableHead>
-                <TableHead>{t("pii.path")}</TableHead>
-                <TableHead>{t("pii.ref")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((f) => (
-                <TableRow key={f.id}>
-                  <TableCell className="whitespace-nowrap tabular-nums">
-                    {when(f.inserted_at)}
-                  </TableCell>
-                  <TableCell>{f.context}</TableCell>
-                  <TableCell className="font-mono text-xs">{f.detector}</TableCell>
-                  <TableCell>{f.class}</TableCell>
-                  <TableCell>{f.action}</TableCell>
-                  <TableCell className="font-mono text-xs">{f.path}</TableCell>
-                  <TableCell className="font-mono text-xs">{f.ref ?? "—"}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <p className="mt-2 text-muted-foreground text-xs" aria-live="polite">
-            {t("compliance.loaded", { n: formatNumber(rows.length) })}
-          </p>
-          <LoadMore q={q} />
-        </>
+        <DataGrid
+          id="pii-findings"
+          label={t("pii.findings")}
+          columns={columns}
+          rows={rows}
+          loading={q.isPending}
+          rowKey={(f) => f.id ?? ""}
+          maxHeight="36rem"
+          toolbar={
+            <>
+              <Choice
+                label={t("pii.context")}
+                value={context}
+                options={withAll(PII_CONTEXTS, t("pii.all_contexts"))}
+                onChange={setContext}
+              />
+              <Choice
+                label={t("pii.class")}
+                value={cls}
+                options={withAll(PII_CLASSES, t("pii.all_classes"))}
+                onChange={setCls}
+              />
+            </>
+          }
+          empty={<EmptyState title={t("pii.findings_empty")} />}
+          footer={
+            rows &&
+            rows.length > 0 && (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
+                  {t("compliance.loaded", { n: formatNumber(rows.length) })}
+                </p>
+                <LoadMore q={q} />
+              </div>
+            )
+          }
+        />
       )}
     </Section>
   );

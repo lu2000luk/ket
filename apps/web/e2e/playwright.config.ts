@@ -7,6 +7,7 @@ import { defineConfig } from "@playwright/test";
 // the same port would otherwise be screenshotted instead of this build.
 const port = Number(
   process.env.E2E_PORT ??
+    process.env.SHOTS_PORT ??
     process.env.PORT ??
     19400 + (createHash("sha1").update(process.cwd()).digest().readUInt16BE(0) % 500),
 );

@@ -66,7 +66,10 @@ export function KpiCard({
   onSelect,
   footer,
   compare = true,
+  delta = true,
 }: {
+  /** false: a count with no period to compare (settings summaries); the delta line is left out */
+  delta?: boolean;
   label: string;
   value: number | null | undefined;
   previous?: number | null;
@@ -98,21 +101,23 @@ export function KpiCard({
           {value == null ? "–" : format(value)}
         </span>
       )}
-      <span className="flex min-h-6 items-center justify-between gap-2">
-        {loading ? (
-          <Skeleton className="h-3 w-16" />
-        ) : error ? (
-          <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
-        ) : compare && previous !== undefined ? (
-          <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
-        ) : (
-          // no comparison on this page: a "No previous period" on every tile is noise
-          <span />
-        )}
-        {!loading && series && series.length > 1 && (
-          <Sparkline values={series} label={t("kpi.trend", { label })} width={88} height={24} />
-        )}
-      </span>
+      {(delta || loading || error || (series && series.length > 1)) && (
+        <span className="flex min-h-6 items-center justify-between gap-2">
+          {loading ? (
+            <Skeleton className="h-3 w-16" />
+          ) : error ? (
+            <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
+          ) : delta && compare && previous !== undefined ? (
+            <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
+          ) : (
+            // no comparison on this page: a "No previous period" on every tile is noise
+            <span />
+          )}
+          {!loading && series && series.length > 1 && (
+            <Sparkline values={series} label={t("kpi.trend", { label })} width={88} height={24} />
+          )}
+        </span>
+      )}
       {footer}
     </>
   );

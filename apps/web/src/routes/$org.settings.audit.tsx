@@ -1,24 +1,25 @@
 // `/:org/settings/audit` (08 §2.5 Org, 06 §5.9): the audit log explorer (audit.list: actor, op, resource, time
-// filters, keyset pages), CSV / JSONL export (audit.export, itself audited), tamper-evidence checks (audit.verify,
-// audit.checkpoints) and the streaming sinks (audit_sinks.*: webhook, syslog, S3).
+// filters, keyset pages, an entry sheet with the field changes), CSV / JSONL export (audit.export, itself audited),
+// tamper-evidence checks (audit.verify, audit.checkpoints) and the streaming sinks (audit_sinks.*: webhook, syslog,
+// S3).
 import type { Schemas } from "@ket/api";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, Plus, ShieldCheck } from "lucide-react";
+import { Download, MoreHorizontal, Plus, ShieldCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { StateBadge } from "@/components/compliance/parts";
-import { Choice, LoadMore } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Page, PageHeader, Panel, Section } from "@/components/page";
 import {
-  ConfirmButton,
+  Ago,
+  ConfirmDialog,
+  Facts,
   Loaded,
-  Section,
   SettingsForm,
-  SettingsPage,
   useSave,
   when,
 } from "@/components/settings/kit";
-import { NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,18 +29,17 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Sheet,
+  SheetBody,
+  SheetDescription,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import { useApi, useOpQuery } from "@/lib/api";
 import { downloadText, joinCsvPages, useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
@@ -55,8 +55,15 @@ export const Route = createFileRoute("/$org/settings/audit")({
 export type AuditFilters = Partial<
   Record<"actor_id" | "actor_kind" | "op" | "resource_type" | "resource_id" | "from" | "to", string>
 >;
+type Entry = NonNullable<Schemas["AuditListOutput"]["entries"]>[number];
 
-const TEXT_FILTERS = ["actor_id", "actor_kind", "op", "resource_type", "resource_id"] as const;
+const TEXT_FILTERS = [
+  ["op", "audit.op", "Op: flags.*", "w-36"],
+  ["actor_id", "audit.actor", "", "w-36"],
+  ["actor_kind", "audit.actor_kind", "", "w-32"],
+  ["resource_type", "audit.resource_type", "", "w-36"],
+  ["resource_id", "audit.resource_id", "", "w-36"],
+] as const;
 // shortcut: an export stops after 10 calls (100,000 entries); narrow the filters for more, or page the Op directly
 const MAX_EXPORT_CALLS = 10;
 
@@ -65,18 +72,23 @@ function AuditPage() {
   const [filters, setFilters] = useState<AuditFilters>({});
   if (!can(org, "audit:read")) return <NoAccess />;
   return (
-    <SettingsPage title={t("audit.title")} description={t("audit.body")}>
-      <Section
-        title={t("audit.log")}
+    <Page width="reading" className="gap-8">
+      <PageHeader
+        title={t("audit.title")}
+        description={t("audit.body")}
         actions={can(org, "data:export") && <Export filters={filters} />}
-      >
-        <Filters onApply={setFilters} />
-        <Log filters={filters} />
+      />
+      <Section title={t("audit.log")}>
+        <Log filters={filters} onFilters={setFilters} />
       </Section>
-      <Verify />
-      <Checkpoints />
+      <Section title={t("audit.integrity")} description={t("audit.integrity_body")}>
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+          <Verify />
+          <Checkpoints />
+        </div>
+      </Section>
       <Sinks />
-    </SettingsPage>
+    </Page>
   );
 }
 
@@ -85,7 +97,7 @@ function Filters({ onApply }: { onApply: (f: AuditFilters) => void }) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const out: AuditFilters = {};
-    for (const k of TEXT_FILTERS) {
+    for (const [k] of TEXT_FILTERS) {
       const v = String(f.get(k) ?? "").trim();
       if (v) out[k] = v;
     }
@@ -98,148 +110,269 @@ function Filters({ onApply }: { onApply: (f: AuditFilters) => void }) {
   return (
     <form
       aria-label={t("audit.filters")}
-      className="mb-4 flex flex-wrap items-end gap-3"
+      className="flex min-w-0 flex-wrap items-center gap-2"
       onSubmit={submit}
     >
-      <Field className="w-52">
-        <FieldLabel>{t("audit.actor")}</FieldLabel>
-        <Input name="actor_id" placeholder="mem_…" autoComplete="off" />
-      </Field>
-      <Field className="w-36">
-        <FieldLabel>{t("audit.actor_kind")}</FieldLabel>
-        <Input name="actor_kind" placeholder="member" />
-      </Field>
-      <Field className="w-44">
-        <FieldLabel>{t("audit.op")}</FieldLabel>
-        <Input name="op" placeholder="flags.*" />
-      </Field>
-      <Field className="w-36">
-        <FieldLabel>{t("audit.resource_type")}</FieldLabel>
-        <Input name="resource_type" placeholder="flags" />
-      </Field>
-      <Field className="w-52">
-        <FieldLabel>{t("audit.resource_id")}</FieldLabel>
-        <Input name="resource_id" autoComplete="off" />
-      </Field>
-      <Field className="w-52">
-        <FieldLabel>{t("audit.from")}</FieldLabel>
-        <Input name="from" type="datetime-local" />
-      </Field>
-      <Field className="w-52">
-        <FieldLabel>{t("audit.to")}</FieldLabel>
-        <Input name="to" type="datetime-local" />
-      </Field>
-      <Button type="submit" variant="outline">
+      {TEXT_FILTERS.map(([name, label, placeholder, width]) => (
+        <Input
+          key={name}
+          name={name}
+          size="sm"
+          aria-label={t(label)}
+          placeholder={placeholder || t(label)}
+          autoComplete="off"
+          className={width}
+        />
+      ))}
+      <Input
+        name="from"
+        type="datetime-local"
+        size="sm"
+        aria-label={t("audit.from")}
+        className="w-48"
+      />
+      <Input
+        name="to"
+        type="datetime-local"
+        size="sm"
+        aria-label={t("audit.to")}
+        className="w-48"
+      />
+      <Button type="submit" size="sm" variant="outline">
         {t("compliance.apply")}
       </Button>
     </form>
   );
 }
 
-function Log({ filters }: { filters: AuditFilters }) {
+function Log({
+  filters,
+  onFilters,
+}: {
+  filters: AuditFilters;
+  onFilters: (f: AuditFilters) => void;
+}) {
   const { org } = Route.useRouteContext();
-  const projects = new Map(
+  const [open, setOpen] = useState<Entry | null>(null);
+  const places = new Map(
     org.projects.flatMap((p) => [
       [p.id, p.name] as const,
       ...p.environments.map((e) => [e.id, `${p.name} / ${e.name}`] as const),
     ]),
   );
+  const where = (e: Entry) =>
+    (e.env_id && places.get(e.env_id)) ?? (e.project_id && places.get(e.project_id)) ?? null;
   const q = useOpPages<Schemas["AuditListOutput"]>("audit.list", {
     org_id: org.id,
     ...filters,
     limit: 50,
   });
-  const rows = q.data?.pages.flatMap((p) => p.entries ?? []) ?? [];
-  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.isPending) return <Skeleton className="h-48 w-full" />;
-  if (rows.length === 0) return <p className="text-muted-foreground text-sm">{t("audit.empty")}</p>;
+  const rows = q.data?.pages.flatMap((p) => p.entries ?? []);
+  if (q.isError && !q.data)
+    return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+
+  const columns: Column<Entry>[] = [
+    {
+      id: "op",
+      header: t("audit.op"),
+      title: (e) => e.op,
+      cell: (e) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-mono text-mono">{e.op}</span>
+          {e.op?.startsWith("read:") && (
+            <StatusBadge tone="info" label={t("audit.sensitive_read")} />
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "actor",
+      header: t("audit.actor"),
+      title: (e) => e.actor_id,
+      className: "max-w-56",
+      cell: (e) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-mono text-mono">{e.actor_id}</span>
+          <span className="truncate text-meta text-muted-foreground">
+            {e.actor_kind}
+            {e.on_behalf_of && ` · ${t("audit.on_behalf_of", { id: e.on_behalf_of })}`}
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: "resource",
+      header: t("audit.resource"),
+      title: (e) => e.resource_id ?? undefined,
+      className: "max-w-56",
+      cell: (e) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{e.resource_type}</span>
+          {e.resource_id && (
+            <span className="truncate font-mono text-meta text-muted-foreground">
+              {e.resource_id}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "where",
+      header: t("audit.where"),
+      className: "max-w-52",
+      cell: (e) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{where(e) ?? "—"}</span>
+          {(e.via || e.ip) && (
+            <span className="truncate font-mono text-meta text-muted-foreground">
+              {[e.via, e.ip].filter(Boolean).join(" · ")}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "changes",
+      header: t("audit.changes"),
+      numeric: true,
+      cell: (e) => {
+        const n = Object.keys(e.changes ?? {}).length;
+        return n ? formatNumber(n) : <span className="text-muted-foreground">—</span>;
+      },
+    },
+    {
+      id: "at",
+      header: t("compliance.time"),
+      numeric: true,
+      cell: (e) => <Ago at={e.at} />,
+    },
+  ];
+
   return (
     <>
-      <div className="overflow-x-auto">
-        <Table aria-label={t("audit.log")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("compliance.time")}</TableHead>
-              <TableHead>{t("audit.actor")}</TableHead>
-              <TableHead>{t("audit.op")}</TableHead>
-              <TableHead>{t("audit.resource")}</TableHead>
-              <TableHead>{t("audit.where")}</TableHead>
-              <TableHead>{t("audit.changes")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((e) => {
-              const changes = Object.keys(e.changes ?? {}).length > 0;
-              return (
-                <TableRow key={e.id}>
-                  <TableCell className="whitespace-nowrap align-top text-xs tabular-nums">
-                    {when(e.at)}
-                  </TableCell>
-                  <TableCell className="align-top">
-                    <span className="block text-muted-foreground text-xs">{e.actor_kind}</span>
-                    <span className="font-mono text-xs">{e.actor_id}</span>
-                    {e.on_behalf_of && (
-                      <span className="block text-muted-foreground text-xs">
-                        {t("audit.on_behalf_of", { id: e.on_behalf_of })}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="align-top">
-                    <span className="font-mono text-xs">{e.op}</span>
-                    {e.op?.startsWith("read:") && (
-                      <Badge variant="info" className="ml-1">
-                        {t("audit.sensitive_read")}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="align-top font-mono text-xs">
-                    {e.resource_type}
-                    {e.resource_id && <span className="block break-all">{e.resource_id}</span>}
-                  </TableCell>
-                  <TableCell className="align-top text-xs">
-                    {(e.env_id && projects.get(e.env_id)) ??
-                      (e.project_id && projects.get(e.project_id)) ??
-                      "—"}
-                    {(e.via || e.ip) && (
-                      <span className="block text-muted-foreground">
-                        {[e.via, e.ip].filter(Boolean).join(" · ")}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="max-w-md align-top">
-                    {changes ? (
-                      <details>
-                        <summary className="cursor-pointer text-xs">
-                          {t("audit.fields", { n: Object.keys(e.changes ?? {}).length })}
-                        </summary>
-                        <pre className="mt-1 max-h-64 overflow-auto rounded bg-muted p-2 font-mono text-xs">
-                          {JSON.stringify(e.changes, null, 2)}
-                        </pre>
-                      </details>
-                    ) : (
-                      <span className="text-muted-foreground text-xs">—</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
-      <p className="mt-2 text-muted-foreground text-xs" aria-live="polite">
-        {t("compliance.loaded", { n: formatNumber(rows.length) })}
-      </p>
-      <LoadMore q={q} />
+      <DataGrid
+        id="audit-log"
+        label={t("audit.log")}
+        columns={columns}
+        rows={rows}
+        loading={q.isPending}
+        rowKey={(e) => e.id ?? ""}
+        onOpen={setOpen}
+        maxHeight="40rem"
+        toolbar={<Filters onApply={onFilters} />}
+        empty={
+          Object.keys(filters).length ? (
+            <EmptyState
+              variant="no-results"
+              title={t("audit.no_match")}
+              action={
+                <Button variant="outline" onClick={() => onFilters({})}>
+                  {t("filter.clear_all")}
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState title={t("audit.empty")} />
+          )
+        }
+        footer={
+          rows &&
+          rows.length > 0 && (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
+                {t("compliance.loaded", { n: formatNumber(rows.length) })}
+              </p>
+              {q.hasNextPage && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={q.isFetchingNextPage}
+                  onClick={() => q.fetchNextPage()}
+                >
+                  {t("audit.load_more")}
+                </Button>
+              )}
+            </div>
+          )
+        }
+      />
+      {open && <EntrySheet e={open} where={where(open)} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+const show = (v: unknown) =>
+  v === null || v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v);
+
+function EntrySheet({
+  e,
+  where,
+  onClose,
+}: {
+  e: Entry;
+  where: string | null;
+  onClose: () => void;
+}) {
+  const changes = Object.entries(e.changes ?? {});
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetPopup className="[--sheet-w:36rem]">
+        <SheetHeader>
+          <SheetTitle className="font-mono">{e.op}</SheetTitle>
+          <SheetDescription>{when(e.at)}</SheetDescription>
+        </SheetHeader>
+        <SheetBody className="flex flex-col gap-6">
+          <Facts
+            items={[
+              [t("audit.actor"), e.actor_id, true],
+              [t("audit.actor_kind"), e.actor_kind],
+              ...(e.on_behalf_of
+                ? [[t("audit.on_behalf"), e.on_behalf_of, true] as [string, string, boolean]]
+                : []),
+              [t("audit.resource_type"), e.resource_type],
+              [t("audit.resource_id"), e.resource_id, true],
+              [t("audit.where"), where],
+              [t("audit.via"), e.via],
+              [t("security.ip"), e.ip, true],
+              [t("audit.key"), e.key_id, true],
+              [t("audit.request"), e.request_id, true],
+              [t("audit.entry_id"), e.id, true],
+            ]}
+          />
+          <section className="flex flex-col gap-2" aria-label={t("audit.changes")}>
+            <h3 className="text-section">{t("audit.changes")}</h3>
+            {changes.length === 0 ? (
+              <p className="text-body text-muted-foreground">{t("audit.no_changes")}</p>
+            ) : (
+              <div className="overflow-hidden rounded-xl border">
+                {changes.map(([field, v]) => {
+                  const [before, after] = Array.isArray(v) && v.length === 2 ? v : [undefined, v];
+                  return (
+                    <div key={field} className="border-b p-3 last:border-0">
+                      <p className="mb-1.5 font-medium font-mono text-mono">{field}</p>
+                      <p className="break-all font-mono text-destructive-foreground text-mono">
+                        − {show(before)}
+                      </p>
+                      <p className="break-all font-mono text-mono text-success-foreground">
+                        + {show(after)}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </SheetBody>
+      </SheetPopup>
+    </Sheet>
   );
 }
 
 function Export({ filters }: { filters: AuditFilters }) {
   const { org } = Route.useRouteContext();
   const api = useApi();
-  const [format, setFormat] = useState("csv");
   const run = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (format: string) => {
       const pages: string[] = [];
       let after: string | undefined;
       for (let i = 0; i < MAX_EXPORT_CALLS; i++) {
@@ -254,9 +387,13 @@ function Export({ filters }: { filters: AuditFilters }) {
         after = r.next ?? undefined;
         if (!after) break;
       }
-      return { text: format === "csv" ? joinCsvPages(pages) : pages.join(""), more: !!after };
+      return {
+        format,
+        text: format === "csv" ? joinCsvPages(pages) : pages.join(""),
+        more: !!after,
+      };
     },
-    onSuccess: ({ text, more }) => {
+    onSuccess: ({ format, text, more }) => {
       downloadText(
         `audit-${org.slug}.${format}`,
         text,
@@ -267,21 +404,16 @@ function Export({ filters }: { filters: AuditFilters }) {
     onError: (e) => toast.error(e),
   });
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Choice
-        label={t("audit.format")}
-        value={format}
-        options={[
-          { value: "csv", label: "CSV" },
-          { value: "jsonl", label: "JSONL" },
-        ]}
-        onChange={setFormat}
-      />
-      <Button size="sm" variant="outline" loading={run.isPending} onClick={() => run.mutate()}>
+    <Menu>
+      <MenuTrigger render={<Button variant="outline" loading={run.isPending} />}>
         <Download aria-hidden />
         {t("audit.export")}
-      </Button>
-    </div>
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuItem onClick={() => run.mutate("csv")}>{t("audit.export_csv")}</MenuItem>
+        <MenuItem onClick={() => run.mutate("jsonl")}>{t("audit.export_jsonl")}</MenuItem>
+      </MenuPopup>
+    </Menu>
   );
 }
 
@@ -299,132 +431,136 @@ function Verify() {
     onError: (e) => toast.error(e),
   });
   const r = run.data;
+  type Day = NonNullable<Schemas["AuditVerifyOutput"]["days"]>[number];
+  const columns: Column<Day>[] = [
+    { id: "day", header: t("audit.day"), className: "w-28 max-w-none", cell: (d) => d.day },
+    { id: "status", header: t("audit.status"), cell: (d) => <StatusBadge status={d.status} /> },
+    {
+      id: "entries",
+      header: t("audit.entries"),
+      numeric: true,
+      cell: (d) => formatNumber(d.entry_count ?? 0),
+    },
+    {
+      id: "checkpoint",
+      header: t("audit.at_checkpoint"),
+      numeric: true,
+      cell: (d) => (d.checkpoint_count == null ? "—" : formatNumber(d.checkpoint_count)),
+    },
+  ];
   return (
-    <Section title={t("audit.verify")} description={t("audit.verify_body")}>
+    <Panel className="flex flex-col gap-4 p-4">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="text-section">{t("audit.verify")}</h3>
+        <p className="text-meta text-muted-foreground">{t("audit.verify_body")}</p>
+      </div>
       <form
-        className="flex flex-wrap items-end gap-3"
+        className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           run.mutate();
         }}
       >
-        <Field className="w-44">
-          <FieldLabel>{t("audit.from_day")}</FieldLabel>
-          <Input
-            type="date"
-            value={range.from}
-            onChange={(e) => setRange((x) => ({ ...x, from: e.target.value }))}
-          />
-        </Field>
-        <Field className="w-44">
-          <FieldLabel>{t("audit.to_day")}</FieldLabel>
-          <Input
-            type="date"
-            value={range.to}
-            onChange={(e) => setRange((x) => ({ ...x, to: e.target.value }))}
-          />
-        </Field>
-        <Button type="submit" loading={run.isPending}>
+        <Input
+          type="date"
+          size="sm"
+          className="w-40"
+          aria-label={t("audit.from_day")}
+          value={range.from}
+          onChange={(e) => setRange((x) => ({ ...x, from: e.target.value }))}
+        />
+        <span className="text-meta text-muted-foreground">–</span>
+        <Input
+          type="date"
+          size="sm"
+          className="w-40"
+          aria-label={t("audit.to_day")}
+          value={range.to}
+          onChange={(e) => setRange((x) => ({ ...x, to: e.target.value }))}
+        />
+        <Button type="submit" size="sm" loading={run.isPending}>
           <ShieldCheck aria-hidden />
           {t("audit.verify_run")}
         </Button>
       </form>
       {r && (
-        <div className="mt-4 flex flex-col gap-3" aria-live="polite">
-          <p className="flex items-center gap-2 text-sm">
-            <Badge variant={r.ok ? "success" : "error"}>
-              {r.ok ? t("audit.chain_ok") : t("audit.chain_bad")}
-            </Badge>
-            {t("audit.range", { from: r.from ?? "", to: r.to ?? "" })}
+        <div className="flex flex-col gap-3" aria-live="polite">
+          <p className="flex flex-wrap items-center gap-2 text-body">
+            <StatusBadge
+              tone={r.ok ? "success" : "error"}
+              label={r.ok ? t("audit.chain_ok") : t("audit.chain_bad")}
+            />
+            <span className="text-muted-foreground">
+              {t("audit.range", { from: r.from ?? "", to: r.to ?? "" })}
+            </span>
           </p>
-          {(r.days ?? []).length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("audit.no_days")}</p>
-          ) : (
-            <Table aria-label={t("audit.verify")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("audit.day")}</TableHead>
-                  <TableHead>{t("audit.status")}</TableHead>
-                  <TableHead>{t("audit.entries")}</TableHead>
-                  <TableHead>{t("audit.at_checkpoint")}</TableHead>
-                  <TableHead>{t("audit.root")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(r.days ?? []).map((d) => (
-                  <TableRow key={d.day}>
-                    <TableCell className="whitespace-nowrap">{d.day}</TableCell>
-                    <TableCell>
-                      <StateBadge state={d.status} />
-                    </TableCell>
-                    <TableCell className="tabular-nums">{d.entry_count ?? 0}</TableCell>
-                    <TableCell className="tabular-nums">{d.checkpoint_count ?? "—"}</TableCell>
-                    <TableCell
-                      className="max-w-64 truncate font-mono text-xs"
-                      title={d.root_hash ?? ""}
-                    >
-                      {d.root_hash ?? "—"}
-                      {d.expected_root && d.expected_root !== d.root_hash && (
-                        <div
-                          className="truncate text-destructive-foreground"
-                          title={d.expected_root}
-                        >
-                          {t("audit.expected_root", { root: d.expected_root })}
-                        </div>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+          <DataGrid
+            label={t("audit.verify")}
+            columns={columns}
+            rows={r.days ?? []}
+            rowKey={(d) => d.day ?? ""}
+            controls={false}
+            maxHeight="20rem"
+            empty={
+              <p className="px-3 py-6 text-center text-muted-foreground">{t("audit.no_days")}</p>
+            }
+          />
+          {(r.days ?? [])
+            .filter((d) => d.expected_root && d.expected_root !== d.root_hash)
+            .map((d) => (
+              <p key={d.day} className="break-all font-mono text-destructive-foreground text-mono">
+                {d.day}: {t("audit.expected_root", { root: d.expected_root ?? "" })}
+              </p>
+            ))}
         </div>
       )}
-    </Section>
+    </Panel>
   );
 }
 
 function Checkpoints() {
   const { org } = Route.useRouteContext();
   const q = useOpQuery<Schemas["AuditCheckpointsOutput"]>("audit.checkpoints", { org_id: org.id });
+  type Cp = NonNullable<Schemas["AuditCheckpointsOutput"]["checkpoints"]>[number];
+  const columns: Column<Cp>[] = [
+    { id: "day", header: t("audit.day"), className: "w-28 max-w-none", cell: (c) => c.day },
+    {
+      id: "root",
+      header: t("audit.root"),
+      title: (c) => c.root_hash,
+      cell: (c) => <span className="font-mono font-normal text-mono">{c.root_hash}</span>,
+    },
+    {
+      id: "entries",
+      header: t("audit.entries"),
+      numeric: true,
+      cell: (c) => formatNumber(c.entry_count ?? 0),
+    },
+  ];
   return (
-    <Section title={t("audit.checkpoints")} description={t("audit.checkpoints_body")}>
+    <Panel className="flex flex-col gap-4 p-4">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="text-section">{t("audit.checkpoints")}</h3>
+        <p className="text-meta text-muted-foreground">{t("audit.checkpoints_body")}</p>
+      </div>
       <Loaded q={q}>
-        {(d) =>
-          (d.checkpoints ?? []).length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("audit.no_checkpoints")}</p>
-          ) : (
-            <Table aria-label={t("audit.checkpoints")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("audit.day")}</TableHead>
-                  <TableHead>{t("audit.entries")}</TableHead>
-                  <TableHead>{t("audit.root")}</TableHead>
-                  <TableHead>{t("audit.prev_root")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(d.checkpoints ?? []).map((c) => (
-                  <TableRow key={c.day}>
-                    <TableCell className="whitespace-nowrap">{c.day}</TableCell>
-                    <TableCell className="tabular-nums">{c.entry_count}</TableCell>
-                    <TableCell className="max-w-56 truncate font-mono text-xs" title={c.root_hash}>
-                      {c.root_hash}
-                    </TableCell>
-                    <TableCell
-                      className="max-w-56 truncate font-mono text-xs"
-                      title={c.prev_root_hash}
-                    >
-                      {c.prev_root_hash}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )
-        }
+        {(d) => (
+          <DataGrid
+            label={t("audit.checkpoints")}
+            columns={columns}
+            rows={d.checkpoints ?? []}
+            rowKey={(c) => c.day ?? ""}
+            controls={false}
+            maxHeight="20rem"
+            empty={
+              <p className="px-3 py-6 text-center text-muted-foreground">
+                {t("audit.no_checkpoints")}
+              </p>
+            }
+          />
+        )}
       </Loaded>
-    </Section>
+    </Panel>
   );
 }
 
@@ -437,45 +573,77 @@ function Sinks() {
     limit: 200,
   });
   const create = useSave("audit_sinks.create", () => setOpen(false), t("audit.sink_created"));
+  const columns: Column<Schemas["AuditSink"]>[] = [
+    {
+      id: "name",
+      header: t("kit.name"),
+      title: (s) => sinkTarget(s),
+      cell: (s) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{s.name}</span>
+          <span className="truncate font-mono font-normal text-meta text-muted-foreground">
+            {sinkTarget(s)}
+          </span>
+        </span>
+      ),
+    },
+    { id: "kind", header: t("audit.kind"), cell: (s) => s.kind },
+    {
+      id: "health",
+      header: t("audit.status"),
+      title: (s) => s.last_error ?? undefined,
+      cell: (s) =>
+        !s.enabled ? (
+          <StatusBadge status="disabled" label={t("settings.disabled")} />
+        ) : s.last_error ? (
+          <StatusBadge status="failing" label={t("audit.sink_failing", { n: s.failures ?? 0 })} />
+        ) : (
+          <StatusBadge status="healthy" label={t("audit.sink_healthy")} />
+        ),
+    },
+    {
+      id: "delivered",
+      header: t("audit.delivered"),
+      numeric: true,
+      cell: (s) => formatNumber(s.delivered_count ?? 0),
+    },
+    { id: "last", header: t("audit.last_delivery"), cell: (s) => <Ago at={s.last_delivered_at} /> },
+    {
+      id: "actions",
+      header: <span className="sr-only">{t("audit.sink_actions")}</span>,
+      label: t("audit.sink_actions"),
+      hideable: false,
+      className: "w-40",
+      cell: (s) => <SinkActions s={s} admin={admin} />,
+    },
+  ];
   return (
     <Section
       title={t("audit.sinks")}
       description={t("audit.sinks_body")}
       actions={
         admin && (
-          <Button size="sm" onClick={() => setOpen(true)}>
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
             <Plus aria-hidden />
             {t("audit.add_sink")}
           </Button>
         )
       }
     >
-      <Loaded q={q}>
-        {(d) =>
-          (d.sinks ?? []).length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("audit.no_sinks")}</p>
-          ) : (
-            <Table aria-label={t("audit.sinks")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("kit.name")}</TableHead>
-                  <TableHead>{t("audit.kind")}</TableHead>
-                  <TableHead>{t("audit.delivered")}</TableHead>
-                  <TableHead>{t("audit.sink_enabled")}</TableHead>
-                  <TableHead>
-                    <span className="sr-only">{t("audit.sink_actions")}</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(d.sinks ?? []).map((s) => (
-                  <SinkRow key={s.id} s={s} admin={admin} />
-                ))}
-              </TableBody>
-            </Table>
-          )
-        }
-      </Loaded>
+      {q.isError && !q.data ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="audit-sinks"
+          label={t("audit.sinks")}
+          columns={columns}
+          rows={q.data?.sinks}
+          loading={q.isPending}
+          rowKey={(s) => s.id ?? ""}
+          controls={false}
+          empty={<EmptyState title={t("audit.no_sinks")} description={t("audit.add_sink_body")} />}
+        />
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup className="max-w-xl">
           <DialogHeader>
@@ -484,6 +652,7 @@ function Sinks() {
           </DialogHeader>
           <DialogPanel>
             <SettingsForm
+              layout="plain"
               value={{ kind: "webhook", publish_checkpoints: false, backfill: false }}
               saveLabel={t("settings.create")}
               pending={create.isPending}
@@ -530,8 +699,16 @@ function Sinks() {
   );
 }
 
-function SinkRow({ s, admin }: { s: Schemas["AuditSink"]; admin: boolean }) {
+const sinkTarget = (s: Schemas["AuditSink"]) =>
+  typeof s.config?.url === "string"
+    ? s.config.url
+    : typeof s.config?.host === "string"
+      ? `${s.config.host}:${String(s.config.port ?? "")}`
+      : "";
+
+function SinkActions({ s, admin }: { s: Schemas["AuditSink"]; admin: boolean }) {
   const { org } = Route.useRouteContext();
+  const [confirm, setConfirm] = useState(false);
   const update = useSave("audit_sinks.update");
   const remove = useSave("audit_sinks.delete", undefined, t("audit.sink_deleted"));
   const test = useSave<Schemas["AuditSinksTestOutput"]>(
@@ -543,59 +720,54 @@ function SinkRow({ s, admin }: { s: Schemas["AuditSink"]; admin: boolean }) {
     null,
   );
   const ids = { org_id: org.id, id: s.id };
-  const target =
-    typeof s.config?.url === "string"
-      ? s.config.url
-      : typeof s.config?.host === "string"
-        ? `${s.config.host}:${String(s.config.port ?? "")}`
-        : "";
   return (
-    <TableRow>
-      <TableCell>
-        <span className="font-medium">{s.name}</span>
-        <span className="block break-all font-mono text-muted-foreground text-xs">{target}</span>
-      </TableCell>
-      <TableCell>{s.kind}</TableCell>
-      <TableCell className="text-xs">
-        <span className="tabular-nums">{formatNumber(s.delivered_count ?? 0)}</span>
-        <span className="block text-muted-foreground">{when(s.last_delivered_at)}</span>
-        {s.last_error && (
-          <span className="block text-destructive-foreground">
-            {t("audit.sink_error", { n: s.failures ?? 0, error: s.last_error })}
-          </span>
-        )}
-      </TableCell>
-      <TableCell>
-        <Switch
-          aria-label={t("audit.enable_sink", { name: s.name ?? "" })}
-          checked={!!s.enabled}
-          disabled={!admin || update.isPending}
-          onCheckedChange={(on) => update.mutate({ ...ids, enabled: on })}
-        />
-      </TableCell>
-      <TableCell>
-        {admin && (
-          <div className="flex justify-end gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              loading={test.isPending}
-              aria-label={t("audit.test_sink", { name: s.name ?? "" })}
-              onClick={() => test.mutate(ids)}
+    <span className="flex items-center justify-end gap-1">
+      <Switch
+        aria-label={t("audit.enable_sink", { name: s.name ?? "" })}
+        checked={!!s.enabled}
+        disabled={!admin || update.isPending}
+        onCheckedChange={(on) => update.mutate({ ...ids, enabled: on })}
+      />
+      {admin && (
+        <>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={test.isPending}
+            aria-label={t("audit.test_sink", { name: s.name ?? "" })}
+            onClick={() => test.mutate(ids)}
+          >
+            {t("audit.test")}
+          </Button>
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t("audit.more_actions", { name: s.name ?? "" })}
+                />
+              }
             >
-              {t("audit.test")}
-            </Button>
-            <ConfirmButton
-              label={t("audit.delete")}
-              ariaLabel={t("audit.delete_sink", { name: s.name ?? "" })}
-              title={t("audit.delete_title", { name: s.name ?? "" })}
-              description={t("audit.delete_body")}
-              pending={remove.isPending}
-              onConfirm={() => remove.mutate(ids)}
-            />
-          </div>
-        )}
-      </TableCell>
-    </TableRow>
+              <MoreHorizontal aria-hidden />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem onClick={() => test.mutate(ids)}>{t("audit.test")}</MenuItem>
+              <MenuSeparator />
+              <MenuItem variant="destructive" onClick={() => setConfirm(true)}>
+                {t("audit.delete_sink", { name: s.name ?? "" })}
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+          <ConfirmDialog
+            open={confirm}
+            onOpenChange={setConfirm}
+            title={t("audit.delete_title", { name: s.name ?? "" })}
+            description={t("audit.delete_body")}
+            onConfirm={() => remove.mutate(ids)}
+          />
+        </>
+      )}
+    </span>
   );
 }

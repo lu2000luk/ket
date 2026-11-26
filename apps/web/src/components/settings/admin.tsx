@@ -1,17 +1,18 @@
 // Instance admin screens (08 §2.5 `/admin*`, §9.4) over admin.health, admin.config, vault.* and plugins.*.
 import type { Schemas } from "@ket/api";
+import { Search } from "lucide-react";
+import { useState } from "react";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { KpiCard, KpiStrip } from "@/components/kpi";
+import { Panel } from "@/components/page";
+import { EmptyState } from "@/components/states";
+import { StatusBadge as Status } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
-import { ConfirmButton, Loaded, Section, StatusBadge, useSave } from "./kit";
+import { CodeBlock, ConfirmButton, Facts, Loaded, Section, StatusBadge, useSave } from "./kit";
 
 const bytes = (n: number) => `${formatNumber(Math.round(n / 1048576))} MiB`;
 
@@ -31,72 +32,114 @@ export function useHealth(orgId: string) {
   );
 }
 
-function KeyValues({ label, rows }: { label: string; rows: [string, string][] }) {
-  return (
-    <Table aria-label={label}>
-      <TableBody>
-        {rows.map(([k, v]) => (
-          <TableRow key={k}>
-            <TableHead scope="row" className="w-56">
-              {k}
-            </TableHead>
-            <TableCell className="font-mono text-xs">{v}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
+type Health = Schemas["AdminHealthOutput"];
 
 export function Nodes({ orgId }: { orgId: string }) {
   const q = useHealth(orgId);
   return (
     <Loaded q={q}>
-      {(h) => (
-        <>
-          <Section title={t("admin.this_node")} description={h.node?.name}>
-            <KeyValues
-              label={t("admin.this_node")}
-              rows={[
-                [t("admin.version"), h.node?.version ?? "—"],
-                [t("admin.roles"), (h.node?.roles ?? []).join(", ")],
-                [t("admin.failed_roles"), (h.node?.failed_roles ?? []).join(", ") || "—"],
-                [t("admin.uptime"), duration(h.node?.uptime_s ?? 0)],
-                [t("admin.memory"), bytes(h.node?.memory_bytes ?? 0)],
-                [t("admin.processes"), formatNumber(h.node?.processes ?? 0)],
-                [t("admin.schedulers"), String(h.node?.schedulers ?? 0)],
-                [
-                  t("admin.runtime"),
-                  `OTP ${h.node?.otp_release ?? ""} · Elixir ${h.node?.elixir ?? ""}`,
-                ],
-              ]}
-            />
-          </Section>
-          <Section title={t("admin.cluster")} description={t("admin.cluster_body")}>
-            <Table aria-label={t("admin.cluster")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("admin.role")}</TableHead>
-                  <TableHead>{t("admin.role_nodes")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {Object.entries(h.cluster?.roles ?? {}).map(([role, nodes]) => (
-                  <TableRow key={role}>
-                    <TableCell className="font-mono">{role}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {nodes.length ? nodes.join(", ") : "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <p className="mt-2 text-muted-foreground text-xs">
-              {t("admin.cluster_nodes", { nodes: (h.cluster?.nodes ?? []).join(", ") })}
-            </p>
-          </Section>
-        </>
-      )}
+      {(h) => {
+        const roles = Object.entries(h.cluster?.roles ?? {});
+        const columns: Column<[string, string[]]>[] = [
+          {
+            id: "role",
+            header: t("admin.role"),
+            cell: ([role]) => <span className="font-mono font-normal text-mono">{role}</span>,
+          },
+          {
+            id: "state",
+            header: t("settings.status"),
+            cell: ([role, nodes]) =>
+              (h.node?.failed_roles ?? []).includes(role) ? (
+                <Status status="failed" label={t("admin.role_failed")} />
+              ) : nodes.length ? (
+                <Status status="ok" label={t("admin.role_running")} />
+              ) : (
+                <Status tone="neutral" label={t("admin.role_off")} />
+              ),
+          },
+          {
+            id: "nodes",
+            header: t("admin.role_nodes"),
+            title: ([, nodes]) => nodes.join(", "),
+            cell: ([, nodes]) => (
+              <span className="font-mono text-mono">{nodes.length ? nodes.join(", ") : "—"}</span>
+            ),
+          },
+        ];
+        return (
+          <>
+            <KpiStrip label={t("admin.this_node")}>
+              <KpiCard
+                delta={false}
+                label={t("admin.uptime")}
+                value={h.node?.uptime_s ?? 0}
+                format={duration}
+                exact={duration}
+              />
+              <KpiCard
+                delta={false}
+                label={t("admin.memory")}
+                value={h.node?.memory_bytes ?? 0}
+                format={bytes}
+                exact={bytes}
+              />
+              <KpiCard delta={false} label={t("admin.processes")} value={h.node?.processes ?? 0} />
+              <KpiCard
+                delta={false}
+                label={t("admin.cluster_size")}
+                value={(h.cluster?.nodes ?? []).length || 1}
+              />
+            </KpiStrip>
+            <Section title={t("admin.this_node")} description={h.node?.name}>
+              <Facts
+                items={[
+                  [t("admin.version"), h.node?.version, true],
+                  [
+                    t("admin.roles"),
+                    <span key="r" className="flex flex-wrap gap-1">
+                      {(h.node?.roles ?? []).map((r) => (
+                        <Badge key={r} variant="outline" className="font-mono">
+                          {r}
+                        </Badge>
+                      ))}
+                    </span>,
+                  ],
+                  [
+                    t("admin.failed_roles"),
+                    (h.node?.failed_roles ?? []).length ? (
+                      <span key="f" className="text-destructive-foreground">
+                        {(h.node?.failed_roles ?? []).join(", ")}
+                      </span>
+                    ) : null,
+                  ],
+                  [t("admin.schedulers"), String(h.node?.schedulers ?? 0)],
+                  [
+                    t("admin.runtime"),
+                    `OTP ${h.node?.otp_release ?? ""} · Elixir ${h.node?.elixir ?? ""}`,
+                    true,
+                  ],
+                ]}
+              />
+            </Section>
+            <Section
+              variant="bare"
+              title={t("admin.cluster")}
+              description={t("admin.cluster_nodes", {
+                nodes: (h.cluster?.nodes ?? []).join(", ") || (h.node?.name ?? ""),
+              })}
+            >
+              <DataGrid
+                label={t("admin.cluster")}
+                columns={columns}
+                rows={roles}
+                rowKey={([role]) => role}
+                controls={false}
+              />
+            </Section>
+          </>
+        );
+      }}
     </Loaded>
   );
 }
@@ -105,103 +148,204 @@ export function Health({ orgId }: { orgId: string }) {
   const q = useHealth(orgId);
   return (
     <Loaded q={q}>
-      {(h) => (
-        <>
-          <Section
-            title={t(h.ready ? "admin.ready" : "admin.not_ready")}
-            description={t("admin.health_body")}
-          >
-            <Table aria-label={t("admin.checks")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("admin.check")}</TableHead>
-                  <TableHead>{t("settings.status")}</TableHead>
-                  <TableHead>{t("webhooks.reason")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {Object.entries(h.checks ?? {}).map(([name, status]) => (
-                  <TableRow key={name}>
-                    <TableCell className="font-mono">{name}</TableCell>
-                    <TableCell>
-                      <StatusBadge status={status} />
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {h.details?.[name] === undefined ? "—" : JSON.stringify(h.details[name])}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Section>
-          <Section title={t("admin.probes")} description={t("admin.probes_body")}>
-            <ul className="flex flex-col gap-1 font-mono text-xs">
-              {["/_health/live", "/_health/ready", "/metrics", "/_admin/config"].map((p) => (
-                <li key={p}>{`http://<node>:${h.node?.admin_port ?? 9090}${p}`}</li>
-              ))}
-            </ul>
-            <p className="mt-2 text-muted-foreground text-xs">{t("admin.metrics_help")}</p>
-          </Section>
-        </>
-      )}
+      {(h) => {
+        const checks = Object.entries(h.checks ?? {});
+        const failing = checks.filter(([, s]) => s !== "ok").length;
+        const columns: Column<[string, string]>[] = [
+          {
+            id: "check",
+            header: t("admin.check"),
+            cell: ([name]) => <span className="font-mono font-normal text-mono">{name}</span>,
+          },
+          {
+            id: "status",
+            header: t("settings.status"),
+            cell: ([, s]) => <StatusBadge status={s} />,
+          },
+          {
+            id: "detail",
+            header: t("webhooks.reason"),
+            title: ([name]) => detail(h, name),
+            className: "max-w-96",
+            cell: ([name]) => <span className="font-mono text-mono">{detail(h, name) ?? "—"}</span>,
+          },
+        ];
+        return (
+          <>
+            <Panel className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div className="flex flex-col gap-1">
+                <h2 className="flex items-center gap-2 text-section">
+                  <span
+                    aria-hidden
+                    className={
+                      h.ready
+                        ? "size-2 rounded-full bg-success"
+                        : "size-2 rounded-full bg-destructive"
+                    }
+                  />
+                  {t(h.ready ? "admin.ready" : "admin.not_ready")}
+                </h2>
+                <span className="text-meta text-muted-foreground">
+                  {failing
+                    ? t("admin.checks_failing", { n: failing, total: checks.length })
+                    : t("admin.checks_ok", { total: checks.length })}
+                </span>
+              </div>
+              <span className="text-meta text-muted-foreground">{t("admin.refresh_10s")}</span>
+            </Panel>
+            <Section variant="bare" title={t("admin.checks")} description={t("admin.health_body")}>
+              <DataGrid
+                label={t("admin.checks")}
+                columns={columns}
+                rows={checks}
+                rowKey={([name]) => name}
+                controls={false}
+              />
+            </Section>
+            <Section title={t("admin.probes")} description={t("admin.probes_body")}>
+              <CodeBlock
+                label={t("admin.probes")}
+                text={["/_health/live", "/_health/ready", "/metrics", "/_admin/config"]
+                  .map((p) => `http://<node>:${h.node?.admin_port ?? 9090}${p}`)
+                  .join("\n")}
+              />
+              <p className="mt-3 text-meta text-muted-foreground">{t("admin.metrics_help")}</p>
+            </Section>
+          </>
+        );
+      }}
     </Loaded>
   );
 }
 
+const detail = (h: Health, name: string) =>
+  h.details?.[name] === undefined ? undefined : JSON.stringify(h.details[name]);
+
+const QUEUE_STATES = ["available", "scheduled", "executing", "retryable", "discarded"] as const;
+type QueueRow = NonNullable<Health["queues"]>[number];
+
 export function Queues({ orgId }: { orgId: string }) {
   const q = useHealth(orgId);
-  const cols = ["available", "scheduled", "executing", "retryable", "discarded"] as const;
+  const columns: Column<QueueRow>[] = [
+    {
+      id: "queue",
+      header: t("admin.queue"),
+      cell: (r) => <span className="font-mono font-normal text-mono">{r.queue}</span>,
+    },
+    ...QUEUE_STATES.map(
+      (c): Column<QueueRow> => ({
+        id: c,
+        header: t(`admin.state.${c}`),
+        numeric: true,
+        cell: (r) =>
+          (r[c] ?? 0) > 0 && (c === "retryable" || c === "discarded") ? (
+            <span
+              className={
+                c === "discarded" ? "text-destructive-foreground" : "text-warning-foreground"
+              }
+            >
+              {formatNumber(r[c] ?? 0)}
+            </span>
+          ) : (
+            formatNumber(r[c] ?? 0)
+          ),
+      }),
+    ),
+  ];
   return (
-    <Section title={t("admin.queues")} description={t("admin.queues_body")}>
-      <Loaded q={q}>
-        {(h) => (
-          <Table aria-label={t("admin.queues")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("admin.queue")}</TableHead>
-                {cols.map((c) => (
-                  <TableHead key={c}>{t(`admin.state.${c}`)}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(h.queues ?? []).map((row) => (
-                <TableRow key={row.queue}>
-                  <TableCell className="font-mono">{row.queue}</TableCell>
-                  {cols.map((c) => (
-                    <TableCell key={c} className="tabular-nums">
-                      {formatNumber(row[c] ?? 0)}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Loaded>
-    </Section>
+    <Loaded q={q}>
+      {(h) => {
+        const rows = h.queues ?? [];
+        const sum = (c: (typeof QUEUE_STATES)[number]) => rows.reduce((n, r) => n + (r[c] ?? 0), 0);
+        return (
+          <>
+            <KpiStrip label={t("admin.queues")}>
+              <KpiCard delta={false} label={t("admin.state.available")} value={sum("available")} />
+              <KpiCard delta={false} label={t("admin.state.executing")} value={sum("executing")} />
+              <KpiCard delta={false} label={t("admin.state.retryable")} value={sum("retryable")} />
+              <KpiCard delta={false} label={t("admin.state.discarded")} value={sum("discarded")} />
+            </KpiStrip>
+            <Section variant="bare" title={t("admin.queues")} description={t("admin.queues_body")}>
+              <DataGrid
+                id="admin-queues"
+                label={t("admin.queues")}
+                columns={columns}
+                rows={rows}
+                rowKey={(r) => r.queue ?? ""}
+                empty={<EmptyState title={t("admin.no_queues")} />}
+              />
+            </Section>
+          </>
+        );
+      }}
+    </Loaded>
   );
 }
 
 export function InstanceConfig({ orgId }: { orgId: string }) {
   const q = useOpQuery<Schemas["AdminConfigOutput"]>("admin.config", { org_id: orgId });
+  const [filter, setFilter] = useState("");
+  const columns: Column<[string, string]>[] = [
+    {
+      id: "key",
+      header: t("admin.setting"),
+      className: "w-72 max-w-72",
+      cell: ([k]) => <span className="font-mono font-normal text-mono">{k}</span>,
+    },
+    {
+      id: "value",
+      header: t("admin.value"),
+      title: ([, v]) => v,
+      cell: ([, v]) => <span className="font-mono text-mono">{v}</span>,
+    },
+  ];
   return (
-    <Section title={t("admin.config")} description={t("admin.config_body")}>
+    <Section variant="bare" title={t("admin.config")} description={t("admin.config_body")}>
       <Loaded q={q}>
-        {(c) => (
-          <>
-            <KeyValues
-              label={t("admin.config")}
-              rows={Object.entries(c.config ?? {})
-                .sort(([a], [b]) => a.localeCompare(b))
-                .map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)])}
-            />
-            <details className="mt-4">
-              <summary className="cursor-pointer text-sm">{t("admin.env_vars")}</summary>
-              <p className="mt-2 font-mono text-xs">{(c.env_vars ?? []).join(" ")}</p>
-            </details>
-          </>
-        )}
+        {(c) => {
+          const rows = Object.entries(c.config ?? {})
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]): [string, string] => [k, typeof v === "string" ? v : JSON.stringify(v)])
+            .filter(
+              ([k, v]) => !filter || `${k} ${v}`.toLowerCase().includes(filter.toLowerCase()),
+            );
+          return (
+            <div className="flex flex-col gap-3">
+              <DataGrid
+                label={t("admin.config")}
+                columns={columns}
+                rows={rows}
+                rowKey={([k]) => k}
+                maxHeight="32rem"
+                controls={false}
+                toolbar={
+                  <div className="relative">
+                    <Search
+                      aria-hidden
+                      className="-translate-y-1/2 pointer-events-none absolute start-2 top-1/2 size-3.5 text-muted-foreground"
+                    />
+                    <Input
+                      size="sm"
+                      value={filter}
+                      aria-label={t("admin.filter_config")}
+                      placeholder={t("admin.filter_config")}
+                      className="w-64 ps-7"
+                      onChange={(e) => setFilter(e.target.value)}
+                    />
+                  </div>
+                }
+              />
+              <details className="rounded-xl border bg-card px-4 py-3">
+                <summary className="cursor-pointer font-medium text-body">
+                  {t("admin.env_vars")}
+                </summary>
+                <p className="mt-2 break-words font-mono text-mono text-muted-foreground">
+                  {(c.env_vars ?? []).join(" ")}
+                </p>
+              </details>
+            </div>
+          );
+        }}
       </Loaded>
     </Section>
   );
@@ -231,17 +375,24 @@ export function Vault({ orgId }: { orgId: string }) {
     >
       <Loaded q={q}>
         {(v) => (
-          <KeyValues
-            label={t("admin.vault")}
-            rows={[
-              [t("admin.backend"), v.backend ?? "—"],
-              [t("admin.active_kid"), v.active_kid ?? "—"],
-              [t("admin.kms"), v.kms ? `${v.kms.provider} ${v.kms.key}` : "—"],
+          <Facts
+            items={[
+              [t("admin.backend"), v.backend],
+              [t("admin.active_kid"), v.active_kid, true],
+              [t("admin.kms"), v.kms ? `${v.kms.provider} ${v.kms.key}` : null, true],
               [t("admin.rewrap_pending"), formatNumber(v.rewrap_pending ?? 0)],
-              [t("admin.unreadable"), formatNumber(v.unreadable ?? 0)],
+              [
+                t("admin.unreadable"),
+                (v.unreadable ?? 0) > 0 ? (
+                  <Status key="u" tone="error" label={formatNumber(v.unreadable ?? 0)} />
+                ) : (
+                  "0"
+                ),
+              ],
               [
                 t("admin.kids"),
-                (v.kids ?? []).map((k) => `${k.kid} (${k.values ?? 0})`).join(", "),
+                (v.kids ?? []).map((k) => `${k.kid} (${formatNumber(k.values ?? 0)})`).join(", "),
+                true,
               ],
             ]}
           />
@@ -251,11 +402,35 @@ export function Vault({ orgId }: { orgId: string }) {
   );
 }
 
+type Plugin = NonNullable<Schemas["PluginsListOutput"]["plugins"]>[number];
+
 export function Plugins({ orgId }: { orgId: string }) {
   const q = useOpQuery<Schemas["PluginsListOutput"]>("plugins.list", { org_id: orgId });
   const reload = useSave("plugins.reload", undefined, t("settings.done"));
+  const columns: Column<Plugin>[] = [
+    {
+      id: "app",
+      header: t("admin.app"),
+      title: (x) => x.path,
+      cell: (x) => <span className="font-mono font-normal text-mono">{x.app ?? x.path}</span>,
+    },
+    { id: "vsn", header: t("admin.version"), cell: (x) => x.vsn ?? "—" },
+    {
+      id: "status",
+      header: t("settings.status"),
+      title: (x) => x.error ?? undefined,
+      cell: (x) => <StatusBadge status={x.status === "error" ? "failed" : x.status} />,
+    },
+    {
+      id: "hooks",
+      header: t("admin.hooks"),
+      numeric: true,
+      cell: (x) => formatNumber((x.hooks ?? []).length),
+    },
+  ];
   return (
     <Section
+      variant="bare"
       title={t("admin.plugins")}
       description={t("admin.plugins_body")}
       actions={
@@ -272,31 +447,16 @@ export function Plugins({ orgId }: { orgId: string }) {
       <Loaded q={q}>
         {(p) =>
           !p.enabled ? (
-            <p className="text-muted-foreground text-sm">{t("admin.plugins_off")}</p>
+            <Panel className="p-4 text-body text-muted-foreground">{t("admin.plugins_off")}</Panel>
           ) : (
-            <Table aria-label={t("admin.plugins")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("admin.app")}</TableHead>
-                  <TableHead>{t("admin.version")}</TableHead>
-                  <TableHead>{t("settings.status")}</TableHead>
-                  <TableHead>{t("admin.hooks")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(p.plugins ?? []).map((x) => (
-                  <TableRow key={x.path}>
-                    <TableCell className="font-mono">{x.app ?? x.path}</TableCell>
-                    <TableCell>{x.vsn ?? "—"}</TableCell>
-                    <TableCell>
-                      <StatusBadge status={x.status === "error" ? "failed" : x.status} />
-                      {x.error && <span className="ms-2 text-xs">{x.error}</span>}
-                    </TableCell>
-                    <TableCell className="tabular-nums">{(x.hooks ?? []).length}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataGrid
+              label={t("admin.plugins")}
+              columns={columns}
+              rows={p.plugins ?? []}
+              rowKey={(x) => x.path ?? ""}
+              controls={false}
+              empty={<EmptyState title={t("admin.no_plugins")} />}
+            />
           )
         }
       </Loaded>

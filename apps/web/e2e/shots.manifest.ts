@@ -10,6 +10,7 @@ import { AI_CONFIG_SHOTS } from "./shots.ai-config";
 import { CRASH_SHOTS } from "./shots.crash";
 import { insightShots } from "./shots.insights";
 import { SCRIPT_SHOTS } from "./shots.scripts";
+import { SETTINGS_SHOTS, SETTINGS_SHOTS_2, SETTINGS_SHOTS_3 } from "./shots.settings";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -19,6 +20,8 @@ export interface Shot {
   area: string;
   route: string;
   ops?: Record<string, Fixture>;
+  /** non-Op session routes by "METHOD /path" below /api/v1 (e.g. "GET /me/sessions") */
+  requests?: Record<string, unknown>;
   /** replaces the default signed-in member (`/me`) */
   me?: unknown;
   /** waits for this text before the screenshot (default: the page's h1) */
@@ -250,6 +253,9 @@ export const SHOTS: Shot[] = [
   ...CRASH_SHOTS,
   ...AI_CONFIG_SHOTS,
   ...AI_OBS_SHOTS.map((s) => ({ area: "ai-obs", ...s })),
+  ...SETTINGS_SHOTS,
+  ...SETTINGS_SHOTS_2,
+  ...SETTINGS_SHOTS_3,
 ];
 
 /** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */

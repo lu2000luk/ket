@@ -11,7 +11,7 @@ function Exports() {
   const { org, project, env } = Route.useRouteContext();
   const write = can(project, "data:export");
   return (
-    <SettingsPage title={t("nav.exports")} description={t("exports.body")}>
+    <SettingsPage wide title={t("nav.exports")} description={t("exports.body")}>
       <Destinations
         envId={env.id}
         base={`/${org.slug}/${project.slug}/${env.slug}/exports`}

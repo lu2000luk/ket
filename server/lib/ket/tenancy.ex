@@ -221,6 +221,96 @@ defmodule Ket.Tenancy do
     for {m, role} <- rows, do: %{member: m, role: role, grants: Map.get(grants, m.id, [])}
   end
 
+  @doc """
+  The org role of `member_id` in `org_id` and its project roles there (`%{role, grants}`), nil when it is not a
+  member. `grants` is `%{project_id => role}`.
+  """
+  @spec membership(String.t(), String.t()) :: %{role: String.t(), grants: map()} | nil
+  def membership(org_id, member_id) do
+    case Repo.get_by(Membership, org_id: org_id, member_id: member_id) do
+      nil ->
+        nil
+
+      ms ->
+        grants =
+          Repo.all(
+            from(g in ProjectGrant,
+              join: p in Project,
+              on: p.id == g.project_id,
+              where: g.member_id == ^member_id and p.org_id == ^org_id,
+              select: {g.project_id, g.role}
+            )
+          )
+
+        %{role: ms.role, grants: Map.new(grants)}
+    end
+  end
+
+  @doc "How many members of `org_id` hold the `owner` role."
+  @spec owner_count(String.t()) :: non_neg_integer()
+  def owner_count(org_id),
+    do:
+      Repo.aggregate(
+        from(m in Membership, where: m.org_id == ^org_id and m.role == "owner"),
+        :count
+      )
+
+  @doc """
+  Sets a member's org role and/or replaces its project roles in `org_id` (`grants`: `%{project_id => role}`, only
+  projects of the org). Call inside a write transaction (every write Op is).
+  """
+  @spec set_membership(String.t(), String.t(), String.t() | nil, map() | nil) ::
+          :ok | {:error, Ecto.Changeset.t()}
+  def set_membership(org_id, member_id, role, grants) do
+    with :ok <- set_org_role(org_id, member_id, role),
+         do: set_grants(org_id, member_id, grants)
+  end
+
+  defp set_org_role(_org_id, _member_id, nil), do: :ok
+
+  defp set_org_role(org_id, member_id, role) do
+    ms = Repo.get_by!(Membership, org_id: org_id, member_id: member_id)
+
+    case Repo.update(Membership.changeset(ms, %{role: role})) do
+      {:ok, _} -> :ok
+      error -> error
+    end
+  end
+
+  defp set_grants(_org_id, _member_id, nil), do: :ok
+
+  defp set_grants(org_id, member_id, grants) do
+    project_ids = Repo.all(from(p in Project, where: p.org_id == ^org_id, select: p.id))
+
+    Repo.delete_all(
+      from(g in ProjectGrant, where: g.member_id == ^member_id and g.project_id in ^project_ids)
+    )
+
+    Enum.reduce_while(grants, :ok, fn {project_id, role}, :ok ->
+      cs =
+        ProjectGrant.changeset(%ProjectGrant{project_id: project_id, member_id: member_id}, %{
+          role: role
+        })
+
+      case Repo.insert(cs) do
+        {:ok, _} -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  @doc "Removes `member_id` from `org_id`: its membership and its project roles there (the member itself stays)."
+  @spec remove_membership(String.t(), String.t()) :: :ok
+  def remove_membership(org_id, member_id) do
+    :ok = set_grants(org_id, member_id, %{})
+
+    Repo.delete_all(
+      from(m in Membership, where: m.org_id == ^org_id and m.member_id == ^member_id)
+    )
+
+    :ok
+  end
+
   def list_orgs, do: list(Org, [])
   def update_org(%Org{} = org, attrs), do: Repo.update(Org.changeset(org, attrs))
 

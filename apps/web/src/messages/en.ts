@@ -16,6 +16,7 @@ import { mcpEn } from "./mcp";
 import { peopleEn } from "./people";
 import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
+import { settingsF } from "./settings-f";
 
 export const en = {
   ...aiConfigEn,
@@ -33,6 +34,7 @@ export const en = {
   ...mcpEn,
   ...peopleEn,
   ...scripts,
+  ...settingsF,
   ...scratchpad,
   "account.appearance": "Appearance",
   "account.email_help":

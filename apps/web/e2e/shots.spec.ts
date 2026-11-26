@@ -34,6 +34,8 @@ async function mock(page: Page, shot: Shot) {
     if (url.pathname === "/api/v1/me") return route.fulfill(json(200, shot.me ?? ME));
     const sse = Object.entries(shot.sse ?? {}).find(([suffix]) => url.pathname.endsWith(suffix));
     if (sse) return route.fulfill({ status: 200, contentType: "text/event-stream", body: sse[1] });
+    const fixed = shot.requests?.[`${req.method()} ${url.pathname.replace(/^\/api\/v1/, "")}`];
+    if (fixed !== undefined) return route.fulfill(json(200, fixed));
     const res = await server.fetch(url.toString(), {
       method: req.method(),
       headers: req.headers(),

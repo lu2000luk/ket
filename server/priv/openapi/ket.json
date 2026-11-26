@@ -1891,6 +1891,24 @@
         "x-struct": "Elixir.Ket.Ops.Ingest.ListWarnings.Output",
         "x-validate": null
       },
+      "MembersRemoveOutput": {
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "removed": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MembersRemoveOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Members.Remove.Output",
+        "x-validate": null
+      },
       "AiEvaluator": {
         "description": "an evaluator (04 §15.3)",
         "properties": {
@@ -11503,69 +11521,7 @@
         "properties": {
           "members": {
             "items": {
-              "properties": {
-                "created_at": {
-                  "format": "date-time",
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "disabled": {
-                  "type": "boolean",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "email": {
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "grants": {
-                  "description": "project roles: project_admin, developer, analyst, viewer",
-                  "items": {
-                    "properties": {
-                      "project_id": {
-                        "type": "string",
-                        "x-struct": null,
-                        "x-validate": null
-                      },
-                      "role": {
-                        "type": "string",
-                        "x-struct": null,
-                        "x-validate": null
-                      }
-                    },
-                    "type": "object",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "type": "array",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "id": {
-                  "description": "`mem_` id",
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "name": {
-                  "nullable": true,
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                },
-                "role": {
-                  "description": "org role: owner, admin, member, viewer",
-                  "type": "string",
-                  "x-struct": null,
-                  "x-validate": null
-                }
-              },
-              "title": "OrgMember",
-              "type": "object",
-              "x-struct": null,
-              "x-validate": null
+              "$ref": "#/components/schemas/OrgMember"
             },
             "type": "array",
             "x-struct": null,
@@ -28298,7 +28254,7 @@
         },
         "title": "OrgMember",
         "type": "object",
-        "x-struct": null,
+        "x-struct": "Elixir.Ket.Ops.Members.Member",
         "x-validate": null
       },
       "BehaviorSpacesClustersOutput": {
@@ -74115,6 +74071,265 @@
         "x-ket-permission": "surveys:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/members/{member_id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes the member's org membership and its project roles in this organization; the member's account and its\nother organizations stay. Its personal access tokens for this org stop working because the member no longer has\nroles here. Only an owner removes an owner, and the organization always keeps one owner. Needs org owner or\nadmin.\n",
+        "operationId": "members.remove",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Member id (`mem_...`)",
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "description": "Member id (`mem_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "remove a member",
+                    "value": {
+                      "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+                      "removed": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MembersRemoveOutput"
+                }
+              }
+            },
+            "description": "Remove a member from an organization"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove a member from an organization",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "remove a member"
+          }
+        ],
+        "x-ket-permission": "members:delete",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets the member's org role (owner, admin, member, viewer) and/or replaces its project roles (project_admin,\ndeveloper, analyst, viewer) in this organization's projects. Only an owner gives, changes or removes the owner\nrole, and the organization always keeps one owner. Needs org owner or admin. Audited with the old and new roles.\n",
+        "operationId": "members.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Member id (`mem_...`)",
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "description": "Member id (`mem_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "grants": {
+                    "description": "replaces every project role of the member in this org; [] removes them all",
+                    "items": {
+                      "properties": {
+                        "project_id": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "role": {
+                          "enum": [
+                            "project_admin",
+                            "developer",
+                            "analyst",
+                            "viewer"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "project_id",
+                        "role"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 500,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "role": {
+                    "description": "new org role",
+                    "enum": [
+                      "owner",
+                      "admin",
+                      "member",
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Members.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "make a member an analyst of one project",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "disabled": false,
+                      "email": "ada@example.com",
+                      "grants": [
+                        {
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "role": "analyst"
+                        }
+                      ],
+                      "id": "mem_01h455vb4pex5vsknk084sn02q",
+                      "name": "Ada",
+                      "role": "member"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrgMember"
+                }
+              }
+            },
+            "description": "Change a member's org role or project roles"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a member's org role or project roles",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "grants": [
+                {
+                  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                  "role": "analyst"
+                }
+              ],
+              "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "role": "member"
+            },
+            "note": "make a member an analyst of one project"
+          }
+        ],
+        "x-ket-permission": "members:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/event-definitions": {

@@ -9,7 +9,7 @@ export const Route = createFileRoute("/admin/")({ component: AdminNodes });
 function AdminNodes() {
   const { org } = Route.useRouteContext();
   return (
-    <SettingsPage title={t("admin.nodes")} description={t("admin.nodes_body")}>
+    <SettingsPage wide title={t("admin.nodes")} description={t("admin.nodes_body")}>
       <Nodes orgId={org.id} />
     </SettingsPage>
   );

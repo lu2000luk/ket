@@ -2,19 +2,23 @@
 // (dsr.get, polled until it settles), cancel (dsr.cancel), the access export download (dsr.download, audited) and
 // the completion report link.
 import type { Schemas } from "@ket/api";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Download, FileText } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Download, FileText } from "lucide-react";
 import { useState } from "react";
 import { MaybeMasked, StateBadge } from "@/components/compliance/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Panel } from "@/components/page";
 import {
   ConfirmButton,
+  Facts,
   JsonView,
-  Loaded,
   Section,
   SettingsPage,
   useSave,
   when,
 } from "@/components/settings/kit";
+import { PageSkeleton, QueryError } from "@/components/states";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Progress,
@@ -23,16 +27,8 @@ import {
   ProgressTrack,
   ProgressValue,
 } from "@/components/ui/progress";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useApi, useOpQuery } from "@/lib/api";
-import { t } from "@/lib/i18n";
+import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -71,27 +67,15 @@ function RequestPage() {
     // progress lives in the store tasks: poll until the request settles
     { refetchInterval: (query) => (SETTLED.has(query.state.data?.status ?? "") ? false : 3000) },
   );
-  return (
-    <SettingsPage
-      title={t("dsr.request")}
-      description={params.requestId}
-      actions={
-        <Button
-          variant="ghost"
-          render={<Link to="/$org/$project/$env/compliance/requests" params={params} />}
-        >
-          <ArrowLeft aria-hidden />
-          {t("dsr.back")}
-        </Button>
-      }
-    >
-      <Loaded q={q}>{(r) => <Detail r={r} />}</Loaded>
-    </SettingsPage>
-  );
+  if (q.isPending) return <PageSkeleton />;
+  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  return <Detail r={q.data} />;
 }
 
+type Task = NonNullable<Request["tasks"]>[number];
+
 function Detail({ r }: { r: Request }) {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const api = useApi();
   const [downloading, setDownloading] = useState(false);
   const cancel = useSave("dsr.cancel", undefined, t("dsr.canceled"));
@@ -112,123 +96,153 @@ function Detail({ r }: { r: Request }) {
     }
   }
 
+  const columns: Column<Task>[] = [
+    {
+      id: "store",
+      header: t("dsr.store"),
+      cell: (x) => <span className="font-mono font-normal text-mono">{x.store}</span>,
+    },
+    { id: "state", header: t("dsr.state"), cell: (x) => <StateBadge state={x.state} /> },
+    {
+      id: "rows",
+      header: t("dsr.rows"),
+      numeric: true,
+      cell: (x) => (x.rows_affected == null ? "—" : formatNumber(x.rows_affected)),
+    },
+    {
+      id: "attempts",
+      header: t("dsr.attempts"),
+      numeric: true,
+      cell: (x) => formatNumber(x.attempts ?? 0),
+    },
+    {
+      id: "error",
+      header: t("dsr.error"),
+      title: (x) => x.error ?? undefined,
+      className: "max-w-72",
+      cell: (x) => <span className="text-destructive-foreground">{x.error ?? ""}</span>,
+    },
+  ];
+
   return (
-    <>
-      <Section
-        title={t("dsr.summary")}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {r.type === "access" && r.export_ready && can(project, "data:export") && (
-              <Button size="sm" loading={downloading} onClick={() => void download()}>
-                <Download aria-hidden />
-                {t("dsr.download")}
-              </Button>
-            )}
-            {r.report_url && (
-              <Button
-                size="sm"
-                variant="outline"
-                render={<a href={r.report_url} target="_blank" rel="noreferrer" />}
-              >
-                <FileText aria-hidden />
-                {t("dsr.report")}
-              </Button>
-            )}
-            {cancelable(r) && can(project, "dsr:write") && (
-              <ConfirmButton
-                label={t("dsr.cancel")}
-                title={t("dsr.cancel_title")}
-                description={t("dsr.cancel_body")}
-                pending={cancel.isPending}
-                onConfirm={() => cancel.mutate({ env_id: env.id, id: r.id })}
-              />
-            )}
-          </div>
-        }
-      >
-        <dl className="grid grid-cols-[minmax(9rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">{t("dsr.type")}</dt>
-          <dd>{r.type}</dd>
-          <dt className="text-muted-foreground">{t("dsr.status")}</dt>
-          <dd>
-            <StateBadge state={r.status} />
-          </dd>
-          <dt className="text-muted-foreground">{t("dsr.subject")}</dt>
-          <dd>
-            <span className="mr-1 text-muted-foreground text-xs">{r.subject?.kind}</span>
-            <MaybeMasked value={r.subject?.value} />
-          </dd>
-          <dt className="text-muted-foreground">{t("dsr.reference")}</dt>
-          <dd>{r.reference ?? "—"}</dd>
-          <dt className="text-muted-foreground">{t("dsr.region")}</dt>
-          <dd>{r.region ?? "—"}</dd>
-          <dt className="text-muted-foreground">{t("dsr.requested_by")}</dt>
-          <dd className="font-mono text-xs">{r.requested_by}</dd>
-          <dt className="text-muted-foreground">{t("dsr.requested")}</dt>
-          <dd>{when(r.requested_at)}</dd>
-          <dt className="text-muted-foreground">{t("dsr.deadline")}</dt>
-          <dd>{when(r.deadline_at)}</dd>
-          <dt className="text-muted-foreground">{t("dsr.logically_done")}</dt>
-          <dd>{when(r.logically_done_at)}</dd>
-          <dt className="text-muted-foreground">{t("dsr.completed")}</dt>
-          <dd>{when(r.completed_at)}</dd>
-          {r.type === "access" && (
-            <>
-              <dt className="text-muted-foreground">{t("dsr.export_expires")}</dt>
-              <dd>{r.export_ready ? when(r.export_expires_at) : t("dsr.export_not_ready")}</dd>
-            </>
+    <SettingsPage
+      wide
+      title={
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          {t(`dsr.title.${r.type}` as MessageKey)}
+          <span className="font-mono font-normal text-body text-muted-foreground">{r.id}</span>
+        </span>
+      }
+      breadcrumb={[
+        {
+          label: t("nav.requests"),
+          href: `/${org.slug}/${project.slug}/${env.slug}/compliance/requests`,
+        },
+        { label: r.id ?? t("dsr.request") },
+      ]}
+      meta={
+        <>
+          <StateBadge state={r.status} />
+          <span>{t("dsr.requested_ago", { ago: when(r.requested_at) })}</span>
+          {r.deadline_at && <span>{t("dsr.due", { at: when(r.deadline_at) })}</span>}
+        </>
+      }
+      actions={
+        <>
+          {r.type === "access" && r.export_ready && can(project, "data:export") && (
+            <Button loading={downloading} onClick={() => void download()}>
+              <Download aria-hidden />
+              {t("dsr.download")}
+            </Button>
           )}
-        </dl>
-        {r.error && (
-          <p role="alert" className="mt-3 text-destructive-foreground text-sm">
-            {r.error}
-          </p>
-        )}
-      </Section>
-      <Section title={t("dsr.progress")} description={t("dsr.progress_body")}>
-        <Progress value={pct} className="mb-4">
-          <div className="flex justify-between">
-            <ProgressLabel>{t("dsr.progress")}</ProgressLabel>
-            <ProgressValue />
-          </div>
-          <ProgressTrack>
-            <ProgressIndicator />
-          </ProgressTrack>
-        </Progress>
-        {(r.tasks ?? []).length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("dsr.no_tasks")}</p>
-        ) : (
-          <Table aria-label={t("dsr.tasks")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("dsr.store")}</TableHead>
-                <TableHead>{t("dsr.state")}</TableHead>
-                <TableHead>{t("dsr.rows")}</TableHead>
-                <TableHead>{t("dsr.attempts")}</TableHead>
-                <TableHead>{t("dsr.error")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(r.tasks ?? []).map((x) => (
-                <TableRow key={x.store}>
-                  <TableCell className="font-mono text-xs">{x.store}</TableCell>
-                  <TableCell>
-                    <StateBadge state={x.state} />
-                  </TableCell>
-                  <TableCell className="tabular-nums">{x.rows_affected ?? "—"}</TableCell>
-                  <TableCell className="tabular-nums">{x.attempts ?? 0}</TableCell>
-                  <TableCell className="text-destructive-foreground text-xs">
-                    {x.error ?? ""}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Section>
-      <Section title={t("dsr.options")}>
-        <JsonView label={t("dsr.options")} value={r.options ?? {}} />
-      </Section>
-    </>
+          {r.report_url && (
+            <Button
+              variant="outline"
+              render={<a href={r.report_url} target="_blank" rel="noreferrer" />}
+            >
+              <FileText aria-hidden />
+              {t("dsr.report")}
+            </Button>
+          )}
+          {cancelable(r) && can(project, "dsr:write") && (
+            <ConfirmButton
+              size="default"
+              label={t("dsr.cancel")}
+              title={t("dsr.cancel_title")}
+              description={t("dsr.cancel_body")}
+              pending={cancel.isPending}
+              onConfirm={() => cancel.mutate({ env_id: env.id, id: r.id })}
+            />
+          )}
+        </>
+      }
+    >
+      {r.error && (
+        <Alert variant="error">
+          <AlertDescription role="alert">{r.error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex min-w-0 flex-col gap-8">
+          <Section title={t("dsr.progress")} description={t("dsr.progress_body")} variant="bare">
+            <Panel className="p-4">
+              <Progress value={pct}>
+                <div className="flex justify-between">
+                  <ProgressLabel>{t("dsr.progress")}</ProgressLabel>
+                  <ProgressValue />
+                </div>
+                <ProgressTrack>
+                  <ProgressIndicator />
+                </ProgressTrack>
+              </Progress>
+            </Panel>
+            <DataGrid
+              label={t("dsr.tasks")}
+              columns={columns}
+              rows={r.tasks ?? []}
+              rowKey={(x) => x.store ?? ""}
+              controls={false}
+              empty={
+                <p className="px-3 py-6 text-center text-muted-foreground">{t("dsr.no_tasks")}</p>
+              }
+            />
+          </Section>
+          <Section title={t("dsr.options")}>
+            <JsonView label={t("dsr.options")} value={r.options ?? {}} />
+          </Section>
+        </div>
+        <Section title={t("dsr.summary")}>
+          <Facts
+            className="grid-cols-1 gap-y-1 [&_dd]:mb-2"
+            items={[
+              [t("dsr.type"), r.type],
+              [t("dsr.status"), <StateBadge key="s" state={r.status} />],
+              [
+                t("dsr.subject"),
+                <span key="sub" className="flex min-w-0 items-center gap-1.5">
+                  <span className="text-meta text-muted-foreground">{r.subject?.kind}</span>
+                  <MaybeMasked value={r.subject?.value} />
+                </span>,
+              ],
+              [t("dsr.reference"), r.reference],
+              [t("dsr.region"), r.region],
+              [t("dsr.requested_by"), r.requested_by, true],
+              [t("dsr.requested"), when(r.requested_at)],
+              [t("dsr.deadline"), when(r.deadline_at)],
+              [t("dsr.logically_done"), when(r.logically_done_at)],
+              [t("dsr.completed"), when(r.completed_at)],
+              ...(r.type === "access"
+                ? [
+                    [
+                      t("dsr.export_expires"),
+                      r.export_ready ? when(r.export_expires_at) : t("dsr.export_not_ready"),
+                    ] as [string, string],
+                  ]
+                : []),
+            ]}
+          />
+        </Section>
+      </div>
+    </SettingsPage>
   );
 }
