@@ -231,7 +231,8 @@ defmodule Ket.Analytics.DuckDB do
 
   @impl true
   def update(table, set, {where, params}, opts) do
-    sql = ["UPDATE ", Writer.q(Writer.bare(table)), " SET ", set, " WHERE ", where]
+    from = if opts[:from], do: [" FROM ", opts[:from]], else: []
+    sql = ["UPDATE ", Writer.q(Writer.bare(table)), " SET ", set, from, " WHERE ", where]
     {sql, params} = Dialect.render(sql, params)
     write(opts, &ok(Conn.query(&1, sql, params, :write)))
   end
@@ -383,7 +384,26 @@ defmodule Ket.Analytics.DuckDB do
   @impl true
   def progress(_prefix, _opts), do: %{}
 
-  # names from the database, types the logical ones of the schema spec (`Ket.Ingest.Rows.verify/2`)
+  # the ingest boot check (`Ket.Ingest.Rows.verify/2`): `describe/2` against the writer's columns and types;
+  # `properties` is described as `JSON` but sent as text
+  @impl true
+  def verify_columns(table, columns, types, opts) do
+    rows =
+      case describe(table, opts) do
+        {:ok, rows} -> rows
+        {:error, %{__exception__: true} = e} -> raise e
+        {:error, e} -> raise RuntimeError, "analytics describe failed: #{inspect(e)}"
+      end
+
+    actual =
+      for [name, type | _] <- rows,
+          do: {name, if(String.starts_with?(type, "JSON"), do: "String", else: type)}
+
+    expected = Enum.zip(columns, types)
+    if actual == expected, do: :ok, else: {:error, {expected, actual}}
+  end
+
+  # names from the database, types the logical ones of the schema spec (`verify_columns/4`, DSR exports)
   @impl true
   def describe(table, opts) do
     name = Writer.bare(table)
@@ -412,8 +432,11 @@ defmodule Ket.Analytics.DuckDB do
 
   defp canonical(t), do: t
 
-  # `COPY (select) TO <file>` on a read connection (11 §4.4, `Ket.Analytics.DuckDB.Export`)
+  # `COPY (select) TO <file>` on a read connection (11 §4.4, `Ket.Analytics.DuckDB.Export`); DuckDB writes no
+  # object store itself (no `httpfs`), so Ket uploads the file
   @impl true
+  def export(_stmt, {:object, _dest, _path}, _format, _opts), do: {:error, :unsupported}
+
   def export(stmt, path, format, opts),
     do: run(Keyword.put(opts, :read_only, true), &Export.copy(&1, stmt, path, format))
 
