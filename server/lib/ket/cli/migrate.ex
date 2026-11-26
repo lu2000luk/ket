@@ -49,10 +49,11 @@ defmodule Ket.CLI.Migrate do
   defp plan(from, to, opts) do
     cond do
       family(from) == nil ->
-        {:error, "unknown kind #{inspect(from)}"}
+        # never echo the argument: a forgotten flag may put a connection string with a password here
+        {:error, "unknown source kind (one of #{Enum.join(@app_db ++ @analytics, ", ")})"}
 
       family(to) == nil ->
-        {:error, "unknown kind #{inspect(to)}"}
+        {:error, "unknown target kind (one of #{Enum.join(@app_db ++ @analytics, ", ")})"}
 
       family(from) != family(to) ->
         {:error,

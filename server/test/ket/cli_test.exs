@@ -3,6 +3,7 @@ defmodule Ket.CLITest do
 
   import ExUnit.CaptureIO
 
+  alias Ket.CH.Migrator
   alias Ket.CLI
   alias Ket.CLI.{Doctor, Migrate, Remote}
 
@@ -76,7 +77,10 @@ defmodule Ket.CLITest do
 
       assert {:ok, %{from: "doris", to: "doris"}} = Migrate.parse(~w(doris doris))
 
-      assert {:error, "unknown kind \"mysql\""} = Migrate.parse(~w(mysql postgres))
+      assert {:error, "unknown source kind (one of " <> _} = Migrate.parse(~w(mysql postgres))
+      assert {:error, msg} = Migrate.parse(~w(sqlite postgres://u:pw-secret@h/d))
+      assert msg =~ "unknown target kind"
+      refute msg =~ "pw-secret"
 
       assert {:error, "clickhouse and sqlite are not the same family" <> _} =
                Migrate.parse(~w(clickhouse sqlite))
@@ -146,6 +150,22 @@ defmodule Ket.CLITest do
       assert err =~ "KET_SECRETS_DIR is not set"
       assert {2, _, _} = run(~w(secrets put), env: env)
     end
+
+    test "a failed write leaves no partial temp file", %{tmp_dir: dir} do
+      # the target is a non-empty directory, so the final rename fails
+      File.mkdir_p!(Path.join([dir, "KET_X", "sub"]))
+      assert {1, _, _} = run(~w(secrets put KET_X), [env: %{"KET_SECRETS_DIR" => dir}], "v\n")
+      assert File.ls!(dir) == ["KET_X"]
+    end
+  end
+
+  test "a missing CH database or table counts as all migrations pending, not unreachable" do
+    assert Ket.CH.missing_schema?(%Ch.Error{code: 81, message: "UNKNOWN_DATABASE"})
+    assert Ket.CH.missing_schema?(%Ch.Error{code: 60, message: "UNKNOWN_TABLE"})
+    refute Ket.CH.missing_schema?(%Ch.Error{code: 516, message: "AUTHENTICATION_FAILED"})
+    refute Ket.CH.missing_schema?(%Mint.TransportError{reason: :econnrefused})
+    assert [_ | _] = versions = Migrator.versions()
+    assert versions == Enum.sort(versions)
   end
 
   describe "doctor" do
