@@ -58,6 +58,10 @@ export const flagsF = {
   "flags.rollout_every": "Every (hours)",
   "flags.rollout_after_hours": "After (hours)",
   "flags.rollout_step_hours": "Hours of step {n}",
+  "flags.rollout_cancel_confirm": "Cancel rollout",
+  "flags.rollout_cancel_body":
+    "The plan stops where it is: the rule keeps its current rollout, and the remaining steps and guards are dropped.",
+  "flags.rollout_hours_order": "Each step's hours must be at least the previous step's.",
   "flags.rollout_step_percent": "Rollout of step {n}",
   "flags.rollout_step_remove": "Remove step {n}",
   "flags.rollout_add_step": "Add step",
@@ -194,6 +198,8 @@ export const flagsF = {
   "flags.approval_force_help": "Otherwise a request made against an older version is refused.",
   "flags.approval_approve": "Approve and apply",
   "flags.approval_reject": "Reject",
+  "flags.approval_own":
+    "You requested this change: a second member must approve it. You can withdraw it.",
   "flags.approval_approved": "Change approved and applied",
   "flags.approval_rejected_done": "Change rejected",
   "flags.approval_pending": "Pending",
@@ -263,7 +269,9 @@ export const flagsF = {
   "exp.concluded_done": "Concluded: {variant} shipped",
   "exp.ship_variant": "Variant to ship",
   "exp.apply_flag": "Serve it to everyone",
-  "exp.apply_flag_help": "{flag} · {rule} serves this variant to 100%.",
+  "exp.apply_flag_help":
+    "A flag change: {flag} · {rule} serves this variant to 100%. Protected environments ask a second member first.",
+  "exp.apply_flag_denied": "Changing the flag needs flags:write; this records the decision only.",
   "exp.control_short": "control",
   "exp.analyze": "Analyze now",
   "exp.analyzed": "Analysis updated",
@@ -386,6 +394,7 @@ export const flagsF = {
   "exp.create_start": "Create and start",
   "exp.created": "{name} created",
   "exp.created_started": "{name} created and started",
+  "exp.start_failed": "{name} was created as a draft but did not start",
   "exp.no_write": "You cannot create experiments in this project.",
   "exp.saved": "Experiment saved",
   "exp.draft_hint": "A draft can change freely until it starts.",

@@ -6,6 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { DiffView } from "@/components/flags/diff-view";
+import { useFlag } from "@/components/flags/use-flag";
 import { Panel, Section } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -189,7 +190,10 @@ function Decide({
   canDecide: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
-  const { env } = Route.useRouteContext();
+  const { env, me } = Route.useRouteContext();
+  const { flagKey } = Route.useParams();
+  // the live flag state is the "now" side of the diff
+  const flag = useFlag(env.id, flagKey);
   const qc = useQueryClient();
   const [reason, setReason] = useState("");
   const [force, setForce] = useState(false);
@@ -206,6 +210,9 @@ function Decide({
     onSuccess: done("flags.approval_rejected_done"),
   });
   const pending = r.status === "pending";
+  // the server refuses self-approval; the requester may only withdraw
+  const own = r.requested_by === me.member.id;
+  const now = (flag.data ?? {}) as Record<string, unknown>;
   const fields = callFields(r.params);
   const ref = {
     env_id: env.id,
@@ -243,7 +250,9 @@ function Decide({
           {r.comment && <p className="text-body">{r.comment}</p>}
           <Panel>
             <DiffView
-              changes={Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, [null, v]]))}
+              changes={Object.fromEntries(
+                Object.entries(fields).map(([k, v]) => [k, [now[k] ?? null, v]]),
+              )}
               label={t("flags.approval_call")}
               fromLabel={t("flags.approval_now")}
               toLabel={t("flags.approval_requested_value")}
@@ -257,25 +266,28 @@ function Decide({
           {r.error?.message && (
             <p className="text-destructive-foreground text-meta">{r.error.message}</p>
           )}
-          {pending && canDecide && (
-            <>
-              <Field>
-                <FieldLabel>
-                  {t("flags.approval_reason_label")}{" "}
-                  <span className="text-muted-foreground">{t("flags.optional")}</span>
-                </FieldLabel>
-                <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-              </Field>
-              <Label className="flex items-start gap-3">
-                <Switch checked={force} onCheckedChange={setForce} />
-                <span className="flex flex-col">
-                  <span>{t("flags.approval_force")}</span>
-                  <span className="font-normal text-meta text-muted-foreground">
-                    {t("flags.approval_force_help")}
-                  </span>
+          {pending && own && (
+            <p className="text-meta text-muted-foreground">{t("flags.approval_own")}</p>
+          )}
+          {pending && (canDecide || own) && (
+            <Field>
+              <FieldLabel>
+                {t("flags.approval_reason_label")}{" "}
+                <span className="text-muted-foreground">{t("flags.optional")}</span>
+              </FieldLabel>
+              <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+          )}
+          {pending && canDecide && !own && (
+            <Label className="flex items-start gap-3">
+              <Switch checked={force} onCheckedChange={setForce} />
+              <span className="flex flex-col">
+                <span>{t("flags.approval_force")}</span>
+                <span className="font-normal text-meta text-muted-foreground">
+                  {t("flags.approval_force_help")}
                 </span>
-              </Label>
-            </>
+              </span>
+            </Label>
           )}
           {(approve.isError || reject.isError) && (
             <p role="alert" className="text-destructive-foreground text-sm">
@@ -285,22 +297,22 @@ function Decide({
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" />}>{t("common.close")}</DialogClose>
-          {pending && canDecide && (
-            <>
-              <Button
-                variant="destructive-outline"
-                loading={reject.isPending}
-                onClick={() => reject.mutate(ref)}
-              >
-                {t("flags.approval_reject")}
-              </Button>
-              <Button
-                loading={approve.isPending}
-                onClick={() => approve.mutate({ ...ref, ...(force ? { force: true } : {}) })}
-              >
-                {t("flags.approval_approve")}
-              </Button>
-            </>
+          {pending && (canDecide || own) && (
+            <Button
+              variant="destructive-outline"
+              loading={reject.isPending}
+              onClick={() => reject.mutate(ref)}
+            >
+              {own ? t("requests.withdraw") : t("flags.approval_reject")}
+            </Button>
+          )}
+          {pending && canDecide && !own && (
+            <Button
+              loading={approve.isPending}
+              onClick={() => approve.mutate({ ...ref, ...(force ? { force: true } : {}) })}
+            >
+              {t("flags.approval_approve")}
+            </Button>
           )}
         </DialogFooter>
       </DialogPopup>

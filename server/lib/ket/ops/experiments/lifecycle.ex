@@ -214,6 +214,7 @@ defmodule Ket.Ops.Experiments.Conclude do
     Concludes a running or stopped experiment: records the decision (variant, who, when, comment) and, unless
     apply_flag is false, updates the flag so the experiment's rule serves that variant to everyone it matches
     (a flags.update, audited; needs flags:write too). Results stay readable; the experiment is read-only afterwards.
+    Shipping to the flag waits for a second member where the environment's require_approval lists flags:write.
     """,
     permission: "experiments:write",
     scope: :environment,
@@ -222,6 +223,7 @@ defmodule Ket.Ops.Experiments.Conclude do
     http: {:post, "/api/v1/environments/:env_id/experiments/:id/conclude"},
     risk: :write,
     confirm: :production,
+    approval: true,
     toolset: :experiments,
     examples: [
       %{
@@ -248,6 +250,22 @@ defmodule Ket.Ops.Experiments.Conclude do
          do:
            {:ok, %{experiment: Experiment.render(e), flag: f && EnvFlag.render(f)},
             %{status: [nil, "concluded"], decision: [nil, e.decision]}}
+  end
+
+  # shipping rewrites the flag's rule: it gates (and is decided) like flags.update; recording the decision alone
+  # gates on experiments:write
+  @impl true
+  def approval_permission(input),
+    do: if(input.apply_flag == false, do: "experiments:write", else: "flags:write")
+
+  @impl true
+  def approval_base(input, t) do
+    with {:ok, e} <- Ket.Experiments.get(t.env_id, input.id),
+         %{key: key} <- Ket.Repo.get(Ket.Flags.Flag, e.flag_id) do
+      EnvFlag.approval_base(t.env_id, key)
+    else
+      _ -> nil
+    end
   end
 
   defp flag_write(_actor, false, _target), do: :ok

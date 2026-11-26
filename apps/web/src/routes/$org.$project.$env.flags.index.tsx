@@ -186,7 +186,8 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
       (!configOnly || f.value_type === "json") &&
       (!type || f.value_type === type) &&
       (!state || f.enabled === (state === "on")) &&
-      (!lifecycle || statusOf(f) === lifecycle) &&
+      // until the stale report is in, a status chip filters nothing (no false "no results")
+      (!lifecycle || !stale.data || statusOf(f) === lifecycle) &&
       (needle === "" ||
         f.key.includes(needle) ||
         f.name?.toLowerCase().includes(needle) ||

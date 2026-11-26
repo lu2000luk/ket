@@ -7,7 +7,7 @@ import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { DiffView } from "@/components/flags/diff-view";
 import { ReviewDialog } from "@/components/flags/review-dialog";
-import { useFlag } from "@/components/flags/use-flag";
+import { useApprovalSent, useFlag } from "@/components/flags/use-flag";
 import { Panel, Section } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -72,11 +72,17 @@ function History() {
     { enabled: selected !== null && !(selected.against === "previous" && selected.v === 1) },
   );
 
+  const sent = useApprovalSent();
   const restoreOp = useOpMutation<EnvFlag>("flags.restore_revision", {
     onSuccess: (saved) => {
       setRestore(null);
       toast.success(t("flags.restored_version", { v: restore ?? 0, n: saved.version }));
     },
+    onError: (e) =>
+      sent(e, () => {
+        restoreOp.reset();
+        setRestore(null);
+      }),
   });
 
   const canRestore = !definition && can(project, "flags:write");

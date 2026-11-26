@@ -1,8 +1,9 @@
 // Milestone F flag and experiment screens against a mocked API: gradual rollouts and scheduled changes on the flag
 // page, change requests, the experiments list, results and lifecycle.
 import { waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import type { OpInput, OpName } from "@/lib/api";
+import { describe, expect, it, vi } from "vitest";
+import { toastManager } from "@/components/ui/toast";
+import { ApiError, type OpInput, type OpName } from "@/lib/api";
 import type { Experiment } from "@/lib/experiments";
 import type { EnvFlag } from "@/lib/flags";
 import { me, mockApi, signedIn } from "@/test/api";
@@ -150,6 +151,40 @@ describe("gradual rollouts and scheduled changes (05 §5)", () => {
     expect(await findByText(/The rollout of .* halted/)).toBeTruthy();
   });
 
+  it("says a resume in a protected env was sent for approval, not that it failed", async () => {
+    const add = vi.spyOn(toastManager, "add");
+    const a = api({
+      "flags.list_rollout_plans": () => ({ plans: [plan("halted")], next: null }),
+      "flags.resume_rollout": () => {
+        throw new ApiError(409, "approval_required", "needs approval", {
+          approval_request: { id: "apr_1" },
+        });
+      },
+    });
+    const { findAllByRole, user } = renderRoute("/acme/app/staging/flags/new-ui", { api: a });
+    await user.click((await findAllByRole("button", { name: "Resume" }))[0]);
+    await waitFor(() =>
+      expect(add).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "success", title: "Sent for approval" }),
+      ),
+    );
+    expect(add).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+    add.mockRestore();
+  });
+
+  it("asks before cancelling a rollout", async () => {
+    const a = api({
+      "flags.list_rollout_plans": () => ({ plans: [plan()], next: null }),
+      "flags.cancel_rollout": () => plan("cancelled"),
+    });
+    const { findByRole, user } = renderRoute("/acme/app/staging/flags/new-ui", { api: a });
+    await user.click(await findByRole("button", { name: /Cancel the rollout/ }));
+    const dialog = await findByRole("alertdialog");
+    expect(callsOf(a, "flags.cancel_rollout")).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel rollout" }));
+    await waitFor(() => expect(callsOf(a, "flags.cancel_rollout")).toHaveLength(1));
+  });
+
   it("cancels a scheduled change", async () => {
     const a = api({
       "flags.list_scheduled_changes": () => ({
@@ -211,6 +246,36 @@ describe("change requests (/flags/$flagKey/approvals)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Approve and apply" }));
     await waitFor(() => expect(callsOf(a, "approval_requests.approve")).toHaveLength(1));
     expect(callsOf(a, "approval_requests.approve")[0]).toMatchObject({ id: "apr_1" });
+  });
+});
+
+describe("change requests: own request", () => {
+  it("offers the requester withdraw, never approve", async () => {
+    const req = {
+      id: "apr_2",
+      op: "flags.update",
+      subject: "new-ui",
+      params: { env_id: "env_staging", key: "new-ui", enabled: false },
+      status: "pending",
+      comment: "mine",
+      requested_by: "mem_1",
+      requested_kind: "member",
+      decided_by: null,
+      decided_at: null,
+      reason: null,
+      error: null,
+      expires_at: "2099-01-01T00:00:00Z",
+      created_at: "2026-11-20T00:00:00Z",
+    };
+    const a = api({ "approval_requests.list": () => ({ approval_requests: [req], next: null }) });
+    const { findByRole, findByText, user } = renderRoute(
+      "/acme/app/staging/flags/new-ui/approvals",
+      { api: a },
+    );
+    await user.click(await findByText("mine"));
+    const dialog = await findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Withdraw" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Approve and apply" })).toBeNull();
   });
 });
 

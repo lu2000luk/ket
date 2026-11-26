@@ -67,14 +67,22 @@ function NewExperiment() {
         flag: draft.flag,
         ...inputOf(draft),
       });
-      if (start) await api.op("experiments.start", { env_id: env.id, id: e.key });
-      return e;
+      // the draft exists once create returns: a failed start must not make a retry create it twice
+      const startError = start
+        ? await api.op("experiments.start", { env_id: env.id, id: e.key }).then(
+            () => null,
+            (err: unknown) => err,
+          )
+        : null;
+      return { e, startError };
     },
-    onSuccess: (e, start) => {
+    onSuccess: ({ e, startError }, start) => {
       void invalidateOp(qc, "experiments.list", { env_id: env.id });
-      toast.success(
-        start ? t("exp.created_started", { name: e.name }) : t("exp.created", { name: e.name }),
-      );
+      if (startError) toast.error(startError, t("exp.start_failed", { name: e.name }));
+      else
+        toast.success(
+          start ? t("exp.created_started", { name: e.name }) : t("exp.created", { name: e.name }),
+        );
       void navigate({ href: `${base}/${encodeURIComponent(e.key)}` });
     },
   });

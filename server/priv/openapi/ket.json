@@ -74884,7 +74884,7 @@
     "/api/v1/environments/{env_id}/experiments/{id}/conclude": {
       "post": {
         "callbacks": {},
-        "description": "Concludes a running or stopped experiment: records the decision (variant, who, when, comment) and, unless\napply_flag is false, updates the flag so the experiment's rule serves that variant to everyone it matches\n(a flags.update, audited; needs flags:write too). Results stay readable; the experiment is read-only afterwards.\n",
+        "description": "Concludes a running or stopped experiment: records the decision (variant, who, when, comment) and, unless\napply_flag is false, updates the flag so the experiment's rule serves that variant to everyone it matches\n(a flags.update, audited; needs flags:write too). Results stay readable; the experiment is read-only afterwards.\nShipping to the flag waits for a second member where the environment's require_approval lists flags:write.\n",
         "operationId": "experiments.conclude",
         "parameters": [
           {
@@ -75041,8 +75041,10 @@
         "tags": [
           "experiments"
         ],
+        "x-ket-approval": true,
         "x-ket-confirm": "production",
         "x-ket-errors": [
+          "approval_required",
           "confirmation_required",
           "conflict",
           "forbidden",
