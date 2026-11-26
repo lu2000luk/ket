@@ -11,8 +11,9 @@ export const sharesEn = {
   "share.mode": "Share as",
   "share.mode_link": "Link",
   "share.mode_embed": "Embed",
-  "share.mode_link_help": "A page of its own. It cannot be framed by other sites.",
-  "share.mode_embed_help": "An iframe for your own app, allowed only on the origins you list.",
+  "share.mode_link_help": "A page of its own, opened from the link.",
+  "share.mode_embed_help":
+    "An iframe for your own app. The origins you list are recorded with the embed; anyone with the URL can still open it.",
   "share.expires": "Expires after",
   "share.days": "{n} days",
   "share.range_day": "1 day",
@@ -21,7 +22,8 @@ export const sharesEn = {
   "share.label_placeholder": "Board meeting, customer admin panel…",
   "share.origins": "Allowed origins",
   "share.origins_help":
-    "Exact origins that may frame the embed, one per line, like https://admin.example.com.",
+    "Exact origins the embed is for, one per line, like https://admin.example.com.",
+  "share.origin_required": "List at least one origin the embed is for.",
   "share.origin_invalid": "{origin} is not an exact origin: use https://host or https://host:port.",
   "share.signed": "Require signed URLs",
   "share.signed_help":
@@ -88,6 +90,7 @@ export const sharesEn = {
   "share.status_expired": "Expired",
   "share.status_revoked": "Revoked",
   "share.target_deleted": "Deleted",
+  "share.status_target_deleted": "Target deleted",
   "share.search": "Search shares",
   "share.search_placeholder": "Search by name or label",
   "share.none_match": "No shares match these filters",

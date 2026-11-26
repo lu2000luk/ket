@@ -387,8 +387,8 @@ end
 defmodule Ket.Ops.Shares.View do
   @moduledoc """
   Op `shares.view` (08 §2.14): the only public Op. Its credential is the share token in the body;
-  `KetWeb.OpsRouter` authenticates it as a `:share` actor of the share's environment (rate limits 60/min per
-  token and 120/min per IP), and the Op checks the token again whoever calls it.
+  `KetWeb.OpsRouter` authenticates it as a `:share` actor of the share's environment (rate limits 10/s per
+  token and 5/s per IP, burst 200 each), and the Op checks the token again whoever calls it.
   """
 
   alias Ket.{Error, Op}

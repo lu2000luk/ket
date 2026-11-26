@@ -76,9 +76,12 @@ export const EXPIRIES = [7, 30, 90, 365] as const;
 /** Range caps a viewer may pick up to, in days. */
 export const MAX_RANGES = [1, 7, 30, 90] as const;
 
+const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+const escapeAttr = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
+
 /** The iframe snippet of an embed URL. */
 export const iframeSnippet = (url: string, title: string) =>
-  `<iframe src="${url}" title="${title.replace(/"/g, "&quot;")}" width="100%" height="600" style="border:0" loading="lazy"></iframe>`;
+  `<iframe src="${escapeAttr(url)}" title="${escapeAttr(title)}" width="100%" height="600" style="border:0" loading="lazy"></iframe>`;
 
 /** How the customer's backend signs an embed URL (Node), for a signed embed. */
 export const signingSnippet = (url: string) => `import { createHmac } from "node:crypto";
@@ -97,6 +100,26 @@ export function signedEmbedUrl(filters = []) {
   return \`\${BASE}?exp=\${exp}\${f ? \`&filters=\${f}\` : ""}&sig=\${sig}\`;
 }
 `;
+
+/**
+ * A limiter running at most `max` calls at once, the rest in order. A finishing call hands its slot straight to
+ * the next one, so a call started in between cannot push the count over `max`.
+ */
+export function limiter(max: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (running < max) running++;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await fn();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
 
 /** Parses comma or newline separated origins; the server checks each is an exact origin. */
 export const parseOrigins = (text: string) =>

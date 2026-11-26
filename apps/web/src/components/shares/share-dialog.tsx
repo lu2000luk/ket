@@ -71,10 +71,16 @@ export function ShareDialog({
     onClose();
   };
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogPopup className="max-w-xl">
+    // the Created screen holds secrets shown once: only its Done button closes it (no Esc, outside press or X)
+    <Dialog open={open} onOpenChange={(o) => !o && !created && close()}>
+      <DialogPopup className="max-w-xl" showCloseButton={!created}>
         {created ? (
-          <Created created={created} name={target.name} onAnother={() => setCreated(null)} />
+          <Created
+            created={created}
+            name={target.name}
+            onAnother={() => setCreated(null)}
+            onDone={close}
+          />
         ) : (
           <NewShare
             orgId={orgId}
@@ -118,8 +124,13 @@ function NewShare({
   const origins = parseOrigins(originsText);
   const checkOrigins = () => {
     const bad = origins.find((o) => !isOrigin(o));
-    setOriginsError(bad ? t("share.origin_invalid", { origin: bad }) : null);
-    return !bad;
+    const error = bad
+      ? t("share.origin_invalid", { origin: bad })
+      : origins.length === 0
+        ? t("share.origin_required")
+        : null;
+    setOriginsError(error);
+    return !error;
   };
 
   function submit(e: FormEvent) {
@@ -362,10 +373,12 @@ function Created({
   created,
   name,
   onAnother,
+  onDone,
 }: {
   created: CreatedShare;
   name: string;
   onAnother: () => void;
+  onDone: () => void;
 }) {
   const embed = created.share.mode === "embed";
   return (
@@ -405,7 +418,7 @@ function Created({
         <Button variant="ghost" onClick={onAnother}>
           {t("share.another")}
         </Button>
-        <DialogClose render={<Button />}>{t("common.done")}</DialogClose>
+        <Button onClick={onDone}>{t("common.done")}</Button>
       </DialogFooter>
     </>
   );

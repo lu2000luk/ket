@@ -29,6 +29,11 @@ import { can } from "@/lib/session";
 import type { Share } from "@/lib/shares";
 import { toast } from "@/lib/toast";
 
+// a live share whose dashboard or insight was deleted serves nothing (its page is 404): shown as its own status
+type RowStatus = Share["status"] | "target_deleted";
+const rowStatus = (s: Share): RowStatus =>
+  s.status === "active" && s.target_name === null ? "target_deleted" : s.status;
+
 type SearchParams = { status?: string; mode?: string; project?: string; search?: string };
 
 export const Route = createFileRoute("/$org/settings/shares")({
@@ -101,7 +106,7 @@ function Shares() {
   const needle = (search ?? "").trim().toLowerCase();
   const rows = (list.data?.pages.flatMap((p) => p.shares) ?? []).filter(
     (s) =>
-      (!status || s.status === status) &&
+      (!status || rowStatus(s) === status) &&
       (!mode || s.mode === mode) &&
       (!needle ||
         (s.target_name ?? "").toLowerCase().includes(needle) ||
@@ -151,13 +156,14 @@ function Shares() {
     {
       id: "status",
       header: t("share.col_status"),
-      className: "w-24",
-      cell: (s) => <StatusBadge status={s.status} label={t(`share.status_${s.status}`)} />,
+      className: "w-32",
+      cell: (s) => <StatusBadge status={rowStatus(s)} label={t(`share.status_${rowStatus(s)}`)} />,
     },
     {
       id: "where",
       header: t("share.col_where"),
-      className: "w-44 max-w-44",
+      // the first columns to go on narrow screens
+      className: "hidden w-40 max-w-40 lg:table-cell",
       title: (s) => {
         const { p, e } = where(s);
         return p && e ? `${p.name} / ${e.name}` : undefined;
@@ -205,7 +211,7 @@ function Shares() {
     {
       id: "owner",
       header: t("share.col_owner"),
-      className: "w-40 max-w-40",
+      className: "hidden w-32 max-w-32 xl:table-cell",
       defaultHidden: !can(org, "members:read"),
       title: (s) => who.get(s.created_by) ?? s.created_by,
       cell: (s) => (
@@ -262,7 +268,7 @@ function Shares() {
   const filtered = !!(status || mode || project || needle);
 
   return (
-    <Page width="reading">
+    <Page>
       <PageHeader title={t("share.settings_title")} description={t("share.settings_body")} />
       {list.isError ? (
         <QueryError error={list.error} retry={() => list.refetch()} className="" />
@@ -281,10 +287,12 @@ function Shares() {
                 {
                   key: "status",
                   label: t("share.col_status"),
-                  options: (["active", "expired", "revoked"] as const).map((v) => ({
-                    value: v,
-                    label: t(`share.status_${v}`),
-                  })),
+                  options: (["active", "expired", "revoked", "target_deleted"] as const).map(
+                    (v) => ({
+                      value: v,
+                      label: t(`share.status_${v}`),
+                    }),
+                  ),
                 },
                 {
                   key: "mode",

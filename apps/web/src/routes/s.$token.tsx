@@ -2,7 +2,7 @@
 // embed frames. A stripped read-only shell: no navigation, agent or command palette. The token is the only
 // credential (`shares.view`); viewers pick a range the share allows and refresh, nothing else. Signed embed URLs
 // carry `exp`, `filters` and `sig`, passed through as they came; `?theme=light|dark` pins the theme for embeds.
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, ChevronDown, Lock, RefreshCw } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
@@ -23,10 +23,10 @@ import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuGroup, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, useOpQuery } from "@/lib/api";
+import { ApiError, useApi, useOpQuery } from "@/lib/api";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import type { InsightResult } from "@/lib/insights/types";
-import type { SharedTile, SharedView, SignedParams } from "@/lib/shares";
+import { limiter, type SharedTile, type SharedView, type SignedParams } from "@/lib/shares";
 import { cn } from "@/lib/utils";
 
 interface Search extends SignedParams {
@@ -49,6 +49,11 @@ export const Route = createFileRoute("/s/$token")({
 // a missing or dead link answers 404 (no oracle): never retried; overload (429) and outages are
 const retry = (n: number, e: unknown) =>
   n < 2 && !(e instanceof ApiError && e.status < 500 && e.status !== 429);
+// a 429 says when to come back
+const retryDelay = (n: number, e: unknown) =>
+  e instanceof ApiError && e.retryAfter ? e.retryAfter * 1000 : Math.min(1000 * 2 ** n, 30_000);
+// tiles run 3 at a time: the server runs at most 4 queries of one share at once (`Shares.slot`)
+const tileRuns = limiter(3);
 
 function SharedPage() {
   const { token } = Route.useParams();
@@ -63,6 +68,7 @@ function SharedPage() {
   const input = { token, ...signed, ...(search.range ? { range: search.range } : {}) };
   const view = useOpQuery<SharedView>("shares.view", input, {
     retry,
+    retryDelay,
     refetchOnWindowFocus: false,
   });
   const [refreshedAt, setRefreshedAt] = useState(() => Date.now());
@@ -324,11 +330,18 @@ function RunTile({
   label: string;
 }) {
   const stat = tile.type === "stat";
-  const q = useOpQuery<SharedView>(
-    "shares.view",
-    { ...input, tile_id: tile.id },
-    { retry, refetchOnWindowFocus: false, placeholderData: (prev) => prev },
-  );
+  const api = useApi();
+  const tileInput = { ...input, tile_id: tile.id };
+  const q = useQuery({
+    queryKey: ["shares.view", tileInput],
+    queryFn: ({ signal }) =>
+      tileRuns(() => api.op<SharedView>("shares.view", tileInput, { signal })),
+    staleTime: 30_000,
+    retry,
+    retryDelay,
+    refetchOnWindowFocus: false,
+    placeholderData: (prev) => prev,
+  });
   if (q.isError)
     return (
       <QueryError error={q.error} retry={() => void q.refetch()} className={stat ? "m-4" : ""} />
