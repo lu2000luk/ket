@@ -28,6 +28,7 @@ import {
   type Guardrail,
   move,
   parseJson,
+  parseLines,
   pretty,
 } from "@/lib/ai";
 import { useOpMutation, useOpQuery } from "@/lib/api";
@@ -58,15 +59,18 @@ function GuardrailsPage() {
   const canWrite = can(project, "ai:write");
   const [open, setOpen] = useState<Guardrail | "new" | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
-  const [order, setOrder] = useState<Guardrail[] | null>(null);
+  // kept until the refetch after the save replaces q.data, so the list does not snap back meanwhile
+  const [order, setOrder] = useState<{ from: unknown; rows: Guardrail[] } | null>(null);
   const reorder = useOpMutation("ai_guardrails.reorder", {
-    onSettled: () => setOrder(null),
-    onError: (e) => toast.error(e),
+    onError: (e) => {
+      setOrder(null);
+      toast.error(e);
+    },
   });
-  const list = order ?? q.data?.guardrails ?? [];
+  const list = (order?.from === q.data ? order?.rows : undefined) ?? q.data?.guardrails ?? [];
   const commit = (next: Guardrail[]) => {
     if (next === list) return;
-    setOrder(next);
+    setOrder({ from: q.data, rows: next });
     reorder.mutate({ env_id: env.id, ids: next.map((g) => g.id) });
   };
 
@@ -245,15 +249,23 @@ const clean = (o: Record<string, unknown>) =>
     ),
   );
 
+// config keys the form edits; any other key (set through the API) is kept on save
+const FORM_KEYS = new Set(Object.keys(cfgOf(null)));
+const keptConfig = (g: Guardrail | null, kind: CheckKind) =>
+  g && g.check_kind === kind
+    ? Object.fromEntries(Object.entries(g.config ?? {}).filter(([k]) => !FORM_KEYS.has(k)))
+    : {};
+
 /** Form fields → the check's config (04 §14). */
 function buildConfig(kind: CheckKind, c: Cfg): Record<string, unknown> {
   const list = (k: string) => parseIds(String(c[k] ?? ""));
+  const patterns = () => parseLines(String(c.patterns ?? ""));
   switch (kind) {
     case "pii":
-      return clean({ detectors: list("detectors"), patterns: list("patterns") });
+      return clean({ detectors: list("detectors"), patterns: patterns() });
     case "regex_deny":
       return clean({
-        patterns: list("patterns"),
+        patterns: patterns(),
         case_insensitive: c.case_insensitive || undefined,
       });
     case "max_input_tokens":
@@ -354,7 +366,7 @@ function GuardrailSheet({
     check_kind: kind,
     stage: effStage,
     action: effAction === "route" ? `route:${routeTo.trim()}` : effAction,
-    config: buildConfig(kind, cfg),
+    config: { ...keptConfig(g, kind), ...buildConfig(kind, cfg) },
     applies_to: clean({ models: parseIds(models), keys: parseIds(keys) }),
     ...(effStage === "post" ? { stream_mode: streamMode } : {}),
   };
@@ -509,6 +521,7 @@ function KindConfig({
             label={t("ai.custom_patterns")}
             value={s("patterns")}
             onChange={set("patterns")}
+            lines
             hint={t("ai.patterns_hint")}
           />
         </>
@@ -521,6 +534,7 @@ function KindConfig({
             value={s("patterns")}
             onChange={set("patterns")}
             rows={4}
+            lines
             hint={t("ai.patterns_hint")}
           />
           <ToggleRow
@@ -645,6 +659,7 @@ function KindConfig({
             value={s("patterns")}
             onChange={set("patterns")}
             rows={4}
+            lines
             hint={t("ai.weighted_patterns_hint")}
           />
           <div className="grid gap-4 sm:grid-cols-2">

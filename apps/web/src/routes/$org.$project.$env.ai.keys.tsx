@@ -115,6 +115,8 @@ function KeysPage() {
     },
     {
       id: "origins",
+      // low priority below lg, so the row's main values stay on screen (DESIGN.md checklist 22)
+      className: "max-lg:hidden",
       header: t("ai.origins"),
       numeric: true,
       title: (k) => k.allowed_origins.join(", ") || undefined,
@@ -122,6 +124,7 @@ function KeysPage() {
     },
     {
       id: "limits",
+      className: "max-lg:hidden",
       header: t("ai.limits"),
       cell: (k) => {
         const r = k.rate_limits ?? {};
@@ -162,6 +165,7 @@ function KeysPage() {
     },
     {
       id: "last_used",
+      className: "max-lg:hidden",
       header: t("ai.last_used"),
       cell: (k) =>
         k.last_used_at ? (
@@ -174,6 +178,7 @@ function KeysPage() {
     },
     {
       id: "expires",
+      className: "max-lg:hidden",
       header: t("ai.expires"),
       cell: (k) =>
         k.expires_at ? (

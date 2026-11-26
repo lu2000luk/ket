@@ -41,12 +41,7 @@ function SettingsPage() {
       ) : s.isPending || sat.isPending ? (
         <PageSkeleton />
       ) : (
-        <SettingsForm
-          key={JSON.stringify([s.data, sat.data])}
-          settings={s.data}
-          satisfaction={sat.data}
-          satError={sat.error}
-        />
+        <SettingsForm key={env.id} settings={s.data} satisfaction={sat.data} satError={sat.error} />
       )}
     </Page>
   );
@@ -87,13 +82,17 @@ function SettingsForm({
   const [confidence, setConfidence] = useState(
     satisfaction ? String(satisfaction.confidence_threshold) : "",
   );
-  const [dirty, setDirty] = useState(false);
+  // only the ai_settings fields the user edited are sent (the Op keeps omitted ones), so a concurrent edit of
+  // another field by someone else, or a stored value the form cannot show exactly, is not overwritten
+  const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
+  const touch = (k: string) => setChanged((c) => (c.has(k) ? c : new Set(c).add(k)));
+  const dirty = changed.size > 0;
   const [satDirty, setSatDirty] = useState(false);
   const d =
-    <T,>(f: (v: T) => void, sat = false) =>
+    <T,>(f: (v: T) => void, field?: string) =>
     (v: T) => {
       f(v);
-      sat ? setSatDirty(true) : setDirty(true);
+      field ? touch(field) : setSatDirty(true);
     };
 
   const ret = intOrNull(retention);
@@ -105,7 +104,7 @@ function SettingsForm({
   const errors = {
     retention: ret == null || ret < 1 || ret > 3650,
     mediaDays: mDays == null || mDays < 1 || mDays > 3650,
-    mediaMb: mMb == null || mMb < 1 || mMb > 5120,
+    mediaMb: changed.has("media_max_bytes") && (mMb == null || mMb < 1 || mMb > 5120),
     filesDays: fDays === undefined || (fDays != null && fDays > 3650),
     videoTtl: vTtl == null || vTtl < 1 || vTtl > 10_080,
     drain: !Number.isFinite(drainS) || drainS < 0 || drainS > 3600,
@@ -123,9 +122,8 @@ function SettingsForm({
 
   async function submit() {
     try {
-      if (dirty)
-        await save.mutateAsync({
-          env_id: env.id,
+      if (dirty) {
+        const all: Record<string, unknown> = {
           log_level: level,
           body_retention_days: ret ?? s.body_retention_days,
           redact_patterns: patterns.map((p) => ({
@@ -135,10 +133,16 @@ function SettingsForm({
           drain_max_ms: Math.round(drainS * 1000),
           store_media: storeMedia,
           media_retention_days: mDays ?? s.media_retention_days,
-          media_max_bytes: (mMb ?? 512) * 1_048_576,
+          media_max_bytes: mMb == null ? s.media_max_bytes : mMb * 1_048_576,
           files_retention_days: fDays ?? 0,
           video_job_ttl_min: vTtl ?? s.video_job_ttl_min,
+        };
+        await save.mutateAsync({
+          env_id: env.id,
+          ...Object.fromEntries(Object.entries(all).filter(([k]) => changed.has(k))),
         });
+        setChanged(new Set());
+      }
       if (satDirty)
         await saveSat.mutateAsync({
           env_id: env.id,
@@ -146,7 +150,6 @@ function SettingsForm({
           judge_sample: Number(sample) / 100,
           confidence_threshold: Number(confidence),
         });
-      setDirty(false);
       setSatDirty(false);
       toast.success(t("ai.settings_saved", { env: env.name }));
     } catch {
@@ -175,7 +178,7 @@ function SettingsForm({
                   aria-pressed={level === l}
                   data-pressed={level === l ? "" : undefined}
                   disabled={!admin}
-                  onClick={() => d(setLevel)(l)}
+                  onClick={() => d(setLevel, "log_level")(l)}
                 >
                   {t(`ai.log_${l}`)}
                 </SegmentedControlItem>
@@ -187,7 +190,7 @@ function SettingsForm({
             label={t("ai.body_retention")}
             value={retention}
             type="number"
-            onChange={d(setRetention)}
+            onChange={d(setRetention, "body_retention_days")}
             invalid={errors.retention}
             hint={t("ai.body_retention_hint")}
             disabled={!admin}
@@ -210,7 +213,7 @@ function SettingsForm({
                       onChange={(e) => {
                         const name = e.target.value.toUpperCase();
                         setPatterns((ps) => ps.map((x) => (x.key === p.key ? { ...x, name } : x)));
-                        setDirty(true);
+                        touch("redact_patterns");
                       }}
                     />
                     <Input
@@ -225,7 +228,7 @@ function SettingsForm({
                         setPatterns((ps) =>
                           ps.map((x) => (x.key === p.key ? { ...x, pattern } : x)),
                         );
-                        setDirty(true);
+                        touch("redact_patterns");
                       }}
                     />
                     <Button
@@ -236,7 +239,7 @@ function SettingsForm({
                       disabled={!admin}
                       onClick={() => {
                         setPatterns((ps) => ps.filter((x) => x.key !== p.key));
-                        setDirty(true);
+                        touch("redact_patterns");
                       }}
                     >
                       <Trash2 aria-hidden />
@@ -253,7 +256,7 @@ function SettingsForm({
                   variant="ghost"
                   onClick={() => {
                     setPatterns((ps) => [...ps, { key: ++patternKey, name: "", pattern: "" }]);
-                    setDirty(true);
+                    touch("redact_patterns");
                   }}
                 >
                   <Plus aria-hidden />
@@ -272,7 +275,7 @@ function SettingsForm({
             value={drain}
             type="number"
             placeholder="300"
-            onChange={d(setDrain)}
+            onChange={d(setDrain, "drain_max_ms")}
             invalid={errors.drain}
             hint={t("ai.drain_max_hint")}
             disabled={!admin}
@@ -287,7 +290,7 @@ function SettingsForm({
             label={t("ai.store_media")}
             description={t("ai.store_media_hint")}
             checked={storeMedia}
-            onChange={d(setStoreMedia)}
+            onChange={d(setStoreMedia, "store_media")}
             disabled={!admin}
           />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -295,7 +298,7 @@ function SettingsForm({
               label={t("ai.media_retention")}
               value={mediaDays}
               type="number"
-              onChange={d(setMediaDays)}
+              onChange={d(setMediaDays, "media_retention_days")}
               invalid={errors.mediaDays}
               disabled={!admin || !storeMedia}
             />
@@ -303,7 +306,7 @@ function SettingsForm({
               label={t("ai.media_max")}
               value={mediaMb}
               type="number"
-              onChange={d(setMediaMb)}
+              onChange={d(setMediaMb, "media_max_bytes")}
               invalid={errors.mediaMb}
               disabled={!admin || !storeMedia}
             />
@@ -313,7 +316,7 @@ function SettingsForm({
               type="number"
               optional
               placeholder={t("ai.keep_forever")}
-              onChange={d(setFilesDays)}
+              onChange={d(setFilesDays, "files_retention_days")}
               invalid={errors.filesDays}
               hint={t("ai.files_retention_hint")}
               disabled={!admin}
@@ -322,7 +325,7 @@ function SettingsForm({
               label={t("ai.video_ttl")}
               value={videoTtl}
               type="number"
-              onChange={d(setVideoTtl)}
+              onChange={d(setVideoTtl, "video_job_ttl_min")}
               invalid={errors.videoTtl}
               hint={t("ai.video_ttl_hint")}
               disabled={!admin}
@@ -338,14 +341,14 @@ function SettingsForm({
               label={t("ai.satisfaction_enabled")}
               description={t("ai.satisfaction_enabled_hint")}
               checked={satOn}
-              onChange={d(setSatOn, true)}
+              onChange={d(setSatOn)}
               disabled={!admin}
             />
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
                 label={t("ai.judge_sample")}
                 value={sample}
-                onChange={d(setSample, true)}
+                onChange={d(setSample)}
                 invalid={errors.sample}
                 hint={t("ai.judge_sample_hint")}
                 disabled={!admin}
@@ -353,7 +356,7 @@ function SettingsForm({
               <TextField
                 label={t("ai.confidence_threshold")}
                 value={confidence}
-                onChange={d(setConfidence, true)}
+                onChange={d(setConfidence)}
                 invalid={errors.confidence}
                 hint={t("ai.confidence_threshold_hint")}
                 disabled={!admin}
@@ -368,7 +371,7 @@ function SettingsForm({
       </Section>
 
       {admin && (
-        <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
+        <div className="sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t bg-background/95 py-3 backdrop-blur">
           <div className="me-auto min-w-0">
             {save.error || saveSat.error ? (
               <SaveError error={save.error ?? saveSat.error} />

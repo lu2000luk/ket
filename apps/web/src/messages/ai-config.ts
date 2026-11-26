@@ -180,7 +180,7 @@ export const aiConfigEn = {
   "ai.set_stream_batch_ms": "Stream batching (ms)",
   "ai.headers": "Extra headers",
   "ai.headers_hint":
-    "A JSON object of header names and values; {{apiKey}} is replaced with the key.",
+    "A JSON object of header names and values; {{apiKey}} is replaced with the key. Headers are visible to everyone with AI read access, so put secrets in the API key and use {{apiKey}}.",
   "ai.simulate": "Conversion test",
   "ai.simulate_body":
     "Run a sample request and upstream answer through the script without calling the provider.",
@@ -266,6 +266,8 @@ export const aiConfigEn = {
   "ai.abort_when_hint":
     "A KEX expression; true drains, false cancels. For example stream.output_tokens_est > 500.",
   "ai.abort_saved": "Client abort saved",
+  "ai.blank_keeps": "Leave blank to keep the current value.",
+  "ai.abort_needs_direct": "Turn direct access on first; the action is stored with it.",
   "ai.caching": "Caching",
   "ai.caching_body": "Prompt-cache stickiness and the response cache for this alias.",
   "ai.sticky": "Sticky routing",

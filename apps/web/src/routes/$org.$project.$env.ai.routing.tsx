@@ -54,15 +54,18 @@ function RoutingPage() {
   const [open, setOpen] = useState<RoutingRule | "new" | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   // the order being saved, shown at once (rolled back when the Op fails)
-  const [order, setOrder] = useState<RoutingRule[] | null>(null);
+  // kept until the refetch after the save replaces q.data, so the list does not snap back meanwhile
+  const [order, setOrder] = useState<{ from: unknown; rows: RoutingRule[] } | null>(null);
   const reorder = useOpMutation("ai_routing_rules.reorder", {
-    onSettled: () => setOrder(null),
-    onError: (e) => toast.error(e),
+    onError: (e) => {
+      setOrder(null);
+      toast.error(e);
+    },
   });
-  const rules = order ?? q.data?.rules ?? [];
+  const rules = (order?.from === q.data ? order?.rows : undefined) ?? q.data?.rules ?? [];
   const commit = (next: RoutingRule[]) => {
     if (next === rules) return;
-    setOrder(next);
+    setOrder({ from: q.data, rows: next });
     reorder.mutate({ env_id: env.id, ids: next.map((r) => r.id) });
   };
 
@@ -190,7 +193,7 @@ function Action({ rule: r }: { rule: RoutingRule }) {
     );
   if (r.then.route)
     return (
-      <Badge variant="info" className="max-w-64 shrink-0">
+      <Badge variant="info" className="max-w-64 shrink-0" title={r.then.route}>
         <span>→</span>
         <span className="truncate font-mono">{r.then.route}</span>
       </Badge>

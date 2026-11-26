@@ -233,15 +233,15 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
           </Alert>
         )}
         <Panel className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[640px] table-fixed text-sm">
             <thead className="text-micro text-muted-foreground">
               <tr className="h-8 border-b">
-                <th className="w-10 px-3 text-start font-medium">#</th>
-                <th className="w-32 px-2 text-start font-medium">{t("ai.provider")}</th>
+                <th className="w-9 px-3 text-start font-medium">#</th>
+                <th className="w-36 px-2 text-start font-medium">{t("ai.provider")}</th>
                 <th className="px-2 text-start font-medium">{t("ai.upstream_model")}</th>
-                <th className="w-16 px-2 text-end font-medium">{t("ai.priority")}</th>
-                <th className="w-16 px-2 text-end font-medium">{t("ai.weight")}</th>
-                <th className="w-28 px-2 text-start font-medium">{t("ai.health")}</th>
+                <th className="w-14 px-2 text-end font-medium">{t("ai.priority")}</th>
+                <th className="w-14 px-2 text-end font-medium">{t("ai.weight")}</th>
+                <th className="w-24 px-2 text-start font-medium">{t("ai.health")}</th>
                 <th className="w-10 px-2" />
               </tr>
             </thead>
@@ -261,7 +261,7 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
                     <td className="px-2">
                       <Choice
                         label={t("ai.provider_of", { n: i + 1 })}
-                        className="w-full"
+                        className="w-full min-w-0"
                         value={r.provider_id || null}
                         options={providerOptions}
                         onChange={(provider_id) => setRow(r.key, { provider_id })}
@@ -272,6 +272,7 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
                       <Input
                         aria-label={t("ai.model_of", { n: i + 1 })}
                         className="font-mono"
+                        title={r.upstream_model || undefined}
                         value={r.upstream_model}
                         placeholder="anthropic/claude-sonnet-4.5"
                         disabled={!canWrite}
@@ -473,11 +474,13 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
                 type="number"
                 placeholder="3600"
                 onChange={touch(setTtl)}
+                disabled={!canWrite}
               />
               <JsonField
                 label={t("ai.semantic_cache")}
                 value={semantic}
                 onChange={touch(setSemantic)}
+                disabled={!canWrite}
                 hint={t("ai.semantic_cache_hint")}
                 rows={4}
               />
