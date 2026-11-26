@@ -78,7 +78,8 @@ const ActionsSlot = createContext<HTMLElement | null>(null);
 /** Puts a page's actions on the right of the top bar (DESIGN.md "Shell": page actions on the right). */
 export function TopBarActions({ children }: { children: ReactNode }) {
   const slot = useContext(ActionsSlot);
-  return slot ? createPortal(children, slot) : null;
+  // the top bar is chrome: its tooltips open after 200 ms
+  return slot ? createPortal(<ChromeTips>{children}</ChromeTips>, slot) : null;
 }
 
 /** The page label of the breadcrumb: the longest nav item that prefixes the path below the env. */

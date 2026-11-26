@@ -16,6 +16,7 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ChromeTips } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -179,58 +180,60 @@ export function DataGrid<T>({
       )}
     >
       {(controls || toolbar) && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{toolbar}</div>
-          {controls && (
-            <>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
-                title={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
-                onClick={() =>
-                  update({ density: density === "compact" ? "comfortable" : "compact" })
-                }
-              >
-                {density === "compact" ? <Rows3 aria-hidden /> : <Rows4 aria-hidden />}
-              </Button>
-              {hideable.length > 0 && (
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("grid.columns")}
-                        title={t("grid.columns")}
-                      />
-                    }
-                  >
-                    <Columns3 aria-hidden />
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    <MenuGroup>
-                      <MenuGroupLabel>{t("grid.columns")}</MenuGroupLabel>
-                      {hideable.map((c) => (
-                        <MenuCheckboxItem
-                          key={c.id}
-                          checked={!hidden.has(c.id)}
-                          onCheckedChange={(on) => {
-                            const h = new Set(hidden);
-                            on ? h.delete(c.id) : h.add(c.id);
-                            update({ hidden: [...h] });
-                          }}
-                        >
-                          {c.label ?? (typeof c.header === "string" ? c.header : c.id)}
-                        </MenuCheckboxItem>
-                      ))}
-                    </MenuGroup>
-                  </MenuPopup>
-                </Menu>
-              )}
-            </>
-          )}
-        </div>
+        <ChromeTips>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{toolbar}</div>
+            {controls && (
+              <>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
+                  title={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
+                  onClick={() =>
+                    update({ density: density === "compact" ? "comfortable" : "compact" })
+                  }
+                >
+                  {density === "compact" ? <Rows3 aria-hidden /> : <Rows4 aria-hidden />}
+                </Button>
+                {hideable.length > 0 && (
+                  <Menu>
+                    <MenuTrigger
+                      render={
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t("grid.columns")}
+                          title={t("grid.columns")}
+                        />
+                      }
+                    >
+                      <Columns3 aria-hidden />
+                    </MenuTrigger>
+                    <MenuPopup align="end">
+                      <MenuGroup>
+                        <MenuGroupLabel>{t("grid.columns")}</MenuGroupLabel>
+                        {hideable.map((c) => (
+                          <MenuCheckboxItem
+                            key={c.id}
+                            checked={!hidden.has(c.id)}
+                            onCheckedChange={(on) => {
+                              const h = new Set(hidden);
+                              on ? h.delete(c.id) : h.add(c.id);
+                              update({ hidden: [...h] });
+                            }}
+                          >
+                            {c.label ?? (typeof c.header === "string" ? c.header : c.id)}
+                          </MenuCheckboxItem>
+                        ))}
+                      </MenuGroup>
+                    </MenuPopup>
+                  </Menu>
+                )}
+              </>
+            )}
+          </div>
+        </ChromeTips>
       )}
       <div
         data-slot="grid-scroll"

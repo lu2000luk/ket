@@ -2,6 +2,7 @@
 // (the PNG folder and the `--grep @<area>` tag) and the mocked Ops it needs, keyed by Op name like @ket/api's mock
 // server (a value or a function of the input). Unmocked Ops answer 501, so a missing fixture shows as an error
 // state in the PNG. Area agents add their routes here.
+import type { Page } from "@playwright/test";
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
@@ -18,6 +19,8 @@ export interface Shot {
   waitFor?: string;
   /** localStorage entries set before the app loads (sidebar pins, rail, collapsed sections) */
   storage?: Record<string, string>;
+  /** steps after the page settled, before the shot: open a menu, hover for a tooltip, toggle a picker */
+  play?: (page: Page) => Promise<void>;
 }
 
 const env = (slug: string, kind: string) => ({
@@ -288,4 +291,88 @@ export const SHOTS: Shot[] = [
     },
   },
   { area: "gallery", name: "components", route: "/spike/gallery" },
+  // --- interaction states (DESIGN.md "Product philosophy" 3): open layers grow from their trigger ----------------
+  {
+    area: "interact",
+    name: "menu-open",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Create new" }).click();
+      await page.getByRole("menu").waitFor();
+    },
+  },
+  {
+    area: "interact",
+    name: "submenu-open",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      await page.getByRole("button", { name: /^Account menu/ }).click();
+      await page.getByRole("menuitem", { name: "Base color" }).hover();
+      await page.getByRole("menuitemradio", { name: "Stone" }).waitFor();
+    },
+  },
+  {
+    area: "interact",
+    name: "tooltip",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Collapse sidebar" }).hover();
+      await page.locator("[data-slot=tooltip-popup]").waitFor();
+    },
+  },
+  {
+    area: "interact",
+    name: "sidebar-edge-hover",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      const edge = page.getByRole("separator", { name: "Resize sidebar" });
+      const box = await edge.boundingBox();
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + 160);
+      await page.locator("[data-slot=tooltip-popup]").waitFor();
+    },
+  },
+  ...(["before", "after", "reopened"] as const).map(
+    (step): Shot => ({
+      area: "interact",
+      name: `picker-${step}`,
+      route: "/acme/app/production/webhooks",
+      waitFor: "Add endpoint",
+      ops: {
+        "webhooks.list": empty("endpoints"),
+        "incoming_webhooks.list": empty("endpoints"),
+        "webhooks.event_types": {
+          event_types: [
+            ["flag.created", "A flag was created."],
+            ["flag.updated", "A flag changed."],
+            ["flag.deleted", "A flag was deleted."],
+            ["script.deployed", "A script version went live."],
+            ["issue.created", "A new crash issue."],
+            ["issue.regressed", "A resolved issue came back."],
+          ].map(([type, description]) => ({ type, description, subscribable: true })),
+        },
+      },
+      play: async (page) => {
+        await page.getByRole("button", { name: "Add endpoint" }).click();
+        const picker = page.getByRole("combobox", { name: "Events" });
+        await picker.click();
+        if (step === "before") return;
+        // toggle two rows low in the list: they keep their place while the picker is open
+        await page.getByRole("option", { name: /script\.deployed/ }).click();
+        await page.getByRole("option", { name: /issue\.regressed/ }).click();
+        if (step === "after") return;
+        await page.keyboard.press("Escape");
+        await page.getByRole("listbox").waitFor({ state: "detached" });
+        await picker.click();
+        await page.getByRole("listbox").waitFor();
+      },
+    }),
+  ),
 ];
