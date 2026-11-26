@@ -59,8 +59,8 @@ defmodule Ket.Flags.LifecycleTest do
         """
       end
 
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, first_ts, last_ts,
         exposures, retention_days)
@@ -81,8 +81,8 @@ defmodule Ket.Flags.LifecycleTest do
         """
       end
 
-    Ch.query!(
-      fx.w,
+    F.exec!(
+      fx,
       """
       INSERT INTO #{fx.db}.flag_eval_counts (env_id, ts, flag_key, variant, source, evals)
       #{Enum.join(selects, "UNION ALL\n")}

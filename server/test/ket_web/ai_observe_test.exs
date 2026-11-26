@@ -26,7 +26,7 @@ defmodule KetWeb.AIObserveTest do
     previous = Application.get_env(:ket, Ket.AI)
     Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"])
     Application.put_env(:ket, Ket.Storage, root: dir)
-    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    ch = F.db_conn(fx)
     Application.put_env(:ket, Ket.AI.Spend, conn: ch)
 
     on_exit(fn ->
@@ -242,7 +242,8 @@ defmodule KetWeb.AIObserveTest do
     {:ok, env_bin} = Ket.ID.decode(c.env, "env")
     {:ok, user_bin} = Ket.ID.decode(user, "usr")
 
-    Ch.query!(
+    F.db_exec!(
+      c.fx,
       c.ch,
       """
       INSERT INTO user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
@@ -335,7 +336,8 @@ defmodule KetWeb.AIObserveTest do
     {:ok, rid_bin} = Ket.ID.decode(rid, "air")
 
     [[ref, inline]] =
-      Ch.query!(
+      F.db_exec!(
+        c.fx,
         c.ch,
         "SELECT request_ref, length(request) FROM ai_bodies WHERE request_id = {id:UUID}",
         %{"id" => Ecto.UUID.cast!(rid_bin)}

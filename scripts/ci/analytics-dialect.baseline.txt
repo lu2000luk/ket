@@ -10,7 +10,7 @@ server/lib/ket/ai/satisfaction/store.ex 7 #195 #198 stores
 server/lib/ket/ai/spend.ex 2 #194 #197 query dialect
 server/lib/ket/behavior.ex 4 #194 #197 query dialect
 server/lib/ket/behavior/compute.ex 5 #194 #197 query dialect
-server/lib/ket/cohorts.ex 12 #194 #197 query dialect
+server/lib/ket/cohorts.ex 9 #194 #197 query dialect
 server/lib/ket/cohorts/actors.ex 2 #194 #197 query dialect
 server/lib/ket/cohorts/definition.ex 1 #194 #197 query dialect
 server/lib/ket/compliance/dsr.ex 2 #195 #198 stores

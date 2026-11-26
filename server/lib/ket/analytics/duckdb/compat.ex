@@ -8,8 +8,10 @@ defmodule Ket.Analytics.DuckDB.Compat do
       `quantiles…State`/`…Merge` pairs (a state is the list of values) and `windowFunnel(w)(ts, c…)`;
     * JSON sub-columns `properties.a`, ``properties.`a%2Eb` `` (`json_extract`; `toString(…)` and `::Nullable(T)`
       read the text), keys unescaped as DuckDB stores them;
-    * tuple elements `t.1` (`t[1]`), `any(x)` (`any_value(x)`), `ARRAY JOIN e AS a` (a lateral `unnest`) and
-      `… ORDER BY o LIMIT n BY k` (`QUALIFY row_number() …`);
+    * tuple elements `t.1`, `f(…).2`, `a[i].3` (`[n]`), `any(x)` (`any_value(x)`), `ARRAY JOIN e AS a` (a
+      lateral `unnest`) and `… ORDER BY o LIMIT n BY k` (`QUALIFY row_number() …`);
+    * `t FINAL` (keyed tables hold one row per key), the `-Merge` state reads of the merge tables
+      (`uniqMerge(c)`, `argMaxMerge(c)`, … as `Ket.Analytics.Dialect.DuckDB.merge/2`) and `` `name` `` (`"name"`);
     * scalar `WITH expr AS name, …` (`split_scalars/1`: the backend evaluates them first and inlines literals).
 
   String literals, quoted identifiers and comments are masked before any rewrite, so their text never changes.
@@ -26,13 +28,47 @@ defmodule Ket.Analytics.DuckDB.Compat do
 
     masked
     |> parametric()
+    |> multi_lambdas()
+    |> multi_ifs()
     |> array_join()
     |> limit_by()
     |> json_paths()
     |> then(&Regex.replace(~r/\b([A-Za-z_][A-Za-z0-9_]*)\.(\d+)\b/, &1, "\\1[\\2]"))
     |> then(&Regex.replace(~r/([\])])\.(\d+)\b/, &1, "\\1[\\2]"))
     |> then(&Regex.replace(~r/(?<![\w.])any\(/, &1, "any_value("))
+    # ClickHouse's regex `extract(s, re)` (DuckDB's `extract` is `EXTRACT(part FROM t)`) and its window `lag`
+    |> then(&Regex.replace(~r/(?<![\w.])extract\(/, &1, "regexp_extract("))
+    |> then(&Regex.replace(~r/(?<![\w.])lagInFrame\(/, &1, "lag("))
+    |> merges()
+    # keyed tables hold one row per key (11 §4.1): `t FINAL` is `t`
+    |> then(&Regex.replace(~r/\s+FINAL\b/, &1, ""))
     |> unmask(lits)
+    |> backticks()
+  end
+
+  # `name` (ClickHouse) is "name" in DuckDB; strings, double-quoted names and comments stay as they are
+  @quoted ~r/'(?:[^'\\]|\\.|'')*'|"(?:[^"]|"")*"|--[^\n]*|`((?:[^`]|``)+)`/
+
+  defp backticks(sql) do
+    Regex.replace(@quoted, sql, fn
+      whole, "" -> whole
+      _, name -> ~s(") <> (name |> String.replace("``", "`") |> String.replace(~s("), ~s(""))) <> ~s(")
+    end)
+  end
+
+  # state reads of the merge tables (`-Merge` over AggregatingMergeTree columns) are the DuckDB layout's reads
+  @merges %{
+    "uniqMerge" => :uniq,
+    "argMaxMerge" => :arg_max,
+    "argMaxIfMerge" => :arg_max,
+    "argMinMerge" => :arg_min,
+    "argMinIfMerge" => :arg_min
+  }
+
+  defp merges(text) do
+    Regex.replace(~r/\b(uniqMerge|argMaxIfMerge|argMaxMerge|argMinIfMerge|argMinMerge)\(([\w.]+)\)/, text, fn
+      _, f, col -> Ket.Analytics.Dialect.DuckDB.merge(Map.fetch!(@merges, f), col)
+    end)
   end
 
   # ---- masking ----
@@ -163,6 +199,80 @@ defmodule Ket.Analytics.DuckDB.Compat do
         "no DuckDB form of #{name}(#{Enum.join(params, ", ")})(#{length(args)} args)"
       )
 
+  # ---- lambdas over several arrays: `arrayMap((a, b) -> e, A, B)` ----
+
+  @hof ~r/\b(arrayMap|arrayFilter|arrayExists|arrayCount|arraySum|arrayAll|arrayFirst)\(/
+  @tuple_lambda ~r/\A\(\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*\)\s*->\s*(.*)\z/s
+
+  # DuckDB's lambdas take one list: the call runs over the indexes of the first array and the body reads every
+  # array at that index
+  defp multi_lambdas(text) do
+    case Regex.run(@hof, text, return: :index) do
+      nil ->
+        text
+
+      [{start, len}, {ns, nl}] ->
+        name = binary_part(text, ns, nl)
+        open = start + len - 1
+        stop = close(text, open)
+        inner = binary_part(text, open + 1, stop - open - 2)
+        rest = binary_part(text, stop, byte_size(text) - stop)
+        binary_part(text, 0, start) <> hof(name, inner) <> multi_lambdas(rest)
+    end
+  end
+
+  # `multiIf(c1, v1, …, else)` of any length is a CASE
+  defp multi_ifs(text) do
+    case Regex.run(~r/\bmultiIf\(/, text, return: :index) do
+      nil ->
+        text
+
+      [{start, len}] ->
+        open = start + len - 1
+        stop = close(text, open)
+        parts = text |> binary_part(open + 1, stop - open - 2) |> multi_ifs() |> args()
+        rest = binary_part(text, stop, byte_size(text) - stop)
+        {pairs, [default]} = Enum.split(parts, length(parts) - 1)
+        whens = pairs |> Enum.chunk_every(2) |> Enum.map_join(" ", fn [c, v] -> "WHEN #{c} THEN #{v}" end)
+        binary_part(text, 0, start) <> "(CASE #{whens} ELSE #{default} END)" <> multi_ifs(rest)
+    end
+  end
+
+  defp hof(name, inner) do
+    with [f | [_, _ | _] = arrays] <- args(inner),
+         [_, ps, body] <- Regex.run(@tuple_lambda, f),
+         names = ps |> String.split(",") |> Enum.map(&String.trim/1),
+         true <- length(names) == length(arrays) do
+      zip_call(name, names, multi_lambdas(body), Enum.map(arrays, &multi_lambdas/1))
+    else
+      _ -> name <> "(" <> multi_lambdas(inner) <> ")"
+    end
+  end
+
+  defp zip_call(name, names, body, [first | _] = arrays) do
+    k = "__k#{:erlang.phash2({names, body, arrays})}"
+
+    body =
+      names
+      |> Enum.zip(arrays)
+      |> Enum.reduce(body, fn {n, a}, b ->
+        Regex.replace(~r/(?<![\w.$])#{n}(?![\w(])/, b, "(#{a})[#{k}]")
+      end)
+
+    idx = "range(1, len(#{first}) + 1)"
+    each = "lambda #{k}: #{body}"
+
+    case name do
+      "arrayMap" -> "list_transform(#{idx}, #{each})"
+      "arrayFilter" -> "list_transform(list_filter(#{idx}, #{each}), lambda #{k}: (#{first})[#{k}])"
+      "arrayExists" -> "(len(list_filter(#{idx}, #{each})) > 0)"
+      "arrayCount" -> "len(list_filter(#{idx}, #{each}))"
+      "arraySum" -> "coalesce(list_sum(list_transform(#{idx}, #{each})), 0)"
+      "arrayAll" -> "(len(list_filter(#{idx}, lambda #{k}: NOT (#{body}))) = 0)"
+      "arrayFirst" -> "(#{first})[list_filter(#{idx}, #{each})[1]]"
+    end
+  end
+
   # ---- ARRAY JOIN e AS a ----
 
   defp array_join(text) do
@@ -277,7 +387,8 @@ defmodule Ket.Analytics.DuckDB.Compat do
         _, col, p, _num -> "TRY_CAST(#{json_text(col, p)} AS DOUBLE)"
       end)
     )
-    |> then(&Regex.replace(~r/(?<![\w.])#{@path}/, &1, fn _, col, p -> "json_extract(#{col}, #{json_path(p)})" end))
+    # a bare path is ClickHouse's Dynamic: its text here (strings unquoted, like ClickHouse shows them)
+    |> then(&Regex.replace(~r/(?<![\w.])#{@path}/, &1, fn _, col, p -> json_text(col, p) end))
   end
 
   defp json_text(col, p), do: "json_extract_string(#{col}, #{json_path(p)})"

@@ -180,6 +180,14 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   @impl true
   def fold(lambda, list, init), do: "list_reduce(#{list}, #{lambda(lambda)}, #{init})"
 
+  @impl true
+  def funnel_states(n),
+    do:
+      "list_transform(range(#{n}), lambda _s: row(CAST([] AS UBIGINT[]), CAST([] AS UBIGINT[])))"
+
+  @impl true
+  def inline_alias(expr, _name), do: {expr, "(#{expr})"}
+
   # `x -> e` / `(a, b) -> e` (the compilers' ClickHouse form) to DuckDB's `lambda x: e`
   defp lambda(text) do
     case Regex.run(~r/\A\s*\(?\s*([\w\s,]+?)\s*\)?\s*->\s*(.*)\z/s, text) do
@@ -299,6 +307,9 @@ defmodule Ket.Analytics.Dialect.DuckDB do
 
   # a TIMESTAMP is a UTC instant without a zone: the arithmetic runs on the local wall clock of the tz param
   @impl true
+  def shift_local(x, op, n, unit) when unit in ["SECOND", "MINUTE", "HOUR"],
+    do: "(CAST(#{x} AS TIMESTAMP) #{op} INTERVAL (#{n}) #{unit})"
+
   def shift_local(x, op, n, unit), do: "_ket_shift(#{x}, {tz:String}, #{op}(#{n}), '#{unit}')"
 
   # histogram/1 is an ordered map

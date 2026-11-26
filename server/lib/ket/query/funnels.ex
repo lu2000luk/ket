@@ -45,8 +45,6 @@ defmodule Ket.Query.Funnels do
   alias Ket.Error
   alias Ket.Query.{Ast, Compiled, Ctx, Filter, Groups, Limits, Params, Prop, Range}
 
-  @state "Array(Tuple(Array(UInt64), Array(UInt64)))"
-
   # ---- validation (called from Ket.Query.Validate) ----
 
   @doc """
@@ -455,9 +453,8 @@ defmodule Ket.Query.Funnels do
   # funnel options `f` (`order`, `window_ms`, `exclusions`); public for the oracle's differential test (11 §8).
   def fold_sql(f, n) do
     levels = for i <- 1..n, do: level_sql(i, f, n)
-
-    "arrayFold((acc, x) -> [#{join(levels)}], evs,\n" <>
-      "          arrayResize(CAST([], '#{@state}'), #{n}))"
+    d = Ket.Analytics.dialect()
+    d.fold("(acc, x) -> [#{join(levels)}]", "evs", d.funnel_states(n))
   end
 
   # new (live, reached) for level i (1-based; level i = step i - 1 done)
@@ -485,7 +482,8 @@ defmodule Ket.Query.Funnels do
           "if(bitTest(#{m}, #{i - 1}) AND notEmpty(#{live.(i - 1)}) AND #{t} <= #{live.(i - 1)}[1] + #{f.window_ms}, " <>
             "arrayPushBack(#{live.(i - 1)}, #{t}), #{keep})"
 
-    "(#{nc} AS fl#{i}, if(notEmpty(fl#{i}), fl#{i}, tupleElement(acc[#{i}], 2)))"
+    {first, fl} = Ket.Analytics.dialect().inline_alias(nc, "fl#{i}")
+    "(#{first}, if(notEmpty(#{fl}), #{fl}, tupleElement(acc[#{i}], 2)))"
   end
 
   # exclusion bits that break a live attempt at level i: those between step from_step and to_step

@@ -19,7 +19,7 @@ defmodule Ket.Analytics.DuckDB do
 
   alias Ket.Analytics.{Capabilities, Error, Result, Schema}
   alias Ket.Analytics.Dialect.DuckDB, as: Dialect
-  alias Ket.Analytics.DuckDB.{Backup, Compat, Conn, Layout, Migrator, Owner, Values, Writer}
+  alias Ket.Analytics.DuckDB.{Backup, Compat, Conn, Editor, Layout, Migrator, Owner, Values, Writer}
 
   @schema "ket"
   @pools [:read, :write, :batch]
@@ -169,8 +169,8 @@ defmodule Ket.Analytics.DuckDB do
     write(opts, fn conn ->
       try do
         with :ok <- put_tz(conn, params),
-             {:ok, sql} <- inline_scalars(conn, sql, params) do
-          Writer.insert_select(conn, Writer.bare(table), columns, {sql, used(params, sql)}, opts[:token])
+             {:ok, sql} <- inline_scalars(conn, sql, params, nil) do
+          Writer.insert_select(conn, Writer.bare(table), columns, {inline(sql, params), %{}}, opts[:token])
         end
       after
         Duckdbex.query(conn, "RESET VARIABLE ket_tz")
@@ -244,19 +244,33 @@ defmodule Ket.Analytics.DuckDB do
 
   # Ket's statements pass the ClickHouse shim (`Compat`): syntax rewrites, then scalar `WITH`s evaluated first and
   # inlined as literals; UUID columns come back as 16 bytes like ClickHouse's. `raw: true` (a `duckdb` editor
-  # query) runs the text as written.
+  # query) runs the text as written. `database: "ket_sql_<hex>"` is the SQL editor (`Editor`): the search path is
+  # the env schema and every statement passes the parse-tree check first (`trusted: true` skips it for Ket's own
+  # editor statements); `format: "JSONCompact"` returns the body ClickHouse would; `EXPLAIN ESTIMATE` is
+  # `estimate/2`'s row count.
   @impl true
   def query({sql, params}, opts) do
     {sql, params} = Dialect.render(sql, params)
     raw? = Keyword.get(opts, :raw, false)
+    {estimate?, sql} = estimate_prefix(sql)
     sql = if raw?, do: sql, else: Compat.rewrite(sql)
     settings = Keyword.get(opts, :settings, [])
+    path = if Editor.schema?(opts[:database]), do: opts[:database]
+
+    mode = %{
+      raw: raw?,
+      editor: if(path && not Keyword.get(opts, :trusted, false), do: path),
+      format: opts[:format],
+      estimate: estimate?
+    }
+
     read? = Keyword.get(opts, :conn, :read) not in [:write, :batch]
 
     res =
       run(time_limit(opts, settings), fn c ->
-        with :ok <- read_only(c, sql, read?),
-             {:ok, r} <- statement(c, sql, params, raw?) do
+        with :ok <- search_path(c, path),
+             :ok <- read_only(c, sql, read?),
+             {:ok, r} <- statement(c, sql, params, mode) do
           row_limit(r, settings)
         end
       end)
@@ -268,6 +282,19 @@ defmodule Ket.Analytics.DuckDB do
 
     res
   end
+
+  defp estimate_prefix(sql) do
+    case Regex.run(~r/\A\s*EXPLAIN ESTIMATE\s+(.*)\z/s, sql) do
+      [_, rest] -> {true, rest}
+      nil -> {false, sql}
+    end
+  end
+
+  # the env schema first (its views), then the Ket schema (the function shim); Editor.schema?/1 checked the name
+  defp search_path(_c, nil), do: :ok
+
+  defp search_path(c, schema),
+    do: ok(Conn.query(c, "SET search_path = '#{schema},#{@schema}'", [], :read))
 
   # ClickHouse's `max_execution_time` (seconds) is the Ket-side timeout here
   defp time_limit(opts, settings) do
@@ -309,34 +336,114 @@ defmodule Ket.Analytics.DuckDB do
       else: {:ok, r}
   end
 
-  defp statement(conn, sql, params, true), do: Conn.query(conn, sql, params, :read)
+  defp statement(conn, sql, params, %{raw: true} = m) do
+    with :ok <- editor_check(conn, sql, m.editor), do: finish(conn, inline(sql, params), %{}, m)
+  end
 
-  defp statement(conn, sql, params, false) do
+  defp statement(conn, sql, params, m) do
     with :ok <- put_tz(conn, params),
-         {:ok, sql} <- inline_scalars(conn, sql, params),
-         {:ok, r} <- Conn.query(conn, sql, used(params, sql), :read) do
-      {:ok, typed(conn, sql, used(params, sql), r)}
+         {:ok, sql} <- inline_scalars(conn, sql, params, m.editor),
+         :ok <- editor_check(conn, sql, m.editor) do
+      finish(conn, inline(sql, params), %{}, m)
     end
   end
 
-  defp inline_scalars(conn, sql, params) do
+  defp editor_check(_conn, _sql, nil), do: :ok
+  defp editor_check(conn, sql, schema), do: Editor.check(conn, sql, schema)
+
+  # the estimate of a checked statement: DuckDB's cardinality estimate, in ClickHouse's EXPLAIN ESTIMATE columns
+  defp finish(conn, sql, params, %{estimate: true}) do
+    with {:ok, %Result{rows: rows}} <- Conn.query(conn, "EXPLAIN " <> sql, params, :read) do
+      cols = ["rows", "marks", "parts"]
+      {:ok, %Result{columns: cols, rows: [[explained_rows(rows), 0, 0]], num_rows: 1, meta: %{}}}
+    end
+  end
+
+  defp finish(conn, sql, params, m) do
+    with {:ok, r} <- Conn.query(conn, sql, params, :read) do
+      case m do
+        %{format: "JSONCompact"} -> {:ok, json_compact(conn, sql, params, r)}
+        %{raw: true} -> {:ok, r}
+        _ -> {:ok, typed(conn, sql, params, r)}
+      end
+    end
+  end
+
+  defp explained_rows(rows) do
+    text = rows |> List.flatten() |> Enum.filter(&is_binary/1) |> Enum.join("\n")
+
+    ~r/~([\d,]+) [Rr]ows?/
+    |> Regex.scan(text, capture: :all_but_first)
+    |> Enum.map(fn [n] -> n |> String.replace(",", "") |> String.to_integer() end)
+    |> Enum.max(fn -> 0 end)
+  end
+
+  # ClickHouse's JSONCompact body (`{meta: [{name, type}], data, rows}`) the SQL editor reads; types are DuckDB's
+  defp json_compact(conn, sql, params, %Result{columns: cols, rows: rows} = r) do
+    types =
+      case Conn.query(conn, "DESCRIBE " <> sql, params, :read) do
+        {:ok, %Result{rows: described}} -> Enum.map(described, fn [_name, type | _] -> type end)
+        _ -> Enum.map(cols, fn _ -> nil end)
+      end
+
+    body =
+      Jason.encode!(%{
+        "meta" => Enum.zip_with(cols, types, &%{"name" => &1, "type" => &2}),
+        "data" => Enum.map(rows, fn row -> Enum.map(row, &json_value/1) end),
+        "rows" => length(rows)
+      })
+
+    %{r | rows: [body]}
+  end
+
+  defp json_value(%DateTime{} = d), do: d |> DateTime.to_naive() |> NaiveDateTime.to_string()
+  defp json_value(%Date{} = d), do: Date.to_iso8601(d)
+  defp json_value(%_{} = s), do: to_string(s)
+  defp json_value(l) when is_list(l), do: Enum.map(l, &json_value/1)
+  defp json_value(t) when is_tuple(t), do: t |> Tuple.to_list() |> Enum.map(&json_value/1)
+
+  defp json_value(m) when is_map(m),
+    do: Map.new(m, fn {k, v} -> {to_string(k), json_value(v)} end)
+
+  defp json_value(b) when is_binary(b),
+    do: if(String.valid?(b), do: b, else: Base.encode16(b, case: :lower))
+
+  defp json_value(v), do: v
+
+  defp inline_scalars(conn, sql, params, editor) do
     case Compat.split_scalars(sql) do
       :none ->
         {:ok, sql}
 
       {:ok, select, names, template} ->
-        with {:ok, %Result{rows: [row]}} <- Conn.query(conn, select, used(params, select), :read) do
+        with :ok <- editor_check(conn, select, editor),
+             {:ok, %Result{rows: [row]}} <- Conn.query(conn, inline(select, params), [], :read) do
           values = names |> Enum.zip(Enum.map(row, &Compat.literal/1)) |> Map.new()
           {:ok, template.(values)}
         end
     end
   end
 
-  # the parameters a statement names (duckdbex refuses values it does not use)
-  defp used(params, _sql) when params == %{}, do: params
+  # the parameters as literals, right before a statement runs: DuckDB does not bind a parameter inside some lambdas
+  # (`list_reduce`, which the funnel fold is), and duckdbex refuses a value the statement does not name. The values
+  # are what `Dialect.render/2` made of Ket.Query.Params (text, numbers, booleans, nil, lists of them), each inside
+  # the CAST the placeholder already is; `Compat.literal/1` doubles quotes, the only escape a DuckDB string has.
+  @param_or_literal ~r/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\$(\w+)\b/
 
-  defp used(params, sql),
-    do: Map.filter(params, fn {k, _} -> Regex.match?(~r/\$#{k}\b/, sql) end)
+  defp inline(sql, params) when params == %{}, do: sql
+
+  defp inline(sql, params) do
+    Regex.replace(@param_or_literal, sql, fn
+      whole, "" ->
+        whole
+
+      whole, name ->
+        case Map.fetch(params, name) do
+          {:ok, v} -> Compat.literal(v)
+          :error -> whole
+        end
+    end)
+  end
 
   @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
 
@@ -448,13 +555,7 @@ defmodule Ket.Analytics.DuckDB do
   @impl true
   def estimate({sql, params}, opts) do
     with {:ok, %Result{rows: rows}} <- query({["EXPLAIN ", sql], params}, opts) do
-      text = rows |> List.flatten() |> Enum.filter(&is_binary/1) |> Enum.join("\n")
-
-      rows =
-        Regex.scan(~r/~([\d,]+) [Rr]ows?/, text, capture: :all_but_first)
-        |> Enum.map(fn [n] -> n |> String.replace(",", "") |> String.to_integer() end)
-
-      {:ok, %{rows: [%{"rows" => Enum.max(rows, fn -> 0 end)}], estimated_by: :duckdb}}
+      {:ok, %{rows: [%{"rows" => explained_rows(rows)}], estimated_by: :duckdb}}
     end
   end
 
@@ -497,24 +598,71 @@ defmodule Ket.Analytics.DuckDB do
   @impl true
   def backup(opts), do: Backup.run(owner(Keyword.get(opts, :conn, :write)), opts)
 
-  # ---- SQL editor (parse-tree isolation, #194) ----
+  # ---- SQL editor (parse-tree isolation, `Editor`) ----
+
+  # the env's schema of views, created once per owner and template version; no user or password to hand out
+  @impl true
+  def editor_ensure(env, opts) do
+    with {:ok, env} <- editor_env(env) do
+      owner = owner(Keyword.get(opts, :conn, :write))
+      key = {Editor, owner, env}
+
+      if :persistent_term.get(key, nil) == Editor.version(),
+        do: {:ok, [database: Editor.schema(env)]},
+        else: create_views(owner, key, env)
+    end
+  end
+
+  defp create_views(owner, key, env) do
+    ddl = Editor.ddl(env, @schema)
+
+    res =
+      Owner.write(owner, fn c ->
+        Conn.exec!(c, "BEGIN TRANSACTION")
+        Enum.each(ddl, &Conn.exec!(c, &1))
+        Conn.exec!(c, "COMMIT")
+        :ok
+      end)
+
+    case res do
+      :ok ->
+        :persistent_term.put(key, Editor.version())
+        {:ok, [database: Editor.schema(env)]}
+
+      {:error, %Error{} = e} ->
+        {:error, e}
+
+      {:error, e} ->
+        {:error, Ket.Error.ch_unavailable(__MODULE__, e)}
+    end
+  end
+
+  defp editor_env(env) do
+    case Ecto.UUID.cast(env) do
+      {:ok, uuid} -> {:ok, uuid}
+      :error -> {:error, Ket.Error.new(:invalid_input, "invalid environment id")}
+    end
+  end
 
   @impl true
-  def editor_ensure(_env, _opts), do: {:error, editor_missing()}
+  def editor_drop(env, opts) do
+    with {:ok, env} <- editor_env(env) do
+      owner = owner(Keyword.get(opts, :conn, :write))
+      :persistent_term.erase({Editor, owner, env})
+      drop = "DROP SCHEMA IF EXISTS #{Editor.schema(env)} CASCADE"
+      ok(write([conn: owner], &Conn.query(&1, drop, [], :write)))
+    end
+  end
 
   @impl true
-  def editor_drop(_env, _opts), do: :ok
+  def editor_forget(env, opts) do
+    with {:ok, env} <- editor_env(env),
+         do: :persistent_term.erase({Editor, owner(Keyword.get(opts, :conn, :write)), env})
+
+    :ok
+  end
 
   @impl true
-  def editor_forget(_env, _opts), do: :ok
-
-  @impl true
-  def editor_check(_sql, _env_id), do: {:error, editor_missing()}
-
-  defp editor_missing,
-    do:
-      Ket.Error.new(
-        :unsupported_feature,
-        "the SQL editor on DuckDB arrives with its parse-tree isolation (#194)"
-      )
+  def editor_check(sql, env_id),
+    do: Owner.read(Owner, &Editor.check(&1, sql, Editor.schema(env_id)))
 end

@@ -214,6 +214,43 @@ defmodule Ket.QueryFixture do
 
   def exec!(%{w: w}, sql, params, opts), do: Ch.query!(w, sql, params, opts)
 
+  @doc """
+  A writer connection whose bare table names are the fixture's (ClickHouse: a pool with `database: db`; DuckDB: the
+  owner, whose search path is the Ket schema). Run SQL on it with `db_exec!/4`.
+  """
+  def db_conn(%{backend: :duckdb, w: w}), do: w
+
+  def db_conn(%{db: db}) do
+    {:ok, c} = Ch.start_link(@conn ++ [database: db])
+    c
+  end
+
+  @doc "`exec!/4` on a `db_conn/1` connection."
+  def db_exec!(fx, conn, sql, params \\ %{})
+  def db_exec!(%{backend: :duckdb} = fx, _conn, sql, params), do: exec!(fx, sql, params)
+  def db_exec!(_fx, conn, sql, params), do: Ch.query!(conn, sql, params)
+
+  @doc "A connection to a database without Ket's tables (every insert fails at once)."
+  def empty_conn(%{backend: :duckdb}) do
+    id = Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)
+    dir = Path.join(System.tmp_dir!(), "ket_duck_empty_#{id}")
+    name = :"ket_duck_empty_#{id}"
+
+    ExUnit.Callbacks.start_supervised!(
+      {Ket.Analytics.DuckDB.Owner,
+       name: name, path: Path.join(dir, "empty.duckdb"), threads: 1, single_node_check: false},
+      id: name
+    )
+
+    ExUnit.Callbacks.on_exit(fn -> File.rm_rf(dir) end)
+    name
+  end
+
+  def empty_conn(_fx) do
+    {:ok, c} = Ch.start_link(@conn ++ [database: "system"])
+    c
+  end
+
   @doc "Group properties on DuckDB (same rows as the ClickHouse clause below)."
   def group_props_duck(fx, rows, opts) do
     insert(

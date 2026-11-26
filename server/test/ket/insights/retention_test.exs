@@ -246,8 +246,12 @@ defmodule Ket.Insights.RetentionTest do
   end
 
   test "execution limits are carried by the statement", fx do
-    assert {:error, %Ket.Error{code: :query_limit}} =
-             run(fx, %{}, limits: %{max_rows_to_read: 1})
+    # DuckDB has no rows-to-read limit (11 §4.4: max_range_days and the timeout cover it)
+    if fx.backend == :clickhouse,
+      do:
+        assert(
+          {:error, %Ket.Error{code: :query_limit}} = run(fx, %{}, limits: %{max_rows_to_read: 1})
+        )
 
     assert {:error, %Ket.Error{code: :invalid_input}} =
              run(fx, %{"retention" => %{"periods" => 1000}})

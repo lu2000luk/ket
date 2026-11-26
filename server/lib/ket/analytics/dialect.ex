@@ -56,6 +56,13 @@ defmodule Ket.Analytics.Dialect do
   @callback list_slice(list :: sql, offset :: sql, len :: sql) :: sql
   @callback list_has(list :: sql, value :: sql) :: sql
   @callback fold(lambda :: sql, list :: sql, init :: sql) :: sql
+  @doc "`n` empty funnel attempt states `(live, reached)`, each a pair of empty `UInt64` lists: a fold's start."
+  @callback funnel_states(n :: pos_integer) :: sql
+  @doc """
+  `{first, ref}`: `first` evaluates `expr` where it stands (ClickHouse: `expr AS name`), `ref` reads it again later
+  in the same expression (ClickHouse: `name`; DuckDB has no aliases inside an expression: `expr` again).
+  """
+  @callback inline_alias(expr :: sql, name :: String.t()) :: {sql, sql}
 
   # funnels, retention, windows
   @callback window_funnel(window_s :: pos_integer, ts :: sql, conds :: [sql]) :: sql

@@ -253,7 +253,7 @@ defmodule Ket.Policies.EvaluationTest do
       {first, rule, variant, reason, detail} = @arms[arm]
       us = units(first, n)
 
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, flag_id, experiment_id,
         first_ts, last_ts, exposures, distinct_id, rule_id, flag_version, client_id, retention_days, reason,
         reason_detail)
@@ -277,7 +277,7 @@ defmodule Ket.Policies.EvaluationTest do
         settings: [insert_deduplicate: 0]
       )
 
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.user_behavior_vectors
         (env_id, space_id, model_version, window_end, user_id, vec, cluster, version)
       SELECT toUUID('#{c.envu}'), toUUID('#{c.spaceu}'), 1, today(), uid,
@@ -491,7 +491,7 @@ defmodule Ket.Policies.EvaluationTest do
         "(toUUID('#{c.envu}'), toUUID('#{c.spaceu}'), 1, today(), toUUID('#{u}'), [#{a}, #{b}], 0, 1)"
       end)
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_behavior_vectors
       (env_id, space_id, model_version, window_end, user_id, vec, cluster, version)
     VALUES #{values}

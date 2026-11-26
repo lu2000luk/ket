@@ -4,7 +4,8 @@ defmodule Ket.Insights.SQL do
   `Ket.Query.Executor` as the environment's own database user (`Ket.Analytics.editor_ensure/2`) against its view database.
 
   The environment boundary is ClickHouse's: that user can read only its own views, whose definer is row-policy
-  filtered to the environment. Here: the statement-shape checks, the forced outer `LIMIT #{10_000}` (full results go
+  filtered to the environment. On DuckDB (no database users) it is `Ket.Analytics.DuckDB.Editor`: the env's view
+  schema plus a check of every statement on DuckDB's parse tree; raw queries there are `dialect: "duckdb"`. Here: the statement-shape checks, the forced outer `LIMIT #{10_000}` (full results go
   through exports and `download/3`), the 02 §10.5 limits and concurrency slots, a unique ClickHouse query id (killed
   if Ket stops waiting), JSON results with column types, and ClickHouse errors mapped back to source positions.
 
@@ -77,7 +78,7 @@ defmodule Ket.Insights.SQL do
         compiled = compiled(ctx, t, @row_limit, opts)
 
         ctx
-        |> execute(compiled, id, creds, opts)
+        |> execute(compiled, id, creds, Keyword.put(opts, :raw, raw?(input)))
         |> shape(t, id, src, Keyword.put(opts, :row_limit, @row_limit))
       end
 
@@ -126,7 +127,7 @@ defmodule Ket.Insights.SQL do
 
         with {:ok, r} <-
                ctx
-               |> execute(compiled, id, creds, Keyword.delete(opts, :cache))
+               |> execute(compiled, id, creds, opts |> Keyword.delete(:cache) |> Keyword.put(:raw, raw?(input)))
                |> shape(t, id, src, Keyword.put(opts, :row_limit, @download_limit)) do
           {:ok, encode(format, r)}
         end
@@ -208,6 +209,10 @@ defmodule Ket.Insights.SQL do
       else: v
   end
 
+  # a query in the backend's own dialect runs as written (KetQL output is ClickHouse SQL, which DuckDB reads through
+  # its function shim)
+  defp raw?(input), do: (input[:dialect] || "ketql") != "ketql"
+
   defp query_id(opts),
     do:
       "#{opts[:request_id] || "sql"}-#{Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)}"
@@ -236,7 +241,8 @@ defmodule Ket.Insights.SQL do
       conn: opts[:conn] || :read,
       query_id: id,
       format: "JSONCompact",
-      ch_message: true
+      ch_message: true,
+      raw: opts[:raw] || false
     ]
 
     run = fn -> Insights.with_slot(ctx, fn -> ch_run(ctx, compiled, exec ++ creds, opts) end) end
@@ -368,15 +374,10 @@ defmodule Ket.Insights.SQL do
   """
   @spec schema(keyword) :: {:ok, map} | {:error, Error.t()}
   def schema(opts) do
-    sql =
-      "SELECT table, name, type FROM system.columns WHERE database = currentDatabase() ORDER BY table, position"
-
-    compiled = %Compiled{sql: sql, params: %{}, settings: [readonly: 2]}
-
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
          {:ok, creds} <- creds(ctx, opts),
          {:ok, %{rows: rows}} <-
-           ch_run(ctx, compiled, [conn: opts[:conn] || :read] ++ creds, opts) do
+           ch_run(ctx, columns_compiled(creds), [conn: opts[:conn] || :read, trusted: true] ++ creds, opts) do
       views =
         rows
         |> Enum.chunk_by(&hd/1)
@@ -401,6 +402,21 @@ defmodule Ket.Insights.SQL do
          cohorts: for(c <- opts[:cohorts] || [], do: %{id: c.id, name: c.name})
        }}
     end
+  end
+
+  # the env's views and columns: ClickHouse's system.columns as the env user; on DuckDB (no users) the catalog of
+  # the env schema, a Ket statement the editor check does not apply to
+  defp columns_compiled(creds) do
+    {sql, params} =
+      if Ket.Analytics.capabilities().editor_isolation == :parse_tree,
+        do:
+          {"SELECT table_name, column_name, data_type FROM duckdb_columns() WHERE schema_name = {db:String} " <>
+             "ORDER BY table_name, column_index", %{"db" => creds[:database]}},
+        else:
+          {"SELECT table, name, type FROM system.columns WHERE database = currentDatabase() ORDER BY table, position",
+           %{}}
+
+    %Compiled{sql: sql, params: params, settings: [readonly: 2]}
   end
 
   @doc """

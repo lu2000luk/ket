@@ -152,8 +152,8 @@ defmodule Ket.Insights.Saved do
       not (is_binary(q["query"]) and byte_size(q["query"]) in 1..65_536) ->
         bad("a SQL insight needs a query of at most 65536 bytes")
 
-      Map.get(q, "dialect", "ketql") not in ["ketql", "clickhouse"] ->
-        bad("dialect is ketql or clickhouse")
+      Map.get(q, "dialect", "ketql") not in ["ketql", "clickhouse", "duckdb"] ->
+        bad("dialect is ketql, clickhouse or duckdb")
 
       Enum.any?(~w(params viz transform), &(Map.has_key?(q, &1) and not is_map(q[&1]))) ->
         bad("params, viz and transform are objects")

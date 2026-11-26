@@ -14,19 +14,23 @@ CREATE OR REPLACE TYPE {database}.Float32 AS FLOAT;
 CREATE OR REPLACE MACRO {database}._ket_local(x, tz) AS timezone(tz, CAST(x AS TIMESTAMP) AT TIME ZONE 'UTC');
 CREATE OR REPLACE MACRO {database}._ket_utc(x, tz) AS CAST(timezone(tz, CAST(x AS TIMESTAMP)) AS TIMESTAMP);
 
--- any of TIMESTAMP, TIMESTAMPTZ, DATE, text or epoch seconds as a UTC instant (macros cannot overload on type)
+-- any of TIMESTAMP, TIMESTAMPTZ, DATE, text or epoch seconds as a UTC instant. Macros cannot overload on type,
+-- so the type is a CASE on typeof; every branch must bind for every type (hence the VARCHAR round trips), and the
+-- argument is bound once through a one-element lambda: a macro repeating its argument grows exponentially when
+-- calls nest (toTimeZone(addDays(toDateTime64(toDate(…)))) is common).
 CREATE OR REPLACE MACRO {database}._ket_ts(x) AS
-  CASE
-    WHEN typeof(x) IN ('TINYINT', 'SMALLINT', 'INTEGER', 'BIGINT', 'HUGEINT', 'UTINYINT', 'USMALLINT', 'UINTEGER',
+  list_transform([x], lambda v: CASE
+    WHEN typeof(v) IN ('TINYINT', 'SMALLINT', 'INTEGER', 'BIGINT', 'HUGEINT', 'UTINYINT', 'USMALLINT', 'UINTEGER',
                        'UBIGINT', 'FLOAT', 'DOUBLE')
-      THEN CAST(to_timestamp(CAST(CAST(x AS VARCHAR) AS DOUBLE)) AS TIMESTAMP)
-    WHEN typeof(x) = 'TIMESTAMP WITH TIME ZONE' THEN CAST(CAST(CAST(x AS VARCHAR) AS TIMESTAMPTZ) AS TIMESTAMP)
-    ELSE CAST(CAST(x AS VARCHAR) AS TIMESTAMP)
-  END;
+      THEN CAST(to_timestamp(CAST(CAST(v AS VARCHAR) AS DOUBLE)) AS TIMESTAMP)
+    WHEN typeof(v) = 'TIMESTAMP WITH TIME ZONE' THEN CAST(CAST(CAST(v AS VARCHAR) AS TIMESTAMPTZ) AS TIMESTAMP)
+    ELSE CAST(CAST(v AS VARCHAR) AS TIMESTAMP)
+  END)[1];
 
 -- as `_ket_ts`, but text and dates are local time in `tz` (ClickHouse parses a string in the target zone)
 CREATE OR REPLACE MACRO {database}._ket_ts_in(x, tz) AS
-  CASE WHEN typeof(x) IN ('VARCHAR', 'DATE') THEN _ket_utc(CAST(CAST(x AS VARCHAR) AS TIMESTAMP), tz) ELSE _ket_ts(x) END;
+  list_transform([x], lambda v: CASE WHEN typeof(v) IN ('VARCHAR', 'DATE')
+    THEN _ket_utc(CAST(CAST(v AS VARCHAR) AS TIMESTAMP), tz) ELSE _ket_ts(v) END)[1];
 
 -- ---- types and conversions ----
 
@@ -75,7 +79,8 @@ CREATE OR REPLACE MACRO {database}.toDateTime64(x, p) AS date_trunc('millisecond
 -- the instant stays; only ClickHouse's display zone changes
 CREATE OR REPLACE MACRO {database}.toTimeZone(x, tz) AS _ket_ts(x);
 CREATE OR REPLACE MACRO {database}.toDate(x) AS
-  CASE WHEN typeof(x) IN ('VARCHAR', 'DATE') THEN CAST(CAST(x AS VARCHAR) AS DATE) ELSE CAST(_ket_ts(x) AS DATE) END,
+  list_transform([x], lambda v: CASE WHEN typeof(v) IN ('VARCHAR', 'DATE') THEN CAST(CAST(v AS VARCHAR) AS DATE)
+    ELSE CAST(_ket_ts(v) AS DATE) END)[1],
   (x, tz) AS CAST(_ket_local(_ket_ts(x), tz) AS DATE);
 CREATE OR REPLACE MACRO {database}.toStartOfMinute(x) AS date_trunc('minute', _ket_ts(x));
 CREATE OR REPLACE MACRO {database}.toStartOfFiveMinutes(x) AS time_bucket(INTERVAL 5 MINUTE, _ket_ts(x));
@@ -104,31 +109,27 @@ CREATE OR REPLACE MACRO {database}.toIntervalSecond(n) AS to_seconds(CAST(n AS B
 CREATE OR REPLACE MACRO {database}.toIntervalMinute(n) AS to_minutes(CAST(n AS BIGINT));
 CREATE OR REPLACE MACRO {database}.toIntervalHour(n) AS to_hours(CAST(n AS BIGINT));
 CREATE OR REPLACE MACRO {database}.toIntervalDay(n) AS to_days(CAST(n AS INTEGER));
--- calendar arithmetic: a TIMESTAMP moves on the local wall clock of the query's zone (a DATE becomes its UTC midnight;
--- date-typed arithmetic is Dialect.DuckDB.add_days/2)
--- (ClickHouse applies the DateTime's own zone; Ket's compilers call these on values in the tz param's zone, which
--- the backend puts in the `ket_tz` variable)
+-- calendar arithmetic: days and up move on the local wall clock of the query's zone, seconds to hours are
+-- absolute (ClickHouse applies the DateTime's own zone; Ket's compilers call these on values in the tz param's
+-- zone, which the backend puts in the `ket_tz` variable). A DATE argument becomes its UTC midnight; date-typed
+-- arithmetic is Dialect.DuckDB.add_days/2.
 CREATE OR REPLACE MACRO {database}._ket_tz() AS coalesce(getvariable('ket_tz'), 'UTC');
 CREATE OR REPLACE MACRO {database}._ket_iv(n, u) AS
   CASE upper(u)
-    WHEN 'SECOND' THEN to_seconds(CAST(n AS BIGINT)) WHEN 'MINUTE' THEN to_minutes(CAST(n AS BIGINT))
-    WHEN 'HOUR' THEN to_hours(CAST(n AS BIGINT)) WHEN 'DAY' THEN to_days(CAST(n AS INTEGER))
-    WHEN 'WEEK' THEN to_weeks(CAST(n AS INTEGER)) WHEN 'MONTH' THEN to_months(CAST(n AS INTEGER))
-    WHEN 'YEAR' THEN to_years(CAST(n AS INTEGER))
+    WHEN 'DAY' THEN to_days(CAST(n AS INTEGER)) WHEN 'WEEK' THEN to_weeks(CAST(n AS INTEGER))
+    WHEN 'MONTH' THEN to_months(CAST(n AS INTEGER)) WHEN 'YEAR' THEN to_years(CAST(n AS INTEGER))
   END;
-CREATE OR REPLACE MACRO {database}._ket_shift(x, tz, n, u) AS
-  CASE WHEN typeof(x) = 'DATE' OR upper(u) IN ('SECOND', 'MINUTE', 'HOUR') THEN CAST(x AS TIMESTAMP) + _ket_iv(n, u)
-       ELSE _ket_utc(_ket_local(x, tz) + _ket_iv(n, u), tz) END;
-CREATE OR REPLACE MACRO {database}.addSeconds(x, n) AS _ket_shift(x, _ket_tz(), n, 'SECOND');
-CREATE OR REPLACE MACRO {database}.addMinutes(x, n) AS _ket_shift(x, _ket_tz(), n, 'MINUTE');
-CREATE OR REPLACE MACRO {database}.addHours(x, n) AS _ket_shift(x, _ket_tz(), n, 'HOUR');
+CREATE OR REPLACE MACRO {database}._ket_shift(x, tz, n, u) AS _ket_utc(_ket_local(x, tz) + _ket_iv(n, u), tz);
+CREATE OR REPLACE MACRO {database}.addSeconds(x, n) AS _ket_ts(x) + to_seconds(CAST(n AS BIGINT));
+CREATE OR REPLACE MACRO {database}.addMinutes(x, n) AS _ket_ts(x) + to_minutes(CAST(n AS BIGINT));
+CREATE OR REPLACE MACRO {database}.addHours(x, n) AS _ket_ts(x) + to_hours(CAST(n AS BIGINT));
 CREATE OR REPLACE MACRO {database}.addDays(x, n) AS _ket_shift(x, _ket_tz(), n, 'DAY');
 CREATE OR REPLACE MACRO {database}.addWeeks(x, n) AS _ket_shift(x, _ket_tz(), n, 'WEEK');
 CREATE OR REPLACE MACRO {database}.addMonths(x, n) AS _ket_shift(x, _ket_tz(), n, 'MONTH');
 CREATE OR REPLACE MACRO {database}.addYears(x, n) AS _ket_shift(x, _ket_tz(), n, 'YEAR');
-CREATE OR REPLACE MACRO {database}.subtractSeconds(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'SECOND');
-CREATE OR REPLACE MACRO {database}.subtractMinutes(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'MINUTE');
-CREATE OR REPLACE MACRO {database}.subtractHours(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'HOUR');
+CREATE OR REPLACE MACRO {database}.subtractSeconds(x, n) AS _ket_ts(x) - to_seconds(CAST(n AS BIGINT));
+CREATE OR REPLACE MACRO {database}.subtractMinutes(x, n) AS _ket_ts(x) - to_minutes(CAST(n AS BIGINT));
+CREATE OR REPLACE MACRO {database}.subtractHours(x, n) AS _ket_ts(x) - to_hours(CAST(n AS BIGINT));
 CREATE OR REPLACE MACRO {database}.subtractDays(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'DAY');
 CREATE OR REPLACE MACRO {database}.subtractWeeks(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'WEEK');
 CREATE OR REPLACE MACRO {database}.subtractMonths(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'MONTH');
@@ -136,14 +137,16 @@ CREATE OR REPLACE MACRO {database}.subtractYears(x, n) AS _ket_shift(x, _ket_tz(
 CREATE OR REPLACE MACRO {database}.match(s, re) AS regexp_matches(s, re);
 CREATE OR REPLACE MACRO {database}.UUIDv7ToDateTime(u) AS
   epoch_ms(CAST(('0x' || left(replace(CAST(u AS VARCHAR), '-', ''), 12)) AS BIGINT));
--- ClickHouse formats `%i` as minutes and `%z` as +hhmm; the offset is the zone's at that instant
+-- ClickHouse formats `%i` as minutes and `%z` as +hhmm; the offset is the zone's at that instant (a lambda binds
+-- the instant once)
 CREATE OR REPLACE MACRO {database}.formatDateTime(x, f, tz) AS
-  strftime(_ket_local(x, tz), replace(replace(f, '%i', '%M'), '%z', ''))
-  || CASE WHEN f LIKE '%\%z%' ESCAPE '\' THEN
-       (CASE WHEN epoch(_ket_local(x, tz)) < epoch(CAST(x AS TIMESTAMP)) THEN '-' ELSE '+' END)
-       || lpad(CAST(CAST(abs(epoch(_ket_local(x, tz)) - epoch(CAST(x AS TIMESTAMP))) // 3600 AS BIGINT) AS VARCHAR), 2, '0')
-       || lpad(CAST(CAST((abs(epoch(_ket_local(x, tz)) - epoch(CAST(x AS TIMESTAMP))) % 3600) // 60 AS BIGINT) AS VARCHAR), 2, '0')
-     ELSE '' END;
+  list_transform([_ket_ts(x)], lambda t:
+    strftime(_ket_local(t, tz), replace(replace(f, '%i', '%M'), '%z', ''))
+    || CASE WHEN f LIKE '%\%z%' ESCAPE '\' THEN
+         (CASE WHEN epoch(_ket_local(t, tz)) < epoch(t) THEN '-' ELSE '+' END)
+         || lpad(CAST(CAST(abs(epoch(_ket_local(t, tz)) - epoch(t)) // 3600 AS BIGINT) AS VARCHAR), 2, '0')
+         || lpad(CAST(CAST((abs(epoch(_ket_local(t, tz)) - epoch(t)) % 3600) // 60 AS BIGINT) AS VARCHAR), 2, '0')
+       ELSE '' END)[1];
 
 -- ---- aggregates ----
 
@@ -249,3 +252,33 @@ CREATE OR REPLACE MACRO {database}.path(u) AS
   CASE WHEN regexp_matches(u, '^[A-Za-z][A-Za-z0-9+.-]*://')
     THEN regexp_extract(u, '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*([^?#]*)', 1)
     ELSE regexp_extract(u, '^([^?#]*)', 1) END;
+
+-- ---- JSON ----
+
+-- top-level keys only, with ClickHouse's type names (shortcut: nested paths are not listed; walk json_structure if
+-- the SQL editor's typed properties need them on DuckDB)
+CREATE OR REPLACE MACRO {database}.JSONAllPathsWithTypes(j) AS
+  map_from_entries(list_transform(coalesce(json_keys(j), []), lambda k: {'key': k, 'value':
+    CASE json_type(j, '$."' || replace(k, '"', '\"') || '"')
+      WHEN 'BIGINT' THEN 'Int64' WHEN 'UBIGINT' THEN 'UInt64' WHEN 'DOUBLE' THEN 'Float64'
+      WHEN 'VARCHAR' THEN 'String' WHEN 'BOOLEAN' THEN 'Bool' ELSE json_type(j, '$."' || replace(k, '"', '\"') || '"') END}));
+CREATE OR REPLACE MACRO {database}.JSONExtractString(j, k) AS coalesce(json_extract_string(j, '$."' || k || '"'), '');
+-- (key, value) tuples of the top-level keys; the type argument is ClickHouse's and is read as text
+CREATE OR REPLACE MACRO {database}.JSONExtractKeysAndValues(j, t) AS
+  list_transform(coalesce(json_keys(j), []), lambda k: row(k, json_extract_string(j, '$."' || k || '"')));
+CREATE OR REPLACE MACRO {database}.intDiv(a, b) AS CAST(a // b AS BIGINT);
+CREATE OR REPLACE MACRO {database}.groupUniqArrayArray(a) AS list_distinct(flatten(coalesce(list(a), [])));
+CREATE OR REPLACE MACRO {database}.arrayFirstIndex(f, a) AS coalesce(list_position(list_transform(a, f), true), 0);
+
+-- ---- math ----
+
+-- the complementary error function (DuckDB has none): the Maclaurin series of erf below 2.5, Laplace's continued
+-- fraction (100 levels, evaluated from the bottom) above; both well inside 1e-10 relative on doubles
+CREATE OR REPLACE MACRO {database}._ket_erfc_pos(v) AS
+  CASE WHEN v < 2.5
+    THEN 1 - 2 / sqrt(pi()) * list_sum(list_transform(range(0, 60), lambda n:
+      pow(-1, n) * pow(v, 2 * n + 1) / (gamma(n + 1) * (2 * n + 1))))
+    ELSE exp(-v * v) / sqrt(pi()) / list_reduce(range(100, 0, -1), lambda t, k: v + (k / 2) / t, CAST(v AS DOUBLE))
+  END;
+CREATE OR REPLACE MACRO {database}.erfc(x) AS
+  list_transform([CAST(x AS DOUBLE)], lambda v: CASE WHEN v < 0 THEN 2 - _ket_erfc_pos(-v) ELSE _ket_erfc_pos(v) END)[1];
