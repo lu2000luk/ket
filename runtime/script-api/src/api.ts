@@ -140,7 +140,11 @@ export function makeUser(inv: Inv, snap: Obj): Obj {
 
 // ───────── effects installed on ctx by hook family (03 §6.2) ─────────
 type Fx = Record<string, (...a: never[]) => Effect>;
+// a ModelRef's id is its late-bound "$$ket:alias=<alias>" placeholder (R-27): the AI proxy resolves it at use time
 const modelId = (m: unknown): unknown =>
+  typeof m === "string" ? m : ((m as Obj).id ?? (m as Obj).alias);
+// smartDecide picks among alias names
+const aliasName = (m: unknown): unknown =>
   typeof m === "string" ? m : ((m as Obj).alias ?? (m as Obj).id);
 const crashFx = {
   setPriority: (v: number) => ({ t: "crash.set_priority", v }),
@@ -717,7 +721,7 @@ export const utils = {
         : mode === "classify"
           ? { labels: req.labels }
           : { question: req.question };
-    if (sel.candidates) sel.candidates = sel.candidates.map((m) => modelId(m) as never);
+    if (sel.candidates) sel.candidates = sel.candidates.map((m) => aliasName(m) as never);
     try {
       const r = await inv.call<{ choice: unknown }>("ai.smart_decide", {
         mode,
@@ -820,6 +824,7 @@ export const ai = defs(
       {},
       {
         initialPickModel: "ai.onRequest.initialPickModel",
+        resolveAlias: "ai.onRequest.resolveAlias",
         beforeSend: "ai.onRequest.beforeSend",
         onError: "ai.onRequest.onError",
       },

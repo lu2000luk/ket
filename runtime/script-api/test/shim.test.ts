@@ -653,6 +653,33 @@ describe("globals", () => {
     });
   });
 
+  test("ModelRef ids are late-bound placeholders: setModel, ai.complete and resolveAlias keep them (R-27)", async () => {
+    const { env, seen } = fake();
+    g.ai.onRequest.initialPickModel = async (ctx: G) => {
+      ctx.conversation.setModel(ctx.models("cheaper"));
+      await g.ai.complete({ model: ctx.models("cheaper"), messages: [] });
+      return ctx.models("cheaper");
+    };
+    g.ai.onRequest.resolveAlias = (ctx: G) =>
+      ctx.alias === "a" ? ctx.models("cheaper") : undefined;
+    const models = [{ alias: "cheaper", id: "$$ket:alias=cheaper", resolvedId: "mdl_c", tags: [] }];
+    const ctx = { models, conversation: { id: "cnv_1", model: null } };
+    const out = (await entry(env).e.invoke(call("ai.onRequest.initialPickModel", { ctx }))) as G;
+    expect(out.result).toMatchObject({ id: "$$ket:alias=cheaper", resolvedId: "mdl_c" });
+    expect(out.effects).toContainEqual({
+      t: "ai.conversation.set_model",
+      model: "$$ket:alias=cheaper",
+    });
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.find((o) => o.op === "ai.complete")?.args).toMatchObject({
+      model_alias: "$$ket:alias=cheaper",
+    });
+    const r = (await entry(env).e.invoke(
+      call("ai.onRequest.resolveAlias", { ctx: { models, alias: "a" } }),
+    )) as G;
+    expect(r.result).toMatchObject({ id: "$$ket:alias=cheaper" });
+  });
+
   test("utils helpers", async () => {
     let u: G = {};
     g.crash.report = () => {

@@ -437,9 +437,9 @@ function secret(w: World, name: string): string {
   return w.secrets[name];
 }
 
+// `id` is the late-bound alias placeholder (R-27); a configured `id` is the alias's target, shown as resolvedId
 function models(w: World) {
   return w.models.map((m) => ({
-    id: m.id ?? `mdl_${m.alias}`,
     provider: m.provider ?? "local",
     apiType: m.apiType ?? "openai",
     model: m.model ?? m.alias,
@@ -448,6 +448,8 @@ function models(w: World) {
     contextWindow: m.contextWindow ?? 128_000,
     pricing: m.pricing ?? { inputPerMTokMicros: 0, outputPerMTokMicros: 0 },
     ...m,
+    id: `$$ket:alias=${m.alias}`,
+    resolvedId: m.id ?? `mdl_${m.alias}`,
   }));
 }
 
