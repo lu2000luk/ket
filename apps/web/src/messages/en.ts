@@ -233,6 +233,7 @@ export const en = {
   "flags.prereq_flag_of": "Flag of {label}",
   "flags.prereq_n": "Prerequisite {n}",
   "flags.prereq_remove": "Remove {label}",
+  "flags.prereq_variants": "Allowed variants",
   "flags.prereq_variants_of": "Allowed variants of {label}",
   "flags.prereqs": "Prerequisites",
   "flags.prereqs_help":

@@ -33,7 +33,9 @@ describe("/events/explore (events.list)", () => {
       "cohorts.list": () => ({ cohorts: [], next: null }),
     });
     const { findByRole, user } = renderRoute(`${base}/events/explore`, { api });
-    await user.click(await findByRole("checkbox", { name: "OS" }));
+    await user.click(await findByRole("combobox", { name: "Columns" }));
+    await user.click(await findByRole("option", { name: "OS" }));
+    await user.keyboard("{Escape}");
     const table = await findByRole("table", { name: "Event explorer" });
     expect(within(table).getByRole("columnheader", { name: "OS" })).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("ket:grid:events-explore") ?? "{}").columns).toEqual([

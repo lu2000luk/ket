@@ -25,11 +25,12 @@ import {
   MenuRadioItem,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { Tip } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n";
 import { initialsOf } from "@/lib/identicon";
 import { defaultEnv, switchEnvPath } from "@/lib/paths";
 import { broadcast } from "@/lib/session";
-import { cn } from "@/lib/utils";
+import { cn, popupMotion } from "@/lib/utils";
 import type { Scope } from "./app-shell";
 
 /** The org's generated glass icon (a 6px-radius square; DESIGN.md "Avatars and entity icons"). */
@@ -79,28 +80,37 @@ export function ScopeSwitcher({ scope, rail = false }: { scope: Scope; rail?: bo
     ],
   }));
 
+  const trigger = (
+    <PopoverPrimitive.Trigger
+      className={cn(
+        "flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg ps-[7px] pe-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
+        rail && "size-10 flex-none justify-center px-0",
+      )}
+      aria-label={t("switcher.project", { name: title })}
+    >
+      <OrgTile name={org?.name ?? "Ket"} />
+      {!rail && (
+        <>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-medium text-foreground leading-5">{title}</span>
+            {project && org && (
+              <span className="truncate text-meta text-muted-foreground">{org.name}</span>
+            )}
+          </span>
+          <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        </>
+      )}
+    </PopoverPrimitive.Trigger>
+  );
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
-      <PopoverPrimitive.Trigger
-        className={cn(
-          "flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg ps-[7px] pe-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
-          rail && "size-10 flex-none justify-center px-0",
-        )}
-        aria-label={t("switcher.project", { name: title })}
-      >
-        <OrgTile name={org?.name ?? "Ket"} />
-        {!rail && (
-          <>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate font-medium text-foreground leading-5">{title}</span>
-              {project && org && (
-                <span className="truncate text-meta text-muted-foreground">{org.name}</span>
-              )}
-            </span>
-            <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          </>
-        )}
-      </PopoverPrimitive.Trigger>
+      {rail ? (
+        <Tip label={title} side="right" sideOffset={8}>
+          {trigger}
+        </Tip>
+      ) : (
+        trigger
+      )}
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Positioner
           className="z-50"
@@ -110,7 +120,10 @@ export function ScopeSwitcher({ scope, rail = false }: { scope: Scope; rail?: bo
         >
           <PopoverPrimitive.Popup
             aria-label={t("switcher.label")}
-            className="flex w-72 origin-(--transform-origin) flex-col overflow-hidden rounded-xl border border-popover-border bg-popover text-popover-foreground outline-none transition-[scale,opacity] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none"
+            className={cn(
+              popupMotion,
+              "flex w-72 flex-col overflow-hidden rounded-xl border border-popover-border bg-popover text-popover-foreground outline-none",
+            )}
           >
             <Command
               items={groups}
@@ -176,30 +189,38 @@ export function EnvPill({ scope, rail = false }: { scope: Scope; rail?: boolean 
   const { pathname } = useLocation();
   const { org, project, env } = scope;
   if (!org || !project) return null;
+  const trigger = (
+    <MenuTrigger
+      className={cn(
+        "flex h-6 min-w-0 items-center gap-1.5 rounded-full border border-sidebar-border bg-background/60 px-2 font-medium text-micro outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent",
+        rail ? "mx-auto size-7 justify-center px-0" : "max-w-full",
+      )}
+      aria-label={t("switcher.env", { name: env?.name ?? "" })}
+    >
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-(--env-accent)" />
+      {!rail && (
+        <>
+          <span className="truncate">{env?.name ?? t("switcher.choose_env")}</span>
+          {/* the kind only when the name does not already say it ("Production production") */}
+          {env && env.name.toLowerCase() !== env.kind && (
+            <span className="truncate font-normal text-muted-foreground">
+              {t(`env.${env.kind}`)}
+            </span>
+          )}
+          <ChevronsUpDown aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+        </>
+      )}
+    </MenuTrigger>
+  );
   return (
     <Menu>
-      <MenuTrigger
-        className={cn(
-          "flex h-6 min-w-0 items-center gap-1.5 rounded-full border border-sidebar-border bg-background/60 px-2 font-medium text-micro outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent",
-          rail ? "mx-auto size-7 justify-center px-0" : "max-w-full",
-        )}
-        aria-label={t("switcher.env", { name: env?.name ?? "" })}
-        title={rail ? env?.name : undefined}
-      >
-        <span aria-hidden className="size-2 shrink-0 rounded-full bg-(--env-accent)" />
-        {!rail && (
-          <>
-            <span className="truncate">{env?.name ?? t("switcher.choose_env")}</span>
-            {/* the kind only when the name does not already say it ("Production production") */}
-            {env && env.name.toLowerCase() !== env.kind && (
-              <span className="truncate font-normal text-muted-foreground">
-                {t(`env.${env.kind}`)}
-              </span>
-            )}
-            <ChevronsUpDown aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-          </>
-        )}
-      </MenuTrigger>
+      {rail ? (
+        <Tip label={t("switcher.env", { name: env?.name ?? "" })} side="right" sideOffset={8}>
+          {trigger}
+        </Tip>
+      ) : (
+        trigger
+      )}
       <MenuPopup align="start" side={rail ? "right" : "bottom"} className="max-w-80">
         <MenuRadioGroup
           value={env?.slug ?? ""}

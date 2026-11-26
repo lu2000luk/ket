@@ -7,9 +7,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { ACTIONS, keysOf } from "@/lib/actions";
 import { t } from "@/lib/i18n";
-import { NAV_ITEMS } from "@/lib/nav";
-import { isMac } from "./hotkeys";
 
 export function ShortcutSheet({
   open,
@@ -18,17 +17,8 @@ export function ShortcutSheet({
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
-  const rows: [string[], string][] = [
-    [[isMac() ? "⌘" : "Ctrl", "K"], t("palette.title")],
-    [["?"], t("shortcuts.title")],
-    [["["], t("shell.toggle_sidebar")],
-    [["J", "K"], t("shortcuts.rows")],
-    [["G", "H"], t("nav.overview")],
-    ...NAV_ITEMS.filter((i) => i.key).map((i): [string[], string] => [
-      ["G", (i.key ?? "").toUpperCase()],
-      t(i.label),
-    ]),
-  ];
+  // every action of the registry, with the keys the menus, tooltips and palette show
+  const rows: [string[], string][] = ACTIONS.map((a) => [keysOf(a.id), t(a.label)]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup>

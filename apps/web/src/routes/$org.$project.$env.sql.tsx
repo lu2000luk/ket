@@ -25,12 +25,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
-import { Label } from "@/components/ui/label";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Picker } from "@/components/ui/picker";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -42,6 +41,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { shortcutText } from "@/lib/actions";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -634,7 +634,7 @@ function SqlWorkspace() {
             <Button onClick={() => void runQuery()} disabled={!query.trim()}>
               <Play aria-hidden />
               {t("sql.run")}
-              <Kbd className="ms-1">{isMac() ? "⌘ ↵" : "Ctrl ↵"}</Kbd>
+              <Kbd className="ms-1">{shortcutText("run")}</Kbd>
             </Button>
           )}
           <Button
@@ -918,21 +918,17 @@ function ChartPanel({
             </SelectPopup>
           </Select>
         </Field>
-        <fieldset className="flex flex-wrap items-center gap-3">
-          <legend className="mb-1 font-medium text-sm">{t("sql.chart_y")}</legend>
-          {numeric.map((n) => (
-            <Label key={n} className="flex items-center gap-1.5 font-mono text-sm">
-              <Checkbox
-                checked={active?.y?.includes(n) ?? false}
-                onCheckedChange={(on) => {
-                  const y = active?.y ?? [];
-                  pick({ y: on ? [...y.filter((v) => v !== n), n] : y.filter((v) => v !== n) });
-                }}
-              />
-              {n}
-            </Label>
-          ))}
-        </fieldset>
+        <Field className="w-56">
+          <FieldLabel>{t("sql.chart_y")}</FieldLabel>
+          <Picker
+            multiple
+            label={t("sql.chart_y")}
+            placeholder={t("sql.chart_y")}
+            options={numeric.map((n) => ({ value: n, label: n }))}
+            value={active?.y ?? []}
+            onChange={(y) => pick({ y })}
+          />
+        </Field>
         {viz.type !== "table" && (
           <Button variant="ghost" size="sm" onClick={() => setViz({ type: "table" })}>
             {t("sql.chart_reset")}

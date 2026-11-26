@@ -305,7 +305,9 @@ describe("webhooks", () => {
 
     await user.click(await findByRole("button", { name: "Add endpoint" }));
     const dialog = await findByRole("dialog");
-    await user.click(within(dialog).getByRole("checkbox", { name: /flag\.updated/ }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Events" }));
+    await user.click(await findByRole("option", { name: /flag\.updated/ }));
+    await user.keyboard("{Escape}");
     await user.type(within(dialog).getByLabelText("URL"), "https://new.example.com");
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(await findByText("whsec_once")).toBeTruthy();

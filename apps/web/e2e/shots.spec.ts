@@ -119,6 +119,11 @@ for (const shot of SHOTS) {
         });
         if (h > (page.viewportSize()?.height ?? 0))
           await page.setViewportSize({ width, height: Math.min(h, 6000) });
+        if (shot.play) {
+          await shot.play(page);
+          // let the hover rest and positioning settle (reduced motion: no transitions to wait for)
+          await page.waitForTimeout(150);
+        }
         await page.screenshot({
           path: join(OUT, shot.area, `${shot.name}-${theme}-${width}.png`),
           fullPage: true,

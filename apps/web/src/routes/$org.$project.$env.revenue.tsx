@@ -10,14 +10,15 @@ import { summarize, toColumns } from "@/components/charts/data";
 import { fmtBucket, fmtMicros, fmtNumber, fmtRatio } from "@/components/charts/format";
 import { TimeSeries } from "@/components/charts/time-series";
 import { CacheInfo } from "@/components/insights/cache";
-import { ChoiceField, NumberField, ToggleRow } from "@/components/insights/fields";
+import { ChoiceField, NumberField } from "@/components/insights/fields";
 import { FilterList } from "@/components/insights/filters";
 import { DateRangeField } from "@/components/insights/options";
 import { useVocab } from "@/components/insights/vocab";
 import { Page, PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Picker } from "@/components/ui/picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpQuery } from "@/lib/api";
 import { type MessageKey, t } from "@/lib/i18n";
@@ -412,24 +413,23 @@ function Revenue() {
           )}
         </div>
         {metric === "cohort_revenue" && (
-          <fieldset className="flex flex-wrap gap-4">
-            <legend className="mb-1 text-muted-foreground text-xs">{t("revenue.cohorts")}</legend>
-            {vocab.cohorts.length === 0 && (
+          <Field className="max-w-sm">
+            <FieldLabel>{t("revenue.cohorts")}</FieldLabel>
+            {vocab.cohorts.length === 0 ? (
               <p className="text-muted-foreground text-sm">{t("revenue.no_cohorts")}</p>
+            ) : (
+              // at most 10 cohorts per query
+              <Picker
+                multiple
+                max={10}
+                label={t("revenue.cohorts")}
+                placeholder={t("revenue.cohorts")}
+                options={vocab.cohorts.map((c) => ({ value: c.id, label: c.name }))}
+                value={cohortIds}
+                onChange={setCohortIds}
+              />
             )}
-            {vocab.cohorts.map((c) => (
-              <ToggleRow key={c.id} label={c.name}>
-                <Checkbox
-                  aria-label={c.name}
-                  checked={cohortIds.includes(c.id)}
-                  disabled={!cohortIds.includes(c.id) && cohortIds.length >= 10}
-                  onCheckedChange={(v) =>
-                    setCohortIds(v ? [...cohortIds, c.id] : cohortIds.filter((x) => x !== c.id))
-                  }
-                />
-              </ToggleRow>
-            ))}
-          </fieldset>
+          </Field>
         )}
         <FilterList
           label={t("insights.filters")}

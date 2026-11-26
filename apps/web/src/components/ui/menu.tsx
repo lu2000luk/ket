@@ -3,7 +3,7 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { ChevronRightIcon, LucideProvider } from "lucide-react";
 import type * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn, popupMotion } from "@/lib/utils";
 
 export const MenuCreateHandle: typeof MenuPrimitive.createHandle =
   MenuPrimitive.createHandle;
@@ -59,7 +59,8 @@ export function MenuPopup({
       >
         <MenuPrimitive.Popup
           className={cn(
-            "relative flex not-[class*='w-']:min-w-45 max-w-80 origin-(--transform-origin) rounded-xl transition-[scale,opacity] duration-(--duration-popover) ease-out data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:opacity-0 border border-popover-border bg-popover not-dark:bg-clip-padding outline-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] focus:outline-none",
+            popupMotion,
+            "relative flex not-[class*='w-']:min-w-45 max-w-80 rounded-xl border border-popover-border bg-popover not-dark:bg-clip-padding outline-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] focus:outline-none",
             className,
           )}
           data-slot="menu-popup"

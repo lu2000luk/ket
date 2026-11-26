@@ -6,13 +6,24 @@
 // runner.
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Menu as MenuIcon, Pin, PinOff, Search } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import {
+  type CSSProperties,
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { Breadcrumb, type Crumb, PageCrumbs } from "@/components/page";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { ChromeTips } from "@/components/ui/tooltip";
+import { shortcutText } from "@/lib/actions";
 import { t } from "@/lib/i18n";
 import { findNav, NAV_ITEMS } from "@/lib/nav";
 import { contextFromPath } from "@/lib/scratchpad";
@@ -20,10 +31,10 @@ import { can, type Me, type MeEnv, type MeOrg, type MeProject } from "@/lib/sess
 import { usePins } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./command-palette";
-import { isMac, useHotkeys } from "./hotkeys";
+import { useHotkeys } from "./hotkeys";
 import { OpRunner } from "./op-runner";
 import { ShortcutSheet } from "./shortcut-sheet";
-import { EnvNav, type QuickCreate, SidebarBody } from "./sidebar";
+import { clampSidebarWidth, EnvNav, type QuickCreate, SidebarBody, SidebarEdge } from "./sidebar";
 
 export { NavGroup, NavLink } from "./sidebar";
 
@@ -40,6 +51,17 @@ export const envBase = (s: Scope) =>
 // --- sidebar state ----------------------------------------------------------------------------------------------
 
 const RAIL_KEY = "ket:panel:sidebar";
+const WIDTH_KEY = "ket:panel:sidebar:w";
+
+function initialWidth(): number {
+  try {
+    const v = Number(localStorage.getItem(WIDTH_KEY));
+    if (v > 0) return clampSidebarWidth(v);
+  } catch {
+    // storage blocked: the default width
+  }
+  return 224;
+}
 
 function initialRail(): boolean {
   try {
@@ -58,7 +80,8 @@ const ActionsSlot = createContext<HTMLElement | null>(null);
 /** Puts a page's actions on the right of the top bar (DESIGN.md "Shell": page actions on the right). */
 export function TopBarActions({ children }: { children: ReactNode }) {
   const slot = useContext(ActionsSlot);
-  return slot ? createPortal(children, slot) : null;
+  // the top bar is chrome: its tooltips open after 200 ms
+  return slot ? createPortal(<ChromeTips>{children}</ChromeTips>, slot) : null;
 }
 
 /** The page label of the breadcrumb: the longest nav item that prefixes the path below the env. */
@@ -85,6 +108,7 @@ export function AppShell({
   const [runner, setRunner] = useState<{ open: boolean; name?: string }>({ open: false });
   const [scratch, setScratch] = useState(false);
   const [rail, setRailState] = useState(initialRail);
+  const [width, setWidthState] = useState(initialWidth);
   const [drawer, setDrawer] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [pageCrumbs, setPageCrumbs] = useState<Crumb[] | null>(null);
@@ -109,18 +133,34 @@ export function AppShell({
     }
   };
 
-  useHotkeys({
-    palette: () => setPalette((o) => !o),
-    sheet: () => setSheet(true),
-    sidebar: () => setRail(!rail),
-    go: (key) => {
+  const setWidth = (w: number) => {
+    setWidthState(w);
+    try {
+      localStorage.setItem(WIDTH_KEY, String(w));
+    } catch {
+      // storage blocked: the width lasts for this page only
+    }
+  };
+
+  /** Runs an action of the registry (lib/actions.ts) from a key, the palette or a menu; false when it cannot. */
+  const run = (id: string): boolean => {
+    if (id === "palette") setPalette((o) => !o);
+    else if (id === "shortcuts") setSheet(true);
+    else if (id === "sidebar") setRail(!rail);
+    else if (id.startsWith("go:")) {
       if (!base) return false;
-      const item = NAV_ITEMS.find((i) => i.key === key && can(scope.project, i.perm));
-      const to = key === "h" ? base : item && base + item.to;
-      if (to) void navigate({ href: to });
-      return !!to;
-    },
-  });
+      const path = id.slice(3);
+      const item = NAV_ITEMS.find((i) => i.to === path);
+      if (path !== "/" && !(item && can(scope.project, item.perm))) return false;
+      void navigate({ href: path === "/" ? base : base + path });
+    } else return false;
+    return true;
+  };
+  // one stable function, so the palette's memoized groups do not rebuild on every shell render
+  const runRef = useRef(run);
+  runRef.current = run;
+  const stableRun = useCallback((id: string) => runRef.current(id), []);
+  useHotkeys(stableRun);
 
   const nav =
     sidebar ?? (scope.project && base ? <EnvNav base={base} project={scope.project} /> : null);
@@ -164,12 +204,14 @@ export function AppShell({
       <aside
         data-rail={rail || undefined}
         data-slot="sidebar"
+        style={rail ? undefined : ({ "--sidebar-w": `${width}px` } as CSSProperties)}
         className={cn(
-          "hidden shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex",
+          "relative hidden shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex",
           rail ? "w-(--sidebar-rail)" : "w-(--sidebar-w)",
         )}
       >
         <SidebarBody {...sidebarProps} rail={rail} onRail={setRail} />
+        <SidebarEdge rail={rail} width={width} onWidth={setWidth} onRail={setRail} />
       </aside>
       <Sheet open={drawer} onOpenChange={setDrawer}>
         <SheetPopup
@@ -190,41 +232,44 @@ export function AppShell({
       </Sheet>
       {/* the content floats in the frame: inset 8, radius 12, a hairline border, no shadow */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:my-2 md:me-2 md:rounded-3xl md:border">
-        <header className="flex h-(--topbar-h) min-w-0 shrink-0 items-center gap-2 border-b bg-background px-3 lg:px-4">
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="md:hidden"
-            aria-label={t("shell.open_nav")}
-            onClick={() => setDrawer(true)}
-          >
-            <MenuIcon aria-hidden />
-          </Button>
-          {crumbs.length > 0 ? (
-            <Breadcrumb items={crumbs} className="hidden min-w-0 flex-1 sm:block" />
-          ) : (
-            <Link
-              to="/"
-              className="me-auto rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        <ChromeTips>
+          <header className="flex h-(--topbar-h) min-w-0 shrink-0 items-center gap-2 border-b bg-background px-3 lg:px-4">
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="md:hidden"
+              aria-label={t("shell.open_nav")}
+              onClick={() => setDrawer(true)}
             >
-              Ket
-            </Link>
-          )}
-          <div className="flex-1 sm:hidden" />
-          <div ref={setSlot} className="flex shrink-0 items-center gap-2" />
-          {rest && <PinPage pins={pins} path={rest} fallback={page} />}
-          {/* the sidebar carries search from md up; the drawer is closed by default below it */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="shrink-0 text-muted-foreground md:hidden"
-            aria-label={`${t("palette.open")} (${isMac() ? "⌘" : "Ctrl"} K)`}
-            aria-keyshortcuts="Meta+K Control+K"
-            onClick={() => setPalette(true)}
-          >
-            <Search aria-hidden />
-          </Button>
-        </header>
+              <MenuIcon aria-hidden />
+            </Button>
+            {crumbs.length > 0 ? (
+              <Breadcrumb items={crumbs} className="hidden min-w-0 flex-1 sm:block" />
+            ) : (
+              <Link
+                to="/"
+                className="me-auto rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Ket
+              </Link>
+            )}
+            <div className="flex-1 sm:hidden" />
+            <div ref={setSlot} className="flex shrink-0 items-center gap-2" />
+            {rest && <PinPage pins={pins} path={rest} fallback={page} />}
+            {/* the sidebar carries search from md up; the drawer is closed by default below it */}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 text-muted-foreground md:hidden"
+              aria-label={`${t("palette.open")} (${shortcutText("palette")})`}
+              tooltip={t("palette.open")}
+              shortcut="palette"
+              onClick={() => setPalette(true)}
+            >
+              <Search aria-hidden />
+            </Button>
+          </header>
+        </ChromeTips>
         <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto outline-none">
           <PageCrumbs.Provider value={setPageCrumbs}>
             <ActionsSlot.Provider value={slot}>{children}</ActionsSlot.Provider>
@@ -236,7 +281,7 @@ export function AppShell({
         onOpenChange={setPalette}
         scope={scope}
         onRunOp={(name) => setRunner({ open: true, name })}
-        onShortcuts={() => setSheet(true)}
+        run={stableRun}
         // not on the scratchpad page: a second instance would share (and on close dispose) its editor model
         onScratchpad={pathname === `${base}/scratchpad` ? undefined : () => setScratch(true)}
       />
@@ -293,7 +338,6 @@ function PinPage({
       className="shrink-0 text-muted-foreground"
       aria-label={label}
       aria-pressed={pinned}
-      title={label}
       onClick={() => {
         const h1 = document
           .querySelector('#main :is(h1, [role="heading"][aria-level="1"])')

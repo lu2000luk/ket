@@ -100,7 +100,9 @@ describe("/:org/settings/api-keys", () => {
     await user.click(await findByRole("option", { name: "flags:write" }));
     await user.click(await findByLabelText("flags:write on APP · Staging"));
     await user.type(within(dialog).getByLabelText("IP allowlist"), "203.0.113.0/24");
-    await user.click(within(dialog).getByRole("checkbox", { name: "SDK endpoints" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Works on" }));
+    await user.click(await findByRole("option", { name: "SDK endpoints" }));
+    await user.keyboard("{Escape}");
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
 
     await waitFor(() => expect(sent.length).toBe(1));

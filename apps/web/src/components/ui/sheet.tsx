@@ -55,7 +55,7 @@ export function SheetPopup({
           <DialogPrimitive.Close
             aria-label="Close"
             className="absolute end-3 top-2.5 z-20"
-            render={<Button size="icon-sm" variant="ghost" />}
+            render={<Button size="icon-sm" variant="ghost" shortcut="Esc" />}
           >
             <XIcon />
           </DialogPrimitive.Close>
@@ -101,7 +101,8 @@ export function SheetHeader({
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Previous (k)"
+            aria-label="Previous"
+            shortcut="K"
             aria-keyshortcuts="k"
             disabled={!onPrev}
             onClick={onPrev}
@@ -111,7 +112,8 @@ export function SheetHeader({
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Next (j)"
+            aria-label="Next"
+            shortcut="J"
             aria-keyshortcuts="j"
             disabled={!onNext}
             onClick={onNext}

@@ -103,7 +103,7 @@ export function DialogPopup({
             <DialogPrimitive.Close
               aria-label="Close"
               className="absolute end-3 top-3"
-              render={<Button size="icon-sm" variant="ghost" />}
+              render={<Button size="icon-sm" variant="ghost" shortcut="Esc" />}
               {...closeProps}
             >
               <XIcon />

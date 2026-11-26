@@ -5,6 +5,40 @@ screenshot reviews). Sources: the F research in Ket's planning notes (craft rule
 NN/G, GOV.UK, WCAG 2.2; patterns from Linear, Vercel, Sentry, PostHog, Plausible, Raycast, Langfuse/Helicone) and the
 house skills in `.claude/skills` (read `emil-design-eng` first; `break-ui` for worst-case data).
 
+## Product philosophy (owner, binding)
+
+Taken from how Linear builds its product; every change follows these rules.
+
+1. **Quality is the product.** A work tool feels good through hundreds of small details, each one finished. Ship a
+   good feature or none: a half-built thing is worse than no thing.
+2. **Have an opinion.** The tool decides how the work is done:
+   - A rarely used field stays hidden until it is set, behind a `+` / "More" menu or a submenu (Linear's due date).
+   - The size of an input says how much to write: a one-line update gets a comment-sized box, not a full editor.
+   - Never ask for what the system can derive.
+   - One responsible owner where the model has one.
+3. **Tiny interaction details, everywhere** (each lives in a shared component, so every use inherits it):
+   - Menus, popovers, selects, context menus and pickers grow out of their trigger: `transform-origin` follows side
+     and align (down-right opens from the top-left, up-left from the bottom-right), scale .96 + fade in 140 ms
+     ease-out, out in 100 ms (`popupMotion` in `lib/utils.ts`).
+   - Submenus keep a safe triangle: moving diagonally toward an item low in the submenu never closes it (Base UI's
+     `safePolygon` on `MenuSubTrigger`).
+   - Every icon-only button has a tooltip naming the action plus its shortcut. The first waits (500 ms in content,
+     200 ms on always-visible chrome: sidebar, top bar, toolbars); while one is open, or within 300 ms of it closing,
+     neighbours open instantly. Text buttons whose label already says it get none.
+   - Pickers open with the filter focused (type to filter, arrows move, Enter toggles, Esc closes); the selected
+     items are grouped on top when the picker opens, and a toggle while it is open never moves a row.
+   - Sidebar: the collapse icon animates to show its state; the resize edge shows a "drag to resize" hint and
+     collapses on click; the tooltip shows the shortcut; sections the member owns get slightly stronger chevrons.
+   - Keyboard: one action registry drives menus, the command palette and shortcuts, so an action shows its shortcut
+     wherever it appears.
+4. **Animation only with a purpose:** to show where something went (a drag into a bucket, a sheet from its edge, a
+   menu from its trigger) or to confirm a state change. Everything else stays still; no motion on keyboard actions,
+   decoration or live data, and none with `prefers-reduced-motion`.
+5. **Themes from three inputs:** accent, background and contrast; every other token is derived with OKLCH math, so a
+   personal theme can never look broken.
+6. **Agents' changes are visible:** an object an agent changed shows a short summary of what changed plus a "Show
+   changes" toggle that reveals the diff.
+
 ## Direction
 
 Calm, dense, fast, keyboard-first. Neutral greys with one accent; structure from hairline borders and tone, not
@@ -81,8 +115,9 @@ this density).
   a labelled button the icon takes the label color; icon-only ghost/outline buttons are muted until hover; disabled
   dims the whole control (64 %); status icons use their status token. Alignment: `inline-flex items-center` +
   `shrink-0`; beside multi-line text the icon sits in an `h-lh` box.
-- **Motion:** `--ease-out: cubic-bezier(.23,1,.32,1)`. Hover/press 120ms, popover/menu/drawer 160–200ms (scale from
-  .96 + fade, origin at the trigger), dialog ≤ 250ms. Only `transform`/`opacity`, never `transition: all`. No motion
+- **Motion:** `--ease-out: cubic-bezier(.23,1,.32,1)`. Hover/press 120ms; menus, selects, popovers and pickers 140ms
+  in / 100ms out (`--duration-menu` / `--duration-exit`, scale from .96 + fade, origin at the trigger: `popupMotion`);
+  drawers 180ms; dialog ≤ 250ms. Only `transform`/`opacity`, never `transition: all`. No motion
   on keyboard actions, the command palette, tables or live data. Press: `scale(.97)`. Respect reduced motion.
 
 ## Layout
@@ -121,6 +156,12 @@ this density).
   - *Bottom:* Help and docs menu (documentation, keyboard shortcuts, what's new, version, source code for AGPL §13),
     the member row (avatar, name; menu with account, shortcuts, theme, sign out), a light/dark toggle and the rail
     toggle.
+  - *Width and edge:* the right edge (`SidebarEdge`, a focusable separator) shows a 2px hairline and a "Drag to
+    resize, click to collapse `[`" tooltip that follows the pointer after 200 ms; dragging sets 200–360
+    (`ket:panel:sidebar:w`, default 224), a click without moving toggles the rail, ArrowLeft/Right resize by 16 and
+    Enter toggles. The footer toggle's chevron turns 180° in 180ms between collapse and expand.
+  - *Own sections:* sections the member owns (Pinned, the account sidebar) pass `NavGroup own`: the chevron is
+    foreground at a 2.25 stroke instead of muted.
   - *Rail:* `[` or the footer button collapses to a 56px icon rail (`ket:panel:sidebar`); items keep their names as
     accessible labels and show tooltips on the right (with their `G` shortcut); each section becomes one icon that
     opens a flyout menu of its items. Below `md` the full sidebar is a left drawer.
@@ -169,8 +210,22 @@ this density).
   (8 % light / 16 % dark). At most one status badge per row (lifecycle); priority and level are an icon or dot + text;
   tags are borderless muted chips; never the same badge on every row.
 - **Menus:** popup padding 4, radius 8, 180–320 wide; items 28, padding-x 8, gap 8, 16 icons muted (foreground when
-  highlighted), shortcut hints right; full-bleed separators; destructive items last. **Tooltips:** 12px, padding 4/8,
-  radius 6, max 280; 400ms before the first, then neighbors open instantly for 300ms (root `TooltipProvider`).
+  highlighted), shortcut hints right (`MenuShortcut` with `shortcutText(id)` from the registry); full-bleed
+  separators; destructive items last; submenus keep the safe triangle. **Tooltips:** 12px, padding 4/8, radius 6,
+  max 280; the label then the shortcut in muted text. 500ms before the first in content, 200ms inside `ChromeTips`
+  (sidebar, top bar, DataGrid toolbar), then neighbours open instantly for 300ms (root `TooltipProvider`, `TIP_DELAY`). An icon-only
+  `Button` (`size="icon*"`) shows its `aria-label` as the tooltip by itself (`shortcut="<action id>"` adds the keys and
+  `aria-keyshortcuts`, `tooltip={false}` opts out, `title` is replaced); other icon-only controls wrap in `Tip`.
+- **Pickers** (`components/ui/picker.tsx`, every pick-from-a-list control: members, environments, event types,
+  surfaces, variants, cohorts, columns): a select-like 32 trigger (selected labels, "+n" after two) opening a popup
+  with the filter focused; type to filter, arrows move, Enter toggles (`multiple`) or picks, Esc closes; selected
+  options are grouped on top when it opens (`pickerOrder`) and never move while it is open; `max` disables the rest.
+  Free-text inputs with suggestions stay `Autocomplete`; two or three fixed settings stay checkboxes. Cut-off: a list
+  whose length grows with the user's data (flags, cohorts, members, events) is a `Picker`; a fixed list of up to about
+  8 options stays a `Select`. Grouped lists (git refs) and the scope switcher keep their own grouped menus.
+- **Keyboard:** `lib/actions.ts` is the one action registry (id, label, keys). `useHotkeys` binds from it, the
+  command palette, the shortcut sheet, menus (`MenuShortcut`) and tooltips (`shortcut`) show its keys; add an action
+  there, never a key handler or a hard-coded hint elsewhere.
 - **Dialogs:** `size` sm 400 (confirm) / md 560 (form, default) / lg 720 (diff, JSON, multi-step); max 85dvh with a
   scrolling body; header padding 20 and a 14/600 title; footer 12/20 on gray-200, buttons right, primary last.
   **Drawers:** `SheetPopup size` sm 480 / md 560 / lg 720 (never closer than 48 to the left edge); a sticky 48
@@ -248,7 +303,8 @@ Tokens live in `src/styles.css` and come out as utilities: type `text-title` / `
 + `border-popover-border`; semantic `success` / `warning` / `destructive` / `info` (`-foreground` for text); radii
 `rounded-sm` 4, `rounded-lg` 6 (controls), `rounded-xl` 8 (panels, popovers), `rounded-3xl` 12 (KPI cards, dialogs,
 sheets, content panel); no shadow utilities; the `widget:` variant for compact blocks inside panels; `ease-out` is
-`--ease-out`, durations `--duration-fast` 120, `--duration-popover` 180, `--duration-dialog` 220;
+`--ease-out`, durations `--duration-fast` 120, `--duration-popover` 180, `--duration-dialog` 220, `--duration-menu` 140,
+`--duration-exit` 100;
 control heights `--control-xs…lg`, `--row-h`, `--topbar-h`, `--sidebar-w`, `--sidebar-rail`. The coss role variables
 (`--background`, `--border`, `--muted-foreground`, `--primary` = brand…) map onto the ramp, so house components follow.
 The contrast targets are checked per token in the comments above `:root` and `.dark`.
@@ -273,6 +329,9 @@ The contrast targets are checked per token in the comments above `:root` and `.d
   `components/ui/dialog.tsx` `DialogPopup size`; `components/ui/tabs.tsx` underline `TabsList` (`variant="segmented"`
   for view modes);
   `lib/toast.ts` `toast.undo(title, onUndo)` for reversible actions.
+- `components/ui/tooltip.tsx`: `Tip` (label + shortcut), `ChromeTips`, `TIP_DELAY`; `components/ui/picker.tsx`:
+  `Picker`, `pickerOrder`; `lib/actions.ts`: `ACTIONS`, `shortcutText`, `keysOf`, `ariaKeys`, `actionForKey`;
+  `lib/utils.ts`: `popupMotion`.
 - Shell (`components/shell/app-shell.tsx`, `sidebar.tsx`): the sidebar per "Sidebar" above, top bar with the
   breadcrumb; `<TopBarActions>` portals page actions into the top bar; `NavGroup` (collapsible, `id`,
   `defaultOpen`, `active`) / `NavLink` (`current`, `nested`, `count`, `pin`) for custom sidebars; `lib/sidebar.ts`
@@ -281,7 +340,7 @@ The contrast targets are checked per token in the comments above `:root` and `.d
 ## Screenshot harness
 
 `e2e/shots.spec.ts` renders every route of `e2e/shots.manifest.ts` (route, area, mocked Ops by name, optional
-`storage` such as a theme) against the built SPA with the mocked API, light and dark, 1280, 1024 and 768 wide, into
+`storage` such as a theme, optional `play` steps that open a menu, tooltip or picker before the shot) against the built SPA with the mocked API, light and dark, 1280, 1024 and 768 wide, into
 `e2e/shots/<area>/<name>-<theme>-<width>.png` (gitignored). After writing the PNG a shot **fails** when the page or
 `<main>` scrolls sideways or a box with `overflow: hidden|clip` clips its content (ellipsis and scroll panes are
 fine). `PORT=<n>` runs the harness's server on another port, so worktrees can shoot in parallel. Add your routes and
