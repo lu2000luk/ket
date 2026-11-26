@@ -18,19 +18,47 @@ describe("theme (08 §2.11)", () => {
   });
 });
 
-describe("theme bases and accents", () => {
-  it("stores the base and accent as <html> data attributes; defaults remove them", async () => {
-    const { setBase, setAccent, getBase, getAccent } = await import("./theme");
-    setBase("slate");
-    setAccent("green");
-    expect(document.documentElement.dataset.base).toBe("slate");
-    expect(document.documentElement.dataset.accent).toBe("green");
-    expect([getBase(), getAccent()]).toEqual(["slate", "green"]);
-    setBase("default");
-    setAccent("indigo");
-    expect(document.documentElement.dataset.base).toBeUndefined();
-    expect(localStorage.getItem("ket:theme:accent")).toBeNull();
-    localStorage.setItem("ket:theme:base", "bogus");
-    expect(getBase()).toBe("default");
+describe("theme triples (DESIGN.md Color → Derivation)", () => {
+  it("writes a personal theme's variables inline and caches them for the first paint", async () => {
+    const { setTheme, setTriple } = await import("./theme");
+    const { DEFAULT_LIGHT, derive } = await import("./theme-derive");
+    const el = document.documentElement;
+    setTheme("light");
+    const high = { ...DEFAULT_LIGHT, contrast: 80 };
+    setTriple("light", high);
+    expect(el.style.getPropertyValue("--gray-600")).toBe(derive(high).vars["--gray-600"]);
+    expect(localStorage.getItem("ket:theme:light:css")).toContain("--gray-600:");
+    setTriple("light", null);
+    expect(el.style.getPropertyValue("--gray-600")).toBe("");
+    expect(localStorage.getItem("ket:theme:light")).toBeNull();
+    expect(localStorage.getItem("ket:theme:light:css")).toBeNull();
+  });
+
+  it("puts a preset in the slot of its kind and switches the mode to it", async () => {
+    const { applyPreset, getTheme, presetOf, setTheme } = await import("./theme");
+    setTheme("light");
+    applyPreset("midnight");
+    expect(getTheme()).toBe("dark");
+    expect(presetOf("dark")).toBe("midnight");
+    expect(presetOf("light")).toBe("light");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    setTheme("system");
+    applyPreset("paper");
+    expect(getTheme()).toBe("system");
+    expect(presetOf("light")).toBe("paper");
+  });
+
+  it("keeps a triple in its slot and ignores garbage", async () => {
+    const { getTriple, setTriple } = await import("./theme");
+    const { DEFAULT_DARK, DEFAULT_LIGHT } = await import("./theme-derive");
+    setTriple("light", { ...DEFAULT_LIGHT, background: [0.1, 0, 0] });
+    expect(getTriple("light").background[0]).toBe(0.9);
+    localStorage.setItem("ket:theme:dark", "{nope");
+    expect(getTriple("dark")).toEqual(DEFAULT_DARK);
+    localStorage.setItem(
+      "ket:theme:dark",
+      JSON.stringify({ background: [1, 2], accent: [], contrast: 1 }),
+    );
+    expect(getTriple("dark")).toEqual(DEFAULT_DARK);
   });
 });

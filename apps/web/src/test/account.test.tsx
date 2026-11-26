@@ -103,4 +103,33 @@ describe("/account", () => {
     expect(localStorage.getItem("ket:theme")).toBe("dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
+
+  it("applies a preset, edits the theme live and resets it", async () => {
+    localStorage.setItem("ket:theme", "light");
+    const { findByRole, getAllByRole, getByRole, getByLabelText, user } = renderRoute(
+      "/account/appearance",
+      {
+        api: mockApi({ requests: signedIn() }),
+      },
+    );
+    await user.click(await findByRole("button", { name: "Midnight" }));
+    expect(localStorage.getItem("ket:theme")).toBe("dark");
+    expect(JSON.parse(localStorage.getItem("ket:theme:dark") ?? "null").background).toEqual([
+      0.2, 0.03, 264,
+    ]);
+    expect(getByRole("button", { name: "Midnight" }).getAttribute("aria-pressed")).toBe("true");
+    const el = document.documentElement;
+    expect(el.style.getPropertyValue("--gray-100")).toBe("oklch(0.2 0.03 264)");
+    // the hex field applies a full #rrggbb (the dark theme keeps its background dark)
+    const hex = getByLabelText("Accent", { selector: "input:not([type=color])" });
+    await user.clear(hex);
+    await user.type(hex, "#e5484d");
+    expect(localStorage.getItem("ket:theme:dark:css")).toContain("--brand:");
+    expect(getByRole("button", { name: "Midnight" }).getAttribute("aria-pressed")).toBe("false");
+    await user.click(getByRole("button", { name: "Reset" }));
+    expect(localStorage.getItem("ket:theme:dark")).toBeNull();
+    expect(el.style.getPropertyValue("--gray-100")).toBe("");
+    // the Dark preset is selected again, and the Dark theme is still the one being edited
+    expect(getAllByRole("button", { name: "Dark", pressed: true })).toHaveLength(2);
+  });
 });

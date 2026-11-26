@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Keyboard, LogOut, Palette, SwatchBook, UserRound } from "lucide-react";
+import { Keyboard, LogOut, Palette, UserRound } from "lucide-react";
 import { useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -19,20 +19,8 @@ import {
 import { t } from "@/lib/i18n";
 import { initialsOf, personSeed } from "@/lib/identicon";
 import type { Me } from "@/lib/session";
-import {
-  ACCENTS,
-  type Accent,
-  BASES,
-  type Base,
-  getAccent,
-  getBase,
-  getTheme,
-  SWATCH,
-  setAccent,
-  setBase,
-  setTheme,
-  type Theme,
-} from "@/lib/theme";
+import { activeSlot, applyPreset, getTheme, presetOf, setTheme, type Theme } from "@/lib/theme";
+import { PRESETS, type Preset } from "@/lib/theme-derive";
 import { cn } from "@/lib/utils";
 
 // code points, not UTF-16 units, so "😀 Ada" does not render a lone surrogate; "?" when nothing is left
@@ -50,16 +38,14 @@ export function UserMenu({
 }) {
   const navigate = useNavigate();
   const [theme, setThemeState] = useState<Theme>(getTheme);
-  const [base, setBaseState] = useState<Base>(getBase);
-  const [accent, setAccentState] = useState<Accent>(getAccent);
+  const [preset, setPresetState] = useState(() => presetOf(activeSlot()) ?? "");
   return (
     // the sidebar's theme button (or the appearance page) may have changed the theme since the last open
     <Menu
       onOpenChange={(open) => {
         if (!open) return;
         setThemeState(getTheme());
-        setBaseState(getBase());
-        setAccentState(getAccent());
+        setPresetState(presetOf(activeSlot()) ?? "");
       }}
     >
       <MenuTrigger
@@ -100,6 +86,7 @@ export function UserMenu({
           onValueChange={(v: Theme) => {
             setTheme(v);
             setThemeState(v);
+            setPresetState(presetOf(activeSlot(v)) ?? "");
           }}
         >
           <MenuGroupLabel>{t("appearance.theme")}</MenuGroupLabel>
@@ -110,47 +97,20 @@ export function UserMenu({
         <MenuSub>
           <MenuSubTrigger>
             <Palette aria-hidden />
-            {t("appearance.base")}
+            {t("appearance.presets")}
           </MenuSubTrigger>
           <MenuSubPopup>
             <MenuRadioGroup
-              value={base}
-              onValueChange={(v: Base) => {
-                setBase(v);
-                setBaseState(v);
+              value={preset}
+              onValueChange={(v: Preset) => {
+                applyPreset(v);
+                setPresetState(v);
+                setThemeState(getTheme());
               }}
             >
-              {BASES.map((b) => (
-                <MenuRadioItem key={b} value={b}>
-                  {t(`appearance.base_${b}`)}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </MenuSubPopup>
-        </MenuSub>
-        <MenuSub>
-          <MenuSubTrigger>
-            <SwatchBook aria-hidden />
-            {t("appearance.accent")}
-          </MenuSubTrigger>
-          <MenuSubPopup>
-            <MenuRadioGroup
-              value={accent}
-              onValueChange={(v: Accent) => {
-                setAccent(v);
-                setAccentState(v);
-              }}
-            >
-              {ACCENTS.map((a) => (
-                <MenuRadioItem key={a} value={a}>
-                  <span className="flex items-center gap-2">
-                    <span
-                      aria-hidden
-                      className="size-3 rounded-full"
-                      style={{ background: SWATCH[a] }}
-                    />
-                    {t(`appearance.accent_${a}`)}
-                  </span>
+              {(Object.keys(PRESETS) as Preset[]).map((p) => (
+                <MenuRadioItem key={p} value={p}>
+                  {t(`appearance.preset_${p}`)}
                 </MenuRadioItem>
               ))}
             </MenuRadioGroup>
