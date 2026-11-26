@@ -62,7 +62,20 @@ defmodule Ket.Analytics.Dialect do
   @callback retention(conds :: [sql]) :: sql
   @callback lag(expr :: sql, n :: pos_integer, default :: sql) :: sql
   @callback limit_by(n :: pos_integer, keys :: sql) :: sql
-  @callback fill(from :: sql, to :: sql, step :: sql) :: sql
+  @doc """
+  `body` (a SELECT) ordered by `keys` and `col` with every bucket of `col` from `from_fill` to `to_fill` (the
+  scalars of `Ket.Query.Range.with_sql/4`, step 1 `unit`: `MINUTE` … `YEAR`, local calendar units in the `tz`
+  param) present for each distinct `keys` value; an added row has `defaults` (`[{column, sql}]`) for the other
+  columns. ClickHouse: `ORDER BY … WITH FILL` on a new line indented `indent`.
+  """
+  @callback fill(
+              body :: sql,
+              keys :: [sql],
+              col :: sql,
+              unit :: String.t(),
+              defaults :: [{String.t(), sql}],
+              indent :: String.t()
+            ) :: sql
 
   # strings, JSON, hashes
   @callback regex_match(expr :: sql, re :: sql) :: sql
@@ -81,4 +94,17 @@ defmodule Ket.Analytics.Dialect do
 
   # statement level
   @callback explain_estimate(sql) :: sql
+
+  @doc """
+  The statement as the backend runs it, for a dialect whose compilers' output still holds ClickHouse forms
+  (Doris, #197: `Ket.Analytics.Doris.Compat`); the goldens record it. Without it the text runs unchanged.
+  """
+  @callback rewrite(sql) :: sql
+  @optional_callbacks rewrite: 1
+
+  @doc "`sql` as `dialect` runs it (`rewrite/1` when the dialect has one)."
+  @spec rewrite(module, iodata) :: iodata
+  def rewrite(dialect, sql) do
+    if function_exported?(dialect, :rewrite, 1), do: dialect.rewrite(sql), else: sql
+  end
 end

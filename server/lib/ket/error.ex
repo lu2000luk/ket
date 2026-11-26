@@ -50,6 +50,9 @@ defmodule Ket.Error do
     # app-DB connectors (03 §12): the customer's database failed or ran out of time
     connector_error: 502,
     deadline_exceeded: 504,
+    # the analytics backend has no equivalent for a construct (11 §3.3, a Doris statement left with a ClickHouse
+    # function)
+    capability_missing: 501,
     # live tail caps (08 §2.7)
     tail_limit: 429,
     # AI proxy (04 §2.4)

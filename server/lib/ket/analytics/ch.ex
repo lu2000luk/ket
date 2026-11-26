@@ -28,7 +28,7 @@ defmodule Ket.Analytics.CH do
   @data_errors [6, 25, 27, 32, 33, 38, 41, 53, 69, 70, 72, 117, 128, 131, 306, 321, 349, 376] ++
                  [407, 467, 565, 676, 691]
   # options `Ket.Analytics` reads; the rest go to `Ch`
-  @own [:conn, :columns, :types, :token, :prefix, :sync]
+  @own [:conn, :columns, :types, :token, :prefix, :sync, :raw]
 
   @impl true
   def name, do: :clickhouse

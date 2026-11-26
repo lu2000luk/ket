@@ -11,6 +11,9 @@ defmodule Ket.Test.Golden do
   use Boundary, check: [in: false, out: false]
   import ExUnit.Assertions
 
+  alias Ket.Analytics.Dialect
+  alias Ket.Analytics.Doris.Compat
+
   @root Path.expand("golden", __DIR__)
 
   @doc "The golden root directory."
@@ -41,7 +44,7 @@ defmodule Ket.Test.Golden do
 
   def check!(group, input, compiled, dialect) do
     path = Path.join([@root, dialect, group, key(input) <> ".sql"])
-    text = render(compiled)
+    text = render(compiled, dialect_module(dialect))
 
     if System.get_env("KET_GOLDEN_UPDATE") == "1" do
       # ClickHouse compiles everything: an error there is a regression, never a golden
@@ -83,23 +86,39 @@ defmodule Ket.Test.Golden do
       |> Base.encode16(case: :lower)
       |> binary_part(0, 16)
 
-  # a dialect may refuse a construct (a missing capability): the golden pins the error instead
-  defp render({:ok, list}), do: render(list)
-  defp render({:ok, list, _}), do: render(list)
-  defp render({:ok, list, _, _}), do: render(list)
-  defp render({:error, %{code: code, message: m}}), do: "-- error #{code}: #{m}\n"
+  # the SQL as the backend runs it: Doris rewrites the compilers' ClickHouse forms (`Dialect.rewrite/2`, #197)
+  defp dialect_module(dialect),
+    do: Ket.Analytics.with_backend(String.to_existing_atom(dialect), &Ket.Analytics.dialect/0)
 
-  defp render(list) do
+  # a dialect may refuse a construct (a missing capability): the golden pins the error instead
+  defp render({:ok, list}, d), do: render(list, d)
+  defp render({:ok, list, _}, d), do: render(list, d)
+  defp render({:ok, list, _, _}, d), do: render(list, d)
+  defp render({:error, %{code: code, message: m}}, _d), do: "-- error #{code}: #{m}\n"
+
+  defp render(list, d) do
     list
     |> List.wrap()
     |> Enum.map_join("\n-- next statement\n", fn c ->
+      sql = IO.iodata_to_binary(Dialect.rewrite(d, c.sql))
+
+      # a ClickHouse function the Doris rewrite has no equivalent for: Doris refuses the statement
+      missing =
+        if d == Dialect.Doris,
+          do:
+            Enum.map(
+              Compat.unsupported(sql),
+              &"-- no Doris equivalent: #{&1}\n"
+            ),
+          else: []
+
       params =
         c.params |> Enum.sort() |> Enum.map_join("\n", fn {k, v} -> "-- #{k} = #{inspect(v)}" end)
 
       settings =
         Enum.map_join(c.settings || [], "\n", fn {k, v} -> "-- setting #{k} = #{inspect(v)}" end)
 
-      Enum.join([c.sql, params, settings], "\n") <> "\n"
+      Enum.join(missing, "") <> Enum.join([sql, params, settings], "\n") <> "\n"
     end)
   end
 end

@@ -10,7 +10,8 @@ defmodule Ket.Query.Executor do
 
   @doc """
   Options: `:conn`, `:query_id`; for the SQL editor also `:username`, `:password`, `:database` (run as that
-  ClickHouse user), `:format` (`rows` is then the raw body) and `ch_message: true` (the ClickHouse message goes into
+  ClickHouse user), `:format` (`rows` is then the raw body), `raw: true` (a query written in the backend's own
+  dialect: no `Ket.Analytics.Dialect.rewrite/2`) and `ch_message: true` (the ClickHouse message goes into
   `details.message`; it can echo the query text, so only for callers who wrote the query).
   """
   @spec run(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}
@@ -24,7 +25,7 @@ defmodule Ket.Query.Executor do
 
     q_opts =
       [conn: conn, settings: settings, timeout: timeout] ++
-        Keyword.take(opts, [:username, :password, :database, :format])
+        Keyword.take(opts, [:username, :password, :database, :format, :raw])
 
     case Ket.Analytics.query({c.sql, c.params}, q_opts) do
       {:ok, r} ->
@@ -58,6 +59,10 @@ defmodule Ket.Query.Executor do
 
   def map_error(%AError{kind: :bad_regex}),
     do: Error.new(:invalid_input, "invalid regular expression")
+
+  # a construct the backend's dialect has no equivalent for (Doris, `Ket.Analytics.Doris.Compat.unsupported/1`)
+  def map_error(%AError{code: "capability_missing", message: m}),
+    do: Error.new(:capability_missing, m)
 
   def map_error(%AError{code: code}),
     do: with_status(Error.new(:query_failed, "query failed", %{ch_code: code}), 502)

@@ -89,10 +89,7 @@ defmodule Ket.Query.Trends do
     WITH #{with_sql}
     SELECT s, bd, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket, v
     FROM (
-      SELECT s, bd, b, v FROM (
-    #{branches |> Enum.reverse() |> Enum.join("\n  UNION ALL\n")}
-      )
-      ORDER BY s, bd, b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
+    #{d().fill("  SELECT s, bd, b, v FROM (\n#{branches |> Enum.reverse() |> Enum.join("\n  UNION ALL\n")}\n  )", ["s", "bd"], "b", u, [{"v", "NULL"}], "  ")}
     )
     """
 

@@ -107,12 +107,7 @@ defmodule Ket.Query.Retention do
           "groupUniqArrayIf((#{pidx(unit, "ts")}, #{Range.bucket_sql(unit, "ts")}), #{sc} AND ts < to_ts)"
       end
 
-    sql = """
-    WITH #{with_sql},
-         least(toTimeZone(toTimeZone(to_ts, {tz:String}) + INTERVAL #{n} #{u}, 'UTC'), now_ts + toIntervalMillisecond(1)) AS ret_to
-    SELECT bd, toUnixTimestamp(c) AS ts, formatDateTime(c, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS cohort,
-           #{pidx(unit, "now_ts")} - #{pidx(unit, "c")} + 1 AS started, cnt
-    FROM (
+    body = """
       SELECT bd, c, sumForEach(hits) AS cnt FROM (
         SELECT bd, st.2 AS c, #{hits(ast.retention)} AS hits
         FROM (
@@ -127,8 +122,16 @@ defmodule Ket.Query.Retention do
           GROUP BY u
         ) #{Ket.Analytics.dialect().array_join("starts", "st")}
       )
-      GROUP BY bd, c
-      ORDER BY bd, c WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
+      GROUP BY bd, c\
+    """
+
+    sql = """
+    WITH #{with_sql},
+         least(toTimeZone(toTimeZone(to_ts, {tz:String}) + INTERVAL #{n} #{u}, 'UTC'), now_ts + toIntervalMillisecond(1)) AS ret_to
+    SELECT bd, toUnixTimestamp(c) AS ts, formatDateTime(c, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS cohort,
+           #{pidx(unit, "now_ts")} - #{pidx(unit, "c")} + 1 AS started, cnt
+    FROM (
+    #{Ket.Analytics.dialect().fill(body, ["bd"], "c", u, [{"cnt", "[]"}], "  ")}
     )
     """
 

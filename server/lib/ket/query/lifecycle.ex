@@ -65,13 +65,7 @@ defmodule Ket.Query.Lifecycle do
     prev = Range.bucket_sql(unit, "#{local} - INTERVAL 1 #{u}")
     next = Range.bucket_sql(unit, "#{local} + INTERVAL 1 #{u}")
 
-    sql = """
-    WITH #{with_sql},
-         from_fill - INTERVAL 1 #{u} AS read_from,
-         #{Range.bucket_sql(unit, "now_ts")} AS run_b
-    SELECT bd, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket,
-           c_new, c_ret, c_res, c_dor, toUInt8(b = run_b) AS running
-    FROM (
+    body = """
       SELECT bd, toTimeZone(st.1, {tz:String}) AS b, countIf(st.2 = 1) AS c_new, countIf(st.2 = 2) AS c_ret,
              countIf(st.2 = 3) AS c_res, countIf(st.2 = 4) AS c_dor
       FROM (
@@ -103,8 +97,20 @@ defmodule Ket.Query.Lifecycle do
         )
       )
       #{Ket.Analytics.dialect().array_join("sts", "st")}
-      GROUP BY bd, b
-      ORDER BY bd, b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
+      GROUP BY bd, b\
+    """
+
+    zero = for c <- ~w(c_new c_ret c_res c_dor), do: {c, "0"}
+    filled = Ket.Analytics.dialect().fill(body, ["bd"], "b", u, zero, "  ")
+
+    sql = """
+    WITH #{with_sql},
+         from_fill - INTERVAL 1 #{u} AS read_from,
+         #{Range.bucket_sql(unit, "now_ts")} AS run_b
+    SELECT bd, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket,
+           c_new, c_ret, c_res, c_dor, toUInt8(b = run_b) AS running
+    FROM (
+    #{filled}
     )
     """
 

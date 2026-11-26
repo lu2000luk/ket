@@ -49,8 +49,15 @@ defmodule Ket.AnalyticsCase do
     end
   end
 
-  @doc "Registered backends, ClickHouse first."
-  def backends, do: Enum.sort_by(Ket.Analytics.names(), &(&1 != :clickhouse))
+  # R-25: Doris has no server in the tests; it is proven by its goldens and the wire-level fakes, not this suite
+  @fakes_only [:doris]
+
+  @doc "Registered backends that run the shared suite, ClickHouse first."
+  def backends,
+    do:
+      Ket.Analytics.names()
+      |> Enum.reject(&(&1 in @fakes_only))
+      |> Enum.sort_by(&(&1 != :clickhouse))
 
   @doc """
   `{backends, module_tags}` for a module limited to `only` (nil: all), under the ExUnit `backend:` filters.

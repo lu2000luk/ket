@@ -340,9 +340,7 @@ defmodule Ket.Query.Web do
     {ses, params} = sessions(q, prep, ctx, params)
     b = &"toDateTime(#{Range.bucket_sql(prep.interval, &1)}, {tz:String})"
 
-    sql = """
-    SELECT toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket, pvs, vis, ses
-    FROM (
+    series = """
       SELECT b, sum(pvs) AS pvs, sum(vis) AS vis, sum(ses) AS ses FROM (
         SELECT #{b.(pv.t)} AS b, toUInt64(#{pv.pvs}) AS pvs, toUInt64(#{pv.vis}) AS vis, toUInt64(0) AS ses
         FROM #{pv.from} WHERE #{pv.where} GROUP BY b
@@ -350,8 +348,13 @@ defmodule Ket.Query.Web do
         SELECT #{b.("st")} AS b, toUInt64(0) AS pvs, toUInt64(0) AS vis, toUInt64(count()) AS ses
         FROM (#{ses}) GROUP BY b
       )
-      GROUP BY b
-      ORDER BY b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{Range.interval_sql(prep.interval)}
+      GROUP BY b\
+    """
+
+    sql = """
+    SELECT toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket, pvs, vis, ses
+    FROM (
+    #{d().fill(series, [], "b", Range.interval_sql(prep.interval), [{"pvs", "0"}, {"vis", "0"}, {"ses", "0"}], "  ")}
     )
     """
 

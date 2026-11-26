@@ -5,11 +5,18 @@ defmodule Ket.Analytics.Dialect.Doris do
   commit path behave the same): strings only through `lit/1`, numbers, dates and UUIDs formatted from their Elixir
   values, never pasted text.
 
-  As built (#196): the fragments follow the 11 §4.3 mapping; #197 owns the three-dialect goldens of every compiler
-  case and reworks the constructs that are not a fragment swap on Doris (`array_join`, `limit_by`, `fill`, `canon`
-  joins, `fold` through the `ket_funnel` UDAF).
+  As built (#196, #197): the fragments follow the 11 §4.3 mapping. The compilers' remaining ClickHouse text is
+  turned into Doris SQL by `rewrite/1` (`Ket.Analytics.Doris.Compat`) when a statement runs, and the Doris goldens
+  record that text. Time values are UTC instants (`DATETIME`, the pools run `time_zone = '+00:00'`); a calendar
+  bucket in the `tz` param is the UTC instant of its local start, like ClickHouse's `DateTime('tz')`. `fill/6` joins
+  a generated bucket grid; `unnest/1` and `limit_by/2` return the ClickHouse forms that `rewrite/1` turns into a
+  `LATERAL VIEW` and a `row_number()` window. Ordered and strict funnels fold through the `ket_funnel` UDAF
+  (`Ket.Query.Funnels`, capability `fold: :udaf`, 11 §7.6). Canonical ids (`ket_canon(…)`) stay for the canon join
+  rewrite of #198.
   """
   @behaviour Ket.Analytics.Dialect
+
+  alias Ket.Analytics.Doris.Compat
 
   @placeholder ~r/'(?:[^'\\]|\\.)*'|\{(\w+):([^{}]+)\}/s
 
@@ -129,13 +136,10 @@ defmodule Ket.Analytics.Dialect.Doris do
   @impl true
   def canon(expr, _canon_fn), do: "coalesce(m.to_user_id, #{expr})"
 
+  # minutes and hours are absolute (ClickHouse buckets them in UTC too); days and longer are local calendar units
   @impl true
-  def time_bucket("minute", x), do: "convert_tz(date_trunc(#{x}, 'minute'), 'UTC', {tz:String})"
-  def time_bucket("hour", x), do: "convert_tz(date_trunc(#{x}, 'hour'), 'UTC', {tz:String})"
-  def time_bucket("day", x), do: "date_trunc(convert_tz(#{x}, 'UTC', {tz:String}), 'day')"
-  def time_bucket("week", x), do: "date_trunc(convert_tz(#{x}, 'UTC', {tz:String}), 'week')"
-  def time_bucket("month", x), do: "date_trunc(convert_tz(#{x}, 'UTC', {tz:String}), 'month')"
-  def time_bucket("year", x), do: "date_trunc(convert_tz(#{x}, 'UTC', {tz:String}), 'year')"
+  def time_bucket(unit, x) when unit in ["minute", "hour"], do: "date_trunc(#{x}, '#{unit}')"
+  def time_bucket(unit, x), do: Compat.bucket_start(x, unit, "{tz:String}")
 
   @impl true
   def period_index("minute", x), do: "cast(floor(unix_timestamp(#{x}) / 60) AS BIGINT)"
@@ -158,10 +162,11 @@ defmodule Ket.Analytics.Dialect.Doris do
   def floor_hour(x), do: "date_trunc(#{x}, 'hour')"
 
   @impl true
-  def start_of_day(x), do: "date_trunc(convert_tz(#{x}, 'UTC', {tz:String}), 'day')"
+  def start_of_day(x), do: Compat.bucket_start(x, "day", "{tz:String}")
 
+  # an instant is the same instant in every zone; functions that take a tz apply it themselves
   @impl true
-  def to_tz(x, tz), do: "convert_tz(#{x}, 'UTC', #{tz})"
+  def to_tz(x, _tz), do: x
 
   @impl true
   def date_diff(unit, a, b), do: "timestampdiff(#{String.upcase(unit)}, #{a}, #{b})"
@@ -209,8 +214,9 @@ defmodule Ket.Analytics.Dialect.Doris do
   @impl true
   def array_join(list, as), do: "LATERAL VIEW explode(#{list}) t_#{as} AS #{as}"
 
+  # a select-list arrayJoin, which `rewrite/1` moves into a LATERAL VIEW of the scope's source
   @impl true
-  def unnest(list), do: "explode(#{list})"
+  def unnest(list), do: "arrayJoin(#{list})"
 
   @impl true
   def list_map(lambda, list), do: "array_map(#{lambda}, #{list})"
@@ -241,12 +247,13 @@ defmodule Ket.Analytics.Dialect.Doris do
   @impl true
   def lag(x, n, default), do: "lag(#{x}, #{n}, #{default})"
 
+  # `rewrite/1` turns it into a row_number() window over the scope (Doris has no LIMIT BY or QUALIFY)
   @impl true
-  def limit_by(n, keys), do: "QUALIFY row_number() OVER (PARTITION BY #{keys}) <= #{n}"
+  def limit_by(n, keys), do: "LIMIT #{n} BY #{keys}"
 
-  # shortcut: no gap filling (empty buckets are missing rows) until #197 joins a numbers() range in the compilers
   @impl true
-  def fill(_from, _to, _step), do: ""
+  def fill(body, keys, col, unit, defaults, indent),
+    do: Compat.fill(body, keys, col, unit, defaults, {"from_fill", "to_fill", indent})
 
   @impl true
   def regex_match(x, re), do: "regexp(#{x}, #{re})"
@@ -292,4 +299,7 @@ defmodule Ket.Analytics.Dialect.Doris do
 
   @impl true
   def explain_estimate(sql), do: "EXPLAIN #{sql}"
+
+  @impl true
+  def rewrite(sql), do: Compat.rewrite(sql)
 end

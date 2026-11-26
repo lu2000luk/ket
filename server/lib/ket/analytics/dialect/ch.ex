@@ -146,7 +146,9 @@ defmodule Ket.Analytics.Dialect.CH do
   def limit_by(n, keys), do: "LIMIT #{n} BY #{keys}"
 
   @impl true
-  def fill(from, to, step), do: "WITH FILL FROM #{from} TO #{to} STEP #{step}"
+  def fill(body, keys, col, unit, _defaults, indent),
+    do:
+      "#{body}\n#{indent}ORDER BY #{Enum.join(keys ++ [col], ", ")} WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{unit}"
 
   @impl true
   def regex_match(x, re), do: "match(#{x}, #{re})"
