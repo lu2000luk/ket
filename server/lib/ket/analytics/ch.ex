@@ -8,7 +8,7 @@ defmodule Ket.Analytics.CH do
   """
   @behaviour Ket.Analytics.Backend
 
-  alias Ket.Analytics.{Capabilities, Error, Result}
+  alias Ket.Analytics.{Backend, Capabilities, Error, Result}
   alias Ket.Analytics.CH.{Editor, Migrator}
 
   # TIMEOUT_EXCEEDED, TOO_MANY_ROWS, TOO_MANY_BYTES, TOO_MANY_ROWS_OR_BYTES, MEMORY_LIMIT_EXCEEDED, QUERY_WAS_CANCELLED,
@@ -91,6 +91,60 @@ defmodule Ket.Analytics.CH do
       Migrator.pending(conn, database: opts[:database]) != []
     rescue
       _ -> true
+    after
+      GenServer.stop(conn)
+    end
+  end
+
+  @impl true
+  def pending_versions(boot) do
+    case boot[:ch_url] do
+      nil -> {:ok, []}
+      url -> with_default_conn(url, &pending_or_all/2)
+    end
+  end
+
+  # a fresh install lacks every version; anything else is a failure
+  defp pending_or_all(conn, opts) do
+    Migrator.pending(conn, database: opts[:database])
+  rescue
+    e in Ch.Error ->
+      if missing_schema?(e), do: Migrator.versions(), else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc "Whether `e` is UNKNOWN_TABLE (60) or UNKNOWN_DATABASE (81): a fresh install, not a connection failure."
+  @spec missing_schema?(term) :: boolean
+  def missing_schema?(%Ch.Error{code: code}), do: code in [60, 81]
+  def missing_schema?(_), do: false
+
+  @impl true
+  def server_info(boot) do
+    case boot[:ch_url] do
+      nil ->
+        {:error, "KET_CH_URL is not set"}
+
+      url ->
+        with_default_conn(url, fn conn, _opts ->
+          %{rows: [[version, now]]} =
+            Ch.query!(conn, "SELECT version(), toUnixTimestamp64Milli(now64(3))", [],
+              timeout: 5_000
+            )
+
+          %{version: version, now: DateTime.from_unix!(now, :millisecond)}
+        end)
+    end
+  end
+
+  defp with_default_conn(url, fun) do
+    opts = Ket.CH.conn_opts(url)
+    {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
+
+    try do
+      {:ok, fun.(conn, opts)}
+    rescue
+      e -> {:error, Exception.message(e)}
+    catch
+      :exit, reason -> {:error, {:exit, reason}}
     after
       GenServer.stop(conn)
     end
@@ -198,19 +252,6 @@ defmodule Ket.Analytics.CH do
     ok(query({sql, %{}}, with_settings(with_conn(opts, :write), mutations_sync: 2)))
   end
 
-  # `properties` is described as `JSON(...)` but sent as `String`
-  @impl true
-  def verify_columns(table, columns, types, opts) do
-    %{rows: rows} = query!({"DESCRIBE TABLE #{table}", %{}}, with_conn(opts, :read))
-
-    actual =
-      for [name, type | _] <- rows,
-          do: {name, if(String.starts_with?(type, "JSON"), do: "String", else: type)}
-
-    expected = Enum.zip(columns, types)
-    if actual == expected, do: :ok, else: {:error, {expected, actual}}
-  end
-
   # ---- reads ----
 
   @impl true
@@ -301,9 +342,10 @@ defmodule Ket.Analytics.CH do
     :exit, _ -> %{}
   end
 
+  # `properties` is described as `JSON(...)` but sent as `String`
   @impl true
   def verify_columns(table, columns, types, opts),
-    do: Ket.Analytics.Backend.verify_described(describe(table, opts), columns, types)
+    do: Backend.verify_described(describe(table, opts), columns, types)
 
   @impl true
   def describe(table, opts) do

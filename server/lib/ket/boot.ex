@@ -39,7 +39,7 @@ defmodule Ket.Boot do
   end
 
   @doc """
-  `ket schema up` (11 §9.1): the boot migrations (app DB, then ClickHouse) under the same lock, whatever the node's
+  `ket schema up` (11 §9.1): the boot migrations (app DB, then the analytics backend) under the same lock, whatever the node's
   roles and `KET_AUTO_MIGRATE`. Needs `Ket.Repo` started when `boot` has an app DB URL.
   """
   @spec migrate_now(keyword) :: :ok
@@ -49,8 +49,8 @@ defmodule Ket.Boot do
   end
 
   @doc """
-  `ket schema status`: the pending versions per configured store, `[{:app_db | :clickhouse, {:ok, versions} |
-  {:error, reason}}]`.
+  `ket schema status`: the pending versions per configured store, `[{:app_db | <analytics backend name>,
+  {:ok, versions} | {:error, reason}}]`.
   """
   @spec pending(keyword) :: [{atom, {:ok, [integer]} | {:error, term}}]
   def pending(boot) do
@@ -61,8 +61,12 @@ defmodule Ket.Boot do
         ],
         else: []
 
-    ch = if boot[:ch_url], do: [clickhouse: Ket.CH.pending_versions(boot[:ch_url])], else: []
-    app ++ ch
+    analytics =
+      if Ket.Analytics.configured?(boot),
+        do: [{Ket.Analytics.backend(boot).name(), Ket.Analytics.pending_versions(boot)}],
+        else: []
+
+    app ++ analytics
   end
 
   # no app DB: nothing shared to lock on

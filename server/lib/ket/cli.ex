@@ -8,13 +8,15 @@ defmodule Ket.CLI do
   (`Ket.CLI.Secrets`), `admin create <email>`, `analytics freeze|unfreeze|status` (through the running node,
   `Ket.CLI.Remote`), `setup`, `version`, `help [command]`.
 
-  A command starts only what it needs (the app DB repo, the ClickHouse client), never the `:ket` application, its
+  A command starts only what it needs (the app DB repo, the analytics client), never the `:ket` application, its
   listeners or roles. A config error (kept by config/runtime.exs under `bin/ket eval`) stops the commands that need
   the config with that message; `help`, `version`, `setup` and `secrets` work without it.
 
   Exit codes: 0 ok, 1 failed, 2 usage error.
   """
-  use Boundary, deps: [Ket.Accounts, Ket.Boot, Ket.CH, Ket.Config, Ket.Repo], exports: [Prompt]
+  use Boundary,
+    deps: [Ket.Accounts, Ket.Analytics, Ket.Boot, Ket.Config, Ket.Repo],
+    exports: [Prompt]
 
   alias Ket.CLI.{Doctor, Migrate, Prompt, Remote, Secrets}
 
