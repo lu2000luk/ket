@@ -270,7 +270,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-meta text-muted-foreground">{label}</span>
-      <span className="font-semibold text-[20px] leading-7 tabular-nums">{value}</span>
+      <span className="text-title tabular-nums">{value}</span>
     </div>
   );
 }
@@ -321,7 +321,7 @@ function QuestionCard({ q, r }: { q: Question | undefined; r: QuestionResult }) 
                 describedBy={describedBy}
                 categories={rows.map(([k]) => k)}
                 series={[{ label: t("fb.count"), values: rows.map(([, n]) => n) }]}
-                height={200}
+                height={140}
               />
             )}
           </ChartFrame>

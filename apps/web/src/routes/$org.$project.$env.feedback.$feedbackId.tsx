@@ -102,7 +102,7 @@ function FeedbackDetail() {
           )
         }
       >
-        <blockquote className="whitespace-pre-wrap break-words border-brand border-s-2 ps-4 text-[15px] leading-6">
+        <blockquote className="whitespace-pre-wrap break-words border-brand border-s-2 ps-4 font-normal text-section leading-6">
           {f.message || <span className="text-muted-foreground">{t("fb.no_message")}</span>}
         </blockquote>
         {f.has_screenshot && <Screenshot f={f} />}
@@ -182,17 +182,21 @@ function Links({ f }: { f: FeedbackItem }) {
           rows={[
             [
               t("fb.url"),
-              f.url && (
-                <a
-                  href={f.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
-                >
-                  {f.url}
-                  <ExternalLink className="size-3" aria-hidden />
-                </a>
-              ),
+              // end-user supplied: only http(s) becomes a link, anything else (javascript:, data:) stays text
+              f.url &&
+                (/^https?:\/\//i.test(f.url) ? (
+                  <a
+                    href={f.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+                  >
+                    {f.url}
+                    <ExternalLink className="size-3" aria-hidden />
+                  </a>
+                ) : (
+                  <span className="break-all">{f.url}</span>
+                )),
             ],
             [
               t("fb.user"),

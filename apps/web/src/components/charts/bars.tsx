@@ -45,7 +45,7 @@ export function Bars({
   const n = categories.length;
   const W = 1000;
   const top = 8;
-  const bottom = 28;
+  const bottom = 2;
   const plotH = height - top - bottom;
 
   // the value range the bars span (stacked: per category, positives and negatives summed separately)
@@ -151,22 +151,24 @@ export function Bars({
                     </rect>
                   );
                 })}
-                {n <= 40 && (
-                  <text
-                    x={c * slot + slot / 2}
-                    y={height - 8}
-                    textAnchor="middle"
-                    fontSize={n > 20 ? 18 : 22}
-                    fill="currentColor"
-                  >
-                    <title>{cat}</title>
-                    {clip(cat, Math.floor(slot / ((n > 20 ? 18 : 22) * 0.6)))}
-                  </text>
-                )}
               </g>
             );
           })}
         </svg>
+        {/* category labels in HTML, not SVG text: the stretched viewBox would scale them off the type scale */}
+        {n <= 40 && (
+          <div
+            className="grid pt-1 text-center text-meta tabular-nums"
+            style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
+          >
+            {categories.map((cat, c) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: categories are positional
+              <span key={c} className="truncate px-0.5" title={cat}>
+                {cat}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       <p className="min-h-5 text-sm tabular-nums" aria-live="polite">
         {active !== null &&

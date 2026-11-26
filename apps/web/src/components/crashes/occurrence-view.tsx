@@ -159,7 +159,7 @@ export function KV({ label, rows }: { label: string; rows: [string, ReactNode][]
   const shown = rows.filter(([, v]) => v !== "" && v != null);
   if (shown.length === 0) return null;
   return (
-    <Table aria-label={label}>
+    <Table aria-label={label} className="table-fixed">
       <TableBody>
         {shown.map(([k, v]) => (
           <TableRow key={k}>
@@ -169,7 +169,9 @@ export function KV({ label, rows }: { label: string; rows: [string, ReactNode][]
             >
               {k}
             </TableHead>
-            <TableCell className="break-all py-1.5 text-mono">{v}</TableCell>
+            <TableCell className="h-auto whitespace-normal py-1.5 text-mono leading-normal [overflow-wrap:anywhere]">
+              {v}
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>

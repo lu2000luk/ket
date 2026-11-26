@@ -442,9 +442,11 @@ export const issuesEn = {
   "crash_settings.ownership_rules": "Ownership rules",
   "crash_settings.preview":
     "Of {sampled} issues seen in the last 24 hours, {moved} would group elsewhere, into {groups} issues.",
-  "crash_settings.preview_go": "Preview",
+  "crash_settings.preview_go": "Preview regrouping",
   "crash_settings.rules_not_array": "Expected a JSON array of objects.",
   "crash_settings.rules_saved": "Rules saved",
+  "crash_settings.save_grouping": "Save grouping rules",
+  "crash_settings.save_ownership": "Save ownership rules",
   "crash_settings.stack_help":
     'JSON array: {"match": {"path_glob", "function_glob", "package"}, "action": "+app" | "-app" | "-group"}',
   "crash_settings.stack_rules": "Stack rules",

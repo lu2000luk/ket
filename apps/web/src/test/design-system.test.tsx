@@ -196,6 +196,13 @@ describe("KpiCard", () => {
     render(<KpiCard label="Events" value={undefined} previous={undefined} error />);
     expect(screen.getByText("Couldn't load")).toBeTruthy();
   });
+
+  it("shows no delta line when the page offers no comparison", () => {
+    const { container, rerender } = render(<KpiCard label="Events" value={5} />);
+    expect(container.textContent).not.toContain("No previous period");
+    rerender(<KpiCard label="Events" value={5} previous={null} />);
+    expect(container.textContent).toContain("No previous period");
+  });
 });
 
 const aiPerms = ["events:read", "ai:read", "flags:read"];

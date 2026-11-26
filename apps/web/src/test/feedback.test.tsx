@@ -470,6 +470,15 @@ describe("feedback detail", () => {
     await findByRole("heading", { name: "Feedback: bug" });
     expect(queryAllByText("hidden")).toEqual([]);
   });
+  it("links the page URL only when it is http(s)", async () => {
+    const a = api({ "feedback.get": () => fb("fbk_1", { url: "javascript:alert(1)" }) });
+    const { findByRole, getByText, queryByRole } = renderRoute(`${BASE}/feedback/fbk_1`, {
+      api: a,
+    });
+    await findByRole("heading", { name: "Feedback: bug" });
+    expect(getByText("javascript:alert(1)").closest("a")).toBeNull();
+    expect(queryByRole("link", { name: /javascript:/ })).toBeNull();
+  });
 });
 
 describe("feedback clusters", () => {

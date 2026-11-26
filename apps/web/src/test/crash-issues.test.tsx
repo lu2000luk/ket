@@ -919,7 +919,7 @@ describe("crash settings additions", () => {
     await user.clear(fp);
     await user.click(fp);
     await user.paste('[{"match": {"type": "ChunkLoadError"}, "fingerprint": ["chunk"]}]');
-    await user.click(await findByRole("button", { name: "Preview" }));
+    await user.click(await findByRole("button", { name: "Preview regrouping" }));
     expect(await findByText(/4 would group elsewhere, into 1 issues/)).toBeTruthy();
     expect(calls(a, "grouping_rules.update")[0]).toEqual({
       env_id: "env_production",

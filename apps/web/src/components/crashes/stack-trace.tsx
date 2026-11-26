@@ -84,7 +84,7 @@ function Mark({ children, title }: { children: string; title?: string }) {
   return (
     <span
       title={title}
-      className="inline-flex h-4 shrink-0 items-center rounded-sm border px-1 font-sans text-[11px] text-muted-foreground leading-none"
+      className="inline-flex h-4 shrink-0 items-center rounded-sm border px-1 font-sans text-micro text-muted-foreground leading-none"
     >
       {children}
     </span>
