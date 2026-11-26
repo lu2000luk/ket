@@ -11,7 +11,8 @@ defmodule Ket.Analytics.DuckDB.Owner do
   linked in).
 
   Options: `:name` (default `#{inspect(__MODULE__)}`), `:path` (required), `:database` (schema, default `ket`),
-  `:memory_limit` (`"4GB"`, default half the cgroup or RAM limit), `:threads` (default schedulers online).
+  `:memory_limit` (`"4GB"`, default half the cgroup or RAM limit), `:threads` (default schedulers online),
+  `:read_only` (open the file `READ_ONLY`, e.g. a `ket migrate` source: every write fails, nothing is created).
   """
   use GenServer
 
@@ -80,7 +81,7 @@ defmodule Ket.Analytics.DuckDB.Owner do
   # sobelow_skip ["Traversal.FileModule"]
   def open(opts) do
     path = Keyword.fetch!(opts, :path)
-    File.mkdir_p!(Path.dirname(path))
+    if !opts[:read_only], do: File.mkdir_p!(Path.dirname(path))
 
     with {:ok, config} <- config(opts),
          {:ok, db} <- Duckdbex.open(path, config),
@@ -114,7 +115,8 @@ defmodule Ket.Analytics.DuckDB.Owner do
       {"memory_limit", opts[:memory_limit] || default_memory()},
       {"autoinstall_known_extensions", false},
       {"autoload_known_extensions", false},
-      {"temp_directory", Path.join(Path.dirname(Keyword.fetch!(opts, :path)), "duckdb_tmp")}
+      {"temp_directory", Path.join(Path.dirname(Keyword.fetch!(opts, :path)), "duckdb_tmp")},
+      {"access_mode", if(opts[:read_only], do: "READ_ONLY")}
     ]
 
     Enum.reduce_while(settings, {:ok, config}, fn
@@ -171,7 +173,7 @@ defmodule Ket.Analytics.DuckDB.Owner do
     else
       case open(opts) do
         {:ok, {db, conn}} ->
-          {:ok, _} = Duckdbex.query(conn, "CREATE SCHEMA IF NOT EXISTS #{schema}")
+          create_schema(conn, schema, opts[:read_only])
           setup!(conn, schema)
           :persistent_term.put({__MODULE__, self()}, {db, schema, Keyword.fetch!(opts, :path)})
           {:ok, %{db: db, conn: conn, schema: schema}}
@@ -180,6 +182,14 @@ defmodule Ket.Analytics.DuckDB.Owner do
           {:stop, {:duckdb_open, reason}}
       end
     end
+  end
+
+  # a READ_ONLY file cannot take the CREATE SCHEMA (a `ket migrate` source already has it)
+  defp create_schema(_conn, _schema, true), do: :ok
+
+  defp create_schema(conn, schema, _read_only) do
+    {:ok, _} = Duckdbex.query(conn, "CREATE SCHEMA IF NOT EXISTS #{schema}")
+    :ok
   end
 
   @impl true
