@@ -81653,7 +81653,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a dashboard's name, description, tiles (the whole list, in layout order) or variables; fields not\npassed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n",
+        "description": "Changes a dashboard's name, description, tiles (the whole list, in layout order) or variables; fields not\npassed are kept. dashboards.add_tile, dashboards.remove_tile and dashboards.layout_update change one part.\n`expected_updated_at` makes the write conditional: a dashboard changed since that read fails with conflict.\n",
         "operationId": "dashboards.update",
         "parameters": [
           {
@@ -81689,6 +81689,13 @@
                 "properties": {
                   "description": {
                     "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expected_updated_at": {
+                    "description": "the updated_at last read: a dashboard changed since is refused (conflict)",
+                    "format": "date-time",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null

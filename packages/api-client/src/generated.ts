@@ -9299,6 +9299,8 @@ export interface Ops {
   "dashboards.update": {
     input: {
       description?: string;
+      /** the updated_at last read: a dashboard changed since is refused (conflict) */
+      expected_updated_at?: string;
       /** `dsh_` id */
       id: string;
       name?: string;
