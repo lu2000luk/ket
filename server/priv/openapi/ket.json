@@ -78546,11 +78546,13 @@
                         "description": "scratch: the run context {kind, id}",
                         "properties": {
                           "id": {
+                            "maxLength": 200,
                             "type": "string",
                             "x-struct": null,
                             "x-validate": null
                           },
                           "kind": {
+                            "maxLength": 32,
                             "type": "string",
                             "x-struct": null,
                             "x-validate": null
@@ -78597,6 +78599,7 @@
                       },
                       "script_id": {
                         "description": "script: `scr_...`",
+                        "maxLength": 200,
                         "type": "string",
                         "x-struct": null,
                         "x-validate": null
@@ -81222,11 +81225,13 @@
                         "description": "scratch: the run context {kind, id}",
                         "properties": {
                           "id": {
+                            "maxLength": 200,
                             "type": "string",
                             "x-struct": null,
                             "x-validate": null
                           },
                           "kind": {
+                            "maxLength": 32,
                             "type": "string",
                             "x-struct": null,
                             "x-validate": null
@@ -81273,6 +81278,7 @@
                       },
                       "script_id": {
                         "description": "script: `scr_...`",
+                        "maxLength": 200,
                         "type": "string",
                         "x-struct": null,
                         "x-validate": null
