@@ -299,6 +299,7 @@ const BY_SCHEMA: Record<string, (over?: Over) => Obj> = {
   SurveyContext: (o) =>
     base(merge({ survey: { id: id("svy"), key: "nps" }, answers: {}, user: user() }, o)),
   AiRequestContext: aiRequest,
+  ResolveAliasContext: (o) => aiRequest(merge({ alias: "default" }, o)),
   BeforeSendContext: (o) => aiRequest(merge({ model: { alias: "default" } }, o)),
   AiErrorContext: (o) =>
     aiRequest(

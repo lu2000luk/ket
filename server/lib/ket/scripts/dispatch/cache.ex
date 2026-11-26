@@ -65,7 +65,7 @@ defmodule Ket.Scripts.Dispatch.Cache do
   # sha1 is the key R-27 names: a cache key over Ket's own data, not a security boundary
   # sobelow_skip ["Crypto.WeakHash"]
   def key(h, t, ctx, s) do
-    with {:ok, fp} <- fingerprint(h.deps, ctx, s.env_id, flag_hook(s)) do
+    with {:ok, fp} <- fingerprint(implicit_deps(s.hook, h.deps), ctx, s.env_id, flag_hook(s)) do
       bin =
         :erlang.term_to_binary(
           {t.version_key, s.hook, h[:reg_index] || 0, s.env_id, fp},
@@ -75,6 +75,10 @@ defmodule Ket.Scripts.Dispatch.Cache do
       {:ok, :crypto.hash(:sha, bin)}
     end
   end
+
+  # resolveAlias's alias is its primary input (04 §7.3b): always part of the key, declared or not
+  defp implicit_deps("ai.onRequest.resolveAlias", deps), do: Enum.uniq(["input.alias" | deps])
+  defp implicit_deps(_hook, deps), do: deps
 
   @doc """
   SHA-256 of the canonical JSON of `%{path => value}` for `deps`, the values as `ctx` carries them (string or

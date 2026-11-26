@@ -418,7 +418,8 @@ function makeUser(inv, snap) {
     unsetProps: (keys) => inv.call("users.set_props", { user, unset: [...keys] }).then(() => void 0)
   };
 }
-var modelId = (m) => typeof m === "string" ? m : m.alias ?? m.id;
+var modelId = (m) => typeof m === "string" ? m : m.id ?? m.alias;
+var aliasName = (m) => typeof m === "string" ? m : m.alias ?? m.id;
 var crashFx = {
   setPriority: (v) => ({ t: "crash.set_priority", v }),
   addTags: (tags) => ({ t: "crash.add_tags", tags }),
@@ -865,7 +866,7 @@ var utils = {
     const inv = cur();
     const { mode, input, instructions, timeoutMs, cacheTtlMs } = req;
     const sel = mode === "pickModel" ? { candidates: req.models.models ?? req.models } : mode === "classify" ? { labels: req.labels } : { question: req.question };
-    if (sel.candidates) sel.candidates = sel.candidates.map((m) => modelId(m));
+    if (sel.candidates) sel.candidates = sel.candidates.map((m) => aliasName(m));
     try {
       const r = await inv.call("ai.smart_decide", {
         mode,
@@ -956,6 +957,7 @@ var ai = defs(
       {},
       {
         initialPickModel: "ai.onRequest.initialPickModel",
+        resolveAlias: "ai.onRequest.resolveAlias",
         beforeSend: "ai.onRequest.beforeSend",
         onError: "ai.onRequest.onError"
       }
