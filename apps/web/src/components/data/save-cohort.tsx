@@ -3,6 +3,7 @@
 // drop-off, a retention cell). Insight pages reuse this with `source.kind = "insight"`.
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -100,10 +101,14 @@ export function SaveCohortDialog({
               <FieldLabel>{t("cohorts.name")}</FieldLabel>
               <Input name="name" required maxLength={200} />
             </Field>
-            <Field>
-              <FieldLabel>{t("cohorts.description")}</FieldLabel>
-              <Textarea name="description" rows={2} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("cohorts.description")}>
+                <Field>
+                  <FieldLabel>{t("cohorts.description")}</FieldLabel>
+                  <Textarea name="description" rows={2} />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}

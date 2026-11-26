@@ -144,6 +144,7 @@ describe("definitions and properties", () => {
     const tags = await findByRole("textbox", { name: "Tags" });
     await user.clear(tags);
     await user.type(tags, "revenue, core");
+    await user.click(await findByRole("button", { name: "Hidden" }));
     await user.click(await findByRole("switch", { name: "hidden" }));
     await user.click(await findByRole("button", { name: "Save" }));
     await waitFor(() =>

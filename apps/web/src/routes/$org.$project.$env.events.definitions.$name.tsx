@@ -4,6 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { EventTable } from "@/components/data/event-table";
 import { PageHeader } from "@/components/data/parts";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -158,12 +159,7 @@ function DefinitionForm({
           <fieldset disabled={!canWrite} className="flex flex-col gap-4">
             <Field>
               <FieldLabel>{t("defs.description")}</FieldLabel>
-              <Textarea name="description" rows={3} defaultValue={def.description ?? ""} />
-            </Field>
-            <Field>
-              <FieldLabel>{t("defs.tags")}</FieldLabel>
-              <Input name="tags" defaultValue={(def.tags ?? []).join(", ")} />
-              <FieldDescription>{t("def.tags_help")}</FieldDescription>
+              <Textarea name="description" rows={2} defaultValue={def.description ?? ""} />
             </Field>
             <div className="flex items-center gap-2 text-sm">
               <Switch
@@ -173,10 +169,25 @@ function DefinitionForm({
               />
               {t("def.verified_help")}
             </div>
-            <div className="flex items-center gap-2 text-sm">
-              <Switch checked={hidden} onCheckedChange={setHidden} aria-label={t("defs.hidden")} />
-              {t("def.hidden_help")}
-            </div>
+            <OptionalFields>
+              <OptionalField label={t("defs.tags")} set={(def.tags ?? []).length > 0}>
+                <Field>
+                  <FieldLabel>{t("defs.tags")}</FieldLabel>
+                  <Input name="tags" defaultValue={(def.tags ?? []).join(", ")} />
+                  <FieldDescription>{t("def.tags_help")}</FieldDescription>
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("def.hidden")} set={!!def.hidden}>
+                <div className="flex items-center gap-2 text-sm">
+                  <Switch
+                    checked={hidden}
+                    onCheckedChange={setHidden}
+                    aria-label={t("defs.hidden")}
+                  />
+                  {t("def.hidden_help")}
+                </div>
+              </OptionalField>
+            </OptionalFields>
           </fieldset>
           {error && (
             <p role="alert" className="text-destructive-foreground text-sm">

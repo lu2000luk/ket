@@ -3,6 +3,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { EnvLink, Page, PageHeader, StatusBadge, useBase, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -344,21 +345,30 @@ function NewScript({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
             <Field>
               <FieldLabel>{t("scripts.name")}</FieldLabel>
               <Input value={name} onChange={(e) => setName(e.target.value)} required />
+              {slug === "" && autoSlug !== "" && (
+                <FieldDescription className="font-mono">{autoSlug}</FieldDescription>
+              )}
             </Field>
-            <Field>
-              <FieldLabel>{t("scripts.slug")}</FieldLabel>
-              <Input
-                value={slug}
-                placeholder={autoSlug}
-                onChange={(e) => setSlug(e.target.value)}
-                pattern="[a-z0-9_-]+"
-              />
-              <FieldDescription>{t("scripts.slug_body")}</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel>{t("scripts.description_label")}</FieldLabel>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("scripts.slug")}>
+                <Field>
+                  <FieldLabel>{t("scripts.slug")}</FieldLabel>
+                  <Input
+                    value={slug}
+                    placeholder={autoSlug}
+                    onChange={(e) => setSlug(e.target.value)}
+                    pattern="[a-z0-9_-]+"
+                  />
+                  <FieldDescription>{t("scripts.slug_body")}</FieldDescription>
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("scripts.description_label")}>
+                <Field>
+                  <FieldLabel>{t("scripts.description_label")}</FieldLabel>
+                  <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   Json,
   JsonField,
@@ -416,16 +417,10 @@ function NewElixirHook({
             <DialogTitle>{t("elixir.new")}</DialogTitle>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-3">
-              <Field>
-                <FieldLabel>{t("elixir.slug")}</FieldLabel>
-                <Input value={slug} onChange={(e) => setSlug(e.target.value)} required />
-              </Field>
-              <Field>
-                <FieldLabel>{t("elixir.file")}</FieldLabel>
-                <Input value={file} onChange={(e) => setFile(e.target.value)} required />
-              </Field>
-            </div>
+            <Field>
+              <FieldLabel>{t("elixir.slug")}</FieldLabel>
+              <Input value={slug} onChange={(e) => setSlug(e.target.value)} required />
+            </Field>
             <Field className="w-full">
               <FieldLabel>{t("elixir.source")}</FieldLabel>
               <Textarea
@@ -436,10 +431,20 @@ function NewElixirHook({
                 spellCheck={false}
               />
             </Field>
-            <Field className="w-full">
-              <FieldLabel>{t("editor.message")}</FieldLabel>
-              <Input value={message} onChange={(e) => setMessage(e.target.value)} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("elixir.file")}>
+                <Field>
+                  <FieldLabel>{t("elixir.file")}</FieldLabel>
+                  <Input value={file} onChange={(e) => setFile(e.target.value)} required />
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("editor.message")}>
+                <Field className="w-full">
+                  <FieldLabel>{t("editor.message")}</FieldLabel>
+                  <Input value={message} onChange={(e) => setMessage(e.target.value)} />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {result && result.status !== "ready" && <Json value={result.diagnostics ?? []} />}
           </DialogPanel>
           <DialogFooter>

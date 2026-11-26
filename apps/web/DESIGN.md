@@ -84,6 +84,13 @@ this density).
 - **Motion:** `--ease-out: cubic-bezier(.23,1,.32,1)`. Hover/press 120ms, popover/menu/drawer 160–200ms (scale from
   .96 + fade, origin at the trigger), dialog ≤ 250ms. Only `transform`/`opacity`, never `transition: all`. No motion
   on keyboard actions, the command palette, tables or live data. Press: `scale(.97)`. Respect reduced motion.
+  **Motion has a purpose** (owner, Linear pass): animate only to show where something went (a menu from its
+  trigger, a sheet from its edge, a dialog) or to confirm a state change (a switch thumb, a toast replay, a
+  segmented thumb, a save bar fading in, a stale result dimming). Everything else is still: navigation tabs and
+  their underline, row and nav hover, focus rings (`:focus-visible` is keyboard-driven, so no `transition-shadow`
+  on controls), icon reveals on hover. Fades replace slides where the fade carries the meaning; nothing loops except
+  a loading skeleton. `prefers-reduced-motion` cuts every animation and transition to 0.01ms in `styles.css`;
+  components also add `motion-reduce:` where they set their own duration.
 
 ## Layout
 
@@ -223,6 +230,30 @@ this density).
   level colors, sticky filters.
 - **Agent panel:** right-hand panel; proposals shown as diffs or Op previews with Approve/Reject, a visible run
   timeline, undo for applied actions.
+
+### Opinionated forms
+
+The form decides how the work is done (owner, Linear pass). Rules for every create/edit form and dialog:
+
+- **Rare fields are hidden until set.** A field most people leave empty sits behind a `+ <label>` chip
+  (`components/optional-field.tsx`: `OptionalFields` around `OptionalField label set`); the chip row comes last,
+  opened fields stack above it, focused. `set` is true when the field has a value, and also when it is invalid, so
+  an error is never hidden. Hidden fields stay mounted (`hidden`), so defaults still reach `FormData`.
+  `SettingsForm` takes `optional: true` on a `FieldSpec` for the same thing.
+- **What counts as rare:** descriptions, tags, references, notes and commit/deploy reasons; tuning numbers with
+  good defaults (pool size, timeouts, concurrency, poll interval, path prefixes, CSV column); expiry and deadline
+  dates that default to "none" or a legal default; secondary switches whose default is right for most (permanent
+  flag, client-visible, hidden from pickers, digests, sample previews, key surfaces and IP allowlists). The fields
+  that define the object (name, type, kind, target, value, rules) are always visible.
+- **Derive instead of asking.** Keys and slugs come from the name and show under it in mono; the key input is
+  behind its chip (opened automatically when the derived key is invalid). A git remote's kind comes from its URL,
+  a CSV's delimiter from its header line; the picker is a chip for when the guess is wrong.
+- **Size says how much to write.** Names, keys, reasons and references are one line (`Input`). Descriptions,
+  notes and comments are a two-line `Textarea rows={2}` that grows; `rows` sets the starting height (the
+  textarea uses `field-sizing: content`, which would otherwise ignore it). Only long content gets a big box: code,
+  JSON, CSV and allowlists (`rows` 6–14).
+- **One responsible owner** where the model has one (flag owner): a single member, never a list.
+- Inline toolbars (filters, upload rows, one-field action rows) stay flat: no chips there.
 
 ## Theming
 

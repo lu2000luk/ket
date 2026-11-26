@@ -6,6 +6,7 @@ import { Pencil } from "lucide-react";
 import { type FormEvent, useDeferredValue, useState } from "react";
 import { Choice, LoadMore, PageHeader } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -272,14 +273,21 @@ function RenameDialog({
                 placeholder="Company"
               />
             </Field>
-            <Field>
-              <FieldLabel>{t("groups.display_name_plural")}</FieldLabel>
-              <Input
-                name="display_name_plural"
-                defaultValue={type.display_name_plural ?? ""}
-                placeholder="Companies"
-              />
-            </Field>
+            <OptionalFields>
+              <OptionalField
+                label={t("groups.display_name_plural")}
+                set={!!type.display_name_plural}
+              >
+                <Field>
+                  <FieldLabel>{t("groups.display_name_plural")}</FieldLabel>
+                  <Input
+                    name="display_name_plural"
+                    defaultValue={type.display_name_plural ?? ""}
+                    placeholder="Companies"
+                  />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}

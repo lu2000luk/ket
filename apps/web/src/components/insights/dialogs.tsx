@@ -1,6 +1,7 @@
 // Dialogs of the insight pages: save (name, description), save users as a cohort (`cohorts.create_from_insight`)
 // and a confirm for destructive actions (delete, clear the cache).
 import { type FormEvent, useEffect, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -75,10 +76,19 @@ export function SaveDialog({
               <FieldLabel>{t("insights.name")}</FieldLabel>
               <Input name="name" defaultValue={initialName} required maxLength={200} autoFocus />
             </Field>
-            <Field>
-              <FieldLabel>{t("insights.description")}</FieldLabel>
-              <Textarea name="description" defaultValue={initialDescription} maxLength={1000} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("insights.description")} set={initialDescription !== ""}>
+                <Field>
+                  <FieldLabel>{t("insights.description")}</FieldLabel>
+                  <Textarea
+                    name="description"
+                    rows={2}
+                    defaultValue={initialDescription}
+                    maxLength={1000}
+                  />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}

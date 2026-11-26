@@ -5,6 +5,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { type FormEvent, useDeferredValue, useState } from "react";
 import { Choice, Confirm, PageHeader } from "@/components/data/parts";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -243,16 +244,26 @@ function PropertyDialog({
           <DialogPanel className="flex flex-col gap-4">
             <Field>
               <FieldLabel>{t("defs.description")}</FieldLabel>
-              <Textarea name="description" rows={3} defaultValue={prop.description ?? ""} />
+              <Textarea name="description" rows={2} defaultValue={prop.description ?? ""} />
             </Field>
-            <Field>
-              <FieldLabel>{t("defs.tags")}</FieldLabel>
-              <Input name="tags" defaultValue={(prop.tags ?? []).join(", ")} />
-            </Field>
-            <Label className="flex cursor-pointer items-center font-normal gap-2 text-sm">
-              <Switch checked={hidden} onCheckedChange={setHidden} aria-label={t("defs.hidden")} />
-              {t("def.hidden_help")}
-            </Label>
+            <OptionalFields>
+              <OptionalField label={t("defs.tags")} set={(prop.tags ?? []).length > 0}>
+                <Field>
+                  <FieldLabel>{t("defs.tags")}</FieldLabel>
+                  <Input name="tags" defaultValue={(prop.tags ?? []).join(", ")} />
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("def.hidden")} set={!!prop.hidden}>
+                <Label className="flex cursor-pointer items-center font-normal gap-2 text-sm">
+                  <Switch
+                    checked={hidden}
+                    onCheckedChange={setHidden}
+                    aria-label={t("defs.hidden")}
+                  />
+                  {t("def.hidden_help")}
+                </Label>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}

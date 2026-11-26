@@ -23,7 +23,7 @@ export function Textarea({
       className={
         cn(
           !unstyled &&
-            "relative inline-grid w-full rounded-lg border border-input bg-background not-dark:bg-clip-padding text-sm ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] has-focus-visible:has-aria-invalid:border-destructive/64 has-focus-visible:has-aria-invalid:ring-destructive/16 has-aria-invalid:border-destructive/36 has-focus-visible:border-ring has-disabled:opacity-64 has-focus-visible:ring-[3px] dark:has-aria-invalid:ring-destructive/24",
+            "relative inline-grid w-full rounded-lg border border-input bg-background not-dark:bg-clip-padding text-sm ring-ring/24 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] has-focus-visible:has-aria-invalid:border-destructive/64 has-focus-visible:has-aria-invalid:ring-destructive/16 has-aria-invalid:border-destructive/36 has-focus-visible:border-ring has-disabled:opacity-64 has-focus-visible:ring-[3px] dark:has-aria-invalid:ring-destructive/24",
           className,
         ) || undefined
       }
@@ -48,6 +48,13 @@ export function Textarea({
             )}
             data-slot="textarea"
             {...mergeProps(defaultProps, props)}
+            // DESIGN.md "Opinionated forms": `rows` sets the starting height (field-sizing ignores it), so the box
+            // signals how much to write; it still grows with its content.
+            style={
+              props.rows
+                ? { minHeight: `calc(${props.rows}lh + 14px)`, ...props.style }
+                : props.style
+            }
           />
         )}
       />

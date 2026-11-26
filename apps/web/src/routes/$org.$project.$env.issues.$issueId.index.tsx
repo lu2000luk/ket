@@ -573,7 +573,7 @@ function ActivityLog({
           <Field>
             <FieldLabel>{t("issues.comment")}</FieldLabel>
             <Textarea
-              rows={3}
+              rows={2}
               maxLength={10_000}
               value={text}
               onChange={(e) => setText(e.target.value)}

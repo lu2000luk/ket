@@ -1,6 +1,7 @@
 // Review before a state change (flags.update / copy_state / restore_revision): the `flags.dry_run` of the change —
 // field diff plus sample users and contexts before and after — then the confirm. Production gets the red style.
 import { useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { QueryError } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -119,42 +120,46 @@ export function ReviewDialog({
           ) : (
             <DiffView changes={q.data.changes} label={t("flags.review_changes")} />
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field>
-              <FieldLabel>{t("flags.sample_users")}</FieldLabel>
-              <Input
-                value={usersText}
-                onChange={(e) => setUsersText(e.target.value)}
-                placeholder="u_1, u_2"
-              />
-              <FieldDescription>{t("flags.sample_users_help")}</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel>{t("flags.sample_contexts")}</FieldLabel>
-              <JsonInput
-                label={t("flags.sample_contexts")}
-                value={contexts}
-                onChange={setContexts}
-                onValidity={setContextsOk}
-                rows={3}
-              />
-            </Field>
-          </div>
-          <div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!contextsOk || !Array.isArray(contexts)}
-              onClick={() =>
-                setSamples({
-                  app_user_ids: parseIds(usersText),
-                  contexts: Array.isArray(contexts) ? contexts : [],
-                })
-              }
-            >
-              {t("flags.sample_run")}
-            </Button>
-          </div>
+          <OptionalFields>
+            <OptionalField label={t("flags.sample_users")}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel>{t("flags.sample_users")}</FieldLabel>
+                  <Input
+                    value={usersText}
+                    onChange={(e) => setUsersText(e.target.value)}
+                    placeholder="u_1, u_2"
+                  />
+                  <FieldDescription>{t("flags.sample_users_help")}</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel>{t("flags.sample_contexts")}</FieldLabel>
+                  <JsonInput
+                    label={t("flags.sample_contexts")}
+                    value={contexts}
+                    onChange={setContexts}
+                    onValidity={setContextsOk}
+                    rows={3}
+                  />
+                </Field>
+              </div>
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!contextsOk || !Array.isArray(contexts)}
+                  onClick={() =>
+                    setSamples({
+                      app_user_ids: parseIds(usersText),
+                      contexts: Array.isArray(contexts) ? contexts : [],
+                    })
+                  }
+                >
+                  {t("flags.sample_run")}
+                </Button>
+              </div>
+            </OptionalField>
+          </OptionalFields>
           {q.data?.samples && q.data.samples.length > 0 && (
             <>
               <p className="text-sm">{t("flags.sample_changed", { n: q.data.changed ?? 0 })}</p>

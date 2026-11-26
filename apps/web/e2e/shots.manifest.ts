@@ -18,6 +18,8 @@ export interface Shot {
   waitFor?: string;
   /** localStorage entries set before the app loads (sidebar pins, rail, collapsed sections) */
   storage?: Record<string, string>;
+  /** buttons (accessible names) clicked in order once the page is loaded: open a dialog, a chip, a menu */
+  click?: string[];
 }
 
 const env = (slug: string, kind: string) => ({
@@ -287,5 +289,16 @@ export const SHOTS: Shot[] = [
       },
     },
   },
+  // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
+  ...[
+    ["new-flag", ["New flag"]],
+    ["new-flag-description", ["New flag", "Description"]],
+  ].map(([name, click]) => ({
+    area: "forms",
+    name: name as string,
+    route: "/acme/app/production/flags",
+    ops: { "flags.list": { flags: [], next: null } },
+    click: click as string[],
+  })),
   { area: "gallery", name: "components", route: "/spike/gallery" },
 ];

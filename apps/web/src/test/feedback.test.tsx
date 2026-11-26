@@ -526,6 +526,10 @@ describe("surveys", () => {
     await user.click(await findByRole("button", { name: "New survey" }));
     const dialog = await findByRole("dialog");
     await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Checkout CSAT");
+    // the key is derived from the name and shown under it; its input stays behind the "Key" chip
+    expect(within(dialog).getByText("checkout-csat")).toBeTruthy();
+    expect(within(dialog).queryByRole("textbox", { name: "Key" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Key" }));
     expect((within(dialog).getByRole("textbox", { name: "Key" }) as HTMLInputElement).value).toBe(
       "checkout-csat",
     );
@@ -562,6 +566,9 @@ describe("surveys", () => {
     await user.click(getByRole("button", { name: "Add question" }));
     const q3 = getByRole("region", { name: "Question 3" });
     await user.type(within(q3).getByRole("textbox", { name: "Prompt" }), "Happy?");
+    await user.click(
+      within(q3).getByRole("button", { name: "Own sentiment options for this question" }),
+    );
     await user.click(
       within(q3).getByRole("switch", { name: "Question 3 has its own sentiment options" }),
     );

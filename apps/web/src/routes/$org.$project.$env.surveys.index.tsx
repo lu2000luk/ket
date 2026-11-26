@@ -6,6 +6,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -250,20 +251,9 @@ function NewSurvey({ onClose }: { onClose: () => void }) {
                 maxLength={200}
                 onChange={(e) => setName(e.target.value)}
               />
-            </Field>
-            <Field>
-              <FieldLabel>{t("fb.survey_key")}</FieldLabel>
-              <Input
-                value={shownKey}
-                required
-                className="font-mono"
-                pattern="[a-z][a-z0-9_\-]{0,63}"
-                onChange={(e) => {
-                  setKeyTouched(true);
-                  setKey(e.target.value);
-                }}
-              />
-              <FieldDescription>{t("fb.survey_key_help")}</FieldDescription>
+              {!keyTouched && shownKey !== "" && (
+                <FieldDescription className="font-mono">{shownKey}</FieldDescription>
+              )}
             </Field>
             <Field>
               <FieldLabel>{t("fb.template")}</FieldLabel>
@@ -278,6 +268,27 @@ function NewSurvey({ onClose }: { onClose: () => void }) {
                 onChange={setTemplate}
               />
             </Field>
+            <OptionalFields>
+              <OptionalField
+                label={t("fb.survey_key")}
+                set={shownKey !== "" && !/^[a-z][a-z0-9_-]{0,63}$/.test(shownKey)}
+              >
+                <Field>
+                  <FieldLabel>{t("fb.survey_key")}</FieldLabel>
+                  <Input
+                    value={shownKey}
+                    required
+                    className="font-mono"
+                    pattern="[a-z][a-z0-9_\-]{0,63}"
+                    onChange={(e) => {
+                      setKeyTouched(true);
+                      setKey(e.target.value);
+                    }}
+                  />
+                  <FieldDescription>{t("fb.survey_key_help")}</FieldDescription>
+                </Field>
+              </OptionalField>
+            </OptionalFields>
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

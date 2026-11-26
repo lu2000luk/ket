@@ -114,7 +114,7 @@ function ScriptLayout() {
               key={tab.to}
               to={`${href}${tab.to}` as "/"}
               activeOptions={{ exact: tab.to === "", includeSearch: false }}
-              className="-mb-px shrink-0 whitespace-nowrap border-transparent border-b-2 px-3 py-2 text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:border-primary data-[status=active]:text-foreground"
+              className="-mb-px shrink-0 whitespace-nowrap border-transparent border-b-2 px-3 py-2 text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:border-primary data-[status=active]:text-foreground"
             >
               {t(tab.label)}
             </Link>

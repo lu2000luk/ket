@@ -3,6 +3,7 @@
 // confirm button for destructive or egress Ops.
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader } from "@/components/page";
 import { QueryError } from "@/components/states";
 import { StatusBadge as SharedStatusBadge } from "@/components/status-badge";
@@ -177,6 +178,8 @@ export interface FieldSpec {
   /** number: input step; default "any" so fractions pass the browser's constraint check */
   step?: number | "any";
   placeholder?: string;
+  /** rarely used: hidden behind a "+ <label>" chip until it has a value (DESIGN.md "Opinionated forms") */
+  optional?: boolean;
 }
 
 type Draft = Record<string, string | boolean>;
@@ -287,16 +290,39 @@ export function SettingsForm({
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
-      {fields.map((f) => (
-        <FieldInput
-          key={f.name}
-          spec={f}
-          value={draft[f.name]}
-          error={errors[f.name]}
-          disabled={disabled}
-          onChange={(v) => set(f.name, v)}
-        />
-      ))}
+      {fields
+        .filter((f) => !f.optional)
+        .map((f) => (
+          <FieldInput
+            key={f.name}
+            spec={f}
+            value={draft[f.name]}
+            error={errors[f.name]}
+            disabled={disabled}
+            onChange={(v) => set(f.name, v)}
+          />
+        ))}
+      {fields.some((f) => f.optional) && (
+        <OptionalFields>
+          {fields
+            .filter((f) => f.optional)
+            .map((f) => (
+              <OptionalField
+                key={f.name}
+                label={f.label}
+                set={(draft[f.name] !== "" && draft[f.name] !== false) || !!errors[f.name]}
+              >
+                <FieldInput
+                  spec={f}
+                  value={draft[f.name]}
+                  error={errors[f.name]}
+                  disabled={disabled}
+                  onChange={(v) => set(f.name, v)}
+                />
+              </OptionalField>
+            ))}
+        </OptionalFields>
+      )}
       {!disabled && (
         <div>
           <Button type="submit" loading={pending}>

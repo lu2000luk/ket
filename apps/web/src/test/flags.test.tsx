@@ -202,6 +202,7 @@ describe("flag targeting (05 §4.4)", () => {
     await user.click(await findByRole("button", { name: "Review and save" }));
     const dialog = await findByRole("dialog");
     expect(await within(dialog).findByRole("table", { name: "Changed fields" })).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Sample users" }));
     await user.type(within(dialog).getByLabelText("Sample users"), "u_1");
     await user.click(within(dialog).getByRole("button", { name: "Check samples" }));
     expect(
