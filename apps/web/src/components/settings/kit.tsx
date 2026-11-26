@@ -2,6 +2,7 @@
 // boundary, a field-spec form that sends only the changed fields (so each save is one tidy audit row), and a
 // confirm button for destructive or egress Ops.
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
+import { Ellipsis, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import {
   type Crumb,
@@ -25,6 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import {
   Select,
   SelectItem,
@@ -710,6 +712,63 @@ export function ConfirmButton({
         confirmLabel={confirmLabel}
         onConfirm={onConfirm}
         destructive={!(variant === "outline" || variant === "default" || variant === "ghost")}
+        typed={typed}
+      />
+    </>
+  );
+}
+
+/**
+ * A page header's destructive action (DESIGN.md "Page header": destructive actions live in the `⋯` menu, never as
+ * loose red buttons): an icon menu with the one destructive item, confirmed like ConfirmButton.
+ */
+export function DangerMenu({
+  label,
+  title,
+  description,
+  onConfirm,
+  pending,
+  typed,
+}: {
+  label: string;
+  title: string;
+  description: string;
+  onConfirm: () => void;
+  pending?: boolean;
+  typed?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              size="icon"
+              variant="ghost"
+              loading={pending}
+              aria-label={t("settings.more_actions")}
+              title={t("settings.more_actions")}
+            />
+          }
+        >
+          <Ellipsis aria-hidden />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem variant="destructive" onClick={() => setOpen(true)}>
+            <Trash2 aria-hidden />
+            {label}
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={title}
+        description={description}
+        confirmLabel={label}
+        onConfirm={onConfirm}
+        destructive
         typed={typed}
       />
     </>

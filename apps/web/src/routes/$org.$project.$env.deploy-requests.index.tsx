@@ -2,24 +2,10 @@
 // remotes, branch routing), and the decided ones.
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import {
-  ChoiceField,
-  EnvLink,
-  Page,
-  PageHeader,
-  StatusBadge,
-  When,
-} from "@/components/scripts/parts";
-import { QueryError } from "@/components/states";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Choice } from "@/components/data/parts";
+import { DataGrid } from "@/components/data-grid";
+import { EnvLink, Page, PageHeader, StatusBadge, When } from "@/components/scripts/parts";
+import { EmptyState, QueryError } from "@/components/states";
 import { useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { type Out, shortSha } from "@/lib/scripts";
@@ -49,60 +35,70 @@ function DeployRequests() {
         title={t("requests.title")}
         description={t("requests.description", { env: env.name })}
       />
-      <ChoiceField
-        className="w-48"
-        label={t("requests.status")}
-        value={status}
-        onChange={setStatus}
-        choices={[
-          ...STATUSES.map((s) => ({ value: s, label: s })),
-          { value: "all", label: t("invocations.all") },
+      <DataGrid
+        id="deploy-requests"
+        label={t("requests.title")}
+        // a failed query shows its error in the empty row, under the still usable status filter
+        rows={q.isError ? [] : q.data ? (q.data.deploy_requests ?? []) : undefined}
+        rowKey={(r) => r.id ?? r.commit ?? ""}
+        loading={q.isPending}
+        toolbar={
+          <Choice
+            label={t("requests.status")}
+            value={status}
+            onChange={setStatus}
+            options={[
+              ...STATUSES.map((s) => ({ value: s, label: s })),
+              { value: "all", label: t("invocations.all") },
+            ]}
+          />
+        }
+        empty={
+          q.isError ? (
+            <QueryError error={q.error} retry={() => q.refetch()} className="" />
+          ) : (
+            <EmptyState
+              variant={status === "all" ? "first-run" : "no-results"}
+              title={t("requests.empty")}
+            />
+          )
+        }
+        columns={[
+          {
+            id: "request",
+            header: t("requests.request"),
+            title: (r) => r.message || undefined,
+            cell: (r) => (
+              <EnvLink to={`/deploy-requests/${r.id}`}>
+                {r.message || `${t("requests.commit")} ${shortSha(r.commit)}`}
+              </EnvLink>
+            ),
+          },
+          {
+            id: "status",
+            header: t("requests.status"),
+            cell: (r) => <StatusBadge status={r.status} />,
+          },
+          { id: "source", header: t("requests.source"), cell: (r) => r.source },
+          {
+            id: "branch",
+            header: t("requests.branch"),
+            cell: (r) => <span className="font-mono text-mono">{r.branch}</span>,
+          },
+          {
+            id: "scripts",
+            header: t("requests.scripts"),
+            title: (r) => (r.changes ?? []).map((c) => c.slug ?? c.script).join(", "),
+            cell: (r) => (r.changes ?? []).map((c) => c.slug ?? c.script).join(", "),
+          },
+          { id: "by", header: t("requests.by"), cell: (r) => r.created_by },
+          {
+            id: "created",
+            header: t("requests.created"),
+            cell: (r) => <When at={r.created_at} />,
+          },
         ]}
       />
-      {q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : !q.data ? (
-        <Skeleton className="h-40 w-full" />
-      ) : (q.data.deploy_requests ?? []).length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("requests.empty")}</p>
-      ) : (
-        <Table aria-label={t("requests.title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("requests.request")}</TableHead>
-              <TableHead>{t("requests.status")}</TableHead>
-              <TableHead>{t("requests.source")}</TableHead>
-              <TableHead>{t("requests.branch")}</TableHead>
-              <TableHead>{t("requests.scripts")}</TableHead>
-              <TableHead>{t("requests.by")}</TableHead>
-              <TableHead>{t("requests.created")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(q.data.deploy_requests ?? []).map((r) => (
-              <TableRow key={r.id}>
-                <TableCell>
-                  <EnvLink to={`/deploy-requests/${r.id}`}>
-                    {r.message || `${t("requests.commit")} ${shortSha(r.commit)}`}
-                  </EnvLink>
-                </TableCell>
-                <TableCell>
-                  <StatusBadge status={r.status} />
-                </TableCell>
-                <TableCell>{r.source}</TableCell>
-                <TableCell className="font-mono text-xs">{r.branch}</TableCell>
-                <TableCell className="text-xs">
-                  {(r.changes ?? []).map((c) => c.slug ?? c.script).join(", ")}
-                </TableCell>
-                <TableCell className="text-xs">{r.created_by}</TableCell>
-                <TableCell>
-                  <When at={r.created_at} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
     </Page>
   );
 }

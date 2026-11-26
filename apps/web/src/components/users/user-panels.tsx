@@ -764,7 +764,7 @@ function PolicyAssignments({ ctx, userId }: { ctx: Ctx; userId: string }) {
       title: (r) => r.p.key,
       cell: (r) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate">{r.p.name}</span>
+          <span className="max-w-full shrink-0 truncate">{r.p.name}</span>
           <span className="truncate font-mono font-normal text-meta text-muted-foreground">
             {r.p.key}
           </span>

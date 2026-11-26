@@ -24,6 +24,7 @@ import {
   Ago,
   ConfirmButton,
   ConfirmDialog,
+  DangerMenu,
   type FieldSpec,
   Section,
   SettingsForm,
@@ -335,8 +336,7 @@ export function DestinationDetail({
                 </Button>
               </>
             )}
-            <ConfirmButton
-              size="default"
+            <DangerMenu
               label={t("settings.delete")}
               title={t("exports.delete_title")}
               description={t("exports.delete_body")}

@@ -166,7 +166,7 @@ function Runs({ create, setCreate }: CreateProps) {
       header: t("aio.run_col"),
       cell: (r) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate">{r.name ?? r.id}</span>
+          <span className="max-w-full shrink-0 truncate">{r.name ?? r.id}</span>
           <span className="hidden truncate font-normal text-meta text-muted-foreground lg:inline">
             {(r.subjects ?? []).map(subjectName).join(" · ")}
           </span>
@@ -460,7 +460,7 @@ function Datasets({ create, setCreate }: CreateProps) {
       header: t("aio.dataset"),
       cell: (d) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate">{d.name ?? d.slug}</span>
+          <span className="max-w-full shrink-0 truncate">{d.name ?? d.slug}</span>
           <span className="truncate font-mono font-normal text-meta text-muted-foreground">
             {d.slug}
           </span>
@@ -600,7 +600,7 @@ function Evaluators({ create, setCreate }: CreateProps) {
       header: t("aio.evaluator"),
       cell: (e) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate">{e.name ?? e.slug}</span>
+          <span className="max-w-full shrink-0 truncate">{e.name ?? e.slug}</span>
           <span className="truncate font-mono font-normal text-meta text-muted-foreground">
             {e.slug}
           </span>

@@ -153,7 +153,7 @@ function Batches() {
       header: t("aio.batch"),
       cell: (b) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <Mono>{b.id}</Mono>
+          <Mono className="max-w-full shrink-0">{b.id}</Mono>
           <span className="truncate font-normal text-meta text-muted-foreground">
             {b.endpoint} · {b.model ?? b.ket?.upstream_model ?? "—"}
           </span>
@@ -341,7 +341,7 @@ function Files({ upload, setUpload }: { upload: boolean; setUpload: (o: boolean)
       header: t("aio.filename"),
       cell: (f) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate">{f.filename ?? f.id}</span>
+          <span className="max-w-full shrink-0 truncate">{f.filename ?? f.id}</span>
           <Mono className="font-normal text-meta text-muted-foreground">{f.id}</Mono>
         </span>
       ),
@@ -559,7 +559,7 @@ function Videos() {
       header: t("aio.model"),
       cell: (j) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate">{j.model ?? j.upstream_model ?? "—"}</span>
+          <span className="max-w-full shrink-0 truncate">{j.model ?? j.upstream_model ?? "—"}</span>
           <Mono className="font-normal text-meta text-muted-foreground">{j.id}</Mono>
         </span>
       ),

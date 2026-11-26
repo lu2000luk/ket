@@ -4,7 +4,7 @@
 // condition, percentage, window); archive and delete.
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Ellipsis, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Bars } from "@/components/charts/bars";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
@@ -25,6 +25,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -177,13 +178,26 @@ function SurveyActions({ s }: { s: Survey }) {
       >
         {s.archived ? t("fb.restore") : t("fb.archive")}
       </Button>
-      <Button
-        variant="ghost"
-        className="text-destructive-foreground"
-        onClick={() => setConfirm(true)}
-      >
-        {t("fb.delete")}
-      </Button>
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={t("cohort.more")}
+              title={t("cohort.more")}
+            />
+          }
+        >
+          <Ellipsis aria-hidden />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem variant="destructive" onClick={() => setConfirm(true)}>
+            <Trash2 aria-hidden />
+            {t("fb.delete")}
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}

@@ -70,7 +70,8 @@ export function PageHeader({
     <header className={cn("flex min-w-0 flex-col gap-3", tabs && "border-b", className)}>
       {breadcrumb && breadcrumb.length > 0 && <Breadcrumb items={breadcrumb} />}
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {/* basis: below ~20rem beside the actions the title block wraps the actions under it instead of squeezing */}
+        <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1">
           <h1 className="min-w-0 break-words text-title">{title}</h1>
           {description && (
             <p className="max-w-prose text-body text-muted-foreground">{description}</p>
