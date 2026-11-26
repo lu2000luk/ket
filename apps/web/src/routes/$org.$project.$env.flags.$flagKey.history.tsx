@@ -1,26 +1,22 @@
 // Revisions (05 §2.1 flag_revisions): this env's state versions or the definition's, newest first; each one's diff
-// against the one before or against now (`flags.diff`), and restoring a state version (dry run first).
+// against the one before or against now (`flags.diff`) beside the list, and restoring a state version (dry run
+// first).
 import { createFileRoute } from "@tanstack/react-router";
+import { FileDiff, GitCompareArrows, RotateCcw } from "lucide-react";
 import { useState } from "react";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { DiffView } from "@/components/flags/diff-view";
 import { ReviewDialog } from "@/components/flags/review-dialog";
 import { useFlag } from "@/components/flags/use-flag";
-import { QueryError } from "@/components/states";
+import { Panel, Section } from "@/components/page";
+import { EmptyState, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import type { EnvFlag } from "@/lib/flags";
-import { formatDateTime, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -83,131 +79,173 @@ function History() {
     },
   });
 
-  return (
-    <div className="flex flex-col gap-4">
-      <Tabs
-        value={definition ? "definition" : "state"}
-        onValueChange={(v) => {
-          setDefinition(v === "definition");
-          setBefore([]);
-          setSelected(null);
-        }}
-      >
-        <TabsList aria-label={t("flags.history_of")}>
-          <TabsTab value="state">{t("flags.history_state", { env: env.name })}</TabsTab>
-          <TabsTab value="definition">{t("flags.history_definition")}</TabsTab>
-        </TabsList>
-      </Tabs>
-      {q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : q.isPending ? (
-        <Skeleton className="h-48 w-full" />
-      ) : (
-        <Table aria-label={t("flags.revisions")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("flags.version")}</TableHead>
-              <TableHead>{t("flags.changed_at")}</TableHead>
-              <TableHead>{t("flags.changed_by")}</TableHead>
-              <TableHead>{t("flags.comment")}</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {revisions.map((r) => (
-              <TableRow
-                key={r.version}
-                data-state={selected?.v === r.version ? "selected" : undefined}
-              >
-                <TableCell className="tabular-nums">
-                  {r.version}
-                  {r.version === latest && (
-                    <span className="ms-2 text-muted-foreground text-xs">{t("flags.current")}</span>
-                  )}
-                </TableCell>
-                <TableCell>{formatDateTime(r.created_at)}</TableCell>
-                <TableCell
-                  className="max-w-48 truncate font-mono text-xs"
-                  title={`${r.actor_kind}:${r.actor_id}`}
-                >
-                  {r.actor_kind}:{r.actor_id}
-                </TableCell>
-                <TableCell className="max-w-80 break-words text-sm">{r.comment ?? ""}</TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-1">
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      aria-label={t("flags.show_changes_of", { v: r.version })}
-                      onClick={() => setSelected({ v: r.version, against: "previous" })}
-                    >
-                      {t("flags.show_changes")}
-                    </Button>
-                    {r.version !== latest && (
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        aria-label={t("flags.compare_current_of", { v: r.version })}
-                        onClick={() => setSelected({ v: r.version, against: "current" })}
-                      >
-                        {t("flags.compare_current")}
-                      </Button>
-                    )}
-                    {!definition && r.version !== latest && can(project, "flags:write") && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        aria-label={t("flags.restore_version_of", { v: r.version })}
-                        onClick={() => setRestore(r.version)}
-                      >
-                        {t("flags.restore_version")}
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-      <div className="flex gap-2">
-        {before.length > 0 && (
-          <Button variant="outline" size="sm" onClick={() => setBefore((b) => b.slice(0, -1))}>
-            {t("flags.newer")}
-          </Button>
-        )}
-        {revisions.length === PAGE && (
+  const canRestore = !definition && can(project, "flags:write");
+  const columns: Column<Revision>[] = [
+    {
+      id: "version",
+      header: t("flags.version"),
+      // the first column truncates to the free width by default; the version and its badge stay whole
+      className: "w-auto max-w-none",
+      cell: (r) => (
+        <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
+          <span className="font-medium">v{r.version}</span>
+          {r.version === latest && <StatusBadge tone="brand" label={t("flags.current")} />}
+        </span>
+      ),
+    },
+    {
+      id: "when",
+      header: t("flags.changed_at"),
+      cell: (r) => (
+        <time dateTime={r.created_at} title={formatDateTime(r.created_at)}>
+          {formatAgo(r.created_at)}
+        </time>
+      ),
+    },
+    {
+      id: "who",
+      header: t("flags.changed_by"),
+      title: (r) => `${r.actor_kind}:${r.actor_id}`,
+      cell: (r) => (
+        <span className="truncate text-mono text-muted-foreground">
+          {r.actor_kind}:{r.actor_id}
+        </span>
+      ),
+    },
+    {
+      id: "comment",
+      header: t("flags.comment"),
+      title: (r) => r.comment ?? undefined,
+      cell: (r) => <span className="truncate">{r.comment ?? ""}</span>,
+    },
+    {
+      id: "actions",
+      header: <span className="sr-only">{t("flags.actions")}</span>,
+      hideable: false,
+      cell: (r) => (
+        <div className="flex justify-end gap-1">
           <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setBefore((b) => [...b, revisions[revisions.length - 1].version])}
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t("flags.show_changes_of", { v: r.version })}
+            title={t("flags.show_changes")}
+            onClick={() => setSelected({ v: r.version, against: "previous" })}
           >
-            {t("flags.older")}
+            <FileDiff aria-hidden />
           </Button>
+          {r.version !== latest && (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t("flags.compare_current_of", { v: r.version })}
+              title={t("flags.compare_current")}
+              onClick={() => setSelected({ v: r.version, against: "current" })}
+            >
+              <GitCompareArrows aria-hidden />
+            </Button>
+          )}
+          {canRestore && r.version !== latest && (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t("flags.restore_version_of", { v: r.version })}
+              title={t("flags.restore_version")}
+              onClick={() => setRestore(r.version)}
+            >
+              <RotateCcw aria-hidden />
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <Section title={t("flags.revisions")} description={t("flags.revisions_help")}>
+        {q.isError ? (
+          <QueryError error={q.error} retry={() => q.refetch()} className="" />
+        ) : (
+          <DataGrid
+            id="flag-revisions"
+            label={t("flags.revisions")}
+            columns={columns}
+            rows={q.isPending ? undefined : revisions}
+            rowKey={(r) => String(r.version)}
+            loading={q.isPending}
+            onOpen={(r) => setSelected({ v: r.version, against: "previous" })}
+            toolbar={
+              <Tabs
+                value={definition ? "definition" : "state"}
+                onValueChange={(v) => {
+                  setDefinition(v === "definition");
+                  setBefore([]);
+                  setSelected(null);
+                }}
+              >
+                <TabsList aria-label={t("flags.history_of")}>
+                  <TabsTab value="state">{t("flags.history_state", { env: env.name })}</TabsTab>
+                  <TabsTab value="definition">{t("flags.history_definition")}</TabsTab>
+                </TabsList>
+              </Tabs>
+            }
+            empty={<EmptyState title={t("flags.revisions_none")} />}
+            footer={
+              (before.length > 0 || revisions.length === PAGE) && (
+                <div className="flex gap-2">
+                  {before.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setBefore((b) => b.slice(0, -1))}
+                    >
+                      {t("flags.newer")}
+                    </Button>
+                  )}
+                  {revisions.length === PAGE && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setBefore((b) => [...b, revisions[revisions.length - 1].version])
+                      }
+                    >
+                      {t("flags.older")}
+                    </Button>
+                  )}
+                </div>
+              )
+            }
+          />
         )}
-      </div>
-      {selected && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {selected.against === "previous"
-                ? t("flags.changes_in", { v: selected.v })
-                : t("flags.changes_since", { v: selected.v })}
-            </CardTitle>
-          </CardHeader>
-          <CardPanel>
-            {selected.against === "previous" && selected.v === 1 ? (
-              <p className="text-muted-foreground text-sm">{t("flags.first_version")}</p>
-            ) : diff.isError ? (
-              <QueryError error={diff.error} />
-            ) : diff.isPending ? (
-              <Skeleton className="h-24 w-full" />
-            ) : (
-              <DiffView changes={diff.data.changes} label={t("flags.revision_diff")} />
-            )}
-          </CardPanel>
-        </Card>
-      )}
+      </Section>
+      <Section
+        className="xl:sticky xl:top-6"
+        title={
+          selected
+            ? selected.against === "previous"
+              ? t("flags.changes_in", { v: selected.v })
+              : t("flags.changes_since", { v: selected.v })
+            : t("flags.changes")
+        }
+      >
+        <Panel className="p-4">
+          {!selected ? (
+            <EmptyState
+              title={t("flags.history_pick")}
+              description={t("flags.history_pick_body")}
+            />
+          ) : selected.against === "previous" && selected.v === 1 ? (
+            <p className="text-meta text-muted-foreground">{t("flags.first_version")}</p>
+          ) : diff.isError ? (
+            <QueryError error={diff.error} className="" />
+          ) : diff.isPending ? (
+            <Skeleton className="h-24 w-full" />
+          ) : (
+            <DiffView changes={diff.data.changes} label={t("flags.revision_diff")} />
+          )}
+        </Panel>
+      </Section>
       {restore !== null && (
         <ReviewDialog
           open

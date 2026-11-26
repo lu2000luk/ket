@@ -65,6 +65,7 @@ export function KpiCard({
   selected,
   onSelect,
   footer,
+  compare = true,
 }: {
   label: string;
   value: number | null | undefined;
@@ -80,6 +81,8 @@ export function KpiCard({
   selected?: boolean;
   onSelect?: () => void;
   footer?: ReactNode;
+  /** false: a value without a previous period to compare with (no delta line) */
+  compare?: boolean;
 }) {
   const body = (
     <>
@@ -100,8 +103,10 @@ export function KpiCard({
           <Skeleton className="h-3 w-16" />
         ) : error ? (
           <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
-        ) : (
+        ) : compare ? (
           <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
+        ) : (
+          <span />
         )}
         {!loading && series && series.length > 1 && (
           <Sparkline values={series} label={t("kpi.trend", { label })} width={88} height={24} />
@@ -138,7 +143,7 @@ export function KpiStrip({ children, label }: { children: ReactNode; label: stri
     <div
       role="group"
       aria-label={label}
-      className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-px overflow-hidden rounded-xl border bg-border"
+      className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-px overflow-hidden rounded-xl border bg-border"
     >
       {children}
     </div>

@@ -45,7 +45,7 @@ function PercentInput({
         min={0}
         max={100}
         step={0.001}
-        className="w-24 text-end tabular-nums"
+        className="w-20 text-end tabular-nums"
         value={shown}
         onChange={(e) => {
           setText(e.target.value);
@@ -55,6 +55,29 @@ function PercentInput({
         onBlur={() => setText(String(toPercent(units)))}
       />
       <span className="text-muted-foreground text-sm">%</span>
+    </div>
+  );
+}
+
+/** The split as one stacked bar (palette order, labelled below), so the weights read at a glance. */
+export function SplitBar({ split, variants }: { split: [string, number][]; variants: string[] }) {
+  const color = (k: string) => `var(--chart-${(Math.max(0, variants.indexOf(k)) % 10) + 1})`;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div aria-hidden className="flex h-2 w-full max-w-sm overflow-hidden rounded-full bg-muted">
+        {split.map(([k, w]) => (
+          <div key={k} style={{ width: `${(w / FULL) * 100}%`, background: color(k) }} />
+        ))}
+      </div>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-meta text-muted-foreground">
+        {split.map(([k, w]) => (
+          <li key={k} className="flex items-center gap-1.5">
+            <span aria-hidden className="size-2 rounded-sm" style={{ background: color(k) }} />
+            <span className="text-mono text-foreground">{k}</span>
+            <span className="tabular-nums">{formatPercent(w)}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -114,10 +137,10 @@ export function ServeEditor({
         />
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-4">
-            <span className="w-32 text-sm">{t("flags.rollout")}</span>
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="w-24 shrink-0 text-sm">{t("flags.rollout")}</span>
             <Slider
-              className="max-w-sm"
+              className="min-w-0 max-w-sm flex-1"
               min={0}
               max={FULL}
               step={100}
@@ -134,9 +157,12 @@ export function ServeEditor({
           <p className="text-muted-foreground text-xs">{t("flags.rollout_help")}</p>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm">{t("flags.split")}</legend>
+            {split.length > 0 && <SplitBar split={split} variants={variants} />}
             {variants.map((v) => (
               <div key={v} className="flex items-center gap-4">
-                <span className="w-32 truncate font-mono text-sm">{v}</span>
+                <span className="w-24 shrink-0 truncate text-mono" title={v}>
+                  {v}
+                </span>
                 <PercentInput
                   label={t("flags.weight_of", { variant: v, label })}
                   units={weight(v)}

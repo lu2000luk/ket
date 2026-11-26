@@ -2,26 +2,19 @@
 // compare one with this env (`flags.diff` other_env_id), copy one's targeting here (`flags.copy_state`, dry run first).
 import { useQueries } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { DiffView } from "@/components/flags/diff-view";
 import { LocalityBadge } from "@/components/flags/kex-input";
 import { ReviewDialog } from "@/components/flags/review-dialog";
+import { Section } from "@/components/page";
 import { QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { describeServe, type EnvFlag } from "@/lib/flags";
-import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
+import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can, type MeEnv } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -52,107 +45,117 @@ function Environments() {
     },
   });
   const canWrite = can(project, "flags:write");
+  const stateOf = (e: MeEnv) => states[project.environments.indexOf(e)];
+  // a cell of an env row: a skeleton while its flags.get runs, a dash when that env has no state
+  const cell = (render: (s: EnvFlag) => ReactNode) => (e: MeEnv) => {
+    const q = stateOf(e);
+    if (q.isPending) return <Skeleton className="h-4 w-16" />;
+    return q.data ? render(q.data) : <span className="text-muted-foreground">—</span>;
+  };
+
+  const columns: Column<MeEnv>[] = [
+    {
+      id: "env",
+      header: t("flags.environment"),
+      title: (e) => e.name,
+      cell: (e) => (
+        <span className="flex min-w-0 items-center gap-2" data-env-kind={e.kind}>
+          <span aria-hidden className="h-4 w-1 shrink-0 rounded-full bg-(--env-accent)" />
+          <span className="truncate font-medium">{e.name}</span>
+          <span className="text-meta text-muted-foreground">
+            {t(`env.${e.kind}` as MessageKey)}
+          </span>
+          {e.id === env.id && <StatusBadge tone="brand" label={t("flags.this_env")} />}
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: t("flags.status"),
+      cell: cell((s) => (
+        <StatusBadge
+          tone={s.enabled ? "success" : "neutral"}
+          label={s.enabled ? t("flags.on") : t("flags.off")}
+        />
+      )),
+    },
+    {
+      id: "serving",
+      header: t("flags.default_rule"),
+      cell: cell((s) => (
+        <span className="truncate text-mono" title={describeServe(s.default_serve)}>
+          {describeServe(s.default_serve)}
+        </span>
+      )),
+    },
+    { id: "rules", header: t("flags.rules"), numeric: true, cell: cell((s) => s.rules.length) },
+    { id: "version", header: t("flags.version"), numeric: true, cell: cell((s) => s.version) },
+    {
+      id: "evaluated",
+      header: t("flags.evaluated"),
+      defaultHidden: true,
+      cell: cell((s) => <LocalityBadge locality={s.locality} />),
+    },
+    {
+      id: "updated",
+      header: t("flags.updated"),
+      cell: cell((s) =>
+        s.updated_at ? (
+          <time dateTime={s.updated_at} title={formatDateTime(s.updated_at)}>
+            {formatAgo(s.updated_at)}
+          </time>
+        ) : (
+          "—"
+        ),
+      ),
+    },
+    {
+      id: "actions",
+      header: <span className="sr-only">{t("flags.actions")}</span>,
+      hideable: false,
+      cell: (e) =>
+        e.id === env.id || !stateOf(e).data ? null : (
+          <div className="flex justify-end gap-1">
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label={t("flags.compare_with", { env: e.name })}
+              onClick={() => setCompare(e)}
+            >
+              {t("flags.compare")}
+            </Button>
+            {canWrite && (
+              <Button
+                size="xs"
+                variant="outline"
+                aria-label={t("flags.copy_from", { from: e.name, to: env.name })}
+                onClick={() => setCopy(e)}
+              >
+                {t("flags.copy_here")}
+              </Button>
+            )}
+          </div>
+        ),
+    },
+  ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <Table aria-label={t("flags.env_states")}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("flags.environment")}</TableHead>
-            <TableHead>{t("flags.status")}</TableHead>
-            <TableHead>{t("flags.version")}</TableHead>
-            <TableHead>{t("flags.rules")}</TableHead>
-            <TableHead>{t("flags.default_rule")}</TableHead>
-            <TableHead>{t("flags.evaluated")}</TableHead>
-            <TableHead>{t("flags.updated")}</TableHead>
-            <TableHead />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {project.environments.map((e, i) => {
-            const q = states[i];
-            const s = q.data;
-            const here = e.id === env.id;
-            return (
-              <TableRow key={e.id}>
-                <TableCell>
-                  <span className="font-medium">{e.name}</span>{" "}
-                  <span className="text-muted-foreground text-xs">
-                    {t(`env.${e.kind}` as MessageKey)}
-                  </span>
-                  {here && (
-                    <Badge variant="outline" className="ms-2">
-                      {t("flags.this_env")}
-                    </Badge>
-                  )}
-                </TableCell>
-                {q.isPending ? (
-                  <TableCell colSpan={7}>
-                    <Skeleton className="h-5 w-full" />
-                  </TableCell>
-                ) : !s ? (
-                  <TableCell colSpan={7} className="text-muted-foreground text-sm">
-                    {t("flags.env_unavailable")}
-                  </TableCell>
-                ) : (
-                  <>
-                    <TableCell>
-                      <Badge variant={s.enabled ? "success" : "secondary"}>
-                        {s.enabled ? t("flags.on") : t("flags.off")}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="tabular-nums">{s.version}</TableCell>
-                    <TableCell className="tabular-nums">{s.rules.length}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {describeServe(s.default_serve)}
-                    </TableCell>
-                    <TableCell>
-                      <LocalityBadge locality={s.locality} />
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {s.updated_at ? formatDateTime(s.updated_at) : "—"}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1">
-                        {!here && (
-                          <>
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              aria-label={t("flags.compare_with", { env: e.name })}
-                              onClick={() => setCompare(e)}
-                            >
-                              {t("flags.compare")}
-                            </Button>
-                            {canWrite && (
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                aria-label={t("flags.copy_from", { from: e.name, to: env.name })}
-                                onClick={() => setCopy(e)}
-                              >
-                                {t("flags.copy_here")}
-                              </Button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </TableCell>
-                  </>
-                )}
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+    <div className="flex min-w-0 flex-col gap-8">
+      <Section title={t("flags.env_states")} description={t("flags.env_states_help")}>
+        <DataGrid
+          id="flag-envs"
+          label={t("flags.env_states")}
+          columns={columns}
+          rows={project.environments}
+          rowKey={(e) => e.id}
+          onOpen={(e) => e.id !== env.id && setCompare(e)}
+        />
+      </Section>
       {compare && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("flags.compare_title", { a: env.name, b: compare.name })}</CardTitle>
-          </CardHeader>
-          <CardPanel>
+        <Section title={t("flags.compare_title", { a: env.name, b: compare.name })} bordered>
+          <div className="p-4">
             {diff.isError ? (
-              <QueryError error={diff.error} />
+              <QueryError error={diff.error} className="" />
             ) : diff.isPending ? (
               <Skeleton className="h-24 w-full" />
             ) : (
@@ -163,8 +166,8 @@ function Environments() {
                 toLabel={compare.name}
               />
             )}
-          </CardPanel>
-        </Card>
+          </div>
+        </Section>
       )}
       {copy && (
         <ReviewDialog

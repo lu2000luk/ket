@@ -148,7 +148,7 @@ describe("flags list (08 §2.5 /flags)", () => {
     });
     const { findByRole, user } = renderRoute("/acme/app/staging/flags?view=stale", { api: a });
     const table = await findByRole("table", { name: "Stale report" });
-    expect(within(table).getByText("Safe to archive")).toBeTruthy();
+    expect(await within(table).findByText("Safe to archive")).toBeTruthy();
     expect(callsOf(a, "flags.stale_report").at(-1)).toEqual({
       project_id: "prj_app",
       status: "stale",
@@ -550,7 +550,7 @@ describe("history, environments, test and usage", () => {
     );
   });
 
-  it("explains the flag for a user and sets an override", async () => {
+  it("explains the flag for a user step by step", async () => {
     const a = api({
       "flags.explain": () => ({
         key: "new-ui",
@@ -564,27 +564,77 @@ describe("history, environments, test and usage", () => {
           { step: "rule", id: "r1", outcome: "match" },
         ],
       }),
-      "flags.list_user_overrides": () => ({ overrides: [], user_id: "usr_1" }),
-      "flags.set_user_override": () => ({ flag_key: "new-ui", variant: "on" }),
     });
-    const { findByRole, findAllByLabelText, user } = renderRoute(
+    const { findByRole, findByLabelText, user } = renderRoute(
       "/acme/app/staging/flags/new-ui/explain",
       { api: a },
     );
-    const [explainUser, overrideUser] = await findAllByLabelText("App user id");
-    await user.type(explainUser, "u_42");
+    expect(await findByRole("heading", { name: "Nothing evaluated yet" })).toBeTruthy();
+    await user.type(await findByLabelText("App user id"), "u_42");
     await user.click(await findByRole("button", { name: "Explain" }));
-    const steps = await findByRole("table", { name: "Evaluation steps" });
+    const steps = await findByRole("list", { name: "Evaluation steps" });
     expect(within(steps).getByText("match")).toBeTruthy();
     expect(callsOf(a, "flags.explain")).toEqual([
       { env_id: "env_staging", key: "new-ui", app_user_id: "u_42" },
     ]);
-    await user.type(overrideUser, "u_42");
-    await user.click(await findByRole("button", { name: "Look up" }));
-    await user.click(await findByRole("button", { name: "Set override" }));
+  });
+
+  it("lists, sets and removes per-user overrides", async () => {
+    const a = api({
+      "flags.get": () => flag({ allow_user_overrides: true }),
+      "flags.list_flag_overrides": () => ({
+        flag_key: "new-ui",
+        allow_user_overrides: true,
+        overrides: [
+          {
+            flag_key: "new-ui",
+            user_id: "usr_7",
+            variant: "on",
+            source: "member:mem_1",
+            set_at: Date.parse("2026-11-20T10:00:00Z"),
+            expires_at: null,
+          },
+        ],
+        next: null,
+      }),
+      "flags.set_user_override": () => ({ flag_key: "new-ui", variant: "on" }),
+      "flags.clear_user_override": () => ({ flag_key: "new-ui", variant: null }),
+      "flags.clear_flag_overrides": () => ({ removed: 1 }),
+    });
+    const { findByRole, user } = renderRoute("/acme/app/staging/flags/new-ui/overrides", {
+      api: a,
+    });
+    const table = await findByRole("table", { name: "Per-user overrides" });
+    expect(await within(table).findByText("usr_7")).toBeTruthy();
+    expect(within(table).getByText("never")).toBeTruthy();
+    await user.click(within(table).getByRole("button", { name: "Remove the override of usr_7" }));
+    await waitFor(() =>
+      expect(callsOf(a, "flags.clear_user_override")).toEqual([
+        { env_id: "env_staging", key: "new-ui", user_id: "usr_7" },
+      ]),
+    );
+    await user.click(await findByRole("button", { name: "Add override" }));
+    const dialog = await findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("App user id"), "u_42");
+    await user.type(within(dialog).getByLabelText(/Expires after/), "7");
+    await user.click(within(dialog).getByRole("button", { name: "Set override" }));
     await waitFor(() =>
       expect(callsOf(a, "flags.set_user_override")).toEqual([
-        { env_id: "env_staging", key: "new-ui", app_user_id: "u_42", variant: "off" },
+        {
+          env_id: "env_staging",
+          key: "new-ui",
+          app_user_id: "u_42",
+          variant: "on",
+          ttl_ms: 7 * 86_400_000,
+        },
+      ]),
+    );
+    await user.click(await findByRole("button", { name: "Remove all" }));
+    const confirm = await findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Remove all" }));
+    await waitFor(() =>
+      expect(callsOf(a, "flags.clear_flag_overrides")).toEqual([
+        { env_id: "env_staging", key: "new-ui" },
       ]),
     );
   });
@@ -615,7 +665,7 @@ describe("history, environments, test and usage", () => {
     expect(await findByText("src/a.ts:3")).toBeTruthy();
     expect(await findByText('ket.flags.isEnabled("new-ui")')).toBeTruthy();
     expect(await findByText("30 exposures over 1 days (on).")).toBeTruthy();
-    await user.click(await findByRole("button", { name: "View as table" }));
+    await user.click(await findByRole("switch", { name: "View as table" }));
     const table = await findByRole("table", { name: "Exposures" });
     expect(within(table).getByText("12")).toBeTruthy();
     expect(callsOf(a, "flags.exposures")[0]).toEqual({

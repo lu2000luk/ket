@@ -6,6 +6,7 @@ import { PERMISSIONS } from "../src/lib/api/ops.gen";
 import { insightShots } from "./shots.insights";
 import { liveStream, peopleOps } from "./people.fixtures";
 import { SCRIPT_SHOTS } from "./shots.scripts";
+import { FLAG_SHOTS } from "./flags.fixtures";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -239,6 +240,7 @@ export const SHOTS: Shot[] = [
     },
   },
   ...peopleShots(),
+  ...FLAG_SHOTS,
   { area: "gallery", name: "components", route: "/spike/gallery" },
   ...insightShots(ME),
   ...SCRIPT_SHOTS,
