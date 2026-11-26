@@ -166,10 +166,13 @@ defmodule KetWeb.OpsRouter do
     conn = deprecation(conn, op)
     mode = if op.secret_output, do: :secret, else: :store
 
-    case sudo(conn, op, path_params) do
-      :ok -> serve(conn, rid, fn _ -> 1 end, &{run_op(&1, &2, &3, op, path_params), mode})
-      {:error, e} -> Problem.send(conn, e)
-    end
+    # sudo runs after authentication and the body read: commits name their (env) branch in the body
+    serve(conn, rid, fn _ -> 1 end, fn conn, actor, body ->
+      case sudo(conn, op, Map.merge(body, path_params)) do
+        :ok -> {run_op(conn, actor, body, op, path_params), mode}
+        {:error, e} -> {{:error, e}, :release}
+      end
+    end)
   end
 
   # authenticate → body → rate limit → idempotency → `fun.(conn, actor, body)`, which answers `{result, mode}`:
@@ -238,8 +241,11 @@ defmodule KetWeb.OpsRouter do
 
   # 08 §2.8 sudo mode: a browser session runs `sensitive` Ops only within 10 minutes of re-entering its password;
   # API credentials are not asked (they need the Op's permission themselves)
-  # changes to what runs in a production env (OXU-329): deploys, promotions and rollbacks of scripts
-  @sudo_production_ops ~w(scripts.deploy scripts.promote scripts.rollback)
+  # changes to what runs in a production env (OXU-329): deploys, promotions, rollbacks, pauses of scripts, approved
+  # deploy requests and promoted scratches; commits and ref updates on `env/<prod>` below
+  @sudo_production_ops ~w(scripts.deploy scripts.promote scripts.rollback scripts.pause scripts.resume
+                          deploy_requests.approve scratch_runs.promote)
+  @sudo_env_branch_ops ~w(git_commits.create git_refs.update)
 
   defp sudo(conn, %{sensitive: true, name: "secrets.reveal"}, _params),
     do: reauth(conn, "re-enter your password to reveal a secret")
@@ -255,7 +261,29 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
+  defp sudo(conn, %{name: name}, %{"project_id" => pid} = input) when name in @sudo_env_branch_ops do
+    if Enum.any?(env_branches(input), &production_slug?(pid, &1)),
+      do: reauth(conn, "re-enter your password to change production"),
+      else: :ok
+  end
+
   defp sudo(_conn, _op, _params), do: :ok
+
+  defp env_branches(%{"branch" => "env/" <> slug}), do: [slug]
+
+  defp env_branches(%{"refs" => refs}) when is_list(refs),
+    do: for(%{"name" => "refs/heads/env/" <> slug} <- refs, do: slug)
+
+  defp env_branches(_input), do: []
+
+  defp production_slug?(project_id, slug) do
+    project_id
+    |> URI.decode()
+    |> Tenancy.list_environments()
+    |> Enum.any?(&(&1.slug == slug and &1.kind == :production))
+  rescue
+    ArgumentError -> false
+  end
 
   # malformed percent-encoding fails later in run_op (invalid_input), so nothing runs unchecked
   defp environment(id) do

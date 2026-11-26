@@ -284,6 +284,13 @@ function EditorPage() {
       setMessage("");
       // drop what was just committed; edits typed while saving stay
       const saved = { ...files };
+      // the new head's files are what was just committed: seed them so the editor never falls back to the old head
+      if (res.commit?.sha && loaded.data)
+        qc.setQueryData(["script-files", project.id, branch, dir, res.commit.sha], {
+          ...loaded.data,
+          exists: true,
+          files: saved,
+        });
       setEdits((x) => Object.fromEntries(Object.entries(x).filter(([p, v]) => saved[p] !== v)));
       setDeleted((d) => d.filter((p) => !removed.includes(p)));
       setBaseHead(res.commit?.sha ?? undefined);
@@ -399,13 +406,21 @@ function EditorPage() {
           </span>
         )}
         {free && flags.isSuccess && (
+          // basis-0: a long note truncates on the branch row instead of pushing Save and Deploy to a new line
           <span
-            className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground"
+            className="flex min-w-40 flex-1 basis-0 items-center gap-1.5 text-meta text-muted-foreground"
             data-testid="branch-routing"
+            title={
+              routes.length === 0
+                ? t("editor.not_routed", { env: env.name })
+                : `${t("editor.routed_by", { env: env.name })} ${routes
+                    .map((r) => `${r.key} (${r.variants.join(", ")})`)
+                    .join(", ")}`
+            }
           >
             <Split aria-hidden className="size-3.5 shrink-0" />
             {routes.length === 0 ? (
-              <span className="min-w-0">
+              <span className="min-w-0 truncate">
                 {t("editor.not_routed", { env: env.name })}{" "}
                 <Link
                   to={`${base}/flags` as "/"}
@@ -415,7 +430,7 @@ function EditorPage() {
                 </Link>
               </span>
             ) : (
-              <span className="min-w-0">
+              <span className="min-w-0 truncate">
                 {t("editor.routed_by", { env: env.name })}{" "}
                 {routes.map((r, i) => (
                   <span key={r.key}>
@@ -498,8 +513,8 @@ function EditorPage() {
           <AlertDescription>{t("editor.new_on_branch", { branch })}</AlertDescription>
         </Alert>
       )}
-      <div className="grid min-w-0 grid-cols-1 content-start gap-4 2xl:flex-1 2xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="grid min-h-[560px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-[min(calc(100dvh-17rem),46rem)] 2xl:h-[calc(100dvh-17rem)] lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-4 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="grid min-h-[560px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-[min(calc(100dvh-17rem),46rem)] xl:h-[calc(100dvh-17rem)] lg:grid-cols-[13rem_minmax(0,1fr)]">
           <section
             aria-label={t("editor.files")}
             className="flex max-h-56 min-w-0 flex-col border-b bg-muted lg:max-h-none lg:border-e lg:border-b-0"
@@ -738,7 +753,7 @@ function EditorPage() {
           </section>
         </div>
         {script.data && (
-          <div className="min-w-0 overflow-hidden rounded-xl border bg-card 2xl:h-[calc(100dvh-17rem)] 2xl:min-h-[560px]">
+          <div className="min-w-0 overflow-hidden rounded-xl border bg-card xl:h-[calc(100dvh-17rem)] xl:min-h-[560px]">
             <TestPanel script={script.data} build={build} lastBuild={lastBuild} />
           </div>
         )}
