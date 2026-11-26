@@ -47,7 +47,7 @@ defmodule Ket.CohortsTest do
     start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
 
     %{
-      fx: Map.take(fx, [:db, :canon, :w, :r]),
+      fx: Map.take(fx, [:backend, :db, :canon, :w, :r]),
       prj: prj,
       env: env.id,
       envu: uuid(env.id, "env"),
@@ -137,11 +137,10 @@ defmodule Ket.CohortsTest do
 
       F.exec!(c.fx, "SYSTEM START MERGES #{c.fx.db}.cohort_members")
 
-      assert rows == [
-               [F.uuid(1), s1.version, 0],
-               [F.uuid(1), s2.version, 1],
-               [F.uuid(2), s2.version, 0]
-             ]
+      # ClickHouse keeps each version until a merge; DuckDB's keyed table holds the latest row per member
+      history = [[F.uuid(1), s1.version, 0], [F.uuid(1), s2.version, 1], [F.uuid(2), s2.version, 0]]
+      expected = if c.fx.backend == :duckdb, do: Enum.drop(history, 1), else: history
+      assert rows == expected
 
       # a leaver can come back
       props(c, [{1, "country", ~s("IT"), 3}])

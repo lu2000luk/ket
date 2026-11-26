@@ -199,7 +199,7 @@ CREATE OR REPLACE MACRO {database}.arraySlice(a, o) AS
   list_slice(a, CASE WHEN o < 0 THEN len(a) + o + 1 ELSE o END, len(a)),
   (a, o, n) AS list_slice(a, CASE WHEN o < 0 THEN len(a) + o + 1 ELSE o END,
                           CASE WHEN o < 0 THEN len(a) + o + n ELSE o + n - 1 END);
-CREATE OR REPLACE MACRO {database}.arrayElement(a, i) AS list_extract(a, i);
+CREATE OR REPLACE MACRO {database}.arrayElement(a, i) AS list_extract(a, CAST(i AS BIGINT));
 CREATE OR REPLACE MACRO {database}.indexOf(a, x) AS coalesce(list_position(a, x), 0);
 CREATE OR REPLACE MACRO {database}.has(a, x) AS list_contains(a, x);
 CREATE OR REPLACE MACRO {database}.tupleElement(t, i) AS struct_extract(t, i);
@@ -231,7 +231,8 @@ CREATE OR REPLACE MACRO {database}.numbers(n) AS TABLE SELECT range AS number FR
 
 -- ---- ids and clocks ----
 
-CREATE OR REPLACE MACRO {database}.now64() AS CAST(current_timestamp AS TIMESTAMP), (p) AS CAST(current_timestamp AS TIMESTAMP);
+CREATE OR REPLACE MACRO {database}.now64() AS CAST(current_timestamp AS TIMESTAMP), (p) AS CAST(current_timestamp AS TIMESTAMP),
+  (p, tz) AS CAST(current_timestamp AS TIMESTAMP);
 CREATE OR REPLACE MACRO {database}.generateUUIDv4() AS gen_random_uuid(), (x) AS gen_random_uuid();
 -- a stable 128-bit hash read as a UUID (ClickHouse: reinterpretAsUUID(sipHash128(x)); the bits differ)
 CREATE OR REPLACE MACRO {database}.sipHash128(x) AS md5(CAST(x AS VARCHAR));
@@ -282,3 +283,24 @@ CREATE OR REPLACE MACRO {database}._ket_erfc_pos(v) AS
   END;
 CREATE OR REPLACE MACRO {database}.erfc(x) AS
   list_transform([CAST(x AS DOUBLE)], lambda v: CASE WHEN v < 0 THEN 2 - _ket_erfc_pos(-v) ELSE _ket_erfc_pos(v) END)[1];
+-- the property paths of a group of JSON values and the ClickHouse type names each holds: top-level keys and, inside
+-- an object, `key.inner` like ClickHouse's JSON paths (shortcut: two levels; deeper objects are one 'JSON' path)
+CREATE OR REPLACE MACRO {database}._ket_ch_json_type(t) AS
+  CASE t WHEN 'BIGINT' THEN 'Int64' WHEN 'UBIGINT' THEN 'UInt64' WHEN 'DOUBLE' THEN 'Float64'
+    WHEN 'VARCHAR' THEN 'String' WHEN 'BOOLEAN' THEN 'Bool' WHEN 'ARRAY' THEN 'Array(Nullable(String))'
+    WHEN 'NULL' THEN NULL ELSE 'JSON' END;
+CREATE OR REPLACE MACRO {database}._ket_json_key(k) AS '"' || replace(k, '"', '\"') || '"';
+CREATE OR REPLACE MACRO {database}._ket_json_leaves(j) AS
+  flatten(list_transform(coalesce(json_keys(j), []), lambda k:
+    CASE WHEN json_type(j, '$.' || _ket_json_key(k)) = 'OBJECT'
+      THEN list_transform(coalesce(json_keys(j, '$.' || _ket_json_key(k)), []), lambda k2:
+        {'k': k || '.' || k2, 't': _ket_ch_json_type(json_type(j, '$.' || _ket_json_key(k) || '.' || _ket_json_key(k2)))})
+      ELSE [{'k': k, 't': _ket_ch_json_type(json_type(j, '$.' || _ket_json_key(k)))}] END));
+CREATE OR REPLACE MACRO {database}.distinctJSONPathsAndTypes(j) AS
+  list_transform([flatten(list(_ket_json_leaves(j)))], lambda ps:
+    map_from_entries(list_transform(list_distinct(list_transform(ps, lambda p: p['k'])), lambda key:
+      {'key': key, 'value': list_sort(list_distinct(list_transform(
+        list_filter(ps, lambda p: p['k'] = key AND p['t'] IS NOT NULL), lambda p: p['t'])))})))[1];
+-- the value at x's position in `from`, else `default` (or x itself)
+CREATE OR REPLACE MACRO {database}.transform(x, f, t, d) AS coalesce(t[list_position(f, x)], d),
+  (x, f, t) AS coalesce(t[list_position(f, x)], x);

@@ -47,7 +47,7 @@ defmodule Ket.BehaviorTest do
     start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
 
     %{
-      fx: Map.take(fx, [:db, :canon, :w, :r]),
+      fx: Map.take(fx, [:backend, :db, :canon, :w, :r]),
       prj: prj,
       env: env.id,
       envu: uuid(env.id, "env"),

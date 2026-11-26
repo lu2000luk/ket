@@ -1,8 +1,9 @@
 defmodule Ket.Analytics.Dialect.DuckDB do
   @moduledoc """
   DuckDB SQL (11 §4.3) for the constructs of `Ket.Analytics.Dialect`. Placeholders `{name:Type}` render to
-  `CAST($name AS <DuckDB type>)` with the parameter values converted for duckdbex (`render/2`). Timestamps are
-  stored as UTC `TIMESTAMP`; the project time zone is applied with `timezone({tz:String}, ...)`.
+  `CAST($name AS <DuckDB type>)` with the parameter values converted for duckdbex (`render/2`; the backend inlines
+  them as literals right before a statement runs). Timestamps are stored as UTC `TIMESTAMP`; the project time zone
+  is applied with `timezone({tz:String}, ...)`.
 
   As built (#193): the writer-side constructs (`render/2`, `merge/2` over exploded rollups, `ttl_expired/1`,
   `canon/2` as the `ket_canon` macro, identifiers and literals) are exercised by the DuckDB backend tests; the
@@ -223,8 +224,8 @@ defmodule Ket.Analytics.Dialect.DuckDB do
     end
 
     step =
-      "lambda s, e: CASE WHEN e.k = 1 THEN #{set.("1", "e.t")} " <>
-        "WHEN e.k > 1 AND s[e.k - 1] IS NOT NULL AND e.t <= s[e.k - 1] + #{window} THEN #{set.("e.k", "s[e.k - 1]")} " <>
+      "lambda s, e: CASE WHEN e['k'] = 1 THEN #{set.("1", "e['t']")} " <>
+        "WHEN e['k'] > 1 AND s[e['k'] - 1] IS NOT NULL AND e['t'] <= s[e['k'] - 1] + #{window} THEN #{set.("e['k']", "s[e['k'] - 1]")} " <>
         "ELSE s END"
 
     "CAST(len(list_filter(list_reduce(#{events}, #{step}, list_resize([]::DOUBLE[], #{n})), lambda v: v IS NOT NULL)) AS UTINYINT)"

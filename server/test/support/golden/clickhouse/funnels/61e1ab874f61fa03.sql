@@ -8,7 +8,7 @@ SELECT if(rk <= 1, bd, '$other') AS bdv,
        [if(sum(c2) = 0, NULL, sum(s2) / sum(c2))] AS avg_t,
        [if(sum(c2) = 0, NULL, quantileIfMerge(0.5)(q2))] AS med_t
 FROM (
-  SELECT bd, row_number() OVER (ORDER BY c1 DESC, bd ASC) AS rk,
+  SELECT bd, row_number() OVER (ORDER BY countIf(level >= 1) DESC, bd ASC) AS rk,
          countIf(level >= 1) AS c1, countIf(level >= 2) AS c2,
          sumIf(d2, level >= 2) AS s2, quantileIfState(0.5)(d2, level >= 2) AS q2
   FROM (

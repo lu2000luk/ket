@@ -92,9 +92,9 @@ defmodule Ket.Crashes.ReleaseHealth do
     user = "user_id != toUUID('#{@zero}')"
 
     """
-    SELECT release, uniqExact(session_id), uniqExactIf(session_id, toInt8(status) >= 3),
-           uniqExactIf(session_id, toInt8(status) = 4), uniqExactIf(session_id, toInt8(status) = 5),
-           uniqExactIf(user_id, #{user}), uniqExactIf(user_id, toInt8(status) = 5 AND #{user})
+    SELECT release, uniqExact(session_id), uniqExactIf(session_id, status IN ('errored', 'abnormal', 'crashed')),
+           uniqExactIf(session_id, status = 'abnormal'), uniqExactIf(session_id, status = 'crashed'),
+           uniqExactIf(user_id, #{user}), uniqExactIf(user_id, status = 'crashed' AND #{user})
     FROM #{db}.release_sessions
     WHERE #{where(conds)} AND toDate(ts) >= toDate({from:String}) AND toDate(ts) <= toDate({to:String})
     GROUP BY release ORDER BY 2 DESC, release LIMIT {limit:UInt32}

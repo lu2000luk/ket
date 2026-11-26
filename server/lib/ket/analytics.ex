@@ -32,6 +32,7 @@ defmodule Ket.Analytics do
 
   @backends %{clickhouse: Ket.Analytics.CH, duckdb: Ket.Analytics.DuckDB}
   @override :ket_analytics_backend
+  @used {__MODULE__, :overrides}
 
   @doc "The backend names `KET_ANALYTICS_DB` accepts (each later backend issue adds its own)."
   @spec names() :: [atom]
@@ -66,6 +67,8 @@ defmodule Ket.Analytics do
     unless Map.has_key?(@backends, name),
       do: raise(ArgumentError, "unknown analytics backend #{inspect(name)}: #{inspect(names())}")
 
+    # the lookup below costs nothing on a node that never overrides
+    unless :persistent_term.get(@used, false), do: :persistent_term.put(@used, true)
     Process.put(@override, name)
   end
 
@@ -81,10 +84,16 @@ defmodule Ket.Analytics do
     end
   end
 
-  # this process's override, else the nearest `$callers` ancestor's (Task processes)
+  # this process's override, else the nearest `$callers` (Task processes) or `$ancestors` one's (a GenServer a test
+  # started under its own supervisor)
   defp override do
-    Process.get(@override) || Enum.find_value(Process.get(:"$callers", []), &caller_override/1)
+    if :persistent_term.get(@used, false) do
+      Process.get(@override) ||
+        Enum.find_value(Process.get(:"$callers", []) ++ Process.get(:"$ancestors", []), &caller_override/1)
+    end
   end
+
+  defp caller_override(pid) when not is_pid(pid), do: nil
 
   defp caller_override(pid) do
     case :erlang.process_info(pid, {:dictionary, @override}) do

@@ -29,6 +29,7 @@ defmodule Ket.AnalyticsCase do
     {repo?, opts} = Keyword.pop(opts, :repo, false)
     {only, opts} = Keyword.pop(opts, :backends)
     {params, tags} = plan(only)
+    global? = not Keyword.get(opts, :async, false)
 
     opts =
       opts
@@ -44,8 +45,8 @@ defmodule Ket.AnalyticsCase do
       @moduletag :analytics
       unquote_splicing(for tag <- tags, do: quote(do: @moduletag(unquote([tag]))))
 
-      setup_all ctx, do: Ket.AnalyticsCase.__enter__(ctx)
-      setup ctx, do: Ket.AnalyticsCase.__enter__(ctx)
+      setup_all ctx, do: Ket.AnalyticsCase.__enter__(ctx, unquote(global?))
+      setup ctx, do: Ket.AnalyticsCase.__enter__(ctx, unquote(global?))
     end
   end
 
@@ -80,9 +81,25 @@ defmodule Ket.AnalyticsCase do
   defp planned(_, [first | _] = selected, _inc, _), do: {selected, backend: first}
 
   @doc false
-  def __enter__(ctx) do
+  # a module that is not async also sets the node's KET_ANALYTICS_DB for its run: processes it reaches without the
+  # process override (a named GenServer the app started, like Ket.AI.Spend) use its backend too
+  def __enter__(ctx, global? \\ false) do
     Ket.Analytics.put_backend(ctx.backend)
+    if global?, do: put_global(ctx.backend)
     if ctx[:test], do: Process.put(@test_key, {ctx.module, ctx.test})
+    :ok
+  end
+
+  defp put_global(nil), do: :ok
+
+  defp put_global(backend) do
+    boot = Application.get_env(:ket, :boot, [])
+
+    if boot[:analytics_db] != backend do
+      Application.put_env(:ket, :boot, Keyword.put(boot, :analytics_db, backend))
+      ExUnit.Callbacks.on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+    end
+
     :ok
   end
 

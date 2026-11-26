@@ -165,6 +165,8 @@ defmodule Ket.Analytics.DuckDB do
     columns = opts[:columns] || Schema.columns(Writer.bare(table))
     {sql, params} = Dialect.render(sql, params)
     sql = Compat.rewrite(sql)
+    # TMPDEBUG194
+    if System.get_env("KET_DUCK_DEBUG") == "all", do: IO.puts(:stderr, "\n=== DUCK INSERT_SELECT #{table}\n#{sql}\n")
 
     write(opts, fn conn ->
       try do
@@ -227,6 +229,8 @@ defmodule Ket.Analytics.DuckDB do
            Keyword.get(opts, :timeout, 600_000)
          ) do
       {:error, %Error{}} = e ->
+        # TMPDEBUG194
+        if System.get_env("KET_DUCK_DEBUG"), do: IO.puts(:stderr, "\n=== DUCK WRITE ERROR #{inspect(e) |> String.slice(0, 1500)}\n")
         e
 
       {:error, %{__exception__: true} = e} ->

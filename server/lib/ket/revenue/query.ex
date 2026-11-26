@@ -344,7 +344,7 @@ defmodule Ket.Revenue.Query do
     c1 AS (SELECT *, sum(dm) OVER (#{cw} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cur FROM d),
     c AS (
       SELECT *, cur - dm AS prev,
-             max(cur) OVER (#{cw} ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS peak
+             ifNull(max(cur) OVER (#{cw} ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS peak
       FROM c1
     )
     """

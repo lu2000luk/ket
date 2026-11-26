@@ -1,9 +1,10 @@
 -- SQL editor views of one environment on DuckDB (11 §4.4, as built #194): the same names and columns as the
 -- ClickHouse views (priv/ch/sql_views/env.sql), each filtering env_id literally. DuckDB has no users or grants:
 -- Ket.Analytics.DuckDB.Editor accepts only SELECTs whose every table reference is one of these views (or a CTE),
--- checked on DuckDB's parse tree. GROUP BY ALL: DuckDB binds a GROUP BY name to a source column first. Vars: {database} (the Ket schema), {env_id} (UUID), {env_hex}, {version}.
--- Generated from env.sql by hand-checked rules: no FINAL (keyed tables hold one row per key; deleted rows are
--- filtered), merged states read with arg_max/arg_min over their __k columns, an unmatched override is NULL.
+-- checked on DuckDB's parse tree. Vars: {database} (the Ket schema), {env_id} (UUID), {env_hex}, {version}.
+-- Ported from env.sql by fixed rules: no FINAL (keyed tables hold one row per key; deleted rows are filtered),
+-- merged states read with arg_max/arg_min over their __k columns, an unmatched override is NULL (coalesce), and
+-- GROUP BY ALL (DuckDB binds a GROUP BY name to a source column before a select alias).
 
 CREATE SCHEMA IF NOT EXISTS ket_sql_{env_hex};
 
