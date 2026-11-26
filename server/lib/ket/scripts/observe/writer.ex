@@ -313,7 +313,14 @@ defmodule Ket.Scripts.Observe.Writer do
   defp insert_table(st, table, cols, types, rows) do
     ordered = Enum.reverse(rows)
     data = Ket.Analytics.encode(ordered, types)
-    result = Ket.Analytics.insert_encoded(table, data, columns: cols, conn: conn(st.opts))
+
+    result =
+      Ket.Analytics.insert_encoded(table, data,
+        columns: cols,
+        conn: conn(st.opts),
+        token: Ket.Analytics.content_token(table, data)
+      )
+
     n = length(rows)
 
     :telemetry.execute([:ket, :scripts, :observe, :flush], %{rows: n}, %{

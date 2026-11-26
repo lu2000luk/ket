@@ -15,11 +15,26 @@ defmodule Ket.Analytics do
   """
   use Boundary,
     deps: [Ket.CH, Ket.Config, Ket.Error],
-    exports: [Backend, Capabilities, Dialect, Error, Result, Schema]
+    exports: [
+      Backend,
+      Capabilities,
+      Dialect,
+      Error,
+      Janitor,
+      Jobs.Backup,
+      Result,
+      Rollups,
+      Schema
+    ]
 
-  alias Ket.Analytics.{Capabilities, Error, Result}
+  alias Ket.Analytics.{Capabilities, Error, Janitor, Result}
+  alias Ket.Analytics.Jobs.Backup
 
-  @backends %{clickhouse: Ket.Analytics.CH, doris: Ket.Analytics.Doris}
+  @backends %{
+    clickhouse: Ket.Analytics.CH,
+    doris: Ket.Analytics.Doris,
+    duckdb: Ket.Analytics.DuckDB
+  }
 
   @doc "The backend names `KET_ANALYTICS_DB` accepts (each later backend issue adds its own)."
   @spec names() :: [atom]
@@ -100,7 +115,17 @@ defmodule Ket.Analytics do
   @spec insert_encoded(String.t() | atom, iodata, keyword) :: :ok | {:error, term}
   def insert_encoded(table, data, opts), do: backend().insert_encoded(table, data, opts)
 
-  @doc "`INSERT INTO table <select>`."
+  @doc """
+  An insert token from the rows themselves (`<node>:<table>:<sha256>`), for writers that retry a buffer after an
+  error: a retry of a write that did commit (a timeout) is then dropped instead of doubling the rows.
+  """
+  @spec content_token(String.t() | atom, iodata) :: String.t()
+  def content_token(table, data) do
+    hash = :crypto.hash(:sha256, data) |> binary_part(0, 16) |> Base.encode16(case: :lower)
+    "#{node()}:#{table}:#{hash}"
+  end
+
+  @doc "`INSERT INTO table [(columns)] <select>`; `columns:` names the select's columns (default: all, in order)."
   @spec insert_select(String.t() | atom, Ket.Analytics.Backend.stmt(), keyword) ::
           :ok | {:error, term}
   def insert_select(table, stmt, opts \\ []), do: backend().insert_select(table, stmt, opts)
@@ -109,7 +134,10 @@ defmodule Ket.Analytics do
   @spec delete(String.t() | atom, Ket.Analytics.Backend.stmt(), keyword) :: :ok | {:error, term}
   def delete(table, where, opts \\ []), do: backend().delete(table, where, opts)
 
-  @doc "Updates the rows matching `where` (`set` is the `col = expr, ...` list), waited for."
+  @doc """
+  Updates the rows matching `where` (`set` is the `col = expr, ...` list), waited for. `from:` adds a FROM clause
+  (`UPDATE t SET c = o.x FROM (…) AS o WHERE …`) on the backends with synchronous updates.
+  """
   @spec update(String.t() | atom, String.t(), Ket.Analytics.Backend.stmt(), keyword) ::
           :ok | {:error, term}
   def update(table, set, where, opts \\ []), do: backend().update(table, set, where, opts)
@@ -156,6 +184,45 @@ defmodule Ket.Analytics do
   @doc "Progress of the running statements whose query id starts with `prefix` (`%{}` when unknown)."
   @spec progress(String.t(), keyword) :: map
   def progress(prefix, opts \\ []), do: backend().progress(prefix, opts)
+
+  @doc "The columns of `table` as `[name, logical type]` rows (the ingest boot check, `Ket.Ingest.Rows.verify/2`)."
+  @spec describe(String.t() | atom, keyword) :: {:ok, [list]} | {:error, term}
+  def describe(table, opts \\ []), do: backend().describe(table, opts)
+
+  @doc """
+  A backup of an embedded analytics database (`{:ok, path}`); `{:ok, :none}` on a server backend, which its own
+  tooling backs up. Options: `:keep` (copies kept), `:dir`, `:conn`.
+  """
+  @spec backup(keyword) :: {:ok, term} | {:error, term}
+  def backup(opts \\ []), do: backend().backup(opts)
+
+  @doc "This context's `Ket.Jobs` contribution: the hourly TTL janitor and the daily embedded backup (`ch_maint`)."
+  def jobs, do: [crontab: [Janitor.cron(), Backup.cron()]]
+
+  @doc """
+  True when Ket drives exports (`Ket.Pipelines.Export.Local`): the database cannot write every destination kind
+  itself, so it writes a file Ket uploads (`export/4`: DuckDB `COPY`, Doris rows paged through Ket) or writes the
+  kinds it can (Doris `INTO OUTFILE` to S3); false when it writes every destination itself (ClickHouse table
+  functions, capability `server_export` with all four kinds).
+  """
+  @spec copies_exports?() :: boolean
+  def copies_exports?, do: Enum.sort(capabilities().server_export) != [:azure, :file, :s3, :url]
+
+  @doc """
+  Writes the rows of `stmt` as `{format, compression}` to the local file `path`, or, for
+  `{:object, destination, path}`, straight to the destination when the database writes that kind itself (Doris
+  `INTO OUTFILE`: `{:ok, %{files: names}}`; else `{:error, :unsupported}`). See `copies_exports?/0`. Options:
+  `:conn`, `:timeout`, `:order` (the columns a backend that pages the rows orders them by).
+  """
+  @spec export(
+          Ket.Analytics.Backend.stmt(),
+          String.t() | {:object, map, String.t()},
+          {atom, atom},
+          keyword
+        ) ::
+          {:ok, map} | {:error, term}
+  def export(stmt, path, format, opts \\ []),
+    do: backend().export(stmt, path, format, opts)
 
   # ---- SQL editor isolation (02 §10.7.4) ----
 

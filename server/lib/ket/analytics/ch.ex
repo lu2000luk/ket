@@ -174,8 +174,10 @@ defmodule Ket.Analytics.CH do
   end
 
   @impl true
-  def insert_select(table, {sql, params}, opts),
-    do: ok(query({["INSERT INTO ", to_string(table), " ", sql], params}, with_conn(opts, :write)))
+  def insert_select(table, {sql, params}, opts) do
+    cols = if c = opts[:columns], do: [" (", Enum.join(c, ", "), ") "], else: " "
+    ok(query({["INSERT INTO ", to_string(table), cols, sql], params}, with_conn(opts, :write)))
+  end
 
   # lightweight delete, waited for: the rows are invisible when it returns
   @impl true
@@ -300,6 +302,20 @@ defmodule Ket.Analytics.CH do
   catch
     :exit, _ -> %{}
   end
+
+  # ClickHouse writes exports to the destination itself (`Ket.Pipelines.Export`), never to a local file
+  @impl true
+  def export(_stmt, _path, _format, _opts), do: {:error, :unsupported}
+
+  @impl true
+  def describe(table, opts) do
+    with {:ok, %Result{rows: rows}} <- query({"DESCRIBE TABLE #{table}", %{}}, opts),
+         do: {:ok, for([name, type | _] <- rows, do: [name, type])}
+  end
+
+  # ClickHouse is backed up by its own BACKUP (the ch_maint routine of 01 §10.3), not by Ket
+  @impl true
+  def backup(_opts), do: {:ok, :none}
 
   # ---- SQL editor ----
 

@@ -41,7 +41,8 @@ defmodule Ket.Analytics.Dialect do
   @callback arg_max(value :: sql, key :: sql, cond :: sql | nil) :: sql
   @callback arg_min(value :: sql, key :: sql, cond :: sql | nil) :: sql
   @callback uniq(expr :: sql, mode, cond :: sql | nil) :: sql
-  @callback merge(kind :: :uniq | :arg_min | :arg_max | :sum | :count, col :: sql) :: sql
+  @callback merge(kind :: :uniq | :arg_min | :arg_max | :arg_max_if | :sum | :count, col :: sql) ::
+              sql
   @callback quantiles(expr :: sql, qs :: [float], cond :: sql | nil, mode) :: sql
   @callback count_if(cond :: sql) :: sql
   @callback sum_if(expr :: sql, cond :: sql) :: sql
@@ -81,4 +82,48 @@ defmodule Ket.Analytics.Dialect do
 
   # statement level
   @callback explain_estimate(sql) :: sql
+
+  # backends without native TTLs (`Ket.Analytics.Janitor`): the predicate of rows a ClickHouse TTL expression has
+  # expired by the `{now:DateTime64(3)}` parameter
+  @callback ttl_expired(ch_ttl :: sql) :: sql
+
+  # the stores' constructs (#195: DSR, retention, squash, exports). Optional, so a backend's dialect gains them with
+  # its stores issue (#198 for Doris); every store of a backend calls them.
+  @callback str(expr :: sql) :: sql
+  @callback now64() :: sql
+  @callback from_unix_s(expr :: sql) :: sql
+  @callback to_datetime(expr :: sql) :: sql
+  @callback to_unix_ms(expr :: sql) :: sql
+  @callback time_ms(expr :: sql) :: sql
+  @callback add_days(expr :: sql, days :: sql) :: sql
+  @callback lower(expr :: sql) :: sql
+  @callback to_float(expr :: sql) :: sql
+  @callback position(haystack :: sql, needle :: sql) :: sql
+  @callback in_list(expr :: sql, list :: sql) :: sql
+  @callback lookup(expr :: sql, from_list :: sql, to_list :: sql) :: sql
+  @callback list_concat(a :: sql, b :: sql) :: sql
+  @callback json_array_field(col :: sql, key :: String.t(), field :: String.t()) :: sql
+  @callback json_row(columns :: [String.t()]) :: sql
+  @callback star_except(columns :: [String.t()]) :: sql
+  # a keyset seek: the row `lhs` sorts after `rhs` (lists of expressions, same length)
+  @callback tuple_gt(lhs :: [sql], rhs :: [sql]) :: sql
+
+  @optional_callbacks ttl_expired: 1,
+                      str: 1,
+                      now64: 0,
+                      from_unix_s: 1,
+                      to_datetime: 1,
+                      to_unix_ms: 1,
+                      time_ms: 1,
+                      add_days: 2,
+                      lower: 1,
+                      to_float: 1,
+                      position: 2,
+                      in_list: 2,
+                      lookup: 3,
+                      list_concat: 2,
+                      json_array_field: 3,
+                      json_row: 1,
+                      star_except: 1,
+                      tuple_gt: 2
 end
