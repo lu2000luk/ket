@@ -1,0 +1,114 @@
+{
+  "description": "Recorded model answers of eval case insights_sql/sql_dashboard_and_report_proposed (07 §5.10 SQL and transform path, §6 replay, #156): the Fast answer, then the Smart run's turns.",
+  "source": "handwritten, 2026-11-25",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"spec\": {\"kind\": \"trends\", \"date_range\": {\"from\": \"-90d\"}, \"interval\": \"day\", \"series\": [{\"event\": \"purchase_refunded\", \"math\": \"total\"}]}, \"title\": null, \"confidence\": 0.3, \"needs_clarification\": null}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "sql_query",
+                    "arguments": "{\"query\": \"SELECT toStartOfWeek(s.first_signup) AS signup_week, median(dateDiff('day', s.first_signup, r.first_refund)) AS median_days, count() AS users FROM (SELECT user_id, min(timestamp) AS first_signup FROM events WHERE event = 'signup' AND timestamp >= {date_from} GROUP BY user_id) AS s JOIN (SELECT user_id, min(timestamp) AS first_refund FROM events WHERE event = 'purchase_refunded' GROUP BY user_id) AS r USING user_id GROUP BY signup_week ORDER BY signup_week\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Median refund lag per signup week, last 90 days, environment dev. I proposed the tile and a weekly report; approve them to apply.",
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "ui_render",
+                    "arguments": "{\"blocks\": [{\"type\": \"chart\", \"resultRef\": \"res_1\", \"viz\": \"line\", \"x\": \"signup_week\", \"y\": [\"median_days\"]}]}"
+                  }
+                },
+                {
+                  "id": "call_3",
+                  "type": "function",
+                  "function": {
+                    "name": "ops_call",
+                    "arguments": "{\"name\": \"dashboards.add_tile\", \"input\": {\"id\": \"dsh_01h455vb4pex5vsknk084sn02q\", \"tile\": {\"type\": \"insight\", \"insight_id\": \"ins_01h455vb4pex5vsknk084sn02q\"}}}"
+                  }
+                },
+                {
+                  "id": "call_4",
+                  "type": "function",
+                  "function": {
+                    "name": "ops_call",
+                    "arguments": "{\"name\": \"reports.create\", \"input\": {\"name\": \"Weekly refund lag\", \"source\": {\"insight_ids\": [\"ins_01h455vb4pex5vsknk084sn02q\"]}, \"schedule\": {\"cron\": \"0 9 * * 1\"}, \"delivery\": [{\"kind\": \"email\", \"member\": \"me\"}]}}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1500,
+          "completion_tokens": 120,
+          "total_tokens": 1620
+        }
+      }
+    }
+  ]
+}

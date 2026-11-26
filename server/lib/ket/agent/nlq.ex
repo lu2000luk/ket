@@ -12,9 +12,12 @@ defmodule Ket.Agent.NLQ do
      validated as `insights.query` would (`Ket.Query.prepare/2`). Any error left → one repair round trip with
      the errors.
   4. The spec runs through `insights.query` as the caller (cached), unless `run: false`.
-  5. `confidence < 0.6`, `needs_clarification`, or errors after the repair → escalation: an `ask`-mode Smart
-     agent run seeded with the attempt (07 §5.10 agent path, then `sql_query` for what InsightSpec cannot
-     express), when the caller may start runs (`agent:read`) and `escalate` is true (its default is `run`).
+  5. `confidence < 0.6`, `needs_clarification`, or errors after the repair → escalation: a Smart agent run seeded
+     with the attempt (07 §5.10 agent path, then the SQL and transform path: KetQL with `sql_query`, a transform
+     tested with `insights_transforms_test`, blocks drawn from result refs), when the caller may start runs
+     (`agent:read`) and `escalate` is true (its default is `run`). The run is in `propose` mode when the caller has
+     `agent:write`, so "Save as insight", "Add to dashboard" and "Schedule report" are proposals the member
+     approves; otherwise in `ask` mode (read only, OD-73).
   """
   alias Ket.{Actor, Authz, Error}
   alias Ket.AI.AgentCall
@@ -544,10 +547,12 @@ defmodule Ket.Agent.NLQ do
     out = Map.put(out, :escalation, reason)
 
     if escalate?(attrs) and Authz.can?(actor, "agent:read", target) do
+      mode = if Authz.can?(actor, "agent:write", target), do: :propose, else: :ask
+
       case Ket.Agent.start_run(actor, target, %{
-             message: seed(out),
+             message: seed(out, mode),
              page_context: attrs[:page_context],
-             mode: :ask,
+             mode: mode,
              model_mode: :smart,
              title: String.slice(out.question, 0, 80)
            }) do
@@ -571,16 +576,28 @@ defmodule Ket.Agent.NLQ do
   defp status(_out), do: "low_confidence"
 
   # the agent run's first message: the question plus the fast path's attempt (07 §5.10 step 5)
-  defp seed(out) do
+  defp seed(out, mode) do
     """
     #{out.question}
 
     (Ask box: the fast path could not answer this with one insight query: #{out.escalation}. Its attempt, for
     reference: spec #{Jason.encode!(out.spec)}, confidence #{out.confidence}#{if out.needs_clarification, do: ", it asks: " <> out.needs_clarification, else: ""}#{if out.errors != [], do: ", errors " <> Jason.encode!(out.errors), else: ""}.
     Find the right events with the catalog tools, use insights_query when an insight can answer it, and sql_query
-    (read-only KetQL) for what an insight query cannot express; ask me when the question is ambiguous.)
+    (read-only KetQL) for what an insight query cannot express; when the result needs reshaping (cohort curves,
+    custom bins, a multi-chart view) draft an insights.transform(name).run script and run it with
+    insights_transforms_test against the result. Show the answer with ui_render from the result refs, with the SQL
+    and the transform code in your reply. #{offer(mode)} Ask me when the question is ambiguous.)
     """
   end
+
+  defp offer(:propose),
+    do:
+      "Then offer, as proposals I approve: save as insight (insights_create, a kind sql insight), add to a " <>
+        "dashboard (dashboards.add_tile), schedule a report (reports.create); saving a transform is " <>
+        "insights.transforms.deploy."
+
+  defp offer(_mode),
+    do: "This run is read only: say how to save it instead of proposing changes."
 
   defp json(term), do: catalog().json(term)
 

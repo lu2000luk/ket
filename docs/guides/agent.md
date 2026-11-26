@@ -74,9 +74,17 @@ fast path behind the Insights Ask box: one Fast model call turns the question in
 checked against your event and property catalog (a close typo such as `sign_up` → `signup` is fixed and listed in
 `substitutions`; otherwise the model gets one retry with the errors), and the query runs like `insights.query`.
 The returned `spec` is the query builder's state; save it with `insights.create`. A question one insight query
-cannot answer (low confidence, ambiguous, or still invalid) starts an `ask`-mode Smart agent run seeded with the
-attempt (`status: "escalated"`, `run_id`), which can use `sql_query`; pass `"escalate": false` to get the attempt
-back instead. `"run": false` skips running the query.
+cannot answer (low confidence, ambiguous, or still invalid) starts a Smart agent run seeded with the attempt
+(`status: "escalated"`, `run_id`); pass `"escalate": false` to get the attempt back instead. `"run": false` skips
+running the query.
+
+The escalated run writes read-only KetQL (`sql_query`) and, when the result needs reshaping, drafts an
+`insights.transform(name).run` transform and tests it against the result (`insights.transforms.test`). Its answer
+shows the SQL and the transform code, and its charts, tables and stats are blocks that read their values from the
+run's stored results (`agent.results_get`, `GET .../agent/runs/$RUN/results/res_1`), never from numbers the model
+wrote: a stat whose value is not in its result is refused. With `agent:write` the run is in propose mode, so "Save
+as insight", "Add to dashboard", "Schedule report" and deploying the transform are proposals you approve; without
+it the run is read only.
 
 `insights.summarize` (`POST .../insights/summarize`) explains a chart in at most 80 words with `ket.agent.small`.
 Give `insight_id`, an insight `query`, or the `result` the page already shows. Every number in the text must come
@@ -89,4 +97,6 @@ Both calls are AI requests with origin `ket_agent` and need `insights:read`; esc
 
 The NL → insight and explain-this-chart eval cases are `bench/agent-evals/cases/insights/*.json`, each with its
 recorded model answers in `bench/agent-evals/cassettes/<id>.json`. They replay through the AI proxy against
-`bench/mock-provider` at no model cost: `MIX_ENV=test mix test test/agent_eval`.
+`bench/mock-provider` at no model cost: `MIX_ENV=test mix test test/agent_eval`. The prompt → insight cases with SQL and
+transforms are `bench/agent-evals/cases/insights_sql/*.json`: the escalated run's turns come from the same cassette
+and its ClickHouse reads from the case's `tool_replay`.

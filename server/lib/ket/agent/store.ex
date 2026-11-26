@@ -105,13 +105,25 @@ defmodule Ket.Agent.Store do
       from(e in AgentEvent, where: e.run_id == ^run_id, order_by: [asc: e.seq])
       |> Repo.all()
 
-    results =
-      for %{type: "tool.result", payload: %{"result_ref" => ref, "stored" => s}} <- events,
-          is_binary(ref) and is_binary(s),
-          into: %{},
-          do: {ref, s}
+    {rebuild(events), stored(events)}
+  end
 
-    {rebuild(events), results}
+  @doc "A run's stored result handles (`%{\"res_<n>\" => json text}`), 07 §5.11 `resultRef`s."
+  @spec results(String.t()) :: %{String.t() => String.t()}
+  def results(run_id) do
+    from(e in AgentEvent,
+      where: e.run_id == ^run_id and e.type == "tool.result",
+      order_by: [asc: e.seq]
+    )
+    |> Repo.all()
+    |> stored()
+  end
+
+  defp stored(events) do
+    for %{type: "tool.result", payload: %{"result_ref" => ref, "stored" => s}} <- events,
+        is_binary(ref) and is_binary(s),
+        into: %{},
+        do: {ref, s}
   end
 
   @doc "What the run's earlier tool calls proved (`Ket.Agent.Guards`), from their `tool.result` events."
