@@ -646,7 +646,7 @@ function CorrelationView({
                     <td className="p-2 text-end">
                       <Button
                         variant="ghost"
-                        size="xs"
+                        size="icon-xs"
                         aria-label={t("correlation.exclude", { name })}
                         onClick={() => onExclude(row)}
                       >

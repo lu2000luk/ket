@@ -38,6 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tip } from "@/components/ui/tooltip";
 import { useApi, useOpMutation } from "@/lib/api";
 import {
   BUILTIN_KINDS,
@@ -338,14 +339,16 @@ function Scoped({ search }: { search: FeedbackSearch }) {
       {chips.map(([k, label]) => (
         <Badge key={k} variant="outline" size="lg" className="gap-1.5 ps-2">
           {t(label, { id: search[k] ?? "" })}
-          <button
-            type="button"
-            className="rounded-sm p-0.5 hover:bg-accent"
-            aria-label={t("fb.scope_clear", { name: t(label, { id: search[k] ?? "" }) })}
-            onClick={() => void navigate({ search: { ...search, [k]: undefined } })}
-          >
-            <X className="size-3" aria-hidden />
-          </button>
+          <Tip label={t("fb.scope_clear", { name: t(label, { id: search[k] ?? "" }) })}>
+            <button
+              type="button"
+              className="rounded-sm p-0.5 hover:bg-accent"
+              aria-label={t("fb.scope_clear", { name: t(label, { id: search[k] ?? "" }) })}
+              onClick={() => void navigate({ search: { ...search, [k]: undefined } })}
+            >
+              <X className="size-3" aria-hidden />
+            </button>
+          </Tip>
         </Badge>
       ))}
     </div>

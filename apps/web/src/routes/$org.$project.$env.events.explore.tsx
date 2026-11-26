@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Picker } from "@/components/ui/picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpQuery } from "@/lib/api";
 import { type Cohort, type EventRow, type Rule, useOpPages } from "@/lib/data";
@@ -137,28 +138,21 @@ function Explorer() {
             scopes={["event", "user", "cohort"]}
             cohorts={(cohorts.data?.cohorts ?? []).map((c) => ({ value: c.id, label: c.name }))}
           />
-          <fieldset className="flex flex-col gap-2">
-            <legend className="font-medium text-sm">{t("explore.columns")}</legend>
-            <div className="flex flex-wrap gap-3">
-              {CONTEXT_COLUMNS.map((c) => (
-                <Label
-                  key={c}
-                  className="flex cursor-pointer items-center font-normal gap-1.5 text-sm"
-                >
-                  <Checkbox
-                    checked={grid.columns.includes(c)}
-                    onCheckedChange={(on) =>
-                      update({
-                        ...grid,
-                        columns: on ? [...grid.columns, c] : grid.columns.filter((x) => x !== c),
-                      })
-                    }
-                    aria-label={t(`events.col_${c}` as MessageKey)}
-                  />
-                  {t(`events.col_${c}` as MessageKey)}
-                </Label>
-              ))}
-            </div>
+          <div className="flex flex-wrap gap-4">
+            <Field className="w-64">
+              <FieldLabel>{t("explore.columns")}</FieldLabel>
+              <Picker
+                multiple
+                label={t("explore.columns")}
+                placeholder={t("explore.columns")}
+                options={CONTEXT_COLUMNS.map((c) => ({
+                  value: c,
+                  label: t(`events.col_${c}` as MessageKey),
+                }))}
+                value={grid.columns}
+                onChange={(columns) => update({ ...grid, columns: columns as typeof grid.columns })}
+              />
+            </Field>
             <Field className="max-w-md">
               <FieldLabel>{t("explore.prop_columns")}</FieldLabel>
               <Input
@@ -167,7 +161,7 @@ function Explorer() {
                 placeholder="plan, $current_url"
               />
             </Field>
-          </fieldset>
+          </div>
         </CardPanel>
       </Card>
       {q.isPending ? (

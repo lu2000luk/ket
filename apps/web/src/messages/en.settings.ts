@@ -334,6 +334,7 @@ export const enSettings = {
   "webhooks.endpoint": "Webhook endpoint",
   "webhooks.event_type": "Event type",
   "webhooks.events": "Events",
+  "webhooks.events_none": "Choose events",
   "webhooks.events_unsaved": "Event changes are saved with the form.",
   "webhooks.handlers": "Handlers",
   "webhooks.handlers_help":

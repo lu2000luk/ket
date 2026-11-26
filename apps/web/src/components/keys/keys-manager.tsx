@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogDescription,
@@ -39,14 +38,8 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Picker } from "@/components/ui/picker";
 import { Radio, RadioGroup } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -141,24 +134,18 @@ function SurfacePicker({
   disabled?: boolean;
 }) {
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 font-medium text-sm">{t("keys.surfaces")}</legend>
-      <div className="flex flex-wrap gap-4">
-        {SURFACES.map((s) => (
-          <Label key={s} className="flex items-center gap-2">
-            <Checkbox
-              checked={value.includes(s)}
-              disabled={disabled}
-              onCheckedChange={(c) =>
-                onChange(c === true ? [...new Set([...value, s])] : value.filter((x) => x !== s))
-              }
-            />
-            {surfaceLabel(s)}
-          </Label>
-        ))}
-      </div>
+    <Field>
+      <FieldLabel>{t("keys.surfaces")}</FieldLabel>
+      <Picker
+        multiple
+        label={t("keys.surfaces")}
+        options={SURFACES.map((s) => ({ value: s, label: surfaceLabel(s) }))}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+      />
       <p className="text-muted-foreground text-xs">{t("keys.surfaces_help")}</p>
-    </fieldset>
+    </Field>
   );
 }
 
@@ -518,18 +505,13 @@ function EnvPicker({
   return (
     <Field>
       <FieldLabel>{label}</FieldLabel>
-      <Select items={items} value={value} onValueChange={(v) => onChange(String(v ?? ""))}>
-        <SelectTrigger aria-label={label}>
-          <SelectValue placeholder={t("keys.choose_env")} />
-        </SelectTrigger>
-        <SelectPopup>
-          {items.map((i) => (
-            <SelectItem key={i.value} value={i.value}>
-              {i.label}
-            </SelectItem>
-          ))}
-        </SelectPopup>
-      </Select>
+      <Picker
+        label={label}
+        placeholder={t("keys.choose_env")}
+        options={items}
+        value={value || (optional ? "" : null)}
+        onChange={(v) => onChange(v ?? "")}
+      />
     </Field>
   );
 }

@@ -1,8 +1,9 @@
 // Issue assignees: names from `members.list` when the caller may read members (org owner/admin), else the
-// `mem_` id; "you" for the signed-in member. The picker sends a member id or email to `issues.update`.
+// `mem_` id; "you" for the signed-in member. The picker sends a member id (or a typed email) to `issues.update`.
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Picker } from "@/components/ui/picker";
 import { useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { can, type MeOrg } from "@/lib/session";
@@ -33,7 +34,10 @@ export function assigneeLabel(id: string | null, meId: string, names: Map<string
   return names.get(id) ?? id;
 }
 
-/** Assign to me, to a member (id or email; a datalist of members when readable) or unassign. */
+/**
+ * Assign to me, to a member or unassign. With `members:read` the members are a picker (the shared one: filter
+ * focused, Enter picks); without it a typed member id or email.
+ */
 export function AssigneePicker({
   org,
   meId,
@@ -49,40 +53,42 @@ export function AssigneePicker({
 }) {
   const members = useMemberList(org).filter((m) => !m.disabled);
   const [value, setValue] = useState("");
-  const listId = `assignees-${org.id}`;
   function submit(e: FormEvent) {
     e.preventDefault();
     const v = value.trim();
     if (!v) return;
-    // a picked name from the datalist resolves to its member id
-    const m = members.find((x) => x.email === v || x.name === v || x.id === v);
-    onAssign(m?.id ?? v);
+    onAssign(v);
     setValue("");
   }
   return (
     <div className="flex flex-col gap-2">
-      <form className="flex gap-2" onSubmit={submit}>
-        <Input
-          aria-label={t("issues.assign_to")}
-          placeholder={t("issues.assign_placeholder")}
-          value={value}
-          maxLength={320}
-          list={members.length ? listId : undefined}
-          onChange={(e) => setValue(e.target.value)}
+      {members.length > 0 ? (
+        <Picker
+          label={t("issues.assign_to")}
+          placeholder={t("issues.assign_to")}
+          options={members.map((m) => ({
+            value: m.id,
+            label: m.id === meId ? `${m.name || m.email} (${t("issues.you")})` : m.name || m.email,
+            hint: m.name ? m.email : undefined,
+          }))}
+          value={current}
+          disabled={pending}
+          onChange={(id) => id && id !== current && onAssign(id)}
         />
-        {members.length > 0 && (
-          <datalist id={listId}>
-            {members.map((m) => (
-              <option key={m.id} value={m.email}>
-                {m.name ?? m.email}
-              </option>
-            ))}
-          </datalist>
-        )}
-        <Button type="submit" variant="outline" loading={pending}>
-          {t("issues.assign")}
-        </Button>
-      </form>
+      ) : (
+        <form className="flex gap-2" onSubmit={submit}>
+          <Input
+            aria-label={t("issues.assign_to")}
+            placeholder={t("issues.assign_placeholder")}
+            value={value}
+            maxLength={320}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <Button type="submit" variant="outline" loading={pending}>
+            {t("issues.assign")}
+          </Button>
+        </form>
+      )}
       <div className="flex flex-wrap gap-2">
         {current !== meId && (
           <Button size="sm" variant="ghost" disabled={pending} onClick={() => onAssign(meId)}>

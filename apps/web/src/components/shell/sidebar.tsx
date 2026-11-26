@@ -12,8 +12,6 @@ import {
   LayoutDashboard,
   LucideProvider,
   Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pin,
   PinOff,
   Plus,
@@ -29,6 +27,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useRef,
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
@@ -45,7 +44,8 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
+import { ChromeTips, Tip, TooltipPopup, TooltipPrimitive } from "@/components/ui/tooltip";
+import { shortcutText } from "@/lib/actions";
 import { useApi } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { findNav, NAV, type NavItem, type NavSection } from "@/lib/nav";
@@ -55,7 +55,6 @@ import { setTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { Scope } from "./app-shell";
 import { EnvPill, ScopeSwitcher } from "./env-switcher";
-import { isMac } from "./hotkeys";
 import { UserMenu } from "./user-menu";
 
 interface SidebarState {
@@ -100,30 +99,32 @@ export function SidebarBody({
     <SidebarContext.Provider value={{ rail, member: scope.me.member.id, pins }}>
       {/* sidebar icons draw 1.75px next to the 13/500 labels (DESIGN.md "Sidebar"); menus reset to 1.5 */}
       <LucideProvider strokeWidth={1.75} nonScalingStroke>
-        <div className="flex h-full min-h-0 flex-col">
-          <div className={cn("flex flex-col gap-2 p-2", rail && "items-center")}>
-            <ScopeSwitcher scope={scope} rail={rail} />
-            {scope.project && (
-              <div className={cn("flex min-w-0", !rail && "ps-[7px]")}>
-                <EnvPill scope={scope} rail={rail} />
+        <ChromeTips>
+          <div className="flex h-full min-h-0 flex-col">
+            <div className={cn("flex flex-col gap-2 p-2", rail && "items-center")}>
+              <ScopeSwitcher scope={scope} rail={rail} />
+              {scope.project && (
+                <div className={cn("flex min-w-0", !rail && "ps-[7px]")}>
+                  <EnvPill scope={scope} rail={rail} />
+                </div>
+              )}
+              <div className={cn("flex items-center gap-1", rail && "flex-col")}>
+                <SearchButton rail={rail} onClick={onSearch} />
+                {create && !rail && <NewMenu create={create} />}
               </div>
-            )}
-            <div className={cn("flex items-center gap-1", rail && "flex-col")}>
-              <SearchButton rail={rail} onClick={onSearch} />
-              {create && !rail && <NewMenu create={create} />}
             </div>
+            <ScrollArea className="min-h-0 flex-1">
+              <nav
+                aria-label={t("shell.nav")}
+                onKeyDown={onNavKeys}
+                className={cn("flex flex-col gap-0.5 px-2 pt-2 pb-4", rail && "items-center gap-2")}
+              >
+                {nav}
+              </nav>
+            </ScrollArea>
+            <SidebarFooter me={scope.me} rail={rail} onRail={onRail} onShortcuts={onShortcuts} />
           </div>
-          <ScrollArea className="min-h-0 flex-1">
-            <nav
-              aria-label={t("shell.nav")}
-              onKeyDown={onNavKeys}
-              className={cn("flex flex-col gap-0.5 px-2 pt-2 pb-4", rail && "items-center gap-2")}
-            >
-              {nav}
-            </nav>
-          </ScrollArea>
-          <SidebarFooter me={scope.me} rail={rail} onRail={onRail} onShortcuts={onShortcuts} />
-        </div>
+        </ChromeTips>
       </LucideProvider>
     </SidebarContext.Provider>
   );
@@ -148,44 +149,38 @@ function onNavKeys(e: KeyboardEvent<HTMLElement>) {
   rows[next]?.focus();
 }
 
-/** A label on hover/focus for rail controls (the label stays their accessible name). */
+/** A label on hover/focus for rail controls, on the right (the label stays their accessible name). */
 function RailTip({
   label,
-  hint,
+  shortcut,
   children,
 }: {
   label: string;
-  hint?: string;
+  /** an action id of lib/actions.ts */
+  shortcut?: string;
   children: ReactElement;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger render={children} />
-      <TooltipPopup side="right" sideOffset={8}>
-        <span className="flex items-center gap-2">
-          {label}
-          {hint && <span className="text-muted-foreground">{hint}</span>}
-        </span>
-      </TooltipPopup>
-    </Tooltip>
+    <Tip label={label} shortcut={shortcut} side="right" sideOffset={8}>
+      {children}
+    </Tip>
   );
 }
 
 function SearchButton({ rail, onClick }: { rail: boolean; onClick: () => void }) {
-  const mod = isMac() ? "⌘" : "Ctrl";
   if (rail)
     return (
-      <RailTip label={t("palette.open")} hint={`${mod} K`}>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={`${t("palette.open")} (${mod} K)`}
-          aria-keyshortcuts="Meta+K Control+K"
-          onClick={onClick}
-        >
-          <Search aria-hidden />
-        </Button>
-      </RailTip>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={`${t("palette.open")} (${shortcutText("palette")})`}
+        tooltip={t("palette.open")}
+        shortcut="palette"
+        tooltipSide="right"
+        onClick={onClick}
+      >
+        <Search aria-hidden />
+      </Button>
     );
   return (
     <button
@@ -197,8 +192,9 @@ function SearchButton({ rail, onClick }: { rail: boolean; onClick: () => void })
       <Search aria-hidden className="size-4 shrink-0" />
       <span className="flex-1 truncate text-start">{t("palette.open")}</span>
       <KbdGroup>
-        <Kbd>{mod}</Kbd>
-        <Kbd>K</Kbd>
+        {(shortcutText("palette") ?? "").split(" ").map((k) => (
+          <Kbd key={k}>{k}</Kbd>
+        ))}
       </KbdGroup>
     </button>
   );
@@ -207,10 +203,7 @@ function SearchButton({ rail, onClick }: { rail: boolean; onClick: () => void })
 function NewMenu({ create }: { create: QuickCreate }) {
   return (
     <Menu>
-      <MenuTrigger
-        render={<Button size="icon-sm" variant="ghost" aria-label={t("shell.new")} />}
-        title={t("shell.new")}
-      >
+      <MenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={t("shell.new")} />}>
         <Plus aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end" className="w-52">
@@ -264,7 +257,7 @@ export function EnvNav({ base, project }: { base: string; project: MeProject }) 
         </NavLink>
       </div>
       {pinned.length > 0 && (
-        <NavGroup id="pinned" label={t("shell.pinned")}>
+        <NavGroup id="pinned" label={t("shell.pinned")} own>
           {pinned.map((p) => {
             const Icon = findNav(p.path)?.item.icon ?? Pin;
             return (
@@ -309,7 +302,7 @@ export function EnvNav({ base, project }: { base: string; project: MeProject }) 
                 icon={<item.icon aria-hidden />}
                 nested={nested}
                 current={hit?.item.to === item.to}
-                shortcut={item.key}
+                shortcut={item.key ? `go:${item.to}` : undefined}
                 pin={{ path: item.to, label: t(item.label) }}
               >
                 {t(item.label)}
@@ -359,7 +352,7 @@ function RailSection({
             >
               {!nested && <item.icon aria-hidden />}
               {t(item.label)}
-              {item.key && <MenuShortcut>G {item.key.toUpperCase()}</MenuShortcut>}
+              {item.key && <MenuShortcut>{shortcutText(`go:${item.to}`)}</MenuShortcut>}
             </MenuLinkItem>
           ))}
         </MenuGroup>
@@ -374,18 +367,21 @@ function RailSection({
  * A titled, collapsible group of sidebar links. The open state is stored per member under `id` (default: the
  * label); `active` (the group holds the current page) opens it. In the rail the title hides and a hairline separates
  * groups. Mouse toggles animate (≤ 180 ms, grid rows + opacity); keyboard toggles and reduced motion do not.
+ * `own` marks a section the member owns (pinned pages, their account): its chevron carries a little more weight.
  */
 export function NavGroup({
   id,
   label,
   defaultOpen = true,
   active = false,
+  own = false,
   children,
 }: {
   id?: string;
   label: string;
   defaultOpen?: boolean;
   active?: boolean;
+  own?: boolean;
   children: ReactNode;
 }) {
   const { rail, member } = useContext(SidebarContext);
@@ -431,8 +427,10 @@ export function NavGroup({
           <ChevronRight
             aria-hidden
             data-instant={instant || undefined}
+            data-own={own || undefined}
+            strokeWidth={own ? 2.25 : undefined}
             className={cn(
-              "size-3 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) ease-out group-hover/sec:text-foreground data-instant:transition-none motion-reduce:transition-none",
+              "size-3 shrink-0 text-muted-foreground data-own:text-foreground transition-transform duration-(--duration-fast) ease-out group-hover/sec:text-foreground data-instant:transition-none motion-reduce:transition-none",
               open && "rotate-90",
             )}
           />
@@ -475,7 +473,7 @@ export function NavLink({
   current?: boolean;
   /** one level under the item above: indented, no icon */
   nested?: boolean;
-  /** `g` + key jumps here; shown in the rail tooltip */
+  /** the action id of its `g` + key jump (lib/actions.ts); shown in the rail tooltip */
   shortcut?: string;
   /** a count badge on the right */
   count?: number;
@@ -514,7 +512,7 @@ export function NavLink({
   );
   if (rail)
     return (
-      <RailTip label={children} hint={shortcut ? `G ${shortcut.toUpperCase()}` : undefined}>
+      <RailTip label={children} shortcut={shortcut}>
         {link}
       </RailTip>
     );
@@ -524,17 +522,18 @@ export function NavLink({
     <div className="group/row relative flex min-w-0">
       {link}
       {/* not a tab stop (one per row would double the Tab path); the top bar's pin button is the keyboard way */}
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-pressed={pinned}
-        aria-label={t(pinned ? "shell.unpin" : "shell.pin", { name: children })}
-        title={t(pinned ? "shell.unpin" : "shell.pin", { name: children })}
-        onClick={() => pins.toggle(pin)}
-        className="absolute end-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-none hover:bg-sidebar-accent hover:text-foreground group-hover/row:opacity-100 [&_svg]:size-3.5"
-      >
-        {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-      </button>
+      <Tip label={t(pinned ? "shell.unpin" : "shell.pin", { name: children })}>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-pressed={pinned}
+          aria-label={t(pinned ? "shell.unpin" : "shell.pin", { name: children })}
+          onClick={() => pins.toggle(pin)}
+          className="absolute end-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-none hover:bg-sidebar-accent hover:text-foreground group-hover/row:opacity-100 [&_svg]:size-3.5"
+        >
+          {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+        </button>
+      </Tip>
     </div>
   );
 }
@@ -564,11 +563,12 @@ function SidebarFooter({
             variant="ghost"
             className="text-muted-foreground"
             aria-label={rail ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
-            title={`${rail ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")} ([)`}
-            aria-keyshortcuts="["
+            aria-expanded={!rail}
+            shortcut="sidebar"
+            tooltipSide={rail ? "right" : "top"}
             onClick={() => onRail(!rail)}
           >
-            {rail ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+            <SidebarToggleIcon rail={rail} />
           </Button>
         )}
       </div>
@@ -576,23 +576,148 @@ function SidebarFooter({
   );
 }
 
+/**
+ * The collapse control's icon shows its state: the panel's chevron points left (collapse) while expanded and turns
+ * to point right (expand) in the rail, rotating in 180 ms so the change reads as the panel moving.
+ */
+function SidebarToggleIcon({ rail }: { rail: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      data-rail={rail || undefined}
+      data-slot="sidebar-toggle-icon"
+      className="group/tog size-4 [&_*]:[vector-effect:non-scaling-stroke]"
+    >
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M9 3v18" />
+      <path
+        d="m16 15-3-3 3-3"
+        className="origin-center transition-transform duration-(--duration-popover) ease-out [transform-box:fill-box] group-data-rail/tog:rotate-180"
+      />
+    </svg>
+  );
+}
+
+// --- resize edge ----------------------------------------------------------------------------------------------------
+
+export const SIDEBAR_MIN = 200;
+export const SIDEBAR_MAX = 360;
+export const clampSidebarWidth = (w: number) =>
+  Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w)));
+
+/**
+ * The sidebar's right edge (DESIGN.md "Sidebar"): hovering shows a hairline and a "drag to resize" hint that
+ * follows the pointer, with the `[` shortcut; dragging sets the width (200–360); a click without moving collapses to
+ * the rail (or expands it). A focusable separator: ArrowLeft/ArrowRight resize by 16, Enter toggles the rail.
+ */
+export function SidebarEdge({
+  rail,
+  width,
+  onWidth,
+  onRail,
+}: {
+  rail: boolean;
+  width: number;
+  onWidth: (w: number) => void;
+  onRail: (rail: boolean) => void;
+}) {
+  const drag = useRef<{ x: number; w: number; moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const end = () => {
+    drag.current = null;
+    setDragging(false);
+  };
+  return (
+    <TooltipPrimitive.Root trackCursorAxis="y" disabled={dragging}>
+      <TooltipPrimitive.Trigger
+        delay={200}
+        render={
+          // biome-ignore lint/a11y/useSemanticElements: a focusable splitter has no native element
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label={t("shell.resize_sidebar")}
+            aria-valuemin={SIDEBAR_MIN}
+            aria-valuemax={SIDEBAR_MAX}
+            aria-valuenow={rail ? SIDEBAR_MIN : width}
+            aria-keyshortcuts="["
+            data-slot="sidebar-edge"
+            data-dragging={dragging || undefined}
+            className="group/edge absolute inset-y-0 -end-1.5 z-20 hidden w-3 cursor-col-resize touch-none outline-none md:block"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              drag.current = { x: e.clientX, w: width, moved: false };
+            }}
+            onPointerMove={(e) => {
+              const d = drag.current;
+              if (!d || rail) return;
+              const dx = e.clientX - d.x;
+              if (!d.moved && Math.abs(dx) < 3) return;
+              if (!d.moved) setDragging(true);
+              d.moved = true;
+              onWidth(clampSidebarWidth(d.w + dx));
+            }}
+            onPointerUp={() => {
+              const d = drag.current;
+              end();
+              if (d && !d.moved) onRail(!rail);
+            }}
+            onPointerCancel={end}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onRail(!rail);
+              } else if (!rail && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+                e.preventDefault();
+                onWidth(clampSidebarWidth(width + (e.key === "ArrowRight" ? 16 : -16)));
+              }
+            }}
+          >
+            <span
+              aria-hidden
+              className="absolute inset-y-3 start-1/2 w-0.5 -translate-x-1/2 rounded-full group-hover/edge:bg-gray-600 group-focus-visible/edge:bg-ring group-data-dragging/edge:bg-ring"
+            />
+          </div>
+        }
+      />
+      <TooltipPopup side="right" sideOffset={6}>
+        <span className="flex items-center gap-2">
+          {rail ? t("shell.edge_expand") : t("shell.edge_hint")}
+          <kbd className="font-sans text-muted-foreground">{shortcutText("sidebar")}</kbd>
+        </span>
+      </TooltipPopup>
+    </TooltipPrimitive.Root>
+  );
+}
+
 function HelpMenu({ rail, onShortcuts }: { rail: boolean; onShortcuts: () => void }) {
   const api = useApi();
   const instance = useQuery(instanceQuery(api)).data;
   const source = instance?.source_url;
+  const trigger = (
+    <MenuTrigger
+      aria-label={rail ? t("shell.help") : undefined}
+      className={cn(
+        "flex h-7 w-full min-w-0 shrink-0 items-center gap-1.5 rounded-md ps-[7px] pe-2 font-medium text-sidebar-foreground text-sm outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/60 [&_svg]:size-4 [&_svg]:shrink-0",
+        rail && "size-8 justify-center px-0",
+      )}
+    >
+      <CircleHelp aria-hidden />
+      {!rail && <span className="truncate">{t("shell.help")}</span>}
+    </MenuTrigger>
+  );
   return (
     <Menu>
-      <MenuTrigger
-        aria-label={rail ? t("shell.help") : undefined}
-        title={rail ? t("shell.help") : undefined}
-        className={cn(
-          "flex h-7 w-full min-w-0 shrink-0 items-center gap-1.5 rounded-md ps-[7px] pe-2 font-medium text-sidebar-foreground text-sm outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/60 [&_svg]:size-4 [&_svg]:shrink-0",
-          rail && "size-8 justify-center px-0",
-        )}
-      >
-        <CircleHelp aria-hidden />
-        {!rail && <span className="truncate">{t("shell.help")}</span>}
-      </MenuTrigger>
+      {rail ? <RailTip label={t("shell.help")}>{trigger}</RailTip> : trigger}
       <MenuPopup side={rail ? "right" : "top"} align="start" className="w-60">
         <MenuGroup>
           {source && (
@@ -604,7 +729,7 @@ function HelpMenu({ rail, onShortcuts }: { rail: boolean; onShortcuts: () => voi
           <MenuItem onClick={onShortcuts}>
             <Keyboard aria-hidden />
             {t("shortcuts.title")}
-            <MenuShortcut>?</MenuShortcut>
+            <MenuShortcut>{shortcutText("shortcuts")}</MenuShortcut>
           </MenuItem>
           {source && (
             <MenuLinkItem
@@ -648,7 +773,6 @@ function ThemeButton() {
       variant="ghost"
       className="text-muted-foreground"
       aria-label={label}
-      title={label}
       onClick={() => {
         setTheme(dark ? "light" : "dark");
         setDark(!dark);

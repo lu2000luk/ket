@@ -17,6 +17,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { Tip } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -111,14 +112,16 @@ export function FilterBar({
                 </MenuRadioGroup>
               </MenuPopup>
             </Menu>
-            <button
-              type="button"
-              aria-label={t("filter.remove_chip", { label: f.label })}
-              className="flex h-full items-center rounded-e-md px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => set({ [f.key]: undefined })}
-            >
-              <X aria-hidden className="size-3.5" />
-            </button>
+            <Tip label={t("filter.remove_chip", { label: f.label })}>
+              <button
+                type="button"
+                aria-label={t("filter.remove_chip", { label: f.label })}
+                className="flex h-full items-center rounded-e-md px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => set({ [f.key]: undefined })}
+              >
+                <X aria-hidden className="size-3.5" />
+              </button>
+            </Tip>
           </span>
         );
       })}

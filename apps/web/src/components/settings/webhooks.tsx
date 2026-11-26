@@ -6,7 +6,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogDescription,
@@ -15,7 +14,8 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Picker, type PickerOption } from "@/components/ui/picker";
 import {
   Select,
   SelectItem,
@@ -64,7 +64,7 @@ function useEventTypes(scope: Scope) {
   return q.data?.event_types ?? [];
 }
 
-/** Checkboxes over the subscribable event types; `*` subscribes to every type. */
+/** The subscribable event types in the shared picker; `*` subscribes to every type. */
 function EventPicker({
   types,
   value,
@@ -76,38 +76,30 @@ function EventPicker({
   onChange: (v: string[]) => void;
   disabled?: boolean;
 }) {
-  const all = value.includes("*");
-  // `*` replaces the list (it already means every type), so the saved list is never ["a", "*"]
-  const toggle = (type: string, on: boolean) =>
-    type === "*"
-      ? onChange(on ? ["*"] : [])
-      : onChange(on ? [...value.filter((v) => v !== type), type] : value.filter((v) => v !== type));
+  const options: PickerOption[] = [
+    { value: "*", label: t("webhooks.all_events") },
+    ...types
+      .filter((x) => x.subscribable !== false)
+      .map((x) => ({ value: x.type, label: x.type, hint: x.description ?? undefined })),
+  ];
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 font-medium text-sm">{t("webhooks.events")}</legend>
-      <Label className="flex items-center gap-2">
-        <Checkbox checked={all} disabled={disabled} onCheckedChange={(c) => toggle("*", !!c)} />
-        {t("webhooks.all_events")}
-      </Label>
-      {!all &&
-        types
-          .filter((x) => x.subscribable !== false)
-          .map((x) => (
-            <Label key={x.type} className="flex items-start gap-2">
-              <Checkbox
-                checked={value.includes(x.type)}
-                disabled={disabled}
-                onCheckedChange={(c) => toggle(x.type, !!c)}
-              />
-              <span>
-                <span className="font-mono text-xs">{x.type}</span>
-                {x.description && (
-                  <span className="block text-muted-foreground text-xs">{x.description}</span>
-                )}
-              </span>
-            </Label>
-          ))}
-    </fieldset>
+    <Field>
+      <FieldLabel>{t("webhooks.events")}</FieldLabel>
+      <Picker
+        multiple
+        label={t("webhooks.events")}
+        placeholder={t("webhooks.events_none")}
+        options={options}
+        value={value}
+        disabled={disabled}
+        // `*` replaces the list (it already means every type), so the saved list is never ["a", "*"]
+        onChange={(next) =>
+          onChange(
+            next.includes("*") && !value.includes("*") ? ["*"] : next.filter((v) => v !== "*"),
+          )
+        }
+      />
+    </Field>
   );
 }
 

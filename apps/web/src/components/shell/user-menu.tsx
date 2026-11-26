@@ -11,11 +11,14 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
+  MenuShortcut,
   MenuSub,
   MenuSubPopup,
   MenuSubTrigger,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { Tip } from "@/components/ui/tooltip";
+import { shortcutText } from "@/lib/actions";
 import { t } from "@/lib/i18n";
 import { initialsOf, personSeed } from "@/lib/identicon";
 import type { Me } from "@/lib/session";
@@ -52,6 +55,26 @@ export function UserMenu({
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const [base, setBaseState] = useState<Base>(getBase);
   const [accent, setAccentState] = useState<Accent>(getAccent);
+  const trigger = (
+    <MenuTrigger
+      className={cn(
+        "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md ps-[7px] pe-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
+        rail && "size-8 flex-none justify-center px-0",
+      )}
+      aria-label={t("user.menu", { name: me.member.email })}
+    >
+      <Avatar className="size-6 text-[10px]">
+        <AvatarFallback seed={personSeed(me.member)} size={24}>
+          {initials(me)}
+        </AvatarFallback>
+      </Avatar>
+      {!rail && (
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+          {me.member.name || me.member.email}
+        </span>
+      )}
+    </MenuTrigger>
+  );
   return (
     // the sidebar's theme button (or the appearance page) may have changed the theme since the last open
     <Menu
@@ -62,24 +85,13 @@ export function UserMenu({
         setAccentState(getAccent());
       }}
     >
-      <MenuTrigger
-        className={cn(
-          "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md ps-[7px] pe-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
-          rail && "size-8 flex-none justify-center px-0",
-        )}
-        aria-label={t("user.menu", { name: me.member.email })}
-      >
-        <Avatar className="size-6 text-[10px]">
-          <AvatarFallback seed={personSeed(me.member)} size={24}>
-            {initials(me)}
-          </AvatarFallback>
-        </Avatar>
-        {!rail && (
-          <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-            {me.member.name || me.member.email}
-          </span>
-        )}
-      </MenuTrigger>
+      {rail ? (
+        <Tip label={me.member.name || me.member.email} side="right" sideOffset={8}>
+          {trigger}
+        </Tip>
+      ) : (
+        trigger
+      )}
       <MenuPopup align="start" side={rail ? "right" : "top"} className="w-56">
         <MenuGroup>
           <MenuGroupLabel className="truncate" title={me.member.email}>
@@ -92,6 +104,7 @@ export function UserMenu({
           <MenuItem onClick={onShortcuts}>
             <Keyboard aria-hidden />
             {t("shortcuts.title")}
+            <MenuShortcut>{shortcutText("shortcuts")}</MenuShortcut>
           </MenuItem>
         </MenuGroup>
         <MenuSeparator />

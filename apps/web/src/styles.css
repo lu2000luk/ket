@@ -340,6 +340,9 @@
   --sidebar-rail: 56px;
   --duration-fast: 120ms;
   --duration-popover: 180ms;
+  /* menus, selects, popovers and tooltips open in 140 and close in 100 (exits are faster than entrances) */
+  --duration-menu: 140ms;
+  --duration-exit: 100ms;
   --duration-dialog: 220ms;
 }
 

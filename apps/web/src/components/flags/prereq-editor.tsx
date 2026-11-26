@@ -2,8 +2,7 @@
 // chosen variants. The server refuses cycles and chains deeper than 5.
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { Picker } from "@/components/ui/picker";
 import type { EnvFlag, Prerequisite } from "@/lib/flags";
 import { t } from "@/lib/i18n";
 import { Choice } from "./choice";
@@ -47,25 +46,17 @@ export function PrereqEditor({
                 options={others.map((f) => [f.key, f.name ? `${f.name} (${f.key})` : f.key])}
                 onChange={(k) => set(i, { flag: k, variants: [] })}
               />
-              <fieldset className="flex flex-wrap gap-3">
-                <legend className="sr-only">{t("flags.prereq_variants_of", { label })}</legend>
-                {(target?.variants ?? []).map((v) => (
-                  <Label key={v.key} className="flex items-center gap-2 font-mono">
-                    <Checkbox
-                      checked={p.variants.includes(v.key)}
-                      onCheckedChange={(c) =>
-                        set(i, {
-                          ...p,
-                          variants: c
-                            ? [...p.variants, v.key]
-                            : p.variants.filter((x) => x !== v.key),
-                        })
-                      }
-                    />
-                    {v.key}
-                  </Label>
-                ))}
-              </fieldset>
+              {target && (
+                <Picker
+                  multiple
+                  label={t("flags.prereq_variants_of", { label })}
+                  placeholder={t("flags.prereq_variants")}
+                  className="w-auto max-w-xs"
+                  options={target.variants.map((v) => ({ value: v.key, label: v.key }))}
+                  value={p.variants}
+                  onChange={(variants) => set(i, { ...p, variants })}
+                />
+              )}
               <Button
                 size="icon-sm"
                 variant="ghost"

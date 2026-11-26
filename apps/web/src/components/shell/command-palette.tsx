@@ -27,6 +27,7 @@ import {
   CommandPanel,
   CommandShortcut,
 } from "@/components/ui/command";
+import { shortcutText } from "@/lib/actions";
 import { type OpName, opQuery, useApi, useOpMutation } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
 import { t } from "@/lib/i18n";
@@ -67,14 +68,15 @@ export function CommandPalette({
   onOpenChange,
   scope,
   onRunOp,
-  onShortcuts,
+  run,
   onScratchpad,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   scope: Scope;
   onRunOp: (name?: string) => void;
-  onShortcuts: () => void;
+  /** runs an action of the registry (lib/actions.ts): the same actions, and shortcuts, as the keys and menus */
+  run: (id: string) => boolean;
   /** opens the scratchpad overlay (08 §13) with the current page's entity as context */
   onScratchpad?: () => void;
 }) {
@@ -147,13 +149,18 @@ export function CommandPalette({
   const groups: PaletteGroup[] = useMemo(() => {
     const nav: PaletteItem[] = [];
     if (base) {
-      nav.push({ id: "nav:home", label: t("nav.overview"), hint: "G H", run: () => go(base) });
+      nav.push({
+        id: "nav:home",
+        label: t("nav.overview"),
+        hint: shortcutText("go:/"),
+        run: () => go(base),
+      });
       for (const i of NAV_ITEMS)
         if (can(project, i.perm))
           nav.push({
             id: `nav:${i.to}`,
             label: t(i.label),
-            hint: i.key ? `G ${i.key.toUpperCase()}` : undefined,
+            hint: shortcutText(`go:${i.to}`),
             run: () => go(base + i.to),
           });
     }
@@ -233,7 +240,19 @@ export function CommandPalette({
       });
     actions.push(
       { id: "act:op", label: t("palette.run_op"), keywords: "op api call", run: () => onRunOp() },
-      { id: "act:shortcuts", label: t("shortcuts.title"), hint: "?", run: onShortcuts },
+      {
+        id: "act:shortcuts",
+        label: t("shortcuts.title"),
+        hint: shortcutText("shortcuts"),
+        run: () => run("shortcuts"),
+      },
+      {
+        id: "act:sidebar",
+        label: t("shell.toggle_sidebar"),
+        keywords: "sidebar rail collapse expand",
+        hint: shortcutText("sidebar"),
+        run: () => run("sidebar"),
+      },
       {
         id: "act:light",
         label: t("palette.theme", { theme: t("appearance.light") }),
@@ -271,7 +290,7 @@ export function CommandPalette({
         })),
       });
     return out.filter((g) => g.items.length > 0);
-  }, [base, env, me, project, q, results, sources]);
+  }, [base, env, me, project, q, results, sources, run]);
 
   return (
     <>

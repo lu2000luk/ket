@@ -29,7 +29,7 @@ import { t } from "@/lib/i18n";
 import { initialsOf } from "@/lib/identicon";
 import { defaultEnv, switchEnvPath } from "@/lib/paths";
 import { broadcast } from "@/lib/session";
-import { cn } from "@/lib/utils";
+import { cn, popupMotion } from "@/lib/utils";
 import type { Scope } from "./app-shell";
 
 /** The org's generated glass icon (a 6px-radius square; DESIGN.md "Avatars and entity icons"). */
@@ -110,7 +110,10 @@ export function ScopeSwitcher({ scope, rail = false }: { scope: Scope; rail?: bo
         >
           <PopoverPrimitive.Popup
             aria-label={t("switcher.label")}
-            className="flex w-72 origin-(--transform-origin) flex-col overflow-hidden rounded-xl border border-popover-border bg-popover text-popover-foreground outline-none transition-[scale,opacity] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:scale-96 data-starting-style:opacity-0 motion-reduce:transition-none"
+            className={cn(
+              popupMotion,
+              "flex w-72 flex-col overflow-hidden rounded-xl border border-popover-border bg-popover text-popover-foreground outline-none",
+            )}
           >
             <Command
               items={groups}

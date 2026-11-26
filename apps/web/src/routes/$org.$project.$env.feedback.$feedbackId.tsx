@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Tip } from "@/components/ui/tooltip";
 import { ApiError, opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { type FeedbackItem, memberName, STATUSES } from "@/lib/feedback";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
@@ -538,14 +539,16 @@ function TagsField({ tags, onSave }: { tags: string[]; onSave: (tags: string[]) 
             <li key={tag}>
               <Badge variant="secondary" size="lg" className="gap-1 ps-2">
                 {tag}
-                <button
-                  type="button"
-                  className="rounded-sm p-0.5 hover:bg-accent"
-                  aria-label={t("fb.remove_tag", { tag })}
-                  onClick={() => onSave(tags.filter((x) => x !== tag))}
-                >
-                  <X className="size-3" aria-hidden />
-                </button>
+                <Tip label={t("fb.remove_tag", { tag })}>
+                  <button
+                    type="button"
+                    className="rounded-sm p-0.5 hover:bg-accent"
+                    aria-label={t("fb.remove_tag", { tag })}
+                    onClick={() => onSave(tags.filter((x) => x !== tag))}
+                  >
+                    <X className="size-3" aria-hidden />
+                  </button>
+                </Tip>
               </Badge>
             </li>
           ))}
