@@ -39,6 +39,7 @@ defmodule Ket.Ops.Issues.Get do
     http: {:get, "/api/v1/environments/:env_id/issues/:id"},
     risk: :read,
     toolset: :crashes,
+    core: true,
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "iss_01h455vb4pex5vsknk084sn02q"},

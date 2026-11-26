@@ -97,6 +97,7 @@ defmodule Ket.Ops.Scripts.Deploy do
     risk: :write,
     confirm: :production,
     toolset: :scripts,
+    core: true,
     undo: {:inverse, "scripts.rollback"},
     examples: [
       %{
@@ -187,6 +188,7 @@ defmodule Ket.Ops.Scripts.Rollback do
     risk: :write,
     confirm: :production,
     toolset: :scripts,
+    core: true,
     examples: [
       %{
         input: %{env_id: Schemas.ids().env, script_id: "welcome-mail"},

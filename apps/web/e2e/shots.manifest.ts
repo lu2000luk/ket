@@ -3,6 +3,7 @@
 // server (a value or a function of the input). Unmocked Ops answer 501, so a missing fixture shows as an error
 // state in the PNG. Area agents add their routes here.
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
+import { AGENT_SHOTS } from "./agent-fixtures";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -288,4 +289,5 @@ export const SHOTS: Shot[] = [
     },
   },
   { area: "gallery", name: "components", route: "/spike/gallery" },
+  ...AGENT_SHOTS,
 ];

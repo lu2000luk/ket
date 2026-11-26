@@ -64,6 +64,9 @@ defmodule Ket.AI.AliasesTest do
 
     assert [
              %{alias: %{slug: "default", id: nil, kind: :chat}},
+             %{alias: %{slug: "ket.agent.fast", kind: :chat}},
+             %{alias: %{slug: "ket.agent.small", kind: :chat}},
+             %{alias: %{slug: "ket.agent.smart", kind: :chat}},
              %{alias: %{slug: "ket.decider", kind: :decision}},
              %{alias: %{slug: "ket.judge", kind: :chat}}
            ] = page
@@ -337,6 +340,9 @@ defmodule Ket.AI.AliasesTest do
             %{
               aliases: [
                 %{slug: "default"},
+                %{slug: "ket.agent.fast"},
+                %{slug: "ket.agent.small"},
+                %{slug: "ket.agent.smart"},
                 %{slug: "ket.decider"},
                 %{slug: "ket.judge"},
                 %{slug: "smart", mappings: [m]}

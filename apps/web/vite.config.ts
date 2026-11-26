@@ -11,11 +11,19 @@ export default defineConfig({
   // `just dev-win` sets KET_DEV_API: the dev server forwards API, ingest, flag and AI paths to the dmix server
   server: process.env.KET_DEV_API
     ? {
+        // the MCP endpoint and its OAuth server too; `/oauth/consent` stays the SPA's route
         proxy: Object.fromEntries(
-          ["/api", "/i", "/f", "/c", "/ofrep", "/ai"].map((p) => [
-            p,
-            { target: process.env.KET_DEV_API, ws: true },
-          ]),
+          [
+            "/api",
+            "/i",
+            "/f",
+            "/c",
+            "/ofrep",
+            "/ai",
+            "/mcp",
+            "/.well-known",
+            "^/oauth/(authorize|token|register|revoke)",
+          ].map((p) => [p, { target: process.env.KET_DEV_API, ws: true }]),
         ),
       }
     : undefined,

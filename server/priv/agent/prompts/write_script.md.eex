@@ -1,0 +1,13 @@
+---
+title: Write a script
+description: Write a Ket script for a hook, test it on sampled real events before it is deployed, then deploy it as a canary.
+arg env_id!: Environment id (`env_...`) to test and deploy in
+arg hook!: The hook, e.g. `events.after_ingest` (see ket://script-types/index.d.ts and docs reference/hooks.md)
+arg goal!: What the script should do
+---
+Write a Ket script on hook `<%= args["hook"] %>` for environment `<%= args["env_id"] %>` that does this: <%= args["goal"] %>
+
+1. Read the hook's contract: `docs_read` on `reference/hooks.md`, and `docs_script_api` for every `utils.*` API you use (the full API is the `ket://script-types/index.d.ts` resource).
+2. Write the smallest script that does the job, typed against `@ket/script-types`. Handle missing properties; never log secrets or personal data.
+3. Create it as a draft (`scripts_create` or `scripts_update`) and test it (`scripts_test`) with cases built from sampled real events; fix it until every case passes.
+4. Only then deploy it to a small canary (`scripts_deploy`), and report what it does, the test results and how to roll back (`scripts_rollback`).

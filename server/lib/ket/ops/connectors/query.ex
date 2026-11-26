@@ -11,6 +11,8 @@ defmodule Ket.Ops.Connectors.Query do
   alias Ket.Ops.Connectors.Connector
   alias OpenApiSpex.Schema
 
+  require Actor
+
   @model_rows 200
 
   defmodule Input do
@@ -172,7 +174,7 @@ defmodule Ket.Ops.Connectors.Query do
     end
   end
 
-  defp limits(%Actor{kind: kind}, input, target) when kind in [:mcp, :agent] do
+  defp limits(%Actor{} = actor, input, target) when Actor.is_model(actor) do
     cond do
       input.access == "write" ->
         {:error, Error.new(:forbidden, "models run connectors.query read-only (OD-70)")}

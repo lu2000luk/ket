@@ -1,7 +1,7 @@
 // Sidebar / palette navigation (08 §2.5, DESIGN.md "Sidebar"): the ONE config of the env sidebar. Each section is a
 // collapsible group (its icon is the rail flyout); items may nest one level (`children`). Area pages add their item
 // here and the layout, rail, palette, shortcut sheet and breadcrumb follow. Only areas whose server side exists
-// today are listed; AI pages, experiments, policies, marketing and the agent join when their pages land. Pages not
+// today are listed; AI pages, experiments, policies and marketing join when their pages land. Pages not
 // built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
@@ -46,6 +46,7 @@ import {
   ShieldCheck,
   Sigma,
   SlidersHorizontal,
+  Sparkles,
   SquareTerminal,
   Table2,
   Tags,
@@ -169,6 +170,12 @@ const ALL_NAV: NavSection[] = [
       },
       { to: "/surveys", label: "nav.surveys", icon: ClipboardList, perm: "surveys:read" },
     ],
+  },
+  {
+    id: "ai",
+    label: "nav.ai_group",
+    icon: Sparkles,
+    items: [{ to: "/agent", label: "nav.agent", icon: Sparkles, perm: "agent:read", key: "a" }],
   },
   {
     id: "automation",

@@ -1,0 +1,83 @@
+{
+  "description": "Three OpenAI Chat answers of the dashboard agent (07 §5.7, #111): a plain write (flags_create, auto mode applies it), then a destructive one through ops_call (flags.archive, confirm: destructive) that waits for the member's approval card, then the final answer once the card is decided.",
+  "source": "handwritten, 2026-11-25",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-undo-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Creating the flag first.",
+              "tool_calls": [
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "flags_create",
+                    "arguments": "{\"key\":\"agent-flag\",\"name\":\"Agent flag\",\"value_type\":\"boolean\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {"prompt_tokens": 1200, "completion_tokens": 20, "total_tokens": 1220}
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-undo-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Now archiving it.",
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "ops_call",
+                    "arguments": "{\"name\":\"flags.archive\",\"input\":{\"key\":\"agent-flag\"}}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {"prompt_tokens": 1300, "completion_tokens": 24, "total_tokens": 1324}
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-undo-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {"role": "assistant", "content": "Done: agent-flag is archived."},
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {"prompt_tokens": 1400, "completion_tokens": 9, "total_tokens": 1409}
+      }
+    }
+  ]
+}

@@ -70,7 +70,7 @@ defmodule Ket.Ops.Dsr.Download do
   @impl true
   def run(actor, input, opts) do
     # 06 §7: a model reads user data only with an explicit pii:read (`mask_pii` is set without it)
-    if actor.kind in [:agent, :mcp] and opts[:mask_pii] == true,
+    if Ket.Actor.model?(actor) and opts[:mask_pii] == true,
       do: {:error, Error.new(:forbidden, "dsr.download needs pii:read for agents")},
       else: DSR.download(opts[:target].env_id, input.id)
   end

@@ -561,6 +561,7 @@ defmodule Ket.Ops.Scripts.Test do
     http: {:post, "/api/v1/environments/:env_id/scripts/test"},
     risk: :read,
     toolset: :scripts,
+    core: true,
     dry_run: true,
     pii_output: true,
     examples: [

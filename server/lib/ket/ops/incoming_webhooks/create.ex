@@ -81,7 +81,7 @@ defmodule Ket.Ops.IncomingWebhooks.Create do
       out = Endpoint.render(e)
       # an agent/MCP caller reaching it anyway still never sees the secret
       out =
-        if actor.kind in [:agent, :mcp] or is_nil(e.secret),
+        if Ket.Actor.model?(actor) or is_nil(e.secret),
           do: out,
           else: Map.put(out, :secret, e.secret)
 
