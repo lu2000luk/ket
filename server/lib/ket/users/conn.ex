@@ -23,7 +23,7 @@ defmodule Ket.Users.Conn do
     %{conn: opts[:conn] || env[:ch] || default, db: db, cluster: cluster}
   end
 
-  # the database `Ket.CH.Migrator` created for the URL's path; `ket` when the URL names none
+  # the database `Ket.Analytics.CH.Migrator` created for the URL's path; `ket` when the URL names none
   defp database(url) do
     case url && URI.parse(url).path do
       p when p in [nil, "", "/"] -> "ket"

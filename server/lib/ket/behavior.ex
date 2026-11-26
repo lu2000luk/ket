@@ -22,10 +22,19 @@ defmodule Ket.Behavior do
 
   Model artifacts are inlined into the model's `stats` (the caps keep them under about 1 MB), not `Ket.Storage`.
   ClickHouse: `opts` `:conn`, `:database`, `:canon_fn`, else `config :ket, Ket.Behavior, ch:, read:, database:,
-  canon_fn:` (tests), else `Ket.CH.Batch` (runs) / `Ket.CH.Read` (reads) and the `KET_CH_URL` database.
+  canon_fn:` (tests), else `:batch` (runs) / `:read` (reads) and the `KET_CH_URL` database.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.ID, Ket.Native, Ket.Query, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
+    deps: [
+      Ket.Analytics,
+      Ket.Error,
+      Ket.ID,
+      Ket.Native,
+      Ket.Query,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Types.JSON
+    ],
     exports: [Compute, Definition, Kernels, Model]
 
   import Ecto.Query, only: [from: 2]
@@ -747,10 +756,10 @@ defmodule Ket.Behavior do
     end
   end
 
-  defp pool(:read, cfg), do: cfg[:read] || cfg[:ch] || Ket.CH.Read
-  defp pool(_mode, cfg), do: cfg[:ch] || Ket.CH.Batch
+  defp pool(:read, cfg), do: cfg[:read] || cfg[:ch] || :read
+  defp pool(_mode, cfg), do: cfg[:ch] || :batch
 
-  # the database `Ket.CH.Migrator` created for the `KET_CH_URL` path; `ket` when the URL names none
+  # the database `Ket.Analytics.CH.Migrator` created for the `KET_CH_URL` path; `ket` when the URL names none
   defp database do
     case Application.get_env(:ket, :boot, [])[:ch_url] |> then(&(&1 && URI.parse(&1).path)) do
       p when p in [nil, "", "/"] -> "ket"

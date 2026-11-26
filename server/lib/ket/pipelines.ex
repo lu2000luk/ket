@@ -54,6 +54,7 @@ defmodule Ket.Pipelines do
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Actor,
       Ket.Cohorts,
       Ket.Egress,
@@ -377,15 +378,9 @@ defmodule Ket.Pipelines do
   end
 
   defp kill_now(prefix, mode) do
-    conn = Keyword.get(Application.get_env(:ket, __MODULE__, []), :conn, Ket.CH.Batch)
+    conn = Keyword.get(Application.get_env(:ket, __MODULE__, []), :conn, :batch)
 
-    Ch.query(conn, "KILL QUERY WHERE startsWith(query_id, {p:String}) #{mode}", %{"p" => prefix},
-      timeout: 60_000
-    )
-
-    :ok
-  catch
-    :exit, _ -> :ok
+    Ket.Analytics.cancel(prefix, conn: conn, prefix: true, sync: mode == "SYNC", timeout: 60_000)
   end
 
   @doc """
@@ -770,7 +765,7 @@ defmodule Ket.Pipelines do
     {:ok, env} = Ecto.UUID.load(env_bin)
 
     %{
-      conn: Keyword.get(conf, :conn, Ket.CH.Batch),
+      conn: Keyword.get(conf, :conn, :batch),
       database: Keyword.get(conf, :database) || database(),
       canon_fn: conf[:canon_fn] || Ket.Query.canon_fn(),
       cluster: Keyword.get(conf, :cluster, Application.get_env(:ket, :boot, [])[:ch_cluster]),
@@ -778,7 +773,7 @@ defmodule Ket.Pipelines do
     }
   end
 
-  # the database `Ket.CH.Migrator` created for `KET_CH_URL`; `ket` when the URL names none
+  # the database `Ket.Analytics.CH.Migrator` created for `KET_CH_URL`; `ket` when the URL names none
   defp database do
     case Application.get_env(:ket, :boot, [])[:ch_url] do
       nil ->
@@ -1062,7 +1057,7 @@ defmodule Ket.Pipelines do
         secret: boot[:secret_key_base],
         cluster: boot[:ch_cluster],
         request_id: x.id,
-        conn: Keyword.get(conf, :read_conn, Ket.CH.Read),
+        conn: Keyword.get(conf, :read_conn, :read),
         # what sql.query resolves from the project (Ket.Ops.SQL.Common.run_opts/2): saved views, group types,
         # cohort names, the env's inferred property types
         views: Saved.views(x.project_id),
@@ -1080,7 +1075,7 @@ defmodule Ket.Pipelines do
            variables: vars
          },
          {:ok, st} <- statement(input, opts) do
-      stream_sql(x, st, key, Keyword.get(conf, :read_conn, Ket.CH.Read))
+      stream_sql(x, st, key, Keyword.get(conf, :read_conn, :read))
     end
   end
 
@@ -1220,11 +1215,10 @@ defmodule Ket.Pipelines do
 
   # Parquet has no UUID type in ClickHouse 25.8 and JSON goes out as text: those result columns become strings
   defp parquet_safe(:parquet, st, conn, settings) do
-    case Ch.query(
-           conn,
-           "DESCRIBE TABLE (#{st.sql})",
-           st.params,
-           [settings: Keyword.drop(settings, [:query_id, :wait_end_of_query])] ++ st.creds
+    case Ket.Analytics.query(
+           {"DESCRIBE TABLE (#{st.sql})", st.params},
+           [conn: conn] ++
+             [settings: Keyword.drop(settings, [:query_id, :wait_end_of_query])] ++ st.creds
          ) do
       {:ok, %{rows: rows}} ->
         exprs = Enum.map_join(rows, ", ", fn [name, type | _] -> parquet_expr(name, type) end)
@@ -1250,24 +1244,18 @@ defmodule Ket.Pipelines do
 
   defp stream_to(conn, sql, st, opts, key) do
     result =
-      DBConnection.run(
-        conn,
-        fn c ->
-          stream =
-            c
-            |> Ch.stream(sql, st.params, opts)
-            |> Stream.map(fn r ->
-              Process.put({__MODULE__, :headers}, r.headers)
-              r.data
-            end)
-
-          Storage.put(key, stream)
-        end,
-        timeout: 1_900_000
-      )
+      Ket.Analytics.stream({sql, st.params}, [conn: conn] ++ opts, fn chunks ->
+        chunks
+        |> Stream.map(fn r ->
+          Process.put({__MODULE__, :headers}, r.headers)
+          r.data
+        end)
+        |> then(&Storage.put(key, &1))
+      end)
 
     case result do
-      {:ok, bytes} -> {:ok, %{rows: summary_rows(), bytes: bytes, key: key}}
+      {:ok, {:ok, bytes}} -> {:ok, %{rows: summary_rows(), bytes: bytes, key: key}}
+      {:ok, {:error, reason}} -> {:error, adhoc_error(reason)}
       {:error, reason} -> {:error, adhoc_error(reason)}
     end
   rescue
@@ -1287,12 +1275,12 @@ defmodule Ket.Pipelines do
     end
   end
 
-  defp adhoc_error(%Ch.Error{code: code}) when code in [158, 307, 396],
+  defp adhoc_error(%Ket.Analytics.Error{kind: :row_limit}),
     do: "the result exceeds the export row limit"
 
-  defp adhoc_error(%Ch.Error{code: 394}), do: "the export was cancelled"
+  defp adhoc_error(%Ket.Analytics.Error{kind: :cancelled}), do: "the export was cancelled"
 
-  defp adhoc_error(%Ch.Error{code: code, message: m}) when is_integer(code),
+  defp adhoc_error(%Ket.Analytics.Error{code: code, message: m}) when is_integer(code),
     do: "query failed (clickhouse error #{code}): " <> String.slice(to_string(m), 0, 500)
 
   defp adhoc_error(%Error{message: m}), do: m

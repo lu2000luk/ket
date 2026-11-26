@@ -3,13 +3,12 @@ defmodule Ket.Users.Identity.Store do
   # ClickHouse side of identity (02 §7.1 `user_id_overrides`). Ids are 16-byte binaries. The latest version of a key
   # wins and an `is_deleted` row (unmerge) maps the id to itself, as in the `user_id_overrides_latest` view (spike
   # S-I1); both are reported here as `nil` (no override) with that row's version, so a new decision outranks it.
-  # Connections: `config :ket, Ket.Users, ch: pool` for both, else `Ket.CH.Write` / `Ket.CH.Read`.
+  # Connections: `config :ket, Ket.Users, ch: pool` for both, else `:write` / `:read`.
 
   alias Ket.Users.Identity
 
   @types ~w(UUID UUID UUID String Int8 UInt64 UInt8 UInt8) ++ ["DateTime64(3, 'UTC')"]
-  @insert "INSERT INTO user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, " <>
-            "squashed, is_deleted, created_at) FORMAT RowBinary"
+  @columns ~w(env_id from_user_id to_user_id from_distinct_id reason version squashed is_deleted created_at)
   @to "argMax(if(is_deleted = 1, from_user_id, to_user_id), version)"
 
   @doc "The latest mapping of each of `ids` that has a row: `%{from => {to | nil, version, from_distinct_id}}`."
@@ -47,7 +46,9 @@ defmodule Ket.Users.Identity.Store do
   def insert!([]), do: :ok
 
   def insert!(rows) do
-    Ch.query!(pool(:write), @insert, rows,
+    Ket.Analytics.insert!("user_id_overrides", rows,
+      conn: pool(:write),
+      columns: @columns,
       types: @types,
       settings: [async_insert: 1, wait_for_async_insert: 1]
     )
@@ -71,7 +72,9 @@ defmodule Ket.Users.Identity.Store do
     ORDER BY received_at, uuid
     """
 
-    Ch.query!(pool(:read), sql, %{"env" => str(env), "since" => since_ms, "until" => until_ms}).rows
+    Ket.Analytics.query!({sql, %{"env" => str(env), "since" => since_ms, "until" => until_ms}},
+      conn: pool(:read)
+    ).rows
   end
 
   @doc "16-byte ids of the envs with identity events received in `[since_ms, until_ms)` (minmax `idx_received`)."
@@ -83,12 +86,18 @@ defmodule Ket.Users.Identity.Store do
       AND received_at < fromUnixTimestamp64Milli({until:Int64})
     """
 
-    for [env] <- Ch.query!(pool(:read), sql, %{"since" => since_ms, "until" => until_ms}).rows,
+    for [env] <-
+          Ket.Analytics.query!({sql, %{"since" => since_ms, "until" => until_ms}},
+            conn: pool(:read)
+          ).rows,
         do: bin(env)
   end
 
   defp rows!(sql, env, ids),
-    do: Ch.query!(pool(:read), sql, %{"env" => str(env), "ids" => Enum.map(ids, &str/1)}).rows
+    do:
+      Ket.Analytics.query!({sql, %{"env" => str(env), "ids" => Enum.map(ids, &str/1)}},
+        conn: pool(:read)
+      ).rows
 
   defp mappings(rows) do
     Map.new(rows, fn [from, to, v, d] ->
@@ -97,14 +106,13 @@ defmodule Ket.Users.Identity.Store do
     end)
   end
 
-  @doc "True when a ClickHouse connection is configured or the `Ket.CH` pools run on this node."
+  @doc "True when an analytics connection is configured or the analytics pools run on this node."
   def available?,
-    do:
-      Application.get_env(:ket, Ket.Users, [])[:ch] != nil or Process.whereis(Ket.CH.Write) != nil
+    do: Application.get_env(:ket, Ket.Users, [])[:ch] != nil or Ket.Analytics.running?()
 
   defp pool(kind) do
     Application.get_env(:ket, Ket.Users, [])[:ch] ||
-      if kind == :write, do: Ket.CH.Write, else: Ket.CH.Read
+      if kind == :write, do: :write, else: :read
   end
 
   defp str(<<_::128>> = b), do: Ecto.UUID.cast!(b)

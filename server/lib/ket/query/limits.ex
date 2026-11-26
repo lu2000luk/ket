@@ -3,7 +3,7 @@ defmodule Ket.Query.Limits do
   Query limits (02 §10.5, 01 §6.2). They protect the server from expensive queries, not envs from each other.
 
   Compile-time caps (`max_*`) reject a query before it reaches ClickHouse; `settings/1` are the ClickHouse
-  limits every statement carries (`readonly = 2` is also on the `Ket.CH.Read` pool).
+  limits every statement carries (`readonly = 2` is also on the ClickHouse read pool).
   """
 
   @defaults %{

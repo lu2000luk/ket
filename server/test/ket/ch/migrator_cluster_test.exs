@@ -1,8 +1,8 @@
-defmodule Ket.CH.MigratorClusterTest do
+defmodule Ket.Analytics.CH.MigratorClusterTest do
   # Needs deploy/compose/ch-cluster.yml: mix test --include ch_cluster
   use ExUnit.Case, async: true
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
 
   @moduletag :ch_cluster
 

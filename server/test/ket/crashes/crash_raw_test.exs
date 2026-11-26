@@ -6,7 +6,7 @@ defmodule Ket.Crashes.CrashRawTest do
   import Plug.Conn
   import Plug.Test
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Crashes.Spool
   alias Ket.Ingest.{Batcher, RateLimit}
   alias Ket.Ingest.WAL.{Disk, Log}

@@ -3,7 +3,7 @@ defmodule Ket.Ingest.Batcher do
   One per ClickHouse table (02 §6.6, 01 §6.3). It replays committed WAL records from its checkpoint to the head
   `subscribe/1` answered, then follows `{:wal_committed, from, to}` (the post-ack handoff, 02 §6.1), encodes the
   rows routed to its table (`Ket.Ingest.Rows`) and flushes at `max_rows` / `max_bytes` / `flush_ms`
-  (100k rows / 16 MiB / 1 s) with one `Ket.CH.insert_rowbinary/4`.
+  (100k rows / 16 MiB / 1 s) with one `Ket.Analytics.insert_encoded/3` (rows encoded by the backend, opaque here).
 
   The checkpoint is the WAL's resume point (`Ket.Ingest.WAL.Log.checkpoint/2`): the exclusive end of the last
   inserted record, read from again inclusively on restart, so no record is skipped or read twice. It moves only
@@ -51,15 +51,6 @@ defmodule Ket.Ingest.Batcher do
   @backoff_max 30_000
   # 02 §6.1: batchers flush within 10 s on SIGTERM
   @drain_ms 10_000
-  # ClickHouse codes for data it will never accept, whatever the retry (verified against 25.8 errorCodeToName):
-  # CANNOT_PARSE_TEXT 6, CANNOT_PARSE_ESCAPE_SEQUENCE 25, CANNOT_PARSE_INPUT_ASSERTION_FAILED 27,
-  # ATTEMPT_TO_READ_AFTER_EOF 32, CANNOT_READ_ALL_DATA 33, CANNOT_PARSE_DATE 38, CANNOT_PARSE_DATETIME 41,
-  # TYPE_MISMATCH 53, ARGUMENT_OUT_OF_BOUND 69, CANNOT_CONVERT_TYPE 70, CANNOT_PARSE_NUMBER 72, INCORRECT_DATA 117,
-  # TOO_LARGE_ARRAY_SIZE 128, TOO_LARGE_STRING_SIZE 131, TOO_DEEP_RECURSION 306, VALUE_IS_OUT_OF_RANGE 321,
-  # CANNOT_INSERT_NULL 349, CANNOT_PARSE_UUID 376, DECIMAL_OVERFLOW 407, CANNOT_PARSE_BOOL 467,
-  # TOO_MANY_PARTITIONS 565, CANNOT_PARSE_IPV6 676, UNKNOWN_ELEMENT_OF_ENUM 691
-  @data_errors [6, 25, 27, 32, 33, 38, 41, 53, 69, 70, 72, 117, 128, 131, 306, 321, 349, 376] ++
-                 [407, 467, 565, 676, 691]
   @warning_columns ~w(env_id ts code event count sample lib)
   @warning_types ["UUID", "DateTime64(3, 'UTC')", "LowCardinality(String)"] ++
                    ["LowCardinality(String)", "UInt32", "String", "LowCardinality(String)"]
@@ -90,7 +81,7 @@ defmodule Ket.Ingest.Batcher do
 
   @doc """
   Options: `:table` (required, `t:Ket.Ingest.Rows.table/0`), `:consumer` (checkpoint name, default
-  `:"ch_<table>"`), `:log` (WAL module, default `Ket.Ingest.WAL.Log`), `:conn` (default `Ket.CH.Write`),
+  `:"ch_<table>"`), `:log` (WAL module, default `Ket.Ingest.WAL.Log`), `:conn` (default `:write`),
   `:max_rows` (100_000), `:max_bytes` (16 MiB), `:flush_ms` (1000), `:name`, `:prepare` (`(env_id, entries ->
   entries)`, run on each WAL record's entries before they are encoded: the crash pipeline groups `crash_raw`
   records there, 06 §2.4; it must be deterministic for a replayed batch to dedupe, and a raise keeps the entries).
@@ -137,7 +128,7 @@ defmodule Ket.Ingest.Batcher do
        # the end of a batch that may have been inserted before a crash: the first batch is cut there again
        replay_to: if(pending_at != nil and pending_at > cursor, do: pending_at),
        log: log,
-       conn: Keyword.get(opts, :conn, Ket.CH.Write),
+       conn: Keyword.get(opts, :conn, :write),
        max_rows: Keyword.get(opts, :max_rows, 100_000),
        max_bytes: Keyword.get(opts, :max_bytes, 16 * 1024 * 1024),
        flush_ms: Keyword.get(opts, :flush_ms, 1000),
@@ -331,8 +322,8 @@ defmodule Ket.Ingest.Batcher do
     end
   end
 
-  defp rejected?(%Ch.Error{code: 252, message: m}), do: m =~ "partitions"
-  defp rejected?(%Ch.Error{code: code}), do: code in @data_errors
+  # data the database never accepts, whatever the retry (the backend classifies its codes)
+  defp rejected?(%Ket.Analytics.Error{kind: kind}), do: kind == :rejected
   defp rejected?(_), do: false
 
   # -- reading [cursor, stop): stop once a full batch waits behind the one in flight; the WAL keeps the rest
@@ -560,9 +551,11 @@ defmodule Ket.Ingest.Batcher do
   defp insert_rows(conn, table, range, data) do
     hash = :crypto.hash(:sha256, data) |> binary_part(0, 8) |> Base.encode16(case: :lower)
 
-    Ket.CH.insert_rowbinary(Atom.to_string(table), Rows.columns(table), data,
+    Ket.Analytics.insert_encoded(table, data,
+      columns: Rows.columns(table),
       conn: conn,
-      settings: Rows.settings(table) ++ [insert_deduplication_token: range <> ":" <> hash]
+      settings: Rows.settings(table),
+      token: range <> ":" <> hash
     )
   end
 
@@ -609,24 +602,24 @@ defmodule Ket.Ingest.Batcher do
     })
 
     row = [env, DateTime.utc_now(), code, Atom.to_string(s.table), n, "", ""]
-    data = Ch.RowBinary.encode_rows([row], @warning_types)
+    data = Ket.Analytics.encode([row], @warning_types)
     conn = s.conn
 
     Task.start(fn ->
-      Ket.CH.insert_rowbinary("ingest_warnings", @warning_columns, data, conn: conn)
+      Ket.Analytics.insert_encoded("ingest_warnings", data, columns: @warning_columns, conn: conn)
     end)
 
     :ok
   end
 
-  # every table's first column is env_id; RowBinary writes a UUID as two little-endian halves
-  defp env_of(<<hi::64-little, lo::64-little, _::binary>>), do: <<hi::64, lo::64>>
+  # every table's first column is env_id
+  defp env_of(row), do: Ket.Analytics.row_env(row)
 
   defp env_label(<<0::128>>), do: "unknown"
   defp env_label(bin), do: Ket.ID.encode("env", bin)
 
   # error text can quote row data: log the code or the error kind only
-  defp describe(%Ch.Error{code: code}), do: "ClickHouse code #{code}"
+  defp describe(%Ket.Analytics.Error{code: code}), do: "ClickHouse code #{code}"
   defp describe(%{__exception__: true} = e), do: inspect(e.__struct__)
   defp describe({:exit, _}), do: "pool unavailable"
   defp describe(:checkpoint_failed), do: "checkpoint write failed"

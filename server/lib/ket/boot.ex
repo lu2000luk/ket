@@ -1,15 +1,16 @@
 defmodule Ket.Boot do
   @moduledoc """
-  Boot wiring from the parsed `Ket.Config`: app DB repo, ClickHouse pools, then migrations (01 §10.3).
+  Boot wiring from the parsed `Ket.Config`: app DB repo, migrations, then the analytics backend's pools
+  (`Ket.Analytics`, 01 §10.3).
 
   Migrations run on nodes with the `jobs` role when `KET_AUTO_MIGRATE` is true, before the role
   subtrees start. A failed migration crashes boot. `with_lock/1` serializes the migrators of all `jobs`
   nodes through the app DB, so no clustering is needed (Ecto's own lock is a no-op on libSQL and
-  `Ket.CH.Migrator` has none).
+  the analytics migrators have none).
   """
-  use Boundary, deps: [Ket.Repo, Ket.CH], exports: []
+  use Boundary, deps: [Ket.Repo, Ket.Analytics], exports: []
 
-  @doc "Child specs, in start order: repo, migrations, CH pools."
+  @doc "Child specs, in start order: repo, migrations, analytics pools."
   @spec child_specs(keyword) :: [Supervisor.child_spec() | {module, keyword}]
   def child_specs(boot) do
     repo =
@@ -18,14 +19,10 @@ defmodule Ket.Boot do
         url -> [{Ket.Repo, url: url, pool_size: boot[:app_db_pool_size]}]
       end
 
-    ch =
-      case boot[:ch_url] do
-        nil -> []
-        url -> Ket.CH.child_specs(Ket.CH.conn_opts(url))
-      end
-
-    # migrate before the CH pools: they connect eagerly and the database may not exist yet
-    repo ++ [%{id: :migrate, start: {__MODULE__, :migrate, [boot]}, restart: :temporary}] ++ ch
+    # migrate before the analytics pools: they connect eagerly and the database may not exist yet
+    repo ++
+      [%{id: :migrate, start: {__MODULE__, :migrate, [boot]}, restart: :temporary}] ++
+      Ket.Analytics.child_specs(boot)
   end
 
   @doc false
@@ -78,8 +75,7 @@ defmodule Ket.Boot do
   defp run_migrations(boot) do
     if boot[:app_db_url], do: Ecto.Migrator.run(Ket.Repo.impl(), :up, all: true)
 
-    if boot[:ch_url],
-      do: Ket.CH.migrate(boot[:ch_url], boot[:ch_cluster], canon_fn: boot[:ch_canon_fn])
+    if Ket.Analytics.configured?(boot), do: Ket.Analytics.migrate(boot)
   end
 
   @lock_key 7_243_001_001
@@ -143,7 +139,7 @@ defmodule Ket.Boot do
 
   @doc """
   True once this node's schema is current: its own boot migrations finished, or, on a node that does
-  not migrate (no `jobs` role or `KET_AUTO_MIGRATE=false`), no app DB or CH migration is pending.
+  not migrate (no `jobs` role or `KET_AUTO_MIGRATE=false`), no app DB or analytics migration is pending.
   Raises or returns false while the databases are unreachable; callers treat both as not ready.
   """
   @spec migrated?(keyword) :: boolean
@@ -159,6 +155,6 @@ defmodule Ket.Boot do
   defp pending?(boot) do
     (boot[:app_db_url] != nil and
        Enum.any?(Ecto.Migrator.migrations(Ket.Repo.impl()), &(elem(&1, 0) == :down))) or
-      (boot[:ch_url] != nil and Ket.CH.pending?(boot[:ch_url]))
+      (Ket.Analytics.configured?(boot) and Ket.Analytics.pending?(boot))
   end
 end

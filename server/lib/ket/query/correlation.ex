@@ -155,7 +155,7 @@ defmodule Ket.Query.Correlation do
                 ) AS o ON e.eu = o.u
                 GROUP BY u
               )
-              ARRAY JOIN feats AS feat
+              #{Ket.Analytics.dialect().array_join("feats", "feat")}
               GROUP BY bd, k1, k2
             )
           )
@@ -217,12 +217,12 @@ defmodule Ket.Query.Correlation do
     sql = """
     SELECT eu, toUInt64(0) AS t, toUInt8(2) AS w, key AS k1, leftUTF8(toString(pv), 200) AS k2 FROM (
       SELECT #{ctx.canon_fn}(user_id) AS eu, key,
-             argMax(if(value_type IN ('string', 'datetime'), JSONExtractString(value), value), version) AS pv,
-             argMax(is_deleted, version) AS del, argMax(value_type, version) AS vt
+             #{Prop.latest(Prop.typed_value())} AS pv,
+             #{Prop.latest("is_deleted")} AS del, #{Prop.latest("value_type")} AS vt
       FROM #{db}.user_properties
       WHERE env_id = {env:UUID} AND key IN (
         SELECT key FROM #{db}.user_properties WHERE env_id = {env:UUID}
-        GROUP BY key ORDER BY uniq(user_id) DESC, key ASC LIMIT #{m}
+        GROUP BY key ORDER BY #{Ket.Analytics.dialect().uniq("user_id", :approx, nil)} DESC, key ASC LIMIT #{m}
       )
       GROUP BY eu, key HAVING del = 0 AND vt != 'null'
     )
@@ -261,7 +261,7 @@ defmodule Ket.Query.Correlation do
   defp event_row(ctx, ast, scope, k1, k2, cond) do
     tbl =
       if ast.sampling,
-        do: "#{ctx.database}.events SAMPLE #{ast.sampling}",
+        do: Ket.Analytics.dialect().sample("#{ctx.database}.events", ast.sampling),
         else: "#{ctx.database}.events"
 
     """

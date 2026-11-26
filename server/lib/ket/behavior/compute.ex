@@ -639,9 +639,12 @@ defmodule Ket.Behavior.Compute do
 
   @doc false
   def query(ctx, sql, params, opts \\ []) do
-    case Ch.query(ctx.conn, sql, params, [settings: @settings, timeout: @timeout] ++ opts) do
+    case Ket.Analytics.query(
+           {sql, params},
+           [conn: ctx.conn] ++ [settings: @settings, timeout: @timeout] ++ opts
+         ) do
       {:ok, _} = ok -> ok
-      {:error, %Ch.Error{code: code}} -> {:error, Executor.map_error(code)}
+      {:error, %Ket.Analytics.Error{} = e} -> {:error, Executor.map_error(e)}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   catch

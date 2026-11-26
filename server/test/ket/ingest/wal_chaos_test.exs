@@ -13,7 +13,7 @@ defmodule Ket.Ingest.WALChaosTest do
   import Plug.Conn
   import Plug.Test
 
-  alias Ket.CH.Migrator
+  alias Ket.Analytics.CH.Migrator
   alias Ket.Ingest.{Batcher, RateLimit, Rows, WAL}
   alias Ket.Ingest.WAL.Log
   alias Ket.{Keys, Tenancy}

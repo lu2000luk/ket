@@ -16,7 +16,7 @@ defmodule Ket.Compliance do
     deps: [
       Ket.Actor,
       Ket.Audit,
-      Ket.CH,
+      Ket.Analytics,
       Ket.Cohorts,
       Ket.Computed,
       Ket.Config,

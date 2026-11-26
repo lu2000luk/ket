@@ -1,7 +1,7 @@
 defmodule Ket.Insights.SQL do
   @moduledoc """
   The SQL editor (02 §10.7): a KetQL or raw ClickHouse query, translated by `Ket.Query.KetQL` and run through
-  `Ket.Query.Executor` as the environment's own ClickHouse user (`Ket.Query.SQL.Users`) against its view database.
+  `Ket.Query.Executor` as the environment's own database user (`Ket.Analytics.editor_ensure/2`) against its view database.
 
   The environment boundary is ClickHouse's: that user can read only its own views, whose definer is row-policy
   filtered to the environment. Here: the statement-shape checks, the forced outer `LIMIT #{10_000}` (full results go
@@ -33,7 +33,6 @@ defmodule Ket.Insights.SQL do
   alias Ket.Insights.{Async, Cache}
   alias Ket.Insights.SQL.History
   alias Ket.Query.{Compiled, Ctx, Executor, KetQL, Limits}
-  alias Ket.Query.SQL.Users
 
   @row_limit 10_000
   @download_limit 99_999
@@ -63,7 +62,7 @@ defmodule Ket.Insights.SQL do
   end
 
   @doc """
-  Runs one query. Same as `translate/2`, plus `:conn` (the read pool, default `Ket.CH.Read`), `:request_id`,
+  Runs one query. Same as `translate/2`, plus `:conn` (the read pool, default `:read`), `:request_id`,
   `:cache` (`true` | `:refresh`), `:config_version` and `:history`.
   """
   @spec run(map, keyword) :: {:ok, map} | {:error, Error.t()}
@@ -90,7 +89,7 @@ defmodule Ket.Insights.SQL do
   @spec run_async(map, keyword, non_neg_integer) ::
           {:ok, map} | {:error, Error.t()} | {:running, String.t()}
   def run_async(input, opts, wait_ms) do
-    admin = opts[:admin_conn] || Ket.CH.Write
+    admin = opts[:admin_conn] || :write
 
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]) do
       Async.start(ctx.env_id, :sql, &run(input, Keyword.put(opts, :request_id, &1)), wait_ms,
@@ -234,7 +233,7 @@ defmodule Ket.Insights.SQL do
 
   defp execute(ctx, compiled, id, creds, opts) do
     exec = [
-      conn: opts[:conn] || Ket.CH.Read,
+      conn: opts[:conn] || :read,
       query_id: id,
       format: "JSONCompact",
       ch_message: true
@@ -257,7 +256,7 @@ defmodule Ket.Insights.SQL do
           ttl: @ttl,
           now: DateTime.utc_now(),
           env_id: ctx.env_id,
-          on_abandon: fn -> Async.ch_kill(opts[:admin_conn] || Ket.CH.Write, id) end
+          on_abandon: fn -> Async.ch_kill(opts[:admin_conn] || :write, id) end
         })
 
       _ ->
@@ -377,7 +376,7 @@ defmodule Ket.Insights.SQL do
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
          {:ok, creds} <- creds(ctx, opts),
          {:ok, %{rows: rows}} <-
-           ch_run(ctx, compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds, opts) do
+           ch_run(ctx, compiled, [conn: opts[:conn] || :read] ++ creds, opts) do
       views =
         rows
         |> Enum.chunk_by(&hd/1)
@@ -474,7 +473,7 @@ defmodule Ket.Insights.SQL do
     compiled = %Compiled{sql: sql, params: %{}, settings: [readonly: 2, max_execution_time: 10]}
 
     with {:ok, %{rows: rows}} <-
-           ch_run(ctx, compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds, opts) do
+           ch_run(ctx, compiled, [conn: opts[:conn] || :read] ++ creds, opts) do
       types =
         for [k, ts] <- rows,
             [t] <- [ts |> Enum.map(map) |> Enum.uniq()],
@@ -544,7 +543,7 @@ defmodule Ket.Insights.SQL do
   end
 
   defp run_values(compiled, ctx, creds, opts) do
-    run = fn -> ch_run(ctx, compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds, opts) end
+    run = fn -> ch_run(ctx, compiled, [conn: opts[:conn] || :read] ++ creds, opts) end
 
     case Insights.with_slot(ctx, run) do
       {:ok, %{rows: rows}} ->
@@ -585,7 +584,7 @@ defmodule Ket.Insights.SQL do
           Keyword.update!(Limits.settings(ctx.limits, comment), :max_execution_time, &min(&1, 10))
       }
 
-      exec = [conn: opts[:conn] || Ket.CH.Read, query_id: id, ch_message: true]
+      exec = [conn: opts[:conn] || :read, query_id: id, ch_message: true]
       run = fn -> ch_run(ctx, compiled, exec ++ creds, opts) end
 
       case Insights.with_slot(ctx, run) do
@@ -647,8 +646,8 @@ defmodule Ket.Insights.SQL do
   # ---- helpers ----
 
   defp creds(ctx, opts, export? \\ false) do
-    Users.ensure(ctx.env_id,
-      conn: opts[:admin_conn] || Ket.CH.Write,
+    Ket.Analytics.editor_ensure(ctx.env_id,
+      conn: opts[:admin_conn] || :write,
       database: opts[:database],
       secret: opts[:secret],
       cluster: opts[:cluster],
@@ -660,7 +659,7 @@ defmodule Ket.Insights.SQL do
   defp ch_run(ctx, compiled, exec, opts) do
     case Executor.run(compiled, exec) do
       {:error, %Error{details: %{ch_code: c}}} when c in @auth_lost ->
-        Users.forget(ctx.env_id, database: opts[:database])
+        Ket.Analytics.editor_forget(ctx.env_id, database: opts[:database])
 
         with {:ok, creds} <- creds(ctx, opts),
              do: Executor.run(compiled, Keyword.merge(exec, creds))
@@ -704,7 +703,7 @@ defmodule Ket.Insights.SQL do
 
   # Ket stopped waiting (timeout, disconnect): make sure ClickHouse stops too
   defp shape({:error, %Error{code: :unavailable}} = e, _t, id, _src, opts) do
-    if id, do: Task.start(fn -> Async.ch_kill(opts[:admin_conn] || Ket.CH.Write, id) end)
+    if id, do: Task.start(fn -> Async.ch_kill(opts[:admin_conn] || :write, id) end)
     e
   end
 

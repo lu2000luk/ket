@@ -1,4 +1,4 @@
--- Fallback model, per env (what Ket.Query.SQL.Users would run). Vars: {env_id} (UUID), {env_hex} (32 hex), {password}.
+-- Fallback model, per env (what Ket.Analytics.CH.Editor would run). Vars: {env_id} (UUID), {env_hex} (32 hex), {password}.
 CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex};
 GRANT SELECT ON ket_sql_{env_hex}.* TO ket_sql_definer;
 CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.events_all DEFINER = ket_sql_definer SQL SECURITY DEFINER AS

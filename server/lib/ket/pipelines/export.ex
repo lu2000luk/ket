@@ -1,7 +1,7 @@
 defmodule Ket.Pipelines.Export do
   @moduledoc """
   Writes one window of one table to a destination, executed in ClickHouse (02 §12.1): `INSERT INTO FUNCTION
-  s3(...) | azureBlobStorage(...) | url(...) | file(...) SELECT …` on `Ket.CH.Batch`, so rows never pass through
+  s3(...) | azureBlobStorage(...) | url(...) | file(...) SELECT …` on `:batch`, so rows never pass through
   Elixir. Every value (env, window, url, credentials, paths, filter values) is a bound query parameter; the only
   interpolated text is the database and function identifiers (checked against `@ident`), column names (checked
   against `@ident` and the columns ClickHouse reports for the export's SELECT), fixed type names and the constant
@@ -407,7 +407,8 @@ defmodule Ket.Pipelines.Export do
     FROM (#{select})
     """
 
-    case Ch.query(conn, sql, params,
+    case Ket.Analytics.query({sql, params},
+           conn: conn,
            settings: [query_id: qid] ++ settings(nil, max_s),
            timeout: timeout,
            multipart: true
@@ -425,7 +426,8 @@ defmodule Ket.Pipelines.Export do
 
   # the result columns of the inner SELECT, as ClickHouse types them
   defp describe(conn, select, params, qid) do
-    case Ch.query(conn, "DESCRIBE TABLE (#{select})", params,
+    case Ket.Analytics.query({"DESCRIBE TABLE (#{select})", params},
+           conn: conn,
            settings: [query_id: qid] ++ settings(nil),
            multipart: true
          ) do
@@ -503,7 +505,8 @@ defmodule Ket.Pipelines.Export do
 
   # multipart: the bound parameters (credentials among them) go in the POST body, not the request URI
   defp exec(conn, sql, params, settings, qid, timeout \\ timeout()) do
-    case Ch.query(conn, sql, params,
+    case Ket.Analytics.query({sql, params},
+           conn: conn,
            settings: [query_id: qid] ++ settings,
            timeout: timeout,
            multipart: true

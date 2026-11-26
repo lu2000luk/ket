@@ -3,7 +3,7 @@ defmodule Ket.Query.KetQL do
   KetQL (02 §10.7): ClickHouse `SELECT` plus HogQL-style sugar, translated to plain ClickHouse SQL, and the shape
   checks of raw mode (`dialect: "clickhouse"`).
 
-  Isolation is not here: every query runs as the environment's own ClickHouse user (`Ket.Query.SQL.Users`), so a
+  Isolation is not here: every query runs as the environment's own ClickHouse user (`Ket.Analytics.CH.Editor`), so a
   translation bug can only produce a wrong query over that environment's views. These checks are defense in depth.
 
   ## Front end

@@ -116,7 +116,7 @@ defmodule Ket.Crashes.Jobs.IgnoreConditions do
       "since" => DateTime.to_unix(since, :millisecond)
     }
 
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
       {:ok, %{rows: [[n]]}} -> {:ok, n}
       {:error, e} -> {:error, e}
     end

@@ -546,7 +546,7 @@ defmodule Ket.Compliance.DSR do
   end
 
   defp ch(opts, sql, params, ch_opts \\ []) do
-    case Ch.query(CH.conn(opts), sql, params, ch_opts) do
+    case Ket.Analytics.query({sql, params}, [conn: CH.conn(opts)] ++ ch_opts) do
       {:ok, _} = ok -> ok
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end

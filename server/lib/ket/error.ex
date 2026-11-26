@@ -108,7 +108,9 @@ defmodule Ket.Error do
   defp inspect_context(c) when is_atom(c), do: inspect(c)
   defp inspect_context(c), do: to_string(c)
 
-  defp ch_reason(%Ch.Error{code: code, message: m}), do: {:ch_error, code, redact(m)}
+  # a `Ket.Analytics.Error` (or a driver error with a code); matched by shape: this boundary has no deps
+  defp ch_reason(%{__exception__: true, code: code, message: m}) when is_integer(code),
+    do: {:ch_error, code, redact(m)}
 
   defp ch_reason(%DBConnection.ConnectionError{message: m}),
     do: {:connection, nil, redact(m)}

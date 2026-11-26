@@ -16,6 +16,7 @@ defmodule Ket.Flags do
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Actor,
       Ket.Audit,
       Ket.Error,

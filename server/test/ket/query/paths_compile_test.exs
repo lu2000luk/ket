@@ -3,6 +3,7 @@ defmodule Ket.Query.PathsCompileTest do
   use ExUnit.Case, async: true
 
   alias Ket.Query
+  alias Ket.Test.Golden
 
   @env "00000000-0000-0000-0000-0000000000e1"
   @opts [env_id: @env, now: ~U[2026-04-10 12:00:00Z]]
@@ -12,7 +13,8 @@ defmodule Ket.Query.PathsCompileTest do
   end
 
   defp compile!(over \\ %{}) do
-    {:ok, [c]} = Query.compile(ast(over), @opts)
+    {:ok, [c] = all} = Query.compile(ast(over), @opts)
+    Golden.check!("paths", {ast(over), @opts}, all)
     c
   end
 

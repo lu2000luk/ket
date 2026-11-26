@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { checkDialect } from "../analytics-dialect.mjs";
 import { checkRowPolicy, checkViews } from "../ch-row-policy.mjs";
 import { checkHooks } from "../hooks-dts.mjs";
 import { checkRegistry } from "../plan-registry.mjs";
@@ -56,4 +57,16 @@ test("hooks-dts fails on a hook missing from hooks.json", () => {
   assert.match(errs, /index\.d\.ts declares hook crash\.report, missing from hooks\.json/);
   assert.match(errs, /hooks\.json family crash\.gone \(crash\.gone\) not in index\.d\.ts/);
   assert.match(errs, /crash\.issueCreated: ctx_schema Nope, index\.d\.ts has CrashContext/);
+});
+
+test("analytics-dialect flags ClickHouse-only literals outside lib/ket/analytics, not docs or interpolations", () => {
+  const root = fx("bad-dialect");
+  const errs = checkDialect(root, `${root}/no-baseline.txt`);
+  assert.equal(errs.length, 1, errs.join("\n"));
+  assert.match(errs[0], /server\/lib\/ket\/foo\.ex: 3 ClickHouse-only token\(s\)/);
+  assert.match(errs[0], /7 FINAL, 9 argMax\/argMin, 12 SETTINGS/);
+});
+
+test("analytics-dialect: the repo matches its baseline", () => {
+  assert.deepEqual(checkDialect(repo), []);
 });

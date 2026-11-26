@@ -1203,6 +1203,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_ANALYTICS_DB` | `clickhouse` | analytics backend: `clickhouse`, `duckdb` (embedded, single node) or `doris` (R-25, 11 §5); the `KET_CH_*` vars apply only to `clickhouse` |
 | `KET_CH_URL` / `KET_CH_READ_URL` / `KET_CH_CLUSTER` | — | `http(s)://user:pass@host:8123/ket`; cluster name enables `{on_cluster}` |
 | `KET_DUCKDB_PATH` / `KET_DUCKDB_MEMORY_LIMIT` / `KET_DUCKDB_THREADS` | `<KET_DATA_DIR>/analytics.duckdb` / 50 % of the memory limit / schedulers online | DuckDB file, `memory_limit`, `threads` (11 §5) |
+| `KET_DUCKDB_BACKUPS` | `2` | daily backup copies of the DuckDB file kept in `backups/` next to it, 0 = none (`Ket.Analytics.Jobs.Backup`, 11 §7.2; added in #193) |
 | `KET_DORIS_URL` / `KET_DORIS_READ_URL` / `KET_DORIS_HTTP_URL` | — / — / `http://<KET_DORIS_URL host>:8030` | Doris FE over the MySQL protocol (`mysql://user:pass@fe:9030/ket`), optional read FE, Stream Load endpoint (11 §5) |
 | `KET_DORIS_USER` / `KET_DORIS_PASSWORD` / `KET_DORIS_REPLICATION` / `KET_DORIS_UDF_URL` | — / — / 1 / `<KET_PUBLIC_URL>/_ket/doris/ket-udf.jar` | replace the URL userinfo; `replication_num` of Ket tables; where BEs fetch the `ket_funnel` UDAF jar (11 §7.6) |
 | `KET_DATA_DIR` | `/var/lib/ket` (binaries: `$XDG_DATA_HOME/ket` / `~/Library/Application Support/Ket`) | base of the default data paths (app.db, wal/, objects/, geoip/, symcache/, analytics.duckdb) (11 §5) |

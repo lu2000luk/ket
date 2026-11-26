@@ -22,6 +22,8 @@
 defmodule InsightBench.Gen do
   @moduledoc false
 
+  alias Ket.Analytics.CH.Migrator
+
   @start_unix 1_785_542_400
   @span_ms 90 * 86_400 * 1_000
   @users 20_000_000
@@ -41,7 +43,7 @@ defmodule InsightBench.Gen do
     {:ok, admin} = Ch.start_link(Keyword.put(opts, :database, "default"))
 
     # the migrator creates the database with the production DDL; its canon function gets a bench-only name
-    Ket.CH.Migrator.run(admin,
+    Migrator.run(admin,
       database: db,
       canon_fn: "ket_canon_" <> db,
       dict_user: opts[:username],

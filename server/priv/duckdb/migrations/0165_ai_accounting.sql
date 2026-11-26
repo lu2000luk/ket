@@ -1,0 +1,1 @@
+-- ket:noop rollups ai_spend_daily_mv, ai_spend_15m_mv run in the writer (Ket.Analytics.Rollups); their columns are in the tables' CREATE

@@ -136,10 +136,10 @@ defmodule Ket.Ops.Events.Volume do
       "limit" => input.limit || 1000
     }
 
-    conn = Keyword.get(opts, :conn, Ket.CH.Read)
+    conn = Keyword.get(opts, :conn, :read)
 
-    case Ch.query(conn, sql, params, settings: [readonly: 2]) do
-      {:ok, %Ch.Result{rows: rows}} ->
+    case Ket.Analytics.query({sql, params}, conn: conn, settings: [readonly: 2]) do
+      {:ok, %Ket.Analytics.Result{rows: rows}} ->
         {:ok, %{rows: Enum.map(rows, &row(&1, input.interval == "total"))}}
 
       {:error, e} ->
