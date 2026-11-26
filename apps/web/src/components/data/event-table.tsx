@@ -138,7 +138,8 @@ export function EventTable({
                   {p}
                 </th>
               ))}
-              <th scope="col" className={TH}>
+              {/* context hides on narrow screens so Time and the details button stay in view (drawer has it) */}
+              <th scope="col" className={cn(TH, "hidden lg:table-cell")}>
                 {t("events.context")}
               </th>
               <th scope="col" className={cn(TH, "text-end")}>
@@ -210,7 +211,10 @@ export function EventTable({
                     {showValue(e.properties?.[p]) || "—"}
                   </td>
                 ))}
-                <td className={cn(TD, "max-w-48 text-muted-foreground")} title={context(e)}>
+                <td
+                  className={cn(TD, "hidden max-w-48 text-muted-foreground lg:table-cell")}
+                  title={context(e)}
+                >
                   {context(e) || "—"}
                 </td>
                 <td className="h-(--row-h) whitespace-nowrap px-3 text-end text-muted-foreground">

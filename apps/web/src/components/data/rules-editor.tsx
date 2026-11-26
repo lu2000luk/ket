@@ -83,7 +83,7 @@ export function RulesEditor({
                 size="sm"
                 aria-label={t("rules.event_label", { n })}
                 placeholder={t("rules.event")}
-                className="w-48"
+                className="w-40"
                 value={r.event ?? ""}
                 onChange={(e) => update(i, { event: e.target.value })}
               />
@@ -92,7 +92,7 @@ export function RulesEditor({
                 size="sm"
                 aria-label={t("rules.prop_label", { n })}
                 placeholder={t("rules.prop")}
-                className="w-48"
+                className="w-40"
                 value={r.prop ?? ""}
                 onChange={(e) => update(i, { prop: e.target.value })}
               />
@@ -129,23 +129,26 @@ export function RulesEditor({
                     aria-label={t("rules.count_label", { n })}
                     type="number"
                     min={0}
-                    className="w-24"
+                    className="w-20"
                     value={String(r.value ?? "")}
                     onChange={(e) => update(i, { value: Number(e.target.value) })}
                   />
                 )}
-                <span className="text-meta text-muted-foreground">{t("rules.in_last")}</span>
-                <Input
-                  size="sm"
-                  aria-label={t("rules.days_label", { n })}
-                  type="number"
-                  min={1}
-                  max={1100}
-                  className="w-24"
-                  value={String(r.days ?? 30)}
-                  onChange={(e) => update(i, { days: Number(e.target.value) })}
-                />
-                <span className="text-meta text-muted-foreground">{t("rules.days")}</span>
+                {/* the "in the last N days" phrase wraps as one unit in narrow columns */}
+                <span className="flex items-center gap-2 whitespace-nowrap">
+                  <span className="text-meta text-muted-foreground">{t("rules.in_last")}</span>
+                  <Input
+                    size="sm"
+                    aria-label={t("rules.days_label", { n })}
+                    type="number"
+                    min={1}
+                    max={1100}
+                    className="w-20"
+                    value={String(r.days ?? 30)}
+                    onChange={(e) => update(i, { days: Number(e.target.value) })}
+                  />
+                  <span className="text-meta text-muted-foreground">{t("rules.days")}</span>
+                </span>
               </>
             ) : r.op === "is_set" || r.op === "is_not_set" ? null : (
               <Input
@@ -156,7 +159,7 @@ export function RulesEditor({
                     ? t("rules.value_list")
                     : t("rules.value")
                 }
-                className="w-48"
+                className="w-auto min-w-28 flex-1"
                 value={texts[i] ?? ""}
                 onChange={(e) =>
                   update(i, { value: ruleValue(r.op, e.target.value) }, e.target.value)

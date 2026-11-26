@@ -356,7 +356,7 @@ describe("/users/$userId", () => {
         "dsr.list": () => ({ requests: [], next: null }),
         "dsr.create": (i) => ({ id: "dsr_1", type: i.type, status: "received" }),
       },
-      [...WRITE, "dsr:read", "dsr:write"],
+      [...WRITE, "dsr:read", "dsr:write", "pii:read"],
     );
     const { findByRole, user } = renderRoute(`${base}/users/usr_ada?tab=privacy`, { api });
     await findByRole("table", { name: "Data subject requests" });
@@ -377,6 +377,46 @@ describe("/users/$userId", () => {
         subject: { user_id: "usr_ada" },
       }),
     );
+  });
+
+  it("without pii:read lists requests by usr_ id only and skips experiment evaluation", async () => {
+    const api = dataApi(
+      {
+        ...ops,
+        "dsr.list": () => ({ requests: [], next: null }),
+        "experiments.list": () => ({ experiments: [], next: null }),
+      },
+      [...WRITE, "dsr:read"],
+    );
+    const { findByRole, findByText, user } = renderRoute(`${base}/users/usr_ada`, { api });
+    expect(await findByText(/Needs pii:read: targeting/)).toBeTruthy();
+    expect(inputs(api, "flags.evaluate")).toEqual([]);
+    await user.click(await findByRole("tab", { name: "Privacy" }));
+    await findByRole("table", { name: "Data subject requests" });
+    expect(inputs(api, "dsr.list")[0]).toEqual({
+      env_id: "env_production",
+      user_id: "usr_ada",
+      limit: 50,
+    });
+  });
+
+  it("labels experiment variants as approximate", async () => {
+    const api = dataApi(
+      {
+        ...ops,
+        "experiments.list": () => ({
+          experiments: [
+            { id: "exp_1", name: "Checkout", flag_key: "new-ui", control_variant: "off" },
+          ],
+          next: null,
+        }),
+        "flags.evaluate": () => ({ flags: { "new-ui": { variant: "on", reason: "rule" } } }),
+      },
+      [...WRITE, "pii:read"],
+    );
+    const { findByText } = renderRoute(`${base}/users/usr_ada`, { api });
+    expect(await findByText(/Approximate: evaluated from stored/)).toBeTruthy();
+    expect(await findByText("on")).toBeTruthy();
   });
 
   it("explains each policy's assignment for the user", async () => {

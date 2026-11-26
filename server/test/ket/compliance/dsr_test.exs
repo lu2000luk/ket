@@ -602,6 +602,20 @@ defmodule Ket.Compliance.DSRTest do
       assert {:ok, %{requests: []}} =
                Ops.run("dsr.list", c.admin, %{env_id: c.env.id, app_user_id: "u_nobody"})
 
+      # dsr:read without pii:read: the app_user_id filter would be an existence oracle
+      sk = %Actor{
+        kind: :api_key,
+        key_kind: :sk,
+        id: "key_x",
+        org_id: c.org.id,
+        scopes: ["dsr:read"]
+      }
+
+      assert {:error, %{code: :forbidden}} =
+               Ops.run("dsr.list", sk, %{env_id: c.env.id, app_user_id: "u_9"})
+
+      assert {:ok, %{requests: [_ | _]}} = Ops.run("dsr.list", sk, %{env_id: c.env.id})
+
       # withdrawing an objection resumes processing: agents need a human
       assert {:ok, %{confirm: :always}} = Ops.fetch("dsr.cancel")
 

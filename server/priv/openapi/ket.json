@@ -95503,7 +95503,7 @@
     "/api/v1/environments/{env_id}/dsr": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's data subject requests, newest first, optionally of one status or type, or naming one\nperson (user_id and/or app_user_id, matched exactly as the request named them), each with its per-store tasks (see dsr.get). subject.value is null for callers without pii:read. `limit` per page (default\n50); pass `next` as `after` for the following page.\n",
+        "description": "Lists the environment's data subject requests, newest first, optionally of one status or type, or naming one\nperson (user_id and/or app_user_id, matched exactly as the request named them), each with its per-store tasks (see dsr.get). subject.value is null for callers without pii:read, and filtering by app_user_id needs it. `limit` per page (default\n50); pass `next` as `after` for the following page.\n",
         "operationId": "dsr.list",
         "parameters": [
           {

@@ -142,6 +142,10 @@ export const peopleEn = {
   "user.experiments": "Experiments",
   "user.experiments_no_unit": "No id to evaluate experiments for.",
   "user.experiments_none": "No running experiments.",
+  "user.experiments_needs_pii":
+    "Needs pii:read: targeting on masked properties cannot be evaluated.",
+  "user.experiments_approx":
+    "Approximate: evaluated from stored profile properties, without device or request context.",
   "user.experiments_out": "not enrolled",
   "user.n_events": "{n} events",
   "user.no": "No",
