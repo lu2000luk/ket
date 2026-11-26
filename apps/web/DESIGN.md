@@ -76,7 +76,8 @@ this density).
   text, 1000 primary text) plus `frame` (the app background), one accent, semantic success/warning/danger/info used
   only for status and always paired with an icon or text. Text ≥ 4.5:1, large text, icons, control borders, focus
   rings and chart marks ≥ 3:1, in light and dark and for every theme. Tokens are `oklch()` (`oklch-skill`). Dark mode
-  is first-class: frame dimmest, content one step up, borders ≈ white 10–14 %.
+  is first-class: frame dimmest, content one step up, borders ≈ white 10–14 %. **Every color token is derived from
+  three inputs** (background, accent, contrast; "Theming" → "Derivation" below); never hand-pick a color in a page.
 - **Accent budget:** the brand color appears only on the primary button (≤ 1 per view), focus rings, checked
   controls, the selected KPI, chart series 1, `brand-subtle` selection and links in prose. Tab indicators, the active
   nav item, default badges and in-table links stay neutral.
@@ -313,19 +314,54 @@ The form decides how the work is done (owner, Linear pass). Rules for every crea
 
 ## Theming
 
-`lib/theme.ts` and `public/assets/theme.js` (before first paint, no flash): mode light/dark/system (`ket:theme`), a
-base palette (`ket:theme:base` → `data-base` on `<html>`) and an accent (`ket:theme:accent` → `data-accent`), picked in
-the member menu and Account → Appearance (stored per browser; no member-preference Op exists yet).
+A theme is three inputs: a **background** (the content surface, an OKLCH color), an **accent** (an OKLCH color) and
+a **contrast** (0–100, default 30). Everything else is derived from them (`src/lib/theme-derive.ts`), so a personal
+theme cannot break contrast or look muddy. There are two themes, light and dark: the mode (light/dark/system,
+`ket:theme`) picks one. Each is stored as its triple (`ket:theme:light`, `ket:theme:dark`, JSON) plus its derived
+variables (`ket:theme:<slot>:css`) that `public/assets/theme.js` puts on `<html>` before first paint; `lib/theme.ts`
+does the same afterwards. Stored per browser (no member-preference Op exists yet). The defaults (`DEFAULT_LIGHT`:
+Ket's cool near-white with indigo; `DEFAULT_DARK`: stone with indigo) are written in `src/styles.css` between the
+`derived` markers, and a test fails when they drift from `derive()`.
 
-- **Bases:** `default` (Ket's own cool ramp in light, **stone in dark**: the dark default), `neutral`, `stone`, `zinc`,
-  `slate`, `gray`, each with shadcn/ui v4's exact oklch steps (`--b-50…950`) mapped onto the ramp the same way in
-  every base (light: content ≈ white, frame = 100, borders 200, text 950; dark: frame 950, content between 950 and
-  900, borders 800, text 50). The default light stays Ket's ramp: stone light measured the same and looked no better.
-- **Accents:** indigo (default), blue, violet, green, orange, rose, mono (foreground as the accent). Each has a light
-  fill/text and a dark fill/text/ring; white on every fill ≥ 4.5:1.
-- Status colors, env colors and the chart palette are fixed across themes (saturated mid tones, checked on every
-  base). Add a base or accent only with its contrast checked (text 1000 ≥ 4.5:1 and 900 ≥ 4.5:1 on frame, 100, 200,
-  300 and popover; control borders ≥ 3:1).
+- **Presets** are just triples (`PRESETS`): Light, Dark, Paper, Mint, Light high contrast, Midnight, Graphite, Plum,
+  Dark high contrast. Picking one fills the theme of its kind (a light background → the light theme) and, unless
+  the mode is system, switches the mode to it.
+- **Account → Appearance:** mode, the preset grid, then Customize: which theme to edit (Light/Dark), background and
+  accent (native picker + `#rrggbb`), the contrast slider, a live preview drawn with the edited theme's tokens, and
+  Reset (back to that theme's default). Edits to the active theme also apply to the whole app at once. The member
+  menu offers the mode and the presets.
+
+### Derivation
+
+All math is OKLCH; contrast is WCAG 2 on the sRGB result; every color is gamut-mapped by lowering chroma at the same
+L and H (CSS Color 4). TS rather than CSS relative colors because the guarantees need a search on L.
+
+1. **Background → kind and surfaces.** L < 0.5 is a dark theme. Its L is clamped to 0.9–1 (light) or 0.12–0.3
+   (dark) and its chroma to 0.04, so there is no muddy middle and no loud surface. The ramp is the background plus a
+   lightness offset per step (light: frame −0.029, 200 −0.018, 300 −0.035, 400 −0.065, 500 −0.113, 600 −0.371, 700
+   −0.549, 800 −0.717, 900 −0.492, 1000 −0.781, popover +0.009; dark: frame −0.031, popover/200 +0.038, 300 +0.064,
+   400 +0.09, 500 +0.143, 600 +0.342, 700 +0.375, 800 +0.691, 900 +0.531, 1000 +0.807), the offsets taken from the
+   hand-tuned ramps they replace. Hue is the background's on every step (no drift). Chroma is the background's plus a
+   per-step multiple of it, the multiple acting fully only up to 0.002 (light) / 0.006 (dark), so the mid tones
+   carry the tint without a tinted background turning borders into colors.
+2. **Contrast → spread.** Every lightness offset (ramp, accent text and ring, status text) is multiplied by
+   `spread(contrast)`: 0.6 at 0, 1 at 30, 2 at 100 (linear between).
+3. **Minimums, held by moving L away from the background** until met against frame, 100, 200, 300 and popover:
+   900 and 1000 ≥ 4.5:1; 600 (control borders), 700, 800 ≥ 3:1. 400/500 are hairlines with no minimum.
+4. **Accent.** The fill (`brand`) is the accent, moved until it separates from the background (≥ 1.5:1). Its label
+   (`brand-foreground`) is white or the theme's ink (1000 in light, 100 in dark), whichever needs the smaller L move
+   of the fill to reach 4.5:1. `brand-text` = accent L −0.043 (light) / +0.207 at 72 % chroma (dark), ≥ 4.5:1;
+   `brand-ring` = the fill (light) / +0.134 at 85 % chroma (dark), ≥ 3:1. `brand-subtle`, selection (28 %) and the
+   focus ring follow by `color-mix`/role mapping.
+5. **Status** (success 149°, warning 58–84°, destructive 25°, info 258°): fixed hues and per-kind L/C (one color,
+   one meaning), fills held ≥ 3:1, `-foreground` text = fill + its offset × spread, ≥ 4.5:1.
+6. **Charts:** series 1 is the accent (indigo when the accent is gray, chroma < 0.03), 2–10 fixed hues in the same
+   order in every theme, each held ≥ 3:1.
+7. **Not derived:** env colors (production red, staging amber) stay fixed, they mean the same everywhere.
+
+`src/lib/theme-derive.test.ts` sweeps background L 0–1 × 6 hues × 3 chromas × 5 contrasts and accent L × 8 hues × 3
+chromas on 5 backgrounds, plus every preset, and asserts the minimums above, the accent label ≥ 4.5:1 and every token
+in gamut. Change an offset or rule only with that test green and the light and dark screenshots looked at.
 
 ## Building blocks (as built, Milestone F)
 
@@ -339,7 +375,7 @@ sheets, content panel); no shadow utilities; the `widget:` variant for compact b
 `--duration-exit` 100;
 control heights `--control-xs…lg`, `--row-h`, `--topbar-h`, `--sidebar-w`, `--sidebar-rail`. The coss role variables
 (`--background`, `--border`, `--muted-foreground`, `--primary` = brand…) map onto the ramp, so house components follow.
-The contrast targets are checked per token in the comments above `:root` and `.dark`.
+The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` ("Theming" → "Derivation").
 
 - `components/page.tsx`: `Page` (`width="full" | "reading" | "form"`), `PageHeader` (title, live-fact description, meta,
   actions, `overflow` menu items, tabs, breadcrumb → top bar), `OverflowMenu`, `PageTabs`, `Breadcrumb`, `Section`,

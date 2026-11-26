@@ -103,4 +103,38 @@ describe("/account", () => {
     expect(localStorage.getItem("ket:theme")).toBe("dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
+
+  it("applies a preset, edits the theme live and resets it", async () => {
+    localStorage.setItem("ket:theme", "light");
+    const { findByRole, getAllByRole, getByRole, getByLabelText, user } = renderRoute(
+      "/account/appearance",
+      {
+        api: mockApi({ requests: signedIn() }),
+      },
+    );
+    await user.click(await findByRole("button", { name: "Midnight" }));
+    expect(localStorage.getItem("ket:theme")).toBe("dark");
+    expect(JSON.parse(localStorage.getItem("ket:theme:dark") ?? "null").background).toEqual([
+      0.2, 0.03, 264,
+    ]);
+    expect(getByRole("button", { name: "Midnight" }).getAttribute("aria-pressed")).toBe("true");
+    const el = document.documentElement;
+    expect(el.style.getPropertyValue("--gray-100")).toBe("oklch(0.2 0.03 264)");
+    expect(getByLabelText("Accent picker").getAttribute("type")).toBe("color");
+    // the hex field applies a full #rgb or #rrggbb (the dark theme keeps its background dark)
+    const hex = getByLabelText("Accent");
+    await user.clear(hex);
+    await user.type(hex, "#f00");
+    expect(localStorage.getItem("ket:theme:dark")).toContain("accent");
+    await user.clear(hex);
+    await user.type(hex, "#e5484d");
+    expect(localStorage.getItem("ket:theme:dark:css")).toContain("--brand:");
+    expect(getByRole("button", { name: "Midnight" }).getAttribute("aria-pressed")).toBe("false");
+    await user.click(getByRole("button", { name: "Reset" }));
+    expect(localStorage.getItem("ket:theme:dark")).toBeNull();
+    expect(document.activeElement).toBe(getByLabelText("Background"));
+    expect(el.style.getPropertyValue("--gray-100")).toBe("");
+    // the Dark preset is selected again, and the Dark theme is still the one being edited
+    expect(getAllByRole("button", { name: "Dark", pressed: true })).toHaveLength(2);
+  });
 });

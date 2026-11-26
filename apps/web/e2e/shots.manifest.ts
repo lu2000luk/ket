@@ -4,8 +4,17 @@
 // state in the PNG. Area agents add their routes here.
 import type { Page } from "@playwright/test";
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
+import { cssText, PRESETS, type Triple } from "../src/lib/theme-derive";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
+
+/** storage for a light and a dark personal theme, as lib/theme.ts setTriple writes it */
+const themes = (light: Triple, dark: Triple): Record<string, string> => ({
+  "ket:theme:light": JSON.stringify(light),
+  "ket:theme:light:css": cssText(light),
+  "ket:theme:dark": JSON.stringify(dark),
+  "ket:theme:dark:css": cssText(dark),
+});
 
 export interface Shot {
   /** the PNG name inside the area folder */
@@ -219,20 +228,20 @@ export const SHOTS: Shot[] = [
     ops: { "flags.list": { flags: [], next: null } },
   },
   {
-    // the stone base in light too (dark is stone by default)
+    // personal themes (DESIGN.md "Color" -> "Derivation"): tinted backgrounds with their own accents
     area: "shell",
-    name: "overview-stone",
+    name: "overview-paper-midnight",
     route: "/acme/app/production",
     ops: overviewOps,
-    storage: { "ket:theme:base": "stone" },
+    storage: themes(PRESETS.paper, PRESETS.midnight),
   },
   {
-    // a non-default theme (DESIGN.md "Theming"): slate base, blue accent
+    // the contrast input at 80
     area: "shell",
-    name: "overview-slate-blue",
+    name: "overview-high-contrast",
     route: "/acme/app/production",
     ops: overviewOps,
-    storage: { "ket:theme:base": "slate", "ket:theme:accent": "blue" },
+    storage: themes(PRESETS["light-contrast"], PRESETS["dark-contrast"]),
   },
   { area: "shell", name: "org", route: "/acme" },
   {
@@ -332,8 +341,8 @@ export const SHOTS: Shot[] = [
     storage: { "ket:panel:sidebar": "open" },
     play: async (page) => {
       await page.getByRole("button", { name: /^Account menu/ }).click();
-      await page.getByRole("menuitem", { name: "Base color" }).hover();
-      await page.getByRole("menuitemradio", { name: "Stone" }).waitFor();
+      await page.getByRole("menuitem", { name: "Presets" }).hover();
+      await page.getByRole("menuitemradio", { name: "Midnight" }).waitFor();
     },
   },
   {
