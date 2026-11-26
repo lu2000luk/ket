@@ -59,7 +59,8 @@ function eventDetail(e: AgentEvent): string {
       return s(p.summary);
     case "proposal.created": {
       const pr = (p.proposal ?? {}) as Record<string, unknown>;
-      return `${s(pr.op)} · ${t(`agent.risk.${s(pr.risk) || "write"}` as MessageKey)}`;
+      const risk = s(pr.risk) || "write";
+      return risk === "write" ? s(pr.op) : `${s(pr.op)} · ${t(`agent.risk.${risk}` as MessageKey)}`;
     }
     case "proposal.resolved":
       return t(`agent.status.${s(p.status) || "applied"}` as MessageKey);
@@ -94,14 +95,23 @@ function Timeline() {
   const { env } = Route.useRouteContext();
   const { runId } = Route.useParams();
   const live = useRunEvents(useApi(), env.id, runId);
-  // agent_plan's own call and result are the "Plan updated" row
+  // agent_plan's own call and result are the "Plan updated" row; a proposed change's call is its proposal row
   const rows = useMemo(() => {
     const plan = new Set(
       live.events
         .filter((e) => e.type === "tool.start" && e.payload.tool === "agent_plan")
         .map((e) => e.payload.call_id),
     );
-    return live.events.filter((e) => !(e.type.startsWith("tool.") && plan.has(e.payload.call_id)));
+    const proposed = new Set(
+      live.events
+        .filter((e) => e.type === "proposal.created")
+        .map((e) => (e.payload.proposal as Record<string, unknown> | undefined)?.call_id),
+    );
+    return live.events.filter(
+      (e) =>
+        !(e.type.startsWith("tool.") && plan.has(e.payload.call_id)) &&
+        !(e.type === "tool.start" && proposed.has(e.payload.call_id)),
+    );
   }, [live.events]);
   const t0 = live.events[0]?.at ?? 0;
   const slowest = useMemo(

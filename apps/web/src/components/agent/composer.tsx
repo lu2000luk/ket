@@ -240,7 +240,7 @@ export function Composer({
         <div className={cn("flex items-center gap-2", kind === "reply" && "ms-auto")}>
           {working && onStop ? (
             <Button type="button" size="sm" variant="outline" onClick={onStop} loading={stopping}>
-              <Square aria-hidden className="size-3.5" />
+              <Square aria-hidden className="size-4" />
               {t("agent.stop")}
             </Button>
           ) : (

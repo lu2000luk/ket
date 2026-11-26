@@ -19,7 +19,14 @@ import { type KeyboardEvent, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import type { PlanItem, ProposalView, RunStatus, Thread, ThreadItem } from "@/lib/agent";
+import {
+  type PlanItem,
+  type ProposalView,
+  RISKY,
+  type RunStatus,
+  type Thread,
+  type ThreadItem,
+} from "@/lib/agent";
 import { type MessageKey, t } from "@/lib/i18n";
 import type { MeEnv } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -44,7 +51,8 @@ export interface ThreadActions {
     decision: "approve" | "reject",
     extra?: { note?: string; confirm?: string },
   ) => void;
-  onUndo: (id: string) => void;
+  /** `confirm` = the environment slug, for an inverse that is destructive or irreversible */
+  onUndo: (id: string, confirm?: string) => void;
   onAnswer: (text: string) => void;
 }
 
@@ -54,6 +62,7 @@ export function ThreadView({
   env,
   actions,
   compact,
+  reconnecting,
 }: {
   thread: Thread;
   status?: RunStatus;
@@ -61,6 +70,8 @@ export function ThreadView({
   actions: ThreadActions;
   /** the side panel: tighter spacing */
   compact?: boolean;
+  /** the last read failed and is being retried */
+  reconnecting?: boolean;
 }) {
   return (
     <div className={cn("flex min-w-0 flex-col", compact ? "gap-4" : "gap-5")}>
@@ -76,8 +87,14 @@ export function ThreadView({
       </div>
       {status === "running" && (
         <p className="flex items-center gap-2 text-meta text-muted-foreground" role="status">
-          <Spinner className="size-3.5" />
+          <Spinner className="size-3" />
           {t("agent.thinking")}
+        </p>
+      )}
+      {reconnecting && (
+        <p className="flex items-center gap-2 text-meta text-warning-foreground" role="status">
+          <CircleAlert aria-hidden className="size-3 shrink-0" />
+          {t("agent.reconnecting")}
         </p>
       )}
     </div>
@@ -210,7 +227,12 @@ export function ProposalCard({
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
   const [typed, setTyped] = useState("");
+  const [undoing, setUndoing] = useState(false);
+  const [undoTyped, setUndoTyped] = useState("");
   const id = useId();
+  const risky = RISKY.has(proposal.risk);
+  const undoCall = proposal.undoCall;
+  const undoNeedsTyping = undoCall?.risk === "destructive" || undoCall?.risk === "irreversible";
   const pending = proposal.status === "pending";
   const needsTyping = proposal.policy === "card_typed";
   const typedOk = !needsTyping || typed === env.slug;
@@ -226,10 +248,11 @@ export function ProposalCard({
     actions.onDecide(proposal.id, "reject", note.trim() ? { note: note.trim() } : undefined);
     setRejecting(false);
   };
-  // 07 §5.13: `a` approves, `r` rejects while the card (not one of its fields) is focused
+  // 07 §5.13: `a` approves, `r` rejects while the card (not one of its fields) is focused; a destructive,
+  // egress or irreversible card takes Shift+A so a stray key does not apply it
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "a") {
+    if (risky ? e.key === "A" && e.shiftKey : e.key === "a") {
       e.preventDefault();
       approve();
     } else if (e.key === "r" && canDecide) {
@@ -241,19 +264,26 @@ export function ProposalCard({
   return (
     <article
       aria-labelledby={`${id}-title`}
-      aria-keyshortcuts={pending ? "a r" : undefined}
-      title={pending && actions.canAct ? t("agent.card_keys") : undefined}
+      aria-keyshortcuts={pending ? (risky ? "Shift+A r" : "a r") : undefined}
+      title={
+        pending && actions.canAct
+          ? t(risky ? "agent.card_keys_risky" : "agent.card_keys")
+          : undefined
+      }
       tabIndex={pending ? 0 : undefined}
       onKeyDown={onKey}
       data-status={proposal.status}
+      data-proposal-id={proposal.id}
       className={cn(
-        "flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "flex min-w-0 scroll-mt-56 flex-col gap-3 rounded-xl border bg-card p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         pending && "border-warning/48",
       )}
     >
       <header className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 id={`${id}-title`} className="min-w-0 flex-1 text-section">
-          {t("agent.proposal_title", { summary: opSummary(proposal.op) })}
+          {pending
+            ? t("agent.proposal_title", { summary: opSummary(proposal.op) })
+            : opSummary(proposal.op)}
         </h3>
         <ProposalStatusBadge status={proposal.status} />
       </header>
@@ -362,26 +392,76 @@ export function ProposalCard({
           )}
         </div>
       )}
-      {proposal.status === "applied" && proposal.undoAvailable && actions.canAct && (
-        <div className="flex items-center justify-between gap-2 border-t pt-3">
-          {proposal.summary && (
-            <span className="min-w-0 truncate text-meta text-muted-foreground">
-              {proposal.summary}
-            </span>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            className="ms-auto"
-            onClick={() => actions.onUndo(proposal.id)}
-            loading={busy}
-            disabled={!!actions.busy}
-          >
-            <Undo2 aria-hidden className="size-4" />
-            {t("agent.undo")}
-          </Button>
-        </div>
-      )}
+      {proposal.status === "applied" &&
+        proposal.undoAvailable &&
+        actions.canAct &&
+        (undoing && undoCall ? (
+          // 07 §5.7: what the undo will run, and its risk, before it runs
+          <div className="flex min-w-0 flex-col gap-2 border-t pt-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted-foreground">
+              <span>{t("agent.undo_preview")}</span>
+              <code className="min-w-0 truncate font-mono text-mono text-foreground">
+                {undoCall.op}
+              </code>
+              <RiskBadge risk={undoCall.risk} />
+            </div>
+            {Object.keys(undoCall.input).length > 0 && <InputTable input={undoCall.input} />}
+            {undoNeedsTyping && (
+              <div className="flex min-w-0 flex-col gap-1">
+                <label htmlFor={`${id}-undo-typed`} className="text-meta text-muted-foreground">
+                  {t("agent.undo_typed_label", { slug: env.slug })}
+                </label>
+                <Input
+                  id={`${id}-undo-typed`}
+                  size="sm"
+                  value={undoTyped}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="font-mono"
+                  onChange={(e) => setUndoTyped(e.target.value)}
+                  aria-invalid={undoTyped !== "" && undoTyped !== env.slug}
+                />
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setUndoing(false)}>
+                {t("agent.cancel")}
+              </Button>
+              <Button
+                size="sm"
+                variant={undoNeedsTyping ? "destructive" : "default"}
+                onClick={() => {
+                  actions.onUndo(proposal.id, undoNeedsTyping ? undoTyped : undefined);
+                  setUndoing(false);
+                }}
+                loading={busy}
+                disabled={!!actions.busy || (undoNeedsTyping && undoTyped !== env.slug)}
+              >
+                <Undo2 aria-hidden className="size-4" />
+                {t("agent.undo_confirm")}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2 border-t pt-3">
+            {proposal.summary && (
+              <span className="min-w-0 truncate text-meta text-muted-foreground">
+                {proposal.summary}
+              </span>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="ms-auto"
+              onClick={() => (undoCall ? setUndoing(true) : actions.onUndo(proposal.id))}
+              loading={busy}
+              disabled={!!actions.busy}
+            >
+              <Undo2 aria-hidden className="size-4" />
+              {t("agent.undo")}
+            </Button>
+          </div>
+        ))}
       {(proposal.status === "failed" || proposal.status === "undo_failed") && proposal.summary && (
         <p className="break-words border-t pt-3 text-body text-destructive-foreground">
           {proposal.summary}
@@ -451,7 +531,7 @@ export function PlanView({ items }: { items: PlanItem[] }) {
           return (
             <li key={i.id} className="flex items-start gap-2 text-body">
               <Icon
-                aria-label={i.status}
+                aria-label={t(`agent.plan_status.${i.status}` as MessageKey)}
                 className={cn(
                   "mt-0.5 size-3.5 shrink-0",
                   i.status === "done" && "text-success-foreground",

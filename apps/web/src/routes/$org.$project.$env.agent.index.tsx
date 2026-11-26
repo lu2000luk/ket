@@ -118,7 +118,7 @@ function AgentHome() {
   return (
     <Page>
       <PageHeader title={t("agent.title")} description={t("agent.subtitle")} />
-      <Panel className="flex max-w-[760px] flex-col">
+      <Panel className="flex flex-col">
         <Conversation
           env={env}
           project={project}

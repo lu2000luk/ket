@@ -7,7 +7,7 @@ defmodule Ket.AgentProposalsTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
-  alias Ket.Agent.Store
+  alias Ket.Agent.{Store, Tools}
   alias Ket.AI.Providers
   alias Ket.Flags.Flag
   alias Ket.Ops.Proposals.Proposal
@@ -172,7 +172,13 @@ defmodule Ket.AgentProposalsTest do
 
     assert [
              %{"proposal_id" => ^create, "status" => "applied"},
-             %{"proposal_id" => ^prp, "status" => "applied", "undo_available" => true}
+             %{
+               "proposal_id" => ^prp,
+               "status" => "applied",
+               "undo_available" => true,
+               "undo_op" => "flags.restore",
+               "undo_risk" => "write"
+             }
            ] = events(c, id, "proposal.resolved")
 
     # the agent's change is audited as the agent on the member's behalf, with the proposal
@@ -181,6 +187,15 @@ defmodule Ket.AgentProposalsTest do
                where: a.op == "flags.archive" and a.actor_id == ^id and a.actor_kind == "agent"
              )
            )
+
+    # an undo whose inverse is destructive needs the environment slug typed, like an irreversible card
+    row = Repo.get!(Proposal, prp)
+    Repo.update!(Ecto.Changeset.change(row, undo: %{"op" => "ai_aliases.delete", "input" => %{}}))
+    assert Tools.undo_policy(Repo.get!(Proposal, prp)) == :card_typed
+    assert {:error, %{code: :invalid_input}} = undo(c, c.admin, id, prp)
+    assert %Proposal{status: :applied} = Repo.get!(Proposal, prp)
+    Repo.update!(Ecto.Changeset.change(Repo.get!(Proposal, prp), undo: row.undo))
+    assert Tools.undo_policy(row) == :card
 
     # undo restores the flag; a second undo is refused
     assert {:ok, _} = undo(c, c.admin, id, prp)
@@ -206,10 +221,21 @@ defmodule Ket.AgentProposalsTest do
     use_fixture(c, "loop")
 
     {:ok, %{id: id}} =
-      Ops.run("agent.runs_create", c.admin, %{"env_id" => c.env.id, "message" => "make a flag"})
+      Ops.run("agent.runs_create", c.admin, %{
+        "env_id" => c.env.id,
+        "message" => "make a flag",
+        "page_context" => %{"route" => "/flags", "junk" => String.duplicate("x", 100)}
+      })
 
     run = await(id, [:awaiting_approval, :failed])
     assert %{"calls" => [%{"proposal_id" => prp, "op" => "flags.create"}]} = run.pending
+
+    # only the known page-context keys reach the model
+    assert [%{"page_context" => %{"route" => "/flags"} = ctx}] = events(c, id, "msg.user")
+    refute Map.has_key?(ctx, "junk")
+
+    # a card carries its expiry
+    assert [%{"proposal" => %{"expires_at" => "20" <> _}}] = events(c, id, "proposal.created")
 
     # a model actor cannot decide (human only)
     agent = %Actor{kind: :agent, id: id, org_id: c.org.id, on_behalf_of: c.admin.id}

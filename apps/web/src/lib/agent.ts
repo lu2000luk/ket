@@ -1,7 +1,7 @@
 // The dashboard agent's client side (07 §5.12, §5.13, #111): run and event shapes of the agent.* Ops, the thread
 // built from a run's events, the page context sent with a message and the member's remembered choices.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Api, useOpQuery } from "@/lib/api";
+import { type Api, ApiError, useOpQuery } from "@/lib/api";
 
 export type RunStatus =
   | "running"
@@ -93,7 +93,14 @@ export interface ProposalView {
   status: ProposalStatus;
   summary?: string;
   undoAvailable: boolean;
+  /** when a pending card stops being decidable (ms) */
+  expiresAt?: number;
+  /** the inverse call an Undo runs, once applied */
+  undoCall?: { op: string; input: Record<string, unknown>; risk: Risk };
 }
+
+/** Risks a member approves one card at a time, never in a batch or with a bare key. */
+export const RISKY = new Set<Risk>(["destructive", "egress", "irreversible"]);
 
 export interface ToolResult {
   ok: boolean;
@@ -152,7 +159,7 @@ export function opOf(tool: string, input: Record<string, unknown>): string {
 const FINAL_NOTE = new Set<RunStatus>(["stopped_limit", "cancelled", "failed", "interrupted"]);
 
 /** The thread a run's events draw (07 §5.13): messages, tool cards, proposal cards, plan and question. */
-export function buildThread(events: AgentEvent[]): Thread {
+export function buildThread(events: AgentEvent[], now = Date.now()): Thread {
   const items: ThreadItem[] = [];
   const tools = new Map<string, Extract<ThreadItem, { kind: "tool" }>>();
   let plan: PlanItem[] = [];
@@ -213,6 +220,7 @@ export function buildThread(events: AgentEvent[]): Thread {
             undo: str(pr.undo, "none") as ProposalView["undo"],
             status: "pending",
             undoAvailable: false,
+            expiresAt: Date.parse(str(pr.expires_at)) || undefined,
           };
         break;
       }
@@ -227,6 +235,13 @@ export function buildThread(events: AgentEvent[]): Thread {
             status: str(p.status, "applied") as ProposalStatus,
             summary: str(p.summary) || t.proposal.summary,
             undoAvailable: p.undo_available === true,
+            undoCall: p.undo_op
+              ? {
+                  op: str(p.undo_op),
+                  input: obj(p.undo_input),
+                  risk: str(p.undo_risk, "write") as Risk,
+                }
+              : t.proposal.undoCall,
           };
         break;
       }
@@ -275,6 +290,9 @@ export function buildThread(events: AgentEvent[]): Thread {
   for (const i of items)
     if (i.kind === "tool" && i.proposal?.status === "pending") {
       if (i.result) i.proposal = { ...i.proposal, status: "rejected" };
+      // the server answers a decision past the card's expiry `gone`: no Approve on it
+      else if (i.proposal.expiresAt !== undefined && i.proposal.expiresAt <= now)
+        i.proposal = { ...i.proposal, status: "expired" };
       else pending.push(i.proposal);
     }
 
@@ -374,6 +392,7 @@ export function useRunEvents(api: Api, envId: string, runId: string | null) {
     if (seq.current === 0) setState({ events: [] });
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
     const poll = async () => {
       try {
         let out: EventsPage;
@@ -392,9 +411,16 @@ export function useRunEvents(api: Api, envId: string, runId: string | null) {
             events: fresh.length ? [...s.events, ...fresh] : s.events,
           }));
         } while (out.events.length === PAGE);
+        failures = 0;
+        setState((s) => (s.error ? { ...s, error: undefined } : s));
         if (isWorking(out.run.status)) timer = setTimeout(poll, 1000);
       } catch (error) {
-        if (live) setState((s) => ({ ...s, error }));
+        if (!live) return;
+        setState((s) => ({ ...s, error }));
+        // a network blip or a 5xx (a deploy): keep reading, backing off to 30 s; a 4xx is final
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500) return;
+        failures += 1;
+        timer = setTimeout(poll, Math.min(30_000, 1000 * 2 ** failures));
       }
     };
     void poll();

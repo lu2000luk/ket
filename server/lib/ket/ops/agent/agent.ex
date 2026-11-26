@@ -1062,7 +1062,13 @@ defmodule Ket.Ops.Agent.ProposalsUndo do
       properties: %{
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
         run_id: %Schema{type: :string, description: "`agr_...`"},
-        proposal_id: %Schema{type: :string, description: "`prp_...` of an applied card"}
+        proposal_id: %Schema{type: :string, description: "`prp_...` of an applied card"},
+        confirm: %Schema{
+          type: :string,
+          maxLength: 200,
+          description:
+            "the environment slug, typed to undo with a destructive or irreversible inverse"
+        }
       },
       required: [:env_id, :run_id, :proposal_id],
       additionalProperties: false
@@ -1075,8 +1081,9 @@ defmodule Ket.Ops.Agent.ProposalsUndo do
     description: """
     Reverts an applied card of the member's agent run (07 §5.7): its inverse call, recorded when it was applied
     (a create is archived or deleted, an archive restored, a soft delete restored within its window), runs as a new
-    card approved by this request, and the original becomes undone. Refused for changes that cannot be undone, ones
-    already undone and while the run is working. Member dashboard sessions only.
+    card approved by this request, and the original becomes undone. An inverse Op of risk destructive or
+    irreversible also needs confirm = the environment slug. Refused for changes that cannot be undone, ones already
+    undone and while the run is working. Member dashboard sessions only.
     """,
     permission: "agent:write",
     scope: :environment,
@@ -1100,7 +1107,8 @@ defmodule Ket.Ops.Agent.ProposalsUndo do
 
   @impl true
   def prepare(actor, input, opts) do
-    with {:ok, run} <- Ket.Agent.undo(actor, opts[:target], input.run_id, input.proposal_id),
+    with {:ok, run} <-
+           Ket.Agent.undo(actor, opts[:target], input.run_id, input.proposal_id, input.confirm),
          do: {:ok, Keyword.put(opts, :result, run)}
   end
 
@@ -1158,7 +1166,7 @@ defmodule Ket.Ops.Agent.RunsUpdate do
     http: {:patch, "/api/v1/environments/:env_id/agent/runs/:run_id"},
     risk: :write,
     toolset: :agent,
-    exposure: [:rest, :mcp],
+    exposure: [:rest],
     examples: [
       %{
         input: %{
