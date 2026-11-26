@@ -26824,6 +26824,109 @@
         "x-struct": "Elixir.Ket.Ops.Connectors.EnvConfig",
         "x-validate": null
       },
+      "AgentChangesGetOutput": {
+        "properties": {
+          "change": {
+            "description": "null when the agent's change is not the latest one",
+            "nullable": true,
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "changes": {
+                "items": {
+                  "properties": {
+                    "after": {
+                      "description": "any JSON value",
+                      "nullable": true,
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "before": {
+                      "description": "any JSON value",
+                      "nullable": true,
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "field": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "first_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "the newest audit entry (`aud_...`)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ops": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "proposal_ids": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "run_id": {
+                "description": "`agr_...`",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "run_title": {
+                "description": "null when the caller cannot see the run",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "summary": {
+                "description": "the run's title, else the Op's summary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AgentChangesGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Agent.ChangesGet.Output",
+        "x-validate": null
+      },
       "DocsReadOutput": {
         "properties": {
           "markdown": {
@@ -87862,6 +87965,93 @@
         "x-ket-permission": "secrets:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/agent/changes": {
+      "get": {
+        "callbacks": {},
+        "description": "What the dashboard agent last changed on one object (a flag, script, insight, dashboard, settings page...),\nfrom the audit log: the run, a one-line summary (the run's title, else the Op's summary), the Ops it ran and\nthe fields as before/after. Consecutive changes by the same run are merged. change is null when the newest\nchange is not the agent's (a member edited it since) or the agent never touched it. Pass resource_type (the\nOp name's first segment) and resource_id, or for a settings singleton resource_type with op.\n",
+        "operationId": "agent.changes_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only these Ops: a name, or a prefix ending in `*` (`crash_settings.*`)",
+            "in": "query",
+            "name": "op",
+            "required": false,
+            "schema": {
+              "description": "only these Ops: a name, or a prefix ending in `*` (`crash_settings.*`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the object's id (`flg_...`); omit for a settings singleton (then the project's entries of resource_type in this env or project-wide)",
+            "in": "query",
+            "name": "resource_id",
+            "required": false,
+            "schema": {
+              "description": "the object's id (`flg_...`); omit for a settings singleton (then the project's entries of resource_type in this env or project-wide)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the Op name's first segment, e.g. `flags`, `scripts`, `insights`",
+            "in": "query",
+            "name": "resource_type",
+            "required": true,
+            "schema": {
+              "description": "the Op name's first segment, e.g. `flags`, `scripts`, `insights`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangesGetOutput"
+                }
+              }
+            },
+            "description": "Get the agent's latest change to an object"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the agent's latest change to an object",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "agent:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/crash-settings": {
