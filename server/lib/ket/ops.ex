@@ -41,6 +41,7 @@ defmodule Ket.Ops do
       Ket.Actor,
       Ket.Agent,
       Ket.AI,
+      Ket.Alerts,
       Ket.Audit,
       Ket.Authz,
       Ket.Behavior,
@@ -82,7 +83,7 @@ defmodule Ket.Ops do
       Ket.Vault,
       Ket.Webhooks
     ],
-    exports: [Catalog, Proposals]
+    exports: [Catalog, Proposals, Reports.Runner]
 
   require Logger
 
@@ -328,6 +329,17 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.RemoveTile,
     Ket.Ops.Dashboards.Update,
     Ket.Ops.Dashboards.VariablesUpdate,
+    Ket.Ops.Reports.Create,
+    Ket.Ops.Reports.Delete,
+    Ket.Ops.Reports.Get,
+    Ket.Ops.Reports.List,
+    Ket.Ops.Reports.RunNow,
+    Ket.Ops.Reports.Runs.Get,
+    Ket.Ops.Reports.Runs.List,
+    Ket.Ops.Reports.Runs.Share,
+    Ket.Ops.Reports.Runs.Shared,
+    Ket.Ops.Reports.Runs.Unshare,
+    Ket.Ops.Reports.Update,
     Ket.Ops.Artifacts.CreateUpload,
     Ket.Ops.Artifacts.Delete,
     Ket.Ops.Artifacts.Finalize,

@@ -24,7 +24,7 @@ defmodule Ket.Insights do
   """
   use Boundary,
     deps: [Ket.Query, Ket.Error, Ket.ID, Ket.Repo, Ket.Types.JSON, Ket.Vault],
-    exports: [Async, Cache, Dashboards, Saved, Shares, SQL, SQL.History]
+    exports: [Async, Cache, Dashboards, Narrative, ReportRun, Reports, Saved, Shares, SQL, SQL.History]
 
   alias Ket.Error
 

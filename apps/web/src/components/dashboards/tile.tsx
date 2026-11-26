@@ -388,7 +388,7 @@ export function AstResult({
 const tileLabel = (tile: Tile, insight: SavedInsight) => tile.title || insight.name;
 
 /** A funnel in a tile: one bar per step (users), its conversion from the first step beside it. */
-function FunnelSteps({ result: r }: { result: FunnelResult }) {
+export function FunnelSteps({ result: r }: { result: FunnelResult }) {
   const steps = r.results?.[0]?.steps ?? [];
   const last = steps.at(-1);
   return (
@@ -414,7 +414,7 @@ function FunnelSteps({ result: r }: { result: FunnelResult }) {
   );
 }
 
-function TrendsChart({
+export function TrendsChart({
   result: r,
   mode,
   height,
@@ -444,7 +444,7 @@ function TrendsChart({
   );
 }
 
-function AstStat({ label, result: r }: { label: string; result: InsightResult }) {
+export function AstStat({ label, result: r }: { label: string; result: InsightResult }) {
   if (r.kind === "trends") {
     const s = r.series[0];
     const p = r.compare?.[0];

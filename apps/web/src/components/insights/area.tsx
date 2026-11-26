@@ -21,6 +21,7 @@ import { kindIcon, kindLabel } from "./kinds";
 export const areaTabs = (base: string): PageTab[] => [
   { label: t("nav.insights"), href: `${base}/insights`, exact: true },
   { label: t("nav.dashboards"), href: `${base}/dashboards` },
+  { label: t("nav.reports"), href: `${base}/reports` },
 ];
 
 /** Where a saved insight opens: SQL insights in the SQL editor, the rest in the builder. */

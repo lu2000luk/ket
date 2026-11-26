@@ -50,8 +50,12 @@ defmodule KetWeb.OpsRouterTest do
 
         conn = Plug.Test.conn(method, path) |> dispatch()
 
-        assert conn.status == 401, "#{op.name}: #{conn.status} #{conn.resp_body}"
-        assert %{"code" => "unauthenticated"} = Jason.decode!(conn.resp_body)
+        # the share-link read (08 §2.14) takes no credentials: an unknown token is not found
+        {status, code} =
+          if op.name == "report_runs.view", do: {404, "not_found"}, else: {401, "unauthenticated"}
+
+        assert conn.status == status, "#{op.name}: #{conn.status} #{conn.resp_body}"
+        assert %{"code" => ^code} = Jason.decode!(conn.resp_body)
       end
     end
 

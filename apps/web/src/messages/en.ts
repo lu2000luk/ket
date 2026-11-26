@@ -14,6 +14,7 @@ import { insightsEn } from "./insights";
 import { issuesEn } from "./issues";
 import { mcpEn } from "./mcp";
 import { peopleEn } from "./people";
+import { reportsEn } from "./reports";
 import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 import { settingsF } from "./settings-f";
@@ -34,6 +35,7 @@ export const en = {
   ...issuesEn,
   ...mcpEn,
   ...peopleEn,
+  ...reportsEn,
   ...scripts,
   ...settingsF,
   ...scratchpad,

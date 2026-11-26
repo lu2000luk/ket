@@ -4177,6 +4177,119 @@
         "x-struct": "Elixir.Ket.Ops.Flags.EnvFlag",
         "x-validate": null
       },
+      "Report": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "delivery": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`rpt_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_run": {
+            "additionalProperties": true,
+            "description": "the latest run (list and get)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_run_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "narrative": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_run_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "schedule": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Report",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Reports.Report",
+        "x-validate": null
+      },
       "AiEvalScore": {
         "description": "one evaluator's score of one output",
         "properties": {
@@ -12168,6 +12281,29 @@
         "x-struct": "Elixir.Ket.Ops.SQL.Estimate.Output",
         "x-validate": null
       },
+      "ReportsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReportsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Reports.List.Output",
+        "x-validate": null
+      },
       "FlagUserOverride": {
         "properties": {
           "allow_user_overrides": {
@@ -16725,6 +16861,37 @@
         "x-struct": "Elixir.Ket.Ops.Insights.Handle.Output",
         "x-validate": null
       },
+      "ReportsRunsShareOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "description": "the read-only page: /s/report/<env_id>/<token>",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token": {
+            "description": "shown once",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReportsRunsShareOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Reports.Runs.Share.Output",
+        "x-validate": null
+      },
       "GitRefResult": {
         "properties": {
           "deploy_request_id": {
@@ -19889,6 +20056,28 @@
         "title": "FlagsCheckLifecycleOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.CheckLifecycle.Output",
+        "x-validate": null
+      },
+      "ReportsRunsSharedOutput": {
+        "properties": {
+          "frozen": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run": {
+            "additionalProperties": true,
+            "description": "id, status, ran_at, window, narrative",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReportsRunsSharedOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Reports.Runs.Shared.Output",
         "x-validate": null
       },
       "ScriptDeployment": {
@@ -23069,6 +23258,131 @@
         "x-struct": "Elixir.Ket.Ops.Dsr.Download.Output",
         "x-validate": null
       },
+      "ReportRun": {
+        "properties": {
+          "deliveries": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`rpr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "narrative": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "narrative_status": {
+            "enum": [
+              "validated",
+              "fallback",
+              "unavailable",
+              null
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ran_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "report_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "share_expires_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "shared": {
+            "description": "a public link is live",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "running",
+              "delivered",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trigger": {
+            "enum": [
+              "schedule",
+              "manual"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_from": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_to": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReportRun",
+        "type": "object",
+        "x-struct": null,
+        "x-validate": null
+      },
       "AiSatisfactionRetrainOutput": {
         "properties": {
           "current_metrics": {
@@ -23626,6 +23940,151 @@
         "title": "FlagsUploadTargetsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.UploadTargets.Output",
+        "x-validate": null
+      },
+      "ReportsRunsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "items": {
+              "properties": {
+                "deliveries": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "additionalProperties": true,
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "finished_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "`rpr_` id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "narrative": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "narrative_status": {
+                  "enum": [
+                    "validated",
+                    "fallback",
+                    "unavailable",
+                    null
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ran_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "report_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "share_expires_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "shared": {
+                  "description": "a public link is live",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "running",
+                    "delivered",
+                    "failed"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "summary": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "trigger": {
+                  "enum": [
+                    "schedule",
+                    "manual"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "window_from": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "window_to": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "title": "ReportRun",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReportsRunsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Reports.Runs.List.Output",
         "x-validate": null
       },
       "DigestSettings": {
@@ -44002,6 +44461,349 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/reports": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's scheduled reports with their next run and latest run, newest first, `limit` per\npage (default 50); pass `next` as `after` for the following page.\n",
+        "operationId": "reports.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the environment's reports",
+                    "value": {
+                      "next": null,
+                      "reports": [
+                        {
+                          "created_at": "2026-03-01T10:00:00.000000Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "delivery": [
+                            {
+                              "kind": "email",
+                              "to": [
+                                "mem_01h455vb4pex5vsknk084sn02q"
+                              ]
+                            }
+                          ],
+                          "description": "Monday review",
+                          "enabled": true,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "id": "rpt_01h455vb4pex5vsknk084sn02q",
+                          "last_run": null,
+                          "last_run_at": "2026-03-02T07:00:00.000000Z",
+                          "name": "Weekly growth",
+                          "narrative": true,
+                          "next_run_at": "2026-03-09T07:00:00.000000Z",
+                          "params": {
+                            "window": "week"
+                          },
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "schedule": {
+                            "cron": "0 8 * * 1",
+                            "timezone": "Europe/Rome"
+                          },
+                          "source": {
+                            "dashboard": "dsh_01h455vb4pex5vsknk084sn02q"
+                          },
+                          "updated_at": "2026-03-01T10:00:00.000000Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReportsListOutput"
+                }
+              }
+            },
+            "description": "List scheduled reports"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List scheduled reports",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the environment's reports"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "reports"
+        },
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a scheduled report in this environment: a dashboard or a list of saved insights frozen on a cron\nschedule (in the project timezone unless `schedule.timezone` is set), for a relative `range` or the previous\ncomplete calendar `window` (day, week, month, year). Each run freezes every tile's result (viewable and\nshareable), then sends a text summary (no chart images) to the `delivery` list: email to members or\naddresses, Slack through a secret, or a webhook endpoint. `narrative: true` adds an AI summary whose\nnumbers are checked against the results.\n",
+        "operationId": "reports.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "delivery": {
+                    "description": "where each run is sent: {\"kind\": \"email\", \"to\": [\"mem_…\" | address]}, {\"kind\": \"slack\", \"secret\": name,\n\"channel\"?} (the secret holds an incoming-webhook URL, or a bot token with channel), {\"kind\": \"webhook\",\n\"whk\": \"whk_…\"} or {\"kind\": \"webhook\", \"url_secret\": name, \"signing_secret\"?: name}\n",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "narrative": {
+                    "description": "add an AI summary (numbers validated)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "frozen variables: \"range\" (1h, 24h, 7d, 30d, 90d, ending at the run) or \"window\" (day, week, month, year:\nthe previous complete one in the timezone), \"interval\", \"filters\" (list), \"params\" (SQL params by name)\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule": {
+                    "additionalProperties": true,
+                    "description": "cron in a timezone: {\"cron\": \"0 8 * * 1\", \"timezone\"?: IANA name, default the project's}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "additionalProperties": true,
+                    "description": "what the report freezes: {\"dashboard\": \"dsh_…\"} or {\"insights\": [\"ins_…\", …]} (≤ 24)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "source",
+                  "schedule"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Reports.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every Monday at 08:00, last week's dashboard by email",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "delivery": [
+                        {
+                          "kind": "email",
+                          "to": [
+                            "mem_01h455vb4pex5vsknk084sn02q"
+                          ]
+                        }
+                      ],
+                      "description": "Monday review",
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "rpt_01h455vb4pex5vsknk084sn02q",
+                      "last_run": null,
+                      "last_run_at": "2026-03-02T07:00:00.000000Z",
+                      "name": "Weekly growth",
+                      "narrative": true,
+                      "next_run_at": "2026-03-09T07:00:00.000000Z",
+                      "params": {
+                        "window": "week"
+                      },
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "schedule": {
+                        "cron": "0 8 * * 1",
+                        "timezone": "Europe/Rome"
+                      },
+                      "source": {
+                        "dashboard": "dsh_01h455vb4pex5vsknk084sn02q"
+                      },
+                      "updated_at": "2026-03-01T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            },
+            "description": "Create a scheduled report"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a scheduled report",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "delivery": [
+                {
+                  "kind": "email",
+                  "to": [
+                    "mem_01h455vb4pex5vsknk084sn02q"
+                  ]
+                }
+              ],
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "name": "Weekly growth",
+              "narrative": true,
+              "params": {
+                "window": "week"
+              },
+              "schedule": {
+                "cron": "0 8 * * 1"
+              },
+              "source": {
+                "dashboard": "dsh_01h455vb4pex5vsknk084sn02q"
+              }
+            },
+            "note": "every Monday at 08:00, last week's dashboard by email"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/f/v1/stream": {
       "get": {
         "callbacks": {},
@@ -57094,6 +57896,437 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/environments/{env_id}/reports/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a report: it stops running. Its past runs and their frozen results stay readable by id and share link.",
+        "operationId": "reports.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "delete",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "delivery": [
+                        {
+                          "kind": "email",
+                          "to": [
+                            "mem_01h455vb4pex5vsknk084sn02q"
+                          ]
+                        }
+                      ],
+                      "description": "Monday review",
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "rpt_01h455vb4pex5vsknk084sn02q",
+                      "last_run": null,
+                      "last_run_at": "2026-03-02T07:00:00.000000Z",
+                      "name": "Weekly growth",
+                      "narrative": true,
+                      "next_run_at": "2026-03-09T07:00:00.000000Z",
+                      "params": {
+                        "window": "week"
+                      },
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "schedule": {
+                        "cron": "0 8 * * 1",
+                        "timezone": "Europe/Rome"
+                      },
+                      "source": {
+                        "dashboard": "dsh_01h455vb4pex5vsknk084sn02q"
+                      },
+                      "updated_at": "2026-03-01T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            },
+            "description": "Delete a scheduled report"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a scheduled report",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "delete"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Returns one report with its source, schedule, params, delivery, next run and latest run; report_runs.list pages its runs.",
+        "operationId": "reports.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one report",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "delivery": [
+                        {
+                          "kind": "email",
+                          "to": [
+                            "mem_01h455vb4pex5vsknk084sn02q"
+                          ]
+                        }
+                      ],
+                      "description": "Monday review",
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "rpt_01h455vb4pex5vsknk084sn02q",
+                      "last_run": null,
+                      "last_run_at": "2026-03-02T07:00:00.000000Z",
+                      "name": "Weekly growth",
+                      "narrative": true,
+                      "next_run_at": "2026-03-09T07:00:00.000000Z",
+                      "params": {
+                        "window": "week"
+                      },
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "schedule": {
+                        "cron": "0 8 * * 1",
+                        "timezone": "Europe/Rome"
+                      },
+                      "source": {
+                        "dashboard": "dsh_01h455vb4pex5vsknk084sn02q"
+                      },
+                      "updated_at": "2026-03-01T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            },
+            "description": "Get a scheduled report"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a scheduled report",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one report"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a report's name, description, source, schedule, params, delivery, narrative or enabled; fields not\npassed are kept. A changed schedule, or resuming a paused report, moves the next run to the next occurrence\nafter now (missed occurrences are not caught up).\n",
+        "operationId": "reports.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "delivery": {
+                    "description": "where each run is sent: {\"kind\": \"email\", \"to\": [\"mem_…\" | address]}, {\"kind\": \"slack\", \"secret\": name,\n\"channel\"?} (the secret holds an incoming-webhook URL, or a bot token with channel), {\"kind\": \"webhook\",\n\"whk\": \"whk_…\"} or {\"kind\": \"webhook\", \"url_secret\": name, \"signing_secret\"?: name}\n",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 1000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "pause (false) or resume (true) the schedule",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "narrative": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "frozen variables: \"range\" (1h, 24h, 7d, 30d, 90d, ending at the run) or \"window\" (day, week, month, year:\nthe previous complete one in the timezone), \"interval\", \"filters\" (list), \"params\" (SQL params by name)\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule": {
+                    "additionalProperties": true,
+                    "description": "cron in a timezone: {\"cron\": \"0 8 * * 1\", \"timezone\"?: IANA name, default the project's}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "additionalProperties": true,
+                    "description": "what the report freezes: {\"dashboard\": \"dsh_…\"} or {\"insights\": [\"ins_…\", …]} (≤ 24)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Reports.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "pause",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "delivery": [
+                        {
+                          "kind": "email",
+                          "to": [
+                            "mem_01h455vb4pex5vsknk084sn02q"
+                          ]
+                        }
+                      ],
+                      "description": "Monday review",
+                      "enabled": false,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "rpt_01h455vb4pex5vsknk084sn02q",
+                      "last_run": null,
+                      "last_run_at": "2026-03-02T07:00:00.000000Z",
+                      "name": "Weekly growth",
+                      "narrative": true,
+                      "next_run_at": "2026-03-09T07:00:00.000000Z",
+                      "params": {
+                        "window": "week"
+                      },
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "schedule": {
+                        "cron": "0 8 * * 1",
+                        "timezone": "Europe/Rome"
+                      },
+                      "source": {
+                        "dashboard": "dsh_01h455vb4pex5vsknk084sn02q"
+                      },
+                      "updated_at": "2026-03-01T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            },
+            "description": "Update a scheduled report"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a scheduled report",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "enabled": false,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "pause"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/surveys": {
@@ -75965,6 +77198,99 @@
         ],
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/shared/report-runs/{token}": {
+      "get": {
+        "callbacks": {},
+        "description": "The public, read-only view of one frozen report run behind a share link: no credentials, the token is the\ncredential. Returns the run's window, narrative and frozen tiles; unknown, expired and revoked tokens are\nnot_found.\n",
+        "operationId": "report_runs.view",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the share token",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "description": "the share token",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the page behind a share link",
+                    "value": {
+                      "frozen": {},
+                      "run": {
+                        "id": "rpr_01h455vb4pex5vsknk084sn02q",
+                        "status": "delivered"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReportsRunsSharedOutput"
+                }
+              }
+            },
+            "description": "Read a shared report run (public)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a shared report run (public)",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "token": "kQ2…"
+            },
+            "note": "the page behind a share link"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -109030,6 +110356,263 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/reports/{id}/runs/{run_id}/share": {
+      "delete": {
+        "callbacks": {},
+        "description": "Revokes the public link of a report run: the link answers not found from now on.",
+        "operationId": "report_runs.unshare",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpr_` id",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`rpr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "revoke",
+                    "value": {
+                      "deliveries": [
+                        {
+                          "kind": "email",
+                          "status": "sent",
+                          "target": "mem_…"
+                        }
+                      ],
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": "2026-03-02T07:00:04.000000Z",
+                      "id": "rpr_01h455vb4pex5vsknk084sn02q",
+                      "narrative": "Signups rose 12.5% to 1,240.",
+                      "narrative_status": "validated",
+                      "ran_at": "2026-03-02T07:00:00.000000Z",
+                      "report_id": "rpt_01h455vb4pex5vsknk084sn02q",
+                      "share_expires_at": null,
+                      "shared": false,
+                      "status": "delivered",
+                      "summary": {
+                        "facts": 9,
+                        "tile_errors": 0,
+                        "tiles": 4
+                      },
+                      "trigger": "schedule",
+                      "window_from": "2026-02-22T23:00:00.000000Z",
+                      "window_to": "2026-03-01T23:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReportRun"
+                }
+              }
+            },
+            "description": "Revoke a report run's public link"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Revoke a report run's public link",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q",
+              "run_id": "rpr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "revoke"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates (or replaces) a read-only public link to one frozen report run, for people without a Ket account:\nthe token is shown once and the link lasts `days` (default 30, at most 365). The page shows the frozen\nresults only; it never runs a query. report_runs.unshare revokes it.\n",
+        "operationId": "report_runs.share",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpr_` id",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`rpr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "days": {
+                    "description": "default 30",
+                    "maximum": 365,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Reports.Runs.Share.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a week-long link",
+                    "value": {
+                      "expires_at": "2026-03-09T07:00:00.000000Z",
+                      "path": "/s/report/env_01h455vb4pex5vsknk084sn02q/kQ2…",
+                      "token": "kQ2…",
+                      "url": "https://ket.example.com/s/report/env_01h455vb4pex5vsknk084sn02q/kQ2…"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReportsRunsShareOutput"
+                }
+              }
+            },
+            "description": "Create a public link to a report run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a public link to a report run",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "days": 7,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q",
+              "run_id": "rpr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a week-long link"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment",
+        "x-ket-secret-output": true
+      }
+    },
     "/api/v1/environments/{env_id}/ai/conversations/{conversation}/override": {
       "delete": {
         "callbacks": {},
@@ -112732,6 +114315,122 @@
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/reports/{id}/run": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts a run of the report now, outside its schedule (the schedule is unchanged): it freezes every tile and\nsends the summary to the report's delivery list, like a scheduled run. Returns the run (status running);\npoll report_runs.get for the outcome.\n",
+        "operationId": "reports.run_now",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "run and deliver now",
+                    "value": {
+                      "deliveries": [
+                        {
+                          "kind": "email",
+                          "status": "sent",
+                          "target": "mem_…"
+                        }
+                      ],
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": "2026-03-02T07:00:04.000000Z",
+                      "id": "rpr_01h455vb4pex5vsknk084sn02q",
+                      "narrative": "Signups rose 12.5% to 1,240.",
+                      "narrative_status": "validated",
+                      "ran_at": "2026-03-02T07:00:00.000000Z",
+                      "report_id": "rpt_01h455vb4pex5vsknk084sn02q",
+                      "share_expires_at": null,
+                      "shared": false,
+                      "status": "running",
+                      "summary": {
+                        "facts": 9,
+                        "tile_errors": 0,
+                        "tiles": 4
+                      },
+                      "trigger": "manual",
+                      "window_from": "2026-02-22T23:00:00.000000Z",
+                      "window_to": "2026-03-01T23:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReportRun"
+                }
+              }
+            },
+            "description": "Run a scheduled report now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run a scheduled report now",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "run and deliver now"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/feedback-clusters": {
@@ -119489,6 +121188,154 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/reports/{id}/runs": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the runs of a report, newest first, with status, window, narrative and per-delivery outcomes; paged with limit/after.",
+        "operationId": "report_runs.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the report's runs",
+                    "value": {
+                      "next": null,
+                      "runs": [
+                        {
+                          "deliveries": [
+                            {
+                              "kind": "email",
+                              "status": "sent",
+                              "target": "mem_…"
+                            }
+                          ],
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "error": null,
+                          "finished_at": "2026-03-02T07:00:04.000000Z",
+                          "id": "rpr_01h455vb4pex5vsknk084sn02q",
+                          "narrative": "Signups rose 12.5% to 1,240.",
+                          "narrative_status": "validated",
+                          "ran_at": "2026-03-02T07:00:00.000000Z",
+                          "report_id": "rpt_01h455vb4pex5vsknk084sn02q",
+                          "share_expires_at": null,
+                          "shared": false,
+                          "status": "delivered",
+                          "summary": {
+                            "facts": 9,
+                            "tile_errors": 0,
+                            "tiles": 4
+                          },
+                          "trigger": "schedule",
+                          "window_from": "2026-02-22T23:00:00.000000Z",
+                          "window_to": "2026-03-01T23:00:00.000000Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReportsRunsListOutput"
+                }
+              }
+            },
+            "description": "List a report's runs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a report's runs",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the report's runs"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "runs"
+        },
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}/scheduled-changes": {
       "post": {
         "callbacks": {},
@@ -122325,6 +124172,136 @@
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/reports/{id}/runs/{run_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns one run of a report with its frozen document: the window, the timezone, every tile with the result\nit had at run time (or its error), the fact sheet and the narrative. Frozen results never re-query, so the\npage shows what was delivered.\n",
+        "operationId": "report_runs.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rpt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rpr_` id",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`rpr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one run",
+                    "value": {
+                      "deliveries": [
+                        {
+                          "kind": "email",
+                          "status": "sent",
+                          "target": "mem_…"
+                        }
+                      ],
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": "2026-03-02T07:00:04.000000Z",
+                      "frozen": {
+                        "facts": [],
+                        "tiles": []
+                      },
+                      "id": "rpr_01h455vb4pex5vsknk084sn02q",
+                      "narrative": "Signups rose 12.5% to 1,240.",
+                      "narrative_status": "validated",
+                      "ran_at": "2026-03-02T07:00:00.000000Z",
+                      "report_id": "rpt_01h455vb4pex5vsknk084sn02q",
+                      "share_expires_at": null,
+                      "shared": false,
+                      "status": "delivered",
+                      "summary": {
+                        "facts": 9,
+                        "tile_errors": 0,
+                        "tiles": 4
+                      },
+                      "trigger": "schedule",
+                      "window_from": "2026-02-22T23:00:00.000000Z",
+                      "window_to": "2026-03-01T23:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReportRun"
+                }
+              }
+            },
+            "description": "Get a report run with its frozen results"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a report run with its frozen results",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "rpt_01h455vb4pex5vsknk084sn02q",
+              "run_id": "rpr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one run"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/schema/values": {
