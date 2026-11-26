@@ -57,11 +57,16 @@ import { Route as OrgSettingsWebhooksWebhookIdRouteImport } from './routes/$org.
 import { Route as OrgProjectEnvAiBudgetsRouteImport } from './routes/$org.$project.$env.ai.budgets'
 import { Route as OrgProjectEnvAiCatalogRouteImport } from './routes/$org.$project.$env.ai.catalog'
 import { Route as OrgProjectEnvAiGuardrailsRouteImport } from './routes/$org.$project.$env.ai.guardrails'
+import { Route as OrgProjectEnvAiJobsRouteImport } from './routes/$org.$project.$env.ai.jobs'
 import { Route as OrgProjectEnvAiKeysRouteImport } from './routes/$org.$project.$env.ai.keys'
+import { Route as OrgProjectEnvAiPlaygroundRouteImport } from './routes/$org.$project.$env.ai.playground'
 import { Route as OrgProjectEnvAiProvidersRouteImport } from './routes/$org.$project.$env.ai.providers'
 import { Route as OrgProjectEnvAiRoutingRouteImport } from './routes/$org.$project.$env.ai.routing'
+import { Route as OrgProjectEnvAiSatisfactionRouteImport } from './routes/$org.$project.$env.ai.satisfaction'
 import { Route as OrgProjectEnvAiSearchProvidersRouteImport } from './routes/$org.$project.$env.ai.search-providers'
 import { Route as OrgProjectEnvAiSettingsRouteImport } from './routes/$org.$project.$env.ai.settings'
+import { Route as OrgProjectEnvAiSpendRouteImport } from './routes/$org.$project.$env.ai.spend'
+import { Route as OrgProjectEnvAiStatusRouteImport } from './routes/$org.$project.$env.ai.status'
 import { Route as OrgProjectEnvCohortsIndexRouteImport } from './routes/$org.$project.$env.cohorts.index'
 import { Route as OrgProjectEnvCohortsCohortIdRouteImport } from './routes/$org.$project.$env.cohorts.$cohortId'
 import { Route as OrgProjectEnvComplianceConsentRouteImport } from './routes/$org.$project.$env.compliance.consent'
@@ -116,10 +121,17 @@ import { Route as OrgProjectEnvUsersIndexRouteImport } from './routes/$org.$proj
 import { Route as OrgProjectEnvUsersUserIdRouteImport } from './routes/$org.$project.$env.users.$userId'
 import { Route as OrgProjectEnvWebhooksIndexRouteImport } from './routes/$org.$project.$env.webhooks.index'
 import { Route as OrgProjectEnvWebhooksWebhookIdRouteImport } from './routes/$org.$project.$env.webhooks.$webhookId'
+import { Route as OrgProjectEnvAiConversationsIndexRouteImport } from './routes/$org.$project.$env.ai.conversations.index'
+import { Route as OrgProjectEnvAiConversationsConversationIdRouteImport } from './routes/$org.$project.$env.ai.conversations.$conversationId'
+import { Route as OrgProjectEnvAiEvalsIndexRouteImport } from './routes/$org.$project.$env.ai.evals.index'
 import { Route as OrgProjectEnvAiModelsIndexRouteImport } from './routes/$org.$project.$env.ai.models.index'
 import { Route as OrgProjectEnvAiModelsAliasRouteImport } from './routes/$org.$project.$env.ai.models.$alias'
 import { Route as OrgProjectEnvAiPresetsIndexRouteImport } from './routes/$org.$project.$env.ai.presets.index'
 import { Route as OrgProjectEnvAiPresetsPresetIdRouteImport } from './routes/$org.$project.$env.ai.presets.$presetId'
+import { Route as OrgProjectEnvAiPromptsIndexRouteImport } from './routes/$org.$project.$env.ai.prompts.index'
+import { Route as OrgProjectEnvAiPromptsPromptIdRouteImport } from './routes/$org.$project.$env.ai.prompts.$promptId'
+import { Route as OrgProjectEnvAiRequestsIndexRouteImport } from './routes/$org.$project.$env.ai.requests.index'
+import { Route as OrgProjectEnvAiRequestsRequestIdRouteImport } from './routes/$org.$project.$env.ai.requests.$requestId'
 import { Route as OrgProjectEnvComplianceRequestsIndexRouteImport } from './routes/$org.$project.$env.compliance.requests.index'
 import { Route as OrgProjectEnvComplianceRequestsRequestIdRouteImport } from './routes/$org.$project.$env.compliance.requests.$requestId'
 import { Route as OrgProjectEnvEventsDefinitionsIndexRouteImport } from './routes/$org.$project.$env.events.definitions.index'
@@ -143,6 +155,8 @@ import { Route as OrgProjectEnvScriptsScriptIdInvocationsRouteImport } from './r
 import { Route as OrgProjectEnvSettingsEnvironmentsIndexRouteImport } from './routes/$org.$project.$env.settings.environments.index'
 import { Route as OrgProjectEnvSettingsEnvironmentsEnvIdRouteImport } from './routes/$org.$project.$env.settings.environments.$envId'
 import { Route as OrgProjectEnvWebhooksIncomingWebhookIdRouteImport } from './routes/$org.$project.$env.webhooks.incoming.$webhookId'
+import { Route as OrgProjectEnvAiEvalsDatasetsDatasetIdRouteImport } from './routes/$org.$project.$env.ai.evals.datasets.$datasetId'
+import { Route as OrgProjectEnvAiEvalsRunsRunIdRouteImport } from './routes/$org.$project.$env.ai.evals.runs.$runId'
 import { Route as OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRouteImport } from './routes/$org.$project.$env.issues.$issueId.occurrences.$crashId'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.index'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.$versionId'
@@ -391,11 +405,22 @@ const OrgProjectEnvAiGuardrailsRoute =
     path: '/ai/guardrails',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvAiJobsRoute = OrgProjectEnvAiJobsRouteImport.update({
+  id: '/ai/jobs',
+  path: '/ai/jobs',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
 const OrgProjectEnvAiKeysRoute = OrgProjectEnvAiKeysRouteImport.update({
   id: '/ai/keys',
   path: '/ai/keys',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvAiPlaygroundRoute =
+  OrgProjectEnvAiPlaygroundRouteImport.update({
+    id: '/ai/playground',
+    path: '/ai/playground',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvAiProvidersRoute =
   OrgProjectEnvAiProvidersRouteImport.update({
     id: '/ai/providers',
@@ -407,6 +432,12 @@ const OrgProjectEnvAiRoutingRoute = OrgProjectEnvAiRoutingRouteImport.update({
   path: '/ai/routing',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvAiSatisfactionRoute =
+  OrgProjectEnvAiSatisfactionRouteImport.update({
+    id: '/ai/satisfaction',
+    path: '/ai/satisfaction',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvAiSearchProvidersRoute =
   OrgProjectEnvAiSearchProvidersRouteImport.update({
     id: '/ai/search-providers',
@@ -416,6 +447,16 @@ const OrgProjectEnvAiSearchProvidersRoute =
 const OrgProjectEnvAiSettingsRoute = OrgProjectEnvAiSettingsRouteImport.update({
   id: '/ai/settings',
   path: '/ai/settings',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvAiSpendRoute = OrgProjectEnvAiSpendRouteImport.update({
+  id: '/ai/spend',
+  path: '/ai/spend',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvAiStatusRoute = OrgProjectEnvAiStatusRouteImport.update({
+  id: '/ai/status',
+  path: '/ai/status',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
 const OrgProjectEnvCohortsIndexRoute =
@@ -739,6 +780,24 @@ const OrgProjectEnvWebhooksWebhookIdRoute =
     path: '/webhooks/$webhookId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvAiConversationsIndexRoute =
+  OrgProjectEnvAiConversationsIndexRouteImport.update({
+    id: '/ai/conversations/',
+    path: '/ai/conversations/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAiConversationsConversationIdRoute =
+  OrgProjectEnvAiConversationsConversationIdRouteImport.update({
+    id: '/ai/conversations/$conversationId',
+    path: '/ai/conversations/$conversationId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAiEvalsIndexRoute =
+  OrgProjectEnvAiEvalsIndexRouteImport.update({
+    id: '/ai/evals/',
+    path: '/ai/evals/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvAiModelsIndexRoute =
   OrgProjectEnvAiModelsIndexRouteImport.update({
     id: '/ai/models/',
@@ -761,6 +820,30 @@ const OrgProjectEnvAiPresetsPresetIdRoute =
   OrgProjectEnvAiPresetsPresetIdRouteImport.update({
     id: '/ai/presets/$presetId',
     path: '/ai/presets/$presetId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAiPromptsIndexRoute =
+  OrgProjectEnvAiPromptsIndexRouteImport.update({
+    id: '/ai/prompts/',
+    path: '/ai/prompts/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAiPromptsPromptIdRoute =
+  OrgProjectEnvAiPromptsPromptIdRouteImport.update({
+    id: '/ai/prompts/$promptId',
+    path: '/ai/prompts/$promptId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAiRequestsIndexRoute =
+  OrgProjectEnvAiRequestsIndexRouteImport.update({
+    id: '/ai/requests/',
+    path: '/ai/requests/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAiRequestsRequestIdRoute =
+  OrgProjectEnvAiRequestsRequestIdRouteImport.update({
+    id: '/ai/requests/$requestId',
+    path: '/ai/requests/$requestId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvComplianceRequestsIndexRoute =
@@ -901,6 +984,18 @@ const OrgProjectEnvWebhooksIncomingWebhookIdRoute =
     path: '/webhooks/incoming/$webhookId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvAiEvalsDatasetsDatasetIdRoute =
+  OrgProjectEnvAiEvalsDatasetsDatasetIdRouteImport.update({
+    id: '/ai/evals/datasets/$datasetId',
+    path: '/ai/evals/datasets/$datasetId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvAiEvalsRunsRunIdRoute =
+  OrgProjectEnvAiEvalsRunsRunIdRouteImport.update({
+    id: '/ai/evals/runs/$runId',
+    path: '/ai/evals/runs/$runId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute =
   OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRouteImport.update({
     id: '/issues/$issueId/occurrences/$crashId',
@@ -969,11 +1064,16 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
   '/$org/$project/$env/ai/catalog': typeof OrgProjectEnvAiCatalogRoute
   '/$org/$project/$env/ai/guardrails': typeof OrgProjectEnvAiGuardrailsRoute
+  '/$org/$project/$env/ai/jobs': typeof OrgProjectEnvAiJobsRoute
   '/$org/$project/$env/ai/keys': typeof OrgProjectEnvAiKeysRoute
+  '/$org/$project/$env/ai/playground': typeof OrgProjectEnvAiPlaygroundRoute
   '/$org/$project/$env/ai/providers': typeof OrgProjectEnvAiProvidersRoute
   '/$org/$project/$env/ai/routing': typeof OrgProjectEnvAiRoutingRoute
+  '/$org/$project/$env/ai/satisfaction': typeof OrgProjectEnvAiSatisfactionRoute
   '/$org/$project/$env/ai/search-providers': typeof OrgProjectEnvAiSearchProvidersRoute
   '/$org/$project/$env/ai/settings': typeof OrgProjectEnvAiSettingsRoute
+  '/$org/$project/$env/ai/spend': typeof OrgProjectEnvAiSpendRoute
+  '/$org/$project/$env/ai/status': typeof OrgProjectEnvAiStatusRoute
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
   '/$org/$project/$env/compliance/encryption': typeof OrgProjectEnvComplianceEncryptionRoute
@@ -1028,8 +1128,11 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
+  '/$org/$project/$env/ai/conversations/$conversationId': typeof OrgProjectEnvAiConversationsConversationIdRoute
   '/$org/$project/$env/ai/models/$alias': typeof OrgProjectEnvAiModelsAliasRoute
   '/$org/$project/$env/ai/presets/$presetId': typeof OrgProjectEnvAiPresetsPresetIdRoute
+  '/$org/$project/$env/ai/prompts/$promptId': typeof OrgProjectEnvAiPromptsPromptIdRoute
+  '/$org/$project/$env/ai/requests/$requestId': typeof OrgProjectEnvAiRequestsRequestIdRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
@@ -1046,8 +1149,12 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  '/$org/$project/$env/ai/conversations/': typeof OrgProjectEnvAiConversationsIndexRoute
+  '/$org/$project/$env/ai/evals/': typeof OrgProjectEnvAiEvalsIndexRoute
   '/$org/$project/$env/ai/models/': typeof OrgProjectEnvAiModelsIndexRoute
   '/$org/$project/$env/ai/presets/': typeof OrgProjectEnvAiPresetsIndexRoute
+  '/$org/$project/$env/ai/prompts/': typeof OrgProjectEnvAiPromptsIndexRoute
+  '/$org/$project/$env/ai/requests/': typeof OrgProjectEnvAiRequestsIndexRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
@@ -1055,6 +1162,8 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/issues/$issueId/': typeof OrgProjectEnvIssuesIssueIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  '/$org/$project/$env/ai/evals/datasets/$datasetId': typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
+  '/$org/$project/$env/ai/evals/runs/$runId': typeof OrgProjectEnvAiEvalsRunsRunIdRoute
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
@@ -1103,11 +1212,16 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
   '/$org/$project/$env/ai/catalog': typeof OrgProjectEnvAiCatalogRoute
   '/$org/$project/$env/ai/guardrails': typeof OrgProjectEnvAiGuardrailsRoute
+  '/$org/$project/$env/ai/jobs': typeof OrgProjectEnvAiJobsRoute
   '/$org/$project/$env/ai/keys': typeof OrgProjectEnvAiKeysRoute
+  '/$org/$project/$env/ai/playground': typeof OrgProjectEnvAiPlaygroundRoute
   '/$org/$project/$env/ai/providers': typeof OrgProjectEnvAiProvidersRoute
   '/$org/$project/$env/ai/routing': typeof OrgProjectEnvAiRoutingRoute
+  '/$org/$project/$env/ai/satisfaction': typeof OrgProjectEnvAiSatisfactionRoute
   '/$org/$project/$env/ai/search-providers': typeof OrgProjectEnvAiSearchProvidersRoute
   '/$org/$project/$env/ai/settings': typeof OrgProjectEnvAiSettingsRoute
+  '/$org/$project/$env/ai/spend': typeof OrgProjectEnvAiSpendRoute
+  '/$org/$project/$env/ai/status': typeof OrgProjectEnvAiStatusRoute
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
   '/$org/$project/$env/compliance/encryption': typeof OrgProjectEnvComplianceEncryptionRoute
@@ -1159,8 +1273,11 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/surveys': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/users': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks': typeof OrgProjectEnvWebhooksIndexRoute
+  '/$org/$project/$env/ai/conversations/$conversationId': typeof OrgProjectEnvAiConversationsConversationIdRoute
   '/$org/$project/$env/ai/models/$alias': typeof OrgProjectEnvAiModelsAliasRoute
   '/$org/$project/$env/ai/presets/$presetId': typeof OrgProjectEnvAiPresetsPresetIdRoute
+  '/$org/$project/$env/ai/prompts/$promptId': typeof OrgProjectEnvAiPromptsPromptIdRoute
+  '/$org/$project/$env/ai/requests/$requestId': typeof OrgProjectEnvAiRequestsRequestIdRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
@@ -1177,8 +1294,12 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  '/$org/$project/$env/ai/conversations': typeof OrgProjectEnvAiConversationsIndexRoute
+  '/$org/$project/$env/ai/evals': typeof OrgProjectEnvAiEvalsIndexRoute
   '/$org/$project/$env/ai/models': typeof OrgProjectEnvAiModelsIndexRoute
   '/$org/$project/$env/ai/presets': typeof OrgProjectEnvAiPresetsIndexRoute
+  '/$org/$project/$env/ai/prompts': typeof OrgProjectEnvAiPromptsIndexRoute
+  '/$org/$project/$env/ai/requests': typeof OrgProjectEnvAiRequestsIndexRoute
   '/$org/$project/$env/compliance/requests': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/experiments/$experimentId': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
@@ -1186,6 +1307,8 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/issues/$issueId': typeof OrgProjectEnvIssuesIssueIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  '/$org/$project/$env/ai/evals/datasets/$datasetId': typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
+  '/$org/$project/$env/ai/evals/runs/$runId': typeof OrgProjectEnvAiEvalsRunsRunIdRoute
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
@@ -1240,11 +1363,16 @@ export interface FileRoutesById {
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
   '/$org/$project/$env/ai/catalog': typeof OrgProjectEnvAiCatalogRoute
   '/$org/$project/$env/ai/guardrails': typeof OrgProjectEnvAiGuardrailsRoute
+  '/$org/$project/$env/ai/jobs': typeof OrgProjectEnvAiJobsRoute
   '/$org/$project/$env/ai/keys': typeof OrgProjectEnvAiKeysRoute
+  '/$org/$project/$env/ai/playground': typeof OrgProjectEnvAiPlaygroundRoute
   '/$org/$project/$env/ai/providers': typeof OrgProjectEnvAiProvidersRoute
   '/$org/$project/$env/ai/routing': typeof OrgProjectEnvAiRoutingRoute
+  '/$org/$project/$env/ai/satisfaction': typeof OrgProjectEnvAiSatisfactionRoute
   '/$org/$project/$env/ai/search-providers': typeof OrgProjectEnvAiSearchProvidersRoute
   '/$org/$project/$env/ai/settings': typeof OrgProjectEnvAiSettingsRoute
+  '/$org/$project/$env/ai/spend': typeof OrgProjectEnvAiSpendRoute
+  '/$org/$project/$env/ai/status': typeof OrgProjectEnvAiStatusRoute
   '/$org/$project/$env/cohorts/$cohortId': typeof OrgProjectEnvCohortsCohortIdRoute
   '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
   '/$org/$project/$env/compliance/encryption': typeof OrgProjectEnvComplianceEncryptionRoute
@@ -1299,8 +1427,11 @@ export interface FileRoutesById {
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
+  '/$org/$project/$env/ai/conversations/$conversationId': typeof OrgProjectEnvAiConversationsConversationIdRoute
   '/$org/$project/$env/ai/models/$alias': typeof OrgProjectEnvAiModelsAliasRoute
   '/$org/$project/$env/ai/presets/$presetId': typeof OrgProjectEnvAiPresetsPresetIdRoute
+  '/$org/$project/$env/ai/prompts/$promptId': typeof OrgProjectEnvAiPromptsPromptIdRoute
+  '/$org/$project/$env/ai/requests/$requestId': typeof OrgProjectEnvAiRequestsRequestIdRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
@@ -1317,8 +1448,12 @@ export interface FileRoutesById {
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  '/$org/$project/$env/ai/conversations/': typeof OrgProjectEnvAiConversationsIndexRoute
+  '/$org/$project/$env/ai/evals/': typeof OrgProjectEnvAiEvalsIndexRoute
   '/$org/$project/$env/ai/models/': typeof OrgProjectEnvAiModelsIndexRoute
   '/$org/$project/$env/ai/presets/': typeof OrgProjectEnvAiPresetsIndexRoute
+  '/$org/$project/$env/ai/prompts/': typeof OrgProjectEnvAiPromptsIndexRoute
+  '/$org/$project/$env/ai/requests/': typeof OrgProjectEnvAiRequestsIndexRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
@@ -1326,6 +1461,8 @@ export interface FileRoutesById {
   '/$org/$project/$env/issues/$issueId/': typeof OrgProjectEnvIssuesIssueIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  '/$org/$project/$env/ai/evals/datasets/$datasetId': typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
+  '/$org/$project/$env/ai/evals/runs/$runId': typeof OrgProjectEnvAiEvalsRunsRunIdRoute
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
@@ -1381,11 +1518,16 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/budgets'
     | '/$org/$project/$env/ai/catalog'
     | '/$org/$project/$env/ai/guardrails'
+    | '/$org/$project/$env/ai/jobs'
     | '/$org/$project/$env/ai/keys'
+    | '/$org/$project/$env/ai/playground'
     | '/$org/$project/$env/ai/providers'
     | '/$org/$project/$env/ai/routing'
+    | '/$org/$project/$env/ai/satisfaction'
     | '/$org/$project/$env/ai/search-providers'
     | '/$org/$project/$env/ai/settings'
+    | '/$org/$project/$env/ai/spend'
+    | '/$org/$project/$env/ai/status'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/compliance/consent'
     | '/$org/$project/$env/compliance/encryption'
@@ -1440,8 +1582,11 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/surveys/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/webhooks/'
+    | '/$org/$project/$env/ai/conversations/$conversationId'
     | '/$org/$project/$env/ai/models/$alias'
     | '/$org/$project/$env/ai/presets/$presetId'
+    | '/$org/$project/$env/ai/prompts/$promptId'
+    | '/$org/$project/$env/ai/requests/$requestId'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/experiments/$experimentId/setup'
@@ -1458,8 +1603,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
+    | '/$org/$project/$env/ai/conversations/'
+    | '/$org/$project/$env/ai/evals/'
     | '/$org/$project/$env/ai/models/'
     | '/$org/$project/$env/ai/presets/'
+    | '/$org/$project/$env/ai/prompts/'
+    | '/$org/$project/$env/ai/requests/'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/experiments/$experimentId/'
@@ -1467,6 +1616,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/issues/$issueId/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/settings/environments/'
+    | '/$org/$project/$env/ai/evals/datasets/$datasetId'
+    | '/$org/$project/$env/ai/evals/runs/$runId'
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
@@ -1515,11 +1666,16 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/budgets'
     | '/$org/$project/$env/ai/catalog'
     | '/$org/$project/$env/ai/guardrails'
+    | '/$org/$project/$env/ai/jobs'
     | '/$org/$project/$env/ai/keys'
+    | '/$org/$project/$env/ai/playground'
     | '/$org/$project/$env/ai/providers'
     | '/$org/$project/$env/ai/routing'
+    | '/$org/$project/$env/ai/satisfaction'
     | '/$org/$project/$env/ai/search-providers'
     | '/$org/$project/$env/ai/settings'
+    | '/$org/$project/$env/ai/spend'
+    | '/$org/$project/$env/ai/status'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/compliance/consent'
     | '/$org/$project/$env/compliance/encryption'
@@ -1571,8 +1727,11 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/surveys'
     | '/$org/$project/$env/users'
     | '/$org/$project/$env/webhooks'
+    | '/$org/$project/$env/ai/conversations/$conversationId'
     | '/$org/$project/$env/ai/models/$alias'
     | '/$org/$project/$env/ai/presets/$presetId'
+    | '/$org/$project/$env/ai/prompts/$promptId'
+    | '/$org/$project/$env/ai/requests/$requestId'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/experiments/$experimentId/setup'
@@ -1589,8 +1748,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
+    | '/$org/$project/$env/ai/conversations'
+    | '/$org/$project/$env/ai/evals'
     | '/$org/$project/$env/ai/models'
     | '/$org/$project/$env/ai/presets'
+    | '/$org/$project/$env/ai/prompts'
+    | '/$org/$project/$env/ai/requests'
     | '/$org/$project/$env/compliance/requests'
     | '/$org/$project/$env/events/definitions'
     | '/$org/$project/$env/experiments/$experimentId'
@@ -1598,6 +1761,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/issues/$issueId'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/environments'
+    | '/$org/$project/$env/ai/evals/datasets/$datasetId'
+    | '/$org/$project/$env/ai/evals/runs/$runId'
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
     | '/$org/$project/$env/scripts/$scriptId/versions'
@@ -1651,11 +1816,16 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/budgets'
     | '/$org/$project/$env/ai/catalog'
     | '/$org/$project/$env/ai/guardrails'
+    | '/$org/$project/$env/ai/jobs'
     | '/$org/$project/$env/ai/keys'
+    | '/$org/$project/$env/ai/playground'
     | '/$org/$project/$env/ai/providers'
     | '/$org/$project/$env/ai/routing'
+    | '/$org/$project/$env/ai/satisfaction'
     | '/$org/$project/$env/ai/search-providers'
     | '/$org/$project/$env/ai/settings'
+    | '/$org/$project/$env/ai/spend'
+    | '/$org/$project/$env/ai/status'
     | '/$org/$project/$env/cohorts/$cohortId'
     | '/$org/$project/$env/compliance/consent'
     | '/$org/$project/$env/compliance/encryption'
@@ -1710,8 +1880,11 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/surveys/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/webhooks/'
+    | '/$org/$project/$env/ai/conversations/$conversationId'
     | '/$org/$project/$env/ai/models/$alias'
     | '/$org/$project/$env/ai/presets/$presetId'
+    | '/$org/$project/$env/ai/prompts/$promptId'
+    | '/$org/$project/$env/ai/requests/$requestId'
     | '/$org/$project/$env/compliance/requests/$requestId'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/experiments/$experimentId/setup'
@@ -1728,8 +1901,12 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
+    | '/$org/$project/$env/ai/conversations/'
+    | '/$org/$project/$env/ai/evals/'
     | '/$org/$project/$env/ai/models/'
     | '/$org/$project/$env/ai/presets/'
+    | '/$org/$project/$env/ai/prompts/'
+    | '/$org/$project/$env/ai/requests/'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/experiments/$experimentId/'
@@ -1737,6 +1914,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/issues/$issueId/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/settings/environments/'
+    | '/$org/$project/$env/ai/evals/datasets/$datasetId'
+    | '/$org/$project/$env/ai/evals/runs/$runId'
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
@@ -2092,11 +2271,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvAiGuardrailsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/ai/jobs': {
+      id: '/$org/$project/$env/ai/jobs'
+      path: '/ai/jobs'
+      fullPath: '/$org/$project/$env/ai/jobs'
+      preLoaderRoute: typeof OrgProjectEnvAiJobsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/ai/keys': {
       id: '/$org/$project/$env/ai/keys'
       path: '/ai/keys'
       fullPath: '/$org/$project/$env/ai/keys'
       preLoaderRoute: typeof OrgProjectEnvAiKeysRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/playground': {
+      id: '/$org/$project/$env/ai/playground'
+      path: '/ai/playground'
+      fullPath: '/$org/$project/$env/ai/playground'
+      preLoaderRoute: typeof OrgProjectEnvAiPlaygroundRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/ai/providers': {
@@ -2113,6 +2306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvAiRoutingRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/ai/satisfaction': {
+      id: '/$org/$project/$env/ai/satisfaction'
+      path: '/ai/satisfaction'
+      fullPath: '/$org/$project/$env/ai/satisfaction'
+      preLoaderRoute: typeof OrgProjectEnvAiSatisfactionRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/ai/search-providers': {
       id: '/$org/$project/$env/ai/search-providers'
       path: '/ai/search-providers'
@@ -2125,6 +2325,20 @@ declare module '@tanstack/react-router' {
       path: '/ai/settings'
       fullPath: '/$org/$project/$env/ai/settings'
       preLoaderRoute: typeof OrgProjectEnvAiSettingsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/spend': {
+      id: '/$org/$project/$env/ai/spend'
+      path: '/ai/spend'
+      fullPath: '/$org/$project/$env/ai/spend'
+      preLoaderRoute: typeof OrgProjectEnvAiSpendRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/status': {
+      id: '/$org/$project/$env/ai/status'
+      path: '/ai/status'
+      fullPath: '/$org/$project/$env/ai/status'
+      preLoaderRoute: typeof OrgProjectEnvAiStatusRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/cohorts/': {
@@ -2505,6 +2719,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvWebhooksWebhookIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/ai/conversations/': {
+      id: '/$org/$project/$env/ai/conversations/'
+      path: '/ai/conversations'
+      fullPath: '/$org/$project/$env/ai/conversations/'
+      preLoaderRoute: typeof OrgProjectEnvAiConversationsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/conversations/$conversationId': {
+      id: '/$org/$project/$env/ai/conversations/$conversationId'
+      path: '/ai/conversations/$conversationId'
+      fullPath: '/$org/$project/$env/ai/conversations/$conversationId'
+      preLoaderRoute: typeof OrgProjectEnvAiConversationsConversationIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/evals/': {
+      id: '/$org/$project/$env/ai/evals/'
+      path: '/ai/evals'
+      fullPath: '/$org/$project/$env/ai/evals/'
+      preLoaderRoute: typeof OrgProjectEnvAiEvalsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/ai/models/': {
       id: '/$org/$project/$env/ai/models/'
       path: '/ai/models'
@@ -2531,6 +2766,34 @@ declare module '@tanstack/react-router' {
       path: '/ai/presets/$presetId'
       fullPath: '/$org/$project/$env/ai/presets/$presetId'
       preLoaderRoute: typeof OrgProjectEnvAiPresetsPresetIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/prompts/': {
+      id: '/$org/$project/$env/ai/prompts/'
+      path: '/ai/prompts'
+      fullPath: '/$org/$project/$env/ai/prompts/'
+      preLoaderRoute: typeof OrgProjectEnvAiPromptsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/prompts/$promptId': {
+      id: '/$org/$project/$env/ai/prompts/$promptId'
+      path: '/ai/prompts/$promptId'
+      fullPath: '/$org/$project/$env/ai/prompts/$promptId'
+      preLoaderRoute: typeof OrgProjectEnvAiPromptsPromptIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/requests/': {
+      id: '/$org/$project/$env/ai/requests/'
+      path: '/ai/requests'
+      fullPath: '/$org/$project/$env/ai/requests/'
+      preLoaderRoute: typeof OrgProjectEnvAiRequestsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/requests/$requestId': {
+      id: '/$org/$project/$env/ai/requests/$requestId'
+      path: '/ai/requests/$requestId'
+      fullPath: '/$org/$project/$env/ai/requests/$requestId'
+      preLoaderRoute: typeof OrgProjectEnvAiRequestsRequestIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/compliance/requests/': {
@@ -2694,6 +2957,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvWebhooksIncomingWebhookIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/ai/evals/datasets/$datasetId': {
+      id: '/$org/$project/$env/ai/evals/datasets/$datasetId'
+      path: '/ai/evals/datasets/$datasetId'
+      fullPath: '/$org/$project/$env/ai/evals/datasets/$datasetId'
+      preLoaderRoute: typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ai/evals/runs/$runId': {
+      id: '/$org/$project/$env/ai/evals/runs/$runId'
+      path: '/ai/evals/runs/$runId'
+      fullPath: '/$org/$project/$env/ai/evals/runs/$runId'
+      preLoaderRoute: typeof OrgProjectEnvAiEvalsRunsRunIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/issues/$issueId/occurrences/$crashId': {
       id: '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
       path: '/issues/$issueId/occurrences/$crashId'
@@ -2818,11 +3095,16 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvAiBudgetsRoute: typeof OrgProjectEnvAiBudgetsRoute
   OrgProjectEnvAiCatalogRoute: typeof OrgProjectEnvAiCatalogRoute
   OrgProjectEnvAiGuardrailsRoute: typeof OrgProjectEnvAiGuardrailsRoute
+  OrgProjectEnvAiJobsRoute: typeof OrgProjectEnvAiJobsRoute
   OrgProjectEnvAiKeysRoute: typeof OrgProjectEnvAiKeysRoute
+  OrgProjectEnvAiPlaygroundRoute: typeof OrgProjectEnvAiPlaygroundRoute
   OrgProjectEnvAiProvidersRoute: typeof OrgProjectEnvAiProvidersRoute
   OrgProjectEnvAiRoutingRoute: typeof OrgProjectEnvAiRoutingRoute
+  OrgProjectEnvAiSatisfactionRoute: typeof OrgProjectEnvAiSatisfactionRoute
   OrgProjectEnvAiSearchProvidersRoute: typeof OrgProjectEnvAiSearchProvidersRoute
   OrgProjectEnvAiSettingsRoute: typeof OrgProjectEnvAiSettingsRoute
+  OrgProjectEnvAiSpendRoute: typeof OrgProjectEnvAiSpendRoute
+  OrgProjectEnvAiStatusRoute: typeof OrgProjectEnvAiStatusRoute
   OrgProjectEnvCohortsCohortIdRoute: typeof OrgProjectEnvCohortsCohortIdRoute
   OrgProjectEnvComplianceConsentRoute: typeof OrgProjectEnvComplianceConsentRoute
   OrgProjectEnvComplianceEncryptionRoute: typeof OrgProjectEnvComplianceEncryptionRoute
@@ -2877,19 +3159,28 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSurveysIndexRoute: typeof OrgProjectEnvSurveysIndexRoute
   OrgProjectEnvUsersIndexRoute: typeof OrgProjectEnvUsersIndexRoute
   OrgProjectEnvWebhooksIndexRoute: typeof OrgProjectEnvWebhooksIndexRoute
+  OrgProjectEnvAiConversationsConversationIdRoute: typeof OrgProjectEnvAiConversationsConversationIdRoute
   OrgProjectEnvAiModelsAliasRoute: typeof OrgProjectEnvAiModelsAliasRoute
   OrgProjectEnvAiPresetsPresetIdRoute: typeof OrgProjectEnvAiPresetsPresetIdRoute
+  OrgProjectEnvAiPromptsPromptIdRoute: typeof OrgProjectEnvAiPromptsPromptIdRoute
+  OrgProjectEnvAiRequestsRequestIdRoute: typeof OrgProjectEnvAiRequestsRequestIdRoute
   OrgProjectEnvComplianceRequestsRequestIdRoute: typeof OrgProjectEnvComplianceRequestsRequestIdRoute
   OrgProjectEnvEventsDefinitionsNameRoute: typeof OrgProjectEnvEventsDefinitionsNameRoute
   OrgProjectEnvGroupsGroupTypeGroupKeyRoute: typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute: typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   OrgProjectEnvWebhooksIncomingWebhookIdRoute: typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  OrgProjectEnvAiConversationsIndexRoute: typeof OrgProjectEnvAiConversationsIndexRoute
+  OrgProjectEnvAiEvalsIndexRoute: typeof OrgProjectEnvAiEvalsIndexRoute
   OrgProjectEnvAiModelsIndexRoute: typeof OrgProjectEnvAiModelsIndexRoute
   OrgProjectEnvAiPresetsIndexRoute: typeof OrgProjectEnvAiPresetsIndexRoute
+  OrgProjectEnvAiPromptsIndexRoute: typeof OrgProjectEnvAiPromptsIndexRoute
+  OrgProjectEnvAiRequestsIndexRoute: typeof OrgProjectEnvAiRequestsIndexRoute
   OrgProjectEnvComplianceRequestsIndexRoute: typeof OrgProjectEnvComplianceRequestsIndexRoute
   OrgProjectEnvEventsDefinitionsIndexRoute: typeof OrgProjectEnvEventsDefinitionsIndexRoute
   OrgProjectEnvIssuesIssueIdIndexRoute: typeof OrgProjectEnvIssuesIssueIdIndexRoute
   OrgProjectEnvSettingsEnvironmentsIndexRoute: typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
+  OrgProjectEnvAiEvalsDatasetsDatasetIdRoute: typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
+  OrgProjectEnvAiEvalsRunsRunIdRoute: typeof OrgProjectEnvAiEvalsRunsRunIdRoute
   OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute: typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
 }
 
@@ -2911,11 +3202,16 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvAiBudgetsRoute: OrgProjectEnvAiBudgetsRoute,
   OrgProjectEnvAiCatalogRoute: OrgProjectEnvAiCatalogRoute,
   OrgProjectEnvAiGuardrailsRoute: OrgProjectEnvAiGuardrailsRoute,
+  OrgProjectEnvAiJobsRoute: OrgProjectEnvAiJobsRoute,
   OrgProjectEnvAiKeysRoute: OrgProjectEnvAiKeysRoute,
+  OrgProjectEnvAiPlaygroundRoute: OrgProjectEnvAiPlaygroundRoute,
   OrgProjectEnvAiProvidersRoute: OrgProjectEnvAiProvidersRoute,
   OrgProjectEnvAiRoutingRoute: OrgProjectEnvAiRoutingRoute,
+  OrgProjectEnvAiSatisfactionRoute: OrgProjectEnvAiSatisfactionRoute,
   OrgProjectEnvAiSearchProvidersRoute: OrgProjectEnvAiSearchProvidersRoute,
   OrgProjectEnvAiSettingsRoute: OrgProjectEnvAiSettingsRoute,
+  OrgProjectEnvAiSpendRoute: OrgProjectEnvAiSpendRoute,
+  OrgProjectEnvAiStatusRoute: OrgProjectEnvAiStatusRoute,
   OrgProjectEnvCohortsCohortIdRoute: OrgProjectEnvCohortsCohortIdRoute,
   OrgProjectEnvComplianceConsentRoute: OrgProjectEnvComplianceConsentRoute,
   OrgProjectEnvComplianceEncryptionRoute:
@@ -2977,8 +3273,12 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSurveysIndexRoute: OrgProjectEnvSurveysIndexRoute,
   OrgProjectEnvUsersIndexRoute: OrgProjectEnvUsersIndexRoute,
   OrgProjectEnvWebhooksIndexRoute: OrgProjectEnvWebhooksIndexRoute,
+  OrgProjectEnvAiConversationsConversationIdRoute:
+    OrgProjectEnvAiConversationsConversationIdRoute,
   OrgProjectEnvAiModelsAliasRoute: OrgProjectEnvAiModelsAliasRoute,
   OrgProjectEnvAiPresetsPresetIdRoute: OrgProjectEnvAiPresetsPresetIdRoute,
+  OrgProjectEnvAiPromptsPromptIdRoute: OrgProjectEnvAiPromptsPromptIdRoute,
+  OrgProjectEnvAiRequestsRequestIdRoute: OrgProjectEnvAiRequestsRequestIdRoute,
   OrgProjectEnvComplianceRequestsRequestIdRoute:
     OrgProjectEnvComplianceRequestsRequestIdRoute,
   OrgProjectEnvEventsDefinitionsNameRoute:
@@ -2989,8 +3289,13 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvSettingsEnvironmentsEnvIdRoute,
   OrgProjectEnvWebhooksIncomingWebhookIdRoute:
     OrgProjectEnvWebhooksIncomingWebhookIdRoute,
+  OrgProjectEnvAiConversationsIndexRoute:
+    OrgProjectEnvAiConversationsIndexRoute,
+  OrgProjectEnvAiEvalsIndexRoute: OrgProjectEnvAiEvalsIndexRoute,
   OrgProjectEnvAiModelsIndexRoute: OrgProjectEnvAiModelsIndexRoute,
   OrgProjectEnvAiPresetsIndexRoute: OrgProjectEnvAiPresetsIndexRoute,
+  OrgProjectEnvAiPromptsIndexRoute: OrgProjectEnvAiPromptsIndexRoute,
+  OrgProjectEnvAiRequestsIndexRoute: OrgProjectEnvAiRequestsIndexRoute,
   OrgProjectEnvComplianceRequestsIndexRoute:
     OrgProjectEnvComplianceRequestsIndexRoute,
   OrgProjectEnvEventsDefinitionsIndexRoute:
@@ -2998,6 +3303,9 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvIssuesIssueIdIndexRoute: OrgProjectEnvIssuesIssueIdIndexRoute,
   OrgProjectEnvSettingsEnvironmentsIndexRoute:
     OrgProjectEnvSettingsEnvironmentsIndexRoute,
+  OrgProjectEnvAiEvalsDatasetsDatasetIdRoute:
+    OrgProjectEnvAiEvalsDatasetsDatasetIdRoute,
+  OrgProjectEnvAiEvalsRunsRunIdRoute: OrgProjectEnvAiEvalsRunsRunIdRoute,
   OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute:
     OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute,
 }

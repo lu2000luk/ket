@@ -106,7 +106,13 @@ export function TimeSeries({
       height,
       legend: { show: false },
       cursor: { drag: { x: true, y: false }, points: { size: 6 } },
-      scales: { x: { time } },
+      // filled shapes (area, stacked, bars) read as amounts: their y axis starts at zero
+      scales: {
+        x: { time },
+        ...(mode === "line"
+          ? {}
+          : { y: { range: (_u, min, max) => uPlot.rangeNum(Math.min(0, min), max, 0.1, true) } }),
+      },
       ...(time && timeZone
         ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), timeZone) }
         : {}),

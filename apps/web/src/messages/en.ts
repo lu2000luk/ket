@@ -1,5 +1,6 @@
 // English UI strings (08 §2.11). Keys are stable message ids; `{name}` placeholders are filled by `t()`.
 import { aiConfigEn } from "./ai-config";
+import { aiObsEn } from "./ai-obs";
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
 import { dashboardsEn } from "./dashboards";
@@ -18,6 +19,7 @@ import { scripts } from "./scripts";
 
 export const en = {
   ...aiConfigEn,
+  ...aiObsEn,
   ...compliance,
   ...crashes,
   ...dashboardsEn,

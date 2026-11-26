@@ -108,7 +108,7 @@ export interface Paged {
 export function useOpPages<P extends Paged>(
   name: OpName,
   input: OpInput,
-  opts: { enabled?: boolean; staleTime?: number } = {},
+  opts: { enabled?: boolean; staleTime?: number; refetchInterval?: number | false } = {},
 ) {
   const api = useApi();
   return useInfiniteQuery({

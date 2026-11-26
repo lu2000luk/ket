@@ -138,14 +138,27 @@ export function KpiCard({
 }
 
 /** KPI tiles side by side, sharing hairline borders (no card in card). */
-export function KpiStrip({ children, label }: { children: ReactNode; label: string }) {
+export function KpiStrip({
+  children,
+  label,
+  className,
+}: {
+  children: ReactNode;
+  label: string;
+  /** a fixed column count instead of auto-fit (e.g. 2 × 2 → 4 for four tiles, no orphan) */
+  className?: string;
+}) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a group of toggle tiles, not a fieldset of form controls
     <div
       role="group"
       aria-label={label}
-      // flex-wrap, not an auto-fit grid: tiles of a short last row grow to fill it instead of leaving a gap
-      className="flex flex-wrap gap-px overflow-hidden rounded-xl border bg-border *:min-w-0 *:flex-[1_1_13rem]"
+      className={
+        className
+          ? cn("grid gap-px overflow-hidden rounded-xl border bg-border", className)
+          : // flex-wrap, not an auto-fit grid: tiles of a short last row grow to fill it instead of leaving a gap
+            "flex flex-wrap gap-px overflow-hidden rounded-xl border bg-border *:min-w-0 *:flex-[1_1_13rem]"
+      }
     >
       {children}
     </div>
