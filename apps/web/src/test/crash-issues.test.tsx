@@ -432,7 +432,7 @@ describe("issue page (08 §2.5 /issues/$issueId)", () => {
     await user.click(await findByRole("button", { name: "Assign to me" }));
     await waitFor(() => expect(calls(a, "issues.update")[1]).toMatchObject({ assignee: "mem_1" }));
     // the member picker: the filter is focused on open, Enter picks the highlighted match
-    await user.click(await findByRole("combobox", { name: "Assign to" }));
+    await user.click(await findByRole("combobox", { name: /^Assign to/ }));
     await user.keyboard("bob");
     await user.click(await findByRole("option", { name: /bob@example\.com/ }));
     await waitFor(() => expect(calls(a, "issues.update")[2]).toMatchObject({ assignee: "mem_2" }));

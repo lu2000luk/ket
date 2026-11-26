@@ -84,7 +84,7 @@ export function Picker(props: PickerProps): React.ReactElement {
     <Combobox.Root
       items={shown.map((o) => o.value)}
       multiple={props.multiple}
-      value={props.multiple ? props.value : props.value}
+      value={props.value}
       onValueChange={(v: unknown) => {
         if (props.multiple) props.onChange((v as string[] | null) ?? []);
         else props.onChange((v as string | null) ?? null);
@@ -105,7 +105,7 @@ export function Picker(props: PickerProps): React.ReactElement {
     >
       <Combobox.Trigger
         id={id}
-        aria-label={label}
+        aria-label={summary ? `${label}: ${summary}` : label}
         data-slot="picker-trigger"
         className={cn(selectTriggerVariants({ size }), "min-w-0", className)}
       >
@@ -152,9 +152,9 @@ export function Picker(props: PickerProps): React.ReactElement {
                       <CheckIcon aria-hidden className="size-4" />
                     </Combobox.ItemIndicator>
                     <span className="col-start-2 flex min-w-0 items-center gap-2">
-                      <span className="truncate">{o?.label ?? v}</span>
+                      <span className="max-w-full shrink-0 truncate">{o?.label ?? v}</span>
                       {o?.hint && (
-                        <span className="ms-auto shrink-0 truncate text-meta text-muted-foreground">
+                        <span className="ms-auto min-w-0 truncate text-meta text-muted-foreground">
                           {o.hint}
                         </span>
                       )}

@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Picker } from "@/components/ui/picker";
 import type { EnvFlag, Prerequisite } from "@/lib/flags";
 import { t } from "@/lib/i18n";
-import { Choice } from "./choice";
 import { useRowFocus } from "./rule-editor";
 
 export function PrereqEditor({
@@ -39,12 +38,16 @@ export function PrereqEditor({
               key={i}
               className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border p-3"
             >
-              <Choice
+              <Picker
                 label={t("flags.prereq_flag_of", { label })}
-                className="max-w-xs"
+                className="w-auto max-w-xs"
                 value={p.flag || null}
-                options={others.map((f) => [f.key, f.name ? `${f.name} (${f.key})` : f.key])}
-                onChange={(k) => set(i, { flag: k, variants: [] })}
+                options={others.map((f) => ({
+                  value: f.key,
+                  label: f.name || f.key,
+                  hint: f.name ? f.key : undefined,
+                }))}
+                onChange={(k) => k != null && set(i, { flag: k, variants: [] })}
               />
               {target && (
                 <Picker

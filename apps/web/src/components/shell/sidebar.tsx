@@ -646,11 +646,11 @@ export function SidebarEdge({
             aria-label={t("shell.resize_sidebar")}
             aria-valuemin={SIDEBAR_MIN}
             aria-valuemax={SIDEBAR_MAX}
-            aria-valuenow={rail ? SIDEBAR_MIN : width}
+            aria-valuenow={rail ? undefined : width}
             aria-keyshortcuts="["
             data-slot="sidebar-edge"
             data-dragging={dragging || undefined}
-            className="group/edge absolute inset-y-0 -end-1.5 z-20 hidden w-3 cursor-col-resize touch-none outline-none md:block"
+            className="group/edge absolute inset-y-0 -end-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none md:block"
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
@@ -659,11 +659,13 @@ export function SidebarEdge({
             }}
             onPointerMove={(e) => {
               const d = drag.current;
-              if (!d || rail) return;
+              if (!d) return;
               const dx = e.clientX - d.x;
               if (!d.moved && Math.abs(dx) < 3) return;
-              if (!d.moved) setDragging(true);
+              // a drag on the rail is not a click: releasing it must not expand
               d.moved = true;
+              if (rail) return;
+              setDragging(true);
               onWidth(clampSidebarWidth(d.w + dx));
             }}
             onPointerUp={() => {

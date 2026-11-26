@@ -10,8 +10,10 @@ import {
   type CSSProperties,
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
@@ -154,7 +156,11 @@ export function AppShell({
     } else return false;
     return true;
   };
-  useHotkeys(run);
+  // one stable function, so the palette's memoized groups do not rebuild on every shell render
+  const runRef = useRef(run);
+  runRef.current = run;
+  const stableRun = useCallback((id: string) => runRef.current(id), []);
+  useHotkeys(stableRun);
 
   const nav =
     sidebar ?? (scope.project && base ? <EnvNav base={base} project={scope.project} /> : null);
@@ -275,7 +281,7 @@ export function AppShell({
         onOpenChange={setPalette}
         scope={scope}
         onRunOp={(name) => setRunner({ open: true, name })}
-        run={run}
+        run={stableRun}
         // not on the scratchpad page: a second instance would share (and on close dispose) its editor model
         onScratchpad={pathname === `${base}/scratchpad` ? undefined : () => setScratch(true)}
       />

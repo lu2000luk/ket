@@ -21,6 +21,7 @@ export const ACTIONS: Action[] = [
   { id: "shortcuts", label: "shortcuts.title", keys: ["?"] },
   { id: "sidebar", label: "shell.toggle_sidebar", keys: ["["] },
   { id: "rows", label: "shortcuts.rows", keys: ["J", "K"], local: true },
+  { id: "run", label: "sql.run", keys: ["Mod", "Enter"], local: true },
   { id: "go:/", label: "nav.overview", keys: ["G", "H"] },
   ...NAV_ITEMS.filter((i) => i.key).map((i) => ({
     id: `go:${i.to}`,
@@ -35,7 +36,9 @@ export const actionOf = (id: string): Action | undefined => BY_ID.get(id);
 
 /** The keys to show for an action ("⌘", "K"), empty when it has none. */
 export const keysOf = (id: string): string[] =>
-  (BY_ID.get(id)?.keys ?? []).map((k) => (k === "Mod" ? (isMac() ? "⌘" : "Ctrl") : k));
+  (BY_ID.get(id)?.keys ?? []).map((k) =>
+    k === "Mod" ? (isMac() ? "⌘" : "Ctrl") : k === "Enter" ? "↵" : k,
+  );
 
 /** "⌘ K" / "G F" for tooltips, menus and the palette; undefined without a shortcut. */
 export const shortcutText = (id: string): string | undefined => keysOf(id).join(" ") || undefined;
@@ -53,7 +56,7 @@ type KeyLike = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey">;
 export function actionForKey(e: KeyLike, chord: boolean): Action | undefined {
   const key = e.key.toLowerCase();
   if (e.metaKey || e.ctrlKey)
-    return ACTIONS.find((a) => a.keys[0] === "Mod" && a.keys[1]?.toLowerCase() === key);
+    return ACTIONS.find((a) => !a.local && a.keys[0] === "Mod" && a.keys[1]?.toLowerCase() === key);
   if (e.altKey) return undefined;
   const go =
     chord &&

@@ -339,6 +339,19 @@ export const SHOTS: Shot[] = [
       await page.locator("[data-slot=tooltip-popup]").waitFor();
     },
   },
+  {
+    area: "interact",
+    name: "autocomplete-open",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      await page.keyboard.press("Control+K");
+      await page.getByText("Run an Op…").click();
+      await page.getByRole("combobox", { name: "Op" }).fill("flags.");
+      await page.locator("[data-slot=autocomplete-popup]").waitFor();
+    },
+  },
   ...(["before", "after", "reopened"] as const).map(
     (step): Shot => ({
       area: "interact",
@@ -355,7 +368,10 @@ export const SHOTS: Shot[] = [
             ["flag.deleted", "A flag was deleted."],
             ["script.deployed", "A script version went live."],
             ["issue.created", "A new crash issue."],
-            ["issue.regressed", "A resolved issue came back."],
+            [
+              "issue.regressed",
+              "A resolved issue came back: a new event matched its fingerprint after it was resolved, so it reopened and its alert rules ran again with the regression flag set.",
+            ],
           ].map(([type, description]) => ({ type, description, subscribable: true })),
         },
       },

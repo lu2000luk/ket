@@ -213,14 +213,16 @@ this density).
   highlighted), shortcut hints right (`MenuShortcut` with `shortcutText(id)` from the registry); full-bleed
   separators; destructive items last; submenus keep the safe triangle. **Tooltips:** 12px, padding 4/8, radius 6,
   max 280; the label then the shortcut in muted text. 500ms before the first in content, 200ms inside `ChromeTips`
-  (sidebar, top bar), then neighbours open instantly for 300ms (root `TooltipProvider`, `TIP_DELAY`). An icon-only
+  (sidebar, top bar, DataGrid toolbar), then neighbours open instantly for 300ms (root `TooltipProvider`, `TIP_DELAY`). An icon-only
   `Button` (`size="icon*"`) shows its `aria-label` as the tooltip by itself (`shortcut="<action id>"` adds the keys and
   `aria-keyshortcuts`, `tooltip={false}` opts out, `title` is replaced); other icon-only controls wrap in `Tip`.
 - **Pickers** (`components/ui/picker.tsx`, every pick-from-a-list control: members, environments, event types,
   surfaces, variants, cohorts, columns): a select-like 32 trigger (selected labels, "+n" after two) opening a popup
   with the filter focused; type to filter, arrows move, Enter toggles (`multiple`) or picks, Esc closes; selected
   options are grouped on top when it opens (`pickerOrder`) and never move while it is open; `max` disables the rest.
-  Free-text inputs with suggestions stay `Autocomplete`; two or three fixed settings stay checkboxes.
+  Free-text inputs with suggestions stay `Autocomplete`; two or three fixed settings stay checkboxes. Cut-off: a list
+  whose length grows with the user's data (flags, cohorts, members, events) is a `Picker`; a fixed list of up to about
+  8 options stays a `Select`. Grouped lists (git refs) and the scope switcher keep their own grouped menus.
 - **Keyboard:** `lib/actions.ts` is the one action registry (id, label, keys). `useHotkeys` binds from it, the
   command palette, the shortcut sheet, menus (`MenuShortcut`) and tooltips (`shortcut`) show its keys; add an action
   there, never a key handler or a hard-coded hint elsewhere.
@@ -301,7 +303,8 @@ Tokens live in `src/styles.css` and come out as utilities: type `text-title` / `
 + `border-popover-border`; semantic `success` / `warning` / `destructive` / `info` (`-foreground` for text); radii
 `rounded-sm` 4, `rounded-lg` 6 (controls), `rounded-xl` 8 (panels, popovers), `rounded-3xl` 12 (KPI cards, dialogs,
 sheets, content panel); no shadow utilities; the `widget:` variant for compact blocks inside panels; `ease-out` is
-`--ease-out`, durations `--duration-fast` 120, `--duration-popover` 180, `--duration-dialog` 220;
+`--ease-out`, durations `--duration-fast` 120, `--duration-popover` 180, `--duration-dialog` 220, `--duration-menu` 140,
+`--duration-exit` 100;
 control heights `--control-xs…lg`, `--row-h`, `--topbar-h`, `--sidebar-w`, `--sidebar-rail`. The coss role variables
 (`--background`, `--border`, `--muted-foreground`, `--primary` = brand…) map onto the ramp, so house components follow.
 The contrast targets are checked per token in the comments above `:root` and `.dark`.

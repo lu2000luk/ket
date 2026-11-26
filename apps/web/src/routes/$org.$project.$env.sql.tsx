@@ -41,6 +41,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { shortcutText } from "@/lib/actions";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -633,7 +634,7 @@ function SqlWorkspace() {
             <Button onClick={() => void runQuery()} disabled={!query.trim()}>
               <Play aria-hidden />
               {t("sql.run")}
-              <Kbd className="ms-1">{isMac() ? "⌘ ↵" : "Ctrl ↵"}</Kbd>
+              <Kbd className="ms-1">{shortcutText("run")}</Kbd>
             </Button>
           )}
           <Button

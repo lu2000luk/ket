@@ -3,7 +3,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
@@ -41,7 +41,7 @@ describe("picker", () => {
   it("opens with the filter focused, toggles in place and regroups only on the next open", async () => {
     const user = userEvent.setup();
     render(<MultiPicker initial={["charlie"]} />);
-    await user.click(screen.getByRole("combobox", { name: "Tags" }));
+    await user.click(screen.getByRole("combobox", { name: /^Tags/ }));
     const input = await screen.findByRole("combobox", { name: "Filter…" });
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect(rowNames()).toEqual(["Charlie", "Alpha", "Bravo", "Delta"]);
@@ -62,7 +62,7 @@ describe("picker", () => {
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-    await user.click(screen.getByRole("combobox", { name: "Tags" }));
+    await user.click(screen.getByRole("combobox", { name: /^Tags/ }));
     await screen.findByRole("listbox");
     await waitFor(() => expect(rowNames()).toEqual(["Bravo", "Alpha", "Charlie", "Delta"]));
   });
@@ -78,7 +78,14 @@ describe("tooltips", () => {
     fireEvent.pointerLeave(el, { pointerType: "mouse" });
     fireEvent.mouseLeave(el);
   };
-  const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
+  // fake timers: the delays are asserted exactly, so a loaded CI cannot stretch a wait past them
+  const wait = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("an icon-only button names its action and shortcut from the registry", async () => {
     render(
@@ -99,6 +106,7 @@ describe("tooltips", () => {
   });
 
   it("chrome tooltips wait 200 ms, content 500 ms, and neighbours open at once (the delay group)", async () => {
+    vi.useFakeTimers();
     render(
       <TooltipProvider delay={TIP_DELAY.content} timeout={TIP_DELAY.group}>
         <Tip label="Content A">
@@ -216,6 +224,9 @@ describe("action registry", () => {
     expect(actionForKey(key("h"), false)).toBeUndefined();
     // list keys (j/k) are shown but handled by the focused table
     expect(actionForKey(key("j"), false)).toBeUndefined();
+    // Mod+Enter (run) is local to the editor that has focus; it still shows its keys
+    expect(actionForKey(key("Enter", { ctrlKey: true }), false)).toBeUndefined();
+    expect(shortcutText("run")).toMatch(/^(⌘|Ctrl) ↵$/);
     const go = ACTIONS.filter((a) => a.id.startsWith("go:"));
     expect(new Set(go.map((a) => a.keys.join(" "))).size).toBe(go.length);
   });

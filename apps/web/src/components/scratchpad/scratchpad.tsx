@@ -8,7 +8,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { CodeEditor } from "@/components/scripts/editor-loader";
 import { ChoiceField, ConfirmDialog, JsonField, parseJson } from "@/components/scripts/parts";
 import { Spans } from "@/components/scripts/test-panel";
-import { isMac } from "@/components/shell/hotkeys";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +23,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { ariaKeys, shortcutText } from "@/lib/actions";
 import { ApiError, useApi } from "@/lib/api";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import {
@@ -308,8 +308,8 @@ export function Scratchpad({
             <Button
               onClick={() => void run()}
               disabled={!allowed || timeoutBad || !parsedArgs.ok || !source.trim()}
-              aria-keyshortcuts="Meta+Enter Control+Enter"
-              title={`${isMac() ? "⌘" : "Ctrl"}+Enter`}
+              aria-keyshortcuts={ariaKeys("run")}
+              title={shortcutText("run")}
             >
               <Play aria-hidden />
               {t("scratch.run")}
