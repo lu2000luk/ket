@@ -7,7 +7,7 @@ defmodule Ket.Analytics.DuckDBTest do
 
   alias Ket.Analytics.Dialect.DuckDB, as: D
   alias Ket.Analytics.{DuckDB, Error, Schema}
-  alias Ket.Analytics.DuckDB.{Backup, Conn, Values}
+  alias Ket.Analytics.DuckDB.{Backup, Conn, Owner, Values}
 
   @env "0190c4d2-0000-7000-8000-0000000000e1"
   @zero "00000000-0000-0000-0000-000000000000"
@@ -389,13 +389,49 @@ defmodule Ket.Analytics.DuckDBTest do
     assert System.monotonic_time(:millisecond) - started < 1_000
   end
 
+  test "reads past max_reads wait for a slot; a timed-out waiter never runs, a running one keeps its slot" do
+    dir = Path.join(System.tmp_dir!(), "ket_duck_gate_#{System.unique_integer([:positive])}")
+    on_exit(fn -> File.rm_rf(dir) end)
+    name = :"ket_duck_gate_#{System.unique_integer([:positive])}"
+
+    start_supervised!(
+      {Owner,
+       name: name,
+       path: Path.join(dir, "a.duckdb"),
+       threads: 1,
+       memory_limit: "256MB",
+       max_reads: 1,
+       single_node_check: false}
+    )
+
+    parent = self()
+
+    holder =
+      spawn(fn ->
+        Owner.read(name, fn _ ->
+          send(parent, :holding)
+          receive do: (:done -> :ok)
+        end)
+      end)
+
+    assert_receive :holding, 5_000
+
+    # the only slot is held: this read waits, times out and is dropped from the queue without running
+    assert {:error, %Error{kind: :timeout}} =
+             DuckDB.query({"SELECT 1", %{}}, conn: name, timeout: 50)
+
+    send(holder, :done)
+    assert {:ok, %{rows: [[2]]}} = DuckDB.query({"SELECT 2", %{}}, conn: name)
+    refute_received {_, _}
+  end
+
   test "an open read transaction neither fails the purge nor the backup", ctx do
     assert :ok = insert(ctx, :heatmap_points, [heat(1, 1), heat(2, 2)], columns: @heat)
     parent = self()
 
     reader =
       spawn(fn ->
-        Ket.Analytics.DuckDB.Owner.read(ctx.duck, fn c ->
+        Owner.read(ctx.duck, fn c ->
           {:ok, _} = Duckdbex.query(c, "BEGIN TRANSACTION")
           {:ok, _} = Duckdbex.query(c, "SELECT count(*) FROM heatmap_points")
           send(parent, :open)

@@ -58,7 +58,8 @@ defmodule Ket.CLI.Standalone do
       |> Keyword.put_new_lazy(:env, &System.get_env/0)
       |> Keyword.put_new_lazy(:boot, fn -> Application.get_env(:ket, :boot) end)
 
-    dispatch(argv, opts)
+    # every command (also `analytics freeze`, through Ket.CLI) finds the cookie and the node as the server does
+    dispatch(argv, Keyword.put(opts, :env, remote_env(opts[:env], opts[:boot][:data_dir])))
   end
 
   defp dispatch(["eval", expr], opts), do: eval(expr, opts)
@@ -98,7 +99,7 @@ defmodule Ket.CLI.Standalone do
   end
 
   defp remote_call(mod, fun, args, opts) do
-    case Remote.call(remote_env(opts), mod, fun, args) do
+    case Remote.call(opts[:env], mod, fun, args) do
       {:ok, result} ->
         print_result(fun, result)
         0
@@ -113,7 +114,7 @@ defmodule Ket.CLI.Standalone do
   defp print_result(_fun, _result), do: :ok
 
   defp remote_shell(opts) do
-    case Remote.connect(remote_env(opts)) do
+    case Remote.connect(opts[:env]) do
       {:ok, target} ->
         :ok = :shell.start_interactive({target, {IEx, :start, []}})
         :shell
@@ -124,23 +125,43 @@ defmodule Ket.CLI.Standalone do
     end
   end
 
-  # the cookie file lives in the data dir as parsed by the config (11 §11)
-  defp remote_env(opts) do
-    case opts[:boot][:data_dir] do
-      nil -> opts[:env]
-      dir -> Map.put_new(opts[:env], "KET_DATA_DIR", dir)
-    end
+  @doc """
+  `env` with the binary's distribution defaults: `KET_DATA_DIR` = `data_dir` (the parsed config's, where the
+  cookie file lives, 11 §11) when unset, and node `ket@127.0.0.1` with long names unless `RELEASE_NODE` names a
+  host or `RELEASE_DISTRIBUTION` asks for short names. The loopback name means a hostname that resolves to
+  127.0.1.1 or a LAN address still reaches the loopback-only listener.
+  """
+  @spec remote_env(map, String.t() | nil) :: map
+  def remote_env(env, data_dir) do
+    env =
+      if data_dir && blank?(env["KET_DATA_DIR"]),
+        do: Map.put(env, "KET_DATA_DIR", data_dir),
+        else: env
+
+    node = String.trim(env["RELEASE_NODE"] || "")
+    long? = blank?(env["RELEASE_DISTRIBUTION"]) or env["RELEASE_DISTRIBUTION"] == "name"
+
+    if String.contains?(node, "@") or not long?,
+      do: env,
+      else:
+        Map.merge(env, %{
+          "RELEASE_NODE" => if(node == "", do: "ket", else: node) <> "@127.0.0.1",
+          "RELEASE_DISTRIBUTION" => "name"
+        })
   end
 
+  defp blank?(v), do: v in [nil, ""] or String.trim(v) == ""
+
   @doc """
-  Starts distribution for the server inside the binary (the release script's job elsewhere): node `RELEASE_NODE`
-  (default `ket`, short names unless `RELEASE_DISTRIBUTION=name`), loopback only, cookie from
+  Starts distribution for the server inside the binary (the release script's job elsewhere): node and data dir as
+  `remote_env/2` (default `ket@127.0.0.1`), loopback only, the data dir created mode 0700 when missing, cookie from
   `Ket.CLI.Remote.cookie/1` (created in the data dir on first start). Starts `epmd` on loopback when it is not
   running. Skipped when the node is already alive; a failure is returned, the server boots without it.
   """
   @spec start_distribution(map, String.t() | nil) :: :ok | {:error, String.t()}
   def start_distribution(env, data_dir) do
-    env = if data_dir, do: Map.put_new(env, "KET_DATA_DIR", data_dir), else: env
+    env = remote_env(env, data_dir)
+    private_dir(env["KET_DATA_DIR"])
 
     if Node.alive?() do
       :ok
@@ -150,6 +171,16 @@ defmodule Ket.CLI.Standalone do
         cookie -> start_node(env, cookie)
       end
     end
+  end
+
+  # app.db, analytics.duckdb and the WAL live here: other local users must not read them
+  # the data dir is operator config (KET_DATA_DIR)
+  defp private_dir(nil), do: :ok
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp private_dir(dir) do
+    if not File.exists?(dir) and File.mkdir_p(dir) == :ok, do: File.chmod(dir, 0o700)
+    :ok
   end
 
   # the node name is operator config (RELEASE_NODE), one atom per boot

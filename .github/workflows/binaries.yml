@@ -26,9 +26,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          # 22.04 (glibc 2.35), so the binary runs on Debian 12 / Ubuntu 22.04 / RHEL 9-era glibc and newer
+          - runner: ubuntu-22.04
             target: linux_x64
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-22.04-arm
             target: linux_arm64
           - runner: macos-15
             target: macos_arm64
@@ -76,6 +77,42 @@ jobs:
           "$bin" doctor --offline
           "$bin" eval 'Ket.Analytics.DuckDB.selftest()'
           "$bin" help > /dev/null
+      # the server path: boot against DuckDB + SQLite, distribution on loopback, a command reaching the running node
+      - name: Boot smoke test
+        env:
+          KET_ANALYTICS_DB: duckdb
+          NO_COLOR: "1"
+        run: |
+          export KET_DATA_DIR="$RUNNER_TEMP/ket-boot" KET_SECRET_KEY_BASE="$(openssl rand -base64 48)"
+          bin="$RUNNER_TEMP/ket-server"
+          "$bin" > "$RUNNER_TEMP/ket-boot.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            curl -fsS http://127.0.0.1:9090/_health/ready > /dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:9090/_health/ready || { cat "$RUNNER_TEMP/ket-boot.log"; exit 1; }
+          "$bin" analytics status || { cat "$RUNNER_TEMP/ket-boot.log"; exit 1; }
+          "$bin" stop
+      # the payload carries the runner's ERTS and NIFs: no library may come from outside the OS (Homebrew, /usr/local)
+      - name: Linked libraries
+        working-directory: server/_build/prod/rel/ket
+        run: |
+          files="$(find . -name beam.smp -o -name '*.so')"
+          if [ "$RUNNER_OS" = macOS ]; then
+            list="$(for f in $files; do otool -L "$f"; done)"
+            echo "$list"
+            ! echo "$list" | grep -E '^\s+(/opt/homebrew|/usr/local)/'
+          else
+            list="$(for f in $files; do ldd "$f"; done)"
+            echo "$list"
+            ! echo "$list" | grep 'not found'
+          fi
+      # oldest supported glibc distro (Debian 12, glibc 2.36): the binary is built on Ubuntu 22.04 (glibc 2.35)
+      - name: Debian 12 smoke test
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/ket-server:/ket-server:ro" debian:12 sh -c \
+            'apt-get update -qq && apt-get install -y -qq libssl3 > /dev/null && /ket-server version'
       - name: Package
         id: pkg
         run: |
