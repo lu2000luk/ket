@@ -26,7 +26,8 @@ defmodule Ket.Crashes.Occurrences do
 
   @doc """
   Occurrences of `env_id`, newest `ts` first. `filters`: `from` / `to` (DateTime, `[from, to)` of `ts`),
-  `platform`, `level`, `release`, `issue_ids` (`iss_` ids; an issue with its merged ones), `limit` (1..200,
+  `platform`, `level`, `release`, `issue_ids` (`iss_` ids; an issue with its merged ones), `user_uuid` (one
+  user's crashes, the UUID of a `usr_` id), `limit` (1..200,
   default 50), `after` (the previous page's `next`).
   `{:ok, %{occurrences: [...], next: cursor | nil}}`.
   """
@@ -44,7 +45,8 @@ defmodule Ket.Crashes.Occurrences do
           {filters[:platform], "platform = {platform:String}", "platform", & &1},
           {filters[:level], "level = {level:String}", "level", & &1},
           {filters[:release], "release = {release:String}", "release", & &1},
-          {filters[:issue_ids], "issue_id IN {issues:Array(UUID)}", "issues", &issue_uuids/1}
+          {filters[:issue_ids], "issue_id IN {issues:Array(UUID)}", "issues", &issue_uuids/1},
+          {filters[:user_uuid], "user_id = {user:UUID}", "user", & &1}
         ]
         |> Enum.reject(fn {v, _, _, _} -> is_nil(v) end)
         |> Enum.reduce({[], %{"env" => env}}, fn {v, clause, name, cast}, {cs, p} ->

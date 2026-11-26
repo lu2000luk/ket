@@ -138,6 +138,13 @@ defmodule Ket.Crashes.CrashOpsTest do
       assert {:ok, %{occurrences: [%{id: ^b}]}} = list(c, c.owner, %{"level" => "fatal"})
       assert {:ok, %{occurrences: [%{id: ^b}]}} = list(c, c.owner, %{"platform" => "node"})
 
+      # one user's crashes (the user page's Crashes panel)
+      usr = Ket.ID.encode("usr", Ecto.UUID.dump!(F.uuid(2)))
+      assert {:ok, %{occurrences: [%{id: ^b}]}} = list(c, c.owner, %{"user_id" => usr})
+
+      assert {:error, %Error{code: :invalid_input}} =
+               list(c, c.owner, %{"user_id" => "not-a-user"})
+
       assert {:ok, %{occurrences: [%{id: ^b}]}} =
                list(c, c.owner, %{
                  "from" => "2026-11-02T00:00:00Z",

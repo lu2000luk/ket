@@ -51987,7 +51987,7 @@
     "/api/v1/environments/{env_id}/crashes": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's crash occurrences as received, newest crash time first (default 50, at most 200 per\npage; pass `next` as `after` for the next page). Filters: from/to (crash time), platform, level, release,\nissue_id (the occurrences of one issue). Each row: event id, time, release, platform, level, handled, the\noutermost exception type and message, os, device, app version, the user, its issue_id and priority (1..5);\ncrashes.get returns the full event. distinct_id is null for callers without pii:read.\n",
+        "description": "Lists the environment's crash occurrences as received, newest crash time first (default 50, at most 200 per\npage; pass `next` as `after` for the next page). Filters: from/to (crash time), platform, level, release,\nissue_id (the occurrences of one issue), user_id (one user's crashes, `usr_`). Each row: event id, time, release, platform, level, handled, the\noutermost exception type and message, os, device, app version, the user, its issue_id and priority (1..5);\ncrashes.get returns the full event. distinct_id is null for callers without pii:read.\n",
         "operationId": "crashes.list",
         "parameters": [
           {
@@ -52102,6 +52102,19 @@
             "schema": {
               "description": "crash time < to",
               "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_` id: one user's crashes",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_` id: one user's crashes",
+              "maxLength": 64,
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -95490,7 +95503,7 @@
     "/api/v1/environments/{env_id}/dsr": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's data subject requests, newest first, optionally of one status or type, each with its\nper-store tasks (see dsr.get). subject.value is null for callers without pii:read. `limit` per page (default\n50); pass `next` as `after` for the following page.\n",
+        "description": "Lists the environment's data subject requests, newest first, optionally of one status or type, or naming one\nperson (user_id and/or app_user_id, matched exactly as the request named them), each with its per-store tasks (see dsr.get). subject.value is null for callers without pii:read. `limit` per page (default\n50); pass `next` as `after` for the following page.\n",
         "operationId": "dsr.list",
         "parameters": [
           {
@@ -95512,6 +95525,19 @@
             "required": false,
             "schema": {
               "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "requests naming this app user id (with user_id: either)",
+            "in": "query",
+            "name": "app_user_id",
+            "required": false,
+            "schema": {
+              "description": "requests naming this app user id (with user_id: either)",
+              "maxLength": 512,
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -95562,6 +95588,19 @@
                 "restrict",
                 "rectify"
               ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "requests naming this `usr_` id",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "requests naming this `usr_` id",
+              "maxLength": 512,
               "type": "string",
               "x-struct": null,
               "x-validate": null

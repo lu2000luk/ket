@@ -202,6 +202,82 @@ export function Section({
   );
 }
 
+/**
+ * An entity's full page (DESIGN.md "Lists → detail", Sentry-like): the main column and a 320 px sidebar of facts,
+ * stacked below `lg` with the main content first.
+ */
+export function DetailLayout({
+  children,
+  aside,
+  className,
+}: {
+  children: ReactNode;
+  aside: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]", className)}>
+      <div className="flex min-w-0 flex-col gap-8">{children}</div>
+      <aside className="flex min-w-0 flex-col gap-6">{aside}</aside>
+    </div>
+  );
+}
+
+/** Label / value rows (the facts of a detail sidebar or a drawer); values never wrap their labels. */
+export function Facts({
+  items,
+  label,
+  className,
+}: {
+  items: [ReactNode, ReactNode][];
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <dl
+      aria-label={label}
+      className={cn(
+        "grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 text-body",
+        className,
+      )}
+    >
+      {items.map(([k, v], i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: facts are positional
+        <div key={i} className="contents">
+          <dt className="truncate py-1.5 text-muted-foreground">{k}</dt>
+          <dd className="min-w-0 break-words py-1.5 text-end">{v ?? "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A titled panel of a detail sidebar: the title row (with an optional ghost action) over a hairline, then the body. */
+export function SidePanel({
+  title,
+  actions,
+  children,
+  className,
+}: {
+  title: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className={cn("min-w-0 rounded-xl border bg-card", className)}>
+      <div className="flex min-h-10 items-center justify-between gap-2 border-b px-4 py-1.5">
+        <h2 id={id} className="min-w-0 truncate text-section">
+          {title}
+        </h2>
+        {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+      </div>
+      <div className="px-4 py-3">{children}</div>
+    </section>
+  );
+}
+
 /** The one card surface: a hairline border on the content background, radius 8, no shadow. */
 export function Panel({ children, className, ...props }: ComponentProps<"div">) {
   return (

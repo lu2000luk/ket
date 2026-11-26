@@ -1,18 +1,18 @@
 // `/events/live` (08 §2.5, §2.7): the env's live tail over the `events.tail` SSE stream (filters run server side:
 // event names, a user, property filters). A 10k-row ring buffer, render coalesced per animation frame; pause
-// freezes the view and keeps buffering. The `/socket` channel variant joins when the socket exists.
+// freezes the view and keeps buffering. The header carries the stream state and Pause / Clear; a stats line under
+// the toolbar counts rows shown, dropped and sampled out. No motion on the rows (DESIGN.md: live data). The
+// `/socket` channel variant joins when the socket exists.
 import { createFileRoute } from "@tanstack/react-router";
 import { Pause, Play, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EventTable } from "@/components/data/event-table";
-import { PageHeader } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
-import { NoAccess } from "@/components/states";
+import { Page, PageHeader } from "@/components/page";
+import { EmptyState, NoAccess } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardPanel } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type EventRow, type Rule, tailUrl, useDebounced } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -71,9 +71,10 @@ function Live() {
     setStatus("connecting");
     src.onopen = () => setStatus("live");
     src.onerror = () => {
+      // still CONNECTING: the browser reconnects on its own, so this is a reconnect, not a failure
+      if (src.readyState !== 2) return setStatus("connecting");
       setStatus("error");
       // a refused connect (401/403/422/429) closes for good; read why from the same URL once
-      if (src.readyState !== 2) return;
       void fetch(url, { credentials: "include", signal: ctl.signal })
         .then(async (res) => {
           if (res.ok) return ctl.abort();
@@ -118,18 +119,30 @@ function Live() {
   if (!allowed) return <NoAccess />;
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <Page>
       <PageHeader
         title={t("live.title")}
         description={t("live.body")}
         actions={
           <>
-            <Badge
-              variant={status === "live" ? "success" : status === "error" ? "error" : "outline"}
-              aria-live="polite"
-            >
-              {t(`live.status_${status}` as MessageKey)}
-            </Badge>
+            <span aria-live="polite">
+              <StatusBadge
+                tone={
+                  status === "live"
+                    ? paused
+                      ? "warning"
+                      : "success"
+                    : status === "error"
+                      ? "error"
+                      : "info"
+                }
+                label={
+                  paused && status === "live"
+                    ? t("live.status_paused")
+                    : t(`live.status_${status}` as MessageKey)
+                }
+              />
+            </span>
             <Button
               variant="outline"
               onClick={() => {
@@ -141,7 +154,7 @@ function Live() {
               {paused ? t("live.resume") : t("live.pause")}
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={() => {
                 buffer.current = [];
                 setRows([]);
@@ -154,55 +167,61 @@ function Live() {
           </>
         }
       />
-      <Card>
-        <CardPanel className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end gap-4">
-            <Field className="w-72">
-              <FieldLabel>{t("user.event_names")}</FieldLabel>
-              <Input
-                value={names}
-                onChange={(e) => setNames(e.target.value)}
-                placeholder="$pageview, signup"
-              />
-            </Field>
-            <Field className="w-72">
-              <FieldLabel>{t("live.user")}</FieldLabel>
-              <Input
-                value={user}
-                onChange={(e) => setUser(e.target.value)}
-                placeholder={t("live.user_placeholder")}
-              />
-            </Field>
-          </div>
-          <RulesEditor
-            label={t("live.filters")}
-            rules={rules}
-            onChange={setRules}
-            scopes={["event"]}
-            ops={TAIL_OPS}
+      <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Input
+            size="sm"
+            aria-label={t("user.event_names")}
+            placeholder={t("explore.names_placeholder")}
+            className="max-w-xs"
+            value={names}
+            onChange={(e) => setNames(e.target.value)}
           />
-        </CardPanel>
-      </Card>
+          <Input
+            size="sm"
+            aria-label={t("live.user")}
+            placeholder={t("live.user_placeholder")}
+            className="max-w-xs font-mono"
+            value={user}
+            onChange={(e) => setUser(e.target.value)}
+          />
+        </div>
+        <RulesEditor
+          label={t("live.filters")}
+          rules={rules}
+          onChange={setRules}
+          scopes={["event"]}
+          ops={TAIL_OPS}
+        />
+      </div>
       {status === "error" && (
         <Alert variant="error">
           <AlertTitle>{t("live.error")}</AlertTitle>
           <AlertDescription>{problem ?? t("live.error_body")}</AlertDescription>
         </Alert>
       )}
-      {/* not a live region: the counts change ~10 times a second; the status badge announces state */}
-      <p className="text-muted-foreground text-sm tabular-nums">
-        {t("live.counts", {
-          shown: formatNumber(rows.length),
-          dropped: formatNumber(stats.dropped),
-          sampled: formatNumber(stats.sampled),
-        })}
-        {paused && ` ${t("live.buffering", { n: formatNumber(buffer.current.length) })}`}
-      </p>
-      {rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("live.waiting")}</p>
-      ) : (
-        <EventTable rows={rows} label={t("live.title")} base={base} virtual />
-      )}
-    </div>
+      <div className="flex flex-col gap-2">
+        {/* not a live region: the counts change ~10 times a second; the status badge announces state */}
+        <p className="text-meta text-muted-foreground tabular-nums">
+          {t("live.counts", {
+            shown: formatNumber(rows.length),
+            dropped: formatNumber(stats.dropped),
+            sampled: formatNumber(stats.sampled),
+          })}
+          {paused && ` ${t("live.buffering", { n: formatNumber(buffer.current.length) })}`}
+        </p>
+        {rows.length === 0 ? (
+          <div className="rounded-xl border bg-card">
+            <EmptyState
+              variant="first-run"
+              title={t("live.waiting")}
+              description={t("live.waiting_body")}
+            />
+          </div>
+        ) : (
+          <EventTable rows={rows} label={t("live.title")} base={base} virtual />
+        )}
+      </div>
+    </Page>
   );
 }

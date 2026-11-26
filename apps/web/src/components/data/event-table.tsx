@@ -1,41 +1,31 @@
-// Event rows (events.list, users.timeline, events.tail): time, name, user, context and chosen property columns;
-// a row expands to its full properties. `virtual` (the live tail's 10k-row buffer, 08 §2.3 UP12) renders only the
-// rows in view through `@tanstack/react-virtual` (fixed 36 px rows, spacer rows) and shows the expanded row below.
+// Event rows (events.list, users.timeline, events.tail) in the house table style (DESIGN.md "Tables"): sticky
+// header, 36 px rows (the grid density), the event name first, the user, chosen context and property columns, a
+// muted context summary and a relative time (absolute on hover). A row click, Enter or its details button opens the
+// event in a right-hand drawer (facts, properties, raw JSON, "open in scratchpad"); j/k and arrows move between
+// rows. `virtual` (the live tail's 10k-row buffer, 08 §2.3 UP12) renders only the rows in view through
+// `@tanstack/react-virtual` (fixed 36 px rows, spacer rows).
 import { Link } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { PanelRightOpen } from "lucide-react";
+import { type KeyboardEvent, useRef, useState } from "react";
+import { Facts } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
+import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Sheet,
+  SheetBody,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { type EventRow, showValue } from "@/lib/data";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
-import { JsonView } from "./parts";
-
-/** "Open in scratchpad" for an expanded event (and its session), 08 §13. */
-function EventScratch({ e }: { e: EventRow }) {
-  return (
-    <div className="mb-2 flex flex-wrap gap-2">
-      <OpenInScratchpad kind="event" id={e.uuid} size="xs" label={t("scratch.open_event_in")} />
-      {e.session_id && (
-        <OpenInScratchpad
-          kind="session"
-          id={String(e.session_id)}
-          size="xs"
-          label={t("scratch.open_session_in")}
-        />
-      )}
-    </div>
-  );
-}
+import { cn } from "@/lib/utils";
+import { JsonView, PropList } from "./parts";
 
 export const CONTEXT_COLUMNS = [
   "os",
@@ -60,6 +50,10 @@ function context(e: EventRow): string {
   return [e.os, e.browser, e.country, e.pathname ?? e.screen_name].filter(Boolean).join(" · ");
 }
 
+const TH =
+  "sticky top-0 z-10 h-8 whitespace-nowrap border-b bg-muted px-3 text-start font-medium text-micro text-muted-foreground";
+const TD = "h-(--row-h) max-w-56 truncate px-3";
+
 export function EventTable({
   rows,
   label,
@@ -68,6 +62,7 @@ export function EventTable({
   props = [],
   showUser = true,
   virtual = false,
+  maxHeight = "70vh",
 }: {
   rows: EventRow[];
   label: string;
@@ -79,8 +74,10 @@ export function EventTable({
   showUser?: boolean;
   /** window the rows (large, fast-growing lists) */
   virtual?: boolean;
+  /** the scroll area's height when `virtual` (the header sticks inside it) */
+  maxHeight?: string;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<EventRow | null>(null);
   const span = 4 + (showUser ? 1 : 0) + columns.length + props.length;
   const scroller = useRef<HTMLDivElement>(null);
   const windowed = virtual && rows.length > VIRTUAL_MIN;
@@ -95,130 +92,237 @@ export function EventTable({
   const visible = items ? items.map((it) => rows[it.index]) : rows;
   const padTop = items?.[0]?.start ?? 0;
   const padBottom = items?.length ? v.getTotalSize() - (items[items.length - 1]?.end ?? 0) : 0;
-  const openRow = windowed && open ? rows.find((e) => e.uuid === open) : undefined;
 
-  const table = (
-    <Table aria-label={label} aria-rowcount={windowed ? rows.length + 1 : undefined}>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-8">
-            <span className="sr-only">{t("events.details")}</span>
-          </TableHead>
-          <TableHead>{t("events.time")}</TableHead>
-          <TableHead>{t("events.event")}</TableHead>
-          {showUser && <TableHead>{t("events.user")}</TableHead>}
-          {columns.map((c) => (
-            <TableHead key={c}>{t(`events.col_${c}` as MessageKey)}</TableHead>
-          ))}
-          {props.map((p) => (
-            <TableHead key={p} className="font-mono">
-              {p}
-            </TableHead>
-          ))}
-          <TableHead>{t("events.context")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {padTop > 0 && (
-          <tr aria-hidden style={{ height: padTop }}>
-            <td colSpan={span} />
-          </tr>
-        )}
-        {visible.map((e) => {
-          const expanded = open === e.uuid;
-          return (
-            <Fragment key={e.uuid}>
-              <TableRow style={windowed ? { height: ROW_PX } : undefined}>
-                <TableCell>
+  const onKey = (e: KeyboardEvent<HTMLTableSectionElement>) => {
+    const row = e.target;
+    if (!(row instanceof HTMLTableRowElement)) return;
+    const step =
+      e.key === "j" || e.key === "ArrowDown" ? 1 : e.key === "k" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    let next = step > 0 ? row.nextElementSibling : row.previousElementSibling;
+    while (next && !(next as HTMLElement).dataset.row)
+      next = step > 0 ? next.nextElementSibling : next.previousElementSibling;
+    (next as HTMLElement | null)?.focus();
+  };
+
+  return (
+    <>
+      <div
+        ref={scroller}
+        className="min-w-0 overflow-auto overscroll-contain rounded-xl border bg-card"
+        style={virtual ? { maxHeight } : undefined}
+      >
+        <table
+          aria-label={label}
+          aria-rowcount={windowed ? rows.length + 1 : undefined}
+          className="w-full border-collapse text-body"
+        >
+          <thead>
+            <tr>
+              <th scope="col" className={TH}>
+                {t("events.event")}
+              </th>
+              {showUser && (
+                <th scope="col" className={TH}>
+                  {t("events.user")}
+                </th>
+              )}
+              {columns.map((c) => (
+                <th key={c} scope="col" className={TH}>
+                  {t(`events.col_${c}` as MessageKey)}
+                </th>
+              ))}
+              {props.map((p) => (
+                <th key={p} scope="col" className={cn(TH, "font-mono")}>
+                  {p}
+                </th>
+              ))}
+              <th scope="col" className={TH}>
+                {t("events.context")}
+              </th>
+              <th scope="col" className={cn(TH, "text-end")}>
+                {t("events.time")}
+              </th>
+              <th scope="col" className={cn(TH, "w-10 px-1")}>
+                <span className="sr-only">{t("events.details")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody onKeyDown={onKey}>
+            {padTop > 0 && (
+              <tr aria-hidden style={{ height: padTop }}>
+                <td colSpan={span} />
+              </tr>
+            )}
+            {visible.map((e, i) => (
+              <tr
+                key={e.uuid}
+                data-row
+                tabIndex={i === 0 ? 0 : -1}
+                style={windowed ? { height: ROW_PX } : undefined}
+                onClick={(ev) => {
+                  if ((ev.target as HTMLElement).closest("a, button")) return;
+                  setOpen(e);
+                }}
+                onKeyDown={(ev) => {
+                  if (ev.key === "Enter" && ev.target === ev.currentTarget) {
+                    ev.preventDefault();
+                    setOpen(e);
+                  }
+                }}
+                className="cursor-pointer border-b outline-none last:border-0 hover:bg-muted focus-visible:bg-muted focus-visible:shadow-[inset_2px_0_0_var(--color-brand)]"
+              >
+                <td className={cn(TD, "w-full min-w-40 max-w-0 font-medium")} title={e.event}>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-mono text-mono">{e.event}</span>
+                    {e.is_bot && <StatusBadge tone="warning" label={t("events.bot")} />}
+                  </span>
+                </td>
+                {showUser && (
+                  <td className={cn(TD, "font-mono text-mono")} title={e.distinct_id || e.user_id}>
+                    {e.user_id ? (
+                      <Link
+                        to={`${base}/users/${encodeURIComponent(e.user_id)}` as "/"}
+                        className="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        {e.distinct_id || e.user_id}
+                      </Link>
+                    ) : (
+                      e.distinct_id || "—"
+                    )}
+                  </td>
+                )}
+                {columns.map((c) => {
+                  const val = showValue((e as unknown as Record<string, unknown>)[c]);
+                  return (
+                    <td key={c} className={TD} title={val}>
+                      {val || "—"}
+                    </td>
+                  );
+                })}
+                {props.map((p) => (
+                  <td
+                    key={p}
+                    className={cn(TD, "font-mono text-mono")}
+                    title={showValue(e.properties?.[p])}
+                  >
+                    {showValue(e.properties?.[p]) || "—"}
+                  </td>
+                ))}
+                <td className={cn(TD, "max-w-48 text-muted-foreground")} title={context(e)}>
+                  {context(e) || "—"}
+                </td>
+                <td className="h-(--row-h) whitespace-nowrap px-3 text-end text-muted-foreground">
+                  <Ago iso={e.ts} />
+                </td>
+                <td className="h-(--row-h) px-1 text-end">
                   <Button
                     size="icon-xs"
                     variant="ghost"
-                    aria-expanded={expanded}
+                    aria-haspopup="dialog"
                     aria-label={t("events.toggle", { event: e.event, time: formatDateTime(e.ts) })}
-                    onClick={() => setOpen(expanded ? null : e.uuid)}
+                    onClick={() => setOpen(e)}
                   >
-                    {expanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+                    <PanelRightOpen aria-hidden />
                   </Button>
-                </TableCell>
-                <TableCell className="whitespace-nowrap tabular-nums">
-                  {formatDateTime(e.ts)}
-                </TableCell>
-                <TableCell className="font-mono">
-                  {e.event}
-                  {e.is_bot && (
-                    <Badge variant="warning" className="ms-2">
-                      {t("events.bot")}
-                    </Badge>
-                  )}
-                </TableCell>
-                {showUser && (
-                  <TableCell
-                    className="max-w-48 truncate font-mono"
-                    title={e.distinct_id || e.user_id}
-                  >
-                    {e.user_id ? (
-                      <Link to={`${base}/users/${encodeURIComponent(e.user_id)}` as "/"}>
+                </td>
+              </tr>
+            ))}
+            {padBottom > 0 && (
+              <tr aria-hidden style={{ height: padBottom }}>
+                <td colSpan={span} />
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <EventSheet event={open} base={base} onClose={() => setOpen(null)} />
+    </>
+  );
+}
+
+/** One event in the right-hand drawer: facts, properties, the raw JSON and scratchpad links. */
+export function EventSheet({
+  event: e,
+  base,
+  onClose,
+}: {
+  event: EventRow | null;
+  base: string;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet open={!!e} onOpenChange={(o) => !o && onClose()}>
+      <SheetPopup side="right" className="[--sheet-w:32rem]">
+        {e && (
+          <>
+            <SheetHeader>
+              <SheetTitle className="font-mono">{e.event}</SheetTitle>
+              <SheetDescription>
+                {formatDateTime(e.ts)} · <Ago iso={e.ts} />
+              </SheetDescription>
+            </SheetHeader>
+            <SheetBody className="flex flex-col gap-6">
+              <Facts
+                label={t("events.facts")}
+                items={[
+                  [
+                    t("events.user"),
+                    e.user_id ? (
+                      <Link
+                        key="user"
+                        to={`${base}/users/${encodeURIComponent(e.user_id)}` as "/"}
+                        className="font-mono text-mono hover:underline"
+                        onClick={onClose}
+                      >
                         {e.distinct_id || e.user_id}
                       </Link>
                     ) : (
                       e.distinct_id
-                    )}
-                  </TableCell>
-                )}
-                {columns.map((c) => (
-                  <TableCell
-                    key={c}
-                    className="max-w-48 truncate"
-                    title={showValue((e as unknown as Record<string, unknown>)[c])}
-                  >
-                    {showValue((e as unknown as Record<string, unknown>)[c])}
-                  </TableCell>
-                ))}
-                {props.map((p) => (
-                  <TableCell
-                    key={p}
-                    className="max-w-48 truncate font-mono"
-                    title={showValue(e.properties?.[p])}
-                  >
-                    {showValue(e.properties?.[p])}
-                  </TableCell>
-                ))}
-                <TableCell className="max-w-64 truncate text-muted-foreground" title={context(e)}>
-                  {context(e)}
-                </TableCell>
-              </TableRow>
-              {expanded && !windowed && (
-                <TableRow>
-                  <TableCell colSpan={span}>
-                    <EventScratch e={e} />
-                    <JsonView value={e} label={t("events.details_of", { event: e.event })} />
-                  </TableCell>
-                </TableRow>
+                    ),
+                  ],
+                  [t("events.col_session_id"), mono(e.session_id)],
+                  [t("events.col_os"), e.os],
+                  [t("events.col_browser"), e.browser],
+                  [t("events.col_device_type"), e.device_type],
+                  [t("events.col_country"), [e.city, e.country].filter(Boolean).join(", ") || null],
+                  [t("events.col_pathname"), mono(e.pathname ?? e.screen_name)],
+                  [t("events.col_app_version"), e.app_version],
+                  [t("events.col_lib"), e.lib],
+                ]}
+              />
+              <section className="flex flex-col gap-2">
+                <h3 className="text-section">{t("user.properties")}</h3>
+                <PropList props={e.properties ?? {}} label={t("user.properties")} />
+              </section>
+              <section className="flex flex-col gap-2">
+                <h3 className="text-section">{t("events.raw")}</h3>
+                <JsonView value={e} label={t("events.details_of", { event: e.event })} />
+              </section>
+            </SheetBody>
+            <SheetFooter className="justify-start">
+              <OpenInScratchpad
+                kind="event"
+                id={e.uuid}
+                size="sm"
+                label={t("scratch.open_event_in")}
+              />
+              {e.session_id && (
+                <OpenInScratchpad
+                  kind="session"
+                  id={String(e.session_id)}
+                  size="sm"
+                  label={t("scratch.open_session_in")}
+                />
               )}
-            </Fragment>
-          );
-        })}
-        {padBottom > 0 && (
-          <tr aria-hidden style={{ height: padBottom }}>
-            <td colSpan={span} />
-          </tr>
+            </SheetFooter>
+          </>
         )}
-      </TableBody>
-    </Table>
-  );
-
-  if (!virtual) return table;
-  return (
-    <div className="flex flex-col gap-3">
-      <div ref={scroller} className="max-h-[70vh] overflow-y-auto overscroll-contain">
-        {table}
-      </div>
-      {openRow && (
-        <div>
-          <EventScratch e={openRow} />
-          <JsonView value={openRow} label={t("events.details_of", { event: openRow.event })} />
-        </div>
-      )}
-    </div>
+      </SheetPopup>
+    </Sheet>
   );
 }
+
+const mono = (v: string | null | undefined) =>
+  v ? <span className="break-all font-mono text-mono">{v}</span> : null;

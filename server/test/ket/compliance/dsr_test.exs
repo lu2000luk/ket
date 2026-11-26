@@ -591,6 +591,17 @@ defmodule Ket.Compliance.DSRTest do
       assert {:ok, %{requests: [%{id: ^same}], next: nil}} =
                Ops.run("dsr.list", c.admin, %{env_id: c.env.id, type: "object"})
 
+      # one person's requests (the user page's Privacy panel)
+      assert {:ok, %{requests: [%{id: ^same}]}} =
+               Ops.run("dsr.list", c.admin, %{
+                 env_id: c.env.id,
+                 app_user_id: "u_9",
+                 type: "object"
+               })
+
+      assert {:ok, %{requests: []}} =
+               Ops.run("dsr.list", c.admin, %{env_id: c.env.id, app_user_id: "u_nobody"})
+
       # withdrawing an objection resumes processing: agents need a human
       assert {:ok, %{confirm: :always}} = Ops.fetch("dsr.cancel")
 

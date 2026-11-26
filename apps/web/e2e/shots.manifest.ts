@@ -4,6 +4,7 @@
 // state in the PNG. Area agents add their routes here.
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
 import { insightShots } from "./shots.insights";
+import { liveStream, peopleOps } from "./people.fixtures";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -19,6 +20,8 @@ export interface Shot {
   waitFor?: string;
   /** localStorage entries set before the app loads (sidebar pins, rail, collapsed sections) */
   storage?: Record<string, string>;
+  /** the body of an SSE route (`text/event-stream`, e.g. the live tail), keyed by path suffix */
+  sse?: Record<string, string>;
 }
 
 const env = (slug: string, kind: string) => ({
@@ -27,7 +30,8 @@ const env = (slug: string, kind: string) => ({
   name: slug[0].toUpperCase() + slug.slice(1),
   kind,
 });
-const perms = [...PERMISSIONS];
+// an owner also holds the special permissions (Ket.Authz @specials) that no Op declares, e.g. pii:read
+const perms = [...PERMISSIONS, "pii:read"];
 
 /** A member who can see everything: org acme (Acme Inc) → projects app, web → production, staging, dev. */
 export const ME = {
@@ -233,6 +237,53 @@ export const SHOTS: Shot[] = [
       },
     },
   },
+  ...peopleShots(),
   { area: "gallery", name: "components", route: "/spike/gallery" },
   ...insightShots(ME),
 ];
+
+/** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */
+function peopleShots(): Shot[] {
+  const p = "/acme/app/production";
+  const area = "people";
+  const ops = peopleOps;
+  const u = `${p}/users/usr_01jada`;
+  return [
+    { area, name: "users", route: `${p}/users`, ops },
+    {
+      area,
+      name: "users-empty",
+      route: `${p}/users`,
+      ops: { ...ops, "users.list": { users: [], next: null } },
+    },
+    { area, name: "user-overview", route: u, ops },
+    { area, name: "user-events", route: `${u}?tab=events`, ops },
+    { area, name: "user-identities", route: `${u}?tab=identities`, ops },
+    { area, name: "user-kv", route: `${u}?tab=kv`, ops },
+    { area, name: "user-computed", route: `${u}?tab=computed`, ops },
+    { area, name: "user-behavior", route: `${u}?tab=behavior`, ops },
+    { area, name: "user-flags", route: `${u}?tab=flags`, ops },
+    { area, name: "user-ai", route: `${u}?tab=ai`, ops },
+    { area, name: "user-feedback", route: `${u}?tab=feedback`, ops },
+    { area, name: "user-crashes", route: `${u}?tab=crashes`, ops },
+    { area, name: "user-privacy", route: `${u}?tab=privacy`, ops },
+    { area, name: "explore", route: `${p}/events/explore`, ops },
+    {
+      area,
+      name: "live",
+      route: `${p}/events/live`,
+      ops,
+      sse: { "/events/tail": liveStream },
+      waitFor: "checkout_completed",
+    },
+    { area, name: "definitions", route: `${p}/events/definitions`, ops },
+    { area, name: "definition", route: `${p}/events/definitions/checkout_completed`, ops },
+    { area, name: "properties", route: `${p}/properties`, ops },
+    { area, name: "warnings", route: `${p}/events/warnings`, ops },
+    { area, name: "cohorts", route: `${p}/cohorts`, ops },
+    { area, name: "cohort", route: `${p}/cohorts/coh_pro`, ops },
+    { area, name: "groups", route: `${p}/groups`, ops },
+    { area, name: "group", route: `${p}/groups/company/acme`, ops },
+    { area, name: "user-store", route: `${p}/user-store?user=usr_01jada`, ops },
+  ];
+}

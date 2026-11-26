@@ -38,9 +38,9 @@ describe("/cohorts", () => {
     );
     const { findByRole, findByText, user } = renderRoute(`${base}/cohorts`, { api });
     const table = await findByRole("table", { name: "Cohorts" });
-    expect(within(table).getByRole("link", { name: "Pro users" }).getAttribute("href")).toBe(
-      `${base}/cohorts/coh_pro`,
-    );
+    expect(
+      (await within(table).findByRole("link", { name: "Pro users" })).getAttribute("href"),
+    ).toBe(`${base}/cohorts/coh_pro`);
 
     await user.click(await findByRole("button", { name: "Import CSV" }));
     const dialog = await findByRole("dialog");
@@ -184,7 +184,7 @@ describe("/groups", () => {
     });
     const { findByRole, user } = renderRoute(`${base}/groups`, { api });
     const table = await findByRole("table", { name: "Companies" });
-    expect(within(table).getByText("plan=pro")).toBeTruthy();
+    expect(await within(table).findByText("plan=pro")).toBeTruthy();
     await user.click(within(table).getByRole("link", { name: "acme" }));
     const users = await findByRole("table", { name: "Users" });
     expect(within(users).getByRole("link", { name: "usr_ada" })).toBeTruthy();

@@ -175,12 +175,26 @@ defmodule Ket.Compliance.DSR do
     end
   end
 
-  @doc "A page of `env_id`'s requests, newest first. Filters: `status`, `type`, `limit`, `after`."
+  @doc """
+  A page of `env_id`'s requests, newest first. Filters: `status`, `type`, `subjects` (`[{kind, value}]`, e.g.
+  `[{:user_id, "usr_..."}]`: requests naming any of them, matched by subject hash), `limit`, `after`.
+  """
   @spec list(String.t(), map()) :: {:ok, {[Request.t()], String.t() | nil}} | {:error, Error.t()}
   def list(env_id, filters) do
     q = from(r in Request, where: r.env_id == ^env_id)
     q = if s = filters[:status], do: from(r in q, where: r.status == ^s), else: q
     q = if t = filters[:type], do: from(r in q, where: r.type == ^t), else: q
+
+    q =
+      case filters[:subjects] do
+        [_ | _] = subjects ->
+          hashes = for {k, v} <- subjects, do: Subject.hash(env_id, "#{k}:", v)
+          from(r in q, where: r.subject_hash in ^hashes)
+
+        _ ->
+          q
+      end
+
     Repo.Page.query(q, [desc: :id], filters[:limit], filters[:after])
   end
 

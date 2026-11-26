@@ -1,16 +1,26 @@
-// `/events/definitions/$name` (08 §2.5, 02 §13): one event's definition: description, tags, verified (the edge's
-// `strict_schema` accepts it) and hidden (out of pickers), expected and required properties, and its latest events.
+// `/events/definitions/$name` (08 §2.5, 02 §13): one event's definition as an entity page: the latest events of the
+// name in the main column; the sidebar holds the facts (volume, first and last seen), the definition form
+// (description, tags, verified = the edge's `strict_schema` accepts it, hidden = out of pickers) and the expected
+// and required properties.
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { EventTable } from "@/components/data/event-table";
-import { PageHeader } from "@/components/data/parts";
-import { NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
+import {
+  Delayed,
+  EmptyState,
+  NoAccess,
+  PageSkeleton,
+  QueryError,
+  TableSkeleton,
+} from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
+import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
@@ -45,73 +55,97 @@ function Definition() {
   );
   if (!can(project, "events:read")) return <NoAccess />;
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  if (q.isPending) return <PageSkeleton />;
+  const d = q.data.definition;
+  const expected = q.data.expected_properties ?? [];
+  const required = new Set(q.data.required_properties ?? []);
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <Page>
       <PageHeader
+        breadcrumb={[
+          { label: t("defs.title"), href: `${base}/events/definitions` },
+          { label: name },
+        ]}
         title={<span className="font-mono">{name}</span>}
-        description={
-          q.data ? (
-            t("def.summary", {
-              volume: formatNumber(q.data.definition.volume_30d ?? 0),
-              seen: q.data.definition.last_seen ? formatDateTime(q.data.definition.last_seen) : "—",
-            })
-          ) : (
-            <Skeleton className="h-4 w-64" />
-          )
+        description={d.description || undefined}
+        meta={
+          <>
+            {d.verified && <StatusBadge tone="success" label={t("defs.verified")} />}
+            {d.builtin && <StatusBadge tone="neutral" label={t("defs.builtin")} />}
+            {d.hidden && <StatusBadge tone="neutral" label={t("defs.hidden")} />}
+            <span className="tabular-nums">
+              {t("def.volume", { n: formatNumber(d.volume_30d ?? 0) })}
+            </span>
+            {d.last_seen && (
+              <span>
+                {t("defs.last_seen")} <Ago iso={d.last_seen} className="text-foreground" />
+              </span>
+            )}
+          </>
         }
         actions={
           <Button variant="outline" render={<Link to={`${base}/events/explore` as "/"} />}>
             {t("def.explore")}
+            <ArrowUpRight aria-hidden />
           </Button>
         }
       />
-      {q.isPending ? (
-        <Skeleton className="h-48 w-full" />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <DefinitionForm
-            key={JSON.stringify(q.data.definition)}
-            projectId={project.id}
-            def={q.data.definition}
-            canWrite={can(project, "events:write")}
-          />
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("def.properties")}</CardTitle>
-              <CardDescription>{t("def.properties_body")}</CardDescription>
-            </CardHeader>
-            <CardPanel className="flex flex-wrap gap-1">
-              {(q.data.expected_properties ?? []).length === 0 ? (
-                <p className="text-muted-foreground text-sm">{t("data.none")}</p>
+      <DetailLayout
+        aside={
+          <>
+            <SidePanel title={t("def.facts")}>
+              <Facts
+                items={[
+                  [
+                    t("defs.volume_events"),
+                    <span key="v" className="tabular-nums">
+                      {formatNumber(d.volume_30d ?? 0)}
+                    </span>,
+                  ],
+                  [t("def.first_seen"), d.first_seen && formatDateTime(d.first_seen)],
+                  [t("defs.last_seen"), d.last_seen && formatDateTime(d.last_seen)],
+                ]}
+              />
+            </SidePanel>
+            <DefinitionForm
+              key={JSON.stringify(d)}
+              projectId={project.id}
+              def={d}
+              canWrite={can(project, "events:write")}
+            />
+            <SidePanel title={t("def.properties")}>
+              {expected.length === 0 ? (
+                <p className="text-meta text-muted-foreground">{t("def.no_properties")}</p>
               ) : (
-                (q.data.expected_properties ?? []).map((p) => (
-                  <Badge
-                    key={p}
-                    variant={q.data.required_properties?.includes(p) ? "default" : "outline"}
-                  >
-                    {p}
-                    {q.data.required_properties?.includes(p) && ` · ${t("def.required")}`}
-                  </Badge>
-                ))
+                <ul aria-label={t("def.properties")} className="flex flex-col divide-y">
+                  {expected.map((p) => (
+                    <li key={p} className="flex items-center justify-between gap-2 py-1.5">
+                      <span className="truncate font-mono text-mono">{p}</span>
+                      {required.has(p) && <StatusBadge tone="info" label={t("def.required")} />}
+                    </li>
+                  ))}
+                </ul>
               )}
-            </CardPanel>
-          </Card>
-        </div>
-      )}
-      <section className="flex flex-col gap-2">
-        <h2 className="font-semibold text-lg">{t("def.recent")}</h2>
-        {recent.isPending ? (
-          <Skeleton className="h-32 w-full" />
-        ) : recent.isError ? (
-          <QueryError error={recent.error} retry={() => recent.refetch()} />
-        ) : recent.data.events.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("explore.empty")}</p>
-        ) : (
-          <EventTable rows={recent.data.events} label={t("def.recent")} base={base} />
-        )}
-      </section>
-    </div>
+            </SidePanel>
+          </>
+        }
+      >
+        <Section title={t("def.recent")} description={t("def.recent_body")}>
+          {recent.isPending ? (
+            <Delayed>
+              <TableSkeleton rows={6} />
+            </Delayed>
+          ) : recent.isError ? (
+            <QueryError error={recent.error} retry={() => recent.refetch()} className="" />
+          ) : recent.data.events.length === 0 ? (
+            <EmptyState title={t("def.no_recent")} description={t("def.no_recent_body")} />
+          ) : (
+            <EventTable rows={recent.data.events} label={t("def.recent")} base={base} />
+          )}
+        </Section>
+      </DetailLayout>
+    </Page>
   );
 }
 
@@ -150,49 +184,47 @@ function DefinitionForm({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("def.definition")}</CardTitle>
-      </CardHeader>
-      <CardPanel>
-        <form className="flex flex-col gap-4" onSubmit={submit}>
-          <fieldset disabled={!canWrite} className="flex flex-col gap-4">
-            <Field>
-              <FieldLabel>{t("defs.description")}</FieldLabel>
-              <Textarea name="description" rows={3} defaultValue={def.description ?? ""} />
-            </Field>
-            <Field>
-              <FieldLabel>{t("defs.tags")}</FieldLabel>
-              <Input name="tags" defaultValue={(def.tags ?? []).join(", ")} />
-              <FieldDescription>{t("def.tags_help")}</FieldDescription>
-            </Field>
-            <div className="flex items-center gap-2 text-sm">
-              <Switch
-                checked={verified}
-                onCheckedChange={setVerified}
-                aria-label={t("defs.verified")}
-              />
-              {t("def.verified_help")}
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <Switch checked={hidden} onCheckedChange={setHidden} aria-label={t("defs.hidden")} />
-              {t("def.hidden_help")}
-            </div>
-          </fieldset>
-          {error && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {error}
-            </p>
-          )}
-          {canWrite && (
-            <div>
-              <Button type="submit" loading={save.isPending}>
-                {t("common.save")}
-              </Button>
-            </div>
-          )}
-        </form>
-      </CardPanel>
-    </Card>
+    <SidePanel title={t("def.definition")}>
+      <form className="flex flex-col gap-4" onSubmit={submit}>
+        <fieldset disabled={!canWrite} className="flex flex-col gap-4">
+          <Field>
+            <FieldLabel>
+              {t("defs.description")}{" "}
+              <span className="font-normal text-muted-foreground">{t("form.optional")}</span>
+            </FieldLabel>
+            <Textarea name="description" rows={3} defaultValue={def.description ?? ""} />
+          </Field>
+          <Field>
+            <FieldLabel>{t("defs.tags")}</FieldLabel>
+            <Input name="tags" defaultValue={(def.tags ?? []).join(", ")} />
+            <FieldDescription>{t("def.tags_help")}</FieldDescription>
+          </Field>
+          <Label className="flex items-start gap-2 font-normal text-body">
+            <Switch
+              checked={verified}
+              onCheckedChange={setVerified}
+              aria-label={t("defs.verified")}
+            />
+            <span className="text-muted-foreground">{t("def.verified_help")}</span>
+          </Label>
+          <Label className="flex items-start gap-2 font-normal text-body">
+            <Switch checked={hidden} onCheckedChange={setHidden} aria-label={t("defs.hidden")} />
+            <span className="text-muted-foreground">{t("def.hidden_help")}</span>
+          </Label>
+        </fieldset>
+        {error && (
+          <p role="alert" className="text-body text-destructive-foreground">
+            {error}
+          </p>
+        )}
+        {canWrite && (
+          <div>
+            <Button type="submit" size="sm" loading={save.isPending}>
+              {t("common.save")}
+            </Button>
+          </div>
+        )}
+      </form>
+    </SidePanel>
   );
 }

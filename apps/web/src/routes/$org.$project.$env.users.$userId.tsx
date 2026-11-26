@@ -1,21 +1,36 @@
-// `/users/$userId` (08 §2.5): one end user. Overview (profile, properties with edit, devices, activity), events
-// timeline, identities (distinct and merged ids, merge/unmerge), User Store, cohorts, groups, computed values,
-// behavior vectors and per-user flag overrides (OD-53). Every panel is its own Op; PII-tagged values arrive masked
-// for members without pii:read (OD-26). AI conversations, feedback, crashes, consent and DSR actions join with
-// tracks D/E (see the #100 report).
+// `/users/$userId` (08 §2.5): one end user, Sentry-like (DESIGN.md "Lists → detail"): a header with the label, id
+// and last activity, URL tabs (`?tab=`), and on the overview a main column (activity chart, events by name,
+// devices) beside a 320 px sidebar of facts (profile, properties with edit, cohorts, groups, experiments).
+// Tabs: events timeline, identities (distinct and merged ids, merge/unmerge), User Store, computed values, behavior
+// (vectors, policy assignments with explain), flags (per-user overrides, OD-53), AI conversations, feedback,
+// crashes and privacy (consent decisions, data subject requests, export / erase). Every panel is its own Op;
+// PII-tagged values arrive masked for members without pii:read (OD-26).
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Merge, Pencil, Split } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
+import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
+import { TimeSeries } from "@/components/charts/time-series";
 import { EventTable } from "@/components/data/event-table";
 import { KvPanel } from "@/components/data/kv-panel";
-import { Choice, Confirm, LoadMore, PageHeader, PropList } from "@/components/data/parts";
-import { TimeChart } from "@/components/data/time-chart";
+import { Choice, Confirm, LoadMore, PropList } from "@/components/data/parts";
+import { UserAvatar } from "@/components/data/user-avatar";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { FeedbackList } from "@/components/feedback/parts";
+import { useUrlFilter } from "@/components/filter-bar";
+import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
-import { NoAccess, NotFound, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import {
+  ChartSkeleton,
+  EmptyState,
+  ListSkeleton,
+  NoAccess,
+  NotFound,
+  PageSkeleton,
+  QueryError,
+} from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
+import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
@@ -28,17 +43,18 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  UserAiConversations,
+  UserBehavior,
+  UserCrashes,
+  UserExperiments,
+  UserPrivacy,
+} from "@/components/users/user-panels";
 import { ApiError, useOpMutation, useOpQuery } from "@/lib/api";
 import {
   type Cohort,
@@ -61,7 +77,9 @@ function UserPage() {
   const ctx = Route.useRouteContext();
   const params = Route.useParams();
   const { userId } = params;
-  const { project, env } = ctx;
+  const { org, project, env } = ctx;
+  const base = `/${org.slug}/${project.slug}/${env.slug}`;
+  const [tab, setTab] = useUrlFilter("tab");
   const q = useOpQuery<UserProfile>(
     "users.get",
     { env_id: env.id, user_id: userId },
@@ -72,95 +90,125 @@ function UserPage() {
   const missing = q.error instanceof ApiError && q.error.status === 404;
   if (q.isError && !missing) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (missing && !userId.startsWith("usr_")) return <NotFound />;
+  if (q.isPending) return <PageSkeleton />;
   const user = q.data;
   const id = user?.user_id ?? userId;
+  const label = user ? userLabel(user) : userId;
+  // feedback.list and consent records find a person by app_user_id, a filter that needs pii:read
+  const pii = can(project, "pii:read") && !!user?.app_user_id;
+
+  const tabs: [string, string, boolean][] = [
+    ["overview", t("user.tab_overview"), true],
+    ["events", t("user.tab_events"), true],
+    ["identities", t("user.tab_identities"), true],
+    ["kv", t("user.tab_kv"), true],
+    ["computed", t("user.tab_computed"), can(project, "computed:read")],
+    ["behavior", t("user.tab_behavior"), true],
+    ["flags", t("user.tab_flags"), can(project, "flags:read")],
+    ["ai", t("user.tab_ai"), can(project, "ai:read")],
+    ["feedback", t("fb.title"), pii && can(project, "feedback:read")],
+    ["crashes", t("user.tab_crashes"), can(project, "crashes:read")],
+    [
+      "privacy",
+      t("user.tab_privacy"),
+      can(project, "dsr:read") || (pii && can(project, "compliance:read")),
+    ],
+  ];
+  const shown = tabs.filter(([, , on]) => on);
+  const current = shown.some(([v]) => v === tab) ? (tab as string) : "overview";
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <Page>
       <PageHeader
-        title={user ? userLabel(user) : userId}
-        actions={<OpenInScratchpad kind="user" id={id} />}
+        breadcrumb={[{ label: t("users.title"), href: `${base}/users` }, { label }]}
+        title={
+          <span className="flex min-w-0 items-center gap-3">
+            {user && <UserAvatar user={user} size="lg" />}
+            <span className="min-w-0 break-words">{label}</span>
+          </span>
+        }
         description={
-          user ? (
-            <span className="font-mono">{user.user_id}</span>
-          ) : missing ? (
-            t("user.no_profile")
-          ) : (
-            <Skeleton className="h-4 w-72" />
+          user ? <span className="font-mono text-mono">{user.user_id}</span> : t("user.no_profile")
+        }
+        meta={
+          user && (
+            <>
+              <span>
+                {t("users.last_seen")} <Ago iso={user.last_seen} className="text-foreground" />
+              </span>
+              <span>
+                {t("users.first_seen")} <Ago iso={user.first_seen} className="text-foreground" />
+              </span>
+              <span className="tabular-nums">
+                {t("user.n_events", { n: formatNumber(user.event_count) })}
+              </span>
+              {user.user_id !== userId && <span>{t("user.resolved", { id: userId })}</span>}
+            </>
           )
         }
-      >
-        {user && user.user_id !== userId && (
-          <p className="text-muted-foreground text-sm">{t("user.resolved", { id: userId })}</p>
-        )}
-      </PageHeader>
-      <Tabs defaultValue="overview">
-        <TabsList variant="underline" className="flex-wrap">
-          <TabsTab value="overview">{t("user.tab_overview")}</TabsTab>
-          <TabsTab value="events">{t("user.tab_events")}</TabsTab>
-          <TabsTab value="identities">{t("user.tab_identities")}</TabsTab>
-          <TabsTab value="kv">{t("user.tab_kv")}</TabsTab>
-          {can(project, "cohorts:read") && (
-            <TabsTab value="cohorts">{t("user.tab_cohorts")}</TabsTab>
-          )}
-          <TabsTab value="groups">{t("user.tab_groups")}</TabsTab>
-          {can(project, "computed:read") && (
-            <TabsTab value="computed">{t("user.tab_computed")}</TabsTab>
-          )}
-          <TabsTab value="behavior">{t("user.tab_behavior")}</TabsTab>
-          {can(project, "flags:read") && <TabsTab value="flags">{t("user.tab_flags")}</TabsTab>}
-          {/* feedback.list finds a person by app_user_id, a filter that needs pii:read */}
-          {user?.app_user_id && can(project, "feedback:read") && can(project, "pii:read") && (
-            <TabsTab value="feedback">{t("fb.title")}</TabsTab>
-          )}
+        actions={<OpenInScratchpad kind="user" id={id} />}
+      />
+      <Tabs value={current} onValueChange={(v) => setTab(v === "overview" ? undefined : String(v))}>
+        <TabsList variant="underline" className="w-full justify-start overflow-x-auto border-b">
+          {shown.map(([v, l]) => (
+            <TabsTab key={v} value={v}>
+              {l}
+            </TabsTab>
+          ))}
         </TabsList>
-        <TabsPanel value="overview" className="flex flex-col gap-6 pt-4">
-          {q.isPending ? (
-            <Skeleton className="h-48 w-full" />
+        <TabsPanel value="overview" className="pt-6">
+          {user ? (
+            <Overview ctx={ctx} user={user} />
           ) : (
-            user && <Overview ctx={ctx} user={user} />
+            <EmptyState title={t("user.no_profile")} description={t("user.no_profile_body")} />
           )}
-          <Devices envId={env.id} userId={id} />
         </TabsPanel>
-        <TabsPanel value="events" className="pt-4">
+        <TabsPanel value="events" className="pt-6">
           <Timeline ctx={ctx} userId={id} />
         </TabsPanel>
-        <TabsPanel value="identities" className="pt-4">
+        <TabsPanel value="identities" className="pt-6">
           {user ? (
             <Identities ctx={ctx} user={user} />
           ) : (
-            <p className="text-sm">{t("user.no_profile")}</p>
+            <EmptyState title={t("user.no_profile")} description={t("user.no_profile_body")} />
           )}
         </TabsPanel>
-        <TabsPanel value="kv" className="pt-4">
-          <KvPanel envId={env.id} userId={id} canWrite={can(project, "users:write")} />
+        <TabsPanel value="kv" className="pt-6">
+          <Section title={t("kv.title")} description={t("kv.section_body")}>
+            <KvPanel envId={env.id} userId={id} canWrite={can(project, "users:write")} />
+          </Section>
         </TabsPanel>
-        <TabsPanel value="cohorts" className="pt-4">
-          <UserCohorts ctx={ctx} userId={id} />
-        </TabsPanel>
-        <TabsPanel value="groups" className="pt-4">
-          <UserGroups ctx={ctx} userId={id} />
-        </TabsPanel>
-        <TabsPanel value="computed" className="pt-4">
+        <TabsPanel value="computed" className="pt-6">
           <UserComputed ctx={ctx} userId={id} />
         </TabsPanel>
-        <TabsPanel value="behavior" className="pt-4">
-          <Behavior envId={env.id} userId={id} />
+        <TabsPanel value="behavior" className="pt-6">
+          <UserBehavior ctx={ctx} user={user} userId={id} />
         </TabsPanel>
-        <TabsPanel value="flags" className="pt-4">
+        <TabsPanel value="flags" className="pt-6">
           <FlagOverrides ctx={ctx} userId={id} />
         </TabsPanel>
+        <TabsPanel value="ai" className="pt-6">
+          <UserAiConversations ctx={ctx} userId={id} />
+        </TabsPanel>
         {user?.app_user_id && (
-          <TabsPanel value="feedback" className="pt-4">
-            <FeedbackList
-              input={{ env_id: env.id, app_user_id: user.app_user_id }}
-              linkParams={params}
-              label={t("fb.user_feedback")}
-            />
+          <TabsPanel value="feedback" className="pt-6">
+            <Section title={t("fb.user_feedback")}>
+              <FeedbackList
+                input={{ env_id: env.id, app_user_id: user.app_user_id }}
+                linkParams={params}
+                label={t("fb.user_feedback")}
+              />
+            </Section>
           </TabsPanel>
         )}
+        <TabsPanel value="crashes" className="pt-6">
+          <UserCrashes ctx={ctx} userId={id} />
+        </TabsPanel>
+        <TabsPanel value="privacy" className="pt-6">
+          <UserPrivacy ctx={ctx} user={user} userId={id} label={label} />
+        </TabsPanel>
       </Tabs>
-    </div>
+    </Page>
   );
 }
 
@@ -168,17 +216,7 @@ function UserPage() {
 
 function Overview({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
   const [editing, setEditing] = useState(false);
-  const facts: [string, string][] = [
-    [t("users.first_seen"), user.first_seen ? formatDateTime(user.first_seen) : "—"],
-    [t("users.last_seen"), user.last_seen ? formatDateTime(user.last_seen) : "—"],
-    [t("users.events"), formatNumber(user.event_count)],
-    [t("user.app_user_id"), user.app_user_id ?? "—"],
-    [t("users.country"), user.country ?? "—"],
-    [t("users.os"), user.os ?? "—"],
-    [t("users.app_version"), user.app_version ?? "—"],
-    [t("user.referrer"), user.initial_referring_domain ?? "—"],
-    [t("user.utm_source"), user.initial_utm_source ?? "—"],
-  ];
+  const base = `/${ctx.org.slug}/${ctx.project.slug}/${ctx.env.slug}`;
   // properties are written through a `$set` event, which names the user by an id the app sends
   const writeId: Record<string, string> | null = user.app_user_id
     ? { app_user_id: user.app_user_id }
@@ -187,40 +225,56 @@ function Overview({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
       : null;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("user.profile")}</CardTitle>
-        </CardHeader>
-        <CardPanel>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            {facts.map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-muted-foreground">{k}</dt>
-                <dd className="break-all">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </CardPanel>
-      </Card>
-      <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-2">
-          <div>
-            <CardTitle>{t("user.properties")}</CardTitle>
-            <CardDescription>{t("user.properties_body")}</CardDescription>
-          </div>
-          {can(ctx.project, "users:write") && writeId && (
-            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-              <Pencil aria-hidden />
-              {t("user.edit_properties")}
-            </Button>
+    <DetailLayout
+      aside={
+        <>
+          <SidePanel title={t("user.profile")}>
+            <Facts
+              label={t("user.profile")}
+              items={[
+                [t("user.app_user_id"), mono(user.app_user_id)],
+                [t("users.first_seen"), user.first_seen && formatDateTime(user.first_seen)],
+                [t("users.last_seen"), user.last_seen && formatDateTime(user.last_seen)],
+                [
+                  t("users.events"),
+                  <span key="n" className="tabular-nums">
+                    {formatNumber(user.event_count)}
+                  </span>,
+                ],
+                [t("users.country"), user.country],
+                [t("users.os"), user.os],
+                [t("users.app_version"), mono(user.app_version)],
+                [t("user.referrer"), user.initial_referring_domain],
+                [t("user.utm_source"), user.initial_utm_source],
+              ]}
+            />
+          </SidePanel>
+          <SidePanel
+            title={t("user.properties")}
+            actions={
+              can(ctx.project, "users:write") &&
+              writeId && (
+                <Button size="xs" variant="ghost" onClick={() => setEditing(true)}>
+                  <Pencil aria-hidden />
+                  {t("user.edit_properties")}
+                </Button>
+              )
+            }
+          >
+            <PropList props={user.properties} label={t("user.properties")} />
+          </SidePanel>
+          {can(ctx.project, "cohorts:read") && (
+            <UserCohorts ctx={ctx} userId={user.user_id} base={base} />
           )}
-        </CardHeader>
-        <CardPanel>
-          <PropList props={user.properties} label={t("user.properties")} />
-        </CardPanel>
-      </Card>
-      <Activity envId={ctx.env.id} userId={user.user_id} />
+          <UserGroups ctx={ctx} userId={user.user_id} base={base} />
+          {can(ctx.project, "experiments:read") && can(ctx.project, "flags:read") && (
+            <UserExperiments ctx={ctx} user={user} />
+          )}
+        </>
+      }
+    >
+      <Activity envId={ctx.env.id} userId={user.user_id} base={base} />
+      <Devices envId={ctx.env.id} userId={user.user_id} />
       {writeId && (
         <PropertiesDialog
           open={editing}
@@ -230,9 +284,12 @@ function Overview({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
           properties={user.properties}
         />
       )}
-    </div>
+    </DetailLayout>
   );
 }
+
+const mono = (v: string | null | undefined) =>
+  v ? <span className="break-all font-mono text-mono">{v}</span> : null;
 
 function PropertiesDialog({
   open,
@@ -293,12 +350,12 @@ function PropertiesDialog({
               <Textarea name="value" rows={3} className="font-mono" spellCheck={false} />
               <FieldDescription>{t("user.property_value_help")}</FieldDescription>
             </Field>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-body">
               <input type="checkbox" name="unset" className="size-4" />
               {t("user.property_unset")}
             </label>
             {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
+              <p role="alert" className="text-body text-destructive-foreground">
                 {error}
               </p>
             )}
@@ -315,138 +372,190 @@ function PropertiesDialog({
   );
 }
 
-function Activity({ envId, userId }: { envId: string; userId: string }) {
+interface Counts {
+  events: { event: string; count: number; last_day: string }[];
+  daily: { day: string; count: number }[];
+}
+
+function Activity({ envId, userId, base }: { envId: string; userId: string; base: string }) {
   const [days, setDays] = useState("90");
-  const q = useOpQuery<{
-    events: { event: string; count: number; last_day: string }[];
-    daily: { day: string; count: number }[];
-  }>(
+  const q = useOpQuery<Counts>(
     "users.event_counts",
     { env_id: envId, user_id: userId, days: Number(days) },
     { staleTime: 0 },
   );
+  const cols = {
+    xs: (q.data?.daily ?? []).map((d) => Date.parse(d.day) / 1000),
+    ys: [(q.data?.daily ?? []).map((d) => d.count)],
+    labels: [t("users.events")],
+  };
+  const total = (q.data?.daily ?? []).reduce((s, d) => s + d.count, 0);
+  const windowChoice = (
+    <Choice
+      size="sm"
+      label={t("user.window")}
+      value={days}
+      onChange={setDays}
+      options={["7", "30", "90", "365"].map((d) => ({
+        value: d,
+        label: t("user.days", { n: d }),
+      }))}
+    />
+  );
+  const columns: Column<Counts["events"][number]>[] = [
+    {
+      id: "event",
+      header: t("events.event"),
+      title: (e) => e.event,
+      cell: (e) => (
+        <Link
+          to={`${base}/events/definitions/${encodeURIComponent(e.event)}` as "/"}
+          className="font-mono text-mono hover:underline"
+        >
+          {e.event}
+        </Link>
+      ),
+    },
+    { id: "count", header: t("user.count"), numeric: true, cell: (e) => formatNumber(e.count) },
+    {
+      id: "last_day",
+      header: t("user.last_day"),
+      cell: (e) => <span className="tabular-nums">{e.last_day}</span>,
+    },
+  ];
   return (
-    <Card className="lg:col-span-2">
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
-        <div>
-          <CardTitle>{t("user.activity")}</CardTitle>
-          <CardDescription>{t("user.activity_body")}</CardDescription>
-        </div>
-        <Choice
-          label={t("user.window")}
-          value={days}
-          onChange={setDays}
-          options={["7", "30", "90", "365"].map((d) => ({
-            value: d,
-            label: t("user.days", { n: d }),
-          }))}
-        />
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-4">
-        {q.isPending ? (
-          <Skeleton className="h-40 w-full" />
-        ) : q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : (
-          <>
-            <TimeChart
-              label={t("user.activity_chart")}
-              xLabel={t("user.day")}
-              yLabel={t("users.events")}
-              utc
-              points={q.data.daily.map((d) => ({ x: Date.parse(d.day), y: d.count }))}
+    <>
+      <section aria-label={t("user.activity")}>
+        <div className="rounded-xl border bg-card p-4">
+          {q.isError ? (
+            <QueryError error={q.error} retry={() => q.refetch()} className="" />
+          ) : q.isPending ? (
+            <ChartSkeleton height={200} />
+          ) : cols.xs.length === 0 ? (
+            <EmptyState
+              title={t("user.no_events")}
+              description={t("user.no_events_window")}
+              action={windowChoice}
             />
-            {q.data.events.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t("user.no_events")}</p>
-            ) : (
-              <Table aria-label={t("user.event_counts")}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("events.event")}</TableHead>
-                    <TableHead className="text-end">{t("user.count")}</TableHead>
-                    <TableHead>{t("user.last_day")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {q.data.events.map((e) => (
-                    <TableRow key={e.event}>
-                      <TableCell className="font-mono">{e.event}</TableCell>
-                      <TableCell className="text-end tabular-nums">
-                        {formatNumber(e.count)}
-                      </TableCell>
-                      <TableCell>{e.last_day}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </>
+          ) : (
+            <ChartFrame
+              label={t("user.activity_chart")}
+              title={t("user.activity")}
+              description={t("user.activity_body")}
+              actions={windowChoice}
+              summary={t("user.activity_summary", { n: formatNumber(total), days })}
+              timeZone="UTC"
+              csv={() => ({
+                columns: [t("user.day"), t("users.events")],
+                rows: (q.data?.daily ?? []).map((d) => [d.day, d.count]),
+              })}
+              table={() => (
+                <DataTable
+                  caption={t("user.activity_chart")}
+                  columns={[t("user.day"), t("users.events")]}
+                  rows={(q.data?.daily ?? []).map((d) => [d.day, d.count])}
+                />
+              )}
+            >
+              {(describedBy) => (
+                <TimeSeries
+                  cols={cols}
+                  mode="bar"
+                  height={200}
+                  label={t("user.activity_chart")}
+                  describedBy={describedBy}
+                  interval="day"
+                  timeZone="UTC"
+                />
+              )}
+            </ChartFrame>
+          )}
+        </div>
+      </section>
+      <Section title={t("user.event_counts")}>
+        {q.isError ? null : (
+          <DataGrid
+            id="user-event-counts"
+            controls={false}
+            label={t("user.event_counts")}
+            columns={columns}
+            rows={q.data?.events}
+            rowKey={(e) => e.event}
+            loading={q.isPending}
+            maxHeight="24rem"
+            empty={<EmptyState title={t("user.no_events")} />}
+          />
         )}
-      </CardPanel>
-    </Card>
+      </Section>
+    </>
   );
 }
 
+interface Device {
+  device_id: string;
+  first_seen: string;
+  last_seen: string;
+  event_count: number;
+  os: string | null;
+  os_version: string | null;
+  browser: string | null;
+  device_type: string | null;
+  device_model: string | null;
+  app_version: string | null;
+}
+
 function Devices({ envId, userId }: { envId: string; userId: string }) {
-  const q = useOpQuery<{
-    devices: {
-      device_id: string;
-      first_seen: string;
-      last_seen: string;
-      event_count: number;
-      os: string | null;
-      os_version: string | null;
-      browser: string | null;
-      device_type: string | null;
-      device_model: string | null;
-      app_version: string | null;
-    }[];
-  }>("users.devices", { env_id: envId, user_id: userId });
+  const q = useOpQuery<{ devices: Device[] }>("users.devices", {
+    env_id: envId,
+    user_id: userId,
+  });
+  const columns: Column<Device>[] = [
+    {
+      id: "device",
+      header: t("user.device"),
+      title: (d) => d.device_id,
+      cell: (d) => (
+        <span className="truncate">
+          {[d.device_type, d.device_model].filter(Boolean).join(" · ") || t("user.device_unknown")}
+        </span>
+      ),
+    },
+    {
+      id: "os",
+      header: t("users.os"),
+      cell: (d) => [d.os, d.os_version].filter(Boolean).join(" ") || "—",
+    },
+    { id: "browser", header: t("user.browser"), cell: (d) => d.browser ?? "—" },
+    {
+      id: "app_version",
+      header: t("users.app_version"),
+      cell: (d) => <span className="font-mono text-mono">{d.app_version ?? "—"}</span>,
+    },
+    { id: "last_seen", header: t("users.last_seen"), cell: (d) => <Ago iso={d.last_seen} /> },
+    {
+      id: "events",
+      header: t("users.events"),
+      numeric: true,
+      cell: (d) => formatNumber(d.event_count),
+    },
+  ];
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("user.devices")}</CardTitle>
-      </CardHeader>
-      <CardPanel>
-        {q.isPending ? (
-          <Skeleton className="h-24 w-full" />
-        ) : q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : q.data.devices.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("data.none")}</p>
-        ) : (
-          <Table aria-label={t("user.devices")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("user.device")}</TableHead>
-                <TableHead>{t("users.os")}</TableHead>
-                <TableHead>{t("user.browser")}</TableHead>
-                <TableHead>{t("users.app_version")}</TableHead>
-                <TableHead>{t("users.last_seen")}</TableHead>
-                <TableHead className="text-end">{t("users.events")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {q.data.devices.map((d) => (
-                <TableRow key={d.device_id}>
-                  <TableCell>
-                    {[d.device_type, d.device_model].filter(Boolean).join(" · ") || "—"}
-                    <div className="font-mono text-muted-foreground text-xs">{d.device_id}</div>
-                  </TableCell>
-                  <TableCell>{[d.os, d.os_version].filter(Boolean).join(" ") || "—"}</TableCell>
-                  <TableCell>{d.browser ?? "—"}</TableCell>
-                  <TableCell>{d.app_version ?? "—"}</TableCell>
-                  <TableCell>{formatDateTime(d.last_seen)}</TableCell>
-                  <TableCell className="text-end tabular-nums">
-                    {formatNumber(d.event_count)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardPanel>
-    </Card>
+    <Section title={t("user.devices")} description={t("user.devices_body")}>
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="user-devices"
+          controls={false}
+          label={t("user.devices")}
+          columns={columns}
+          rows={q.data?.devices}
+          rowKey={(d) => d.device_id}
+          loading={q.isPending}
+          empty={<EmptyState title={t("user.no_devices")} />}
+        />
+      )}
+    </Section>
   );
 }
 
@@ -473,32 +582,31 @@ function Timeline({ ctx, userId }: { ctx: Ctx; userId: string }) {
   const rows = q.data?.pages.flatMap((p) => p.events) ?? [];
   const base = `/${ctx.org.slug}/${ctx.project.slug}/${ctx.env.slug}`;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-4">
-        <Field className="w-72">
-          <FieldLabel>{t("user.event_names")}</FieldLabel>
-          <Input
-            value={names}
-            onChange={(e) => setNames(e.target.value)}
-            placeholder="signup, checkout"
-          />
-        </Field>
-        <label className="flex items-center gap-2 pb-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4"
-            checked={bots}
-            onChange={(e) => setBots(e.target.checked)}
-          />
+    <Section title={t("user.timeline")} description={t("user.timeline_body")}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Input
+          size="sm"
+          aria-label={t("user.event_names")}
+          placeholder={t("user.event_names_placeholder")}
+          className="max-w-xs"
+          value={names}
+          onChange={(e) => setNames(e.target.value)}
+        />
+        <Label className="flex items-center gap-2 font-normal text-body">
+          <Switch checked={bots} onCheckedChange={setBots} />
           {t("events.include_bots")}
-        </label>
+        </Label>
       </div>
       {q.isPending ? (
-        <Skeleton className="h-48 w-full" />
+        <ListSkeleton rows={6} />
       ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("user.no_events")}</p>
+        <EmptyState
+          variant={events.length ? "no-results" : "first-run"}
+          title={t("user.no_events")}
+          description={events.length ? t("user.no_events_filtered") : t("user.no_events_body")}
+        />
       ) : (
         <EventTable
           rows={rows}
@@ -509,11 +617,14 @@ function Timeline({ ctx, userId }: { ctx: Ctx; userId: string }) {
         />
       )}
       <LoadMore q={q} />
-    </div>
+    </Section>
   );
 }
 
 // ---- identities ----
+
+type Distinct = UserProfile["distinct_ids"][number];
+type Merged = UserProfile["merged_ids"][number];
 
 function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
   const write = can(ctx.project, "users:write");
@@ -526,105 +637,98 @@ function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
     },
     onError: (e) => toast.error(e),
   });
+  const distinct: Column<Distinct>[] = [
+    {
+      id: "id",
+      header: t("user.distinct_id"),
+      title: (d) => d.distinct_id,
+      cell: (d) => <span className="font-mono text-mono">{d.distinct_id}</span>,
+    },
+    { id: "first", header: t("users.first_seen"), cell: (d) => <Ago iso={d.first_seen} /> },
+    { id: "last", header: t("users.last_seen"), cell: (d) => <Ago iso={d.last_seen} /> },
+    {
+      id: "events",
+      header: t("users.events"),
+      numeric: true,
+      cell: (d) => formatNumber(d.event_count),
+    },
+  ];
+  const merged: Column<Merged>[] = [
+    {
+      id: "id",
+      header: t("user.merged_id"),
+      title: (m) => m.user_id,
+      cell: (m) => <span className="font-mono text-mono">{m.user_id}</span>,
+    },
+    {
+      id: "distinct",
+      header: t("user.distinct_id"),
+      cell: (m) => <span className="font-mono text-mono">{m.distinct_id ?? "—"}</span>,
+    },
+    {
+      id: "reason",
+      header: t("user.reason"),
+      cell: (m) => <StatusBadge tone="neutral" label={m.reason} />,
+    },
+    { id: "at", header: t("user.merged_at"), cell: (m) => <Ago iso={m.merged_at} /> },
+    ...(write
+      ? [
+          {
+            id: "actions",
+            header: <span className="sr-only">{t("data.actions")}</span>,
+            label: t("data.actions"),
+            hideable: false,
+            className: "w-px text-end",
+            cell: (m: Merged) => (
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-label={t("user.unmerge_label", { id: m.user_id })}
+                onClick={() => setUnmerging(m.user_id)}
+              >
+                <Split aria-hidden />
+                {t("user.unmerge")}
+              </Button>
+            ),
+          },
+        ]
+      : []),
+  ];
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("user.distinct_ids")}</CardTitle>
-          <CardDescription>{t("user.distinct_ids_body")}</CardDescription>
-        </CardHeader>
-        <CardPanel>
-          {user.distinct_ids.length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("data.none")}</p>
-          ) : (
-            <Table aria-label={t("user.distinct_ids")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("user.distinct_id")}</TableHead>
-                  <TableHead>{t("users.last_seen")}</TableHead>
-                  <TableHead className="text-end">{t("users.events")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {user.distinct_ids.map((d) => (
-                  <TableRow key={d.distinct_id}>
-                    <TableCell className="font-mono">{d.distinct_id}</TableCell>
-                    <TableCell>{formatDateTime(d.last_seen)}</TableCell>
-                    <TableCell className="text-end tabular-nums">
-                      {formatNumber(d.event_count)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardPanel>
-      </Card>
-      <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-2">
-          <div>
-            <CardTitle>{t("user.merged_ids")}</CardTitle>
-            <CardDescription>{t("user.merged_ids_body")}</CardDescription>
-          </div>
-          {write && (
+    <div className="flex flex-col gap-8">
+      <Section title={t("user.distinct_ids")} description={t("user.distinct_ids_body")}>
+        <DataGrid
+          id="user-distinct-ids"
+          controls={false}
+          label={t("user.distinct_ids")}
+          columns={distinct}
+          rows={user.distinct_ids}
+          rowKey={(d) => d.distinct_id}
+          empty={<EmptyState title={t("user.no_distinct")} />}
+        />
+      </Section>
+      <Section
+        title={t("user.merged_ids")}
+        description={t("user.merged_ids_body")}
+        actions={
+          write && (
             <Button size="sm" variant="outline" onClick={() => setMerging(true)}>
               <Merge aria-hidden />
               {t("user.merge")}
             </Button>
-          )}
-        </CardHeader>
-        <CardPanel>
-          {user.merged_ids.length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("data.none")}</p>
-          ) : (
-            <Table aria-label={t("user.merged_ids")}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("user.merged_id")}</TableHead>
-                  <TableHead>{t("user.reason")}</TableHead>
-                  <TableHead>{t("user.merged_at")}</TableHead>
-                  {write && (
-                    <TableHead>
-                      <span className="sr-only">{t("data.actions")}</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {user.merged_ids.map((m) => (
-                  <TableRow key={m.user_id}>
-                    <TableCell>
-                      <span className="font-mono text-xs">{m.user_id}</span>
-                      {m.distinct_id && (
-                        <div className="font-mono text-muted-foreground text-xs">
-                          {m.distinct_id}
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{m.reason}</Badge>
-                    </TableCell>
-                    <TableCell>{formatDateTime(m.merged_at)}</TableCell>
-                    {write && (
-                      <TableCell className="text-end">
-                        <Button
-                          size="sm"
-                          variant="destructive-outline"
-                          aria-label={t("user.unmerge_label", { id: m.user_id })}
-                          onClick={() => setUnmerging(m.user_id)}
-                        >
-                          <Split aria-hidden />
-                          {t("user.unmerge")}
-                        </Button>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardPanel>
-      </Card>
+          )
+        }
+      >
+        <DataGrid
+          id="user-merged-ids"
+          controls={false}
+          label={t("user.merged_ids")}
+          columns={merged}
+          rows={user.merged_ids}
+          rowKey={(m) => m.user_id}
+          empty={<EmptyState title={t("user.no_merged")} description={t("user.no_merged_body")} />}
+        />
+      </Section>
       <Confirm
         open={!!unmerging}
         onOpenChange={(o) => !o && setUnmerging(null)}
@@ -689,7 +793,7 @@ function MergeDialog({
               />
             </Field>
             {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
+              <p role="alert" className="text-body text-destructive-foreground">
                 {error}
               </p>
             )}
@@ -706,9 +810,9 @@ function MergeDialog({
   );
 }
 
-// ---- cohorts, groups ----
+// ---- cohorts, groups (overview sidebar) ----
 
-function UserCohorts({ ctx, userId }: { ctx: Ctx; userId: string }) {
+function UserCohorts({ ctx, userId, base }: { ctx: Ctx; userId: string; base: string }) {
   const q = useOpQuery<{ cohorts: string[] }>("cohorts.member_of", {
     env_id: ctx.env.id,
     user_id: userId,
@@ -717,68 +821,83 @@ function UserCohorts({ ctx, userId }: { ctx: Ctx; userId: string }) {
     project_id: ctx.project.id,
     limit: 200,
   });
-  const base = `/${ctx.org.slug}/${ctx.project.slug}/${ctx.env.slug}`;
-  if (q.isPending) return <Skeleton className="h-24 w-full" />;
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   const names = new Map((all.data?.cohorts ?? []).map((c) => [c.id, c]));
-  if (q.data.cohorts.length === 0)
-    return <p className="text-muted-foreground text-sm">{t("user.no_cohorts")}</p>;
   return (
-    <ul aria-label={t("user.tab_cohorts")} className="flex flex-col gap-2">
-      {q.data.cohorts.map((id) => (
-        <li key={id} className="flex items-center gap-2">
-          <Link to={`${base}/cohorts/${encodeURIComponent(id)}` as "/"} className="font-medium">
-            {names.get(id)?.name ?? id}
-          </Link>
-          {names.get(id) && (
-            <Badge variant="outline">
-              {t(`cohorts.kind_${names.get(id)?.kind ?? "dynamic"}` as MessageKey)}
-            </Badge>
-          )}
-        </li>
-      ))}
-    </ul>
+    <SidePanel
+      title={t("user.tab_cohorts")}
+      actions={
+        q.data && (
+          <span className="text-meta text-muted-foreground tabular-nums">
+            {formatNumber(q.data.cohorts.length)}
+          </span>
+        )
+      }
+    >
+      {q.isPending ? (
+        <ListSkeleton rows={2} />
+      ) : q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : q.data.cohorts.length === 0 ? (
+        <p className="text-meta text-muted-foreground">{t("user.no_cohorts")}</p>
+      ) : (
+        <ul aria-label={t("user.tab_cohorts")} className="flex flex-col gap-1">
+          {q.data.cohorts.map((id) => {
+            const c = names.get(id);
+            return (
+              <li key={id} className="flex min-w-0 items-center justify-between gap-2 py-0.5">
+                <Link
+                  to={`${base}/cohorts/${encodeURIComponent(id)}` as "/"}
+                  className="truncate font-medium hover:underline"
+                >
+                  {c?.name ?? id}
+                </Link>
+                {c && (
+                  <span className="shrink-0 text-meta text-muted-foreground">
+                    {t(`cohorts.kind_${c.kind}` as MessageKey)}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </SidePanel>
   );
 }
 
-function UserGroups({ ctx, userId }: { ctx: Ctx; userId: string }) {
+function UserGroups({ ctx, userId, base }: { ctx: Ctx; userId: string; base: string }) {
   const q = useOpQuery<{
     groups: { group_type: string; group_key: string; last_seen: string; event_count: number }[];
   }>("groups.of_user", { env_id: ctx.env.id, user_id: userId });
-  const base = `/${ctx.org.slug}/${ctx.project.slug}/${ctx.env.slug}`;
-  if (q.isPending) return <Skeleton className="h-24 w-full" />;
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.data.groups.length === 0)
-    return <p className="text-muted-foreground text-sm">{t("user.no_groups")}</p>;
   return (
-    <Table aria-label={t("user.tab_groups")}>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{t("groups.type")}</TableHead>
-          <TableHead>{t("groups.key")}</TableHead>
-          <TableHead>{t("users.last_seen")}</TableHead>
-          <TableHead className="text-end">{t("users.events")}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {q.data.groups.map((g) => (
-          <TableRow key={`${g.group_type}:${g.group_key}`}>
-            <TableCell>{g.group_type}</TableCell>
-            <TableCell className="font-mono">
+    <SidePanel title={t("user.tab_groups")}>
+      {q.isPending ? (
+        <ListSkeleton rows={2} />
+      ) : q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : q.data.groups.length === 0 ? (
+        <p className="text-meta text-muted-foreground">{t("user.no_groups")}</p>
+      ) : (
+        <ul aria-label={t("user.tab_groups")} className="flex flex-col gap-1">
+          {q.data.groups.map((g) => (
+            <li
+              key={`${g.group_type}:${g.group_key}`}
+              className="flex min-w-0 items-center justify-between gap-2 py-0.5"
+            >
               <Link
                 to={
                   `${base}/groups/${encodeURIComponent(g.group_type)}/${encodeURIComponent(g.group_key)}` as "/"
                 }
+                className="truncate font-mono text-mono hover:underline"
               >
                 {g.group_key}
               </Link>
-            </TableCell>
-            <TableCell>{formatDateTime(g.last_seen)}</TableCell>
-            <TableCell className="text-end tabular-nums">{formatNumber(g.event_count)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+              <span className="shrink-0 text-meta text-muted-foreground">{g.group_type}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SidePanel>
   );
 }
 
@@ -795,38 +914,44 @@ function UserComputed({ ctx, userId }: { ctx: Ctx; userId: string }) {
     env_id: ctx.env.id,
     limit: 200,
   });
-  if (q.isPending) return <Skeleton className="h-24 w-full" />;
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  const defs = q.data.pages.flatMap((p) => p.definitions).filter((d) => d.scope === "user");
-  if (defs.length === 0)
-    return <p className="text-muted-foreground text-sm">{t("user.no_computed")}</p>;
+  const defs = q.data?.pages.flatMap((p) => p.definitions).filter((d) => d.scope === "user");
+  const columns: Column<ComputedDef>[] = [
+    {
+      id: "key",
+      header: t("kv.key"),
+      title: (d) => d.description ?? d.key,
+      className: "w-auto max-w-64",
+      cell: (d) => <span className="font-mono text-mono">{d.key}</span>,
+    },
+    {
+      id: "value",
+      header: t("kv.value"),
+      className: "w-full max-w-0",
+      cell: (d) => <ComputedValue ctx={ctx} userId={userId} def={d} />,
+    },
+  ];
   return (
-    <div className="flex flex-col gap-2">
-      <Table aria-label={t("user.tab_computed")}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("kv.key")}</TableHead>
-            <TableHead>{t("kv.value")}</TableHead>
-            <TableHead>{t("user.updated")}</TableHead>
-            {can(ctx.project, "computed:write") && (
-              <TableHead>
-                <span className="sr-only">{t("data.actions")}</span>
-              </TableHead>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {defs.map((d) => (
-            <ComputedRow key={d.key} ctx={ctx} userId={userId} def={d} />
-          ))}
-        </TableBody>
-      </Table>
+    <Section title={t("user.tab_computed")} description={t("user.computed_body")}>
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="user-computed"
+          controls={false}
+          label={t("user.tab_computed")}
+          columns={columns}
+          rows={q.isPending ? undefined : defs}
+          rowKey={(d) => d.key}
+          loading={q.isPending}
+          empty={<EmptyState title={t("user.no_computed")} />}
+        />
+      )}
       <LoadMore q={q} />
-    </div>
+    </Section>
   );
 }
 
-function ComputedRow({ ctx, userId, def }: { ctx: Ctx; userId: string; def: ComputedDef }) {
+function ComputedValue({ ctx, userId, def }: { ctx: Ctx; userId: string; def: ComputedDef }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const pencil = useRef<HTMLButtonElement>(null);
@@ -838,11 +963,7 @@ function ComputedRow({ ctx, userId, def }: { ctx: Ctx; userId: string; def: Comp
   // shortcut: one computed.get per user-scoped definition (no batch read Op yet); add one if this tab gets slow
   const q = useOpQuery<{ value: unknown; updated_at: string | null; version: number | null }>(
     "computed.get",
-    {
-      env_id: ctx.env.id,
-      key: def.key,
-      user_id: userId,
-    },
+    { env_id: ctx.env.id, key: def.key, user_id: userId },
   );
   const set = useOpMutation("computed.set", {
     onSuccess: () => {
@@ -852,136 +973,77 @@ function ComputedRow({ ctx, userId, def }: { ctx: Ctx; userId: string; def: Comp
     onError: (e) => toast.error(e),
   });
   const write = can(ctx.project, "computed:write");
+  if (editing)
+    return (
+      <form
+        className="flex items-center gap-2"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            close();
+          }
+        }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          set.mutate({
+            env_id: ctx.env.id,
+            key: def.key,
+            user_id: userId,
+            value: parseValue(text),
+          });
+        }}
+      >
+        <Input
+          size="sm"
+          className="font-mono"
+          aria-label={t("user.computed_value", { key: def.key })}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          autoFocus
+        />
+        <Button type="submit" size="xs" loading={set.isPending}>
+          {t("common.save")}
+        </Button>
+        <Button type="button" size="xs" variant="ghost" onClick={close}>
+          {t("common.cancel")}
+        </Button>
+      </form>
+    );
   return (
-    <TableRow>
-      <TableCell className="font-mono" title={def.description ?? undefined}>
-        {def.key}
-      </TableCell>
-      <TableCell className="max-w-96 font-mono">
-        {editing ? (
-          <form
-            className="flex gap-2"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.stopPropagation();
-                close();
-              }
-            }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              set.mutate({
-                env_id: ctx.env.id,
-                key: def.key,
-                user_id: userId,
-                value: parseValue(text),
-              });
-            }}
-          >
-            <Input
-              aria-label={t("user.computed_value", { key: def.key })}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              autoFocus
-            />
-            <Button type="submit" size="sm" loading={set.isPending}>
-              {t("common.save")}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={close}>
-              {t("common.cancel")}
-            </Button>
-          </form>
-        ) : q.isPending ? (
-          <Skeleton className="h-4 w-24" />
-        ) : (
-          <span className="block truncate" title={showValue(q.data?.value)}>
-            {showValue(q.data?.value)}
-          </span>
-        )}
-      </TableCell>
-      <TableCell>{q.data?.updated_at ? formatDateTime(q.data.updated_at) : "—"}</TableCell>
-      {write && (
-        <TableCell className="text-end">
-          {!editing && (
-            <Button
-              ref={pencil}
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t("user.computed_edit", { key: def.key })}
-              onClick={() => {
-                setText(
-                  q.data?.value === undefined || q.data.value === null
-                    ? ""
-                    : JSON.stringify(q.data.value),
-                );
-                setEditing(true);
-              }}
-            >
-              <Pencil aria-hidden />
-            </Button>
-          )}
-        </TableCell>
+    <span className="flex min-w-0 items-center gap-3">
+      {q.isPending ? (
+        <Skeleton className="h-3.5 w-24" />
+      ) : (
+        <span className="truncate font-mono text-mono" title={showValue(q.data?.value)}>
+          {showValue(q.data?.value) || "—"}
+        </span>
       )}
-    </TableRow>
-  );
-}
-
-// ---- behavior ----
-
-function Behavior({ envId, userId }: { envId: string; userId: string }) {
-  const q = useOpQuery<{
-    vectors: {
-      space_key: string;
-      cluster: number;
-      current: boolean;
-      model_version: number;
-      window_end: string;
-      top: { dim: string; value: number }[];
-    }[];
-  }>("behavior.vector_get", { env_id: envId, user_id: userId });
-  if (q.isPending) return <Skeleton className="h-24 w-full" />;
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.data.vectors.length === 0)
-    return <p className="text-muted-foreground text-sm">{t("user.no_behavior")}</p>;
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      {q.data.vectors.map((v) => (
-        <Card key={v.space_key}>
-          <CardHeader>
-            <CardTitle className="font-mono">{v.space_key}</CardTitle>
-            <CardDescription>
-              {t("user.behavior_meta", {
-                cluster: v.cluster || "—",
-                version: v.model_version,
-                at: formatDateTime(v.window_end),
-              })}
-              {!v.current && (
-                <Badge variant="warning" className="ms-2">
-                  {t("user.behavior_stale")}
-                </Badge>
-              )}
-            </CardDescription>
-          </CardHeader>
-          <CardPanel>
-            <Table aria-label={t("user.behavior_top", { space: v.space_key })}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("user.dimension")}</TableHead>
-                  <TableHead className="text-end">{t("user.value")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {v.top.map((d) => (
-                  <TableRow key={d.dim}>
-                    <TableCell className="font-mono">{d.dim}</TableCell>
-                    <TableCell className="text-end tabular-nums">{d.value.toFixed(2)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardPanel>
-        </Card>
-      ))}
-    </div>
+      {q.data?.updated_at && (
+        <span className="shrink-0 text-meta text-muted-foreground">
+          <Ago iso={q.data.updated_at} />
+        </span>
+      )}
+      {write && (
+        <Button
+          ref={pencil}
+          size="icon-xs"
+          variant="ghost"
+          className="ms-auto"
+          aria-label={t("user.computed_edit", { key: def.key })}
+          title={t("user.computed_edit", { key: def.key })}
+          onClick={() => {
+            setText(
+              q.data?.value === undefined || q.data.value === null
+                ? ""
+                : JSON.stringify(q.data.value),
+            );
+            setEditing(true);
+          }}
+        >
+          <Pencil aria-hidden />
+        </Button>
+      )}
+    </span>
   );
 }
 
@@ -1005,6 +1067,7 @@ interface FlagLite {
 
 function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
   const write = can(ctx.project, "flags:write");
+  const base = `/${ctx.org.slug}/${ctx.project.slug}/${ctx.env.slug}`;
   const q = useOpQuery<{ overrides: Override[] }>("flags.list_user_overrides", {
     env_id: ctx.env.id,
     user_id: userId,
@@ -1032,89 +1095,101 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
   const overridable = all.filter((f) => f.allow_user_overrides !== false);
   const chosen = all.find((f) => f.key === flag);
   const variants = (chosen?.variants ?? []).map((v) => v.key).filter((k): k is string => !!k);
+  const columns: Column<Override>[] = [
+    {
+      id: "flag",
+      header: t("user.flag"),
+      title: (o) => o.flag_key,
+      cell: (o) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <Link
+            to={`${base}/flags/${encodeURIComponent(o.flag_key)}` as "/"}
+            className="truncate font-mono text-mono hover:underline"
+          >
+            {o.flag_key}
+          </Link>
+          {o.ignored && <StatusBadge tone="warning" label={t("user.override_ignored")} />}
+        </span>
+      ),
+    },
+    {
+      id: "variant",
+      header: t("user.variant"),
+      cell: (o) => <span className="font-mono text-mono">{o.variant ?? "—"}</span>,
+    },
+    {
+      id: "expires",
+      header: t("user.expires"),
+      cell: (o) =>
+        o.expires_at ? <Ago iso={new Date(o.expires_at).toISOString()} /> : t("user.never"),
+    },
+    {
+      id: "source",
+      header: t("user.source"),
+      cell: (o) => <span className="font-mono text-mono">{o.source ?? "—"}</span>,
+    },
+    ...(write
+      ? [
+          {
+            id: "actions",
+            header: <span className="sr-only">{t("data.actions")}</span>,
+            label: t("data.actions"),
+            hideable: false,
+            className: "w-px text-end",
+            cell: (o: Override) => (
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-label={t("user.override_clear_label", { flag: o.flag_key })}
+                loading={clear.isPending && clear.variables?.key === o.flag_key}
+                onClick={() =>
+                  clear.mutate({ env_id: ctx.env.id, key: o.flag_key, user_id: userId })
+                }
+              >
+                {t("user.override_clear")}
+              </Button>
+            ),
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <div className="flex flex-col gap-4">
-      {q.isPending ? (
-        <Skeleton className="h-24 w-full" />
-      ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : q.data.overrides.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("user.no_overrides")}</p>
-      ) : (
-        <Table aria-label={t("user.overrides")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("user.flag")}</TableHead>
-              <TableHead>{t("user.variant")}</TableHead>
-              <TableHead>{t("user.expires")}</TableHead>
-              <TableHead>{t("user.source")}</TableHead>
-              {write && (
-                <TableHead>
-                  <span className="sr-only">{t("data.actions")}</span>
-                </TableHead>
-              )}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {q.data.overrides.map((o) => (
-              <TableRow key={o.flag_key}>
-                <TableCell className="font-mono">
-                  {o.flag_key}
-                  {o.ignored && (
-                    <Badge variant="warning" className="ms-2">
-                      {t("user.override_ignored")}
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell className="font-mono">{o.variant ?? "—"}</TableCell>
-                <TableCell>
-                  {o.expires_at
-                    ? formatDateTime(new Date(o.expires_at).toISOString())
-                    : t("user.never")}
-                </TableCell>
-                <TableCell className="font-mono text-xs">{o.source ?? "—"}</TableCell>
-                {write && (
-                  <TableCell className="text-end">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      aria-label={t("user.override_clear_label", { flag: o.flag_key })}
-                      loading={clear.isPending && clear.variables?.key === o.flag_key}
-                      onClick={() =>
-                        clear.mutate({ env_id: ctx.env.id, key: o.flag_key, user_id: userId })
-                      }
-                    >
-                      {t("user.override_clear")}
-                    </Button>
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+    <div className="flex flex-col gap-8">
+      <Section title={t("user.overrides")} description={t("user.overrides_body")}>
+        {q.isError ? (
+          <QueryError error={q.error} retry={() => q.refetch()} className="" />
+        ) : (
+          <DataGrid
+            id="user-overrides"
+            controls={false}
+            label={t("user.overrides")}
+            columns={columns}
+            rows={q.data?.overrides}
+            rowKey={(o) => o.flag_key}
+            loading={q.isPending}
+            empty={<EmptyState title={t("user.no_overrides")} />}
+          />
+        )}
+      </Section>
       {write && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("user.override_add")}</CardTitle>
-            <CardDescription>{t("user.override_add_body")}</CardDescription>
-          </CardHeader>
-          <CardPanel>
-            <form
-              className="flex flex-wrap items-end gap-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const hours = Number(ttl);
-                set.mutate({
-                  env_id: ctx.env.id,
-                  key: flag,
-                  user_id: userId,
-                  variant,
-                  ...(hours > 0 ? { ttl_ms: hours * 3_600_000 } : {}),
-                });
-              }}
-            >
+        <Section title={t("user.override_add")} description={t("user.override_add_body")}>
+          <form
+            className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const hours = Number(ttl);
+              set.mutate({
+                env_id: ctx.env.id,
+                key: flag,
+                user_id: userId,
+                variant,
+                ...(hours > 0 ? { ttl_ms: hours * 3_600_000 } : {}),
+              });
+            }}
+          >
+            <Field className="w-64">
+              <FieldLabel>{t("user.flag")}</FieldLabel>
               <Choice
                 label={t("user.flag")}
                 value={flag}
@@ -1126,30 +1201,40 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
                   value: f.key,
                   label: f.name ? `${f.name} (${f.key})` : f.key,
                 }))}
-                className="min-w-48"
+                className="w-full"
               />
+            </Field>
+            <Field className="w-40">
+              <FieldLabel>{t("user.variant")}</FieldLabel>
               <Choice
                 label={t("user.variant")}
                 value={variant}
                 onChange={setVariant}
                 options={variants.map((v) => ({ value: v, label: v }))}
+                className="w-full"
               />
-              <Field className="w-32">
-                <FieldLabel>{t("user.ttl_hours")}</FieldLabel>
-                <Input
-                  type="number"
-                  min={0}
-                  max={8760}
-                  value={ttl}
-                  onChange={(e) => setTtl(e.target.value)}
-                />
-              </Field>
-              <Button type="submit" disabled={!flag || !variant} loading={set.isPending}>
-                {t("user.override_set_button")}
-              </Button>
-            </form>
-          </CardPanel>
-        </Card>
+            </Field>
+            <Field className="w-36">
+              <FieldLabel>{t("user.ttl_hours")}</FieldLabel>
+              <Input
+                type="number"
+                min={0}
+                max={8760}
+                placeholder={t("user.never")}
+                value={ttl}
+                onChange={(e) => setTtl(e.target.value)}
+              />
+            </Field>
+            <Button
+              type="submit"
+              disabled={!flag || !variant}
+              title={!flag || !variant ? t("user.override_needs") : undefined}
+              loading={set.isPending}
+            >
+              {t("user.override_set_button")}
+            </Button>
+          </form>
+        </Section>
       )}
     </div>
   );
