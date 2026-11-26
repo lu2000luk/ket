@@ -112,6 +112,55 @@ defmodule Ket.Agent.Run do
 
   def handle_call(:get, _from, state), do: {:reply, {:ok, state.run}, state, @idle_ms}
 
+  def handle_call({:decide, _id, _decision, _opts}, _from, %{run: %{status: s}} = state)
+      when s not in [:awaiting_approval, :awaiting_input],
+      do:
+        {:reply, {:error, Error.new(:conflict, "the run is not waiting for a decision")}, state,
+         @idle_ms}
+
+  def handle_call({:decide, id, decision, opts}, _from, state) do
+    case decide(state, id, decision, opts) do
+      {:ok, state} -> {:reply, {:ok, state.run}, state, @idle_ms}
+      {:error, _} = e -> {:reply, e, state, @idle_ms}
+    end
+  end
+
+  def handle_call({:undo, _id, _member}, _from, %{run: %{status: :running}} = state),
+    do: {:reply, {:error, busy()}, state, @idle_ms}
+
+  def handle_call({:undo, id, member}, _from, state) do
+    with {:ok, p} <- Tools.proposal(id),
+         true <-
+           p.run_id == state.run.id ||
+             {:error, Error.new(:not_found, "no such change in this run")},
+         {:ok, r} <- Tools.undo(ctx(state, p.call_id), p, member) do
+      status = if r["ok"], do: "undone", else: "undo_failed"
+
+      state =
+        persist(
+          state,
+          [
+            {"proposal.resolved",
+             %{
+               "proposal_id" => id,
+               "call_id" => p.call_id,
+               "status" => status,
+               "undo_proposal_id" => r["undo_proposal_id"],
+               "summary" => r["summary"],
+               "ok" => r["ok"],
+               "undo_available" => false,
+               "ms" => r["ms"]
+             }}
+          ],
+          %{}
+        )
+
+      {:reply, {:ok, state.run}, state, @idle_ms}
+    else
+      {:error, _} = e -> {:reply, e, state, @idle_ms}
+    end
+  end
+
   @impl true
   def handle_info(:step, %{run: %{status: :running}, task: nil} = state) do
     case limit_reached(state) do
@@ -302,16 +351,21 @@ defmodule Ket.Agent.Run do
     end
   end
 
-  defp one_call({id, name, args}, {st, evs, pend, ask}, n) do
-    ctx = %{
+  # what `Ket.Agent.Tools` needs for one call (`call_id` binds its card to the call)
+  defp ctx(st, call_id),
+    do: %{
       run: st.run,
       actor: %{st.actor | request_id: "#{st.run.id}:#{st.run.last_seq}"},
       index: st.index,
       production: st.env == nil or st.env.kind == :production,
       results: st.results,
       evidence: st.evidence,
-      next_ref: map_size(st.results) + 1
+      next_ref: map_size(st.results) + 1,
+      call_id: call_id
     }
+
+  defp one_call({id, name, args}, {st, evs, pend, ask}, n) do
+    ctx = ctx(st, id)
 
     st = %{st | repeats: Map.update(st.repeats, :erlang.phash2({name, args}), 1, &(&1 + 1))}
 
@@ -374,55 +428,152 @@ defmodule Ket.Agent.Run do
   defp resolve_pending(nil, _payload), do: {[], []}
 
   defp resolve_pending(%{"turn" => n} = p, payload) do
-    calls =
-      for c <- p["calls"] || [] do
-        content =
-          if payload == :cancelled,
-            do: "not applied: the member cancelled the run",
-            else: "not applied: the member replied instead of approving this change"
+    calls = not_applied(p["calls"] || [], payload)
 
-        {c["call_id"],
-         %{
-           "ok" => false,
-           "content" => content,
-           "summary" => "not approved",
-           "code" => "not_approved"
-         }}
-      end
-
-    ask =
-      case p["ask"] do
-        %{"call_id" => id} when payload == :cancelled ->
-          [
-            {id,
-             %{
-               "ok" => false,
-               "content" => "the member cancelled the run",
-               "summary" => "cancelled"
-             }}
-          ]
-
-        %{"call_id" => id} ->
-          [
-            {id,
-             %{
-               "ok" => true,
-               "content" => "the member answered: " <> (payload["text"] || ""),
-               "summary" => "answered"
-             }}
-          ]
-
-        _ ->
-          []
-      end
-
-    for {id, r} <- calls ++ ask, reduce: {[], []} do
+    for {id, r} <- calls ++ answer(p["ask"], payload), reduce: {[], []} do
       {evs, msgs} ->
         payload = Map.merge(r, %{"call_id" => id, "turn" => n, "ms" => 0})
 
         {evs ++ [{"tool.result", payload}],
          msgs ++ [%{"role" => "tool", "tool_call_id" => id, "content" => r["content"]}]}
     end
+  end
+
+  # the undecided cards: withdrawn, and answered not applied
+  defp not_applied(calls, payload) do
+    open = for c <- calls, c["status"] in [nil, "pending"], do: c
+    cancelled = payload == :cancelled
+
+    open
+    |> Enum.map(& &1["proposal_id"])
+    |> Enum.filter(&is_binary/1)
+    |> Tools.withdraw(if cancelled, do: "run cancelled", else: "answered by a message")
+
+    content =
+      if cancelled,
+        do: "not applied: the member cancelled the run",
+        else: "not applied: the member replied instead of approving this change"
+
+    for c <- open,
+        do:
+          {c["call_id"],
+           %{
+             "ok" => false,
+             "content" => content,
+             "summary" => "not approved",
+             "code" => "not_approved"
+           }}
+  end
+
+  defp answer(ask, payload) do
+    case ask do
+      %{"call_id" => id} when payload == :cancelled ->
+        [
+          {id,
+           %{
+             "ok" => false,
+             "content" => "the member cancelled the run",
+             "summary" => "cancelled"
+           }}
+        ]
+
+      %{"call_id" => id} ->
+        [
+          {id,
+           %{
+             "ok" => true,
+             "content" => "the member answered: " <> (payload["text"] || ""),
+             "summary" => "answered"
+           }}
+        ]
+
+      _ ->
+        []
+    end
+  end
+
+  # -- approvals (07 §5.7, #111) ------------------------------------------------------------------------------------
+
+  # the member's decision on one pending card; once no card (and no question) is left the run goes on
+  defp decide(state, id, decision, opts) do
+    pending = state.run.pending || %{}
+    calls = pending["calls"] || []
+    open = Enum.find(calls, &(&1["proposal_id"] == id and &1["status"] == "pending"))
+
+    with %{} = call <-
+           open || {:error, Error.new(:not_found, "no pending change #{inspect(id)} here")},
+         :ok <- typed(call, decision, opts[:confirm], state.env),
+         {:ok, _} <- Tools.decide(opts.member, state.run.org_id, id, decision, opts[:note]) do
+      {r, undo, status} = outcome(state, call, decision, opts[:note])
+      {state, ev, msg} = result(state, call["call_id"], pending["turn"], r)
+      calls = Enum.map(calls, &mark(&1, id, status))
+
+      resolved =
+        {"proposal.resolved",
+         %{
+           "proposal_id" => id,
+           "call_id" => call["call_id"],
+           "status" => status,
+           "summary" => r["summary"],
+           "ok" => r["ok"],
+           "undo_available" => undo != nil,
+           "ms" => r["ms"]
+         }}
+
+      {:ok, after_decision(append(state, [msg]), ev ++ [resolved], pending, calls)}
+    end
+  end
+
+  defp outcome(state, call, :approve, _note) do
+    {r, undo} = Tools.apply_call(ctx(state, call["call_id"]), call)
+    {r, undo, if(r["ok"], do: "applied", else: "failed")}
+  end
+
+  defp outcome(_state, _call, :reject, note), do: {rejected(note), nil, "rejected"}
+
+  defp mark(%{"proposal_id" => id} = call, id, status), do: Map.put(call, "status", status)
+  defp mark(call, _id, _status), do: call
+
+  defp after_decision(state, events, pending, calls) do
+    if pending["ask"] != nil or Enum.any?(calls, &(&1["status"] == "pending")) do
+      persist(state, events, %{pending: Map.put(pending, "calls", calls)})
+    else
+      state =
+        persist(state, events ++ [{"run.status", %{"status" => "running"}}], %{
+          status: :running,
+          pending: nil,
+          error: nil,
+          completed_at: nil
+        })
+
+      send(self(), :step)
+      %{state | segment_ms: now_ms(), repeats: %{}}
+    end
+  end
+
+  # an irreversible change is approved by typing the environment's slug (07 §5.7 I-risk cards)
+  defp typed(%{"policy" => "card_typed"}, :approve, confirm, env) do
+    if env != nil and confirm == env.slug,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(:invalid_input, "type the environment slug to approve this change", %{
+           expected: env && env.slug
+         })}
+  end
+
+  defp typed(_call, _decision, _confirm, _env), do: :ok
+
+  defp rejected(note) do
+    reason = if note in [nil, ""], do: "", else: ": " <> String.slice(note, 0, 500)
+
+    %{
+      "ok" => false,
+      "content" => "not applied: rejected by the member" <> reason,
+      "summary" => "rejected",
+      "code" => "rejected",
+      "ms" => 0
+    }
   end
 
   defp fail(state, %Error{} = e) do

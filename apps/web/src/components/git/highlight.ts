@@ -72,7 +72,10 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  * left (e.g. `javascript:` links). shortcut: no inline HTML (GitHub allows a safe subset); allow DOMPurify's
  * defaults through if READMEs need `<details>` or `<img>` tags.
  */
-export async function renderMarkdown(text: string, noLinks = false): Promise<string> {
+export async function renderMarkdown(
+  text: string,
+  opts: { images?: boolean; links?: boolean } = {},
+): Promise<string> {
   const [{ Marked }, { default: DOMPurify }] = await Promise.all([
     import("marked"),
     import("dompurify"),
@@ -85,9 +88,14 @@ export async function renderMarkdown(text: string, noLinks = false): Promise<str
       if ((tok.type === "link" || tok.type === "image") && !safeHref(tok.href)) tok.href = "";
     },
   });
-  // noLinks: model-written text (report narratives) shows link text only and no images, so nothing loads or leaks
+  // links: false — model-written text (report narratives) shows link text only and no images, so nothing loads or leaks
+  // images: false — the agent's text never loads remote images (07 §5.14: no exfiltration through image URLs)
   return DOMPurify.sanitize(
     await md.parse(text),
-    noLinks ? { FORBID_TAGS: ["a", "img"], KEEP_CONTENT: true } : {},
+    opts.links === false
+      ? { FORBID_TAGS: ["a", "img"], KEEP_CONTENT: true }
+      : opts.images === false
+        ? { FORBID_TAGS: ["img"] }
+        : {},
   );
 }

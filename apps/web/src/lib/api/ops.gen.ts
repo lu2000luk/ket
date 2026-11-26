@@ -4,11 +4,14 @@ export const OPS = {
   "admin.health": ["GET", "/orgs/{org_id}/admin/health", "Instance health: node, cluster, readiness, job queues"],
   "agent.events_list": ["GET", "/environments/{env_id}/agent/runs/{run_id}/events", "Read an agent run's events"],
   "agent.messages_send": ["POST", "/environments/{env_id}/agent/runs/{run_id}/messages", "Send a message to an agent run"],
+  "agent.proposals_decide": ["POST", "/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/decide", "Approve or reject an agent's proposed change"],
+  "agent.proposals_undo": ["POST", "/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/undo", "Undo a change an agent applied"],
   "agent.results_get": ["GET", "/environments/{env_id}/agent/runs/{run_id}/results/{ref}", "Read a stored result of an agent run"],
   "agent.runs_cancel": ["POST", "/environments/{env_id}/agent/runs/{run_id}/cancel", "Cancel an agent run"],
   "agent.runs_create": ["POST", "/environments/{env_id}/agent/runs", "Start an agent run"],
   "agent.runs_get": ["GET", "/environments/{env_id}/agent/runs/{run_id}", "Get an agent run"],
   "agent.runs_list": ["GET", "/environments/{env_id}/agent/runs", "List agent runs"],
+  "agent.runs_update": ["PATCH", "/environments/{env_id}/agent/runs/{run_id}", "Rename or share an agent run"],
   "agent.settings_get": ["GET", "/environments/{env_id}/agent/settings", "Get the agent's Fast and Smart models"],
   "agent.settings_update": ["PUT", "/environments/{env_id}/agent/settings", "Set the agent's Fast and Smart models"],
   "ai_aliases.create": ["POST", "/projects/{project_id}/ai/aliases", "Create an AI model alias"],
@@ -668,4 +671,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["agent:admin","agent:read","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","artifacts:read","artifacts:write","audit:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","users:delete","users:read","users:write"] as const;

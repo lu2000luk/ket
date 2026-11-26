@@ -947,3 +947,239 @@ defmodule Ket.Ops.Agent.SettingsUpdate do
     end
   end
 end
+
+defmodule Ket.Ops.Agent.ProposalsDecide do
+  @moduledoc "Op `agent.proposals_decide` (07 §5.7, #111: approval cards; human only)."
+  alias Ket.Ops.Agent.Schemas
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AgentProposalsDecideInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        run_id: %Schema{type: :string, description: "`agr_...`"},
+        proposal_id: %Schema{type: :string, description: "`prp_...` of a pending card"},
+        decision: %Schema{type: :string, enum: ["approve", "reject"]},
+        note: %Schema{
+          type: :string,
+          maxLength: 500,
+          description: "why (told to the agent on reject)"
+        },
+        confirm: %Schema{
+          type: :string,
+          maxLength: 200,
+          description: "the environment slug, typed to approve an irreversible change"
+        }
+      },
+      required: [:env_id, :run_id, :proposal_id, :decision],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "agent.proposals_decide",
+    summary: "Approve or reject an agent's proposed change",
+    description: """
+    The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent
+    on the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the
+    environment slug) and records how to undo it; reject answers the agent "not applied" with the note. Once no
+    card of the turn is pending, the run continues with the results. Member dashboard sessions only: models, keys
+    and tokens cannot decide.
+    """,
+    permission: "agent:write",
+    scope: :environment,
+    input: Input,
+    output: Schemas.Run,
+    http:
+      {:post, "/api/v1/environments/:env_id/agent/runs/:run_id/proposals/:proposal_id/decide"},
+    risk: :write,
+    toolset: :agent,
+    exposure: [:rest],
+    examples: [
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          run_id: "agr_01h455vb4pex5vsknk084sn02q",
+          proposal_id: "prp_01h455vb4pex5vsknk084sn02q",
+          decision: "approve"
+        },
+        output: Schemas.run_example(%{turns: 2, tool_calls: 2, last_seq: 12}),
+        note: "approve a card"
+      }
+    ]
+
+  @impl true
+  def prepare(actor, input, opts) do
+    decision = if input.decision == "approve", do: :approve, else: :reject
+    extra = %{note: input.note, confirm: input.confirm}
+
+    with {:ok, run} <-
+           Ket.Agent.decide(
+             actor,
+             opts[:target],
+             input.run_id,
+             input.proposal_id,
+             decision,
+             extra
+           ),
+         do: {:ok, Keyword.put(opts, :result, run)}
+  end
+
+  @impl true
+  def run(actor, input, opts) do
+    case opts[:result] do
+      nil ->
+        with {:ok, opts} <- prepare(actor, input, opts), do: run(actor, input, opts)
+
+      run ->
+        {:ok, Schemas.run_view(run),
+         %{
+           run_id: [nil, run.id],
+           proposal_id: [nil, input.proposal_id],
+           decision: [nil, input.decision]
+         }}
+    end
+  end
+end
+
+defmodule Ket.Ops.Agent.ProposalsUndo do
+  @moduledoc "Op `agent.proposals_undo` (07 §5.7 undo, #111; human only)."
+  alias Ket.Ops.Agent.Schemas
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AgentProposalsUndoInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        run_id: %Schema{type: :string, description: "`agr_...`"},
+        proposal_id: %Schema{type: :string, description: "`prp_...` of an applied card"}
+      },
+      required: [:env_id, :run_id, :proposal_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "agent.proposals_undo",
+    summary: "Undo a change an agent applied",
+    description: """
+    Reverts an applied card of the member's agent run (07 §5.7): its inverse call, recorded when it was applied
+    (a create is archived or deleted, an archive restored, a soft delete restored within its window), runs as a new
+    card approved by this request, and the original becomes undone. Refused for changes that cannot be undone, ones
+    already undone and while the run is working. Member dashboard sessions only.
+    """,
+    permission: "agent:write",
+    scope: :environment,
+    input: Input,
+    output: Schemas.Run,
+    http: {:post, "/api/v1/environments/:env_id/agent/runs/:run_id/proposals/:proposal_id/undo"},
+    risk: :write,
+    toolset: :agent,
+    exposure: [:rest],
+    examples: [
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          run_id: "agr_01h455vb4pex5vsknk084sn02q",
+          proposal_id: "prp_01h455vb4pex5vsknk084sn02q"
+        },
+        output: Schemas.run_example(%{status: "completed", turns: 3, last_seq: 15}),
+        note: "undo an applied change"
+      }
+    ]
+
+  @impl true
+  def prepare(actor, input, opts) do
+    with {:ok, run} <- Ket.Agent.undo(actor, opts[:target], input.run_id, input.proposal_id),
+         do: {:ok, Keyword.put(opts, :result, run)}
+  end
+
+  @impl true
+  def run(actor, input, opts) do
+    case opts[:result] do
+      nil ->
+        with {:ok, opts} <- prepare(actor, input, opts), do: run(actor, input, opts)
+
+      run ->
+        {:ok, Schemas.run_view(run),
+         %{run_id: [nil, run.id], proposal_id: [nil, input.proposal_id]}}
+    end
+  end
+end
+
+defmodule Ket.Ops.Agent.RunsUpdate do
+  @moduledoc "Op `agent.runs_update` (07 §5.13 run header: rename, share)."
+  alias Ket.Ops.Agent.Schemas
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AgentRunsUpdateInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        run_id: %Schema{type: :string, description: "`agr_...`"},
+        title: %Schema{type: :string, minLength: 1, maxLength: 200},
+        shared: %Schema{
+          type: :boolean,
+          description: "true: every project member with agent:read sees the run"
+        }
+      },
+      required: [:env_id, :run_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "agent.runs_update",
+    summary: "Rename or share an agent run",
+    description: """
+    Changes the member's own agent run: title (the history shows it) and shared (true lets every project member
+    with agent:read read the run and its events; only the owner can still message it). Omitted fields keep their
+    value.
+    """,
+    permission: "agent:read",
+    scope: :environment,
+    input: Input,
+    output: Schemas.Run,
+    http: {:patch, "/api/v1/environments/:env_id/agent/runs/:run_id"},
+    risk: :write,
+    toolset: :agent,
+    exposure: [:rest, :mcp],
+    examples: [
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          run_id: "agr_01h455vb4pex5vsknk084sn02q",
+          shared: true
+        },
+        output: Schemas.run_example(%{status: "completed", shared: true}),
+        note: "share a run"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    attrs = input |> Ket.Op.params() |> Map.take([:title, :shared])
+
+    with {:ok, run} <- Ket.Agent.update(actor, opts[:target], input.run_id, attrs) do
+      changes =
+        attrs |> Map.new(fn {k, v} -> {k, [nil, v]} end) |> Map.put(:run_id, [nil, run.id])
+
+      {:ok, Schemas.run_view(run), changes}
+    end
+  end
+end

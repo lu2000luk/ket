@@ -1,10 +1,11 @@
 defmodule Ket.Agent.ToolsTest do
   # #110 review fixes: auto mode honours `confirm`, the untrusted wrapper cannot be closed by the data and also
   # wraps result_get pages, and malformed agent_plan input does not crash the run process.
-  use ExUnit.Case, async: true
+  use Ket.RepoCase, async: true
 
   alias Ket.Agent.Tools
   alias Ket.Ops.Catalog
+  alias Ket.Ops.Proposals.Proposal
 
   defp ctx(mode, index, results \\ %{}),
     do: %{
@@ -19,9 +20,24 @@ defmodule Ket.Agent.ToolsTest do
   test "auto mode proposes a confirm-marked write instead of applying it" do
     {:ok, _, op} = Catalog.fetch("flags.archive")
     assert op.risk == :write and op.confirm == :destructive
+    {:ok, org} = Ket.Tenancy.create_org(%{slug: "t", name: "T"})
+    {:ok, prj} = Ket.Tenancy.create_project(%{org_id: org.id, slug: "p", name: "P"})
+    mem = Repo.insert!(%Ket.Tenancy.Member{email: "m@b.c"})
+    actor = %Ket.Actor{kind: :agent, id: nil, org_id: org.id, on_behalf_of: mem.id}
+    run = %{mode: :auto, id: nil, org_id: org.id, project_id: prj.id, env_id: nil}
+    c = %{ctx(:auto, %{"flags_archive" => op}) | run: run, actor: actor}
 
-    assert {:pending, %{"op" => "flags.archive", "risk" => "write"}} =
-             Tools.execute(ctx(:auto, %{"flags_archive" => op}), "flags_archive", %{"key" => "x"})
+    # #111: the call becomes an approval card (an action_proposals row) with its undo
+    assert {:pending,
+            %{
+              "op" => "flags.archive",
+              "risk" => "write",
+              "proposal_id" => id,
+              "undo" => "inverse"
+            }} =
+             Tools.execute(c, "flags_archive", %{"key" => "x"})
+
+    assert %Proposal{status: :pending, source: :agent, policy: :card} = Repo.get!(Proposal, id)
   end
 
   test "result_get pages are wrapped and data cannot close the untrusted block" do

@@ -3,6 +3,7 @@
 // server (a value or a function of the input). Unmocked Ops answer 501, so a missing fixture shows as an error
 // state in the PNG. Area agents add their routes here.
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
+import { AGENT_SHOTS } from "./agent-fixtures";
 import { AI_OBS_SHOTS } from "./ai-obs.fixtures";
 import { FLAG_SHOTS } from "./flags.fixtures";
 import { liveStream, peopleOps } from "./people.fixtures";
@@ -264,6 +265,7 @@ export const SHOTS: Shot[] = [
   ...SETTINGS_SHOTS_3,
   ...shareShots,
   ...reportShots,
+  ...AGENT_SHOTS,
 ];
 
 /** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */

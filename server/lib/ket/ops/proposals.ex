@@ -51,7 +51,9 @@ defmodule Ket.Ops.Proposals do
 
   @doc """
   Stores a pending proposal: `attrs` `tool` (the called Op's name), `op` (the gated `%Ket.Op{}`), `args` (the
-  call's arguments), `target` (the gated Op's `Ket.Ops` target, or nil), `policy`, `dry_run` (map), `source`.
+  call's arguments), `target` (the gated Op's `Ket.Ops` target, or nil), `policy`, `dry_run` (map), `source`; for
+  the agent (#111) also `run_id`, `call_id`, `undo_of` (the proposal an undo reverts) and `ttl` (seconds, default
+  600: an agent card waits as long as its run).
   """
   @spec create(Actor.t(), map()) :: {:ok, Proposal.t()} | {:error, Error.t()}
   def create(%Actor{} = actor, attrs) do
@@ -63,6 +65,9 @@ defmodule Ket.Ops.Proposals do
       project_id: t.project_id,
       env_id: t.env_id,
       source: attrs[:source] || :mcp,
+      run_id: attrs[:run_id],
+      call_id: attrs[:call_id],
+      undo_of: attrs[:undo_of],
       actor_key_id: actor.key_id,
       requested_for: member_of(actor),
       tool: attrs.tool,
@@ -73,7 +78,7 @@ defmodule Ket.Ops.Proposals do
       risk: attrs.op.risk,
       policy: attrs.policy,
       status: :pending,
-      expires_at: DateTime.add(now, @ttl)
+      expires_at: DateTime.add(now, attrs[:ttl] || @ttl)
     }
     |> Ecto.Changeset.change()
     |> Repo.insert()
@@ -347,6 +352,49 @@ defmodule Ket.Ops.Proposals do
 
     Repo.update_all(from(x in Proposal, where: x.id == ^id),
       set: [status: status, result: stored, updated_at: DateTime.utc_now()]
+    )
+
+    :ok
+  end
+
+  # --- agent cards (#111) -------------------------------------------------------------------------------------
+
+  @doc "Stores the inverse call of applied proposal `id` (its `op` and `input`), what an undo runs."
+  @spec set_undo(String.t(), map()) :: :ok
+  def set_undo(id, %{} = undo) do
+    Repo.update_all(from(x in Proposal, where: x.id == ^id),
+      set: [undo: undo, updated_at: DateTime.utc_now()]
+    )
+
+    :ok
+  end
+
+  @doc "Applied proposal `id` was reverted by its undo: `applied → undone` (once)."
+  @spec mark_undone(String.t()) :: :ok | {:error, Error.t()}
+  def mark_undone(id) do
+    case Repo.update_all(from(x in Proposal, where: x.id == ^id and x.status == :applied),
+           set: [status: :undone, updated_at: DateTime.utc_now()]
+         ) do
+      {1, _} -> :ok
+      _ -> {:error, Error.new(:conflict, "the change is no longer applied")}
+    end
+  end
+
+  @doc "Pending proposals `ids` the member answered otherwise (a new message, a cancel): `pending → rejected`."
+  @spec withdraw([String.t()], String.t()) :: :ok
+  def withdraw([], _note), do: :ok
+
+  def withdraw(ids, note) do
+    now = DateTime.utc_now()
+
+    Repo.update_all(from(x in Proposal, where: x.id in ^ids and x.status == :pending),
+      set: [
+        status: :rejected,
+        decided_via: "agent",
+        decision_note: note,
+        decided_at: now,
+        updated_at: now
+      ]
     )
 
     :ok

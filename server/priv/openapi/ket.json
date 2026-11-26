@@ -44800,7 +44800,7 @@
           }
         ],
         "x-ket-permission": "insights:write",
-        "x-ket-risk": "write",
+        "x-ket-risk": "egress",
         "x-ket-scope": "environment"
       }
     },
@@ -58325,7 +58325,7 @@
         ],
         "x-ket-idempotent": true,
         "x-ket-permission": "insights:write",
-        "x-ket-risk": "write",
+        "x-ket-risk": "egress",
         "x-ket-scope": "environment"
       }
     },
@@ -85653,6 +85653,134 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/undo": {
+      "post": {
+        "callbacks": {},
+        "description": "Reverts an applied card of the member's agent run (07 §5.7): its inverse call, recorded when it was applied\n(a create is archived or deleted, an archive restored, a soft delete restored within its window), runs as a new\ncard approved by this request, and the original becomes undone. Refused for changes that cannot be undone, ones\nalready undone and while the run is working. Member dashboard sessions only.\n",
+        "operationId": "agent.proposals_undo",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`agr_...`",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`agr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`prp_...` of an applied card",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "description": "`prp_...` of an applied card",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "undo an applied change",
+                    "value": {
+                      "budget_micros": 2000000,
+                      "cache_read_tokens": 0,
+                      "completed_at": null,
+                      "cost_micros": 0,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "id": "agr_01h455vb4pex5vsknk084sn02q",
+                      "input_tokens": 0,
+                      "inserted_at": "2026-11-25T10:00:00.000000Z",
+                      "kind": "chat",
+                      "last_seq": 15,
+                      "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+                      "mode": "propose",
+                      "model_alias": "ket.agent.smart",
+                      "model_mode": "smart",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "output_tokens": 0,
+                      "pending": null,
+                      "plan_first": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "shared": false,
+                      "status": "completed",
+                      "title": "Which flags changed this week?",
+                      "tool_calls": 0,
+                      "turns": 3,
+                      "updated_at": "2026-11-25T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRun"
+                }
+              }
+            },
+            "description": "Undo a change an agent applied"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Undo a change an agent applied",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "proposal_id": "prp_01h455vb4pex5vsknk084sn02q",
+              "run_id": "agr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "undo an applied change"
+          }
+        ],
+        "x-ket-permission": "agent:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/ai/prompts/{prompt}/versions": {
       "get": {
         "callbacks": {},
@@ -88160,6 +88288,149 @@
         ],
         "x-ket-permission": "agent:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the member's own agent run: title (the history shows it) and shared (true lets every project member\nwith agent:read read the run and its events; only the owner can still message it). Omitted fields keep their\nvalue.\n",
+        "operationId": "agent.runs_update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`agr_...`",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`agr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "shared": {
+                    "description": "true: every project member with agent:read sees the run",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Agent.RunsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "share a run",
+                    "value": {
+                      "budget_micros": 2000000,
+                      "cache_read_tokens": 0,
+                      "completed_at": null,
+                      "cost_micros": 0,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "id": "agr_01h455vb4pex5vsknk084sn02q",
+                      "input_tokens": 0,
+                      "inserted_at": "2026-11-25T10:00:00.000000Z",
+                      "kind": "chat",
+                      "last_seq": 2,
+                      "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+                      "mode": "propose",
+                      "model_alias": "ket.agent.smart",
+                      "model_mode": "smart",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "output_tokens": 0,
+                      "pending": null,
+                      "plan_first": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "shared": true,
+                      "status": "completed",
+                      "title": "Which flags changed this week?",
+                      "tool_calls": 0,
+                      "turns": 0,
+                      "updated_at": "2026-11-25T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRun"
+                }
+              }
+            },
+            "description": "Rename or share an agent run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rename or share an agent run",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "run_id": "agr_01h455vb4pex5vsknk084sn02q",
+              "shared": true
+            },
+            "note": "share a run"
+          }
+        ],
+        "x-ket-permission": "agent:read",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -116424,6 +116695,176 @@
         "x-ket-permission": "surveys:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/decide": {
+      "post": {
+        "callbacks": {},
+        "description": "The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent\non the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the\nenvironment slug) and records how to undo it; reject answers the agent \"not applied\" with the note. Once no\ncard of the turn is pending, the run continues with the results. Member dashboard sessions only: models, keys\nand tokens cannot decide.\n",
+        "operationId": "agent.proposals_decide",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`agr_...`",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "`agr_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`prp_...` of a pending card",
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "description": "`prp_...` of a pending card",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "description": "the environment slug, typed to approve an irreversible change",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "decision": {
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "note": {
+                    "description": "why (told to the agent on reject)",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "decision"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Agent.ProposalsDecide.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "approve a card",
+                    "value": {
+                      "budget_micros": 2000000,
+                      "cache_read_tokens": 0,
+                      "completed_at": null,
+                      "cost_micros": 0,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "id": "agr_01h455vb4pex5vsknk084sn02q",
+                      "input_tokens": 0,
+                      "inserted_at": "2026-11-25T10:00:00.000000Z",
+                      "kind": "chat",
+                      "last_seq": 12,
+                      "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+                      "mode": "propose",
+                      "model_alias": "ket.agent.smart",
+                      "model_mode": "smart",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "output_tokens": 0,
+                      "pending": null,
+                      "plan_first": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "shared": false,
+                      "status": "running",
+                      "title": "Which flags changed this week?",
+                      "tool_calls": 2,
+                      "turns": 2,
+                      "updated_at": "2026-11-25T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRun"
+                }
+              }
+            },
+            "description": "Approve or reject an agent's proposed change"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Approve or reject an agent's proposed change",
+        "tags": [
+          "agent"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "decision": "approve",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "proposal_id": "prp_01h455vb4pex5vsknk084sn02q",
+              "run_id": "agr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "approve a card"
+          }
+        ],
+        "x-ket-permission": "agent:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/deploy-requests/{id}/approve": {

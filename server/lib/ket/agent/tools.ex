@@ -17,8 +17,9 @@ defmodule Ket.Agent.Tools do
   | `auto` | runs | runs (non-production env) | pending |
   | `dry_run` | runs | runs with `dry_run: true` (refused if the Op cannot simulate) | same |
 
-  A pending call waits for the member (the run goes `awaiting_approval`); a call the model makes with
-  `dry_run: true` on an Op that supports it always runs. `ops_call` is judged by the Op it calls. A result over
+  A pending call is an approval card the member decides (#111; the run goes `awaiting_approval`); in auto mode a
+  write the Ops gate still guards (a project-wide Op counts as production) becomes one too. A call the model makes
+  with `dry_run: true` on an Op that supports it always runs. `ops_call` is judged by the Op it calls. A result over
   16 000 characters is stored as a result handle (`res_<n>`) and the model gets its start plus the ref.
   Op results reach the model wrapped in `<untrusted source="<op>">` (07 §5.14). The renderer tools (`sql_query`,
   `insights_query`, `insights_transforms_test`) always store their result as a handle and draw it as a UiBlock;
@@ -192,7 +193,7 @@ defmodule Ket.Agent.Tools do
   `results` (stored handles), `next_ref` (the next handle number). Returns:
 
     * `{:done, %{ok, content, summary, ms, result_ref?, stored?}}` — the tool ran (or was refused)
-    * `{:pending, %{op, input, risk}}` — needs the member's approval
+    * `{:pending, %{proposal_id, op, input, risk, policy, dry_run, undo}}` — an approval card (`action_proposals`)
     * `{:ask, %{text, choices, allow_free_text}}` — `agent_ask`
     * `{:plan, items}` — `agent_plan`
   """
@@ -541,22 +542,35 @@ defmodule Ket.Agent.Tools do
     do: refused(:unsupported_feature, "#{op.name} cannot be simulated, and this run is a dry run")
 
   # 07 §5.7: auto applies only W Ops with `confirm: :never` (or `:production`, which a non-production env does not
-  # trigger: the 07 §4.7 gate in `Ket.Ops`); anything else confirm-marked becomes a proposal
+  # trigger: the 07 §4.7 gate in `Ket.Ops`); anything else confirm-marked becomes a proposal. The Ops gate still
+  # wants a human for some (a project-wide Op counts as production): those become cards too
   defp write(:auto, %{production: false} = ctx, %{risk: :write, confirm: c} = op, args)
-       when c in [:never, :production],
-       do: run_op(ctx, op, args)
+       when c in [:never, :production] do
+    case run_op(ctx, op, args) do
+      {:done, %{"code" => "confirmation_required"}} -> propose(ctx, op, args)
+      done -> done
+    end
+  end
 
-  defp write(_mode, _ctx, op, args),
-    do: {:pending, %{"op" => op.name, "input" => args, "risk" => to_string(op.risk)}}
+  defp write(_mode, ctx, op, args), do: propose(ctx, op, args)
 
   @doc false
-  # runs an Op as the run's agent actor (also for #111's approved proposals)
+  # runs an Op as the run's agent actor
   def run_op(ctx, op, args) do
+    {r, _result, _args} = run_raw(ctx, op, args, [])
+    r
+  end
+
+  # `{tool result, Ket.Ops.run/4 result, the arguments with the run's defaults}`; `opts` reach `Ket.Ops.run/4`
+  defp run_raw(ctx, op, args, opts) do
     args = defaults(op, ctx, args)
     t0 = System.monotonic_time(:millisecond)
-    result = replayed(op) || ops().run(op.name, ctx.actor, args, [])
+    result = replayed(op) || ops().run(op.name, ctx.actor, args, opts)
     ms = System.monotonic_time(:millisecond) - t0
+    {format(ctx, op, args, result, ms), result, args}
+  end
 
+  defp format(ctx, op, args, result, ms) do
     case result do
       {:ok, out} ->
         {:done, r} = stored(ctx, op, out, ms)
@@ -587,6 +601,169 @@ defmodule Ket.Agent.Tools do
   end
 
   defp replayed(_op), do: nil
+
+  # -- proposals (07 §5.7, #111) ------------------------------------------------------------------------------------
+
+  @preview_max 64_000
+  @card_ttl 24 * 3600
+
+  # a change waiting for the member: an `action_proposals` card with the Op's dry run when it has one
+  defp propose(ctx, op, args) do
+    preview = if op.dry_run, do: preview(ctx, op, args)
+    policy = if op.risk == :irreversible, do: :card_typed, else: :card
+
+    attrs = %{
+      tool: op.name,
+      op: op,
+      args: args,
+      target: %{org_id: ctx.run.org_id, project_id: ctx.run.project_id, env_id: ctx.run.env_id},
+      policy: policy,
+      dry_run: preview || %{},
+      source: :agent,
+      run_id: ctx.run.id,
+      call_id: ctx[:call_id],
+      ttl: @card_ttl
+    }
+
+    case proposals().create(ctx.actor, attrs) do
+      {:ok, p} ->
+        {:pending,
+         %{
+           "proposal_id" => p.id,
+           "op" => op.name,
+           "input" => args,
+           "risk" => to_string(op.risk),
+           "policy" => to_string(policy),
+           "dry_run" => preview,
+           "undo" => undo_kind(op)
+         }}
+
+      {:error, %Error{} = e} ->
+        {:done, Map.put(error_result(e), "ms", 0)}
+    end
+  end
+
+  # the Op's own simulation (its `changes` / diff), kept small; nil when it fails
+  defp preview(ctx, op, args) do
+    case ops().run(op.name, ctx.actor, defaults(op, ctx, Map.put(args, "dry_run", true)), []) do
+      {:ok, out} ->
+        out = catalog().json(out)
+        if byte_size(Jason.encode!(out)) > @preview_max, do: %{"truncated" => true}, else: out
+
+      {:error, _} ->
+        nil
+    end
+  end
+
+  @doc "How an Op's change is undone (07 §5.7): `inverse`, `soft_delete`, `none` or `irreversible`."
+  def undo_kind(%{undo: {:inverse, _}}), do: "inverse"
+  def undo_kind(%{undo: u}) when u in [:soft_delete, :irreversible], do: Atom.to_string(u)
+  def undo_kind(_op), do: "none"
+
+  @doc """
+  Applies pending call `call` (its card approved by the member): claims the proposal for these arguments, runs the
+  Op as the agent with it, records the outcome and the inverse call. Returns `{result, undo | nil}`.
+  """
+  @spec apply_call(map(), map()) :: {map(), map() | nil}
+  def apply_call(ctx, %{"proposal_id" => id, "input" => args}) do
+    with {:ok, p} <- proposals().fetch(id),
+         {:ok, op} <- fetch_op(p.op),
+         {:ok, p} <- proposals().claim(p, ctx.actor, proposals().digest(args)) do
+      {{:done, r}, result, full} = run_raw(ctx, op, args, proposal: p)
+      proposals().finish(p, result)
+      undo = applied_undo(op, full, result)
+      if undo, do: proposals().set_undo(p.id, undo)
+      {r, undo}
+    else
+      {:error, %Error{} = e} -> {Map.put(error_result(e), "ms", 0), nil}
+    end
+  end
+
+  defp applied_undo(op, args, {:ok, out}), do: inverse(op, args, out)
+  defp applied_undo(_op, _args, _result), do: nil
+
+  @doc """
+  Reverts applied proposal `p` of this run for `member`: a new card for the inverse call (`undo_of`), approved by
+  the member's click, applied as the agent; the original becomes `undone`. Returns `{:ok, result}` or an error.
+  """
+  @spec undo(map(), struct(), Ket.Actor.t()) :: {:ok, map()} | {:error, Error.t()}
+  def undo(ctx, p, member) do
+    with {:ok, name, input} <- undo_call(p),
+         {:ok, op} <- fetch_op(name),
+         {:ok, u} <-
+           proposals().create(ctx.actor, %{
+             tool: name,
+             op: op,
+             args: input,
+             target: %{org_id: p.org_id, project_id: p.project_id, env_id: p.env_id},
+             policy: :card,
+             source: :agent,
+             run_id: p.run_id,
+             call_id: p.call_id,
+             undo_of: p.id
+           }),
+         {:ok, _} <- proposals().decide(member, p.org_id, u.id, :approve, "undo of #{p.id}") do
+      {r, _} = apply_call(ctx, %{"proposal_id" => u.id, "input" => input})
+      if r["ok"], do: proposals().mark_undone(p.id)
+      {:ok, Map.put(r, "undo_proposal_id", u.id)}
+    end
+  end
+
+  defp undo_call(%{status: :applied, undo: %{"op" => name, "input" => input}}),
+    do: {:ok, name, input}
+
+  defp undo_call(%{status: :undone}),
+    do: {:error, Error.new(:conflict, "this change was already undone")}
+
+  defp undo_call(_p),
+    do: {:error, Error.new(:unsupported_feature, "this change cannot be undone")}
+
+  @doc "Pending cards the member answered otherwise (a message, a cancel)."
+  def withdraw(ids, note), do: proposals().withdraw(ids, note)
+
+  @doc "The proposal `id` (any run; callers check it belongs to theirs)."
+  def proposal(id), do: proposals().fetch(id)
+
+  @doc "A member's decision on a card (`Ket.Ops.Proposals.decide/5`: their own card, the Op's permission)."
+  def decide(member, org_id, id, decision, note),
+    do: proposals().decide(member, org_id, id, decision, note)
+
+  defp fetch_op(name) do
+    case ops().fetch(name) do
+      {:ok, op} -> {:ok, op}
+      :error -> {:error, Error.new(:not_found, "unknown op #{inspect(name)}")}
+    end
+  end
+
+  # the inverse `{op, input}` (07 §5.7 undo): the inverse Op's input fields taken from the applied call's arguments,
+  # else from its output (`id`, `key`…); `:soft_delete` restores with `<resource>.restore`
+  defp inverse(%{undo: {:inverse, name}}, args, out), do: inverse_call(name, args, out)
+
+  defp inverse(%{undo: :soft_delete, name: n}, args, out),
+    do: inverse_call(hd(String.split(n, ".")) <> ".restore", args, out)
+
+  defp inverse(_op, _args, _out), do: nil
+
+  defp inverse_call(name, args, out) do
+    case fetch_op(name) do
+      {:ok, inv} ->
+        out = if is_map(out), do: catalog().json(out), else: %{}
+        %{"op" => name, "input" => inverse_input(inv, args, out)}
+
+      {:error, _} ->
+        nil
+    end
+  end
+
+  defp inverse_input(inv, args, out) do
+    for {k, _} <- inv.input.schema().properties || %{},
+        k = Atom.to_string(k),
+        k != "dry_run",
+        v = Map.get(args, k, Map.get(out, k)),
+        v != nil,
+        into: %{},
+        do: {k, v}
+  end
 
   # the run's org, project and environment are the defaults of tools that take them (07 §5.1)
   defp defaults(op, ctx, args) do
@@ -680,5 +857,6 @@ defmodule Ket.Agent.Tools do
 
   # runtime references (see the moduledoc)
   defp catalog, do: Module.concat(["Ket", "Ops", "Catalog"])
+  defp proposals, do: Module.concat(["Ket", "Ops", "Proposals"])
   defp ops, do: Module.concat(["Ket", "Ops"])
 end

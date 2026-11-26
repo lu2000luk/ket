@@ -586,7 +586,7 @@ export function Markdown({ text, noLinks }: { text: string; noLinks?: boolean })
   const [html, setHtml] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    renderMarkdown(text, noLinks)
+    renderMarkdown(text, { links: !noLinks })
       .then((h) => live && setHtml(h))
       .catch(() => live && setHtml(null));
     return () => {
