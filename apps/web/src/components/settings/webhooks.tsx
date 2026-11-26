@@ -203,7 +203,12 @@ export function OutgoingWebhooks({
                   required: true,
                   placeholder: "https://",
                 },
-                { name: "description", label: t("settings.description"), kind: "text" },
+                {
+                  name: "description",
+                  label: t("settings.description"),
+                  kind: "text",
+                  optional: true,
+                },
                 {
                   name: "secret",
                   label: t("webhooks.secret"),
@@ -317,7 +322,7 @@ function EndpointForm({
   const [events, setEvents] = useState<string[]>(w.events ?? []);
   const fields: FieldSpec[] = [
     { name: "url", label: t("webhooks.url"), kind: "text", required: true },
-    { name: "description", label: t("settings.description"), kind: "text" },
+    { name: "description", label: t("settings.description"), kind: "text", optional: true },
     {
       name: "enabled",
       label: t("settings.enabled"),
@@ -503,14 +508,14 @@ const incomingFields = (create: boolean): FieldSpec[] => [
         },
       ]
     : [{ name: "enabled", label: t("settings.enabled"), kind: "bool" as const }]),
-  { name: "description", label: t("settings.description"), kind: "text" },
+  { name: "description", label: t("settings.description"), kind: "text", optional: true },
   {
     name: "secret",
     label: t("webhooks.secret"),
     kind: "secret",
     help: t(create ? "webhooks.incoming_secret_help" : "webhooks.incoming_rotate_help"),
   },
-  { name: "signature_header", label: t("webhooks.signature_header"), kind: "text" },
+  { name: "signature_header", label: t("webhooks.signature_header"), kind: "text", optional: true },
   {
     name: "handlers",
     label: t("webhooks.handlers"),
@@ -519,6 +524,7 @@ const incomingFields = (create: boolean): FieldSpec[] => [
   },
   {
     name: "allowed_cidrs",
+    optional: true,
     label: t("webhooks.allowed_cidrs"),
     kind: "lines",
     help: t("webhooks.allowed_cidrs_help"),

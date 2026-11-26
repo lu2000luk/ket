@@ -110,8 +110,8 @@ function Environments() {
                   name: "slug",
                   label: t("settings.slug"),
                   kind: "text",
-                  required: true,
                   help: t("settings.slug_help"),
+                  optional: true,
                 },
                 { name: "kind", label: t("settings.kind"), kind: "select", options: envKinds() },
                 {
@@ -120,9 +120,18 @@ function Environments() {
                   kind: "number",
                   min: 1,
                   placeholder: "365",
+                  optional: true,
                 },
               ]}
-              onSave={(c) => create.mutate({ project_id: project.id, kind: "development", ...c })}
+              onSave={(c) =>
+                create.mutate({
+                  project_id: project.id,
+                  kind: "development",
+                  ...c,
+                  // the slug derives from the name unless set; an underivable one comes back as the server's error
+                  slug: c.slug ?? envSlug(String(c.name ?? "")),
+                })
+              }
             />
           </DialogPanel>
         </DialogPopup>
@@ -130,3 +139,10 @@ function Environments() {
     </SettingsPage>
   );
 }
+
+const envSlug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63);

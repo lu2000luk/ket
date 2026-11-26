@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   ChoiceField,
   Json,
@@ -250,28 +251,6 @@ function ConfigForm({ connector }: { connector: Connector }) {
               { value: "read_write", label: t("connectors.read_write") },
             ]}
           />
-          <Field>
-            <FieldLabel>{t("connectors.pool_size")}</FieldLabel>
-            <Input type="number" min={1} value={pool} onChange={(e) => setPool(e.target.value)} />
-          </Field>
-          <Field>
-            <FieldLabel>{t("connectors.statement_timeout")}</FieldLabel>
-            <Input
-              type="number"
-              min={1}
-              value={timeout}
-              onChange={(e) => setTimeoutMs(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel>{t("connectors.max_concurrency")}</FieldLabel>
-            <Input
-              type="number"
-              min={1}
-              value={concurrency}
-              onChange={(e) => setConcurrency(e.target.value)}
-            />
-          </Field>
           <div className="flex items-center gap-2 text-sm">
             <Switch
               checked={privateNet}
@@ -288,6 +267,47 @@ function ConfigForm({ connector }: { connector: Connector }) {
             />
             {t("connectors.enabled")}
           </div>
+          <OptionalFields className="col-span-2">
+            <OptionalField label={t("connectors.pool_size")} set={cfg?.pool_size != null}>
+              <Field>
+                <FieldLabel>{t("connectors.pool_size")}</FieldLabel>
+                <Input
+                  type="number"
+                  min={1}
+                  value={pool}
+                  onChange={(e) => setPool(e.target.value)}
+                />
+              </Field>
+            </OptionalField>
+            <OptionalField
+              label={t("connectors.statement_timeout")}
+              set={cfg?.statement_timeout_ms != null}
+            >
+              <Field>
+                <FieldLabel>{t("connectors.statement_timeout")}</FieldLabel>
+                <Input
+                  type="number"
+                  min={1}
+                  value={timeout}
+                  onChange={(e) => setTimeoutMs(e.target.value)}
+                />
+              </Field>
+            </OptionalField>
+            <OptionalField
+              label={t("connectors.max_concurrency")}
+              set={cfg?.max_concurrency != null}
+            >
+              <Field>
+                <FieldLabel>{t("connectors.max_concurrency")}</FieldLabel>
+                <Input
+                  type="number"
+                  min={1}
+                  value={concurrency}
+                  onChange={(e) => setConcurrency(e.target.value)}
+                />
+              </Field>
+            </OptionalField>
+          </OptionalFields>
           {error && (
             <p role="alert" className="col-span-2 text-destructive-foreground text-sm">
               {error}

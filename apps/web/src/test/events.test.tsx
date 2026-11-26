@@ -146,7 +146,11 @@ describe("definitions and properties", () => {
     const tags = await findByRole("textbox", { name: "Tags" });
     await user.clear(tags);
     await user.type(tags, "revenue, core");
-    await user.click(await findByRole("switch", { name: "hidden" }));
+    // the chip itself sets the option; the revealed switch is there to unset it
+    await user.click(await findByRole("button", { name: "Add Hidden" }));
+    expect((await findByRole("switch", { name: "hidden" })).getAttribute("aria-checked")).toBe(
+      "true",
+    );
     await user.click(await findByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(saved).toEqual({

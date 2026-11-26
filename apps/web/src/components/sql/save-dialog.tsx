@@ -1,6 +1,7 @@
 // Save the editor's query as a SQL insight (02 §10.9); with a view name it is also a saved SQL view that KetQL
 // queries of the project can read by name (KetQL only).
 import { useEffect, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -85,32 +86,44 @@ export function SaveDialog({
                 required
               />
             </Field>
-            <Field>
-              <FieldLabel>{t("sql.description")}</FieldLabel>
-              <Textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                maxLength={1000}
-                rows={2}
-              />
-            </Field>
-            <Field>
-              <FieldLabel>{t("sql.view_name")}</FieldLabel>
-              <Input
-                className="font-mono"
-                value={viewName}
-                onChange={(e) => setViewName(e.target.value)}
-                disabled={dialect !== "ketql"}
-                aria-invalid={!viewOk || undefined}
-                placeholder="active_users"
-              />
-              <FieldDescription>
-                {dialect === "ketql" ? t("sql.view_name_body") : t("sql.view_name_ketql_only")}
-              </FieldDescription>
-              {!viewOk && (
-                <p className="text-destructive-foreground text-sm">{t("sql.view_name_invalid")}</p>
+            <OptionalFields>
+              <OptionalField label={t("sql.description")} set={description !== ""}>
+                <Field>
+                  <FieldLabel>{t("sql.description")}</FieldLabel>
+                  <Textarea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    maxLength={1000}
+                    rows={2}
+                  />
+                </Field>
+              </OptionalField>
+              {(dialect === "ketql" || viewName !== "") && (
+                <OptionalField label={t("sql.view_name")} set={viewName !== ""}>
+                  <Field>
+                    <FieldLabel>{t("sql.view_name")}</FieldLabel>
+                    <Input
+                      className="font-mono"
+                      value={viewName}
+                      onChange={(e) => setViewName(e.target.value)}
+                      disabled={dialect !== "ketql"}
+                      aria-invalid={!viewOk || undefined}
+                      placeholder="active_users"
+                    />
+                    <FieldDescription>
+                      {dialect === "ketql"
+                        ? t("sql.view_name_body")
+                        : t("sql.view_name_ketql_only")}
+                    </FieldDescription>
+                    {!viewOk && (
+                      <p className="text-destructive-foreground text-sm">
+                        {t("sql.view_name_invalid")}
+                      </p>
+                    )}
+                  </Field>
+                </OptionalField>
               )}
-            </Field>
+            </OptionalFields>
             {error != null && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {errorMessage(error)}

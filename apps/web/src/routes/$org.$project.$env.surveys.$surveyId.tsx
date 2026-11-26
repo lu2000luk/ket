@@ -11,6 +11,7 @@ import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { Choice, Confirm } from "@/components/data/parts";
 import { OptionsEditor, useFeedbackSettings } from "@/components/feedback/parts";
 import { KexInput } from "@/components/flags/kex-input";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { PageHeader } from "@/components/page";
 import { ConfirmButton } from "@/components/settings/kit";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
@@ -427,15 +428,19 @@ function Builder({ s }: { s: Survey }) {
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
-            <Field>
-              <FieldLabel>{t("fb.survey_description")}</FieldLabel>
-              <Textarea
-                value={description}
-                rows={2}
-                maxLength={2000}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("fb.survey_description")} set={!!s.description}>
+                <Field>
+                  <FieldLabel>{t("fb.survey_description")}</FieldLabel>
+                  <Textarea
+                    value={description}
+                    rows={2}
+                    maxLength={2000}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
           </CardPanel>
         </Card>
         {questions.map((q, i) => (
@@ -548,7 +553,7 @@ function QuestionEditor({
           </Button>
         </CardHeader>
         <CardPanel className="flex flex-col gap-3">
-          <div className="grid gap-3 sm:grid-cols-[1fr_12rem_10rem]">
+          <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
             <Field>
               <FieldLabel>{t("fb.q_prompt")}</FieldLabel>
               <Input
@@ -580,15 +585,6 @@ function QuestionEditor({
                 }}
               />
             </Field>
-            <Field>
-              <FieldLabel>{t("fb.q_id")}</FieldLabel>
-              <Input
-                value={q.id}
-                className="font-mono"
-                maxLength={32}
-                onChange={(e) => set({ id: e.target.value })}
-              />
-            </Field>
           </div>
           <div className="flex items-center gap-2 text-sm">
             <Switch
@@ -612,49 +608,72 @@ function QuestionEditor({
               />
             </Field>
           )}
-          {scored && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field>
-                <FieldLabel>{t("fb.q_low_label")}</FieldLabel>
-                <Input
-                  value={q.low_label ?? ""}
-                  maxLength={60}
-                  onChange={(e) => set({ low_label: e.target.value })}
-                />
-              </Field>
-              <Field>
-                <FieldLabel>{t("fb.q_high_label")}</FieldLabel>
-                <Input
-                  value={q.high_label ?? ""}
-                  maxLength={60}
-                  onChange={(e) => set({ high_label: e.target.value })}
-                />
-              </Field>
-            </div>
-          )}
           {choice && <ChoicesEditor q={q} n={n} onChange={(choices) => set({ choices })} />}
-          {overridable && (
-            <div className="flex flex-col gap-3 rounded-lg border p-3">
-              <div className="flex items-center gap-2 text-sm">
-                <Switch
-                  aria-label={t("fb.q_override_n", { n })}
-                  checked={!!q.sentiment_options}
-                  onCheckedChange={(c) =>
-                    set({ sentiment_options: c ? defaults.map((o) => ({ ...o })) : undefined })
-                  }
+          <OptionalFields>
+            <OptionalField label={t("fb.q_id")} set={!!error}>
+              <Field>
+                <FieldLabel>{t("fb.q_id")}</FieldLabel>
+                <Input
+                  value={q.id}
+                  className="font-mono"
+                  maxLength={32}
+                  onChange={(e) => set({ id: e.target.value })}
                 />
-                <span aria-hidden>{t("fb.q_override")}</span>
-              </div>
-              <p className="text-muted-foreground text-xs">{t("fb.q_override_help")}</p>
-              {q.sentiment_options && (
-                <OptionsEditor
-                  label={t("fb.q_options_n", { n })}
-                  value={q.sentiment_options}
-                  onChange={(sentiment_options) => set({ sentiment_options })}
-                />
-              )}
-            </div>
-          )}
+              </Field>
+            </OptionalField>
+            {scored && (
+              <OptionalField label={t("fb.q_low_label")} set={!!q.low_label}>
+                <Field>
+                  <FieldLabel>{t("fb.q_low_label")}</FieldLabel>
+                  <Input
+                    value={q.low_label ?? ""}
+                    maxLength={60}
+                    onChange={(e) => set({ low_label: e.target.value })}
+                  />
+                </Field>
+              </OptionalField>
+            )}
+            {scored && (
+              <OptionalField label={t("fb.q_high_label")} set={!!q.high_label}>
+                <Field>
+                  <FieldLabel>{t("fb.q_high_label")}</FieldLabel>
+                  <Input
+                    value={q.high_label ?? ""}
+                    maxLength={60}
+                    onChange={(e) => set({ high_label: e.target.value })}
+                  />
+                </Field>
+              </OptionalField>
+            )}
+            {overridable && (
+              <OptionalField
+                label={t("fb.q_override")}
+                set={!!q.sentiment_options}
+                onOpen={() => set({ sentiment_options: defaults.map((o) => ({ ...o })) })}
+              >
+                <div className="flex flex-col gap-3 rounded-lg border p-3">
+                  <div className="flex items-center gap-2 text-sm">
+                    <Switch
+                      aria-label={t("fb.q_override_n", { n })}
+                      checked={!!q.sentiment_options}
+                      onCheckedChange={(c) =>
+                        set({ sentiment_options: c ? defaults.map((o) => ({ ...o })) : undefined })
+                      }
+                    />
+                    <span aria-hidden>{t("fb.q_override")}</span>
+                  </div>
+                  <p className="text-muted-foreground text-xs">{t("fb.q_override_help")}</p>
+                  {q.sentiment_options && (
+                    <OptionsEditor
+                      label={t("fb.q_options_n", { n })}
+                      value={q.sentiment_options}
+                      onChange={(sentiment_options) => set({ sentiment_options })}
+                    />
+                  )}
+                </div>
+              </OptionalField>
+            )}
+          </OptionalFields>
           {error && (
             <p role="alert" className="text-destructive-foreground text-sm">
               {error}

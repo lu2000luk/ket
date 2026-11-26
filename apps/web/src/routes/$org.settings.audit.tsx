@@ -519,10 +519,11 @@ function Sinks() {
                 },
                 {
                   name: "publish_checkpoints",
+                  optional: true,
                   label: t("audit.publish_checkpoints"),
                   kind: "bool",
                 },
-                { name: "backfill", label: t("audit.backfill"), kind: "bool" },
+                { name: "backfill", label: t("audit.backfill"), kind: "bool", optional: true },
               ]}
               // the form diff leaves out unchanged defaults: kind is required by the Op
               onSave={(c) => create.mutate({ org_id: org.id, kind: "webhook", ...c })}

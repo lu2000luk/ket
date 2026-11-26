@@ -73,6 +73,7 @@ export const enData = {
   "data.none": "Nothing here yet.",
   "def.definition": "Definition",
   "def.explore": "Explore events",
+  "def.hidden": "Hidden",
   "def.hidden_help": "Hidden: left out of pickers and lists by default",
   "def.properties": "Properties",
   "def.recent": "Latest events",

@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -174,10 +175,18 @@ export function DeployDialog({
                 </FieldDescription>
               </div>
             )}
-            <Field>
-              <FieldLabel>{t("deploy.reason")}</FieldLabel>
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("deploy.reason")}>
+                <Field>
+                  <FieldLabel>{t("deploy.reason")}</FieldLabel>
+                  <Input
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    maxLength={500}
+                  />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {production && (
               // biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox renders the control inside the label
               <label className="flex cursor-pointer items-center gap-2 text-sm">

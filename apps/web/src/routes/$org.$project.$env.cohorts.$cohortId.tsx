@@ -9,6 +9,7 @@ import { CsvImportDialog } from "@/components/data/csv-import";
 import { Choice, Confirm, LoadMore, PageHeader } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { TimeChart } from "@/components/data/time-chart";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -204,10 +205,14 @@ function Editor({ ctx, cohort, write }: { ctx: Ctx; cohort: Cohort; write: boole
               <FieldLabel>{t("cohorts.name")}</FieldLabel>
               <Input name="name" required maxLength={200} defaultValue={cohort.name} />
             </Field>
-            <Field>
-              <FieldLabel>{t("cohorts.description")}</FieldLabel>
-              <Textarea name="description" rows={2} defaultValue={cohort.description ?? ""} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("cohorts.description")} set={!!cohort.description}>
+                <Field>
+                  <FieldLabel>{t("cohorts.description")}</FieldLabel>
+                  <Textarea name="description" rows={2} defaultValue={cohort.description ?? ""} />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {cohort.kind === "dynamic" && (
               <>
                 <Choice

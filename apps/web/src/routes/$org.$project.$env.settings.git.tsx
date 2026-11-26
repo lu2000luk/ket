@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   ChoiceField,
   EnvLink,
@@ -41,7 +42,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { isEnvBranch, type Out, shortSha } from "@/lib/scripts";
+import { gitKindFromUrl, isEnvBranch, type Out, shortSha } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 
@@ -235,20 +236,26 @@ function PromoteDialog({
                 {t("git.promote_from_body", { list: sources.join(", ") })}
               </FieldDescription>
             </Field>
-            <Field>
-              <FieldLabel>{t("git.canary_percent")}</FieldLabel>
-              <Input
-                type="number"
-                min={1}
-                max={99}
-                value={canary}
-                onChange={(e) => setCanary(e.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel>{t("deploy.reason")}</FieldLabel>
-              <Input value={message} onChange={(e) => setMessage(e.target.value)} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("git.canary_percent")}>
+                <Field>
+                  <FieldLabel>{t("git.canary_percent")}</FieldLabel>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={canary}
+                    onChange={(e) => setCanary(e.target.value)}
+                  />
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("deploy.reason")}>
+                <Field>
+                  <FieldLabel>{t("deploy.reason")}</FieldLabel>
+                  <Input value={message} onChange={(e) => setMessage(e.target.value)} />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}
@@ -604,7 +611,10 @@ function RemoteDialog({
   const api = useApi();
   const qc = useQueryClient();
   const [url, setUrl] = useState(remote?.url ?? "");
-  const [kind, setKind] = useState<string>(remote?.kind ?? "github");
+  const [kindChoice, setKind] = useState<string | null>(remote?.kind ?? null);
+  // the host names the kind (github.com, a gitlab/gitea/codeberg host); the picker opens for hosts that do not
+  const derivedKind = gitKindFromUrl(url);
+  const kind = kindChoice ?? derivedKind ?? "github";
   const [map, setMap] = useState(
     (remote?.branch_map ?? [{ remote: "main", local: "env/staging" }])
       .map((m) => `${m.remote} = ${m.local}`)
@@ -670,13 +680,10 @@ function RemoteDialog({
                 required
                 className="w-full"
               />
+              {kindChoice === null && derivedKind && (
+                <FieldDescription className="font-mono">{derivedKind}</FieldDescription>
+              )}
             </Field>
-            <ChoiceField
-              label={t("git.kind")}
-              value={kind}
-              onChange={setKind}
-              choices={["github", "gitlab", "gitea"].map((k) => ({ value: k, label: k }))}
-            />
             <ChoiceField
               label={t("git.auto_deploy")}
               value={auto}
@@ -687,20 +694,6 @@ function RemoteDialog({
                 { value: "stable", label: t("git.auto_stable") },
               ]}
             />
-            <Field className="col-span-2">
-              <FieldLabel>{t("git.branch_map")}</FieldLabel>
-              <Textarea
-                rows={3}
-                className="w-full font-mono text-xs"
-                value={map}
-                onChange={(e) => setMap(e.target.value)}
-              />
-              <FieldDescription>{t("git.branch_map_body")}</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel>{t("git.auth_secret")}</FieldLabel>
-              <Input value={secret} onChange={(e) => setSecret(e.target.value)} />
-            </Field>
             <Field>
               <FieldLabel>{t("git.token")}</FieldLabel>
               <Input
@@ -711,20 +704,58 @@ function RemoteDialog({
               />
               <FieldDescription>{t("git.token_body")}</FieldDescription>
             </Field>
-            <Field>
-              <FieldLabel>{t("git.path_prefix")}</FieldLabel>
-              <Input value={prefix} onChange={(e) => setPrefix(e.target.value)} />
-            </Field>
-            <Field>
-              <FieldLabel>{t("git.poll_seconds")}</FieldLabel>
-              <Input
-                type="number"
-                min={0}
-                max={86400}
-                value={poll}
-                onChange={(e) => setPoll(e.target.value)}
+            <Field className="col-span-2">
+              <FieldLabel>{t("git.branch_map")}</FieldLabel>
+              <Textarea
+                rows={3}
+                className="w-full font-mono text-xs"
+                value={map}
+                onChange={(e) => setMap(e.target.value)}
               />
+              <FieldDescription>{t("git.branch_map_body")}</FieldDescription>
             </Field>
+            <OptionalFields className="col-span-2">
+              <OptionalField
+                label={t("git.kind")}
+                set={
+                  (!!remote && remote.kind !== derivedKind) || (URL.canParse(url) && !derivedKind)
+                }
+              >
+                <ChoiceField
+                  label={t("git.kind")}
+                  value={kind}
+                  onChange={setKind}
+                  choices={["github", "gitlab", "gitea"].map((k) => ({ value: k, label: k }))}
+                />
+              </OptionalField>
+              <OptionalField label={t("git.auth_secret")} set={!!remote?.auth_secret}>
+                <Field>
+                  <FieldLabel>{t("git.auth_secret")}</FieldLabel>
+                  <Input value={secret} onChange={(e) => setSecret(e.target.value)} />
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("git.path_prefix")} set={!!remote?.path_prefix}>
+                <Field>
+                  <FieldLabel>{t("git.path_prefix")}</FieldLabel>
+                  <Input value={prefix} onChange={(e) => setPrefix(e.target.value)} />
+                </Field>
+              </OptionalField>
+              <OptionalField
+                label={t("git.poll_seconds")}
+                set={(remote?.poll_seconds ?? 300) !== 300}
+              >
+                <Field>
+                  <FieldLabel>{t("git.poll_seconds")}</FieldLabel>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={86400}
+                    value={poll}
+                    onChange={(e) => setPoll(e.target.value)}
+                  />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="col-span-2 text-destructive-foreground text-sm">
                 {error}

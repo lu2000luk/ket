@@ -69,9 +69,14 @@ export function TabsList({
       </TabsListContext.Provider>
       <TabsPrimitive.Indicator
         className={cn(
-          "absolute bottom-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) -translate-y-(--active-tab-bottom) transition-[width,translate] duration-200 ease-out motion-reduce:transition-none",
+          "absolute bottom-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) -translate-y-(--active-tab-bottom)",
+          // only the view-mode thumb slides; navigation tabs switch tens of times a day (and by arrow keys), so
+          // their underline moves instantly
           segmented
-            ? cn("-z-1", segmentedControlIndicatorSurfaceClassName)
+            ? cn(
+                "-z-1 transition-[width,translate] duration-200 ease-out motion-reduce:transition-none",
+                segmentedControlIndicatorSurfaceClassName,
+              )
             : "z-10 bg-foreground data-[orientation=horizontal]:h-0.5 data-[orientation=vertical]:w-0.5 data-[orientation=vertical]:-translate-x-px",
         )}
         data-slot="tab-indicator"
@@ -93,7 +98,7 @@ export function TabsTab({
   return (
     <TabsPrimitive.Tab
       className={cn(
-        "relative flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-disabled:pointer-events-none data-active:text-foreground data-disabled:opacity-64",
+        "relative flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-disabled:pointer-events-none data-active:text-foreground data-disabled:opacity-64",
         ctx.segmented
           ? cn(
               "grow justify-center rounded-sm border border-transparent",

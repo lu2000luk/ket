@@ -13,6 +13,7 @@ import {
   withAll,
 } from "@/components/compliance/parts";
 import { Choice, LoadMore } from "@/components/data/parts";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { SettingsPage, useSave, when } from "@/components/settings/kit";
 import { NoAccess, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -275,26 +276,15 @@ function CreateDialog({
                 <Input name="subject" maxLength={512} autoComplete="off" required />
               </Field>
             </div>
-            <div className="flex flex-wrap gap-3">
-              <Field className="w-32">
-                <FieldLabel>{t("dsr.region")}</FieldLabel>
-                <Choice
-                  label={t("dsr.region")}
-                  value={region}
-                  options={codes(REGIONS)}
-                  onChange={setRegion}
-                />
-              </Field>
-              <Field className="min-w-40 flex-1">
-                <FieldLabel>{t("dsr.reference")}</FieldLabel>
-                <Input name="reference" maxLength={200} placeholder="ZD-4411" />
-              </Field>
-              <Field className="w-56">
-                <FieldLabel>{t("dsr.deadline")}</FieldLabel>
-                <Input name="deadline" type="datetime-local" />
-              </Field>
-            </div>
-            <p className="-mt-2 text-muted-foreground text-xs">{t("dsr.deadline_help")}</p>
+            <Field className="w-32">
+              <FieldLabel>{t("dsr.region")}</FieldLabel>
+              <Choice
+                label={t("dsr.region")}
+                value={region}
+                options={codes(REGIONS)}
+                onChange={setRegion}
+              />
+            </Field>
             {type === "rectify" && (
               <Field>
                 <FieldLabel>{t("dsr.rectify_set")}</FieldLabel>
@@ -316,6 +306,21 @@ function CreateDialog({
                 <Toggle label={t("dsr.include_derived")} checked={derived} onChange={setDerived} />
               </div>
             )}
+            <OptionalFields>
+              <OptionalField label={t("dsr.reference")}>
+                <Field>
+                  <FieldLabel>{t("dsr.reference")}</FieldLabel>
+                  <Input name="reference" maxLength={200} placeholder="ZD-4411" />
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("dsr.deadline")}>
+                <Field className="w-56">
+                  <FieldLabel>{t("dsr.deadline")}</FieldLabel>
+                  <Input name="deadline" type="datetime-local" />
+                  <FieldDescription>{t("dsr.deadline_help")}</FieldDescription>
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}

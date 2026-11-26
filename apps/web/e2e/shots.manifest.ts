@@ -21,6 +21,8 @@ export interface Shot {
   storage?: Record<string, string>;
   /** steps after the page settled, before the shot: open a menu, hover for a tooltip, toggle a picker */
   play?: (page: Page) => Promise<void>;
+  /** buttons (accessible names) clicked in order once the page is loaded: open a dialog, a chip, a menu */
+  click?: string[];
 }
 
 const env = (slug: string, kind: string) => ({
@@ -289,6 +291,25 @@ export const SHOTS: Shot[] = [
         next: null,
       },
     },
+  },
+  // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
+  ...[
+    ["new-flag", ["New flag"]],
+    ["new-flag-description", ["New flag", "Add Description"]],
+    ["new-flag-permanent", ["New flag", "Add Permanent (never stale)"]],
+  ].map(([name, click]) => ({
+    area: "forms",
+    name: name as string,
+    route: "/acme/app/production/flags",
+    ops: { "flags.list": { flags: [], next: null } },
+    click: click as string[],
+  })),
+  {
+    area: "forms",
+    name: "new-environment",
+    route: "/acme/app/production/settings/environments",
+    ops: { "environments.list": { environments: [], next: null } },
+    click: ["Create environment"],
   },
   { area: "gallery", name: "components", route: "/spike/gallery" },
   // --- interaction states (DESIGN.md "Product philosophy" 3): open layers grow from their trigger ----------------

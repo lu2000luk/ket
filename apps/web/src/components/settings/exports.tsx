@@ -77,7 +77,7 @@ const destinationFields = (create: boolean): FieldSpec[] => [
     required: create,
     help: t("exports.url_help"),
   },
-  { name: "description", label: t("settings.description"), kind: "text" },
+  { name: "description", label: t("settings.description"), kind: "text", optional: true },
   {
     name: "interval",
     label: t("exports.interval"),
@@ -104,6 +104,7 @@ const destinationFields = (create: boolean): FieldSpec[] => [
   },
   {
     name: "path_template",
+    optional: true,
     label: t("exports.path_template"),
     kind: "text",
     help: t("exports.path_help"),
@@ -111,12 +112,25 @@ const destinationFields = (create: boolean): FieldSpec[] => [
   { name: "region", label: t("exports.region"), kind: "text" },
   { name: "access_key_id", label: t("exports.access_key_id"), kind: "text" },
   { name: "secret_access_key", label: t("exports.secret_access_key"), kind: "secret" },
-  { name: "columns", label: t("exports.columns"), kind: "json", help: t("exports.columns_help") },
-  { name: "filters", label: t("exports.filters"), kind: "json", help: t("exports.filters_help") },
+  {
+    name: "columns",
+    label: t("exports.columns"),
+    kind: "json",
+    help: t("exports.columns_help"),
+    optional: true,
+  },
+  {
+    name: "filters",
+    label: t("exports.filters"),
+    kind: "json",
+    help: t("exports.filters_help"),
+    optional: true,
+  },
   ...(create
     ? [
         {
           name: "start_at",
+          optional: true,
           label: t("exports.start_at"),
           kind: "text" as const,
           help: t("exports.start_at_help"),
@@ -341,7 +355,7 @@ export function DestinationDetail({
                     required: true,
                     placeholder: "2026-11-08T00:00:00Z",
                   },
-                  { name: "rerun", label: t("exports.rerun"), kind: "bool" },
+                  { name: "rerun", label: t("exports.rerun"), kind: "bool", optional: true },
                 ]}
                 onSave={(c) => setPendingBackfill(c)}
               />
@@ -521,7 +535,7 @@ export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boo
                 kind: "select",
                 options: opts(["csv", "jsonl", "parquet"]),
               },
-              { name: "filename", label: t("exports.filename"), kind: "text" },
+              { name: "filename", label: t("exports.filename"), kind: "text", optional: true },
             ]}
             onSave={({ query, format, filename }) =>
               create.mutate({

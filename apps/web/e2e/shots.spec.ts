@@ -111,6 +111,8 @@ for (const shot of SHOTS) {
             timeout: 5_000,
           })
           .catch(() => {});
+        for (const name of shot.click ?? [])
+          await page.getByRole("button", { name, exact: true }).first().click();
         await page.evaluate(() => document.fonts.ready);
         // the page scrolls inside <main>: grow the viewport to its content so the PNG shows the whole page
         const h = await page.evaluate(() => {

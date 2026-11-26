@@ -408,7 +408,7 @@ function EditorPage() {
                     aria-current={p === current ? "true" : undefined}
                     onClick={() => setActive(p)}
                     title={p}
-                    className="min-w-0 flex-1 truncate rounded px-2 py-1 text-start font-mono text-xs outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent"
+                    className="min-w-0 flex-1 truncate rounded px-2 py-1 text-start font-mono text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent"
                     style={{ paddingInlineStart: `${0.5 + (p.split("/").length - 1) * 0.75}rem` }}
                   >
                     {p}
@@ -427,7 +427,7 @@ function EditorPage() {
                       size="icon-xs"
                       variant="ghost"
                       aria-label={t("editor.delete_file", { path: p })}
-                      className="opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                      className="opacity-60 group-focus-within:opacity-100 group-hover:opacity-100"
                       onClick={() => setConfirmDelete(p)}
                     >
                       <Trash2 aria-hidden />

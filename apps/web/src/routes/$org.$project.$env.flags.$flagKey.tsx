@@ -104,7 +104,7 @@ function FlagLayout() {
             key={sub}
             to={`${base}/${encodeURIComponent(flagKey)}${sub}` as "/"}
             activeOptions={{ exact: true }}
-            className="-mb-px shrink-0 whitespace-nowrap border-transparent border-b-2 px-3 py-2 text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className="-mb-px shrink-0 whitespace-nowrap border-transparent border-b-2 px-3 py-2 text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             activeProps={{ className: "border-primary! text-foreground!", "aria-current": "page" }}
           >
             {t(label)}

@@ -4,6 +4,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Copy, KeyRound, MoreHorizontal, Plus, TriangleAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { QueryError } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -589,16 +590,10 @@ function CreateDialog({
             <p className="text-muted-foreground text-sm">
               {t(`keys.kind_help.${kind}` as MessageKey)}
             </p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel>{t("keys.name")}</FieldLabel>
-                <Input name="name" required maxLength={200} autoFocus />
-              </Field>
-              <Field>
-                <FieldLabel>{t("keys.description")}</FieldLabel>
-                <Input name="description" maxLength={2000} />
-              </Field>
-            </div>
+            <Field>
+              <FieldLabel>{t("keys.name")}</FieldLabel>
+              <Input name="name" required maxLength={200} autoFocus />
+            </Field>
             {envKey && (
               <EnvPicker org={scope.org} value={envId} onChange={setEnvId} label={t("keys.env")} />
             )}
@@ -613,16 +608,6 @@ function CreateDialog({
                       : t("keys.grants_help_sk")}
                 </p>
                 <GrantEditor org={scope.org} rows={rows} onChange={setRows} />
-              </div>
-            )}
-            {restricted && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
-                  <Textarea name="ip_allow" rows={3} placeholder="203.0.113.0/24" />
-                  <FieldDescription>{t("keys.ip_allow_help")}</FieldDescription>
-                </Field>
-                <SurfacePicker value={surfaces} onChange={setSurfaces} />
               </div>
             )}
             <div className="flex flex-col gap-2">
@@ -653,6 +638,28 @@ function CreateDialog({
                 <p className="text-muted-foreground text-xs">{t("keys.never_help")}</p>
               )}
             </div>
+            <OptionalFields>
+              <OptionalField label={t("keys.description")}>
+                <Field>
+                  <FieldLabel>{t("keys.description")}</FieldLabel>
+                  <Input name="description" maxLength={2000} />
+                </Field>
+              </OptionalField>
+              {restricted && (
+                <OptionalField label={t("keys.ip_allow")}>
+                  <Field>
+                    <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
+                    <Textarea name="ip_allow" rows={3} placeholder="203.0.113.0/24" />
+                    <FieldDescription>{t("keys.ip_allow_help")}</FieldDescription>
+                  </Field>
+                </OptionalField>
+              )}
+              {restricted && (
+                <OptionalField label={t("keys.surfaces")}>
+                  <SurfacePicker value={surfaces} onChange={setSurfaces} />
+                </OptionalField>
+              )}
+            </OptionalFields>
             {localError && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {localError}
@@ -944,21 +951,10 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
   return (
     <form onSubmit={save} className="flex flex-col gap-5 pt-2">
       <fieldset disabled={!editable} className="contents">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel>{t("keys.name")}</FieldLabel>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={200}
-            />
-          </Field>
-          <Field>
-            <FieldLabel>{t("keys.description")}</FieldLabel>
-            <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-          </Field>
-        </div>
+        <Field>
+          <FieldLabel>{t("keys.name")}</FieldLabel>
+          <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} />
+        </Field>
         {restricted && (
           <div className="flex flex-col gap-2">
             <h3 className="font-medium text-sm">{t("keys.grants")}</h3>
@@ -980,16 +976,28 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
             />
           </div>
         )}
-        {restricted && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <OptionalFields>
+          <OptionalField label={t("keys.description")} set={!!k.description}>
             <Field>
-              <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
-              <Textarea value={ips} onChange={(e) => setIps(e.target.value)} rows={3} />
-              <FieldDescription>{t("keys.ip_allow_help")}</FieldDescription>
+              <FieldLabel>{t("keys.description")}</FieldLabel>
+              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
             </Field>
-            <SurfacePicker value={surfaces} onChange={setSurfaces} disabled={!editable} />
-          </div>
-        )}
+          </OptionalField>
+          {restricted && (
+            <OptionalField label={t("keys.ip_allow")} set={k.ip_allow.length > 0}>
+              <Field>
+                <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
+                <Textarea value={ips} onChange={(e) => setIps(e.target.value)} rows={3} />
+                <FieldDescription>{t("keys.ip_allow_help")}</FieldDescription>
+              </Field>
+            </OptionalField>
+          )}
+          {restricted && (
+            <OptionalField label={t("keys.surfaces")} set={k.surfaces.length < SURFACES.length}>
+              <SurfacePicker value={surfaces} onChange={setSurfaces} disabled={!editable} />
+            </OptionalField>
+          )}
+        </OptionalFields>
       </fieldset>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted-foreground">{t("keys.id")}</dt>

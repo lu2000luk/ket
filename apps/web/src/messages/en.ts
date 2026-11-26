@@ -53,6 +53,7 @@ export const en = {
   "appearance.light": "Light",
   "appearance.system": "System",
   "appearance.theme": "Theme",
+  "common.add_field": "Add {label}",
   "common.cancel": "Cancel",
   "common.close": "Close",
   "common.confirm": "Confirm",
