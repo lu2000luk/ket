@@ -120,7 +120,7 @@ export interface Schemas {
       run_id?: string;
       /** null when the caller cannot see the run */
       run_title?: string | null;
-      /** the run's title, else the Op's summary */
+      /** the changed fields (`Changed rollout, name`), else the Op's summary */
       summary?: string;
     } | null;
   };

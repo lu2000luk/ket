@@ -63,7 +63,7 @@ defmodule Ket.Ops.Agent.ChangesGet do
             },
             summary: %Schema{
               type: :string,
-              description: "the run's title, else the Op's summary"
+              description: "the changed fields (`Changed rollout, name`), else the Op's summary"
             },
             ops: %Schema{type: :array, items: %Schema{type: :string}},
             proposal_ids: %Schema{type: :array, items: %Schema{type: :string}},
@@ -91,7 +91,7 @@ defmodule Ket.Ops.Agent.ChangesGet do
     summary: "Get the agent's latest change to an object",
     description: """
     What the dashboard agent last changed on one object (a flag, script, insight, dashboard, settings page...),
-    from the audit log: the run, a one-line summary (the run's title, else the Op's summary), the Ops it ran and
+    from the audit log: the run, a one-line summary (the changed fields, else the Op's summary), the Ops it ran and
     the fields as before/after. Consecutive changes by the same run are merged. change is null when the newest
     change is not the agent's (a member edited it since) or the agent never touched it. Pass resource_type (the
     Op name's first segment) and resource_id, or for a settings singleton resource_type with op.
@@ -116,7 +116,7 @@ defmodule Ket.Ops.Agent.ChangesGet do
             id: "aud_01h455vb4pex5vsknk084sn02q",
             run_id: "agr_01h455vb4pex5vsknk084sn02q",
             run_title: "Roll new-checkout out to half of users",
-            summary: "Roll new-checkout out to half of users",
+            summary: "Changed rollout",
             ops: ["flags.update"],
             proposal_ids: ["prp_01h455vb4pex5vsknk084sn02q"],
             changes: [%{field: "rollout", before: 10, after: 50}],
@@ -142,26 +142,22 @@ defmodule Ket.Ops.Agent.ChangesGet do
     target = opts[:target]
 
     filters = [
-      resource_type: input.resource_type,
-      resource_id: input.resource_id,
+      object: input.resource_id && {input.resource_type, input.resource_id},
+      resource_type: if(is_nil(input.resource_id), do: input.resource_type),
       op: input.op,
-      project_id: if(is_nil(input.resource_id), do: target.project_id)
+      project_id: if(is_nil(input.resource_id), do: target.project_id),
+      # a flag is project-level with per-env state: another env's change is not this page's
+      env_scope: target.env_id,
+      writes: true
     ]
 
     with {:ok, {entries, _}} <- Audit.list(target.org_id, filters, @window, nil) do
-      entries
-      |> Enum.reject(&(String.starts_with?(&1.op, "read:") or other_env?(&1, input, target)))
-      |> streak()
-      |> case do
+      case streak(entries) do
         [] -> {:ok, %{change: nil}}
         streak -> {:ok, %{change: view(actor, target, streak)}}
       end
     end
   end
-
-  # a singleton's entries of another environment of the project are not this page's
-  defp other_env?(e, %{resource_id: nil}, target), do: e.env_id not in [nil, target.env_id]
-  defp other_env?(_e, _input, _target), do: false
 
   # newest first: the agent entries of the newest entry's run, up to the first entry by anyone else
   defp streak([%{actor_kind: "agent", actor_id: run} | _] = entries),
@@ -173,15 +169,16 @@ defmodule Ket.Ops.Agent.ChangesGet do
     oldest_first = Enum.reverse(streak)
     ops = oldest_first |> Enum.map(& &1.op) |> Enum.uniq()
     title = run_title(actor, target, newest.actor_id)
+    changes = merge(oldest_first)
 
     %{
       id: newest.id,
       run_id: newest.actor_id,
       run_title: title,
-      summary: title || op_summary(List.last(ops)),
+      summary: summary(changes) || op_summary(List.last(ops)),
       ops: ops,
       proposal_ids: Enum.flat_map(oldest_first, &proposal_id/1),
-      changes: merge(oldest_first),
+      changes: changes,
       first_at: hd(oldest_first).inserted_at,
       at: newest.inserted_at
     }
@@ -191,6 +188,21 @@ defmodule Ket.Ops.Agent.ChangesGet do
     case Ket.Agent.get(actor, target, run_id) do
       {:ok, %{title: title}} when is_binary(title) and title != "" -> title
       _ -> nil
+    end
+  end
+
+  @doc false
+  # what changed, not the member's prompt: "Changed rollout, name"; ids (`script_id`) are references, not edits
+  def summary(changes) do
+    case changes |> Enum.map(& &1.field) |> Enum.reject(&String.ends_with?(&1, "_id")) do
+      [] ->
+        nil
+
+      fields when length(fields) > 3 ->
+        "Changed #{Enum.join(Enum.take(fields, 3), ", ")} and #{length(fields) - 3} more"
+
+      fields ->
+        "Changed " <> Enum.join(fields, ", ")
     end
   end
 

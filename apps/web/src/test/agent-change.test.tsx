@@ -3,6 +3,7 @@
 // per-member dismiss, and the line going away when someone else edits the object.
 import { waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { type AgentEvent, appliedWrites } from "@/lib/agent";
 import type { OpInput, OpName } from "@/lib/api";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
@@ -155,5 +156,47 @@ describe("agent change line", () => {
     await findByRole("heading", { name: "New UI" });
     await waitFor(() => expect(a.calls.some((c) => c.name === "agent.changes_get")).toBe(true));
     expect(queryByRole("region", { name: "Agent change" })).toBeNull();
+  });
+
+  it("no run link when the caller cannot see the run; dismiss keeps focus in the content", async () => {
+    const a = api({ "agent.changes_get": () => ({ change: { ...CHANGE, run_title: null } }) });
+    const { findByRole, queryByRole, user, container } = renderRoute(
+      "/acme/app/staging/flags/new-ui",
+      { api: a },
+    );
+    const line = await findByRole("region", { name: "Agent change" });
+    expect(within(line).queryByRole("link", { name: "View run" })).toBeNull();
+    await user.click(within(line).getByRole("button", { name: "Dismiss" }));
+    expect(queryByRole("region", { name: "Agent change" })).toBeNull();
+    expect(document.activeElement).toBe(container.ownerDocument.getElementById("main"));
+  });
+});
+
+describe("appliedWrites", () => {
+  const ev = (seq: number, type: string, payload: Record<string, unknown>) =>
+    ({ seq, type, payload, at: "2026-11-20T10:00:00Z" }) as unknown as AgentEvent;
+
+  it("names the Ops of successful write calls, across polls", () => {
+    const starts = new Map<string, string>();
+    expect(
+      appliedWrites(
+        [
+          ev(1, "tool.start", { call_id: "c1", tool: "flags_get", risk: "read", input: {} }),
+          ev(2, "tool.result", { call_id: "c1", ok: true }),
+          ev(3, "tool.start", { call_id: "c2", tool: "flags_update", risk: "write", input: {} }),
+        ],
+        starts,
+      ),
+    ).toEqual([]);
+    expect(
+      appliedWrites(
+        [
+          ev(4, "tool.result", { call_id: "c2", ok: true }),
+          ev(5, "tool.start", { call_id: "c3", tool: "flags_toggle", risk: "write", input: {} }),
+          ev(6, "tool.result", { call_id: "c3", ok: false }),
+        ],
+        starts,
+      ),
+    ).toEqual(["flags.update"]);
   });
 });

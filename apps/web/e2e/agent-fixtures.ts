@@ -625,7 +625,7 @@ const CHANGE = {
   id: "aud_change",
   run_id: "agr_done",
   run_title: "Roll checkout-v2 out to half of the users and rename it",
-  summary: "Roll checkout-v2 out to half of the users and rename it",
+  summary: "Changed name, rollout, rules",
   ops: ["flags.update", "flags.set_rules"],
   proposal_ids: ["prp_done_1"],
   changes: [
@@ -710,7 +710,7 @@ export const AGENT_CHANGE_SHOTS: Shot[] = [
           ...CHANGE,
           id: "aud_project",
           run_title: null,
-          summary: "Update a project",
+          summary: "Changed timezone",
           ops: ["projects.update"],
           changes: [{ field: "timezone", before: "UTC", after: "Europe/Rome" }],
         },

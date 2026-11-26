@@ -26911,7 +26911,7 @@
                 "x-validate": null
               },
               "summary": {
-                "description": "the run's title, else the Op's summary",
+                "description": "the changed fields (`Changed rollout, name`), else the Op's summary",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -87970,7 +87970,7 @@
     "/api/v1/environments/{env_id}/agent/changes": {
       "get": {
         "callbacks": {},
-        "description": "What the dashboard agent last changed on one object (a flag, script, insight, dashboard, settings page...),\nfrom the audit log: the run, a one-line summary (the run's title, else the Op's summary), the Ops it ran and\nthe fields as before/after. Consecutive changes by the same run are merged. change is null when the newest\nchange is not the agent's (a member edited it since) or the agent never touched it. Pass resource_type (the\nOp name's first segment) and resource_id, or for a settings singleton resource_type with op.\n",
+        "description": "What the dashboard agent last changed on one object (a flag, script, insight, dashboard, settings page...),\nfrom the audit log: the run, a one-line summary (the changed fields, else the Op's summary), the Ops it ran and\nthe fields as before/after. Consecutive changes by the same run are merged. change is null when the newest\nchange is not the agent's (a member edited it since) or the agent never touched it. Pass resource_type (the\nOp name's first segment) and resource_id, or for a settings singleton resource_type with op.\n",
         "operationId": "agent.changes_get",
         "parameters": [
           {

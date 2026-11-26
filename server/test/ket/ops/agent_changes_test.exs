@@ -6,6 +6,7 @@ defmodule Ket.Ops.AgentChangesTest do
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Agent.Store
   alias Ket.Audit.Entry
+  alias Ket.Ops.Agent.ChangesGet
   alias Ket.Tenancy.{Member, Membership}
 
   @flag "flg_01h455vb4pex5vsknk084sn02q"
@@ -79,7 +80,7 @@ defmodule Ket.Ops.AgentChangesTest do
 
   defp flag(c), do: get(c, %{"resource_type" => "flags", "resource_id" => @flag})
 
-  test "merges the run's consecutive changes: first before, last after, the run title as summary",
+  test "merges the run's consecutive changes: first before, last after, the fields as summary",
        c do
     entry(c, 0, %{changes: %{"rollout" => [10, 20]}})
 
@@ -92,8 +93,8 @@ defmodule Ket.Ops.AgentChangesTest do
 
     assert {:ok, %{change: ch}} = flag(c)
     assert ch.run_id == c.run.id
-    assert ch.summary == "Roll new-checkout out to half"
-    assert ch.run_title == ch.summary
+    assert ch.summary == "Changed rollout, name"
+    assert ch.run_title == "Roll new-checkout out to half"
     assert ch.ops == ["flags.update"]
     assert ch.proposal_ids == ["prp_1"]
 
@@ -126,10 +127,10 @@ defmodule Ket.Ops.AgentChangesTest do
     assert {:ok, %{change: nil}} = flag(c)
   end
 
-  test "a run the caller cannot see: no title, the Op summary instead", c do
+  test "a run the caller cannot see: no title; no fields: the Op summary", c do
     someone = member(c.org, "viewer")
     {:ok, private} = run(c, someone.id, "Their private run")
-    entry(c, 0, %{actor_id: private.id, changes: %{"rollout" => [10, 50]}})
+    entry(c, 0, %{actor_id: private.id, changes: %{"flag_id" => [nil, @flag]}})
     viewer = member(c.org, "viewer")
 
     assert {:ok, %{change: ch}} =
@@ -161,5 +162,58 @@ defmodule Ket.Ops.AgentChangesTest do
 
     assert {:ok, %{change: %{changes: [%{field: "sample_rate", after: 0.5}]}}} =
              get(c, %{"resource_type" => "crash_settings", "op" => "crash_settings.*"})
+  end
+
+  test "summary: ids are references, long lists are cut" do
+    f = &%{field: &1, before: nil, after: 1}
+    assert ChangesGet.summary([f.("script_id")]) == nil
+    assert ChangesGet.summary(Enum.map(~w(a b c d e), f)) == "Changed a, b, c and 2 more"
+  end
+
+  test "a script's child Ops (a new version, a deploy) count as its changes", c do
+    scr = "scr_01h455vb4pex5vsknk084sn02q"
+
+    entry(c, 0, %{
+      op: "script_versions.create",
+      resource_type: "script_versions",
+      resource_id: "ver_1",
+      changes: %{"script_id" => [nil, scr], "source" => [nil, "export default {}"]}
+    })
+
+    entry(c, 1, %{
+      op: "scripts.deploy",
+      resource_type: "scripts",
+      resource_id: nil,
+      changes: %{"script_id" => [nil, scr], "rollout_bp" => [nil, 500]}
+    })
+
+    # another script's version is not this one's
+    entry(c, 2, %{
+      op: "script_versions.create",
+      resource_type: "script_versions",
+      resource_id: "ver_2",
+      changes: %{"script_id" => [nil, "scr_other"]}
+    })
+
+    assert {:ok, %{change: ch}} =
+             get(c, %{"resource_type" => "scripts", "resource_id" => scr})
+
+    assert ch.ops == ["script_versions.create", "scripts.deploy"]
+    assert ch.summary == "Changed source, rollout_bp"
+  end
+
+  test "an object's change in another environment is not this page's", c do
+    entry(c, 0, %{env_id: c.other.id, changes: %{"rollout" => [10, 50]}})
+    assert {:ok, %{change: nil}} = flag(c)
+
+    # project-wide entries (no env) count everywhere
+    entry(c, 1, %{env_id: nil, changes: %{"name" => ["A", "B"]}})
+    assert {:ok, %{change: %{changes: [%{field: "name"}]}}} = flag(c)
+  end
+
+  test "the agent's reads after a write do not push it out of the window", c do
+    entry(c, 0, %{changes: %{"rollout" => [10, 50]}})
+    for s <- 1..60, do: entry(c, s, %{op: "read:flags.get"})
+    assert {:ok, %{change: %{changes: [%{field: "rollout"}]}}} = flag(c)
   end
 end

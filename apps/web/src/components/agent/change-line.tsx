@@ -1,6 +1,6 @@
 // "Changed by the agent" (07 §5.13, quality pass: agents' changes are visible): one compact line on an object's
-// page when the dashboard agent made its latest change, from `agent.changes_get` (the audit log; the summary is the
-// run's title, else the Op's summary, never a new model call). "Show changes" reveals the before/after table, the
+// page when the dashboard agent made its latest change, from `agent.changes_get` (the audit log; the summary names
+// the changed fields, else the Op's summary, never a new model call). "Show changes" reveals the before/after table, the
 // run link opens the conversation, the dismiss button hides it for this member. A later edit by anyone else hides
 // it on the server.
 import { Link, useRouteContext } from "@tanstack/react-router";
@@ -71,7 +71,7 @@ export function AgentChangeLine({
     >
       <div className="flex min-h-9 min-w-0 items-center gap-2 py-1 ps-3 pe-1">
         <Sparkles aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <p className="min-w-0 flex-1 truncate text-body" title={c.summary}>
+        <p className="min-w-0 flex-1 text-body break-words">
           <span className="text-muted-foreground">
             {t("agent.change_by")} <Ago iso={c.at} /> —{" "}
           </span>
@@ -82,7 +82,7 @@ export function AgentChangeLine({
             variant="ghost"
             size="xs"
             aria-expanded={open}
-            aria-controls={panel}
+            aria-controls={open ? panel : undefined}
             onClick={() => setOpen((v) => !v)}
           >
             {open ? t("agent.change_hide") : t("agent.change_show")}
@@ -95,9 +95,12 @@ export function AgentChangeLine({
             />
           </Button>
         )}
-        <Button variant="ghost" size="xs" render={<Link to={run as "/"} />}>
-          {t("agent.change_run")}
-        </Button>
+        {/* null: the caller cannot see the run, the link would land on "not shared" */}
+        {c.run_title !== null && (
+          <Button variant="ghost" size="xs" title={c.run_title} render={<Link to={run as "/"} />}>
+            {t("agent.change_run")}
+          </Button>
+        )}
         <Tooltip>
           <TooltipTrigger
             render={
@@ -106,7 +109,11 @@ export function AgentChangeLine({
                 size="icon-xs"
                 className="text-muted-foreground hover:text-foreground"
                 aria-label={t("agent.change_dismiss")}
-                onClick={() => dismiss(c.id)}
+                onClick={() => {
+                  // the line unmounts with the focused button: keep keyboard focus in the content
+                  document.getElementById("main")?.focus({ preventScroll: true });
+                  dismiss(c.id);
+                }}
               >
                 <X aria-hidden />
               </Button>
