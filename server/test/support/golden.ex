@@ -29,6 +29,23 @@ defmodule Ket.Test.Golden do
     compiled
   end
 
+  @doc "Asserts (or records) `text` as the golden file `<dialect>/<group>/<name>` (DDL goldens, 11 §8)."
+  def text!(dialect, group, name, text) do
+    path = Path.join([@root, dialect, group, name])
+
+    if System.get_env("KET_GOLDEN_UPDATE") == "1" do
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, text)
+    else
+      assert File.exists?(path),
+             "no golden #{path}: run with KET_GOLDEN_UPDATE=1 and review the diff"
+
+      assert File.read!(path) == text, "text differs from golden #{path}"
+    end
+
+    text
+  end
+
   defp key(input),
     do:
       :crypto.hash(:sha256, :erlang.term_to_binary(input, [:deterministic]))

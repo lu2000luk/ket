@@ -14,7 +14,7 @@ defmodule Ket.Config do
 
   @roles ~w(edge api query ai scripts jobs state)a
   # KET_ANALYTICS_DB (11 §5); equals `Ket.Analytics.names/0` (Ket.ConfigTest), each backend issue adds its name
-  @analytics_dbs ~w(clickhouse duckdb)a
+  @analytics_dbs ~w(clickhouse duckdb doris)a
 
   @schema [
     roles: [type: {:list, {:in, @roles}}, default: @roles],
@@ -41,6 +41,13 @@ defmodule Ket.Config do
     duckdb_memory_limit: [type: {:or, [:string, nil]}],
     duckdb_threads: [type: {:or, [:pos_integer, nil]}],
     duckdb_backups: [type: :non_neg_integer, default: 2],
+    doris_url: [type: {:or, [:string, nil]}],
+    doris_read_url: [type: {:or, [:string, nil]}],
+    doris_http_url: [type: {:or, [:string, nil]}],
+    doris_user: [type: {:or, [:string, nil]}],
+    doris_password: [type: {:or, [:string, nil]}],
+    doris_replication: [type: :pos_integer, default: 1],
+    doris_udf_url: [type: {:or, [:string, nil]}],
     auto_migrate: [type: :boolean, default: true],
     stop_on_role_failure: [type: :boolean, default: true],
     workerd_bin: [type: :string, default: "workerd"],
@@ -122,6 +129,16 @@ defmodule Ket.Config do
     {:duckdb_memory_limit, "KET_DUCKDB_MEMORY_LIMIT", :string, false},
     {:duckdb_threads, "KET_DUCKDB_THREADS", :pos_int, false},
     {:duckdb_backups, "KET_DUCKDB_BACKUPS", :non_neg_int, false},
+    # Apache Doris (11 §5, §7.4): FE over the MySQL protocol (mysql://user:pass@fe:9030/ket), optional read FE,
+    # the Stream Load endpoint (default the FE host on 8030), credentials replacing the URL's userinfo,
+    # replication_num of every Ket table, and where BEs fetch the ket_funnel UDAF jar
+    {:doris_url, "KET_DORIS_URL", :url, {:analytics_db, :doris}},
+    {:doris_read_url, "KET_DORIS_READ_URL", :url, false},
+    {:doris_http_url, "KET_DORIS_HTTP_URL", :url, false},
+    {:doris_user, "KET_DORIS_USER", :string, false},
+    {:doris_password, "KET_DORIS_PASSWORD", :secret_any, false},
+    {:doris_replication, "KET_DORIS_REPLICATION", :pos_int, false},
+    {:doris_udf_url, "KET_DORIS_UDF_URL", :url, false},
     {:auto_migrate, "KET_AUTO_MIGRATE", :bool, false},
     # stop the BEAM when the role keeper gives up on a role, so the restart policy starts a fresh node (01 §12)
     {:stop_on_role_failure, "KET_STOP_ON_ROLE_FAILURE", :bool, false},
@@ -198,8 +215,9 @@ defmodule Ket.Config do
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
-  @secrets [:secret_key_base, :ch_password, :encryption_keys]
-  @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :valkey_url, :smtp_url]
+  @secrets [:secret_key_base, :ch_password, :doris_password, :encryption_keys]
+  @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :doris_url, :doris_read_url] ++
+              [:valkey_url, :smtp_url]
 
   @doc "Every role name, in canonical order."
   def roles, do: @roles
@@ -530,8 +548,12 @@ defmodule Ket.Config do
   defp required?(required, _env) when is_boolean(required), do: required
 
   # required only with that analytics backend (KET_CH_URL with clickhouse)
-  defp required?({:analytics_db, db}, env),
-    do: String.trim(Map.get(env, "KET_ANALYTICS_DB", "")) in ["", Atom.to_string(db)]
+  defp required?({:analytics_db, db}, env) do
+    case String.trim(Map.get(env, "KET_ANALYTICS_DB", "")) do
+      "" -> db == :clickhouse
+      name -> name == Atom.to_string(db)
+    end
+  end
 
   defp parse(:analytics_db, raw) do
     case Enum.find(@analytics_dbs, &(Atom.to_string(&1) == raw)) do

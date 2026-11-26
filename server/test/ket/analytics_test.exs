@@ -36,8 +36,13 @@ defmodule Ket.AnalyticsTest do
       assert {:error, msg} = Ket.Config.from_env(%{"KET_ANALYTICS_DB" => "mongo"})
       assert msg =~ "KET_ANALYTICS_DB: expected clickhouse"
       assert "KET_ANALYTICS_DB" in Ket.Config.env_vars()
-      # the names Ket.Config accepts are exactly the backends Ket.Analytics has
-      assert Analytics.names() == [:clickhouse]
+      # Ket.Config accepts every backend Ket.Analytics has
+      assert :clickhouse in Analytics.names()
+
+      for n <- Analytics.names() do
+        assert {:ok, c} = Ket.Config.from_env(%{"KET_ANALYTICS_DB" => Atom.to_string(n)})
+        assert c[:analytics_db] == n
+      end
     end
 
     test "KET_CH_URL is required in production only with the clickhouse backend" do

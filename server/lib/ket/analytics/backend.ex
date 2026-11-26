@@ -39,6 +39,10 @@ defmodule Ket.Analytics.Backend do
               :ok | {:error, term}
   @callback purge_physical(table, opts :: keyword) :: :ok | {:error, term}
 
+  # the batcher's boot check (02 §6.6): the table has the columns a writer sends
+  @callback verify_columns(table, columns :: [String.t()], types :: [String.t()], opts :: keyword) ::
+              :ok | {:error, {expected :: list, actual :: list}}
+
   # reads
   @callback query(stmt, opts :: keyword) :: {:ok, Result.t()} | {:error, Error.t() | term}
   @callback query!(stmt, opts :: keyword) :: Result.t()
@@ -58,4 +62,24 @@ defmodule Ket.Analytics.Backend do
   @callback editor_drop(env_id :: String.t(), opts :: keyword) :: :ok | {:error, term}
   @callback editor_forget(env_id :: String.t(), opts :: keyword) :: :ok
   @callback editor_check(sql :: String.t(), env_id :: String.t()) :: :ok | {:error, term}
+
+  @doc """
+  `verify_columns/4` from a `describe/2` result: the described `[name, type]` rows must be `columns` with `types`,
+  in order (a `JSON(...)` column is sent as `String`). A describe error raises (the batcher's boot check).
+  """
+  @spec verify_described({:ok, [list]} | {:error, term}, [String.t()], [String.t()]) ::
+          :ok | {:error, {list, list}}
+  def verify_described({:ok, rows}, columns, types) do
+    actual =
+      for [name, type | _] <- rows,
+          do: {name, if(String.starts_with?(type, "JSON"), do: "String", else: type)}
+
+    expected = Enum.zip(columns, types)
+    if actual == expected, do: :ok, else: {:error, {expected, actual}}
+  end
+
+  def verify_described({:error, e}, _columns, _types) when is_exception(e), do: raise(e)
+
+  def verify_described({:error, e}, _columns, _types),
+    do: raise(RuntimeError, "analytics describe failed: #{inspect(e)}")
 end

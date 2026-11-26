@@ -198,6 +198,19 @@ defmodule Ket.Analytics.CH do
     ok(query({sql, %{}}, with_settings(with_conn(opts, :write), mutations_sync: 2)))
   end
 
+  # `properties` is described as `JSON(...)` but sent as `String`
+  @impl true
+  def verify_columns(table, columns, types, opts) do
+    %{rows: rows} = query!({"DESCRIBE TABLE #{table}", %{}}, with_conn(opts, :read))
+
+    actual =
+      for [name, type | _] <- rows,
+          do: {name, if(String.starts_with?(type, "JSON"), do: "String", else: type)}
+
+    expected = Enum.zip(columns, types)
+    if actual == expected, do: :ok, else: {:error, {expected, actual}}
+  end
+
   # ---- reads ----
 
   @impl true
@@ -287,6 +300,10 @@ defmodule Ket.Analytics.CH do
   catch
     :exit, _ -> %{}
   end
+
+  @impl true
+  def verify_columns(table, columns, types, opts),
+    do: Ket.Analytics.Backend.verify_described(describe(table, opts), columns, types)
 
   @impl true
   def describe(table, opts) do

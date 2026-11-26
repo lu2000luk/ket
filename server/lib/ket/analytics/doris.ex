@@ -1,0 +1,594 @@
+defmodule Ket.Analytics.Doris do
+  @moduledoc """
+  The Apache Doris backend (11 §7.4, R-25): MyXQL pools against the FE for queries and DDL, HTTP Stream Load for
+  ingest, the migrator `Ket.Analytics.Doris.Migrator`, the materialized views as writer statements
+  (`Ket.Analytics.Doris.Rollups`).
+
+  Pools (`KET_DORIS_URL`, reads on `KET_DORIS_READ_URL` when set): `Write` 4, `Read` 16, `Batch` 4, each session
+  initialized with `time_zone = '+00:00'` (the dialect and DDL assume UTC, like CH's `DateTime64(3, 'UTC')`) and its
+  pool's limits (`query_timeout`, `exec_mem_limit`); a Finch pool for Stream Load
+  (`KET_DORIS_HTTP_URL`, default the FE host on 8030). `KET_DORIS_USER` / `KET_DORIS_PASSWORD` replace the URL's
+  userinfo.
+
+  A connection (`conn:`) is a pool atom or `%{sql: <MyXQL conn>, http: <Stream Load target>}` (tests).
+
+  Writes (11 §7.4): a table without rollups is one Stream Load with `label` = the batch token (a replay is the
+  reused label of a finished load: success). A rollup source (`events`, `ai_requests`, `release_sessions`,
+  `user_id_overrides`) is loaded into `stage_<table>` with a `_batch` column, then one labeled explicit transaction
+  (`BEGIN WITH LABEL`) copies the batch into the table and every rollup (11 §7.5: the transaction path; the
+  async-MV fallback is not built). The staging load must be visible before the transaction reads it back (a
+  `Publish Timeout` is retried). A replayed batch finds both labels used and returns `:ok` once
+  `SHOW TRANSACTION` reports the used label `VISIBLE` / `COMMITTED`; a label still in `PREPARE` (an attempt that
+  crashed before COMMIT, aborted later by Doris) is a retryable error. Unlabeled writes
+  (`insert/3` without `:token`) get a random token on staged tables and `group_commit` on the others.
+
+  Queries: parameters are inlined by `Ket.Analytics.Dialect.Doris.render/2`; `:settings` `max_execution_time` /
+  `max_memory_usage` become a `SET_VAR` hint; a `:query_id` is the session's `trace_id`, so `cancel/2` is
+  `KILL QUERY '<id>'` (a prefix cancels every running id this node registered with it).
+  """
+  @behaviour Ket.Analytics.Backend
+
+  alias Ket.Analytics.{Capabilities, Error, Result}
+  alias Ket.Analytics.Dialect.Doris, as: Dialect
+  alias Ket.Analytics.Doris.{Encoder, Migrator, Rollups, StreamLoad}
+
+  @pools [
+    {Ket.Analytics.Doris.Write, :write, 4,
+     "SET time_zone = '+00:00', query_timeout = 600, insert_timeout = 600"},
+    {Ket.Analytics.Doris.Read, :read, 16,
+     "SET time_zone = '+00:00', query_timeout = 30, exec_mem_limit = 2000000000"},
+    {Ket.Analytics.Doris.Batch, :batch, 4,
+     "SET time_zone = '+00:00', query_timeout = 600, exec_mem_limit = 4000000000"}
+  ]
+  @queries Ket.Analytics.Doris.Queries
+  @finch Ket.Analytics.Doris.Finch
+  @trace_id ~r/\A[A-Za-z0-9_:.\-]{1,128}\z/
+  @already ~r/already (been )?used|already exists|label.*exist/i
+  @committed ~w(VISIBLE COMMITTED)
+  @timeout 15_000
+
+  @impl true
+  def name, do: :doris
+
+  @impl true
+  def configured?(boot), do: boot[:doris_url] != nil
+
+  @impl true
+  def child_specs(boot) do
+    case boot[:doris_url] do
+      nil ->
+        []
+
+      url ->
+        write = conn_opts(boot, url)
+        read = conn_opts(boot, boot[:doris_read_url] || url)
+
+        Enum.map(@pools, &pool_spec(&1, if(elem(&1, 1) == :read, do: read, else: write))) ++
+          [
+            {Registry, keys: :unique, name: @queries},
+            {Finch, name: @finch, pools: %{default: [size: 16, count: 1]}}
+          ]
+    end
+  end
+
+  defp pool_spec({name, _kind, size, session}, opts) do
+    [name: name, pool_size: size, after_connect: {__MODULE__, :session, [session]}]
+    |> Kernel.++(opts)
+    |> MyXQL.child_spec()
+    |> Supervisor.child_spec(id: name)
+  end
+
+  @doc false
+  def session(conn, sql), do: MyXQL.query!(conn, sql, [], query_type: :text)
+
+  @impl true
+  def migrate(boot) do
+    case boot[:doris_url] do
+      nil -> []
+      url -> with_admin(boot, url, &Migrator.run(&1, migrate_opts(boot)))
+    end
+  end
+
+  @impl true
+  def pending?(boot) do
+    case boot[:doris_url] do
+      nil ->
+        false
+
+      url ->
+        with_admin(boot, url, &(Migrator.pending(&1, database: database(boot)) != []))
+    end
+  rescue
+    _ -> true
+  end
+
+  # a connection without a database selected: the migrator creates it
+  defp with_admin(boot, url, fun) do
+    opts = boot |> conn_opts(url) |> Keyword.delete(:database)
+    {:ok, conn} = MyXQL.start_link([pool_size: 1] ++ opts)
+
+    try do
+      fun.(conn)
+    after
+      GenServer.stop(conn)
+    end
+  end
+
+  @doc "Migrator options from the boot config (database, replication, the bundled `ket_funnel` jar)."
+  @spec migrate_opts(keyword) :: keyword
+  def migrate_opts(boot) do
+    [
+      database: database(boot),
+      replication: boot[:doris_replication] || 1,
+      udf_url: udf_url(boot),
+      udf_md5: udf_md5()
+    ]
+  end
+
+  defp udf_url(boot) do
+    boot[:doris_udf_url] ||
+      (boot[:public_url] &&
+         String.trim_trailing(boot[:public_url], "/") <> "/_ket/doris/ket-udf.jar")
+  end
+
+  # the jar #197 builds into priv/doris/udf (absent in dev builds without a JDK); md5 is the checksum Doris's
+  # CREATE FUNCTION property takes, not a security boundary
+  # sobelow_skip ["Traversal.FileModule", "Crypto.WeakHash"]
+  defp udf_md5 do
+    case File.read(Application.app_dir(:ket, "priv/doris/udf/ket-udf.jar")) do
+      {:ok, jar} -> :crypto.hash(:md5, jar) |> Base.encode16(case: :lower)
+      _ -> nil
+    end
+  end
+
+  @impl true
+  def running?, do: Process.whereis(Ket.Analytics.Doris.Write) != nil
+
+  @impl true
+  def ping(conn, timeout) do
+    case MyXQL.query(conn(conn).sql, "SELECT 1", [], query_type: :text, timeout: timeout) do
+      {:ok, _} -> :ok
+      {:error, e} -> {:error, e}
+    end
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  @impl true
+  def capabilities,
+    do: %Capabilities{
+      name: :doris,
+      cluster: true,
+      native_ttl: :partial,
+      insert_dedup: :label,
+      rollups: :writer,
+      uniq_state: :hll,
+      delete_predicate: :key_only,
+      update: :sync,
+      physical_purge: :compaction,
+      fold: :udaf,
+      canon: :join,
+      editor_isolation: :db_users,
+      server_export: [:s3],
+      sample: :hash_predicate,
+      async_query: true
+    }
+
+  @impl true
+  def dialect, do: Dialect
+
+  @impl true
+  def database(boot) do
+    case boot[:doris_url] && URI.parse(boot[:doris_url]).path do
+      p when p in [nil, "", "/"] -> "ket"
+      p -> String.trim_leading(p, "/")
+    end
+  end
+
+  @doc "MyXQL options from a `mysql://user:pass@host:9030/db` URL (`KET_DORIS_USER` / `_PASSWORD` win)."
+  @spec conn_opts(keyword, String.t()) :: keyword
+  def conn_opts(boot, url) do
+    uri = URI.parse(url)
+    [user, pass] = Enum.take(String.split(uri.userinfo || "", ":", parts: 2) ++ ["", ""], 2)
+
+    [
+      hostname: uri.host,
+      port: uri.port || 9030,
+      username: boot[:doris_user] || URI.decode(user),
+      password: boot[:doris_password] || URI.decode(pass),
+      database: database(boot)
+    ]
+  end
+
+  @doc "The Stream Load target of the boot config."
+  @spec http(keyword) :: StreamLoad.http()
+  def http(boot) do
+    opts = conn_opts(boot, boot[:doris_url] || "mysql://localhost")
+
+    %{
+      url: boot[:doris_http_url] || "http://#{opts[:hostname]}:8030",
+      user: opts[:username],
+      password: opts[:password],
+      database: opts[:database],
+      finch: @finch
+    }
+  end
+
+  @doc "A connection map for a pool atom; a map is already one."
+  @spec conn(term) :: %{sql: term, http: StreamLoad.http()}
+  def conn(pool) when pool in [:read, :write, :batch] do
+    {name, _, _, _} = Enum.find(@pools, &(elem(&1, 1) == pool))
+    %{sql: name, http: http(Application.get_env(:ket, :boot, []))}
+  end
+
+  def conn(%{sql: _, http: _} = c), do: c
+
+  # ---- writes ----
+
+  @impl true
+  def encode(rows, types), do: Encoder.encode(rows, types)
+
+  @impl true
+  def row_env(row), do: Encoder.row_env(row)
+
+  @impl true
+  def insert(table, rows, opts),
+    do: insert_encoded(table, encode(rows, Keyword.fetch!(opts, :types)), opts)
+
+  @impl true
+  def insert_encoded(table, data, opts) do
+    table = to_string(table)
+    c = conn(Keyword.get(opts, :conn, :write))
+    columns = Keyword.fetch!(opts, :columns)
+
+    if table in Rollups.sources() do
+      label = label(opts[:token] || random_token())
+
+      with :ok <-
+             StreamLoad.load(c.http, "stage_" <> table, columns, data,
+               label: "ket_s_" <> label,
+               constants: [{"_batch", label}],
+               visible: true
+             ) do
+        transaction(
+          c.sql,
+          "ket_r_" <> label,
+          Rollups.statements(c.http.database, table, columns, label)
+        )
+      end
+    else
+      StreamLoad.load(c.http, table, columns, data,
+        label: opts[:token] && "ket_" <> label(opts[:token])
+      )
+    end
+  end
+
+  @doc "The Doris label of a batch token: Ket tokens hold `@` and `.`, labels take `[A-Za-z0-9_]` up to 128."
+  @spec label(String.t()) :: String.t()
+  def label(token),
+    do: :crypto.hash(:sha256, token) |> Base.encode16(case: :lower) |> binary_part(0, 40)
+
+  defp random_token, do: Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+
+  # 11 §7.4: one labeled explicit transaction; a used label means this batch already committed
+  defp transaction(sql_conn, label, stmts) do
+    DBConnection.run(sql_conn, &begin_and_run(&1, label, stmts), timeout: 600_000)
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  defp begin_and_run(c, label, stmts) do
+    case text(c, "BEGIN WITH LABEL #{label}", 600_000) do
+      {:ok, _} -> run_all(c, label, stmts)
+      error -> replayed(c, label, error)
+    end
+  end
+
+  # a used label at BEGIN or COMMIT: a batch that already committed, unless its transaction is still open
+  defp replayed(c, label, {:error, %MyXQL.Error{message: m}} = e) do
+    if m =~ @already, do: label_status(c, label), else: normalize(e)
+  end
+
+  defp replayed(_c, _label, error), do: normalize(error)
+
+  defp label_status(c, label) do
+    case text(c, "SHOW TRANSACTION WHERE LABEL = '#{label}'", 60_000) do
+      {:ok, %MyXQL.Result{columns: cols, rows: [row | _]}} ->
+        status = cols |> Enum.zip(row) |> Map.new() |> Map.get("TransactionStatus")
+        if status in @committed, do: :ok, else: {:error, open_label(label, status)}
+
+      {:ok, _} ->
+        {:error, open_label(label, "unknown")}
+
+      error ->
+        normalize(error)
+    end
+  end
+
+  defp open_label(label, status),
+    do: %Error{kind: :failed, message: "doris transaction #{label} is #{status}, not committed"}
+
+  defp run_all(c, label, stmts) do
+    failed =
+      Enum.reduce_while(stmts, nil, fn sql, nil ->
+        case text(c, sql, 600_000) do
+          {:ok, _} -> {:cont, nil}
+          error -> {:halt, error}
+        end
+      end)
+
+    if failed do
+      text(c, "ROLLBACK", 60_000)
+      normalize(failed)
+    else
+      commit(c, label)
+    end
+  end
+
+  defp commit(c, label) do
+    case text(c, "COMMIT", 600_000) do
+      {:ok, _} -> :ok
+      error -> replayed(c, label, error)
+    end
+  end
+
+  @impl true
+  def insert_select(table, {sql, params}, opts),
+    do: exec(["INSERT INTO ", to_string(table), " ", sql], params, opts)
+
+  # shortcut: one DELETE; Aggregate tables accept key-column predicates only (#198 pages key deletes)
+  @impl true
+  def delete(table, {where, params}, opts),
+    do: exec(["DELETE FROM ", to_string(table), " WHERE ", where], params, opts)
+
+  # Unique (merge-on-write) tables only, as 11 §4.4 lays out the pseudonymized and squashed tables
+  @impl true
+  def update(table, set, {where, params}, opts),
+    do: exec(["UPDATE ", to_string(table), " SET ", set, " WHERE ", where], params, opts)
+
+  # Doris drops deleted rows in compaction by itself (merge-on-write delete bitmaps, delete predicates at base
+  # compaction); 11 §4.4 [verify]: a full-compaction trigger on the pinned release would force it
+  @impl true
+  def purge_physical(_table, _opts), do: :ok
+
+  defp exec(sql, params, opts) do
+    case query({sql, params}, Keyword.put_new(opts, :conn, :write)) do
+      {:ok, _} -> :ok
+      error -> error
+    end
+  end
+
+  # ---- reads ----
+
+  @impl true
+  def query({sql, params}, opts) do
+    {sql, _} = Dialect.render(sql, params)
+    sql = hint(sql, opts[:settings] || [])
+    c = conn(Keyword.get(opts, :conn, :read))
+    timeout = Keyword.get(opts, :timeout, @timeout)
+
+    case run(c.sql, sql, opts[:query_id], timeout) do
+      {:ok, r} -> {:ok, %Result{columns: r.columns, rows: r.rows || [], num_rows: r.num_rows}}
+      error -> normalize(error)
+    end
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  defp run(conn, sql, id, timeout) when is_binary(id) do
+    if Regex.match?(@trace_id, id) do
+      DBConnection.run(conn, &traced(&1, sql, id, timeout), timeout: timeout + 5_000)
+    else
+      text(conn, sql, timeout)
+    end
+  end
+
+  defp run(conn, sql, _id, timeout), do: text(conn, sql, timeout)
+
+  defp traced(c, sql, id, timeout) do
+    registered = register(id)
+
+    try do
+      with {:ok, _} <- text(c, "SET session_context = 'trace_id:#{id}'", timeout),
+           do: text(c, sql, timeout)
+    after
+      # a stale trace id on the pooled session would let a later cancel(id) KILL an unrelated statement
+      text(c, "SET session_context = ''", 5_000)
+      if registered, do: Registry.unregister(@queries, id)
+    end
+  end
+
+  defp register(id) do
+    match?({:ok, _}, Registry.register(@queries, id, nil))
+  rescue
+    ArgumentError -> false
+  end
+
+  defp text(conn, sql, timeout),
+    do: MyXQL.query(conn, sql, [], query_type: :text, timeout: timeout)
+
+  # ClickHouse pool settings that have a Doris session variable, as a per-statement hint
+  defp hint(sql, settings) do
+    vars =
+      for {k, v} <- settings, var = hint_var(k), is_integer(v), do: "#{var} = #{v}"
+
+    if vars == [],
+      do: sql,
+      else:
+        Regex.replace(
+          ~r/\A(\s*)SELECT\b/i,
+          sql,
+          "\\1SELECT /*+ SET_VAR(#{Enum.join(vars, ", ")}) */",
+          global: false
+        )
+  end
+
+  defp hint_var(:max_execution_time), do: "query_timeout"
+  defp hint_var(:max_memory_usage), do: "exec_mem_limit"
+  defp hint_var(_), do: nil
+
+  @impl true
+  def query!(stmt, opts) do
+    case query(stmt, opts) do
+      {:ok, r} -> r
+      {:error, e} when is_exception(e) -> raise e
+      {:error, e} -> raise RuntimeError, "analytics query failed: #{inspect(e)}"
+    end
+  end
+
+  # shortcut: the whole result is read, then chunked; #198 pages large exports through the sinks
+  @impl true
+  def stream(stmt, opts, fun) do
+    format = Keyword.get(opts, :format, "JSONEachRow")
+
+    with {:ok, %Result{columns: cols, rows: rows}} <- query(stmt, opts),
+         {:ok, chunks} <- chunks(format, cols, rows) do
+      {:ok, fun.(Stream.map(chunks, &%{data: &1, headers: []}))}
+    end
+  end
+
+  defp chunks("JSONEachRow", cols, rows),
+    do: {:ok, rows |> Stream.map(&json_line(cols, &1)) |> Stream.chunk_every(1000)}
+
+  defp chunks(csv, cols, rows) when csv in ["CSV", "CSVWithNames"] do
+    head = if csv == "CSVWithNames", do: [csv_line(cols)], else: []
+    {:ok, Stream.chunk_every(Stream.concat(head, Stream.map(rows, &csv_line/1)), 1000)}
+  end
+
+  defp chunks(format, _cols, _rows),
+    do: {:error, %Error{kind: :failed, message: "format #{format} is not supported on doris"}}
+
+  defp json_line(cols, row),
+    do: [Jason.encode_to_iodata!(Map.new(Enum.zip(cols, Enum.map(row, &plain/1)))), "\n"]
+
+  defp csv_line(values) do
+    [Enum.map_join(values, ",", fn v -> v |> plain() |> to_string() |> csv_field() end), "\n"]
+  end
+
+  defp csv_field(s) do
+    if String.contains?(s, [",", "\"", "\n", "\r"]),
+      do: ~s(") <> String.replace(s, ~s("), ~s("")) <> ~s("),
+      else: s
+  end
+
+  defp plain(%NaiveDateTime{} = t), do: NaiveDateTime.to_string(t)
+  defp plain(%Date{} = d), do: Date.to_iso8601(d)
+  defp plain(%Decimal{} = d), do: Decimal.to_string(d, :normal)
+  defp plain(nil), do: nil
+  defp plain(v), do: v
+
+  @impl true
+  def estimate(stmt, opts) do
+    {sql, params} = stmt
+
+    with {:ok, %Result{rows: rows}} <- query({["EXPLAIN ", sql], params}, opts) do
+      {:ok, %{rows: Enum.map(rows, fn [line | _] -> %{"plan" => line} end)}}
+    end
+  end
+
+  # `prefix: true`: every running id this node registered that starts with `id`
+  @impl true
+  def cancel(id, opts) do
+    ids =
+      if opts[:prefix] do
+        for {k, _pid} <- registered(), String.starts_with?(k, id), do: k
+      else
+        [id]
+      end
+
+    # the read pool: the write pool's 4 sessions hold 600 s transactions and would queue the KILL
+    c = conn(Keyword.get(opts, :conn, :read))
+    for k <- ids, Regex.match?(@trace_id, k), do: text(c.sql, "KILL QUERY '#{k}'", 5_000)
+    :ok
+  catch
+    :exit, _ -> :ok
+  end
+
+  defp registered do
+    Registry.select(@queries, [{{:"$1", :"$2", :_}, [], [{{:"$1", :"$2"}}]}])
+  rescue
+    ArgumentError -> []
+  end
+
+  # Doris reports no scan progress over the MySQL protocol; the count of this node's running statements is known
+  @impl true
+  def progress(prefix, _opts) do
+    case for({k, _} <- registered(), String.starts_with?(k, prefix), do: k) do
+      [] -> %{}
+      ids -> %{running: length(ids)}
+    end
+  end
+
+  # ---- SQL editor (#197: per-env users, views and row policies) ----
+
+  @impl true
+  def editor_ensure(_env, _opts),
+    do:
+      {:error,
+       Ket.Error.new(:unavailable, "the SQL editor is not available on the Doris backend yet")}
+
+  @impl true
+  def editor_drop(_env, _opts), do: :ok
+
+  @impl true
+  def editor_forget(_env, _opts), do: :ok
+
+  @impl true
+  def editor_check(_sql, _env_id), do: :ok
+
+  @impl true
+  def describe(table, opts) do
+    c = conn(Keyword.get(opts, :conn, :read))
+
+    case text(c.sql, "DESCRIBE `#{table}`", @timeout) do
+      {:ok, r} -> {:ok, for([name, type | _] <- r.rows, do: [name, type])}
+      {:error, e} -> {:error, error(e)}
+    end
+  end
+
+  # Doris is backed up by its own BACKUP SNAPSHOT tooling, not by Ket
+  @impl true
+  def backup(_opts), do: {:ok, :none}
+
+  @impl true
+  def verify_columns(table, columns, _types, opts) do
+    c = conn(Keyword.get(opts, :conn, :read))
+
+    case text(c.sql, "DESCRIBE `#{table}`", @timeout) do
+      {:ok, r} ->
+        actual = for [name | _] <- r.rows, do: name
+
+        # Stream Load and INSERT name their columns: the set matters, not the order (Doris keys come first)
+        if Enum.sort(actual) == Enum.sort(columns), do: :ok, else: {:error, {columns, actual}}
+
+      {:error, e} ->
+        raise error(e)
+    end
+  end
+
+  # ---- errors ----
+
+  @doc "The neutral error of a Doris (MySQL protocol) error."
+  @spec error(term) :: Error.t() | term
+  def error(%MyXQL.Error{mysql: mysql, message: m}),
+    do: %Error{kind: kind(m), code: mysql && mysql.code, message: m}
+
+  def error(other), do: other
+
+  @doc false
+  def kind(m) when is_binary(m) do
+    cond do
+      m =~ ~r/timeout|time limit|exceeded the query time/i -> :timeout
+      m =~ ~r/MEM_LIMIT_EXCEEDED|memory limit|exceed memory/i -> :memory
+      m =~ ~r/cancel(l)?ed|killed/i -> :cancelled
+      m =~ ~r/invalid regex|regular expression|re2/i -> :bad_regex
+      m =~ ~r/too many filtered rows|DATA_QUALITY_ERROR|Insert has filtered data/i -> :rejected
+      true -> :failed
+    end
+  end
+
+  def kind(_), do: :failed
+
+  defp normalize({:error, %MyXQL.Error{} = e}), do: {:error, error(e)}
+  defp normalize({:error, _} = e), do: e
+end

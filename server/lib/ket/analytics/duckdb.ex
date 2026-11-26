@@ -330,6 +330,10 @@ defmodule Ket.Analytics.DuckDB do
 
   # names from the database, types the logical ones of the schema spec (`Ket.Ingest.Rows.verify/2`)
   @impl true
+  def verify_columns(table, columns, types, opts),
+    do: Ket.Analytics.Backend.verify_described(describe(table, opts), columns, types)
+
+  @impl true
   def describe(table, opts) do
     name = Writer.bare(table)
     types = Map.new(Schema.table(name).columns, &{&1.name, canonical(&1.type)})
