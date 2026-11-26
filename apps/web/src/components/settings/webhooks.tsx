@@ -34,6 +34,7 @@ import { formatNumber, t } from "@/lib/i18n";
 import {
   Ago,
   ConfirmButton,
+  DangerMenu,
   Facts,
   type FieldSpec,
   JsonView,
@@ -354,8 +355,7 @@ export function OutgoingWebhookDetail({
               pending={test.isPending}
               onConfirm={() => test.mutate(input)}
             />
-            <ConfirmButton
-              size="default"
+            <DangerMenu
               label={t("settings.delete")}
               title={t("webhooks.delete_title")}
               description={t("webhooks.delete_body", { url: w.url ?? "" })}
@@ -896,8 +896,7 @@ export function IncomingWebhookDetail({
       }
       actions={
         canWrite && (
-          <ConfirmButton
-            size="default"
+          <DangerMenu
             label={t("settings.delete")}
             title={t("webhooks.delete_title")}
             description={t("webhooks.delete_body", { url: w.url ?? "" })}

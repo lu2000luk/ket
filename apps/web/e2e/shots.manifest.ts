@@ -226,6 +226,37 @@ export const SHOTS: Shot[] = [
       ]),
       "ket:nav:sections:mem_1": JSON.stringify({ analytics: false }),
     },
+    ops: {
+      "deploy_requests.list": {
+        deploy_requests: [
+          {
+            id: "dpr_1",
+            env_id: "env_production",
+            status: "pending",
+            source: "push",
+            branch: "env/production",
+            commit: "9f2c1e07a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
+            created_by: "mem_2",
+            changes: [{ slug: "welcome-email" }, { slug: "nightly-digest" }],
+            message: "Send the welcome email with the plan the user picked",
+            created_at: new Date(Date.now() - 42 * 60_000).toISOString(),
+          },
+          {
+            id: "dpr_2",
+            env_id: "env_production",
+            status: "pending",
+            source: "dashboard",
+            branch: "env/production",
+            commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+            created_by: "mem_1",
+            changes: [{ slug: "stripe-revenue" }],
+            message: "",
+            created_at: new Date(Date.now() - 5 * 3_600_000).toISOString(),
+          },
+        ],
+        next: null,
+      },
+    },
   },
   {
     area: "shell",
@@ -238,21 +269,6 @@ export const SHOTS: Shot[] = [
   { area: "shell", name: "account-profile", route: "/account/profile" },
   { area: "shell", name: "account-appearance", route: "/account/appearance" },
   { area: "shell", name: "not-found", route: "/acme/nope", waitFor: "Page not found" },
-  {
-    area: "flags",
-    name: "list",
-    route: "/acme/app/production/flags",
-    ops: {
-      "flags.list": {
-        flags: [
-          { key: "checkout-v2", name: "Checkout v2", enabled: true, value_type: "boolean" },
-          { key: "new-onboarding", name: "New onboarding", enabled: false, value_type: "boolean" },
-          { key: "pricing-page-experiment", name: null, enabled: true, value_type: "string" },
-        ],
-        next: null,
-      },
-    },
-  },
   ...peopleShots(),
   ...FLAG_SHOTS,
   { area: "gallery", name: "components", route: "/spike/gallery" },

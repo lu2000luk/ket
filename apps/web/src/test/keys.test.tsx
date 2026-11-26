@@ -66,7 +66,7 @@ describe("/:org/settings/api-keys", () => {
     });
     const { findByRole } = renderRoute("/acme/settings/api-keys", { api });
     const table = await findByRole("table", { name: "API keys" });
-    expect(within(table).getByText("Calls deprecated flags.old_list")).toBeTruthy();
+    expect(await within(table).findByText("Calls deprecated flags.old_list")).toBeTruthy();
   });
 
   it("lists keys with grants, restrictions, expiry and the exceeds-creator warning", async () => {

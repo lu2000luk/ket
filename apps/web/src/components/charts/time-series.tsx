@@ -182,7 +182,21 @@ export function TimeSeries({
       u.destroy();
       plot.current = null;
     };
-  }, [shown, hidden, mode, width, height, colors, nCurrent, canvas, time, timeZone, yMin, yMax, interval]);
+  }, [
+    shown,
+    hidden,
+    mode,
+    width,
+    height,
+    colors,
+    nCurrent,
+    canvas,
+    time,
+    timeZone,
+    yMin,
+    yMax,
+    interval,
+  ]);
 
   if (!canvas)
     return (

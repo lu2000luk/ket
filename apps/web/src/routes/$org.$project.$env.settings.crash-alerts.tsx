@@ -142,7 +142,9 @@ function Alerts() {
     {
       id: "conditions",
       header: t("alerts.conditions"),
-      className: "lg:min-w-56 max-w-80 whitespace-normal",
+      // one line, truncated with the full summary on hover (two-line rows at most: DESIGN.md tables)
+      className: "max-w-80",
+      title: (r) => conditionSummary(r),
       cell: (r) => conditionSummary(r),
     },
     {

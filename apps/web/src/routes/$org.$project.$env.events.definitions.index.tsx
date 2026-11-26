@@ -50,11 +50,13 @@ function Definitions() {
       id: "name",
       header: t("defs.name"),
       title: (d) => d.name,
+      // room for the name beside up to three badges; narrower viewports scroll the table instead of eating the name
+      className: "min-w-72",
       cell: (d) => (
         <span className="flex min-w-0 items-center gap-2">
           <Link
             to={href(d) as "/"}
-            className="truncate rounded-sm font-mono text-mono hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className="min-w-[14ch] truncate rounded-sm font-mono text-mono hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           >
             {d.name}
           </Link>

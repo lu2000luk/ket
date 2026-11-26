@@ -192,6 +192,7 @@ export const enSettings = {
   "settings.default_branch": "Default branch",
   "settings.default_rates": "Built-in exchange rates",
   "settings.delete": "Delete",
+  "settings.more_actions": "More actions",
   "settings.delete_named": "Delete {name}",
   "settings.delete_source_body":
     "Revenue already imported stays; new purchases from this source are ignored.",
