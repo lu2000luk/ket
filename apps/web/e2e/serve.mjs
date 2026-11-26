@@ -1,7 +1,7 @@
 // Stand-in for Phoenix's SPA plug (01 D12, 08 U1) until KetWeb.Endpoint exists. Rules to mirror in Elixir:
 //  - /assets/* : hashed, `immutable`, 1 year; a missing asset is a real 404 (never the shell)
 //  - precompressed .br/.gz picked by Accept-Encoding
-//  - any other GET without a file extension falls back to _shell.html (200, no-cache)
+//  - any other GET without a static-file extension (so /releases/web@1.4.3 too) falls back to _shell.html (200, no-cache)
 //  - strict CSP on every response
 
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -43,7 +43,8 @@ function pick(path) {
 createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
   let file = pick(path === "/" ? "/_shell.html" : path);
-  if (!file && !path.startsWith("/assets/") && !extname(path)) file = pick("/_shell.html");
+  if (!file && !path.startsWith("/assets/") && !(extname(path) in TYPES))
+    file = pick("/_shell.html");
   const base = {
     "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",

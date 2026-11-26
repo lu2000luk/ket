@@ -5,19 +5,19 @@ import { Plus, X } from "lucide-react";
 import { type ComponentProps, type FormEvent, type ReactNode, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetBody,
+  SheetClose,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import {
   ACTION_TYPES,
@@ -140,8 +140,8 @@ export function RuleDialog({
   editing: boolean;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className="max-w-2xl">
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetPopup className="[--sheet-w:40rem]">
         {/* remount per opened rule so the form starts from it */}
         {open && (
           <RuleForm
@@ -152,8 +152,8 @@ export function RuleDialog({
             editing={editing}
           />
         )}
-      </DialogPopup>
-    </Dialog>
+      </SheetPopup>
+    </Sheet>
   );
 }
 
@@ -185,12 +185,12 @@ function RuleForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-col">
-      <DialogHeader>
-        <DialogTitle>{editing ? t("alerts.edit") : t("alerts.new")}</DialogTitle>
-        <DialogDescription>{t("alerts.editor_body")}</DialogDescription>
-      </DialogHeader>
-      <DialogPanel className="flex flex-col gap-5">
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+      <SheetHeader>
+        <SheetTitle>{editing ? t("alerts.edit") : t("alerts.new")}</SheetTitle>
+        <SheetDescription>{t("alerts.editor_body")}</SheetDescription>
+      </SheetHeader>
+      <SheetBody className="flex flex-col gap-5">
         <Field>
           <FieldLabel>{t("alerts.name")}</FieldLabel>
           <Input
@@ -453,13 +453,13 @@ function RuleForm({
             {errorMessage(error)}
           </p>
         )}
-      </DialogPanel>
-      <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
+      </SheetBody>
+      <SheetFooter>
+        <SheetClose render={<Button variant="outline" />}>{t("common.cancel")}</SheetClose>
         <Button type="submit" loading={pending}>
           {t("common.save")}
         </Button>
-      </DialogFooter>
+      </SheetFooter>
     </form>
   );
 }

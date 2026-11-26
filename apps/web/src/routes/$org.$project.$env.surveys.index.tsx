@@ -6,9 +6,11 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Ago, SearchTabs } from "@/components/detail";
 import { Page, PageHeader } from "@/components/page";
-import { NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,28 +21,11 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useApi, useOpMutation } from "@/lib/api";
 import { keyFromName, type Question, type Survey } from "@/lib/feedback";
-import { formatAgo, type MessageKey, t } from "@/lib/i18n";
+import { type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -76,7 +61,6 @@ export const TEMPLATES: Record<string, () => Question[]> = {
 
 function SurveysPage() {
   const { project } = Route.useRouteContext();
-  const params = Route.useParams();
   const { archived = false } = Route.useSearch();
   const [creating, setCreating] = useState(false);
   if (!can(project, "surveys:read")) return <NoAccess />;
@@ -94,24 +78,13 @@ function SurveysPage() {
           )
         }
       />
-      <nav aria-label={t("fb.surveys")}>
-        <SegmentedControl>
-          <SegmentedControlItem
-            aria-current={!archived ? "page" : undefined}
-            render={<Link to="/$org/$project/$env/surveys" params={params} search={{}} />}
-          >
-            {t("fb.surveys_current")}
-          </SegmentedControlItem>
-          <SegmentedControlItem
-            aria-current={archived ? "page" : undefined}
-            render={
-              <Link to="/$org/$project/$env/surveys" params={params} search={{ archived: true }} />
-            }
-          >
-            {t("fb.surveys_archived")}
-          </SegmentedControlItem>
-        </SegmentedControl>
-      </nav>
+      <SearchTabs
+        label={t("fb.surveys_views")}
+        tabs={[
+          { label: t("fb.surveys_current"), search: {}, active: !archived },
+          { label: t("fb.surveys_archived"), search: { archived: true }, active: archived },
+        ]}
+      />
       <SurveyTable archived={archived} />
       {creating && <NewSurvey onClose={() => setCreating(false)} />}
     </Page>
@@ -122,6 +95,7 @@ function SurveyTable({ archived }: { archived: boolean }) {
   const api = useApi();
   const { project } = Route.useRouteContext();
   const params = Route.useParams();
+  const navigate = useNavigate();
   const input = { project_id: project.id, ...(archived ? { archived: true } : {}), limit: 50 };
   const q = useInfiniteQuery({
     queryKey: ["surveys.list", input],
@@ -134,74 +108,110 @@ function SurveyTable({ archived }: { archived: boolean }) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
   });
-  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.isPending) return <Skeleton className="h-48 w-full" />;
-  const rows = q.data.pages.flatMap((p) => p.surveys);
-  if (rows.length === 0)
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <ClipboardList aria-hidden />
-          </EmptyMedia>
-          <EmptyTitle>{t("fb.surveys_empty")}</EmptyTitle>
-          <EmptyDescription>{t("fb.surveys_empty_body")}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
-  return (
-    <>
-      <Table aria-label={t("fb.surveys")}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("fb.survey_name")}</TableHead>
-            <TableHead>{t("fb.survey_key")}</TableHead>
-            <TableHead>{t("fb.survey_type")}</TableHead>
-            <TableHead className="text-end">{t("fb.questions")}</TableHead>
-            <TableHead>{t("fb.updated")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((s) => (
-            <TableRow key={s.id}>
-              <TableCell className="max-w-md">
-                <Link
-                  to="/$org/$project/$env/surveys/$surveyId"
-                  params={{ ...params, surveyId: s.id }}
-                  className="block truncate font-medium underline-offset-2 hover:underline focus-visible:underline"
-                >
-                  {s.name}
-                </Link>
-                {s.description && (
-                  <span className="block truncate text-muted-foreground text-xs">
-                    {s.description}
-                  </span>
-                )}
-              </TableCell>
-              <TableCell className="font-mono text-xs">{s.key}</TableCell>
-              <TableCell>
-                {s.type && <Badge variant="outline">{t(`fb.qtype_${s.type}` as MessageKey)}</Badge>}
-              </TableCell>
-              <TableCell className="text-end tabular-nums">{s.questions.length}</TableCell>
-              <TableCell className="whitespace-nowrap text-sm">
-                <time dateTime={s.updated_at}>{formatAgo(s.updated_at)}</time>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {q.hasNextPage && (
-        <div>
-          <Button
-            variant="outline"
-            loading={q.isFetchingNextPage}
-            onClick={() => void q.fetchNextPage()}
+  if (q.isError && !q.data)
+    return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+  const columns: Column<Survey>[] = [
+    {
+      id: "name",
+      header: t("fb.survey_name"),
+      title: (s) => s.name,
+      cell: (s) => (
+        <span className="flex min-w-0 flex-col gap-0.5 py-1.5">
+          <Link
+            to="/$org/$project/$env/surveys/$surveyId"
+            params={{ ...params, surveyId: s.id }}
+            className="truncate font-medium outline-none hover:underline focus-visible:underline"
           >
-            {t("fb.load_more")}
-          </Button>
-        </div>
-      )}
-    </>
+            {s.name}
+          </Link>
+          {s.description && (
+            <span className="truncate font-normal text-meta text-muted-foreground">
+              {s.description}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: "states",
+      header: t("fb.live_in"),
+      cell: (s) => <LiveIn s={s} />,
+    },
+    {
+      id: "type",
+      header: t("fb.survey_type"),
+      cell: (s) => (s.type ? t(`fb.qtype_${s.type}` as MessageKey) : "—"),
+    },
+    {
+      id: "key",
+      header: t("fb.survey_key"),
+      cell: (s) => <span className="text-mono">{s.key}</span>,
+    },
+    { id: "questions", header: t("fb.questions"), numeric: true, cell: (s) => s.questions.length },
+    {
+      id: "updated",
+      header: t("fb.updated"),
+      className: "whitespace-nowrap",
+      cell: (s) => <Ago iso={s.updated_at} />,
+    },
+  ];
+  return (
+    <DataGrid
+      id="surveys"
+      label={t("fb.surveys")}
+      columns={columns}
+      rows={q.data?.pages.flatMap((p) => p.surveys)}
+      rowKey={(s) => s.id}
+      loading={q.isPending}
+      controls={false}
+      onOpen={(s) =>
+        void navigate({
+          to: "/$org/$project/$env/surveys/$surveyId",
+          params: { ...params, surveyId: s.id },
+        })
+      }
+      empty={
+        <EmptyState
+          icon={<ClipboardList aria-hidden />}
+          variant={archived ? "no-results" : "first-run"}
+          title={t("fb.surveys_empty")}
+          description={t("fb.surveys_empty_body")}
+        />
+      }
+      footer={
+        q.hasNextPage && (
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={q.isFetchingNextPage}
+              onClick={() => void q.fetchNextPage()}
+            >
+              {t("fb.load_more")}
+            </Button>
+          </div>
+        )
+      }
+    />
+  );
+}
+
+/** The environments the survey is active in, as status badges; "draft" when it runs nowhere. */
+function LiveIn({ s }: { s: Survey }) {
+  const { project } = Route.useRouteContext();
+  const names = new Map(project.environments.map((e) => [e.id, e.name]));
+  const shown = (s.states ?? []).filter((x) => x.status !== "draft");
+  if (shown.length === 0) return <StatusBadge tone="neutral" label={t("fb.sstatus_draft")} />;
+  return (
+    <span className="flex flex-wrap gap-1">
+      {shown.map((x) => (
+        <StatusBadge
+          key={x.env_id}
+          tone={x.status === "active" ? "success" : x.status === "paused" ? "warning" : "neutral"}
+          label={`${names.get(x.env_id) ?? x.env_id}: ${t(`fb.sstatus_${x.status}` as MessageKey)}`}
+        />
+      ))}
+    </span>
   );
 }
 

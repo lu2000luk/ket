@@ -33,6 +33,8 @@ export interface Crumb {
   label: ReactNode;
   /** a built href; the last crumb (the current page) has none */
   href?: string;
+  /** search params carried by the link (a list's filters, so "back" returns to the same view) */
+  search?: object;
 }
 
 export interface PageTab {
@@ -125,6 +127,7 @@ export function Breadcrumb({ items, className }: { items: Crumb[]; className?: s
               {c.href && !last ? (
                 <Link
                   to={c.href as "/"}
+                  search={c.search as never}
                   className="max-w-48 truncate rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {c.label}

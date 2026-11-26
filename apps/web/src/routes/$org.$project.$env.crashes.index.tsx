@@ -1,41 +1,22 @@
-// Crash occurrences (08 §2.5 Reliability, §2.3 server mode): `crashes.list` newest first, keyset pages, filters in
-// the URL. The Reliability index is `/issues` (#103); this raw list stays for ungrouped browsing.
+// Crash occurrences (08 §2.5 Reliability, §2.3 server mode): `crashes.list` newest first, keyset pages, filters as
+// URL chips (level, platform, a time window, a release typed in). The Reliability index is `/issues` (#103); this
+// raw list stays for ungrouped browsing.
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Bug, Layers, Settings2 } from "lucide-react";
+import { Layers, Settings2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { levelTone } from "@/components/crashes/occurrence-view";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Ago } from "@/components/detail";
+import { FilterBar, type FilterDef, isRange, RANGES, rangeBounds } from "@/components/filter-bar";
 import { Page, PageHeader } from "@/components/page";
-import { NoAccess, QueryError } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useApi } from "@/lib/api";
-import { type CrashPage, LEVELS, levelVariant, PLATFORMS, title } from "@/lib/crashes";
+import { type CrashPage, LEVELS, type Occurrence, PLATFORMS, title } from "@/lib/crashes";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
@@ -43,6 +24,7 @@ export interface CrashSearch {
   level?: string;
   platform?: string;
   release?: string;
+  range?: string;
   from?: string;
   to?: string;
 }
@@ -64,10 +46,22 @@ export function parseCrashSearch(s: Record<string, unknown>): CrashSearch {
     level: LEVELS.find((l) => l === s.level),
     platform: str(s.platform, 64),
     release: str(s.release, 200),
+    range: isRange(s.range) ? s.range : undefined,
     from: iso(s.from),
     to: iso(s.to),
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
+}
+
+/** The Op input of a search: a preset window becomes `from`; explicit from/to (links) win. */
+export function crashInput(envId: string, s: CrashSearch) {
+  const { range, ...rest } = s;
+  return {
+    env_id: envId,
+    ...(range && isRange(range) && !s.from ? { from: rangeBounds(range).from } : {}),
+    ...rest,
+    limit: PAGE,
+  };
 }
 
 export const Route = createFileRoute("/$org/$project/$env/crashes/")({
@@ -77,15 +71,6 @@ export const Route = createFileRoute("/$org/$project/$env/crashes/")({
 });
 
 const PAGE = 50;
-const ALL = "all";
-
-// datetime-local wants local wall time without zone
-const toLocalInput = (s?: string) => {
-  if (!s) return "";
-  const d = new Date(s);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-const fromLocalInput = (s: string) => (s ? new Date(s).toISOString() : undefined);
 
 function CrashesPage() {
   const { project } = Route.useRouteContext();
@@ -98,7 +83,14 @@ function CrashesPage() {
         title={t("crashes.title")}
         description={t("crashes.subtitle")}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <>
+            <Button
+              variant="ghost"
+              render={<Link to="/$org/$project/$env/settings/crashes" params={params} />}
+            >
+              <Settings2 aria-hidden />
+              {t("crashes.settings")}
+            </Button>
             {can(project, "issues:read") && (
               <Button
                 variant="outline"
@@ -108,117 +100,32 @@ function CrashesPage() {
                 {t("crashes.issues")}
               </Button>
             )}
-            <Button
-              variant="outline"
-              render={<Link to="/$org/$project/$env/settings/crashes" params={params} />}
-            >
-              <Settings2 aria-hidden />
-              {t("crashes.settings")}
-            </Button>
-          </div>
+          </>
         }
       />
-      {/* remount on URL change so the form shows what is applied */}
-      <Filters key={JSON.stringify(search)} search={search} />
       <CrashTable search={search} />
     </Page>
   );
 }
 
-function Filters({ search }: { search: CrashSearch }) {
+function ReleaseBox({ search }: { search: CrashSearch }) {
   const navigate = useNavigate({ from: Route.fullPath });
-  const [level, setLevel] = useState(search.level ?? ALL);
-  const [platform, setPlatform] = useState(search.platform ?? ALL);
-
-  function submit(e: FormEvent<HTMLFormElement>) {
+  const [release, setRelease] = useState(search.release ?? "");
+  function submit(e: FormEvent) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const next = parseCrashSearch({
-      level: level === ALL ? undefined : level,
-      platform: platform === ALL ? undefined : platform,
-      release: String(f.get("release") ?? "").trim(),
-      from: fromLocalInput(String(f.get("from") ?? "")),
-      to: fromLocalInput(String(f.get("to") ?? "")),
-    });
-    void navigate({ search: next });
+    void navigate({ search: parseCrashSearch({ ...search, release: release.trim() }) });
   }
-
-  const levels = [
-    { value: ALL, label: t("crashes.all_levels") },
-    ...LEVELS.map((l) => ({ value: l, label: l })),
-  ];
-  const platforms = [
-    { value: ALL, label: t("crashes.all_platforms") },
-    ...PLATFORMS.map((p) => ({ value: p, label: p })),
-    // a link may carry a platform the list does not know (free text in the URL)
-    ...(search.platform && !(PLATFORMS as readonly string[]).includes(search.platform)
-      ? [{ value: search.platform, label: search.platform }]
-      : []),
-  ];
-
   return (
-    <form
-      aria-label={t("crashes.filters")}
-      className="flex flex-wrap items-end gap-3"
-      onSubmit={submit}
-    >
-      <Field className="w-40">
-        <FieldLabel>{t("crashes.level")}</FieldLabel>
-        <Select items={levels} value={level} onValueChange={(v) => setLevel(String(v ?? ALL))}>
-          <SelectTrigger aria-label={t("crashes.level")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectPopup>
-            {levels.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-      </Field>
-      <Field className="w-44">
-        <FieldLabel>{t("crashes.platform")}</FieldLabel>
-        <Select
-          items={platforms}
-          value={platform}
-          onValueChange={(v) => setPlatform(String(v ?? ALL))}
-        >
-          <SelectTrigger aria-label={t("crashes.platform")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectPopup>
-            {platforms.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-      </Field>
-      <Field className="w-48">
-        <FieldLabel>{t("crashes.release")}</FieldLabel>
-        <Input
-          name="release"
-          defaultValue={search.release ?? ""}
-          maxLength={200}
-          placeholder={t("crashes.release_placeholder")}
-        />
-      </Field>
-      <Field className="w-52">
-        <FieldLabel>{t("crashes.from")}</FieldLabel>
-        <Input name="from" type="datetime-local" defaultValue={toLocalInput(search.from)} />
-      </Field>
-      <Field className="w-52">
-        <FieldLabel>{t("crashes.to")}</FieldLabel>
-        <Input name="to" type="datetime-local" defaultValue={toLocalInput(search.to)} />
-      </Field>
-      <div className="flex gap-2">
-        <Button type="submit">{t("crashes.apply")}</Button>
-        <Button type="button" variant="ghost" onClick={() => void navigate({ search: {} })}>
-          {t("crashes.reset")}
-        </Button>
-      </div>
+    <form aria-label={t("crashes.filters")} className="w-48" onSubmit={submit}>
+      <Input
+        aria-label={t("crashes.release")}
+        size="sm"
+        className="font-mono"
+        value={release}
+        maxLength={200}
+        placeholder={t("crashes.release_filter")}
+        onChange={(e) => setRelease(e.target.value)}
+      />
     </form>
   );
 }
@@ -227,7 +134,8 @@ function CrashTable({ search }: { search: CrashSearch }) {
   const api = useApi();
   const { env } = Route.useRouteContext();
   const params = Route.useParams();
-  const input = { env_id: env.id, ...search, limit: PAGE };
+  const navigate = useNavigate({ from: Route.fullPath });
+  const input = crashInput(env.id, search);
   const q = useInfiniteQuery({
     queryKey: ["crashes.list", input],
     queryFn: ({ pageParam, signal }) =>
@@ -240,93 +148,181 @@ function CrashTable({ search }: { search: CrashSearch }) {
     refetchOnWindowFocus: false,
   });
 
-  // a failed next page or refetch keeps the rows already loaded (error shown under them)
-  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  if (q.isPending) return <Skeleton className="h-64 w-full" />;
-  const rows = q.data.pages.flatMap((p) => p.occurrences);
-  if (rows.length === 0)
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Bug aria-hidden />
-          </EmptyMedia>
-          <EmptyTitle>{t("crashes.empty")}</EmptyTitle>
-          <EmptyDescription>{t("crashes.empty_body")}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
+  const filters: FilterDef[] = [
+    {
+      key: "level",
+      label: t("crashes.level"),
+      options: LEVELS.map((l) => ({ value: l, label: l })),
+    },
+    {
+      key: "platform",
+      label: t("crashes.platform"),
+      options: [
+        ...PLATFORMS.map((p) => ({ value: p, label: p })),
+        // a link may carry a platform the list does not know (free text in the URL)
+        ...(search.platform && !(PLATFORMS as readonly string[]).includes(search.platform)
+          ? [{ value: search.platform, label: search.platform }]
+          : []),
+      ],
+    },
+    {
+      key: "range",
+      label: t("crashes.window"),
+      options: RANGES.map((r) => ({ value: r, label: t(`range.${r}`) })),
+    },
+    ...(search.release
+      ? [
+          {
+            key: "release",
+            label: t("crashes.release"),
+            options: [{ value: search.release, label: search.release }],
+          },
+        ]
+      : []),
+    ...(["from", "to"] as const).flatMap((k) =>
+      search[k]
+        ? [
+            {
+              key: k,
+              label: t(`crashes.${k}`),
+              options: [{ value: String(search[k]), label: formatDateTime(String(search[k])) }],
+            },
+          ]
+        : [],
+    ),
+  ];
 
+  const rows = q.data?.pages.flatMap((p) => p.occurrences);
+  const open = (r: Occurrence) =>
+    void navigate({
+      to: "/$org/$project/$env/crashes/$crashId",
+      params: { ...params, crashId: r.id },
+      state: (prev) => ({ ...prev, crashList: search }) as typeof prev,
+    });
+
+  const columns: Column<Occurrence>[] = [
+    {
+      id: "exception",
+      header: t("crashes.exception"),
+      title: (r) => title(r),
+      cell: (r) => (
+        <span className="flex min-w-0 flex-col gap-0.5 py-1.5">
+          <Link
+            to="/$org/$project/$env/crashes/$crashId"
+            params={{ ...params, crashId: r.id }}
+            state={(prev) => ({ ...prev, crashList: search }) as typeof prev}
+            className="truncate font-medium outline-none hover:underline focus-visible:underline"
+          >
+            {title(r)}
+          </Link>
+          <span className="flex min-w-0 items-center gap-2 font-normal text-meta text-muted-foreground">
+            <StatusBadge tone={levelTone(r.level)} label={r.level} />
+            {!r.handled && <StatusBadge tone="error" label={t("crashes.unhandled")} />}
+            <span className="truncate">{r.platform}</span>
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: "time",
+      header: t("crashes.time"),
+      className: "whitespace-nowrap",
+      cell: (r) => <Ago iso={r.ts} />,
+    },
+    {
+      id: "release",
+      header: t("crashes.release"),
+      title: (r) => r.release,
+      cell: (r) => <span className="text-mono">{r.release}</span>,
+    },
+    {
+      id: "os",
+      header: t("crashes.os"),
+      cell: (r) => [r.os, r.os_version].filter(Boolean).join(" "),
+    },
+    {
+      id: "device",
+      header: t("crashes.device"),
+      defaultHidden: true,
+      cell: (r) => r.device_model,
+    },
+    {
+      id: "user",
+      header: t("crashes.user"),
+      title: (r) => r.distinct_id ?? undefined,
+      cell: (r) =>
+        r.distinct_id ? (
+          <span className="text-mono">{r.distinct_id}</span>
+        ) : (
+          <span className="text-muted-foreground">{t("crashes.hidden")}</span>
+        ),
+    },
+  ];
+
+  const filtered = Object.keys(search).length > 0;
   return (
     <>
-      <Table aria-label={t("crashes.title")}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("crashes.time")}</TableHead>
-            <TableHead>{t("crashes.level")}</TableHead>
-            <TableHead>{t("crashes.exception")}</TableHead>
-            <TableHead>{t("crashes.release")}</TableHead>
-            <TableHead>{t("crashes.platform")}</TableHead>
-            <TableHead>{t("crashes.os")}</TableHead>
-            <TableHead>{t("crashes.user")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((r) => (
-            <TableRow key={r.id}>
-              <TableCell className="whitespace-nowrap tabular-nums">
-                <time dateTime={r.ts}>{formatDateTime(r.ts)}</time>
-              </TableCell>
-              <TableCell>
-                <Badge variant={levelVariant(r.level)}>{r.level}</Badge>
-              </TableCell>
-              <TableCell className="max-w-xl">
-                <Link
-                  to="/$org/$project/$env/crashes/$crashId"
-                  params={{ ...params, crashId: r.id }}
-                  state={(prev) => ({ ...prev, crashList: search }) as typeof prev}
-                  className="block truncate font-medium underline-offset-2 hover:underline focus-visible:underline"
-                >
-                  {title(r)}
-                </Link>
-                {!r.handled && (
-                  <span className="text-destructive-foreground text-xs">
-                    {t("crashes.unhandled")}
+      {/* a failed next page or refetch keeps the rows already loaded (error shown under them) */}
+      {q.isError && !q.data ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="crashes"
+          label={t("crashes.title")}
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.id}
+          loading={q.isPending}
+          onOpen={open}
+          toolbar={
+            <FilterBar filters={filters} className="flex-1">
+              <ReleaseBox key={search.release ?? ""} search={search} />
+            </FilterBar>
+          }
+          empty={
+            <EmptyState
+              variant={filtered ? "no-results" : "first-run"}
+              title={t("crashes.empty")}
+              description={t("crashes.empty_body")}
+              action={
+                filtered && (
+                  <Button variant="outline" size="sm" onClick={() => void navigate({ search: {} })}>
+                    {t("filter.clear_all")}
+                  </Button>
+                )
+              }
+            />
+          }
+          footer={
+            <>
+              {q.isError && (
+                <QueryError
+                  className=""
+                  error={q.error}
+                  retry={() => void (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())}
+                />
+              )}
+              {rows && rows.length > 0 && (
+                <div className="flex items-center gap-3">
+                  <span className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
+                    {t("crashes.loaded", { n: formatNumber(rows.length) })}
                   </span>
-                )}
-              </TableCell>
-              <TableCell className="font-mono text-xs">{r.release}</TableCell>
-              <TableCell>{r.platform}</TableCell>
-              <TableCell>{[r.os, r.os_version].filter(Boolean).join(" ")}</TableCell>
-              <TableCell className="font-mono text-xs">
-                {r.distinct_id ?? (
-                  <span className="text-muted-foreground">{t("crashes.hidden")}</span>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {q.isError && (
-        <QueryError
-          error={q.error}
-          retry={() => void (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())}
+                  {q.hasNextPage && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={q.isFetchingNextPage}
+                      onClick={() => void q.fetchNextPage()}
+                    >
+                      {t("crashes.load_more")}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </>
+          }
         />
       )}
-      <div className="flex items-center gap-3">
-        <span className="text-muted-foreground text-sm" aria-live="polite">
-          {t("crashes.loaded", { n: formatNumber(rows.length) })}
-        </span>
-        {q.hasNextPage && (
-          <Button
-            variant="outline"
-            loading={q.isFetchingNextPage}
-            onClick={() => void q.fetchNextPage()}
-          >
-            {t("crashes.load_more")}
-          </Button>
-        )}
-      </div>
     </>
   );
 }

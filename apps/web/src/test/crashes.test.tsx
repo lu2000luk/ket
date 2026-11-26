@@ -164,7 +164,7 @@ describe("crashes list (08 §2.5)", () => {
   it("lists occurrences with links and masks users without pii:read", async () => {
     const { findByRole } = renderRoute(`${BASE}/crashes`, { api: api() });
     const table = await findByRole("table", { name: "Crashes" });
-    const link = within(table).getByRole("link", { name: "TypeError: boom c1" });
+    const link = await within(table).findByRole("link", { name: "TypeError: boom c1" });
     expect(link.getAttribute("href")).toBe(`${BASE}/crashes/c1`);
     expect(within(table).getByText("hidden")).toBeTruthy();
   });
@@ -178,8 +178,7 @@ describe("crashes list (08 §2.5)", () => {
       level: "fatal",
       limit: 50,
     });
-    await user.type(await findByRole("textbox", { name: "Release" }), "web@2.0.0");
-    await user.click(await findByRole("button", { name: "Apply" }));
+    await user.type(await findByRole("textbox", { name: "Release" }), "web@2.0.0{Enter}");
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ level: "fatal", release: "web@2.0.0" }),
     );
@@ -218,7 +217,8 @@ describe("crashes list (08 §2.5)", () => {
 
   it("keeps an unknown platform from the URL selectable", async () => {
     const { findByRole } = renderRoute(`${BASE}/crashes?platform=unity`, { api: api() });
-    expect((await findByRole("combobox", { name: "Platform" })).textContent).toContain("unity");
+    // an active filter chip: "Platform: unity"
+    expect((await findByRole("button", { name: /^Platform:/ })).textContent).toContain("unity");
   });
 
   it("returns from a crash to the same filters", async () => {
@@ -275,7 +275,7 @@ describe("crash detail", () => {
     expect(within(outer).queryByText("libCall")).toBeNull();
     expect(within(outer).getByText("1 library frame hidden")).toBeTruthy();
     expect(within(outer).getByText("2 frames")).toBeTruthy();
-    await user.click(within(outer).getByRole("button", { name: /checkout/ }));
+    // the first app frame with source context starts open
     expect(await within(outer).findByText("x.y();")).toBeTruthy();
     // the open frame stays open when the filter changes
     await user.click(within(outer).getByRole("switch", { name: "Only app frames" }));
@@ -286,14 +286,11 @@ describe("crash detail", () => {
   });
 
   it("lists breadcrumbs, context and attachments", async () => {
-    const { findByRole, user } = renderRoute(`${BASE}/crashes/c1`, { api: api() });
-    await user.click(await findByRole("tab", { name: /Breadcrumbs/ }));
+    const { findByRole } = renderRoute(`${BASE}/crashes/c1`, { api: api() });
     const crumbs = await findByRole("table", { name: "Breadcrumbs" });
     expect(within(crumbs).getByText("GET /api/cart 500")).toBeTruthy();
-    await user.click(await findByRole("tab", { name: /Context/ }));
     const tags = await findByRole("table", { name: "Tags" });
     expect(within(tags).getByText("/checkout")).toBeTruthy();
-    await user.click(await findByRole("tab", { name: /Attachments/ }));
     const att = await findByRole("table", { name: "Attachments" });
     expect(within(att).getByText("log.txt")).toBeTruthy();
     expect(within(att).getByText("2 KiB")).toBeTruthy();
@@ -308,12 +305,10 @@ describe("crash detail", () => {
         extra: { token: "x".repeat(500) },
       },
     };
-    const { findByRole, findByText, user } = renderRoute(`${BASE}/crashes/c1`, {
+    const { findByRole, findByText } = renderRoute(`${BASE}/crashes/c1`, {
       api: api({ "crashes.get": () => bad }),
     });
-    await user.click(await findByRole("tab", { name: /Breadcrumbs/ }));
     expect(await findByText("far future")).toBeTruthy();
-    await user.click(await findByRole("tab", { name: /Context/ }));
     expect(await findByRole("heading", { name: "Extra" })).toBeTruthy();
   });
 
@@ -327,12 +322,12 @@ describe("crash detail", () => {
 
   it("hides Copy JSON where the Clipboard API is missing", async () => {
     const { findByRole, queryByRole, user } = renderRoute(`${BASE}/crashes/c1`, { api: api() });
-    const tab = await findByRole("tab", { name: "Raw event" });
+    const tab = await findByRole("button", { name: "Show" });
     const had = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     try {
       await user.click(tab);
-      expect(await findByRole("region", { name: "Raw event" })).toBeTruthy();
+      expect(await findByRole("region", { name: "Raw event JSON" })).toBeTruthy();
       expect(queryByRole("button", { name: "Copy JSON" })).toBeNull();
     } finally {
       if (had) Object.defineProperty(navigator, "clipboard", had);

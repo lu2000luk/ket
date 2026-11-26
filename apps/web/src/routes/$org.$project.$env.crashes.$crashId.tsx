@@ -1,13 +1,18 @@
-// One crash occurrence (08 §2.5): the raw-occurrence entry point next to `/issues/$issueId/occurrences/$crashId`;
-// both render <OccurrenceView> (crashes.get, crashes.context, attachments.get, crashes.symbolicate).
-import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
-import { OccurrenceView } from "@/components/crashes/occurrence-view";
+// One crash occurrence (08 §2.5): the raw-occurrence entry point next to `/issues/$issueId/occurrences/$crashId`.
+// Sentry-like: the event's sections in the main column (<OccurrenceMain>), its facts in the sidebar.
+import { createFileRoute, useLocation } from "@tanstack/react-router";
+import {
+  OccurrenceFacts,
+  OccurrenceMain,
+  OccurrenceMeta,
+} from "@/components/crashes/occurrence-view";
+import { AsideSection, DetailLayout } from "@/components/detail";
 import { FeedbackList } from "@/components/feedback/parts";
+import { Page, PageHeader } from "@/components/page";
+import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
-import { Button } from "@/components/ui/button";
 import { ApiError, useOpQuery } from "@/lib/api";
-import type { OccurrenceDetail } from "@/lib/crashes";
+import { type OccurrenceDetail, title } from "@/lib/crashes";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import type { ListState } from "./$org.$project.$env.crashes.index";
@@ -29,47 +34,70 @@ function Crash() {
   const q = useOpQuery<OccurrenceDetail>("crashes.get", { env_id: env.id, id: params.crashId });
   // the list puts its filters in history state, so "All crashes" returns to the same view
   const listSearch = useLocation({ select: (l) => (l.state as ListState).crashList });
-  const back = (
-    <Button
-      variant="ghost"
-      size="sm"
-      render={<Link to="/$org/$project/$env/crashes" params={params} search={listSearch ?? {}} />}
-    >
-      <ArrowLeft aria-hidden />
-      {t("crashes.back")}
-    </Button>
-  );
+  const base = `/${params.org}/${params.project}/${params.env}`;
+  const crumbs = (last: string) => [
+    { label: t("crashes.back"), href: `${base}/crashes`, search: listSearch ?? {} },
+    { label: last },
+  ];
   if (q.isPending) return <PageSkeleton />;
   if (q.isError)
     return (
-      <div className="flex flex-col gap-2 p-6">
-        <div>{back}</div>
+      <Page>
+        <PageHeader breadcrumb={crumbs(params.crashId)} title={t("crashes.title")} />
         {/* a missing crash does not appear on retry */}
         <QueryError
+          className=""
           error={q.error}
           retry={
             q.error instanceof ApiError && q.error.status === 404 ? undefined : () => q.refetch()
           }
         />
-      </div>
+      </Page>
     );
+  const c = q.data;
+  const session = c.payload?.session_id;
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div>{back}</div>
-      <OccurrenceView
-        c={q.data}
-        envId={env.id}
-        projectId={project.id}
-        feedback={
-          can(project, "feedback:read") && (
-            <FeedbackList
-              input={{ env_id: env.id, crash_id: q.data.id }}
-              linkParams={params}
-              label={t("fb.crash_feedback")}
-            />
-          )
+    <Page>
+      <PageHeader
+        breadcrumb={crumbs(c.id)}
+        title={title(c)}
+        meta={<OccurrenceMeta c={c} />}
+        actions={
+          <>
+            <OpenInScratchpad kind="crash" id={c.id} />
+            {session && (
+              <OpenInScratchpad
+                kind="session"
+                id={String(session)}
+                label={t("scratch.open_session_in")}
+              />
+            )}
+          </>
         }
       />
-    </div>
+      <DetailLayout
+        asideLabel={t("crashes.event_facts")}
+        aside={
+          <AsideSection title={t("crashes.event_facts")}>
+            <OccurrenceFacts c={c} />
+          </AsideSection>
+        }
+      >
+        <OccurrenceMain
+          c={c}
+          envId={env.id}
+          projectId={project.id}
+          feedback={
+            can(project, "feedback:read") && (
+              <FeedbackList
+                input={{ env_id: env.id, crash_id: c.id }}
+                linkParams={params}
+                label={t("fb.crash_feedback")}
+              />
+            )
+          }
+        />
+      </DetailLayout>
+    </Page>
   );
 }

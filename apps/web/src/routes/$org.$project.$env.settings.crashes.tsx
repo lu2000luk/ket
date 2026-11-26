@@ -7,10 +7,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { BellRing, RefreshCw } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { GroupingRules, ReportFilterCard } from "@/components/crashes/crash-settings";
-import { PageHeader } from "@/components/page";
+import { Section, SettingsPage } from "@/components/settings/kit";
 import { NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -30,7 +29,7 @@ import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/settings/crashes")({
-  head: () => ({ meta: [{ title: `${t("crashes.settings")} · Ket` }] }),
+  head: () => ({ meta: [{ title: `${t("nav.crash_settings")} · Ket` }] }),
   component: CrashSettingsPage,
 });
 
@@ -39,57 +38,49 @@ function CrashSettingsPage() {
   const params = Route.useParams();
   if (!can(project, "crashes:read")) return <NoAccess />;
   return (
-    <div className="flex max-w-4xl flex-col gap-6 p-6">
-      <PageHeader
-        title={t("crashes.settings")}
-        actions={
-          can(project, "alerts:read") && (
-            <Button
-              variant="outline"
-              render={<Link to="/$org/$project/$env/settings/crash-alerts" params={params} />}
-            >
-              <BellRing aria-hidden />
-              {t("alerts.title")}
-            </Button>
-          )
-        }
-      />
+    <SettingsPage
+      title={t("nav.crash_settings")}
+      description={t("crash_settings.subtitle")}
+      actions={
+        can(project, "alerts:read") && (
+          <Button
+            variant="ghost"
+            render={<Link to="/$org/$project/$env/settings/crash-alerts" params={params} />}
+          >
+            <BellRing aria-hidden />
+            {t("alerts.title")}
+          </Button>
+        )
+      }
+    >
       <Limits envId={env.id} editable={can(project, "crashes:admin")} />
       <ReportFilterCard envId={env.id} editable={can(project, "crashes:admin")} />
       {can(project, "issues:read") && (
         <GroupingRules envId={env.id} editable={can(project, "issues:admin")} />
       )}
       {can(org, "instance:read") && <Spool orgId={org.id} />}
-    </div>
+    </SettingsPage>
   );
 }
 
 function Limits({ envId, editable }: { envId: string; editable: boolean }) {
   const q = useOpQuery<CrashSettings>("crash_settings.get", { env_id: envId });
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("crash_settings.limits")}</h2>
-        </CardTitle>
-        <CardDescription>{t("crash_settings.limits_body")}</CardDescription>
-      </CardHeader>
-      <CardPanel>
-        {q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : q.isPending ? (
-          <Skeleton className="h-32 w-full" />
-        ) : (
-          // remount when the server value changes (after a save or another member's edit)
-          <LimitsForm
-            key={`${q.data.attachment_max_bytes}:${q.data.minidump_max_bytes}`}
-            envId={envId}
-            settings={q.data}
-            editable={editable}
-          />
-        )}
-      </CardPanel>
-    </Card>
+    <Section title={t("crash_settings.limits")} description={t("crash_settings.limits_body")}>
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} />
+      ) : q.isPending ? (
+        <Skeleton className="h-32 w-full" />
+      ) : (
+        // remount when the server value changes (after a save or another member's edit)
+        <LimitsForm
+          key={`${q.data.attachment_max_bytes}:${q.data.minidump_max_bytes}`}
+          envId={envId}
+          settings={q.data}
+          editable={editable}
+        />
+      )}
+    </Section>
   );
 }
 
@@ -183,25 +174,17 @@ function Spool({ orgId }: { orgId: string }) {
     { staleTime: 0 },
   );
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("crash_settings.spool")}</h2>
-        </CardTitle>
-        <CardDescription>{t("crash_settings.spool_body")}</CardDescription>
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-3">
-        <div>
-          <Button
-            variant="outline"
-            size="sm"
-            loading={q.isFetching}
-            onClick={() => void q.refetch()}
-          >
-            <RefreshCw aria-hidden />
-            {t("crash_settings.refresh")}
-          </Button>
-        </div>
+    <Section
+      title={t("crash_settings.spool")}
+      description={t("crash_settings.spool_body")}
+      actions={
+        <Button variant="outline" size="sm" loading={q.isFetching} onClick={() => void q.refetch()}>
+          <RefreshCw aria-hidden />
+          {t("crash_settings.refresh")}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-3">
         {/* a failed Refresh keeps the last answer on screen */}
         {q.isError && <QueryError error={q.error} retry={() => q.refetch()} />}
         {q.isError && !q.data ? null : q.isPending ? (
@@ -226,8 +209,8 @@ function Spool({ orgId }: { orgId: string }) {
             </TableBody>
           </Table>
         )}
-      </CardPanel>
-    </Card>
+      </div>
+    </Section>
   );
 }
 

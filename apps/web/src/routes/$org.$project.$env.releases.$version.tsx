@@ -1,39 +1,42 @@
 // One release (08 §2.5 `/releases/$releaseId`, keyed by version; 06 §2.7.3-§2.7.4): its health in this environment
-// (`release_health.get`, approximate or exact for ranges ≤ 7 days), its deploys here and "Mark deployed"
-// (`releases.deploy`), and its issues: new in it (`issues.list` first_release), regressed in it and all seen in it.
+// as a KPI strip (`release_health.get`, approximate or exact for ranges ≤ 7 days), its issues in the main column (new
+// in it via `issues.list` first_release, regressed in it, all seen in it) and the sidebar of session counts and
+// deploys here with "Mark deployed" (`releases.deploy`).
 
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Rocket } from "lucide-react";
+import type { UseQueryResult } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ExternalLink, Rocket } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { IssueBadges } from "@/components/crashes/issue-parts";
-import { Choice } from "@/components/data/parts";
-import { PageHeader } from "@/components/page";
-import { NoAccess, QueryError } from "@/components/states";
+import { PriorityBadge, StateBadge } from "@/components/crashes/issue-parts";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { Ago, AsideSection, DetailLayout, Facts } from "@/components/detail";
+import { OptionMenu } from "@/components/filter-bar";
+import { KpiCard, KpiStrip } from "@/components/kpi";
+import { Page, PageHeader, Section } from "@/components/page";
+import {
+  EmptyState,
+  KpiStripSkeleton,
+  ListSkeleton,
+  NoAccess,
+  QueryError,
+} from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import {
   formatRate,
+  type Issue,
   type IssuePage,
   type Release,
   type ReleaseHealth,
+  type ReleaseHealthRow,
   STATUSES,
 } from "@/lib/crashes";
 import { useOpPages } from "@/lib/data";
-import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { dayRange } from "./$org.$project.$env.releases.index";
@@ -50,116 +53,156 @@ function ReleasePage() {
 }
 
 function ReleaseView() {
-  const { project } = Route.useRouteContext();
+  const { env, project } = Route.useRouteContext();
   const params = Route.useParams();
   const version = params.version;
-  return (
-    <div className="flex flex-col gap-4 p-6">
-      <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          render={
-            <Link
-              to="/$org/$project/$env/releases"
-              params={{ org: params.org, project: params.project, env: params.env }}
-            />
-          }
-        >
-          <ArrowLeft aria-hidden />
-          {t("releases.back")}
-        </Button>
-      </div>
-      <PageHeader
-        title={<span className="break-all font-mono">{version}</span>}
-        description={t("releases.release")}
-      />
-      <Health version={version} />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        {can(project, "issues:read") ? (
-          <Issues version={version} />
-        ) : (
-          <p className="text-muted-foreground text-sm">{t("releases.no_issue_read")}</p>
-        )}
-        <Deploys version={version} />
-      </div>
-    </div>
-  );
-}
-
-function Health({ version }: { version: string }) {
-  const { env } = Route.useRouteContext();
   const [days, setDays] = useState("7");
   const [exact, setExact] = useState(false);
   const n = Number(days);
-  const q = useOpQuery<ReleaseHealth>("release_health.get", {
+  const health = useOpQuery<ReleaseHealth>("release_health.get", {
     env_id: env.id,
     release: version,
     ...dayRange(n),
     ...(exact && n <= 7 ? { exact: true } : {}),
   });
-  const h = q.data?.releases.find((r) => r.release === version);
-  const approx = q.data?.approximate ? "≈ " : "";
-  const tile = (label: string, value: string) => (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border p-3">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <span className="font-semibold text-xl tabular-nums">{value}</span>
-    </div>
-  );
+  const rel = useOpQuery<{ releases: Release[] }>("releases.list", {
+    project_id: project.id,
+    version,
+    limit: 1,
+  });
+  const release = rel.data?.releases.find((r) => r.version === version);
+  const h = health.data?.releases.find((r) => r.release === version);
   return (
-    <section className="flex flex-col gap-3" aria-label={t("releases.health")}>
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="font-medium">{t("releases.health")}</h2>
-        <Choice
-          label={t("releases.window")}
-          value={days}
-          options={["1", "7", "14", "30", "90"].map((d) => ({
-            value: d,
-            label: t("issues.last_days", { n: d }),
-          }))}
-          onChange={setDays}
-        />
-        {n <= 7 && (
-          <Label className="flex items-center gap-2 text-sm">
-            <Switch checked={exact} onCheckedChange={setExact} />
-            {t("releases.exact")}
-          </Label>
+    <Page>
+      <PageHeader
+        breadcrumb={[
+          {
+            label: t("releases.title"),
+            href: `/${params.org}/${params.project}/${params.env}/releases`,
+          },
+          { label: version },
+        ]}
+        title={<span className="break-all font-mono">{version}</span>}
+        meta={
+          release && (
+            <>
+              <span>
+                {t("releases.first_seen_at", { at: formatDateTime(release.first_seen_at) })}
+              </span>
+              {!release.semver && (
+                <span title={t("releases.not_semver_help")}>{t("releases.not_semver")}</span>
+              )}
+            </>
+          )
+        }
+      />
+      <Section
+        title={t("releases.health")}
+        description={health.data?.approximate ? t("releases.approx_help") : undefined}
+        actions={
+          <>
+            {n <= 7 && (
+              <Label className="flex items-center gap-2 font-normal text-meta text-muted-foreground">
+                <Switch checked={exact} onCheckedChange={setExact} />
+                {t("releases.exact")}
+              </Label>
+            )}
+            <OptionMenu
+              label={t("releases.window")}
+              value={days}
+              options={["1", "7", "14", "30", "90"].map((d) => ({
+                value: d,
+                label: t("issues.last_days", { n: d }),
+              }))}
+              onChange={setDays}
+            />
+          </>
+        }
+      >
+        <Health q={health} h={h} />
+      </Section>
+      <DetailLayout
+        asideLabel={t("releases.details")}
+        aside={
+          <>
+            {h && <Sessions h={h} />}
+            <Deploys version={version} release={release} q={rel} />
+          </>
+        }
+      >
+        {can(project, "issues:read") ? (
+          <Issues version={version} />
+        ) : (
+          <p className="text-body text-muted-foreground">{t("releases.no_issue_read")}</p>
         )}
-      </div>
-      {q.isPending ? (
-        <Skeleton className="h-20 w-full" />
-      ) : q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} />
-      ) : !h ? (
-        <p className="text-muted-foreground text-sm">{t("releases.no_sessions")}</p>
-      ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-          {tile(t("releases.crash_free_sessions"), approx + formatRate(h.crash_free_sessions))}
-          {tile(t("releases.crash_free_users"), approx + formatRate(h.crash_free_users))}
-          {tile(t("releases.adoption"), formatRate(h.adoption))}
-          {tile(t("releases.sessions"), formatNumber(h.sessions))}
-          {tile(t("releases.crashed_sessions"), formatNumber(h.crashed_sessions))}
-          {tile(t("releases.errored_sessions"), formatNumber(h.errored_sessions))}
-          {tile(t("releases.abnormal_sessions"), formatNumber(h.abnormal_sessions))}
-        </div>
-      )}
-    </section>
+      </DetailLayout>
+    </Page>
   );
 }
+
+function Health({ q, h }: { q: UseQueryResult<ReleaseHealth>; h: ReleaseHealthRow | undefined }) {
+  if (q.isPending) return <KpiStripSkeleton count={4} />;
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+  if (!h) return <EmptyState variant="no-results" title={t("releases.no_sessions")} />;
+  const approx = q.data.approximate ? "≈ " : "";
+  const rate = (n: number) => approx + formatRate(n);
+  return (
+    <KpiStrip label={t("releases.health")}>
+      <KpiCard
+        label={t("releases.crash_free_sessions")}
+        value={h.crash_free_sessions}
+        format={rate}
+        exact={formatRate}
+      />
+      <KpiCard
+        label={t("releases.crash_free_users")}
+        value={h.crash_free_users}
+        format={rate}
+        exact={formatRate}
+      />
+      <KpiCard
+        label={t("releases.adoption")}
+        value={h.adoption}
+        format={formatRate}
+        exact={formatRate}
+      />
+      <KpiCard label={t("releases.sessions")} value={h.sessions} />
+    </KpiStrip>
+  );
+}
+
+function Sessions({ h }: { h: ReleaseHealthRow }) {
+  return (
+    <AsideSection title={t("releases.sessions")}>
+      <Facts
+        label={t("releases.sessions")}
+        rows={[
+          [t("releases.crashed_sessions"), <Num key="c" n={h.crashed_sessions} />],
+          [t("releases.errored_sessions"), <Num key="e" n={h.errored_sessions} />],
+          [t("releases.abnormal_sessions"), <Num key="a" n={h.abnormal_sessions} />],
+          [t("issues.users"), <Num key="u" n={h.users} />],
+          [t("releases.crashed_users"), <Num key="cu" n={h.crashed_users} />],
+        ]}
+      />
+    </AsideSection>
+  );
+}
+
+const Num = ({ n }: { n: number }) => <span className="tabular-nums">{formatNumber(n)}</span>;
 
 type IssueTab = "new" | "regressed" | "seen";
 
 function Issues({ version }: { version: string }) {
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("unresolved");
   return (
-    <Tabs defaultValue="new" className="min-w-0">
+    <Tabs defaultValue="new" className="min-w-0 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TabsList>
           <TabsTab value="new">{t("releases.new_issues")}</TabsTab>
           <TabsTab value="regressed">{t("releases.regressions")}</TabsTab>
           <TabsTab value="seen">{t("releases.all_issues")}</TabsTab>
         </TabsList>
-        <Choice
+        <OptionMenu
           label={t("issues.status")}
           value={status}
           options={STATUSES.map((s) => ({
@@ -170,7 +213,7 @@ function Issues({ version }: { version: string }) {
         />
       </div>
       {(["new", "regressed", "seen"] as IssueTab[]).map((tab) => (
-        <TabsPanel key={tab} value={tab} className="pt-4">
+        <TabsPanel key={tab} value={tab}>
           <IssueList version={version} tab={tab} status={status} />
         </TabsPanel>
       ))}
@@ -181,6 +224,7 @@ function Issues({ version }: { version: string }) {
 function IssueList({ version, tab, status }: { version: string; tab: IssueTab; status: string }) {
   const { env } = Route.useRouteContext();
   const params = Route.useParams();
+  const navigate = useNavigate();
   const filter =
     tab === "new"
       ? { first_release: version }
@@ -194,73 +238,94 @@ function IssueList({ version, tab, status }: { version: string; tab: IssueTab; s
     ...(tab === "regressed" ? {} : { status }),
     limit: 50,
   });
-  if (q.isPending) return <Skeleton className="h-32 w-full" />;
-  if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  const issues = q.data.pages.flatMap((p) => p.issues);
-  if (issues.length === 0)
-    return (
-      <p className="text-muted-foreground text-sm">{t(`releases.none_${tab}` as MessageKey)}</p>
-    );
-  return (
-    <div className="flex flex-col gap-3">
-      <Table aria-label={t(`releases.table_${tab}` as MessageKey)}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("issues.issue")}</TableHead>
-            <TableHead className="text-end">{t("issues.events")}</TableHead>
-            <TableHead>{t("issues.last_seen")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {issues.map((i) => (
-            <TableRow key={i.id}>
-              <TableCell className="max-w-xl">
-                <Link
-                  to="/$org/$project/$env/issues/$issueId"
-                  params={{
-                    org: params.org,
-                    project: params.project,
-                    env: params.env,
-                    issueId: i.id,
-                  }}
-                  className="block truncate font-medium underline-offset-2 hover:underline"
-                >
-                  {i.title}
-                </Link>
-                <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
-                  <span className="font-mono">{i.short_id}</span>
-                  <IssueBadges issue={i} />
-                </span>
-              </TableCell>
-              <TableCell className="text-end tabular-nums">{formatNumber(i.times_seen)}</TableCell>
-              <TableCell className="whitespace-nowrap">{formatAgo(i.last_seen_at)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {q.isError && <QueryError error={q.error} retry={() => void q.fetchNextPage()} />}
-      {q.hasNextPage && (
-        <div>
-          <Button
-            variant="outline"
-            loading={q.isFetchingNextPage}
-            onClick={() => void q.fetchNextPage()}
+  const link = { org: params.org, project: params.project, env: params.env };
+  if (q.isError && !q.data)
+    return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+  const issues = q.data?.pages.flatMap((p) => p.issues);
+  const columns: Column<Issue>[] = [
+    {
+      id: "issue",
+      header: t("issues.issue"),
+      title: (i) => i.title,
+      cell: (i) => (
+        <span className="flex min-w-0 flex-col gap-0.5 py-1.5">
+          <Link
+            to="/$org/$project/$env/issues/$issueId"
+            params={{ ...link, issueId: i.id }}
+            className="truncate font-medium outline-none hover:underline focus-visible:underline"
           >
-            {t("crashes.load_more")}
-          </Button>
-        </div>
-      )}
-    </div>
+            {i.title}
+          </Link>
+          <span className="flex items-center gap-2 font-normal text-meta text-muted-foreground">
+            <span className="text-mono">{i.short_id}</span>
+            <StateBadge issue={i} />
+          </span>
+        </span>
+      ),
+    },
+    { id: "priority", header: t("issues.priority"), cell: (i) => <PriorityBadge issue={i} /> },
+    {
+      id: "events",
+      header: t("issues.events"),
+      numeric: true,
+      cell: (i) => formatNumber(i.times_seen),
+    },
+    {
+      id: "last_seen",
+      header: t("issues.last_seen"),
+      className: "whitespace-nowrap",
+      cell: (i) => <Ago iso={i.last_seen_at} />,
+    },
+  ];
+  return (
+    <DataGrid
+      id="release-issues"
+      label={t(`releases.table_${tab}` as MessageKey)}
+      columns={columns}
+      rows={issues}
+      rowKey={(i) => i.id}
+      loading={q.isPending}
+      controls={false}
+      onOpen={(i) =>
+        void navigate({
+          to: "/$org/$project/$env/issues/$issueId",
+          params: { ...link, issueId: i.id },
+        })
+      }
+      empty={<EmptyState variant="no-results" title={t(`releases.none_${tab}` as MessageKey)} />}
+      footer={
+        <>
+          {q.isError && (
+            <QueryError error={q.error} retry={() => void q.fetchNextPage()} className="" />
+          )}
+          {q.hasNextPage && (
+            <div>
+              <Button
+                variant="outline"
+                size="sm"
+                loading={q.isFetchingNextPage}
+                onClick={() => void q.fetchNextPage()}
+              >
+                {t("crashes.load_more")}
+              </Button>
+            </div>
+          )}
+        </>
+      }
+    />
   );
 }
 
-function Deploys({ version }: { version: string }) {
+function Deploys({
+  version,
+  release,
+  q,
+}: {
+  version: string;
+  release: Release | undefined;
+  q: UseQueryResult<{ releases: Release[] }>;
+}) {
   const { env, project } = Route.useRouteContext();
-  const q = useOpQuery<{ releases: Release[] }>("releases.list", {
-    project_id: project.id,
-    version,
-    limit: 1,
-  });
   const [url, setUrl] = useState("");
   const deploy = useOpMutation<unknown>("releases.deploy", {
     onSuccess: () => {
@@ -273,65 +338,57 @@ function Deploys({ version }: { version: string }) {
     e.preventDefault();
     deploy.mutate({ env_id: env.id, version, ...(url.trim() ? { url: url.trim() } : {}) });
   }
-  const release = q.data?.releases.find((r) => r.version === version);
   const here = (release?.deploys ?? []).filter((d) => d.env_id === env.id);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("releases.deploys")}</h2>
-        </CardTitle>
-        <CardDescription>
-          {release
-            ? t("releases.first_seen_at", { at: formatDateTime(release.first_seen_at) })
-            : null}
-        </CardDescription>
-      </CardHeader>
-      <CardPanel className="flex flex-col gap-3">
-        {q.isPending ? (
-          <Skeleton className="h-12 w-full" />
-        ) : q.isError ? (
-          <QueryError error={q.error} retry={() => q.refetch()} />
-        ) : here.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("releases.no_deploys")}</p>
-        ) : (
-          <ul className="flex flex-col gap-1.5 text-sm">
-            {here.map((d) => (
-              <li key={d.id} className="flex flex-col">
-                <time dateTime={d.deployed_at}>{formatDateTime(d.deployed_at)}</time>
-                {d.url && (
-                  <a
-                    href={d.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="truncate text-muted-foreground text-xs underline-offset-2 hover:underline"
-                  >
-                    {d.url}
-                  </a>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {can(project, "releases:write") && (
-          <form className="flex flex-col gap-2" onSubmit={submit}>
-            <Input
-              aria-label={t("releases.deploy_url")}
-              type="url"
-              maxLength={2000}
-              placeholder={t("releases.deploy_url")}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-            />
-            <div>
-              <Button type="submit" variant="outline" loading={deploy.isPending}>
-                <Rocket aria-hidden />
-                {t("releases.mark_deployed", { env: env.name })}
-              </Button>
-            </div>
-          </form>
-        )}
-      </CardPanel>
-    </Card>
+    <AsideSection title={t("releases.deploys")}>
+      {q.isPending ? (
+        <ListSkeleton rows={2} />
+      ) : q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : here.length === 0 ? (
+        <p className="text-body text-muted-foreground">{t("releases.no_deploys")}</p>
+      ) : (
+        <ul className="flex flex-col gap-2 text-body">
+          {here.map((d) => (
+            <li key={d.id} className="flex min-w-0 flex-col">
+              <span className="flex items-center gap-2">
+                <Rocket aria-hidden className="size-3.5 text-muted-foreground" />
+                <Ago iso={d.deployed_at} />
+              </span>
+              {d.url && (
+                <a
+                  href={d.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-w-0 items-center gap-1 ps-5.5 text-meta text-muted-foreground underline-offset-2 hover:underline"
+                >
+                  <span className="truncate">{d.url}</span>
+                  <ExternalLink aria-hidden className="size-3 shrink-0" />
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {can(project, "releases:write") && (
+        <form className="flex flex-col gap-2" onSubmit={submit}>
+          <Input
+            aria-label={t("releases.deploy_url")}
+            type="url"
+            size="sm"
+            maxLength={2000}
+            placeholder={t("releases.deploy_url")}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <div>
+            <Button type="submit" size="sm" variant="outline" loading={deploy.isPending}>
+              <Rocket aria-hidden />
+              {t("releases.mark_deployed", { env: env.name })}
+            </Button>
+          </div>
+        </form>
+      )}
+    </AsideSection>
   );
 }

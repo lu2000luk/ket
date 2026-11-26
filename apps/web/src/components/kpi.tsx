@@ -143,7 +143,8 @@ export function KpiStrip({ children, label }: { children: ReactNode; label: stri
     <div
       role="group"
       aria-label={label}
-      className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-px overflow-hidden rounded-xl border bg-border"
+      // flex-wrap, not an auto-fit grid: tiles of a short last row grow to fill it instead of leaving a gap
+      className="flex flex-wrap gap-px overflow-hidden rounded-xl border bg-border *:min-w-0 *:flex-[1_1_13rem]"
     >
       {children}
     </div>

@@ -179,6 +179,12 @@ export const issuesEn = {
   "issues.window": "Window",
   "issues.you": "You",
 
+  "issues.event": "Event",
+  "issues.facts": "Details",
+  "issues.regressed_at": "Regressed",
+  "issues.resolved_at": "Resolved",
+  "issues.hourly_summary": "{n} events in the last 24 hours",
+
   // releases
   "releases.abnormal_sessions": "Abnormal sessions",
   "releases.adoption": "Adoption",
@@ -227,6 +233,13 @@ export const issuesEn = {
   "releases.title": "Releases",
   "releases.version": "Version",
   "releases.window": "Window",
+
+  "releases.all_releases": "All releases",
+  "releases.in_window": "Last {n} days",
+  "releases.details": "Release details",
+  "releases.approx_help":
+    "≈ marks approximate counts (about 1–2 %); exact counts are available for 7 days or less.",
+  "releases.crashed_users": "Crashed users",
 
   // debug artifacts
   "artifacts.any_kind": "Any kind",
@@ -286,8 +299,16 @@ export const issuesEn = {
     "Upload one file here; CI uploads with `ket sourcemaps upload` or `ket debug-files upload`. Processing starts when the bytes arrive.",
   "artifacts.upload_go": "Upload",
   "artifacts.uploaded": "{name} uploaded and queued",
+  "artifacts.uploaded_col": "Uploaded",
   "artifacts.uploads": "Uploads",
   "artifacts.version": "Version",
+
+  "artifacts.uploads_body": "Every file sent from here or from CI, with its processing state.",
+  "artifacts.no_uploads_body":
+    "Upload a source map bundle, dSYM or ProGuard mapping here, or from CI with the ket CLI.",
+  "artifacts.artifacts_body": "What the symbolizer matches stack frames against.",
+  "artifacts.none_body": "Processed uploads add their artifacts here.",
+  "artifacts.upload_filter": "Upload",
 
   // alert rules
   "alerts.action_discord": "Discord",
@@ -357,6 +378,7 @@ export const issuesEn = {
   "alerts.mention_here": "@here",
   "alerts.mention_none": "No mention",
   "alerts.n_filters": "{n} filters",
+  "alerts.one_filter": "1 filter",
   "alerts.name": "Name",
   "alerts.new": "New alert rule",
   "alerts.no_filters": "Every crash of the environment.",
