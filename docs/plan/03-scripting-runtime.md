@@ -754,7 +754,8 @@ declare global {
       /** 0..1 deterministic sampling on the trigger id */
       sample?: number;
       /** Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths
-       *  changes, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only. */
+       *  changes, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only.
+       *  Anything else the handler reads (time, net.fetch bodies, ctx.config without "config") can be stale until the TTL. */
       deps?: ReadonlyArray<HookDep>;
       /** with deps: max age of a cached result in ms, 1000..604800000 (7 d), default 86400000 (24 h) */
       cacheTtlMs?: number;
@@ -1087,6 +1088,8 @@ declare global {
                            readonly transformsApplied: ReadonlyArray<string> };
     }
     interface ConversationContext extends AiRequestContext { readonly conversation: Conversation }
+    /** ai.onRequest.resolveAlias (04 §7.3b, R-27): the AI request plus the alias of the "$$ket:alias=<alias>" placeholder stage 4b resolves. */
+    interface ResolveAliasContext extends AiRequestContext { readonly alias: ModelAlias }
     /** A satisfaction estimate was written (04 §13.3): `score` is P(positive), `signals` the model inputs present. */
     interface SatisfactionContext extends BaseContext {
       readonly conversationId: string; readonly messageId: string; readonly score: number; readonly signals: Readonly<JsonObject>;
@@ -1098,6 +1101,9 @@ declare global {
     interface BudgetContext extends BaseContext { readonly budget: { readonly scope: "user" | "env" | "virtual_key"; readonly limitMicros: number; readonly spentMicros: number; readonly window: WindowUnit } }
     /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
     type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;
+    /** A raw ModelRef ("raw:<provider>/<model>"), another alias's ModelRef or placeholder (at most 3 hops, then alias_loop), or
+     *  undefined: the alias table and the env routing rules resolve the alias. */
+    type AliasResolution = ModelRef | string | undefined;
     /** ai.eval.score (04 §15.3): a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId). */
     interface EvalScoreContext extends BaseContext {
       readonly evaluator: { readonly id: string; readonly slug: string; readonly name: string; readonly config: Readonly<JsonObject> };
@@ -1167,6 +1173,8 @@ declare global {
       provider(slug: string): AiProviderHooks;
       onRequest: {
         get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);
+        /** Stage 4b: resolves a "$$ket:alias=<alias>" placeholder at use time (sync, 20 ms / 200 ms, fail-open, no effects, cacheable with deps). */
+        get resolveAlias(): HookPoint<ResolveAliasContext>; set resolveAlias(h: HookSlot<ResolveAliasContext, AliasResolution>);
         get beforeSend(): HookPoint<BeforeSendContext>; set beforeSend(h: HookSlot<BeforeSendContext>);
         get onError(): HookPoint<AiErrorContext>; set onError(h: HookSlot<AiErrorContext, ModelPick>);
       };
@@ -1892,7 +1900,7 @@ CI for the types: `packages/script-types/test/*.test-d.ts` (expect-type assertio
 | `ai.set_messages` | `[AiMessage]` | `ctx.setMessages` | beforeSend |
 | `ai.add_fallback` | `"mdl_…"` (accumulated) | `ctx.addFallback` | beforeSend |
 | `ai.block` | `{"status","message"}` | `ctx.block` | beforeSend |
-| `ai.conversation.set_model` | `"mdl_…"` | `conversation.setModel` | any hook with `ctx.conversation`; applies to the current request from sync `newMessage`/`started`/`initialPickModel`, else from the next |
+| `ai.conversation.set_model` | `"$$ket:alias=<alias>"` (a ModelRef id, R-27), an alias or `"<provider>/<model>"` | `conversation.setModel` | any hook with `ctx.conversation`; applies to the current request from sync `newMessage`/`started`/`initialPickModel`, else from the next |
 | `ai.conversation.set_model_reasoning_effort` | effort \| `null` | `conversation.setModelReasoningEffort` | same |
 | `ai.conversation.set_metadata` | `{"k","v"}` (accumulated) | `conversation.setMetadata` | same |
 | `ai.conversation.clear_overrides` | `true` | `conversation.clearOverrides` | same |
