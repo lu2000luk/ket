@@ -27,7 +27,8 @@ defmodule Ket.Analytics.Doris.Migrator do
   @ident ~r/^[A-Za-z_][A-Za-z0-9_]*$/
   @add_column ~r/\AALTER\s+TABLE\s+(\w+)\.(\w+)\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?/i
   @alter_polls 3600
-  @udf_sig "BIGINT, BIGINT, BIGINT, TINYINT, BIGINT"
+  # (ts_ms, step/exclusion mask, window_ms, mode, per-level exclusion masks): native/doris-udf KetFunnel.add
+  @udf_sig "BIGINT, BIGINT, BIGINT, TINYINT, STRING"
 
   @doc """
   Applies pending migrations through `conn` (a MyXQL connection, no database selected) and returns the applied

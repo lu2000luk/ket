@@ -25,3 +25,7 @@ test-results/
 playwright-report/
 # Playwright screenshot reviews (apps/web/DESIGN.md)
 /apps/web/e2e/shots/
+
+# Doris UDAF build output (native/doris-udf/build.sh); the image and workflows build the jar
+/native/doris-udf/out/
+/server/priv/doris/udf/*.jar

@@ -29,6 +29,11 @@ dev-stop:
 dev-reset:
     scripts/dev-win reset
 
+# The ket_funnel Doris UDAF jar into server/priv/doris/udf (needs a JDK, native/doris-udf/mise.toml); `just
+# doris-udf golden` also runs its golden runner on the Elixir oracle's fixture (11 §7.6)
+doris-udf *args:
+    sh native/doris-udf/build.sh {{args}}
+
 # Elixir and JS test suites
 test:
     cd server && mix test

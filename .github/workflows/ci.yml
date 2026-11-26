@@ -154,6 +154,18 @@ jobs:
       - run: mix compile --warnings-as-errors
       - run: mix test
 
+  # 11 §7.6, §8 (#197): the ket_funnel Doris UDAF builds reproducibly and its golden runner matches the Elixir
+  # oracle's 200 funnels (server/test/support/golden/doris/udf/funnel_oracle.json); Doris itself is never run
+  doris-udf:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.2.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: sh native/doris-udf/build.sh golden
+
   # 06 §2.2.3, roadmap #85: a real @sentry/node SDK with a Ket DSN delivers an error into crash_occurrences
   sentry-sdk:
     runs-on: ubuntu-24.04

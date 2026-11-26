@@ -12,6 +12,10 @@ COPY server/config config
 RUN mix deps.get --only prod && mix deps.compile
 COPY server/lib lib
 COPY server/priv priv
+# the ket_funnel Doris UDAF jar (11 §7.6) into priv/doris/udf, with Debian's JDK 21 (this stage only)
+COPY native/doris-udf /src/native/doris-udf
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-21-jdk-headless \
+ && rm -rf /var/lib/apt/lists/* && KET_UDF_JAR=/src/server/priv/doris/udf/ket-udf.jar sh /src/native/doris-udf/build.sh
 COPY server/native native
 # workerd config template and host worker are compiled into Ket.Scripts.Runtime.Proc
 COPY runtime/capnp /src/runtime/capnp

@@ -131,9 +131,10 @@ defmodule Ket.Query.Funnels.Oracle do
 
   @doc "The generated funnels as JSON for the other implementations' golden runners (the Doris UDAF, #197)."
   def to_json(funnels) do
+    # keys in a fixed order: map key order follows atom indices since OTP 26, so it differs between runs
     funnels
     |> Enum.map(fn %{events: evs, n: n, funnel: f, expected: {level, times}} ->
-      %{
+      [
         events: Enum.map(evs, &Tuple.to_list/1),
         n: n,
         order: f.order,
@@ -142,7 +143,8 @@ defmodule Ket.Query.Funnels.Oracle do
         excl_masks: for(i <- 1..n, do: excl_mask(i, f.exclusions, n)),
         level: level,
         times: times
-      }
+      ]
+      |> Jason.OrderedObject.new()
     end)
     |> Jason.encode!(pretty: true)
   end

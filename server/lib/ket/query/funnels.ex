@@ -234,11 +234,7 @@ defmodule Ket.Query.Funnels do
     top = if ast.breakdown, do: ast.breakdown.limit, else: 1
     first = "fromUnixTimestamp64Milli(toInt64(times[1]), 'UTC')"
 
-    """
-    WITH #{with_sql}
-    SELECT bdv, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket,
-           entered, converted
-    FROM (
+    body = """
       SELECT bdv, b, toUInt64(countIf(level >= #{a + 1})) AS entered,
              toUInt64(countIf(level >= #{b + 1})) AS converted
       FROM (
@@ -250,8 +246,25 @@ defmodule Ket.Query.Funnels do
           )
         )
       )
-      GROUP BY bdv, b
-      ORDER BY bdv, b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{Range.interval_sql(prep.interval)}
+      GROUP BY bdv, b\
+    """
+
+    filled =
+      Ket.Analytics.dialect().fill(
+        body,
+        ["bdv"],
+        "b",
+        Range.interval_sql(prep.interval),
+        [{"entered", "0"}, {"converted", "0"}],
+        "  "
+      )
+
+    """
+    WITH #{with_sql}
+    SELECT bdv, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket,
+           entered, converted
+    FROM (
+    #{filled}
     )
     """
   end
@@ -426,15 +439,40 @@ defmodule Ket.Query.Funnels do
            "if(level > #{k}, arrayFirst(x -> x.1 = times[#{k + 1}] AND bitTest(x.2, #{k}), evs).3, '')"}
       end
 
-    inner = """
-          SELECT u, #{Ket.Analytics.dialect().arg_min("bv", "ts", "bitTest(m, 0)")} AS b_first, #{evs} AS evs,
-            #{fold_sql(f, n)} AS st
-          FROM (#{rows})
-          GROUP BY u
-          HAVING countIf(bitTest(m, 0)) > 0
-    """
+    b_first = Ket.Analytics.dialect().arg_min("bv", "ts", "bitTest(m, 0)")
 
-    {inner, "arrayCount(c -> notEmpty(c.2), st)", "st[level].2", b0}
+    if Ket.Analytics.capabilities().fold == :udaf,
+      do: udaf(f, n, rows, b_first, evs, b0),
+      else: {
+        """
+              SELECT u, #{b_first} AS b_first, #{evs} AS evs,
+                #{fold_sql(f, n)} AS st
+              FROM (#{rows})
+              GROUP BY u
+              HAVING countIf(bitTest(m, 0)) > 0
+        """,
+        "arrayCount(c -> notEmpty(c.2), st)",
+        "st[level].2",
+        b0
+      }
+  end
+
+  # Doris (11 §7.6): the `ket_funnel` UDAF runs the same state machine over each user's (ts_ms, mask) rows and
+  # returns the furthest attempt's step times, so level = its length. Args: window ms, mode (0 ordered, 1 strict)
+  # and the per-level exclusion masks (`excl_mask/3` for levels 1..n, comma-separated). `evs` rides along only
+  # for an attribution that reads it.
+  defp udaf(f, n, rows, b_first, evs, b0) do
+    mode = if f.order == "strict", do: 1, else: 0
+    masks = Enum.map_join(1..n, ",", &excl_mask(&1, f.exclusions, n))
+    evs_col = if b0 == "b_first", do: "", else: " #{evs} AS evs,"
+
+    {"""
+           SELECT u, #{b_first} AS b_first,#{evs_col}
+             ket_funnel(toInt64(toUnixTimestamp64Milli(ts)), toInt64(m), toInt64(#{f.window_ms}), toInt8(#{mode}), '#{masks}') AS st
+           FROM (#{rows})
+           GROUP BY u
+           HAVING countIf(bitTest(m, 0)) > 0
+     """, "length(st)", "st", b0}
   end
 
   @doc false
