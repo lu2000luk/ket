@@ -4,6 +4,7 @@ export const OPS = {
   "admin.health": ["GET", "/orgs/{org_id}/admin/health", "Instance health: node, cluster, readiness, job queues"],
   "agent.events_list": ["GET", "/environments/{env_id}/agent/runs/{run_id}/events", "Read an agent run's events"],
   "agent.messages_send": ["POST", "/environments/{env_id}/agent/runs/{run_id}/messages", "Send a message to an agent run"],
+  "agent.results_get": ["GET", "/environments/{env_id}/agent/runs/{run_id}/results/{ref}", "Read a stored result of an agent run"],
   "agent.runs_cancel": ["POST", "/environments/{env_id}/agent/runs/{run_id}/cancel", "Cancel an agent run"],
   "agent.runs_create": ["POST", "/environments/{env_id}/agent/runs", "Start an agent run"],
   "agent.runs_get": ["GET", "/environments/{env_id}/agent/runs/{run_id}", "Get an agent run"],
