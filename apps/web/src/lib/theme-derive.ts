@@ -73,7 +73,10 @@ export function fromHex(hex: string): Lch | null {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return null;
   const s = m[1].length === 3 ? [...m[1]].map((d) => d + d).join("") : m[1];
-  const [r, g, b] = [0, 2, 4].map((i) => toLinear(Number.parseInt(s.slice(i, i + 2), 16) / 255));
+  return fromLinear([0, 2, 4].map((i) => toLinear(Number.parseInt(s.slice(i, i + 2), 16) / 255)));
+}
+
+function fromLinear([r, g, b]: number[]): Lch {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const mm = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const ss = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -89,6 +92,12 @@ const round = (v: number, d: number) => {
   const r = Number(v.toFixed(d));
   return Object.is(r, -0) ? 0 : r;
 };
+/** `fg` at `alpha` over `bg`, composited in sRGB like the browser paints `color-mix(in srgb, fg a%, transparent)` */
+export function over(fg: Lch, alpha: number, bg: Lch): Lch {
+  const [f, b] = [fg, bg].map((x) => linearRgb(clampGamut(x)).map(toSrgb));
+  return fromLinear(f.map((v, i) => toLinear(alpha * v + (1 - alpha) * b[i])));
+}
+
 /** `oklch(L C H)`, 3 decimals for L and C (oklch-skill formatting) */
 export const css = ([l, c, h]: Lch) =>
   `oklch(${round(l, 3)} ${round(c, 3)} ${c < 0.0005 ? 0 : round(h, 3)})`;
@@ -206,16 +215,37 @@ export const spread = (c: number) => {
     : 1 + (x - DEFAULT_CONTRAST) / 70;
 };
 
+/** A step's lightness offset at contrast multiplier `k` (0.6–2). Up to 1 it scales; above, the extra shrinks as the
+ * step nears the end of the L range (b + (k−1)·b·(G−b)/G, monotone for k ≤ 2), so high contrast keeps the steps
+ * ordered and distinct instead of clipping several to black or white. */
+export function offset(l: number, d: number, k: number): number {
+  const b = Math.abs(d) * Math.min(k, 1);
+  const room = d < 0 ? l : 1 - l;
+  if (k <= 1 || b >= room) return Math.sign(d) * b;
+  return Math.sign(d) * (b + ((k - 1) * b * (room - b)) / room);
+}
+
 /** Moves L in `dir` (−1 darker, +1 lighter) until `x` has `min` contrast against every color in `bgs`; chroma is
  * re-clamped to the gamut at each lightness. */
 function hold(x: Lch, bgs: Lch[], min: number, dir: number): Lch {
+  const ys = bgs.map(luminance);
+  const low = (c: Lch) => {
+    const y = luminance(c);
+    return ys.some((b) => (Math.max(y, b) + 0.05) / (Math.min(y, b) + 0.05) < min);
+  };
   let cur = clampGamut(x);
-  for (let i = 0; i < 200 && bgs.some((b) => contrast(cur, b) < min); i++) {
+  for (let i = 0; i < 200 && low(cur); i++) {
     if ((dir < 0 && cur[0] <= 0) || (dir > 0 && cur[0] >= 1)) break;
     cur = clampGamut([cur[0] + dir * 0.005, x[1], x[2]]);
   }
   return cur;
 }
+
+/** The surfaces text and UI are held against */
+export const SURFACES = ["frame", "gray-100", "gray-200", "gray-300", "gray-400", "popover"];
+/** Tinted fills text sits on (styles.css `--brand-subtle`; status chips use `bg-<status>/16` at most) */
+export const BRAND_SUBTLE = { light: 0.1, dark: 0.16 };
+export const STATUS_TINT = 0.16;
 
 export const isDark = (t: Triple) => t.background[0] < 0.5;
 
@@ -236,12 +266,13 @@ export function derive(t: Triple): Derived {
   const tokens: Record<string, Lch> = { "gray-100": bg };
   for (const [name, [d, cr]] of Object.entries(STEPS[kind])) {
     tokens[name] = clampGamut([
-      bg[0] + d * k,
+      bg[0] + offset(bg[0], d, k),
       bg[1] + (cr - 1) * Math.min(bg[1], TINT[kind]),
       bg[2],
     ]);
   }
-  const surfaces = ["frame", "gray-100", "gray-200", "gray-300", "popover"].map((n) => tokens[n]);
+  // gray-400 is the active sidebar row and the dark segmented control: text sits on it too
+  const surfaces = SURFACES.map((n) => tokens[n]);
   for (const n of ["gray-600", "gray-700", "gray-800"])
     tokens[n] = hold(tokens[n], surfaces, MIN_UI, away);
   for (const n of ["gray-900", "gray-1000"]) tokens[n] = hold(tokens[n], surfaces, MIN_TEXT, away);
@@ -263,16 +294,17 @@ export function derive(t: Triple): Derived {
   tokens.brand = pick.fill;
   tokens["brand-foreground"] = pick.fg;
   const [al, ac, ah] = accent;
-  tokens["brand-text"] = hold(
-    [al + (dark ? 0.207 : -0.043) * k, ac * (dark ? 0.72 : 0.97), ah],
-    surfaces,
-    MIN_TEXT,
-    away,
-  );
   tokens["brand-ring"] = hold(
     [al + (dark ? 0.134 : 0) * k, ac * (dark ? 0.85 : 1), ah],
     surfaces,
     MIN_UI,
+    away,
+  );
+  const subtle = tokens[dark ? "brand-ring" : "brand"];
+  tokens["brand-text"] = hold(
+    [al + (dark ? 0.207 : -0.043) * k, ac * (dark ? 0.72 : 0.97), ah],
+    [...surfaces, ...surfaces.map((s) => over(subtle, BRAND_SUBTLE[kind], s))],
+    MIN_TEXT,
     away,
   );
 
@@ -281,7 +313,7 @@ export function derive(t: Triple): Derived {
     tokens[name] = f;
     tokens[`${name}-foreground`] = hold(
       [f[0] + (text[0] - fill[0]) * k, text[1], text[2]],
-      surfaces,
+      [...surfaces, ...surfaces.map((s) => over(f, STATUS_TINT, s))],
       MIN_TEXT,
       away,
     );

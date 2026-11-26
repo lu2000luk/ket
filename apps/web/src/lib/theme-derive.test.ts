@@ -11,12 +11,14 @@ import {
   type Lch,
   MIN_TEXT,
   MIN_UI,
+  over,
   PRESETS,
+  STATUS_TINT,
+  SURFACES,
   type Triple,
   toHex,
 } from "./theme-derive";
 
-const SURFACES = ["frame", "gray-100", "gray-200", "gray-300", "popover"];
 const TEXT = [
   "gray-900",
   "gray-1000",
@@ -51,6 +53,18 @@ function failures(t: Triple): string[] {
     for (const n of UI) check(n, s, MIN_UI);
   }
   check("brand-foreground", "brand", MIN_TEXT);
+  // text on tinted fills: status chips (bg-<status>/16) and --brand-subtle
+  const onTint = (fg: string, fill: string, a: number) => {
+    for (const s of SURFACES) {
+      const r = contrast(tokens[fg], over(tokens[fill], a, tokens[s]));
+      if (r < MIN_TEXT - 1e-9)
+        out.push(`${JSON.stringify(t)} ${fg} on ${fill}/${a} over ${s}: ${r.toFixed(2)}`);
+    }
+  };
+  for (const n of ["success", "warning", "destructive", "info"])
+    onTint(`${n}-foreground`, n, STATUS_TINT);
+  const dark = derive(t).dark;
+  onTint("brand-text", dark ? "brand-ring" : "brand", dark ? 0.16 : 0.1);
   for (const [n, v] of Object.entries(tokens)) {
     const g = clampGamut(v);
     if (Math.abs(g[1] - v[1]) > 1e-6) out.push(`${JSON.stringify(t)} ${n} out of gamut`);
@@ -101,6 +115,21 @@ describe("theme derivation (DESIGN.md Color → Derivation)", () => {
     const high = derive({ ...DEFAULT_LIGHT, contrast: 100 }).tokens;
     expect(high["gray-400"][0]).toBeLessThan(low["gray-400"][0]);
     expect(high["gray-900"][0]).toBeLessThan(low["gray-900"][0]);
+  });
+
+  it("keeps the text ramp ordered and distinct at full contrast", () => {
+    // (a dark background near 0.3 clips gray-800/1000 to white at every contrast: the ramp's own reach)
+    for (const background of [
+      [0.9, 0, 0],
+      [1, 0, 0],
+      [0.178, 0, 0],
+      [0.12, 0, 0],
+    ] as Lch[]) {
+      const g = derive({ background, accent: DEFAULT_LIGHT.accent, contrast: 100 }).tokens;
+      const ls = ["gray-700", "gray-900", "gray-800", "gray-1000"].map((n) => g[n][0]);
+      const steps = ls.slice(1).map((l, i) => Math.abs(l - ls[i]));
+      expect(Math.min(...steps), JSON.stringify(background)).toBeGreaterThan(0.01);
+    }
   });
 
   it("decides light or dark from the background", () => {

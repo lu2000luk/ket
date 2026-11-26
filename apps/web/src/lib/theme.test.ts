@@ -46,6 +46,10 @@ describe("theme triples (DESIGN.md Color → Derivation)", () => {
     applyPreset("paper");
     expect(getTheme()).toBe("system");
     expect(presetOf("light")).toBe("paper");
+    // system mode showing the light slot (jsdom has no dark OS): a dark preset switches the mode so it shows
+    applyPreset("plum");
+    expect(getTheme()).toBe("dark");
+    expect(presetOf("dark")).toBe("plum");
   });
 
   it("keeps a triple in its slot and ignores garbage", async () => {

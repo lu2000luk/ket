@@ -50,6 +50,7 @@ export const en = {
   "appearance.preset_mint": "Mint",
   "appearance.preset_paper": "Paper",
   "appearance.preset_plum": "Plum",
+  "appearance.picker": "{name} picker",
   "appearance.presets": "Presets",
   "appearance.preview": "Preview",
   "appearance.preview_button": "Save",

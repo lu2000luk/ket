@@ -80,7 +80,7 @@ function Choice<T extends string>({
   );
 }
 
-/** A color: the native picker plus its hex, which applies once it is a full `#rrggbb`. */
+/** A color: the native picker plus its hex, which applies once it is a full `#rgb` or `#rrggbb`. */
 function ColorField({
   label,
   value,
@@ -93,9 +93,12 @@ function ColorField({
   const id = useId();
   const hex = toHex(value);
   const [text, setText] = useState(hex);
-  useEffect(() => setText(hex), [hex]);
+  // while the field is being typed in, a shorthand that already applied (#e54 of #e5484d) must not rewrite it
+  useEffect(() => {
+    if (document.activeElement?.id !== id) setText(hex);
+  }, [hex, id]);
   const set = (s: string) => {
-    const v = /^#?[0-9a-f]{6}$/i.test(s.trim()) && fromHex(s);
+    const v = fromHex(s);
     if (v) onChange(v);
   };
   return (
@@ -104,7 +107,7 @@ function ColorField({
       <div className="flex items-center gap-2">
         <input
           type="color"
-          aria-label={label}
+          aria-label={t("appearance.picker", { name: label })}
           value={hex}
           onChange={(e) => set(e.target.value)}
           className="size-8 shrink-0 cursor-pointer rounded-lg border border-input bg-transparent p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&::-moz-color-swatch]:rounded-sm [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-sm [&::-webkit-color-swatch]:border-0"
@@ -292,9 +295,14 @@ function Appearance() {
               size="sm"
               variant="outline"
               disabled={sameTriple(triple, DEFAULTS[slot])}
-              onClick={() => {
+              onClick={(e) => {
                 setTriple(slot, null);
                 refresh();
+                // the button disables itself: keep keyboard focus in the editor
+                e.currentTarget
+                  .closest("[data-slot=card]")
+                  ?.querySelector<HTMLInputElement>("input:not([type=color])")
+                  ?.focus();
               }}
             >
               {t("appearance.reset")}

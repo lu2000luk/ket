@@ -105,12 +105,13 @@ export function setTriple(slot: Slot, triple: Triple | null) {
   apply();
 }
 
-/** A preset goes into the slot of its kind; outside system mode the mode follows, so the choice shows. */
+/** A preset goes into the slot of its kind; the mode follows unless system mode already shows that slot, so the
+ * choice always shows. */
 export function applyPreset(name: Preset) {
   const t = PRESETS[name];
   const slot: Slot = isDark(t) ? "dark" : "light";
   setTriple(slot, t);
-  if (getTheme() !== "system") setTheme(slot);
+  if (getTheme() !== "system" || activeSlot() !== slot) setTheme(slot);
 }
 
 /** The preset a slot currently matches, if any. */
