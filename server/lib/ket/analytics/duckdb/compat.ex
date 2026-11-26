@@ -1,0 +1,395 @@
+defmodule Ket.Analytics.DuckDB.Compat do
+  @moduledoc """
+  The syntax half of DuckDB's ClickHouse shim (11 §3.4, as built #194). The query compilers write ClickHouse
+  function names, which `priv/duckdb/compat.sql` defines as schema macros; the few ClickHouse forms a macro cannot
+  express are rewritten here, on Ket's own statements only (never on a raw `duckdb` editor query):
+
+    * parametric aggregates `quantile(0.5)(x)`, `quantilesIf(0.5, 0.9)(x, c)`, `groupUniqArray(10)(x)`, the
+      `quantiles…State`/`…Merge` pairs (a state is the list of values) and `windowFunnel(w)(ts, c…)`;
+    * JSON sub-columns `properties.a`, ``properties.`a%2Eb` `` (`json_extract`; `toString(…)` and `::Nullable(T)`
+      read the text), keys unescaped as DuckDB stores them;
+    * tuple elements `t.1` (`t[1]`), `any(x)` (`any_value(x)`), `ARRAY JOIN e AS a` (a lateral `unnest`) and
+      `… ORDER BY o LIMIT n BY k` (`QUALIFY row_number() …`);
+    * scalar `WITH expr AS name, …` (`split_scalars/1`: the backend evaluates them first and inlines literals).
+
+  String literals, quoted identifiers and comments are masked before any rewrite, so their text never changes.
+  """
+
+  @parametric ~w(quantile quantiles quantileExact quantilesExact quantileIf quantilesIf quantileIfState
+                 quantileIfMerge quantilesStateIf quantilesMerge groupUniqArray groupUniqArrayIf groupArray
+                 groupArraySorted windowFunnel)
+
+  @doc "Rewrites the ClickHouse syntax forms of a Ket statement into DuckDB's."
+  @spec rewrite(String.t()) :: String.t()
+  def rewrite(sql) do
+    {masked, lits} = mask(sql)
+
+    masked
+    |> parametric()
+    |> array_join()
+    |> limit_by()
+    |> json_paths()
+    |> then(&Regex.replace(~r/\b([A-Za-z_][A-Za-z0-9_]*)\.(\d+)\b/, &1, "\\1[\\2]"))
+    |> then(&Regex.replace(~r/([\])])\.(\d+)\b/, &1, "\\1[\\2]"))
+    |> then(&Regex.replace(~r/(?<![\w.])any\(/, &1, "any_value("))
+    |> unmask(lits)
+  end
+
+  # ---- masking ----
+
+  @lit ~r/'(?:[^'\\]|\\.|'')*'|"(?:[^"]|"")*"|--[^\n]*/
+
+  @doc false
+  def mask(sql) do
+    {parts, lits} =
+      @lit
+      |> Regex.split(sql, include_captures: true)
+      |> Enum.with_index()
+      |> Enum.map_reduce([], fn {part, i}, acc ->
+        if rem(i, 2) == 1, do: {"\x01#{length(acc)}\x02", [part | acc]}, else: {part, acc}
+      end)
+
+    {IO.iodata_to_binary(parts), lits |> Enum.reverse() |> List.to_tuple()}
+  end
+
+  @doc false
+  def unmask(text, lits),
+    do:
+      Regex.replace(~r/\x01(\d+)\x02/, text, fn _, i -> elem(lits, String.to_integer(i)) end)
+
+  # ---- balanced scanning (masked text: only parentheses matter) ----
+
+  # the index just past the `)` matching the `(` at `i`
+  defp close(text, i), do: close(text, i + 1, 1)
+  defp close(_text, i, 0), do: i
+
+  defp close(text, i, depth) when i < byte_size(text) do
+    case :binary.at(text, i) do
+      ?( -> close(text, i + 1, depth + 1)
+      ?) -> close(text, i + 1, depth - 1)
+      _ -> close(text, i + 1, depth)
+    end
+  end
+
+  defp close(_text, _i, _depth), do: raise(ArgumentError, "unbalanced parentheses in SQL")
+
+  @doc false
+  # top-level comma split of an argument list
+  def args(text) do
+    {last, acc, _} =
+      for <<c <- text>>, reduce: {[], [], 0} do
+        {cur, acc, d} ->
+          case c do
+            ?, when d == 0 -> {[], [cur |> Enum.reverse() |> to_string() |> String.trim() | acc], d}
+            ?( -> {[c | cur], acc, d + 1}
+            ?[ -> {[c | cur], acc, d + 1}
+            ?) -> {[c | cur], acc, d - 1}
+            ?] -> {[c | cur], acc, d - 1}
+            _ -> {[c | cur], acc, d}
+          end
+      end
+
+    [last |> Enum.reverse() |> to_string() |> String.trim() | acc]
+    |> Enum.reverse()
+    |> Enum.reject(&(&1 == ""))
+  end
+
+  # ---- parametric aggregates ----
+
+  defp parametric(text) do
+    re = ~r/\b(#{Enum.join(@parametric, "|")})\(/
+
+    case Regex.run(re, text, return: :index) do
+      nil ->
+        text
+
+      [{start, len}, {ns, nl}] ->
+        name = binary_part(text, ns, nl)
+        p_open = start + len - 1
+        p_close = close(text, p_open)
+
+        if p_close < byte_size(text) and :binary.at(text, p_close) == ?( do
+          a_close = close(text, p_close)
+          params = args(binary_part(text, p_open + 1, p_close - p_open - 2))
+          inner = parametric(binary_part(text, p_close + 1, a_close - p_close - 2))
+          call = aggregate(name, params, args(inner))
+
+          binary_part(text, 0, start) <>
+            call <> parametric(binary_part(text, a_close, byte_size(text) - a_close))
+        else
+          # a plain call (`groupArray(x)`): the macro handles it
+          binary_part(text, 0, p_close) <>
+            parametric(binary_part(text, p_close, byte_size(text) - p_close))
+        end
+    end
+  end
+
+  defp qs([q]), do: q
+  defp qs(list), do: "[" <> Enum.join(list, ", ") <> "]"
+
+  defp aggregate("quantile", [q], [x]), do: "quantile_cont(#{x}, #{q})"
+  defp aggregate("quantiles", q, [x]), do: "quantile_cont(#{x}, #{qs(q)})"
+  defp aggregate("quantileExact", [q], [x]), do: "quantile_disc(#{x}, #{q})"
+  defp aggregate("quantilesExact", q, [x]), do: "quantile_disc(#{x}, #{qs(q)})"
+  defp aggregate("quantileIf", [q], [x, c]), do: "quantile_cont(#{x}, #{q}) FILTER (WHERE #{c})"
+  defp aggregate("quantilesIf", q, [x, c]), do: "quantile_cont(#{x}, #{qs(q)}) FILTER (WHERE #{c})"
+  # a quantile state is the list of its values; the merge flattens the states of the group
+  defp aggregate(state, _q, [x, c]) when state in ["quantileIfState", "quantilesStateIf"],
+    do: "coalesce(list(#{x}) FILTER (WHERE (#{c}) AND #{x} IS NOT NULL), [])"
+
+  defp aggregate(merge, q, [s]) when merge in ["quantileIfMerge", "quantilesMerge"],
+    do: "list_aggregate(flatten(list(#{s})), 'quantile_cont', #{qs(q)})"
+
+  defp aggregate("groupUniqArray", [n], [x]),
+    do: "coalesce(list_slice(list(DISTINCT #{x}) FILTER (WHERE #{x} IS NOT NULL), 1, #{n}), [])"
+
+  defp aggregate("groupUniqArrayIf", [n], [x, c]),
+    do:
+      "coalesce(list_slice(list(DISTINCT #{x}) FILTER (WHERE (#{c}) AND #{x} IS NOT NULL), 1, #{n}), [])"
+
+  defp aggregate("groupArray", [n], [x]),
+    do: "coalesce(list_slice(list(#{x}) FILTER (WHERE #{x} IS NOT NULL), 1, #{n}), [])"
+
+  defp aggregate("groupArraySorted", [n], [x]),
+    do: "coalesce(list_slice(list(#{x} ORDER BY #{x}) FILTER (WHERE #{x} IS NOT NULL), 1, #{n}), [])"
+
+  defp aggregate("windowFunnel", [w], [ts | conds]),
+    do: Ket.Analytics.Dialect.DuckDB.window_funnel_expr(w, ts, conds)
+
+  defp aggregate(name, params, args),
+    do:
+      raise(
+        ArgumentError,
+        "no DuckDB form of #{name}(#{Enum.join(params, ", ")})(#{length(args)} args)"
+      )
+
+  # ---- ARRAY JOIN e AS a ----
+
+  defp array_join(text) do
+    case Regex.run(~r/\bARRAY JOIN\s+/, text, return: :index) do
+      nil ->
+        text
+
+      [{start, len}] ->
+        from = start + len
+        {expr, alias_name, stop} = until_as(text, from, from, 0)
+        rest = binary_part(text, stop, byte_size(text) - stop)
+
+        binary_part(text, 0, start) <>
+          "CROSS JOIN unnest(#{expr}) AS _aj_#{alias_name}(#{alias_name})" <> array_join(rest)
+    end
+  end
+
+  # the expression up to ` AS <alias>` at depth 0
+  defp until_as(text, from, i, depth) do
+    rest = binary_part(text, i, byte_size(text) - i)
+
+    case {depth, Regex.run(~r/\A\s+AS\s+([A-Za-z_]\w*)/, rest)} do
+      {0, [whole, name]} ->
+        {String.trim(binary_part(text, from, i - from)), name, i + byte_size(whole)}
+
+      _ ->
+        case :binary.at(text, i) do
+          c when c in [?(, ?[] -> until_as(text, from, i + 1, depth + 1)
+          c when c in [?), ?]] -> until_as(text, from, i + 1, depth - 1)
+          _ -> until_as(text, from, i + 1, depth)
+        end
+    end
+  end
+
+  # ---- ORDER BY o LIMIT n BY k ----
+
+  defp limit_by(text) do
+    case Regex.run(~r/\bLIMIT\s+(\d+)\s+BY\s+/, text, return: :index) do
+      nil ->
+        text
+
+      [{start, len}, {ns, nl}] ->
+        n = binary_part(text, ns, nl)
+        k_from = start + len
+        k_to = clause_end(text, k_from, 0)
+        keys = text |> binary_part(k_from, k_to - k_from) |> String.trim()
+        head = binary_part(text, 0, start)
+        tail = binary_part(text, k_to, byte_size(text) - k_to)
+
+        {head, order} = last_order(head)
+
+        over = if order, do: "PARTITION BY #{keys} ORDER BY #{order}", else: "PARTITION BY #{keys}"
+        qualify = "QUALIFY row_number() OVER (#{over}) <= #{n}"
+        ordered = if order, do: " ORDER BY #{order}", else: ""
+
+        limit_by(head <> qualify <> ordered <> " " <> tail)
+    end
+  end
+
+  # the end of a clause: a `)` closing the enclosing level, or a top-level LIMIT / UNION / SETTINGS
+  defp clause_end(text, i, depth) when i < byte_size(text) do
+    c = :binary.at(text, i)
+    rest = binary_part(text, i, byte_size(text) - i)
+
+    cond do
+      depth == 0 and c == ?) -> i
+      depth == 0 and Regex.match?(~r/\A\s(LIMIT|UNION|SETTINGS|FORMAT)\b/, rest) -> i
+      c == ?( -> clause_end(text, i + 1, depth + 1)
+      c == ?) -> clause_end(text, i + 1, depth - 1)
+      true -> clause_end(text, i + 1, depth)
+    end
+  end
+
+  defp clause_end(text, _i, _depth), do: byte_size(text)
+
+  # the last `ORDER BY` of the query level that ends `head`: `{head before it, its expression}`
+  defp last_order(head) do
+    ~r/\bORDER BY\s+/
+    |> Regex.scan(head, return: :index)
+    |> Enum.reverse()
+    |> Enum.find_value({head, nil}, fn [{os, ol}] ->
+      expr = binary_part(head, os + ol, byte_size(head) - os - ol)
+      if level?(expr), do: {binary_part(head, 0, os), String.trim(expr)}
+    end)
+  end
+
+  # parentheses balance and never close past the start
+  defp level?(text) do
+    Enum.reduce_while(:binary.bin_to_list(text), 0, fn
+      ?(, d -> {:cont, d + 1}
+      ?), 0 -> {:halt, :closed}
+      ?), d -> {:cont, d - 1}
+      _, d -> {:cont, d}
+    end) == 0
+  end
+
+  # ---- JSON sub-columns ----
+
+  @path ~S"((?:\w+\.)?properties)((?:\.(?:`[^`]+`|[A-Za-z_$][\w$]*))+)"
+
+  defp json_paths(text) do
+    text
+    # ClickHouse's toString of a missing (or JSON null) path is ''
+    |> then(
+      &Regex.replace(~r/\btoString\(#{@path}\)/, &1, fn _, col, p ->
+        "coalesce(#{json_text(col, p)}, '')"
+      end)
+    )
+    |> then(
+      &Regex.replace(~r/#{@path}::Nullable\((\w+)\)/, &1, fn
+        _, col, p, "String" -> json_text(col, p)
+        _, col, p, _num -> "TRY_CAST(#{json_text(col, p)} AS DOUBLE)"
+      end)
+    )
+    |> then(&Regex.replace(~r/(?<![\w.])#{@path}/, &1, fn _, col, p -> "json_extract(#{col}, #{json_path(p)})" end))
+  end
+
+  defp json_text(col, p), do: "json_extract_string(#{col}, #{json_path(p)})"
+
+  defp json_path(p) do
+    keys =
+      ~r/\.(?:`([^`]+)`|([A-Za-z_$][\w$]*))/
+      |> Regex.scan(p)
+      |> Enum.map(fn
+        [_, quoted] -> String.replace(quoted, "%2E", ".")
+        [_, "", bare] -> bare
+      end)
+
+    # keys passed `Ket.Query.Prop`'s whitelist (no quotes); `'` is doubled anyway for the SQL literal
+    "'$" <> Enum.map_join(keys, &(".\"" <> String.replace(&1, "'", "''") <> "\"")) <> "'"
+  end
+
+  # ---- scalar WITH ----
+
+  @doc """
+  Splits a leading `WITH expr AS name, …` list off a statement: `{:ok, select, names, template}` where `select`
+  evaluates every scalar in one row (later ones may use earlier names, DuckDB's lateral aliases) and
+  `template.(values)` is the rest of the statement with each name replaced by its value's SQL literal; `:none`
+  when the statement starts with no scalar.
+  """
+  @spec split_scalars(String.t()) ::
+          :none | {:ok, String.t(), [String.t()], (map -> String.t())}
+  def split_scalars(sql) do
+    {masked, lits} = mask(sql)
+
+    with [_, pre] <- Regex.run(~r/\A(\s*WITH\s+)/, masked),
+         {items, rest} <- with_items(masked, byte_size(pre)),
+         {scalars, ctes} <- Enum.split_with(items, &scalar?/1),
+         [_ | _] <- scalars do
+      pairs = for item <- scalars, do: scalar(item)
+      names = Enum.map(pairs, &elem(&1, 1))
+      select = "SELECT " <> Enum.map_join(pairs, ", ", fn {e, n} -> "#{e} AS #{n}" end)
+      body = if ctes == [], do: rest, else: "WITH " <> Enum.join(ctes, ",\n") <> "\n" <> rest
+      re = ~r/(?<![\w.$])(#{Enum.join(names, "|")})(?![\w(])/
+
+      template = fn values ->
+        re
+        |> Regex.replace(body, fn _, name -> Map.fetch!(values, name) end)
+        |> unmask(lits)
+      end
+
+      {:ok, unmask(select, lits), names, template}
+    else
+      _ -> :none
+    end
+  end
+
+  defp scalar?(item), do: not Regex.match?(~r/\A\s*[A-Za-z_]\w*\s+AS\s+(MATERIALIZED\s+)?\(/is, item)
+
+  defp scalar(item) do
+    [_, e, n] = Regex.run(~r/\A\s*(.*?)\s+AS\s+([A-Za-z_]\w*)\s*\z/s, item)
+    {e, n}
+  end
+
+  # the comma-separated items of a WITH list and the statement after it (from its top-level SELECT)
+  defp with_items(text, i), do: with_items(text, i, i, 0, [])
+
+  defp with_items(text, from, i, depth, acc) when i < byte_size(text) do
+    c = :binary.at(text, i)
+
+    cond do
+      depth == 0 and c == ?, ->
+        with_items(text, i + 1, i + 1, 0, [binary_part(text, from, i - from) | acc])
+
+      depth == 0 and select_at?(text, i) ->
+        items = Enum.reverse([binary_part(text, from, i - from) | acc])
+        {Enum.map(items, &String.trim/1), binary_part(text, i, byte_size(text) - i)}
+
+      c == ?( ->
+        with_items(text, from, i + 1, depth + 1, acc)
+
+      c == ?) ->
+        with_items(text, from, i + 1, depth - 1, acc)
+
+      true ->
+        with_items(text, from, i + 1, depth, acc)
+    end
+  end
+
+  defp with_items(_text, _from, _i, _depth, _acc), do: :error
+
+  defp select_at?(text, i) do
+    (i == 0 or not word?(:binary.at(text, i - 1))) and
+      binary_part(text, i, min(7, byte_size(text) - i)) |> String.upcase() |> select_word?()
+  end
+
+  defp select_word?(<<"SELECT", c>>), do: not word?(c)
+  defp select_word?("SELECT"), do: true
+  defp select_word?(_), do: false
+
+  defp word?(c), do: c in ?a..?z or c in ?A..?Z or c in ?0..?9 or c == ?_
+
+  @doc "The SQL literal of a decoded DuckDB value (a scalar `WITH` value)."
+  @spec literal(term) :: String.t()
+  def literal(nil), do: "NULL"
+  def literal(true), do: "true"
+  def literal(false), do: "false"
+  def literal(i) when is_integer(i), do: Integer.to_string(i)
+  def literal(:infinity), do: "CAST('inf' AS DOUBLE)"
+  def literal(:negative_infinity), do: "CAST('-inf' AS DOUBLE)"
+  def literal(:nan), do: "CAST('nan' AS DOUBLE)"
+  def literal(f) when is_float(f), do: "CAST(#{:erlang.float_to_binary(f, [:short])} AS DOUBLE)"
+
+  def literal(%DateTime{} = d),
+    do: "TIMESTAMP '" <> (d |> DateTime.to_naive() |> NaiveDateTime.to_iso8601()) <> "'"
+
+  def literal(%Date{} = d), do: "DATE '" <> Date.to_iso8601(d) <> "'"
+  def literal(s) when is_binary(s), do: "'" <> String.replace(s, "'", "''") <> "'"
+  def literal(l) when is_list(l), do: "[" <> Enum.map_join(l, ", ", &literal/1) <> "]"
+end

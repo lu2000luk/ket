@@ -115,10 +115,10 @@ defmodule Ket.GroupsTest do
     assert n == 4
 
     :ok =
-      Ket.CH.insert_rowbinary(
+      Ket.Analytics.insert_encoded(
         "#{c.fx.db}.group_properties",
-        Rows.columns(:group_properties),
         data,
+        columns: Rows.columns(:group_properties),
         conn: c.fx.w
       )
 

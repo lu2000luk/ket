@@ -1,0 +1,251 @@
+-- ClickHouse function shim for DuckDB (11 §3.4, as built #194). The query compilers write ClickHouse function
+-- names wherever DuckDB has a one-expression equivalent; these schema macros give them that meaning, so the
+-- ClickHouse text stays byte-identical and only syntax (parametric aggregates, WITH FILL, LIMIT BY, ARRAY JOIN,
+-- scalar WITH, JSON paths) goes through Ket.Analytics.Dialect.DuckDB. Applied after the migrations on every
+-- migrate (CREATE OR REPLACE: idempotent, not a migration version). Instants are UTC TIMESTAMPs; a `tz` argument
+-- is the local wall clock of that zone.
+
+CREATE OR REPLACE TYPE {database}.Float64 AS DOUBLE;
+CREATE OR REPLACE TYPE {database}.Float32 AS FLOAT;
+
+-- ---- internal helpers ----
+
+-- the local wall clock of instant `x` in `tz`, and back (DST gaps and folds resolve like ClickHouse: the later)
+CREATE OR REPLACE MACRO {database}._ket_local(x, tz) AS timezone(tz, CAST(x AS TIMESTAMP) AT TIME ZONE 'UTC');
+CREATE OR REPLACE MACRO {database}._ket_utc(x, tz) AS CAST(timezone(tz, CAST(x AS TIMESTAMP)) AS TIMESTAMP);
+
+-- any of TIMESTAMP, TIMESTAMPTZ, DATE, text or epoch seconds as a UTC instant (macros cannot overload on type)
+CREATE OR REPLACE MACRO {database}._ket_ts(x) AS
+  CASE
+    WHEN typeof(x) IN ('TINYINT', 'SMALLINT', 'INTEGER', 'BIGINT', 'HUGEINT', 'UTINYINT', 'USMALLINT', 'UINTEGER',
+                       'UBIGINT', 'FLOAT', 'DOUBLE')
+      THEN CAST(to_timestamp(CAST(CAST(x AS VARCHAR) AS DOUBLE)) AS TIMESTAMP)
+    WHEN typeof(x) = 'TIMESTAMP WITH TIME ZONE' THEN CAST(CAST(CAST(x AS VARCHAR) AS TIMESTAMPTZ) AS TIMESTAMP)
+    ELSE CAST(CAST(x AS VARCHAR) AS TIMESTAMP)
+  END;
+
+-- as `_ket_ts`, but text and dates are local time in `tz` (ClickHouse parses a string in the target zone)
+CREATE OR REPLACE MACRO {database}._ket_ts_in(x, tz) AS
+  CASE WHEN typeof(x) IN ('VARCHAR', 'DATE') THEN _ket_utc(CAST(CAST(x AS VARCHAR) AS TIMESTAMP), tz) ELSE _ket_ts(x) END;
+
+-- ---- types and conversions ----
+
+CREATE OR REPLACE MACRO {database}.toString(x) AS CAST(x AS VARCHAR);
+CREATE OR REPLACE MACRO {database}.toFloat64(x) AS CAST(x AS DOUBLE);
+CREATE OR REPLACE MACRO {database}.toFloat32(x) AS CAST(x AS FLOAT);
+CREATE OR REPLACE MACRO {database}.toUInt8(x) AS CAST(x AS UTINYINT);
+CREATE OR REPLACE MACRO {database}.toUInt16(x) AS CAST(x AS USMALLINT);
+CREATE OR REPLACE MACRO {database}.toUInt32(x) AS CAST(x AS UINTEGER);
+CREATE OR REPLACE MACRO {database}.toUInt64(x) AS CAST(x AS UBIGINT);
+CREATE OR REPLACE MACRO {database}.toInt8(x) AS CAST(x AS TINYINT);
+CREATE OR REPLACE MACRO {database}.toInt16(x) AS CAST(x AS SMALLINT);
+CREATE OR REPLACE MACRO {database}.toInt32(x) AS CAST(x AS INTEGER);
+CREATE OR REPLACE MACRO {database}.toInt64(x) AS CAST(x AS BIGINT);
+CREATE OR REPLACE MACRO {database}.toFloat64OrNull(x) AS TRY_CAST(x AS DOUBLE);
+CREATE OR REPLACE MACRO {database}.toFloat64OrZero(x) AS coalesce(TRY_CAST(x AS DOUBLE), 0);
+CREATE OR REPLACE MACRO {database}.toUUID(x) AS CAST(x AS UUID);
+CREATE OR REPLACE MACRO {database}.toNullable(x) AS x;
+CREATE OR REPLACE MACRO {database}.toJSONString(x) AS CAST(to_json(x) AS VARCHAR);
+CREATE OR REPLACE MACRO {database}.isNotNull(x) AS x IS NOT NULL;
+CREATE OR REPLACE MACRO {database}.ifNotFinite(x, y) AS CASE WHEN isfinite(x) THEN x ELSE y END;
+CREATE OR REPLACE MACRO {database}.multiIf(a, b, c) AS CASE WHEN a THEN b ELSE c END,
+  (a, b, c, d, e) AS CASE WHEN a THEN b WHEN c THEN d ELSE e END,
+  (a, b, c, d, e, f, g) AS CASE WHEN a THEN b WHEN c THEN d WHEN e THEN f ELSE g END,
+  (a, b, c, d, e, f, g, h, i) AS CASE WHEN a THEN b WHEN c THEN d WHEN e THEN f WHEN g THEN h ELSE i END,
+  (a, b, c, d, e, f, g, h, i, j, k) AS
+    CASE WHEN a THEN b WHEN c THEN d WHEN e THEN f WHEN g THEN h WHEN i THEN j ELSE k END,
+  (a, b, c, d, e, f, g, h, i, j, k, l, m) AS
+    CASE WHEN a THEN b WHEN c THEN d WHEN e THEN f WHEN g THEN h WHEN i THEN j WHEN k THEN l ELSE m END,
+  (a, b, c, d, e, f, g, h, i, j, k, l, m, n, o) AS
+    CASE WHEN a THEN b WHEN c THEN d WHEN e THEN f WHEN g THEN h WHEN i THEN j WHEN k THEN l WHEN m THEN n ELSE o END;
+
+-- ---- time ----
+
+CREATE OR REPLACE MACRO {database}.fromUnixTimestamp64Milli(x) AS epoch_ms(CAST(x AS BIGINT)),
+  (x, tz) AS epoch_ms(CAST(x AS BIGINT));
+CREATE OR REPLACE MACRO {database}.toUnixTimestamp64Milli(x) AS epoch_ms(CAST(x AS TIMESTAMP));
+CREATE OR REPLACE MACRO {database}.toUnixTimestamp64Micro(x) AS epoch_us(CAST(x AS TIMESTAMP));
+CREATE OR REPLACE MACRO {database}.toUnixTimestamp(x) AS CAST(floor(epoch(_ket_ts(x))) AS BIGINT),
+  (x, tz) AS CAST(floor(epoch(_ket_ts_in(x, tz))) AS BIGINT);
+-- ClickHouse DateTime has whole seconds; DateTime64(3) milliseconds
+CREATE OR REPLACE MACRO {database}.toDateTime(x) AS date_trunc('second', _ket_ts(x)),
+  (x, tz) AS date_trunc('second', _ket_ts_in(x, tz));
+CREATE OR REPLACE MACRO {database}.toDateTime64(x, p) AS date_trunc('millisecond', _ket_ts(x)),
+  (x, p, tz) AS date_trunc('millisecond', _ket_ts_in(x, tz));
+-- the instant stays; only ClickHouse's display zone changes
+CREATE OR REPLACE MACRO {database}.toTimeZone(x, tz) AS _ket_ts(x);
+CREATE OR REPLACE MACRO {database}.toDate(x) AS
+  CASE WHEN typeof(x) IN ('VARCHAR', 'DATE') THEN CAST(CAST(x AS VARCHAR) AS DATE) ELSE CAST(_ket_ts(x) AS DATE) END,
+  (x, tz) AS CAST(_ket_local(_ket_ts(x), tz) AS DATE);
+CREATE OR REPLACE MACRO {database}.toStartOfMinute(x) AS date_trunc('minute', _ket_ts(x));
+CREATE OR REPLACE MACRO {database}.toStartOfFiveMinutes(x) AS time_bucket(INTERVAL 5 MINUTE, _ket_ts(x));
+CREATE OR REPLACE MACRO {database}.toStartOfHour(x) AS date_trunc('hour', _ket_ts(x)),
+  (x, tz) AS _ket_utc(date_trunc('hour', _ket_local(x, tz)), tz);
+CREATE OR REPLACE MACRO {database}.toStartOfDay(x) AS date_trunc('day', _ket_ts(x)),
+  (x, tz) AS _ket_utc(date_trunc('day', _ket_local(x, tz)), tz);
+-- mode 1: ISO weeks (Monday), the only mode Ket uses; returns a Date like ClickHouse
+CREATE OR REPLACE MACRO {database}.toStartOfWeek(x, mode) AS CAST(date_trunc('week', _ket_ts(x)) AS DATE),
+  (x, mode, tz) AS CAST(date_trunc('week', _ket_local(x, tz)) AS DATE);
+CREATE OR REPLACE MACRO {database}.toStartOfMonth(x) AS CAST(date_trunc('month', _ket_ts(x)) AS DATE),
+  (x, tz) AS CAST(date_trunc('month', _ket_local(x, tz)) AS DATE);
+CREATE OR REPLACE MACRO {database}.toStartOfYear(x) AS CAST(date_trunc('year', _ket_ts(x)) AS DATE),
+  (x, tz) AS CAST(date_trunc('year', _ket_local(x, tz)) AS DATE);
+CREATE OR REPLACE MACRO {database}.toStartOfInterval(x, i) AS time_bucket(i, _ket_ts(x)),
+  (x, i, tz) AS _ket_utc(time_bucket(i, _ket_local(x, tz)), tz);
+CREATE OR REPLACE MACRO {database}.toRelativeDayNum(x) AS
+  CAST(date_diff('day', DATE '1970-01-01', CAST(_ket_ts(x) AS DATE)) AS BIGINT),
+  (x, tz) AS CAST(date_diff('day', DATE '1970-01-01', CAST(_ket_local(x, tz) AS DATE)) AS BIGINT);
+CREATE OR REPLACE MACRO {database}.toRelativeMonthNum(x) AS year(_ket_ts(x)) * 12 + month(_ket_ts(x)),
+  (x, tz) AS year(_ket_local(x, tz)) * 12 + month(_ket_local(x, tz));
+CREATE OR REPLACE MACRO {database}.toYear(x) AS year(_ket_ts(x)), (x, tz) AS year(_ket_local(x, tz));
+CREATE OR REPLACE MACRO {database}.toYYYYMM(x) AS year(_ket_ts(x)) * 100 + month(_ket_ts(x));
+CREATE OR REPLACE MACRO {database}.toIntervalMillisecond(n) AS to_milliseconds(CAST(n AS BIGINT));
+CREATE OR REPLACE MACRO {database}.toIntervalSecond(n) AS to_seconds(CAST(n AS BIGINT));
+CREATE OR REPLACE MACRO {database}.toIntervalMinute(n) AS to_minutes(CAST(n AS BIGINT));
+CREATE OR REPLACE MACRO {database}.toIntervalHour(n) AS to_hours(CAST(n AS BIGINT));
+CREATE OR REPLACE MACRO {database}.toIntervalDay(n) AS to_days(CAST(n AS INTEGER));
+-- calendar arithmetic: a TIMESTAMP moves on the local wall clock of the query's zone (a DATE becomes its UTC midnight;
+-- date-typed arithmetic is Dialect.DuckDB.add_days/2)
+-- (ClickHouse applies the DateTime's own zone; Ket's compilers call these on values in the tz param's zone, which
+-- the backend puts in the `ket_tz` variable)
+CREATE OR REPLACE MACRO {database}._ket_tz() AS coalesce(getvariable('ket_tz'), 'UTC');
+CREATE OR REPLACE MACRO {database}._ket_iv(n, u) AS
+  CASE upper(u)
+    WHEN 'SECOND' THEN to_seconds(CAST(n AS BIGINT)) WHEN 'MINUTE' THEN to_minutes(CAST(n AS BIGINT))
+    WHEN 'HOUR' THEN to_hours(CAST(n AS BIGINT)) WHEN 'DAY' THEN to_days(CAST(n AS INTEGER))
+    WHEN 'WEEK' THEN to_weeks(CAST(n AS INTEGER)) WHEN 'MONTH' THEN to_months(CAST(n AS INTEGER))
+    WHEN 'YEAR' THEN to_years(CAST(n AS INTEGER))
+  END;
+CREATE OR REPLACE MACRO {database}._ket_shift(x, tz, n, u) AS
+  CASE WHEN typeof(x) = 'DATE' OR upper(u) IN ('SECOND', 'MINUTE', 'HOUR') THEN CAST(x AS TIMESTAMP) + _ket_iv(n, u)
+       ELSE _ket_utc(_ket_local(x, tz) + _ket_iv(n, u), tz) END;
+CREATE OR REPLACE MACRO {database}.addSeconds(x, n) AS _ket_shift(x, _ket_tz(), n, 'SECOND');
+CREATE OR REPLACE MACRO {database}.addMinutes(x, n) AS _ket_shift(x, _ket_tz(), n, 'MINUTE');
+CREATE OR REPLACE MACRO {database}.addHours(x, n) AS _ket_shift(x, _ket_tz(), n, 'HOUR');
+CREATE OR REPLACE MACRO {database}.addDays(x, n) AS _ket_shift(x, _ket_tz(), n, 'DAY');
+CREATE OR REPLACE MACRO {database}.addWeeks(x, n) AS _ket_shift(x, _ket_tz(), n, 'WEEK');
+CREATE OR REPLACE MACRO {database}.addMonths(x, n) AS _ket_shift(x, _ket_tz(), n, 'MONTH');
+CREATE OR REPLACE MACRO {database}.addYears(x, n) AS _ket_shift(x, _ket_tz(), n, 'YEAR');
+CREATE OR REPLACE MACRO {database}.subtractSeconds(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'SECOND');
+CREATE OR REPLACE MACRO {database}.subtractMinutes(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'MINUTE');
+CREATE OR REPLACE MACRO {database}.subtractHours(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'HOUR');
+CREATE OR REPLACE MACRO {database}.subtractDays(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'DAY');
+CREATE OR REPLACE MACRO {database}.subtractWeeks(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'WEEK');
+CREATE OR REPLACE MACRO {database}.subtractMonths(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'MONTH');
+CREATE OR REPLACE MACRO {database}.subtractYears(x, n) AS _ket_shift(x, _ket_tz(), -(n), 'YEAR');
+CREATE OR REPLACE MACRO {database}.match(s, re) AS regexp_matches(s, re);
+CREATE OR REPLACE MACRO {database}.UUIDv7ToDateTime(u) AS
+  epoch_ms(CAST(('0x' || left(replace(CAST(u AS VARCHAR), '-', ''), 12)) AS BIGINT));
+-- ClickHouse formats `%i` as minutes and `%z` as +hhmm; the offset is the zone's at that instant
+CREATE OR REPLACE MACRO {database}.formatDateTime(x, f, tz) AS
+  strftime(_ket_local(x, tz), replace(replace(f, '%i', '%M'), '%z', ''))
+  || CASE WHEN f LIKE '%\%z%' ESCAPE '\' THEN
+       (CASE WHEN epoch(_ket_local(x, tz)) < epoch(CAST(x AS TIMESTAMP)) THEN '-' ELSE '+' END)
+       || lpad(CAST(CAST(abs(epoch(_ket_local(x, tz)) - epoch(CAST(x AS TIMESTAMP))) // 3600 AS BIGINT) AS VARCHAR), 2, '0')
+       || lpad(CAST(CAST((abs(epoch(_ket_local(x, tz)) - epoch(CAST(x AS TIMESTAMP))) % 3600) // 60 AS BIGINT) AS VARCHAR), 2, '0')
+     ELSE '' END;
+
+-- ---- aggregates ----
+
+CREATE OR REPLACE MACRO {database}.countIf(c) AS count(*) FILTER (WHERE c);
+CREATE OR REPLACE MACRO {database}.sumIf(x, c) AS coalesce(sum(x) FILTER (WHERE c), 0);
+CREATE OR REPLACE MACRO {database}.avgIf(x, c) AS avg(x) FILTER (WHERE c);
+CREATE OR REPLACE MACRO {database}.minIf(x, c) AS min(x) FILTER (WHERE c);
+CREATE OR REPLACE MACRO {database}.maxIf(x, c) AS max(x) FILTER (WHERE c);
+CREATE OR REPLACE MACRO {database}.anyIf(x, c) AS any_value(x) FILTER (WHERE c);
+CREATE OR REPLACE MACRO {database}.anyIfOrNull(x, c) AS any_value(x) FILTER (WHERE c);
+CREATE OR REPLACE MACRO {database}.avgOrNull(x) AS avg(x);
+CREATE OR REPLACE MACRO {database}.uniq(x) AS count(DISTINCT x);
+CREATE OR REPLACE MACRO {database}.uniqExact(x) AS count(DISTINCT x);
+CREATE OR REPLACE MACRO {database}.uniqIf(x, c) AS count(DISTINCT x) FILTER (WHERE c);
+CREATE OR REPLACE MACRO {database}.uniqExactIf(x, c) AS count(DISTINCT x) FILTER (WHERE c);
+CREATE OR REPLACE MACRO {database}.argMaxIf(v, k, c) AS arg_max(v, k) FILTER (WHERE c);
+CREATE OR REPLACE MACRO {database}.argMinIf(v, k, c) AS arg_min(v, k) FILTER (WHERE c);
+-- ClickHouse skips NULLs and gives [] for no rows
+CREATE OR REPLACE MACRO {database}.groupArray(x) AS coalesce(list(x) FILTER (WHERE x IS NOT NULL), []);
+CREATE OR REPLACE MACRO {database}.groupUniqArray(x) AS coalesce(list(DISTINCT x) FILTER (WHERE x IS NOT NULL), []);
+CREATE OR REPLACE MACRO {database}.groupUniqArrayIf(x, c) AS
+  coalesce(list(DISTINCT x) FILTER (WHERE c AND x IS NOT NULL), []);
+-- element-wise sums of arrays (shorter ones count as zeros)
+CREATE OR REPLACE MACRO {database}.sumForEach(a) AS
+  coalesce(list_reduce(list(a), lambda acc, y: list_transform(list_zip(acc, y), lambda p: coalesce(p[1], 0) + coalesce(p[2], 0)), []), []);
+CREATE OR REPLACE MACRO {database}.avgForEach(a) AS
+  list_transform(list_zip(sumForEach(a), list_resize([]::DOUBLE[], len(sumForEach(a)), CAST(count(a) AS DOUBLE))), lambda p: p[1] / p[2]);
+
+-- ---- arrays, maps, tuples ----
+
+CREATE OR REPLACE MACRO {database}.arrayMap(f, a) AS list_transform(a, f);
+CREATE OR REPLACE MACRO {database}.arrayFilter(f, a) AS list_filter(a, f);
+CREATE OR REPLACE MACRO {database}.arrayCount(f, a) AS len(list_filter(a, f));
+CREATE OR REPLACE MACRO {database}.arrayExists(f, a) AS len(list_filter(a, f)) > 0;
+CREATE OR REPLACE MACRO {database}.arrayFirst(f, a) AS list_filter(a, f)[1];
+CREATE OR REPLACE MACRO {database}.arraySort(a) AS list_sort(a);
+CREATE OR REPLACE MACRO {database}.arraySum(a) AS coalesce(list_sum(a), 0),
+  (f, a) AS coalesce(list_sum(list_transform(a, f)), 0);
+CREATE OR REPLACE MACRO {database}.arrayMax(a) AS list_max(a), (f, a) AS list_max(list_transform(a, f));
+CREATE OR REPLACE MACRO {database}.arrayMin(a) AS list_min(a), (f, a) AS list_min(list_transform(a, f));
+CREATE OR REPLACE MACRO {database}.arrayConcat(a, b) AS list_concat(a, b), (a, b, c) AS list_concat(a, b, c);
+CREATE OR REPLACE MACRO {database}.arrayPushBack(a, x) AS list_append(a, x);
+CREATE OR REPLACE MACRO {database}.arrayPushFront(a, x) AS list_prepend(x, a);
+CREATE OR REPLACE MACRO {database}.arrayResize(a, n) AS list_resize(a, n);
+CREATE OR REPLACE MACRO {database}.arrayEnumerate(a) AS range(1, len(a) + 1);
+CREATE OR REPLACE MACRO {database}.arrayStringConcat(a) AS array_to_string(a, ''),
+  (a, sep) AS array_to_string(a, sep);
+-- 1-based like ClickHouse; offset < 0 counts from the end
+CREATE OR REPLACE MACRO {database}.arraySlice(a, o) AS
+  list_slice(a, CASE WHEN o < 0 THEN len(a) + o + 1 ELSE o END, len(a)),
+  (a, o, n) AS list_slice(a, CASE WHEN o < 0 THEN len(a) + o + 1 ELSE o END,
+                          CASE WHEN o < 0 THEN len(a) + o + n ELSE o + n - 1 END);
+CREATE OR REPLACE MACRO {database}.arrayElement(a, i) AS list_extract(a, i);
+CREATE OR REPLACE MACRO {database}.indexOf(a, x) AS coalesce(list_position(a, x), 0);
+CREATE OR REPLACE MACRO {database}.has(a, x) AS list_contains(a, x);
+CREATE OR REPLACE MACRO {database}.tupleElement(t, i) AS struct_extract(t, i);
+CREATE OR REPLACE MACRO {database}.mapKeys(m) AS map_keys(m);
+CREATE OR REPLACE MACRO {database}.mapValues(m) AS map_values(m);
+CREATE OR REPLACE MACRO {database}.splitByChar(sep, s) AS string_split(s, sep);
+
+-- ---- strings, hashes, bits ----
+
+CREATE OR REPLACE MACRO {database}.startsWith(s, p) AS starts_with(CAST(s AS VARCHAR), p);
+CREATE OR REPLACE MACRO {database}.endsWith(s, p) AS ends_with(CAST(s AS VARCHAR), p);
+CREATE OR REPLACE MACRO {database}.notEmpty(x) AS len(x) > 0;
+CREATE OR REPLACE MACRO {database}.lowerUTF8(s) AS lower(s);
+CREATE OR REPLACE MACRO {database}.leftUTF8(s, n) AS left(s, n);
+CREATE OR REPLACE MACRO {database}.positionCaseInsensitiveUTF8(h, n) AS instr(lower(h), lower(n));
+CREATE OR REPLACE MACRO {database}.replaceRegexpAll(s, re, r) AS regexp_replace(s, re, r, 'g');
+CREATE OR REPLACE MACRO {database}.replaceRegexpOne(s, re, r) AS regexp_replace(s, re, r);
+CREATE OR REPLACE MACRO {database}.domainWithoutWWW(u) AS
+  regexp_extract(u, '^(?:[A-Za-z][A-Za-z0-9+.-]*:)?//(?:[^@/]*@)?(?:www\.)?([^/:?#]+)', 1);
+CREATE OR REPLACE MACRO {database}.cityHash64(x) AS hash(x);
+CREATE OR REPLACE MACRO {database}.sipHash64(x) AS hash(x);
+CREATE OR REPLACE MACRO {database}.bitTest(n, i) AS CAST((CAST(n AS UBIGINT) >> CAST(i AS UBIGINT)) & 1 AS UTINYINT);
+CREATE OR REPLACE MACRO {database}.bitAnd(a, b) AS a & b;
+CREATE OR REPLACE MACRO {database}.currentDatabase() AS current_schema();
+
+-- ---- table functions ----
+
+CREATE OR REPLACE MACRO {database}.numbers(n) AS TABLE SELECT range AS number FROM range(CAST(n AS BIGINT));
+
+-- ---- ids and clocks ----
+
+CREATE OR REPLACE MACRO {database}.now64() AS CAST(current_timestamp AS TIMESTAMP), (p) AS CAST(current_timestamp AS TIMESTAMP);
+CREATE OR REPLACE MACRO {database}.generateUUIDv4() AS gen_random_uuid(), (x) AS gen_random_uuid();
+-- a stable 128-bit hash read as a UUID (ClickHouse: reinterpretAsUUID(sipHash128(x)); the bits differ)
+CREATE OR REPLACE MACRO {database}.sipHash128(x) AS md5(CAST(x AS VARCHAR));
+CREATE OR REPLACE MACRO {database}.reinterpretAsUUID(h) AS CAST(h AS UUID);
+CREATE OR REPLACE MACRO {database}.leftPad(s, n, c) AS lpad(CAST(s AS VARCHAR), n, c);
+-- in a select list both expand a list into rows
+CREATE OR REPLACE MACRO {database}.arrayJoin(a) AS unnest(a);
+CREATE OR REPLACE MACRO {database}.parseDateTime64BestEffortOrNull(s, p, tz) AS CAST(TRY_CAST(CAST(s AS VARCHAR) AS TIMESTAMPTZ) AS TIMESTAMP);
+
+-- ---- bitmaps (a sorted list of the distinct values), URLs ----
+
+CREATE OR REPLACE MACRO {database}.groupBitmapStateIf(x, c) AS list_sort(coalesce(list(DISTINCT x) FILTER (WHERE c), []));
+CREATE OR REPLACE MACRO {database}.bitmapContains(b, x) AS list_contains(b, x);
+CREATE OR REPLACE MACRO {database}.bitmapMax(b) AS coalesce(list_max(b), 0);
+CREATE OR REPLACE MACRO {database}.bitmapCardinality(b) AS len(b);
+CREATE OR REPLACE MACRO {database}.bitmapSubsetInRange(b, lo, hi) AS list_filter(b, lambda v: v >= lo AND v < hi);
+CREATE OR REPLACE MACRO {database}.path(u) AS
+  CASE WHEN regexp_matches(u, '^[A-Za-z][A-Za-z0-9+.-]*://')
+    THEN regexp_extract(u, '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*([^?#]*)', 1)
+    ELSE regexp_extract(u, '^([^?#]*)', 1) END;

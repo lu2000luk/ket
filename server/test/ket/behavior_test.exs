@@ -104,15 +104,15 @@ defmodule Ket.BehaviorTest do
       {"e17", 5, "view", ts(c, 20), env: c.envu}
     ])
 
-    Ch.query!(c.fx.w, """
+    F.exec!(c.fx, """
     INSERT INTO #{c.fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, is_deleted, created_at)
     SELECT toUUID('#{c.envu}'), toUUID('#{F.uuid(7)}'), toUUID('#{F.uuid(1)}'), 'x', 'identify', 1, 0, now64(3)
     """)
 
-    Ch.query!(c.fx.w, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+    F.exec!(c.fx, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
 
     for {u, k, v} <- [{2, "plan", ~s("free")}, {3, "plan", ~s("pro")}, {3, "discount", "12.5"}] do
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.user_kv_changes (env_id, ts, user_id, key, value, version, actor)
       VALUES (toUUID('#{c.envu}'), now64(3), toUUID('#{F.uuid(u)}'), '#{k}', '#{v}', 1, 'test')
       """)
@@ -589,7 +589,7 @@ defmodule Ket.BehaviorTest do
       {:ok, %{model_version: 1}} = Behavior.compute(c.env, s, today: c.today)
 
       # a row the next full run does not rewrite (a merged id or a user who left the window)
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.user_behavior_vectors
         (env_id, space_id, model_version, window_end, user_id, vec, cluster, version)
       VALUES (toUUID('#{c.envu}'), toUUID('#{uuid(s.id, "bsp")}'), 1, '#{c.today}',
@@ -664,7 +664,7 @@ defmodule Ket.BehaviorTest do
 
       ahead = System.os_time(:microsecond) + 3_600_000_000
 
-      Ch.query!(c.fx.w, """
+      F.exec!(c.fx, """
       INSERT INTO #{c.fx.db}.user_behavior_vectors
         (env_id, space_id, model_version, window_end, user_id, vec, cluster, version)
       VALUES (toUUID('#{c.envu}'), toUUID('#{uuid(s.id, "bsp")}'), 1, '#{c.today}',

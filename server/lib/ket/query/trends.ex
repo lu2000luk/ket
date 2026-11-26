@@ -89,10 +89,7 @@ defmodule Ket.Query.Trends do
     WITH #{with_sql}
     SELECT s, bd, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket, v
     FROM (
-      SELECT s, bd, b, v FROM (
-    #{branches |> Enum.reverse() |> Enum.join("\n  UNION ALL\n")}
-      )
-      ORDER BY s, bd, b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
+    #{d().fill("  SELECT s, bd, b, v FROM (\n#{branches |> Enum.reverse() |> Enum.join("\n  UNION ALL\n")}\n  )", [{"s", "toUInt8(0)"}, {"bd", "''"}], "b", u, [{"v", "NULL"}], "\n  ")}
     )
     """
 
@@ -408,7 +405,7 @@ defmodule Ket.Query.Trends do
     sql = """
       SELECT toUInt8(#{i}) AS s, bd, toDateTime(dd, {tz:String}) AS b, toNullable(toFloat64(#{uniq("u")})) AS v
       FROM (
-        SELECT bd, u, addDays(d, k) AS dd
+        SELECT bd, u, #{d().add_days("d", "k")} AS dd
         FROM (
           SELECT toDate(ts, {tz:String}) AS d, #{canon(ctx)} AS u, #{bd_value(bd, top)} AS bd
           FROM #{from}
@@ -416,7 +413,7 @@ defmodule Ket.Query.Trends do
           GROUP BY d, u, bd
         ) #{d().array_join("range(#{n})", "k")}
       )
-      WHERE dd >= toDate(from_fill) AND toDateTime(dd, {tz:String}) < to_ts
+      WHERE dd >= #{d().local_date("from_fill")} AND toDateTime(dd, {tz:String}) < to_ts
       GROUP BY bd, dd
     """
 

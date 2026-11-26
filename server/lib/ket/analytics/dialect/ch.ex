@@ -146,7 +146,12 @@ defmodule Ket.Analytics.Dialect.CH do
   def limit_by(n, keys), do: "LIMIT #{n} BY #{keys}"
 
   @impl true
-  def fill(from, to, step), do: "WITH FILL FROM #{from} TO #{to} STEP #{step}"
+  def fill(body, keys, col, unit, _defaults, sep),
+    do:
+      "#{body}#{sep}ORDER BY #{Enum.map_join(keys ++ [col], ", ", &key_name/1)} WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{unit}"
+
+  defp key_name({k, _default}), do: k
+  defp key_name(k), do: k
 
   @impl true
   def regex_match(x, re), do: "match(#{x}, #{re})"
@@ -162,6 +167,22 @@ defmodule Ket.Analytics.Dialect.CH do
 
   @impl true
   def uuid_v7_time(x), do: "UUIDv7ToDateTime(#{x})"
+
+  @impl true
+  def tz_offset(x, tz), do: "timeZoneOffset(toDateTime(#{x}, #{tz}))"
+
+  # a DateTime carries its zone: interval arithmetic and toDate follow it
+  @impl true
+  def shift_local(x, op, n, unit), do: "#{x} #{op} INTERVAL #{n} #{unit}"
+
+  @impl true
+  def histogram(x), do: "sumMap([#{x}], [toUInt64(1)])"
+
+  @impl true
+  def add_days(x, n), do: "addDays(#{x}, #{n})"
+
+  @impl true
+  def local_date(x), do: "toDate(#{x})"
 
   @impl true
   def json_string(x), do: "JSONExtractString(#{x})"

@@ -6,15 +6,16 @@ defmodule Ket.Analytics.Dialect.DuckDB do
 
   As built (#193): the writer-side constructs (`render/2`, `merge/2` over exploded rollups, `ttl_expired/1`,
   `canon/2` as the `ket_canon` macro, identifiers and literals) are exercised by the DuckDB backend tests; the
-  insight constructs are first drafts that #194 proves on the shared analytics suite (`window_funnel/3` and
-  `fill/3` raise until then: DuckDB needs a fold and a range join, not a clause).
+  insight constructs are proven on the shared analytics suite (#194), with the ClickHouse function shim of
+  `priv/duckdb/compat.sql` and `Ket.Analytics.DuckDB.Compat` for the syntax a macro cannot express.
   """
   @behaviour Ket.Analytics.Dialect
 
   alias Ket.Analytics.DuckDB.{Layout, Values}
 
-  # a string literal (skipped: `lit/1` output may hold `{x:T}` text) or a placeholder
-  @placeholder ~r/'(?:[^']|'')*'|\{(\w+):([^{}]+)\}/
+  # a string literal or comment (skipped: `lit/1` output may hold `{x:T}` text, a comment an apostrophe) or a
+  # placeholder
+  @placeholder ~r/'(?:[^']|'')*'|--[^\n]*|\{(\w+):([^{}]+)\}/
 
   @impl true
   def param(name, type), do: "{#{name}:#{type}}"
@@ -154,7 +155,7 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   def group_list(x), do: "list(#{x})"
 
   @impl true
-  def array_join(list, as), do: "CROSS JOIN unnest(#{list}) AS _aj(#{as})"
+  def array_join(list, as), do: "CROSS JOIN unnest(#{list}) AS _aj_#{as}(#{as})"
 
   @impl true
   def unnest(list), do: "unnest(#{list})"
@@ -188,8 +189,38 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   end
 
   @impl true
-  def window_funnel(_window, _ts, _conds),
-    do: raise(ArgumentError, "windowFunnel on DuckDB is the funnel fold (#194)")
+  def window_funnel(window, ts, conds), do: window_funnel_expr(to_string(window), ts, conds)
+
+  @doc """
+  ClickHouse's `windowFunnel(window)(ts, c1, …, cn)` (default mode) as a fold over the group's matching events
+  sorted by `(ts, step)`: the state holds, per level, the start of the latest chain that reached it; an event of
+  step 1 starts a chain, an event of step k extends level k - 1 when it lies within `window` of that start. The
+  result is the number of levels reached. `ts` is numeric (the window's unit) or a timestamp (seconds).
+  """
+  @spec window_funnel_expr(String.t(), String.t(), [String.t()]) :: String.t()
+  def window_funnel_expr(window, ts, conds) do
+    n = length(conds)
+    t = "CAST(CASE WHEN typeof(#{ts}) LIKE 'TIMESTAMP%' THEN epoch(_ket_ts(#{ts})) ELSE CAST(CAST(#{ts} AS VARCHAR) AS DOUBLE) END AS DOUBLE)"
+
+    steps =
+      conds
+      |> Enum.with_index(1)
+      |> Enum.map_join(", ", fn {c, k} -> "CASE WHEN #{c} THEN #{k} END" end)
+
+    events =
+      "list_sort(flatten(list(list_transform(list_filter([#{steps}], lambda k: k IS NOT NULL), lambda k: {'t': #{t}, 'k': k}))))"
+
+    set = fn idx, v ->
+      "list_transform(range(1, #{n + 1}), lambda j: CASE WHEN j = #{idx} THEN #{v} ELSE s[j] END)"
+    end
+
+    step =
+      "lambda s, e: CASE WHEN e.k = 1 THEN #{set.("1", "e.t")} " <>
+        "WHEN e.k > 1 AND s[e.k - 1] IS NOT NULL AND e.t <= s[e.k - 1] + #{window} THEN #{set.("e.k", "s[e.k - 1]")} " <>
+        "ELSE s END"
+
+    "CAST(len(list_filter(list_reduce(#{events}, #{step}, list_resize([]::DOUBLE[], #{n})), lambda v: v IS NOT NULL)) AS UTINYINT)"
+  end
 
   @impl true
   def retention([c0 | rest]) do
@@ -205,9 +236,49 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   @impl true
   def limit_by(n, keys), do: "QUALIFY row_number() OVER (PARTITION BY #{keys}) <= #{n}"
 
+  # the data, plus a default row for every (keys, bucket) it lacks; buckets step in the local calendar from day up.
+  # Like ClickHouse's WITH FILL, an empty result still gets every bucket, under the keys' defaults (`{key, default}`).
   @impl true
-  def fill(_from, _to, _step),
-    do: raise(ArgumentError, "WITH FILL on DuckDB is a range join (#194)")
+  def fill(body, keys, col, unit, defaults, _indent) do
+    grid =
+      if unit in ["MINUTE", "HOUR"],
+        do: "SELECT unnest(range(from_fill, to_fill, INTERVAL 1 #{unit})) AS #{col}",
+        else:
+          "SELECT _ket_utc(x, {tz:String}) AS #{col} FROM (SELECT unnest(range(_ket_local(from_fill, {tz:String}), _ket_local(to_fill, {tz:String}), INTERVAL 1 #{unit})) AS x)"
+
+    names = Enum.map(keys, &key_name/1)
+    extra = Enum.map_join(defaults, "", fn {c, v} -> ", #{v} AS #{c}" end)
+    same = Enum.map_join(names, "", &" AND f.#{&1} IS NOT DISTINCT FROM k.#{&1}")
+
+    added =
+      if keys == [],
+        do: "SELECT g.#{col}#{extra} FROM (#{grid}) g",
+        else:
+          "SELECT k.*, g.#{col}#{extra} FROM (#{key_rows(keys, names)}) k CROSS JOIN (#{grid}) g"
+
+    """
+    WITH _fill AS (
+    #{body}
+    )
+    SELECT * FROM _fill
+    UNION ALL BY NAME
+    #{added}
+    WHERE NOT EXISTS (SELECT 1 FROM _fill f WHERE f.#{col} = g.#{col}#{same})
+    ORDER BY #{Enum.join(names ++ [col], ", ")}\
+    """
+  end
+
+  defp key_name({k, _default}), do: k
+  defp key_name(k), do: k
+
+  defp key_rows(keys, names) do
+    distinct = "SELECT DISTINCT #{Enum.join(names, ", ")} FROM _fill"
+
+    if Enum.all?(keys, &is_tuple/1),
+      do:
+        "#{distinct} UNION ALL SELECT #{Enum.map_join(keys, ", ", fn {k, d} -> "#{d} AS #{k}" end)} WHERE NOT EXISTS (SELECT 1 FROM _fill)",
+      else: distinct
+  end
 
   @impl true
   def regex_match(x, re), do: "regexp_matches(#{x}, #{re})"
@@ -225,6 +296,27 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   @impl true
   def uuid_v7_time(x),
     do: "epoch_ms(CAST(('0x' || left(replace(CAST(#{x} AS VARCHAR), '-', ''), 12)) AS BIGINT))"
+
+  # a TIMESTAMP is a UTC instant without a zone: the arithmetic runs on the local wall clock of the tz param
+  @impl true
+  def shift_local(x, op, n, unit), do: "_ket_shift(#{x}, {tz:String}, #{op}(#{n}), '#{unit}')"
+
+  # histogram/1 is an ordered map
+  @impl true
+  def histogram(x),
+    do:
+      "row(coalesce(map_keys(histogram(#{x})), []), coalesce(map_values(histogram(#{x})), []))"
+
+  @impl true
+  def add_days(x, n), do: "CAST((#{x}) + CAST(#{n} AS INTEGER) AS DATE)"
+
+  @impl true
+  def local_date(x), do: "toDate(#{x}, {tz:String})"
+
+  # the local wall clock minus the instant
+  @impl true
+  def tz_offset(x, tz),
+    do: "CAST(epoch(_ket_local(to_timestamp(#{x}), #{tz})) - (#{x}) AS BIGINT)"
 
   @impl true
   def json_string(x), do: "json_extract_string(#{x}, '$')"

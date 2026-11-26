@@ -96,10 +96,15 @@ defmodule Ket.Analytics.DuckDB.Owner do
     Duckdbex.release(db)
   end
 
-  @doc "Points a connection at the Ket schema, in UTC."
+  @doc "Points a connection at the Ket schema, in UTC, with arrow lambdas."
   @spec setup!(reference, String.t()) :: :ok
   def setup!(conn, schema) do
-    for sql <- ["SET search_path = '#{schema}'", "SET TimeZone = 'UTC'"] do
+    # ClickHouse-style `x -> e` lambdas (the compilers' text); DuckDB 2.0 deprecates but still parses them
+    for sql <- [
+          "SET search_path = '#{schema}'",
+          "SET TimeZone = 'UTC'",
+          "SET lambda_syntax = 'ENABLE_SINGLE_ARROW'"
+        ] do
       {:ok, _} = Duckdbex.query(conn, sql)
     end
 

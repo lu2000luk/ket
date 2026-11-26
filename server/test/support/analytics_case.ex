@@ -124,9 +124,12 @@ defmodule Ket.AnalyticsCase do
 
     with {first, expected} <- seen do
       assert value == expected,
-             "#{backend} result differs from #{first} for #{inspect(elem(id, 2))} (call #{elem(id, 3)})"
+             "#{backend} result differs from #{first} for #{inspect(elem(id, 2))} (call #{elem(id, 3)})" <>
+               "\n#{first}: #{show(expected)}\n#{backend}: #{show(value)}"
     end
   end
+
+  defp show(v), do: v |> inspect(limit: 60, printable_limit: 200) |> String.slice(0, 3000)
 
   @doc "The backend-independent part of a result."
   def normalize({:ok, %{meta: _} = m}), do: {:ok, normalize(Map.delete(m, :meta))}

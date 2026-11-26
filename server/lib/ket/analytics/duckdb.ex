@@ -19,7 +19,7 @@ defmodule Ket.Analytics.DuckDB do
 
   alias Ket.Analytics.{Capabilities, Error, Result, Schema}
   alias Ket.Analytics.Dialect.DuckDB, as: Dialect
-  alias Ket.Analytics.DuckDB.{Backup, Conn, Layout, Migrator, Owner, Values, Writer}
+  alias Ket.Analytics.DuckDB.{Backup, Compat, Conn, Layout, Migrator, Owner, Values, Writer}
 
   @schema "ket"
   @pools [:read, :write, :batch]
@@ -163,9 +163,26 @@ defmodule Ket.Analytics.DuckDB do
   @impl true
   def insert_select(table, {sql, params}, opts) do
     columns = opts[:columns] || Schema.columns(Writer.bare(table))
-    stmt = Dialect.render(sql, params)
-    write(opts, &Writer.insert_select(&1, Writer.bare(table), columns, stmt, opts[:token]))
+    {sql, params} = Dialect.render(sql, params)
+    sql = Compat.rewrite(sql)
+
+    write(opts, fn conn ->
+      try do
+        with :ok <- put_tz(conn, params),
+             {:ok, sql} <- inline_scalars(conn, sql, params) do
+          Writer.insert_select(conn, Writer.bare(table), columns, {sql, used(params, sql)}, opts[:token])
+        end
+      after
+        Duckdbex.query(conn, "RESET VARIABLE ket_tz")
+      end
+    end)
   end
+
+  # the query's zone, for the shim's calendar arithmetic (`_ket_tz()` in `priv/duckdb/compat.sql`)
+  defp put_tz(conn, %{"tz" => tz}) when is_binary(tz),
+    do: ok(Conn.query(conn, "SET VARIABLE ket_tz = " <> Dialect.lit(tz), [], :read))
+
+  defp put_tz(_conn, _params), do: :ok
 
   @impl true
   def delete(table, {where, params}, opts) do
@@ -225,11 +242,129 @@ defmodule Ket.Analytics.DuckDB do
 
   # ---- reads ----
 
+  # Ket's statements pass the ClickHouse shim (`Compat`): syntax rewrites, then scalar `WITH`s evaluated first and
+  # inlined as literals; UUID columns come back as 16 bytes like ClickHouse's. `raw: true` (a `duckdb` editor
+  # query) runs the text as written.
   @impl true
   def query({sql, params}, opts) do
     {sql, params} = Dialect.render(sql, params)
-    run(opts, &Conn.query(&1, sql, params, :read))
+    raw? = Keyword.get(opts, :raw, false)
+    sql = if raw?, do: sql, else: Compat.rewrite(sql)
+    settings = Keyword.get(opts, :settings, [])
+    read? = Keyword.get(opts, :conn, :read) not in [:write, :batch]
+
+    res =
+      run(time_limit(opts, settings), fn c ->
+        with :ok <- read_only(c, sql, read?),
+             {:ok, r} <- statement(c, sql, params, raw?) do
+          row_limit(r, settings)
+        end
+      end)
+
+    # TMPDEBUG194
+    dbg = System.get_env("KET_DUCK_DEBUG")
+    if dbg == "all" or (dbg && match?({:error, _}, res)),
+      do: IO.puts(:stderr, "\n=== DUCK SQL\n#{sql}\n--- params #{inspect(params)}\n--- #{inspect(res, limit: 30) |> String.slice(0, 3000)}\n")
+
+    res
   end
+
+  # ClickHouse's `max_execution_time` (seconds) is the Ket-side timeout here
+  defp time_limit(opts, settings) do
+    case settings[:max_execution_time] do
+      s when is_integer(s) and s > 0 -> Keyword.put(opts, :timeout, s * 1000)
+      _ -> opts
+    end
+  end
+
+  # a read connection runs SELECTs only (ClickHouse: the read pool's `readonly = 2`); DuckDB's parser says which
+  # statements a text holds. EXPLAIN / DESCRIBE of a SELECT are reads too.
+  defp read_only(_c, _sql, false), do: :ok
+
+  defp read_only(c, sql, true) do
+    case Regex.run(~r/\A\s*(?:EXPLAIN|DESCRIBE|SUMMARIZE)\s+(.*)\z/is, sql) do
+      [_, rest] -> read_only(c, rest, true)
+      nil -> select_only(c, sql)
+    end
+  end
+
+  defp select_only(c, sql) do
+    case Conn.query(c, "SELECT CAST(json_serialize_sql($1) AS VARCHAR)", [sql], :read) do
+      {:ok, %Result{rows: [[json]]}} when is_binary(json) ->
+        if json =~ "Only SELECT statements",
+          do: {:error, %Error{kind: :failed, message: "a read connection runs SELECT statements only"}},
+          else: :ok
+
+      _ ->
+        :ok
+    end
+  end
+
+  # `max_result_rows` with ClickHouse's default overflow mode (`throw`)
+  defp row_limit(%Result{num_rows: n} = r, settings) do
+    max = settings[:max_result_rows]
+
+    if is_integer(max) and n > max and settings[:result_overflow_mode] in [nil, "throw", :throw],
+      do: {:error, %Error{kind: :row_limit, message: "result has more than #{max} rows"}},
+      else: {:ok, r}
+  end
+
+  defp statement(conn, sql, params, true), do: Conn.query(conn, sql, params, :read)
+
+  defp statement(conn, sql, params, false) do
+    with :ok <- put_tz(conn, params),
+         {:ok, sql} <- inline_scalars(conn, sql, params),
+         {:ok, r} <- Conn.query(conn, sql, used(params, sql), :read) do
+      {:ok, typed(conn, sql, used(params, sql), r)}
+    end
+  end
+
+  defp inline_scalars(conn, sql, params) do
+    case Compat.split_scalars(sql) do
+      :none ->
+        {:ok, sql}
+
+      {:ok, select, names, template} ->
+        with {:ok, %Result{rows: [row]}} <- Conn.query(conn, select, used(params, select), :read) do
+          values = names |> Enum.zip(Enum.map(row, &Compat.literal/1)) |> Map.new()
+          {:ok, template.(values)}
+        end
+    end
+  end
+
+  # the parameters a statement names (duckdbex refuses values it does not use)
+  defp used(params, _sql) when params == %{}, do: params
+
+  defp used(params, sql),
+    do: Map.filter(params, fn {k, _} -> Regex.match?(~r/\$#{k}\b/, sql) end)
+
+  @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
+
+  # duckdbex returns UUIDs as text: when a row holds one, the column types (DESCRIBE) say which columns to decode
+  defp typed(conn, sql, params, %Result{rows: rows} = r) do
+    if Enum.any?(rows, fn row -> Enum.any?(row, &uuidish?/1) end) do
+      case Conn.query(conn, "DESCRIBE " <> sql, params, :read) do
+        {:ok, %Result{rows: cols}} ->
+          kinds = Enum.map(cols, fn [_name, type | _] -> type end)
+          %{r | rows: Enum.map(rows, &uuid_row(&1, kinds))}
+
+        _ ->
+          r
+      end
+    else
+      r
+    end
+  end
+
+  defp uuidish?(v) when is_binary(v) and byte_size(v) == 36, do: Regex.match?(@uuid, v)
+  defp uuidish?([v | _]), do: uuidish?(v)
+  defp uuidish?(_), do: false
+
+  defp uuid_row(row, kinds), do: Enum.zip_with(row, kinds, &uuid_value/2)
+
+  defp uuid_value(v, "UUID") when is_binary(v), do: Values.uuid_bin(v)
+  defp uuid_value(l, "UUID[]") when is_list(l), do: Enum.map(l, &uuid_value(&1, "UUID"))
+  defp uuid_value(v, _), do: v
 
   @impl true
   def query!(stmt, opts) do
@@ -290,6 +425,7 @@ defmodule Ket.Analytics.DuckDB do
   @impl true
   def stream({sql, params}, opts, fun) do
     {sql, params} = Dialect.render(sql, params)
+    sql = if Keyword.get(opts, :raw, false), do: sql, else: Compat.rewrite(sql)
 
     run(Keyword.put(opts, :read_only, true), fn c ->
       res = if params == %{}, do: Duckdbex.query(c, sql), else: Duckdbex.query(c, sql, params)

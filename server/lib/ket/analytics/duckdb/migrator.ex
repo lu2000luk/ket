@@ -6,6 +6,9 @@ defmodule Ket.Analytics.DuckDB.Migrator do
   One transaction per version (DuckDB DDL is transactional): its statements and its `schema_migrations` row
   commit together, so a failure leaves the version pending and nothing half-applied. Template variable:
   `{database}` (the Ket schema). Statements are separated by `;` at a line end.
+
+  After the versions, `priv/duckdb/compat.sql` (the ClickHouse function shim the query compilers rely on) is
+  re-applied on every run.
   """
 
   alias Ket.Analytics.DuckDB.Conn
@@ -30,7 +33,29 @@ defmodule Ket.Analytics.DuckDB.Migrator do
     (version UINTEGER PRIMARY KEY, name VARCHAR, applied_at TIMESTAMP DEFAULT current_timestamp)
     """)
 
-    for {version, name, file} <- pending_migrations(conn, db, path(opts)) do
+    applied = for {version, name, file} <- pending_migrations(conn, db, path(opts)), do: apply!(conn, db, version, name, file)
+    compat!(conn, db, opts)
+    applied
+  end
+
+  # the ClickHouse function shim (`priv/duckdb/compat.sql`): replaced on every run, so a release's macros win
+  # sobelow_skip ["Traversal.FileModule"]
+  defp compat!(conn, db, opts) do
+    file = opts[:compat] || Application.app_dir(:ket, "priv/duckdb/compat.sql")
+    Conn.exec!(conn, "BEGIN TRANSACTION")
+
+    try do
+      for sql <- file |> File.read!() |> statements(), do: Conn.exec!(conn, render(sql, db))
+      Conn.exec!(conn, "COMMIT")
+    rescue
+      e ->
+        Duckdbex.query(conn, "ROLLBACK")
+        reraise e, __STACKTRACE__
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp apply!(conn, db, version, name, file) do
       Conn.exec!(conn, "BEGIN TRANSACTION")
 
       try do
@@ -55,7 +80,6 @@ defmodule Ket.Analytics.DuckDB.Migrator do
       end
 
       version
-    end
   end
 
   @doc "Versions not yet applied (every version when the schema or bookkeeping table is missing)."

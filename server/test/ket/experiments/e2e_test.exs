@@ -84,7 +84,7 @@ defmodule Ket.Experiments.E2ETest do
       FROM numbers(#{n})
       """
 
-      Ch.query!(fx.w, """
+      F.exec!(fx, """
       INSERT INTO #{fx.db}.flag_exposures (env_id, flag_key, day, user_id, variant, flag_id, experiment_id,
         first_ts, last_ts, exposures, distinct_id, rule_id, flag_version, client_id, retention_days)
       SELECT toUUID('#{envu}'), 'f', toDate(ts), uid, '#{variant}', toUUID('#{uuid(exp.flag_id, "flg")}'),
@@ -95,8 +95,8 @@ defmodule Ket.Experiments.E2ETest do
       for {event, pct} <- arm["events"] do
         props = props(spec, event)
 
-        Ch.query!(
-          fx.w,
+        F.exec!(
+          fx,
           """
           INSERT INTO #{fx.db}.events (env_id, ts, event, uuid, distinct_id, user_id, session_id, is_bot,
             retention_days, received_at, properties)

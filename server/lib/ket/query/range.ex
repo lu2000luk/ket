@@ -213,7 +213,7 @@ defmodule Ket.Query.Range do
     expr =
       if side == :from,
         do: floored,
-        else: "#{floored} + INTERVAL 1 #{@interval_sql[unit]}"
+        else: Ket.Analytics.dialect().shift_local(floored, "+", 1, @interval_sql[unit])
 
     {"toDateTime64(#{expr}, 3, 'UTC')", params}
   end

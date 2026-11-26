@@ -267,7 +267,7 @@ defmodule Ket.Insights.RetentionTest do
       })
 
     assert Enum.all?(r.cohorts, &(&1.size == 0))
-    assert %{rows: [[n]]} = Ch.query!(fx.w, "SELECT count() FROM #{fx.db}.events")
+    assert %{rows: [[n]]} = F.exec!(fx, "SELECT count() FROM #{fx.db}.events")
     assert n > 20
   end
 end

@@ -442,7 +442,7 @@ defmodule Ket.Insights do
     case :persistent_term.get(key, :unknown) do
       :unknown ->
         sql = """
-        SELECT countIf(timeZoneOffset(toDateTime(x, {tz:String})) % 3600 != 0)
+        SELECT countIf(#{Ket.Analytics.dialect().tz_offset("x", "{tz:String}")} % 3600 != 0)
         FROM (SELECT arrayJoin(range(946684800, 2208988800, 604800)) AS x)
         """
 
