@@ -112,6 +112,18 @@ defmodule Ket.AI.ConversationsTest do
 
     assert id == c.alias_id
 
+    # a ModelRef keeps its placeholder (R-27): the router resolves it on each request
+    assert %{model_override: "$$ket:alias=cheaper"} =
+             Conversations.changes(
+               [
+                 %{
+                   "t" => "ai.conversation.set_model",
+                   "model" => %{"alias" => "cheaper", "id" => "$$ket:alias=cheaper"}
+                 }
+               ],
+               aliases
+             )
+
     assert %{model_override: "oai/gpt-4o"} =
              Conversations.changes([
                %{"t" => "ai.conversation.set_model", "model" => %{"id" => "raw:oai/gpt-4o"}}

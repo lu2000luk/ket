@@ -54,3 +54,4 @@ call site moves on, `retry` = retried as a job. Timeouts are default / max.
 | `insights.transform:<key>` | `insights.transform(name).run` | insights | 2 s / 10 s | open | the tile result | `InsightTransformResult` | — | none (sync only) | v1 |
 | `policies.target:<key>` | `policies.policy(key).target` | policies | 30 s / 15 min | retry | the fit uses the target | `PolicyTargetResult \| undefined` | — | alias (always durable) | v1 |
 | `policies.decide:<key>` | `policies.policy(key).decide` | policies | 30 s / 15 min | retry | the batch is written | `Record<string, PolicyAssignment \| null> \| undefined` | — | alias (always durable) | v1 |
+| `ai.onRequest.resolveAlias` | `ai.onRequest.resolveAlias` | ai | 20 ms / 200 ms | open | routing | `AliasResolution` | — | effects: — | v1 |

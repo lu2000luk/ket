@@ -405,6 +405,8 @@ declare global {
                            readonly transformsApplied: ReadonlyArray<string> };
     }
     interface ConversationContext extends AiRequestContext { readonly conversation: Conversation }
+    /** ai.onRequest.resolveAlias (04 §7.3b, R-27): the AI request plus the alias of the "$$ket:alias=<alias>" placeholder stage 4b resolves. */
+    interface ResolveAliasContext extends AiRequestContext { readonly alias: ModelAlias }
     /** A satisfaction estimate was written (04 §13.3): `score` is P(positive), `signals` the model inputs present. */
     interface SatisfactionContext extends BaseContext {
       readonly conversationId: string; readonly messageId: string; readonly score: number; readonly signals: Readonly<JsonObject>;
@@ -416,6 +418,9 @@ declare global {
     interface BudgetContext extends BaseContext { readonly budget: { readonly scope: "user" | "env" | "virtual_key"; readonly limitMicros: number; readonly spentMicros: number; readonly window: WindowUnit } }
     /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
     type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;
+    /** A raw ModelRef ("raw:<provider>/<model>"), another alias's ModelRef or placeholder (at most 3 hops, then alias_loop), or
+     *  undefined: the alias table and the env routing rules resolve the alias. */
+    type AliasResolution = ModelRef | string | undefined;
     /** ai.eval.score (04 §15.3): a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId). */
     interface EvalScoreContext extends BaseContext {
       readonly evaluator: { readonly id: string; readonly slug: string; readonly name: string; readonly config: Readonly<JsonObject> };
@@ -485,6 +490,8 @@ declare global {
       provider(slug: string): AiProviderHooks;
       onRequest: {
         get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);
+        /** Stage 4b: resolves a "$$ket:alias=<alias>" placeholder at use time (sync, 20 ms / 200 ms, fail-open, no effects, cacheable with deps). */
+        get resolveAlias(): HookPoint<ResolveAliasContext>; set resolveAlias(h: HookSlot<ResolveAliasContext, AliasResolution>);
         get beforeSend(): HookPoint<BeforeSendContext>; set beforeSend(h: HookSlot<BeforeSendContext>);
         get onError(): HookPoint<AiErrorContext>; set onError(h: HookSlot<AiErrorContext, ModelPick>);
       };

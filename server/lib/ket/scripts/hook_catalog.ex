@@ -65,7 +65,8 @@ defmodule Ket.Scripts.HookCatalog do
   # §6.4 (R-27): the ctx roots a `deps` path may name. Every ctx has user, config and env (BaseContext) and its own
   # top-level fields (`input.<field>`); the AI request contexts also carry `request` and `conversation`
   @base_dep_roots ~w(user config env input)
-  @ai_request_ctx ~w(AiRequestContext BeforeSendContext AiErrorContext AiResponseContext ConversationContext)
+  @ai_request_ctx ~w(AiRequestContext BeforeSendContext AiErrorContext AiResponseContext ConversationContext
+                     ResolveAliasContext)
 
   # {index, id, api, call_site, fires, waits_before, {default_ms, max_ms}, fail_mode, ctx_schema, result_schema,
   #  effects, opts}; opts: keyed, request_path, always_durable, no_background, fanout, decide, allow_fail_closed,
@@ -201,7 +202,11 @@ defmodule Ket.Scripts.HookCatalog do
      "each assignment batch of up to 1000 users (05 §8.6)", "the batch is written",
      {30_000, 900_000}, :retry, "PolicyDecideContext",
      "Record<string, PolicyAssignment | null> | undefined", [],
-     keyed: true, always_durable: true, fanout: :pick}
+     keyed: true, always_durable: true, fanout: :pick},
+    {40, "ai.onRequest.resolveAlias", "ai.onRequest.resolveAlias", :ai,
+     "stage 4b of the routing pipeline: a $$ket:alias=<alias> placeholder is resolved (04 §7.3b, R-27)",
+     "routing", {20, 200}, :open, "ResolveAliasContext", "AliasResolution", [],
+     request_path: true, fanout: :pick}
   ]
 
   # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script)

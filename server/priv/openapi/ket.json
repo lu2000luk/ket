@@ -15042,7 +15042,7 @@
             "x-validate": null
           },
           "model_override": {
-            "description": "`mdl_` id, reserved alias slug or `<provider>/<model>`",
+            "description": "`mdl_` id, reserved alias slug, `$$ket:alias=<alias>` (a script's setModel, R-27) or `<provider>/<model>`",
             "nullable": true,
             "type": "string",
             "x-struct": null,

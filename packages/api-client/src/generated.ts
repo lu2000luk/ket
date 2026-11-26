@@ -370,7 +370,7 @@ export interface Schemas {
     /** messages as of the last request */
     messages?: number;
     metadata?: { [key: string]: string };
-    /** `mdl_` id, reserved alias slug or `<provider>/<model>` */
+    /** `mdl_` id, reserved alias slug, `$$ket:alias=<alias>` (a script's setModel, R-27) or `<provider>/<model>` */
     model_override?: string | null;
     params_override?: { [key: string]: unknown };
     /** proxied requests */

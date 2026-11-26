@@ -217,7 +217,8 @@ defmodule Ket.AI.Conversations do
 
   @doc """
   Override changes of conversation `effects` (other effects are skipped), as entry fields. `aliases` (the snapshot's
-  alias map) turns an alias slug into its `mdl_` id when it has one.
+  alias map) turns an alias slug into its `mdl_` id when it has one; a ModelRef's placeholder `$$ket:alias=<alias>`
+  is kept as is (R-27: the router's stage 4b resolves it on every request, so a retargeted alias applies at once).
   """
   @spec changes([map()], map()) :: map()
   def changes(effects, aliases \\ %{}) do
@@ -263,6 +264,7 @@ defmodule Ket.AI.Conversations do
 
   defp model_ref("raw:" <> direct), do: model_ref(direct)
   defp model_ref(s) when is_binary(s) and byte_size(s) in 1..512, do: s
+  defp model_ref(%{"id" => "$$ket:alias=" <> _ = id}), do: model_ref(id)
   defp model_ref(%{"alias" => a}) when is_binary(a) and a != "", do: model_ref(a)
   defp model_ref(%{"id" => id}) when is_binary(id), do: model_ref(id)
   defp model_ref(_), do: nil
@@ -411,7 +413,7 @@ defmodule Ket.AI.Conversations do
   defp model_view(nil, _models), do: nil
 
   defp model_view(ref, models) do
-    Enum.find(models, &(ref in [&1["alias"], &1["id"]])) ||
+    Enum.find(models, &(ref in [&1["alias"], &1["id"], &1["resolvedId"]])) ||
       case String.split(ref, "/", parts: 2) do
         [p, m] -> %{"alias" => nil, "id" => "raw:" <> ref, "provider" => p, "model" => m}
         _ -> nil

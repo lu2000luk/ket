@@ -67,6 +67,8 @@ defmodule Ket.Error do
     upstream_error: 502,
     # a model name with an unknown variant suffix (04 §25.1)
     invalid_model_variant: 400,
+    # a resolveAlias hook chained placeholders past 3 hops (04 §7.3b): the script's routing is broken
+    alias_loop: 500,
     # a video job's output is neither stored nor still at the provider (04 §24.4)
     output_expired: 410,
     # a write from a script hook with deps, whose result is cached (03 §6.4)

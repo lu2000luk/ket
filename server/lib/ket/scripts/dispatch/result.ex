@@ -10,6 +10,7 @@ defmodule Ket.Scripts.Dispatch.Result do
   |---|---|
   | `nil` | anything (the return value is ignored) |
   | `ModelPick` | an alias or model id string, a list of them, `{"model": id}` or `{"chain": [id, ...]}` |
+  | `AliasResolution` | a model string (`$$ket:alias=<alias>`, `raw:<provider>/<model>`, an alias) or a ModelRef `{"id": …}` |
   | `string \\| undefined` | a non-empty string (a variant key) or `{"variant": key}` |
   | `TransformResult \\| void` | `{"drop"?: [event id], "set"?: {event id: object}}` |
   | `PolicyTargetResult \\| undefined` | `{"dims": {name: number}}` or `{"cohort": key}` |
@@ -29,6 +30,9 @@ defmodule Ket.Scripts.Dispatch.Result do
 
   def valid?("ModelPick", r),
     do: model?(r) or (is_list(r) and r != [] and Enum.all?(r, &model?/1))
+
+  def valid?("AliasResolution", r),
+    do: (is_binary(r) and r != "") or match?(%{"id" => id} when is_binary(id) and id != "", r)
 
   def valid?("string | undefined", r),
     do: (is_binary(r) and r != "") or match?(%{"variant" => v} when is_binary(v) and v != "", r)

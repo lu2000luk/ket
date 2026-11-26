@@ -84,7 +84,8 @@ defmodule Ket.Ops.AI.Conversation do
       model_override: %Schema{
         type: :string,
         nullable: true,
-        description: "`mdl_` id, reserved alias slug or `<provider>/<model>`"
+        description:
+          "`mdl_` id, reserved alias slug, `$$ket:alias=<alias>` (a script's setModel, R-27) or `<provider>/<model>`"
       },
       effort_override: %Schema{type: :string, nullable: true},
       params_override: %Schema{type: :object, additionalProperties: true},
