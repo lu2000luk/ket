@@ -3,12 +3,13 @@
 // Nothing is stored server side but an audit row; recent scratches stay in this browser (per env).
 // Used by the `/scratchpad` page and the command-palette overlay, so it takes its scope as props.
 import { useNavigate } from "@tanstack/react-router";
-import { Play, Square, X } from "lucide-react";
+import { Braces, Play, Square, Timer, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CodeEditor } from "@/components/scripts/editor-loader";
-import { ChoiceField, ConfirmDialog, JsonField, parseJson } from "@/components/scripts/parts";
+import { ConfirmDialog, JsonField, parseJson } from "@/components/scripts/parts";
 import { Spans } from "@/components/scripts/test-panel";
 import { isMac } from "@/components/shell/hotkeys";
+import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +23,14 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { ApiError, useApi } from "@/lib/api";
@@ -257,22 +266,18 @@ export function Scratchpad({
     setTab("console");
   }
 
+  const tone: Tone =
+    status === "error"
+      ? "error"
+      : status === "done"
+        ? "success"
+        : status === "cancelled"
+          ? "warning"
+          : live
+            ? "info"
+            : "neutral";
   const statusBadge = (
-    <Badge
-      variant={
-        status === "error"
-          ? "error"
-          : status === "done"
-            ? "success"
-            : status === "cancelled"
-              ? "warning"
-              : live
-                ? "info"
-                : "outline"
-      }
-    >
-      {t(`scratch.status_${status}` as MessageKey)}
-    </Badge>
+    <StatusBadge tone={tone} label={t(`scratch.status_${status}` as MessageKey)} />
   );
 
   return (
@@ -292,10 +297,14 @@ export function Scratchpad({
         }
       }}
     >
-      <section aria-label={t("scratch.editor")} className="flex min-h-0 min-w-0 flex-col gap-3">
-        <div className="flex flex-wrap items-end gap-3">
+      <section
+        aria-label={t("scratch.editor")}
+        className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card"
+      >
+        <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1.5">
           {live ? (
             <Button
+              size="sm"
               variant="destructive-outline"
               onClick={() => void cancel()}
               loading={status === "cancelling"}
@@ -306,6 +315,7 @@ export function Scratchpad({
             </Button>
           ) : (
             <Button
+              size="sm"
               onClick={() => void run()}
               disabled={!allowed || timeoutBad || !parsedArgs.ok || !source.trim()}
               aria-keyshortcuts="Meta+Enter Control+Enter"
@@ -315,19 +325,31 @@ export function Scratchpad({
               {t("scratch.run")}
             </Button>
           )}
-          <ChoiceField
-            className="w-36"
-            label={t("scratch.lang")}
-            value={lang}
-            onChange={(v) => setLang(v === "js" ? "js" : "ts")}
-            choices={[
+          <Select
+            items={[
               { value: "ts", label: "TypeScript" },
               { value: "js", label: "JavaScript" },
             ]}
-          />
-          <Field className="w-28">
-            <FieldLabel>{t("scratch.timeout")}</FieldLabel>
+            value={lang}
+            onValueChange={(v) => setLang(v === "js" ? "js" : "ts")}
+          >
+            <SelectTrigger size="sm" aria-label={t("scratch.lang")} className="w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectPopup>
+              <SelectItem value="ts">TypeScript</SelectItem>
+              <SelectItem value="js">JavaScript</SelectItem>
+            </SelectPopup>
+          </Select>
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: the Input renders the control inside the label */}
+          <label
+            className="flex items-center gap-1.5 text-meta text-muted-foreground"
+            title={t("scratch.timeout")}
+          >
+            <Timer aria-hidden className="size-3.5" />
+            <span className="sr-only">{t("scratch.timeout")}</span>
             <Input
+              size="sm"
               type="number"
               min={0.1}
               max={MAX_TIMEOUT_MS / 1000}
@@ -335,44 +357,56 @@ export function Scratchpad({
               value={timeoutS}
               aria-invalid={timeoutBad || undefined}
               onChange={(e) => setTimeoutS(e.target.value)}
+              className="w-16"
             />
-          </Field>
-          <Field className="w-auto">
-            <FieldLabel>
-              <Switch
-                checked={allowWrites}
-                onCheckedChange={setAllowWrites}
-                disabled={live}
-                aria-describedby={writesHelp}
-              />
-              {t("scratch.allow_writes")}
-            </FieldLabel>
-          </Field>
-          <div className="flex-1" />
+          </label>
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: the Switch renders the control inside the label */}
+          <label className="flex cursor-pointer items-center gap-2 text-body">
+            <Switch
+              checked={allowWrites}
+              onCheckedChange={setAllowWrites}
+              disabled={live}
+              aria-describedby={writesHelp}
+            />
+            {t("scratch.allow_writes")}
+          </label>
+          {/* the Run shortcut is in its title and the empty output state, not here: the toolbar stays one row */}
           <Button
-            variant="outline"
+            size="sm"
+            variant="ghost"
+            className="ms-auto"
             onClick={() => setPromoting(true)}
             disabled={!can(project, "scripts:write") || !source.trim()}
           >
             {t("scratch.save_as_script")}
           </Button>
         </div>
-        <p id={writesHelp} className="text-muted-foreground text-xs">
+        <p
+          id={writesHelp}
+          className={cn(
+            "border-b px-3 py-1.5 text-meta",
+            allowWrites && prod
+              ? "bg-destructive/8 text-destructive-foreground"
+              : allowWrites
+                ? "bg-warning/8 text-warning-foreground"
+                : "text-muted-foreground",
+          )}
+        >
           {allowWrites
             ? t(prod ? "scratch.writes_on_production" : "scratch.writes_on", { env: env.name })
             : t("scratch.writes_off")}
         </p>
         {!allowed && (
-          <p role="alert" className="text-destructive-foreground text-sm">
+          <p role="alert" className="border-b px-3 py-1.5 text-body text-destructive-foreground">
             {t("scratch.no_permission")}
           </p>
         )}
         {context && (
-          <p className="flex min-w-0 items-center gap-2 text-sm">
+          <p className="flex min-w-0 items-center gap-2 border-b px-3 py-1.5 text-meta">
             <span className="text-muted-foreground">{t("scratch.context")}</span>
             <Badge
-              variant="secondary"
-              className="min-w-0 shrink"
+              variant="outline"
+              className="min-w-0 shrink font-mono"
               title={`${context.kind}: ${context.id}`}
             >
               <span className="truncate">
@@ -390,7 +424,7 @@ export function Scratchpad({
             </Button>
           </p>
         )}
-        <div className="h-[55vh] min-h-64 overflow-hidden rounded-lg border">
+        <div className="h-[55vh] min-h-64">
           <CodeEditor
             root={`scratch/${env.id}`}
             path={lang === "js" ? "scratch.js" : "scratch.ts"}
@@ -399,11 +433,12 @@ export function Scratchpad({
             label={t("scratch.source")}
           />
         </div>
-        <details className="text-sm">
-          <summary className="w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <details className="border-t text-body">
+          <summary className="flex h-9 w-full cursor-pointer items-center gap-2 px-3 text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+            <Braces aria-hidden className="size-3.5" />
             {t("scratch.args")}
           </summary>
-          <div className="mt-2">
+          <div className="px-3 pb-3">
             <JsonField
               label={t("scratch.args_json")}
               value={args}
@@ -415,22 +450,28 @@ export function Scratchpad({
         </details>
       </section>
 
-      <section aria-label={t("scratch.output")} className="flex min-h-0 min-w-0 flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite">
+      <section
+        aria-label={t("scratch.output")}
+        className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card"
+      >
+        <div
+          className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 text-meta"
+          aria-live="polite"
+        >
           {statusBadge}
           {status === "error" && done && typeof done.data.outcome === "string" && (
-            <span className="text-destructive-foreground text-xs">{done.data.outcome}</span>
+            <span className="text-destructive-foreground">{done.data.outcome}</span>
           )}
           {runId && (
             <code
-              className="min-w-0 max-w-full truncate text-muted-foreground text-xs"
+              className="min-w-0 max-w-full truncate font-mono text-mono text-muted-foreground"
               title={runId}
             >
               {runId}
             </code>
           )}
           {done && typeof done.data.wall_us === "number" && (
-            <span className="text-muted-foreground text-xs tabular-nums">
+            <span className="ms-auto text-muted-foreground tabular-nums">
               {t("scratch.times", {
                 cpu: formatUs(Number(done.data.cpu_us ?? 0)),
                 wall: formatUs(Number(done.data.wall_us ?? 0)),
@@ -439,12 +480,19 @@ export function Scratchpad({
           )}
         </div>
         {problem && (
-          <p role="alert" className="break-words text-destructive-foreground text-sm">
+          <p
+            role="alert"
+            className="break-words border-b px-3 py-2 text-body text-destructive-foreground"
+          >
             {problem}
           </p>
         )}
-        <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="min-h-0">
-          <TabsList>
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setTab(String(v))}
+          className="flex min-h-0 flex-1 flex-col gap-0 p-3"
+        >
+          <TabsList className="w-fit">
             <TabsTab value="console">{t("scratch.console")}</TabsTab>
             <TabsTab value="result">{t("scratch.result")}</TabsTab>
             <TabsTab value="timeline">{t("scratch.timeline")}</TabsTab>
@@ -559,7 +607,14 @@ function Console({ entries }: { entries: Entry[] }) {
         ))}
       </fieldset>
       {entries.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("scratch.console_empty")}</p>
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-10 text-center text-body text-muted-foreground">
+          <p>{t("scratch.console_empty")}</p>
+          <p className="flex items-center gap-1 text-meta">
+            <Kbd>{isMac() ? "⌘" : "Ctrl"}</Kbd>
+            <Kbd>Enter</Kbd>
+            {t("scratch.run_hint")}
+          </p>
+        </div>
       ) : (
         // a div: role=log on an <ol> would orphan its items; live=off so a logging loop does not flood readers
         <div
@@ -573,10 +628,10 @@ function Console({ entries }: { entries: Entry[] }) {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
           }}
-          className="flex max-h-[50vh] flex-col overflow-auto rounded-md border bg-muted p-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex max-h-[50vh] flex-col overflow-auto rounded-xl border bg-background py-1 font-mono text-mono outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {older > 0 && (
-            <p className="py-0.5 text-muted-foreground">
+            <p className="px-2 py-0.5 text-muted-foreground">
               {t("scratch.console_older", { n: older })}
             </p>
           )}
@@ -585,9 +640,10 @@ function Console({ entries }: { entries: Entry[] }) {
               key={e.seq}
               data-kind={e.kind}
               className={cn(
-                "grid grid-cols-[5.5rem_3.5rem_1fr] gap-2 py-0.5",
+                "grid grid-cols-[5.5rem_3.5rem_1fr] gap-2 px-2 py-0.5 hover:bg-muted",
                 e.kind === "error" && "text-destructive-foreground",
                 e.kind === "call" && "text-info-foreground",
+                e.kind === "log" && e.data.level === "warn" && "text-warning-foreground",
               )}
             >
               <time
@@ -672,12 +728,12 @@ function RecentList({
               type="button"
               disabled={disabled}
               onClick={() => onPick(r)}
-              className="flex w-full min-w-0 flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-start outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-64"
+              className="flex w-full min-w-0 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-64"
             >
-              <span className="w-full truncate font-mono text-xs">
+              <span className="w-full truncate font-mono text-mono">
                 {r.source.split("\n").find((l) => l.trim()) ?? ""}
               </span>
-              <span className="w-full truncate text-muted-foreground text-xs">
+              <span className="w-full truncate text-meta text-muted-foreground">
                 {formatDateTime(new Date(r.at).toISOString())} · {r.lang}
                 {r.context ? ` · ${r.context.kind}: ${r.context.id}` : ""}
               </span>

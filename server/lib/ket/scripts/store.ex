@@ -15,6 +15,7 @@ defmodule Ket.Scripts.Store do
     Capabilities,
     Deployment,
     Deployments,
+    Deps,
     GitDeploy,
     Hook,
     Script,
@@ -424,6 +425,25 @@ defmodule Ket.Scripts.Store do
          deps: dep_changes(a.deps, b.deps)
        }}
     end
+  end
+
+  @doc """
+  The sources of a version as built: `%{id, files: %{path => text}, package_json}` (the editor's side-by-side diff
+  and "open this version"). A version whose sources are not in storage answers `unavailable`.
+  """
+  def version_files(project_id, id) do
+    with {:ok, v} <- fetch_version(project_id, id),
+         {:ok, s} <- source(v),
+         do: {:ok, %{id: v.id, files: s.files, package_json: s.package_json}}
+  end
+
+  @doc """
+  The `.d.ts` files of a version's pinned npm imports for the editor (`Ket.Scripts.Deps.types/2`, 08 §2.4):
+  `%{id, files: %{"node_modules/<pkg>/..." => text}, packages, truncated}`.
+  """
+  def version_npm_types(project_id, id) do
+    with {:ok, v} <- fetch_version(project_id, id),
+         do: {:ok, Map.put(Deps.types(v.deps || %{}), :id, v.id)}
   end
 
   defp file_diff(p, nil, y), do: %{path: p, status: "added", patch: patch("", y)}

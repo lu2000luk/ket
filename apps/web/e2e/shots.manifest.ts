@@ -5,6 +5,7 @@
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
 import { insightShots } from "./shots.insights";
 import { liveStream, peopleOps } from "./people.fixtures";
+import { SCRIPT_SHOTS } from "./shots.scripts";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -240,6 +241,7 @@ export const SHOTS: Shot[] = [
   ...peopleShots(),
   { area: "gallery", name: "components", route: "/spike/gallery" },
   ...insightShots(ME),
+  ...SCRIPT_SHOTS,
 ];
 
 /** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */

@@ -4,6 +4,7 @@ import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 import { useEffect, useRef } from "react";
+import { EDITOR_OPTIONS, followKetTheme, KET_THEME } from "./theme";
 
 const env = self as unknown as { MonacoEnvironment?: monaco.Environment };
 // the script editor may already have set a richer environment (ts.worker)
@@ -28,8 +29,6 @@ if (!monaco.languages.getLanguages().some((l) => l.id === "kex")) {
     },
   });
 }
-
-const themeNow = () => (document.documentElement.classList.contains("dark") ? "vs-dark" : "vs");
 
 export interface CodeEditorProps {
   value: string;
@@ -57,22 +56,18 @@ export default function MonacoEditor({
     const e = monaco.editor.create(host.current, {
       value,
       language,
+      ...EDITOR_OPTIONS,
       ariaLabel: label,
-      automaticLayout: true,
-      minimap: { enabled: false },
-      scrollBeyondLastLine: false,
-      fontSize: 13,
-      theme: themeNow(),
+      theme: KET_THEME,
       // a KEX condition sits mid-form: Tab moves focus on instead of indenting (Ctrl+M toggles it)
       tabFocusMode: language === "kex",
     });
-    // follow the theme toggle (it flips the `dark` class on <html>)
-    const themes = new MutationObserver(() => monaco.editor.setTheme(themeNow()));
-    themes.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    // the token theme follows the theme toggle (it flips the `dark` class on <html>)
+    const unfollow = followKetTheme(monaco);
     const sub = e.onDidChangeModelContent(() => changed.current(e.getValue()));
     editor.current = e;
     return () => {
-      themes.disconnect();
+      unfollow();
       sub.dispose();
       e.dispose();
       editor.current = null;

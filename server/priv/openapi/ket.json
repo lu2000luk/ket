@@ -19254,6 +19254,71 @@
         "x-struct": "Elixir.Ket.Ops.Agent.RunsList.Output",
         "x-validate": null
       },
+      "ScriptVersionsNpmTypesOutput": {
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "`node_modules/<pkg>/<path>` → declaration text (plus each package's package.json)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "packages": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "typed": {
+                  "description": "false: no types were found or fetched",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "the 300 file / 8 MB / 30 s cap was hit",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "files",
+          "packages",
+          "truncated"
+        ],
+        "title": "ScriptVersionsNpmTypesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptVersions.NpmTypes.Output",
+        "x-validate": null
+      },
       "FlagsDiffOutput": {
         "properties": {
           "changes": {
@@ -19991,6 +20056,41 @@
         "title": "SecretsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Secrets.List.Output",
+        "x-validate": null
+      },
+      "ScriptVersionsFilesOutput": {
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "path relative to the script directory → source text",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "package_json": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "files"
+        ],
+        "title": "ScriptVersionsFilesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptVersions.Files.Output",
         "x-validate": null
       },
       "AiBudgetsStatusOutput": {
@@ -32899,6 +32999,106 @@
           "cursor": "next",
           "items": "commits"
         },
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/script_versions/{id}/npm_types": {
+      "get": {
+        "callbacks": {},
+        "description": "The TypeScript declaration files of a version's pinned npm imports (its deps lock), laid out under\nnode_modules/<pkg>/ so an editor can type-check `import x from \"pkg\"` against the exact versions the bundle\nuses. Fetched from esm.sh (KET_ESM_URL) on first use and cached; packages without published types come back\nwith typed false. Capped at 300 files and 8 MB (truncated true).\n",
+        "operationId": "script_versions.npm_types",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one typed package",
+                    "value": {
+                      "files": {
+                        "node_modules/nanoid/index.d.ts": "export declare function nanoid(size?: number): string;\n",
+                        "node_modules/nanoid/package.json": "{\"name\":\"nanoid\",\"types\":\"index.d.ts\"}"
+                      },
+                      "id": "scv_01h455vb4pex5vsknk084sn02q",
+                      "packages": [
+                        {
+                          "name": "nanoid",
+                          "typed": true,
+                          "version": "5.1.6"
+                        }
+                      ],
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersionsNpmTypesOutput"
+                }
+              }
+            },
+            "description": "Get the npm types of a script version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the npm types of a script version",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "scv_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one typed package"
+          }
+        ],
         "x-ket-permission": "scripts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
@@ -122793,6 +122993,102 @@
         "x-ket-permission": "ai:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/script_versions/{id}/files": {
+      "get": {
+        "callbacks": {},
+        "description": "The source files of one built version exactly as they were built (paths relative to the script directory) and\nits package.json. Use it to read or compare old code side by side; script_versions.diff gives unified patches.\nA version whose sources are no longer in storage answers unavailable.\n",
+        "operationId": "script_versions.files",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an old version's code",
+                    "value": {
+                      "files": {
+                        "index.ts": "hooks.on(\"events.trigger:signup\", async (ctx) => {});\n"
+                      },
+                      "id": "scv_01h455vb4pex5vsknk084sn02q",
+                      "package_json": {
+                        "dependencies": {
+                          "nanoid": "5.1.6"
+                        }
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersionsFilesOutput"
+                }
+              }
+            },
+            "description": "Get a script version's sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a script version's sources",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "scv_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an old version's code"
+          }
+        ],
+        "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/users/{user_id}/cohorts": {

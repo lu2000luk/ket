@@ -1,9 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
 // Correctness checks (S-UI2, S-UI3), not timing, and the screenshot harness (shots.spec.ts, DESIGN.md "Process").
-// Needs `pnpm --filter web build` first. `pnpm e2e` runs the checks, `pnpm shots` the screenshots. `PORT` picks
-// another port for the static server (parallel worktrees must not reuse each other's server).
+// Needs `pnpm --filter web build` first. `pnpm e2e` runs the checks, `pnpm shots` the screenshots.
+// PORT lets parallel worktrees run the harness side by side (serve.mjs reads it too).
 const port = Number(process.env.PORT ?? 19402);
+
 export default defineConfig({
   testDir: ".",
   workers: 4,

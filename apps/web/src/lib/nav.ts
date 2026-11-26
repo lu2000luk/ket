@@ -176,7 +176,7 @@ export const NAV: NavSection[] = [
     icon: Code2,
     items: [
       { to: "/scripts", label: "nav.scripts", icon: FileCode2, perm: "scripts:read", key: "s" },
-      { to: "/scratchpad", label: "nav.scratchpad", icon: SquareTerminal, perm: "scripts:test" },
+      { to: "/scratchpad", label: "nav.scratchpad", icon: SquareTerminal, perm: "scripts:write" },
       { to: "/hooks", label: "nav.hooks", icon: Blocks, perm: "scripts:read" },
       { to: "/jobs", label: "nav.jobs", icon: Timer, perm: "jobs:read", key: "j" },
       {

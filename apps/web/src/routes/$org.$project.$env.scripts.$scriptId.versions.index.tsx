@@ -1,23 +1,17 @@
-// /scripts/$scriptId/versions (08 §2.5): every built version, deploy any ready one, roll back to one, and pick
-// two to diff.
+// /scripts/$scriptId/versions (08 §2.5): every built version, deploy any ready one, roll back to one, and pick two
+// to compare (side by side in the version page).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { GitCompare, Layers } from "lucide-react";
 import { useState } from "react";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
-import { ConfirmDialog, EnvLink, StatusBadge, useBase, When } from "@/components/scripts/parts";
+import { Ago, ConfirmDialog, EnvLink, Mono, useBase } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
-import { QueryError } from "@/components/states";
+import { EmptyState, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { type Out, type ScriptVersion, shortSha } from "@/lib/scripts";
@@ -54,9 +48,10 @@ function Versions() {
     onSettled: () => setRollingTo(null),
   });
 
-  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
-  const versions = q.data?.versions ?? [];
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
+  const versions = q.data?.versions;
   const live = script.data?.live?.find((d) => d.env_id === env.id && d.track !== "canary");
+  const canary = script.data?.live?.find((d) => d.env_id === env.id && d.track === "canary");
   const deploy = can(project, "scripts:deploy");
 
   function toggle(id: string) {
@@ -65,104 +60,136 @@ function Versions() {
 
   const [older, newer] = [...picked].sort(
     (a, b) =>
-      (versions.find((v) => v.id === a)?.number ?? 0) -
-      (versions.find((v) => v.id === b)?.number ?? 0),
+      (versions?.find((v) => v.id === a)?.number ?? 0) -
+      (versions?.find((v) => v.id === b)?.number ?? 0),
   );
+  const href = (v: ScriptVersion) => `/scripts/${scriptId}/versions/${v.id}`;
+
+  const columns: Column<ScriptVersion>[] = [
+    {
+      id: "version",
+      header: t("deployments.version"),
+      title: (v) => v.message ?? undefined,
+      cell: (v) => (
+        <span className="flex min-w-0 items-center gap-2">
+          <EnvLink
+            to={href(v)}
+            className="shrink-0 rounded-sm font-medium tabular-nums outline-none hover:underline focus-visible:underline"
+          >
+            v{v.number}
+          </EnvLink>
+          {live?.version_id === v.id && <StatusBadge status="live" label={t("versions.live")} />}
+          {canary?.version_id === v.id && <StatusBadge status="canary" />}
+          <span className="min-w-0 truncate font-normal text-muted-foreground">{v.message}</span>
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: t("versions.status"),
+      className: "w-28",
+      cell: (v) => <StatusBadge status={v.status} />,
+    },
+    {
+      id: "commit",
+      header: t("versions.commit"),
+      className: "w-24",
+      cell: (v) => <Mono className="text-muted-foreground">{shortSha(v.git_sha)}</Mono>,
+    },
+    {
+      id: "created",
+      header: t("versions.created"),
+      className: "w-36",
+      cell: (v) => <Ago at={v.created_at} className="text-muted-foreground" />,
+    },
+    {
+      id: "actions",
+      header: <span className="sr-only">{t("versions.actions")}</span>,
+      label: t("versions.actions"),
+      hideable: false,
+      className: "w-52",
+      cell: (v) => (
+        <div className="flex justify-end gap-1.5">
+          {deploy && v.status === "ready" && live?.version_id !== v.id && (
+            <>
+              {live && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={rollback.isPending}
+                  onClick={() => setRollingTo(v)}
+                >
+                  {t("versions.rollback_to")}
+                </Button>
+              )}
+              <Button size="xs" variant="outline" onClick={() => setDeploying(v)}>
+                {t("versions.deploy")}
+              </Button>
+            </>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "pick",
+      header: <span className="sr-only">{t("versions.pick")}</span>,
+      label: t("versions.pick"),
+      hideable: false,
+      className: "w-10",
+      cell: (v) => (
+        <Checkbox
+          checked={picked.includes(v.id ?? "")}
+          onCheckedChange={() => toggle(v.id ?? "")}
+          aria-label={t("versions.pick_n", { n: v.number ?? 0 })}
+        />
+      ),
+    },
+  ];
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground text-sm">{t("versions.body")}</p>
-        <Button
-          variant="outline"
-          disabled={picked.length !== 2}
-          onClick={() =>
-            void navigate({
-              href: `${base}/scripts/${scriptId}/versions/${newer}?against=${older}`,
-            })
-          }
-        >
-          {t("versions.compare")}
-        </Button>
-      </div>
-      {q.isPending ? (
-        <Skeleton className="h-40 w-full" />
-      ) : versions.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("versions.empty")}</p>
+    <div className="flex flex-col gap-3">
+      {versions && versions.length === 0 ? (
+        <EmptyState
+          icon={<Layers aria-hidden />}
+          title={t("versions.empty_title")}
+          description={t("versions.empty")}
+        />
       ) : (
-        <div className="overflow-x-auto">
-          <Table aria-label={t("scripts.tab_versions")}>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-8">
-                  <span className="sr-only">{t("versions.pick")}</span>
-                </TableHead>
-                <TableHead>#</TableHead>
-                <TableHead>{t("versions.status")}</TableHead>
-                <TableHead>{t("versions.message")}</TableHead>
-                <TableHead>{t("versions.commit")}</TableHead>
-                <TableHead>{t("versions.created")}</TableHead>
-                <TableHead>
-                  <span className="sr-only">{t("versions.actions")}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {versions.map((v) => (
-                <TableRow key={v.id}>
-                  <TableCell>
-                    <Checkbox
-                      checked={picked.includes(v.id ?? "")}
-                      onCheckedChange={() => toggle(v.id ?? "")}
-                      aria-label={t("versions.pick_n", { n: v.number ?? 0 })}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <EnvLink to={`/scripts/${scriptId}/versions/${v.id}`}>v{v.number}</EnvLink>
-                    {live?.version_id === v.id && (
-                      <span className="ms-2 text-success-foreground text-xs">
-                        {t("versions.live")}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={v.status} />
-                  </TableCell>
-                  <TableCell className="max-w-80 truncate" title={v.message ?? undefined}>
-                    {v.message}
-                  </TableCell>
-                  <TableCell>
-                    <code className="text-xs">{shortSha(v.git_sha)}</code>
-                  </TableCell>
-                  <TableCell>
-                    <When at={v.created_at} />
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-2">
-                      {deploy && v.status === "ready" && live?.version_id !== v.id && (
-                        <>
-                          <Button size="xs" variant="outline" onClick={() => setDeploying(v)}>
-                            {t("versions.deploy")}
-                          </Button>
-                          {live && (
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              disabled={rollback.isPending}
-                              onClick={() => setRollingTo(v)}
-                            >
-                              {t("versions.rollback_to")}
-                            </Button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataGrid
+          id="script-versions"
+          label={t("scripts.tab_versions")}
+          columns={columns}
+          rows={versions}
+          loading={q.isPending}
+          rowKey={(v) => v.id ?? String(v.number)}
+          onOpen={(v) => void navigate({ href: `${base}${href(v)}` })}
+          toolbar={
+            <>
+              <p className="text-meta text-muted-foreground">
+                {picked.length === 2
+                  ? t("versions.compare_ready", {
+                      from: versions?.find((v) => v.id === older)?.number ?? 0,
+                      to: versions?.find((v) => v.id === newer)?.number ?? 0,
+                    })
+                  : t("versions.body")}
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="ms-auto"
+                disabled={picked.length !== 2}
+                onClick={() =>
+                  void navigate({
+                    href: `${base}/scripts/${scriptId}/versions/${newer}?against=${older}`,
+                  })
+                }
+              >
+                <GitCompare aria-hidden />
+                {t("versions.compare")}
+              </Button>
+            </>
+          }
+        />
       )}
       <ConfirmDialog
         open={rollingTo !== null}

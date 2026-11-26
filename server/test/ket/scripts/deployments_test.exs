@@ -732,8 +732,18 @@ z"
              %{package: "nanoid", from: "5.1.5", to: "5.1.6"}
            ]
 
+    # the sources of one version, for the editor's side-by-side diff
+    assert {:ok, %{id: id, files: %{"index.ts" => "a
+b
+c
+", "old.ts" => "x"}, package_json: nil}} =
+             Ops.run("script_versions.files", c.viewer, %{project_id: c.prj.id, id: v1.id})
+
+    assert id == v1.id
+
     other_prj = Ket.ID.generate("prj")
     assert {:error, %{code: :not_found}} = Store.get_version(other_prj, v1.id)
+    assert {:error, %{code: :not_found}} = Store.version_files(other_prj, v1.id)
   end
 
   test "script_versions.create validates the upload before anything is built", c do

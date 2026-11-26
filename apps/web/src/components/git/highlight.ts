@@ -1,6 +1,8 @@
 // Syntax highlighting and Markdown for the repo browser (08 §13). Both load on first use as their own chunks:
 // Monaco's colorizer (the editor's tokenizers, no editor instance) and marked + DOMPurify.
 
+import { followKetTheme } from "@/components/editor/theme";
+
 const LANGS: [RegExp, string][] = [
   [/\.(ts|mts|cts|tsx)$/, "typescript"],
   [/\.(js|mjs|cjs|jsx)$/, "javascript"],
@@ -22,7 +24,6 @@ const LANGS: [RegExp, string][] = [
 export const languageFor = (path: string) =>
   LANGS.find(([re]) => re.test(path))?.[1] ?? "plaintext";
 
-const themeNow = () => (document.documentElement.classList.contains("dark") ? "vs-dark" : "vs");
 let watching = false;
 
 const MAX_CHARS = 256 * 1024;
@@ -45,17 +46,10 @@ export async function highlightLines(text: string, path: string): Promise<string
   const src = highlightable(text);
   if (lang === "plaintext" || src === null) return null;
   const monaco = await import("monaco-editor");
-  monaco.editor.setTheme(themeNow());
   if (!watching) {
     watching = true;
-    // the token colours are one global stylesheet: follow the theme toggle (the `dark` class on <html>)
-    new MutationObserver(() => monaco.editor.setTheme(themeNow())).observe(
-      document.documentElement,
-      {
-        attributes: true,
-        attributeFilter: ["class"],
-      },
-    );
+    // the token colours are one global stylesheet: the token theme, following the theme toggle
+    followKetTheme(monaco);
   }
   const html = await monaco.editor.colorize(src, lang, { tabSize: 2 });
   return html.split("<br/>");

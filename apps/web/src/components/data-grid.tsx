@@ -291,7 +291,12 @@ export function DataGrid<T>({
                     // clicks on links and buttons inside a row do their own thing, and so do clicks in a
                     // portaled layer opened from the row (a row menu's items bubble here through React)
                     if (!e.currentTarget.contains(e.target as Node)) return;
-                    if ((e.target as HTMLElement).closest("a, button, input, label")) return;
+                    if (
+                      (e.target as HTMLElement).closest(
+                        "a, button, input, label, [role=checkbox], [role=switch]",
+                      )
+                    )
+                      return;
                     onOpen?.(row);
                   }}
                   className={cn(

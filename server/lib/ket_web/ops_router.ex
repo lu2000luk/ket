@@ -44,7 +44,7 @@ defmodule KetWeb.OpsRouter do
 
   require Logger
 
-  alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops}
+  alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
   alias KetWeb.{EventsTail, Problem, RequestId, ScratchStream, Session}
 
   @max_body 8 * 1024 * 1024
@@ -166,7 +166,7 @@ defmodule KetWeb.OpsRouter do
     conn = deprecation(conn, op)
     mode = if op.secret_output, do: :secret, else: :store
 
-    case sudo(conn, op) do
+    case sudo(conn, op, path_params) do
       :ok -> serve(conn, rid, fn _ -> 1 end, &{run_op(&1, &2, &3, op, path_params), mode})
       {:error, e} -> Problem.send(conn, e)
     end
@@ -238,18 +238,42 @@ defmodule KetWeb.OpsRouter do
 
   # 08 §2.8 sudo mode: a browser session runs `sensitive` Ops only within 10 minutes of re-entering its password;
   # API credentials are not asked (they need the Op's permission themselves)
-  defp sudo(conn, %{sensitive: true}) do
-    # the same test `authenticate/2` uses: a non-Bearer `authorization` header still runs as the cookie session
-    with nil <- EventsTail.bearer(conn),
-         {:ok, _token, session} <- session(conn),
-         false <- Accounts.sudo?(session) do
-      {:error, Error.new(:reauth_required, "re-enter your password to issue a credential")}
-    else
+  # changes to what runs in a production env (OXU-329): deploys, promotions and rollbacks of scripts
+  @sudo_production_ops ~w(scripts.deploy scripts.promote scripts.rollback)
+
+  defp sudo(conn, %{sensitive: true, name: "secrets.reveal"}, _params),
+    do: reauth(conn, "re-enter your password to reveal a secret")
+
+  defp sudo(conn, %{sensitive: true}, _params),
+    do: reauth(conn, "re-enter your password to issue a credential")
+
+  defp sudo(conn, %{name: name}, %{"env_id" => env_id})
+       when name in @sudo_production_ops and is_binary(env_id) do
+    case environment(env_id) do
+      %{kind: :production} -> reauth(conn, "re-enter your password to change production")
       _ -> :ok
     end
   end
 
-  defp sudo(_conn, _op), do: :ok
+  defp sudo(_conn, _op, _params), do: :ok
+
+  # malformed percent-encoding fails later in run_op (invalid_input), so nothing runs unchecked
+  defp environment(id) do
+    Tenancy.get_environment(URI.decode(id))
+  rescue
+    ArgumentError -> nil
+  end
+
+  defp reauth(conn, message) do
+    # the same test `authenticate/2` uses: a non-Bearer `authorization` header still runs as the cookie session
+    with nil <- EventsTail.bearer(conn),
+         {:ok, _token, session} <- session(conn),
+         false <- Accounts.sudo?(session) do
+      {:error, Error.new(:reauth_required, message)}
+    else
+      _ -> :ok
+    end
+  end
 
   defp client_ip(conn),
     do:
@@ -586,7 +610,7 @@ defmodule KetWeb.OpsRouter do
   # each item gets the same sudo gate and deprecation note as its own route
   defp batch_run(conn, actor, name, input) do
     with {:ok, op} <- Ops.fetch(name),
-         :ok <- sudo(conn, op),
+         :ok <- sudo(conn, op, input),
          {:ok, _} = ok <- Ops.run(name, Session.in_org(actor, input), input, audit_opts(conn)) do
       note_deprecated(op, actor)
       ok

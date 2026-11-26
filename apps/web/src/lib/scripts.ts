@@ -23,6 +23,53 @@ export const scriptDir = (slug: string) => `scripts/${slug}`;
 export const envBranch = (envSlug: string) => `env/${envSlug}`;
 export const isEnvBranch = (b: string) => b.startsWith("env/");
 
+/** A branch flag variant value's branch for `slug`: `scripts[slug] ?? base`, a string is `{base}` (03 §21.7). */
+function variantBranch(v: unknown, slug: string): string | null {
+  if (typeof v === "string") return v;
+  if (!v || typeof v !== "object") return null;
+  const o = v as { base?: unknown; scripts?: Record<string, unknown> };
+  const own = o.scripts?.[slug];
+  return typeof own === "string" ? own : typeof o.base === "string" ? o.base : null;
+}
+
+/** Whether a branch scope selector (`<script-glob>` or `<script-glob>#<hook-glob>`, glob `*`) covers `slug`. */
+function scopeCovers(selector: string, slug: string): boolean {
+  const glob = selector.split("#")[0];
+  const re = glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  return new RegExp(`^${re}$`).test(slug);
+}
+
+export interface BranchRoute {
+  key: string;
+  name: string;
+  enabled: boolean;
+  /** the variants that route `slug` to the branch */
+  variants: string[];
+}
+
+/**
+ * The branch flags of an environment that can route `slug` to `branch` (R-15, 03 §21.7): flags whose scope covers
+ * the script and which have a variant naming the branch. A preview only: the server decides per invocation.
+ */
+export function branchRoutes(
+  flags: Schemas["EnvFlag"][],
+  slug: string,
+  branch: string,
+): BranchRoute[] {
+  return flags
+    .filter((f) => f.value_type === "branch" && !f.archived_at)
+    .filter((f) => (f.branch_scope ?? []).some((s) => scopeCovers(s, slug)))
+    .map((f) => ({
+      key: f.key ?? "",
+      name: f.name ?? f.key ?? "",
+      enabled: f.enabled !== false,
+      variants: ((f.variants ?? []) as { key?: string; value?: unknown }[])
+        .filter((v) => variantBranch(v.value, slug) === branch)
+        .map((v) => v.key ?? ""),
+    }))
+    .filter((r) => r.variants.length > 0);
+}
+
 const SOURCE = /\.(ts|js|mts|mjs|tsx|jsx|json|ex)$/;
 
 /** Monaco language of a file path. */
@@ -48,7 +95,8 @@ export function starterFiles(
     };
   return {
     "script.json": `${JSON.stringify({ name, runtime: "js" }, null, 2)}\n`,
-    "index.ts": `hooks.on("events.trigger:signup", async (ctx) => {\n  ctx.log.info("signed up", { user: ctx.user?.id ?? null });\n});\n`,
+    // assignment-style registration (03 §8: there are no onX(fn) functions)
+    "index.ts": `// runs on every "signup" event (hook id events.trigger:signup)\nevents.event("signup").trigger = async (ctx) => {\n  ctx.log.info("signed up", { user: ctx.user?.id ?? null });\n};\n`,
   };
 }
 

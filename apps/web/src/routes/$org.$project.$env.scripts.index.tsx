@@ -1,12 +1,17 @@
-// /scripts (08 §2.5): scripts list with the active deployment per env, hook registry summary, new script, and the
-// script settings of this env (ctx capture rate) and project (network egress).
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+// /scripts (08 §2.5): the project's scripts with what runs in this env (stable, canary, paused), URL-synced search
+// and filters, the hook registry of this env, a new-script dialog, and the script settings sheet (ctx capture rate
+// of this env, the project's network egress).
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { FileCode2, GitBranch, Plus, Search, Settings2, SquareTerminal } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { EnvLink, Page, PageHeader, StatusBadge, useBase, When } from "@/components/scripts/parts";
-import { QueryError } from "@/components/states";
+import { type Column, DataGrid } from "@/components/data-grid";
+import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
+import { Page, PageHeader, Section } from "@/components/page";
+import { Ago, EnvLink, Mono, useBase } from "@/components/scripts/parts";
+import { EmptyState, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
@@ -19,132 +24,300 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Sheet,
+  SheetBody,
+  SheetDescription,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
-import { t } from "@/lib/i18n";
+import { formatNumber, t } from "@/lib/i18n";
 import { bpToPercent, type Deployment, type Out, type Script } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/scripts/")({ component: ScriptsPage });
 
+type State = "live" | "canary" | "paused" | "not_deployed";
+interface Row {
+  script: Script;
+  stable?: Deployment;
+  canary?: Deployment;
+  state: State;
+}
+
+const stateOf = (stable?: Deployment, canary?: Deployment): State =>
+  stable?.status === "paused" ? "paused" : canary ? "canary" : stable ? "live" : "not_deployed";
+
 function ScriptsPage() {
   const { project, env } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const base = useBase();
+  const [creating, setCreating] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [q, setQ] = useUrlFilter("q");
+  const [runtime] = useUrlFilter("runtime");
+  const [origin] = useUrlFilter("origin");
+  const [state] = useUrlFilter("state");
+
   const scripts = useOpQuery<Out<"scripts.list">>("scripts.list", {
     project_id: project.id,
     limit: 200,
   });
-  const deployments = useOpQuery<Out<"script_deployments.list">>("script_deployments.list", {
+  const active = useOpQuery<Out<"script_deployments.list">>("script_deployments.list", {
     env_id: env.id,
     status: "active",
     limit: 200,
   });
-  const canary = useOpQuery<Out<"script_deployments.list">>("script_deployments.list", {
+  const paused = useOpQuery<Out<"script_deployments.list">>("script_deployments.list", {
     env_id: env.id,
-    status: "active",
-    track: "canary",
+    status: "paused",
     limit: 200,
   });
-  const [creating, setCreating] = useState(false);
-  const live = new Map((deployments.data?.deployments ?? []).map((d) => [d.script_id, d]));
-  const canaries = new Map((canary.data?.deployments ?? []).map((d) => [d.script_id, d]));
+  const deployments = [...(active.data?.deployments ?? []), ...(paused.data?.deployments ?? [])];
+  const stable = new Map(
+    deployments.filter((d) => d.track !== "canary").map((d) => [d.script_id, d]),
+  );
+  const canary = new Map(
+    deployments.filter((d) => d.track === "canary").map((d) => [d.script_id, d]),
+  );
+  const all: Row[] | undefined = scripts.data?.scripts?.map((s) => {
+    const st = stable.get(s.id);
+    const ca = canary.get(s.id);
+    return { script: s, stable: st, canary: ca, state: stateOf(st, ca) };
+  });
+  const needle = (q ?? "").trim().toLowerCase();
+  const rows = all?.filter(
+    (r) =>
+      (!runtime || r.script.runtime === runtime) &&
+      (!origin || r.script.origin === origin) &&
+      (!state || r.state === state) &&
+      (!needle ||
+        r.script.name?.toLowerCase().includes(needle) ||
+        r.script.slug?.includes(needle) ||
+        r.script.description?.toLowerCase().includes(needle)),
+  );
+  const filtered = !!(needle || runtime || origin || state);
+  const liveCount = all?.filter((r) => r.state !== "not_deployed").length ?? 0;
+  const canaryCount = all?.filter((r) => r.state === "canary").length ?? 0;
+  const writable = can(project, "scripts:write");
+
+  const filters: FilterDef[] = [
+    {
+      key: "state",
+      label: t("scripts.state"),
+      options: (["live", "canary", "paused", "not_deployed"] as const).map((v) => ({
+        value: v,
+        label: t(`scripts.state_${v}`),
+      })),
+    },
+    {
+      key: "runtime",
+      label: t("scripts.runtime"),
+      options: [
+        { value: "js", label: "JavaScript / TypeScript" },
+        { value: "elixir", label: "Elixir" },
+      ],
+    },
+    {
+      key: "origin",
+      label: t("scripts.origin"),
+      options: ["dashboard", "cli", "agent", "template", "git"].map((v) => ({
+        value: v,
+        label: v,
+      })),
+    },
+  ];
+
+  const columns: Column<Row>[] = [
+    {
+      id: "script",
+      header: t("scripts.name"),
+      title: (r) => r.script.description ?? r.script.name,
+      cell: (r) => (
+        <span className="flex min-w-0 flex-col">
+          <EnvLink
+            to={`/scripts/${r.script.slug ?? r.script.id}`}
+            className="truncate rounded-sm font-medium outline-none hover:underline focus-visible:underline"
+          >
+            {r.script.name}
+          </EnvLink>
+          <span className="truncate font-mono text-mono text-muted-foreground">
+            {r.script.slug}
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: "state",
+      header: t("scripts.live_in", { env: env.name }),
+      label: t("scripts.state"),
+      hideable: false,
+      className: "w-44",
+      cell: (r) => (
+        <span className="flex items-center gap-2">
+          <StatusBadge
+            status={r.state === "not_deployed" ? undefined : r.state}
+            tone={
+              r.state === "live"
+                ? "success"
+                : r.state === "canary"
+                  ? "info"
+                  : r.state === "paused"
+                    ? "warning"
+                    : "neutral"
+            }
+            label={
+              r.state === "canary"
+                ? t("scripts.canary_at", { percent: bpToPercent(r.canary?.rollout_bp) })
+                : t(`scripts.state_${r.state}`)
+            }
+          />
+        </span>
+      ),
+    },
+    {
+      id: "version",
+      header: t("deployments.version"),
+      className: "w-56",
+      title: (r) => r.stable?.version_id,
+      cell: (r) => <Mono>{r.stable?.version_id}</Mono>,
+    },
+    {
+      id: "runtime",
+      header: t("scripts.runtime"),
+      className: "w-28",
+      cell: (r) => (
+        <Badge variant="outline">{r.script.runtime === "elixir" ? "Elixir" : "JS"}</Badge>
+      ),
+    },
+    {
+      id: "origin",
+      header: t("scripts.origin"),
+      className: "w-28",
+      defaultHidden: true,
+      cell: (r) => <span className="text-muted-foreground">{r.script.origin}</span>,
+    },
+    {
+      id: "updated",
+      header: t("scripts.updated"),
+      className: "w-36",
+      cell: (r) => <Ago at={r.script.updated_at} className="text-muted-foreground" />,
+    },
+  ];
 
   return (
     <Page>
       <PageHeader
         title={t("scripts.title")}
         description={t("scripts.description", { env: env.name })}
-        actions={
-          can(project, "scripts:write") && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus aria-hidden />
-              {t("scripts.new")}
-            </Button>
+        meta={
+          all &&
+          all.length > 0 && (
+            <>
+              <span className="tabular-nums">
+                {t("scripts.count", { n: formatNumber(all.length) })}
+              </span>
+              <span className="tabular-nums">
+                {t("scripts.live_count", { n: formatNumber(liveCount), env: env.name })}
+              </span>
+              {canaryCount > 0 && (
+                <span className="tabular-nums">
+                  {t("scripts.canary_count", { n: formatNumber(canaryCount) })}
+                </span>
+              )}
+            </>
           )
+        }
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setSettings(true)}>
+              <Settings2 aria-hidden />
+              {t("scripts.settings")}
+            </Button>
+            <Button variant="outline" render={<Link to={`${base}/scratchpad` as "/"} />}>
+              <SquareTerminal aria-hidden />
+              {t("scratch.title")}
+            </Button>
+            {/* the first-run empty state carries the one primary action instead */}
+            {writable && all?.length !== 0 && (
+              <Button onClick={() => setCreating(true)}>
+                <Plus aria-hidden />
+                {t("scripts.new")}
+              </Button>
+            )}
+          </>
         }
       />
       {scripts.isError ? (
-        <QueryError error={scripts.error} retry={() => scripts.refetch()} />
-      ) : scripts.isPending ? (
-        <Skeleton className="h-40 w-full" />
-      ) : (scripts.data.scripts ?? []).length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("scripts.empty")}</p>
+        <QueryError error={scripts.error} retry={() => scripts.refetch()} className="" />
+      ) : all && all.length === 0 ? (
+        <EmptyState
+          icon={<FileCode2 aria-hidden />}
+          title={t("scripts.empty_title")}
+          description={t("scripts.empty")}
+          action={
+            writable ? (
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button onClick={() => setCreating(true)}>
+                  <Plus aria-hidden />
+                  {t("scripts.new")}
+                </Button>
+                <Button variant="outline" render={<Link to={`${base}/git` as "/"} />}>
+                  <GitBranch aria-hidden />
+                  {t("repo.title")}
+                </Button>
+              </div>
+            ) : undefined
+          }
+        />
       ) : (
-        <Table aria-label={t("scripts.title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("scripts.name")}</TableHead>
-              <TableHead>{t("scripts.runtime")}</TableHead>
-              <TableHead>{t("scripts.origin")}</TableHead>
-              <TableHead>{t("scripts.live_in", { env: env.name })}</TableHead>
-              <TableHead>{t("scripts.updated")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(scripts.data.scripts ?? []).map((s) => (
-              <ScriptRow
-                key={s.id}
-                script={s}
-                stable={live.get(s.id)}
-                canary={canaries.get(s.id)}
+        <DataGrid
+          id="scripts"
+          label={t("scripts.title")}
+          columns={columns}
+          rows={rows}
+          loading={scripts.isPending}
+          rowKey={(r) => r.script.id ?? r.script.slug ?? ""}
+          onOpen={(r) => void navigate({ href: `${base}/scripts/${r.script.slug ?? r.script.id}` })}
+          toolbar={
+            <FilterBar filters={filters}>
+              <div className="relative w-full sm:w-64">
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute start-2.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  size="sm"
+                  type="search"
+                  aria-label={t("scripts.search")}
+                  placeholder={t("scripts.search")}
+                  className="ps-7"
+                  value={q ?? ""}
+                  onChange={(e) => setQ(e.target.value || undefined)}
+                />
+              </div>
+            </FilterBar>
+          }
+          empty={
+            filtered ? (
+              <EmptyState
+                variant="no-results"
+                title={t("scripts.no_match")}
+                description={t("scripts.no_match_body")}
               />
-            ))}
-          </TableBody>
-        </Table>
+            ) : undefined
+          }
+        />
       )}
-      <Hooks envId={env.id} />
-      <Settings />
+      {all?.length !== 0 && <Hooks envId={env.id} />}
       <NewScript open={creating} onOpenChange={setCreating} />
+      <SettingsSheet open={settings} onOpenChange={setSettings} />
     </Page>
-  );
-}
-
-function ScriptRow({
-  script,
-  stable,
-  canary,
-}: {
-  script: Script;
-  stable?: Deployment;
-  canary?: Deployment;
-}) {
-  return (
-    <TableRow>
-      <TableCell>
-        <EnvLink to={`/scripts/${script.slug ?? script.id}`}>{script.name}</EnvLink>
-        <div className="font-mono text-muted-foreground text-xs">{script.slug}</div>
-      </TableCell>
-      <TableCell>{script.runtime}</TableCell>
-      <TableCell>{script.origin}</TableCell>
-      <TableCell>
-        {stable ? (
-          <span className="flex items-center gap-2">
-            <StatusBadge status={stable.status} />
-            <code className="text-xs">{stable.version_id}</code>
-            {canary && (
-              <span className="text-info-foreground text-xs">
-                {t("scripts.canary_at", { percent: bpToPercent(canary.rollout_bp) })}
-              </span>
-            )}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">{t("scripts.not_deployed")}</span>
-        )}
-      </TableCell>
-      <TableCell>
-        <When at={script.updated_at} />
-      </TableCell>
-    </TableRow>
   );
 }
 
@@ -155,48 +328,95 @@ interface HookRow {
   handlers?: { script?: string; priority?: number; stable?: unknown; canary?: unknown }[];
 }
 
+/** The hook registry of this env: which hooks have code and the scripts that handle them, in priority order. */
 function Hooks({ envId }: { envId: string }) {
   const q = useOpQuery<{ version?: number; hooks?: HookRow[] }>("script_handlers.list", {
     env_id: envId,
   });
+  const columns: Column<HookRow>[] = [
+    {
+      id: "hook",
+      header: t("invocations.hook"),
+      title: (h) => h.hook,
+      cell: (h) => <span className="font-mono text-mono">{h.hook}</span>,
+    },
+    {
+      id: "scripts",
+      header: t("scripts.handled_by"),
+      className: "w-[40%]",
+      cell: (h) => (
+        <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+          {(h.handlers ?? []).map((x, i) => (
+            <EnvLink
+              // biome-ignore lint/suspicious/noArrayIndexKey: a script may handle a hook twice (priorities)
+              key={`${x.script}-${i}`}
+              to={`/scripts/${x.script}`}
+              className="inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 font-mono text-micro outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {x.script}
+              {x.canary ? (
+                <span className="text-info-foreground">{t("scripts.canary")}</span>
+              ) : null}
+            </EnvLink>
+          ))}
+        </span>
+      ),
+    },
+    {
+      id: "count",
+      header: t("scripts.handlers"),
+      numeric: true,
+      className: "w-28",
+      cell: (h) => formatNumber((h.handlers ?? []).length),
+    },
+  ];
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("scripts.hooks")}</CardTitle>
-        <CardDescription>{t("scripts.hooks_body")}</CardDescription>
-      </CardHeader>
-      <CardPanel>
-        {q.isError ? (
-          <QueryError error={q.error} />
-        ) : q.isPending ? (
-          <Skeleton className="h-16 w-full" />
-        ) : (q.data.hooks ?? []).length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("scripts.no_hooks")}</p>
-        ) : (
-          <ul className="flex flex-wrap gap-2">
-            {(q.data.hooks ?? []).map((h) => (
-              <li key={h.hook} className="rounded-md border px-2 py-1 font-mono text-xs">
-                {h.hook}{" "}
-                <span className="text-muted-foreground">
-                  ({(h.handlers ?? []).map((x) => x.script).join(", ")})
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardPanel>
-    </Card>
+    <Section title={t("scripts.hooks")} description={t("scripts.hooks_body")}>
+      {q.isError ? (
+        <QueryError error={q.error} retry={() => q.refetch()} className="" />
+      ) : (
+        <DataGrid
+          id="script-hooks"
+          label={t("scripts.hooks")}
+          columns={columns}
+          rows={q.data?.hooks}
+          loading={q.isPending}
+          rowKey={(h) => h.hook}
+          controls={false}
+          empty={
+            <p className="px-3 py-6 text-center text-muted-foreground">{t("scripts.no_hooks")}</p>
+          }
+        />
+      )}
+    </Section>
   );
 }
 
-function Settings() {
+const lines = (s: string) =>
+  s
+    .split("\n")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** Script settings (a sheet: they are rarely changed and would crowd the list). */
+function SettingsSheet({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const { project, env } = Route.useRouteContext();
-  const settings = useOpQuery<Out<"script_settings.get">>("script_settings.get", {
-    env_id: env.id,
-  });
-  const egress = useOpQuery<Out<"script_egress.get">>("script_egress.get", {
-    project_id: project.id,
-  });
+  const settings = useOpQuery<Out<"script_settings.get">>(
+    "script_settings.get",
+    { env_id: env.id },
+    { enabled: open },
+  );
+  const egress = useOpQuery<Out<"script_egress.get">>(
+    "script_egress.get",
+    { project_id: project.id },
+    { enabled: open },
+  );
   const saveRate = useOpMutation("script_settings.update", {
     onSuccess: () => toast.success(t("scripts.settings_saved")),
     onError: (e) => toast.error(e),
@@ -209,102 +429,103 @@ function Settings() {
   const [allow, setAllow] = useState<string | null>(null);
   const [deny, setDeny] = useState<string | null>(null);
   const writable = can(project, "scripts:write");
-  const lines = (s: string) =>
-    s
-      .split("\n")
-      .map((x) => x.trim())
-      .filter(Boolean);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("scripts.settings")}</CardTitle>
-        <CardDescription>{t("scripts.settings_body")}</CardDescription>
-      </CardHeader>
-      <CardPanel className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            const v = (rate ?? "").trim();
-            saveRate.mutate({ env_id: env.id, capture_ok_rate: v === "" ? null : Number(v) });
-          }}
-        >
-          <Field>
-            <FieldLabel>{t("scripts.capture_rate")}</FieldLabel>
-            <Input
-              type="number"
-              min={0}
-              max={1}
-              step={0.001}
-              value={rate ?? String(settings.data?.capture_ok_rate ?? "")}
-              onChange={(e) => setRate(e.target.value)}
-              disabled={!writable}
-            />
-            <FieldDescription>{t("scripts.capture_rate_body")}</FieldDescription>
-          </Field>
-          {writable && (
-            <div>
-              <Button type="submit" size="sm" loading={saveRate.isPending}>
-                {t("common.save")}
-              </Button>
-            </div>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetPopup className="[--sheet-w:32rem]">
+        <SheetHeader>
+          <SheetTitle>{t("scripts.settings")}</SheetTitle>
+          <SheetDescription>{t("scripts.settings_body")}</SheetDescription>
+        </SheetHeader>
+        <SheetBody className="flex flex-col gap-8">
+          {(settings.isError || egress.isError) && (
+            <QueryError error={settings.error ?? egress.error} className="" />
           )}
-        </form>
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            saveEgress.mutate({
-              project_id: project.id,
-              ...(allow !== null ? { allow_hosts: lines(allow) } : {}),
-              ...(deny !== null ? { deny_hosts: lines(deny) } : {}),
-            });
-          }}
-        >
-          <Field className="w-full">
-            <FieldLabel>{t("scripts.allow_hosts")}</FieldLabel>
-            <Textarea
-              rows={3}
-              className="font-mono text-xs"
-              value={allow ?? (egress.data?.allow_hosts ?? []).join("\n")}
-              onChange={(e) => setAllow(e.target.value)}
-              disabled={!writable}
-            />
-          </Field>
-          <Field className="w-full">
-            <FieldLabel>{t("scripts.deny_hosts")}</FieldLabel>
-            <Textarea
-              rows={3}
-              className="font-mono text-xs"
-              value={deny ?? (egress.data?.deny_hosts ?? []).join("\n")}
-              onChange={(e) => setDeny(e.target.value)}
-              disabled={!writable}
-            />
-            <FieldDescription>{t("scripts.hosts_body")}</FieldDescription>
-          </Field>
-          <div className="flex items-center gap-2 text-sm">
-            <Switch
-              checked={!!egress.data?.block_private_network}
-              disabled={!writable || egress.isPending}
-              onCheckedChange={(v) =>
-                saveEgress.mutate({ project_id: project.id, block_private_network: v })
-              }
-              aria-label={t("scripts.block_private")}
-            />
-            {t("scripts.block_private")}
-          </div>
-          {writable && (
-            <div>
-              <Button type="submit" size="sm" loading={saveEgress.isPending}>
-                {t("common.save")}
-              </Button>
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              const v = (rate ?? "").trim();
+              saveRate.mutate({ env_id: env.id, capture_ok_rate: v === "" ? null : Number(v) });
+            }}
+          >
+            <h3 className="text-section">{t("scripts.settings_env", { env: env.name })}</h3>
+            <Field>
+              <FieldLabel>{t("scripts.capture_rate")}</FieldLabel>
+              <Input
+                type="number"
+                min={0}
+                max={1}
+                step={0.001}
+                value={rate ?? String(settings.data?.capture_ok_rate ?? "")}
+                onChange={(e) => setRate(e.target.value)}
+                disabled={!writable}
+              />
+              <FieldDescription>{t("scripts.capture_rate_body")}</FieldDescription>
+            </Field>
+            {writable && (
+              <div>
+                <Button type="submit" variant="outline" size="sm" loading={saveRate.isPending}>
+                  {t("common.save")}
+                </Button>
+              </div>
+            )}
+          </form>
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              saveEgress.mutate({
+                project_id: project.id,
+                ...(allow !== null ? { allow_hosts: lines(allow) } : {}),
+                ...(deny !== null ? { deny_hosts: lines(deny) } : {}),
+              });
+            }}
+          >
+            <h3 className="text-section">{t("scripts.settings_egress")}</h3>
+            <Field className="w-full">
+              <FieldLabel>{t("scripts.allow_hosts")}</FieldLabel>
+              <Textarea
+                rows={3}
+                className="font-mono text-mono"
+                value={allow ?? (egress.data?.allow_hosts ?? []).join("\n")}
+                onChange={(e) => setAllow(e.target.value)}
+                disabled={!writable}
+              />
+            </Field>
+            <Field className="w-full">
+              <FieldLabel>{t("scripts.deny_hosts")}</FieldLabel>
+              <Textarea
+                rows={3}
+                className="font-mono text-mono"
+                value={deny ?? (egress.data?.deny_hosts ?? []).join("\n")}
+                onChange={(e) => setDeny(e.target.value)}
+                disabled={!writable}
+              />
+              <FieldDescription>{t("scripts.hosts_body")}</FieldDescription>
+            </Field>
+            <div className="flex items-center gap-2 text-body">
+              <Switch
+                checked={!!egress.data?.block_private_network}
+                disabled={!writable || egress.isPending}
+                onCheckedChange={(v) =>
+                  saveEgress.mutate({ project_id: project.id, block_private_network: v })
+                }
+                aria-label={t("scripts.block_private")}
+              />
+              {t("scripts.block_private")}
             </div>
-          )}
-        </form>
-      </CardPanel>
-      {settings.isError && <QueryError error={settings.error} />}
-    </Card>
+            {writable && (
+              <div>
+                <Button type="submit" variant="outline" size="sm" loading={saveEgress.isPending}>
+                  {t("common.save")}
+                </Button>
+              </div>
+            )}
+          </form>
+        </SheetBody>
+      </SheetPopup>
+    </Sheet>
   );
 }
 
@@ -351,17 +572,24 @@ function NewScript({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
               <Input value={name} onChange={(e) => setName(e.target.value)} required />
             </Field>
             <Field>
-              <FieldLabel>{t("scripts.slug")}</FieldLabel>
+              <FieldLabel>
+                {t("scripts.slug")}{" "}
+                <span className="font-normal text-muted-foreground">{t("scripts.optional")}</span>
+              </FieldLabel>
               <Input
                 value={slug}
                 placeholder={autoSlug}
                 onChange={(e) => setSlug(e.target.value)}
                 pattern="[a-z0-9_-]+"
+                className="font-mono"
               />
               <FieldDescription>{t("scripts.slug_body")}</FieldDescription>
             </Field>
             <Field>
-              <FieldLabel>{t("scripts.description_label")}</FieldLabel>
+              <FieldLabel>
+                {t("scripts.description_label")}{" "}
+                <span className="font-normal text-muted-foreground">{t("scripts.optional")}</span>
+              </FieldLabel>
               <Input value={description} onChange={(e) => setDescription(e.target.value)} />
             </Field>
           </DialogPanel>
