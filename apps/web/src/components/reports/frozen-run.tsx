@@ -1,6 +1,7 @@
 // A frozen report run (02 §10.9): the AI summary with its validation state, then every tile as it was at run time on
-// the dashboard's 12-column grid (no query runs: results come from the run's frozen document). Shared by the run
-// page and the public share page.
+// the dashboard's 12-column grid (no query runs: results come from the run's frozen document). Tiles size to their
+// content up to the dashboard height (a frozen run is read, not arranged). Shared by the run page and the public
+// share page.
 import { CircleAlert, CircleCheck, Sparkles, TriangleAlert } from "lucide-react";
 import type { CSSProperties } from "react";
 import { DataTable } from "@/components/charts/chart-frame";
@@ -71,7 +72,7 @@ export function NarrativePanel({
         <span className="text-meta text-muted-foreground">{t("reports.generated")}</span>
       </div>
       <div className="max-w-prose">
-        <Markdown text={narrative} />
+        <Markdown text={narrative} noLinks />
       </div>
     </Panel>
   );
@@ -80,10 +81,7 @@ export function NarrativePanel({
 /** The tiles of a frozen run on the dashboard grid. */
 export function FrozenTiles({ tiles, timeZone }: { tiles: FrozenTile[]; timeZone: string }) {
   return (
-    <div
-      className="grid grid-cols-12 lg:auto-rows-(--row)"
-      style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
-    >
+    <div className="grid grid-cols-12 items-start" style={{ gap: `${GAP_PX}px` }}>
       {tiles.map((tile) => (
         <FrozenTileView key={tile.id} tile={tile} timeZone={timeZone} />
       ))}
@@ -93,12 +91,13 @@ export function FrozenTiles({ tiles, timeZone }: { tiles: FrozenTile[]; timeZone
 
 export function FrozenTileView({ tile, timeZone }: { tile: FrozenTile; timeZone: string }) {
   const title = tile.title || tile.insight_name || "";
-  const style = { "--w": tile.w, "--h": tile.h } as CSSProperties;
+  const style = { "--w": tile.w } as CSSProperties;
   const span = cn(
     tile.type === "stat" ? "col-span-6" : "col-span-12",
-    "lg:[grid-column:span_var(--w)/span_var(--w)] lg:[grid-row:span_var(--h)/span_var(--h)]",
+    "lg:[grid-column:span_var(--w)/span_var(--w)]",
   );
   const bodyPx = tilePx(tile.h) - HEADER_PX - GAP_PX;
+  const maxBody = { maxHeight: bodyPx } as CSSProperties;
 
   if (tile.type === "stat" || (tile.type === "text" && !tile.title))
     return (
@@ -108,7 +107,7 @@ export function FrozenTileView({ tile, timeZone }: { tile: FrozenTile; timeZone:
         data-tile={tile.id}
       >
         {tile.type === "text" ? (
-          <div className="min-h-0 flex-1 overflow-auto p-4">
+          <div className="overflow-auto p-4" style={maxBody}>
             <Markdown text={tile.text ?? ""} />
           </div>
         ) : (
@@ -129,7 +128,7 @@ export function FrozenTileView({ tile, timeZone }: { tile: FrozenTile; timeZone:
         </h2>
         {tile.kind && tile.w >= 4 && <KindLabel kind={tile.kind} className="shrink-0 text-meta" />}
       </header>
-      <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+      <div className="overflow-auto px-4 pb-4" style={maxBody}>
         {tile.type === "text" ? (
           <Markdown text={tile.text ?? ""} />
         ) : (

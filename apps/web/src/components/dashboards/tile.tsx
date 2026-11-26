@@ -582,17 +582,17 @@ function SqlTileBody({
   );
 }
 
-export function Markdown({ text }: { text: string }): ReactNode {
+export function Markdown({ text, noLinks }: { text: string; noLinks?: boolean }): ReactNode {
   const [html, setHtml] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    renderMarkdown(text)
+    renderMarkdown(text, noLinks)
       .then((h) => live && setHtml(h))
       .catch(() => live && setHtml(null));
     return () => {
       live = false;
     };
-  }, [text]);
+  }, [text, noLinks]);
   if (!text.trim()) return <p className="text-muted-foreground text-sm">{t("dash.text_empty")}</p>;
   if (html === null) return <p className="whitespace-pre-wrap text-body">{text}</p>;
   return (
