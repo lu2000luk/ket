@@ -1,7 +1,9 @@
 // /scripts/$scriptId layout (08 §2.5): the script's header, live state in this env, and its sub-pages (editor,
 // versions, deployments, invocations).
+
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { Page, StatusBadge, useBase } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
@@ -108,6 +110,7 @@ function ScriptLayout() {
             </div>
           )}
         </div>
+        {s && <AgentChangeLine type="scripts" id={s.id} />}
         <nav aria-label={t("scripts.sections")} className="flex gap-1 overflow-x-auto border-b">
           {TABS.map((tab) => (
             <Link

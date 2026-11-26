@@ -1,0 +1,215 @@
+defmodule Ket.Agent.Store do
+  @moduledoc """
+  Persistence of agent runs (07 §5.1 durability, §5.17): `agent_runs` rows and their `agent_events`. A run writes at
+  step boundaries only: one transaction per batch of events plus the run's counters (`last_seq` = the last event).
+  Text is persisted as completed blocks (`text.done`), never per delta.
+
+  `messages/1` rebuilds the OpenAI Chat history a rehydrated run sends (07 §5.1 "rehydrated from the DB"): user
+  messages from `msg.user`, one assistant message per turn from its `text.done` and `tool.start` events, then that
+  turn's `tool.result` contents. A call without a result (the node died mid-step) gets an `interrupted` result, so
+  the history stays valid and no call is replayed.
+  """
+  import Ecto.Query
+
+  alias Ket.Agent.{AgentEvent, AgentRun}
+  alias Ket.{Error, Repo}
+
+  @doc "Inserts a new run."
+  @spec insert_run(map()) :: {:ok, AgentRun.t()} | {:error, term()}
+  def insert_run(attrs), do: AgentRun |> struct(attrs) |> Repo.insert()
+
+  @doc "The run `id` or nil."
+  @spec get(String.t()) :: AgentRun.t() | nil
+  def get(id) do
+    case Ket.ID.decode(id, "agr") do
+      :error -> nil
+      _ -> Repo.get(AgentRun, id)
+    end
+  end
+
+  @doc """
+  Appends `events` (`[{type, payload}]`, payload with string keys) after `run.last_seq` and applies `changes` to
+  the run, in one transaction. Returns the updated run and the stored events as API maps.
+  """
+  @spec persist(AgentRun.t(), [{String.t(), map()}], map()) :: {AgentRun.t(), [map()]}
+  def persist(run, events, changes) do
+    now = DateTime.utc_now()
+
+    rows =
+      events
+      |> Enum.with_index(run.last_seq + 1)
+      |> Enum.map(fn {{type, payload}, seq} ->
+        %{run_id: run.id, seq: seq, type: type, payload: payload, inserted_at: now}
+      end)
+
+    changes = Map.merge(changes, %{last_seq: run.last_seq + length(rows), updated_at: now})
+
+    {:ok, run} =
+      Repo.transact_write(fn ->
+        if rows != [], do: Repo.insert_all(AgentEvent, rows)
+        run |> Ecto.Changeset.change(changes) |> Repo.update()
+      end)
+
+    {run, Enum.map(rows, &view/1)}
+  end
+
+  @doc """
+  Sets a run's `title` / `shared` (the member's own fields: the run process never writes them, so its next
+  `persist/3`, which only writes what it changes, keeps them).
+  """
+  @spec update_meta(AgentRun.t(), map()) :: {:ok, AgentRun.t()} | {:error, Error.t()}
+  def update_meta(run, attrs) when map_size(attrs) == 0, do: {:ok, run}
+
+  def update_meta(run, attrs) do
+    case run |> Ecto.Changeset.change(attrs) |> Repo.update() do
+      {:ok, run} -> {:ok, run}
+      {:error, _} -> {:error, Error.new(:internal, "could not update the run")}
+    end
+  end
+
+  @doc "Events of `run_id` after `after_seq`, ascending, at most `limit`."
+  @spec events(String.t(), non_neg_integer(), pos_integer()) :: [map()]
+  def events(run_id, after_seq, limit) do
+    from(e in AgentEvent,
+      where: e.run_id == ^run_id and e.seq > ^after_seq,
+      order_by: [asc: e.seq],
+      limit: ^limit
+    )
+    |> Repo.all()
+    |> Enum.map(&view/1)
+  end
+
+  @doc "An event as the API and the channel show it: `%{seq, at (epoch ms), type, payload}`."
+  def view(e),
+    do: %{
+      seq: e.seq,
+      at: DateTime.to_unix(e.inserted_at, :millisecond),
+      type: e.type,
+      payload: e.payload
+    }
+
+  @doc "Runs of `env_id` visible in a list: the member's own (all runs with `all: true`), newest first, paged."
+  @spec list(String.t(), String.t() | nil, keyword()) ::
+          {:ok, {[AgentRun.t()], String.t() | nil}} | {:error, Error.t()}
+  def list(env_id, member_id, opts) do
+    q = from(r in AgentRun, where: r.env_id == ^env_id)
+
+    q =
+      if opts[:all],
+        do: q,
+        else: from(r in q, where: r.member_id == ^member_id or r.shared == true)
+
+    q = if opts[:status], do: from(r in q, where: r.status == ^opts[:status]), else: q
+    Repo.Page.query(q, [desc: :id], opts[:limit], opts[:after])
+  end
+
+  @doc "How many runs of `member_id` are working now (07 §5.15 concurrency)."
+  @spec active(String.t()) :: non_neg_integer()
+  def active(member_id),
+    do:
+      Repo.aggregate(
+        from(r in AgentRun, where: r.member_id == ^member_id and r.status == :running),
+        :count
+      )
+
+  @doc "The OpenAI Chat history of a run and its stored result handles, rebuilt from its events."
+  @spec history(String.t()) :: {[map()], %{String.t() => String.t()}}
+  def history(run_id) do
+    events =
+      from(e in AgentEvent, where: e.run_id == ^run_id, order_by: [asc: e.seq])
+      |> Repo.all()
+
+    results =
+      for %{type: "tool.result", payload: %{"result_ref" => ref, "stored" => s}} <- events,
+          is_binary(ref) and is_binary(s),
+          into: %{},
+          do: {ref, s}
+
+    {rebuild(events), results}
+  end
+
+  @doc false
+  # public for the tests: events (structs or maps with type/payload) to messages
+  def rebuild(events) do
+    {acc, turn} =
+      Enum.reduce(events, {[], nil}, fn e, {acc, turn} -> step(e.type, e.payload, acc, turn) end)
+
+    turn |> flush(acc) |> Enum.reverse()
+  end
+
+  # reduce state: {messages reversed, current turn | nil}; a turn is %{n, text, calls, results}
+  defp step("msg.user", %{"answer_to" => _}, acc, turn), do: {acc, turn}
+
+  defp step("msg.user", p, acc, turn),
+    do: {[user_message(p) | flush(turn, acc)], nil}
+
+  defp step(type, %{"turn" => n} = p, acc, turn)
+       when type in ["text.done", "tool.start", "tool.result"] do
+    {acc, turn} =
+      case turn do
+        %{n: ^n} -> {acc, turn}
+        _ -> {flush(turn, acc), %{n: n, text: [], calls: [], results: %{}}}
+      end
+
+    {acc, add(type, p, turn)}
+  end
+
+  defp step(_type, _p, acc, turn), do: {acc, turn}
+
+  defp add("text.done", p, t), do: %{t | text: t.text ++ [p["text"] || ""]}
+  defp add("tool.start", p, t), do: %{t | calls: t.calls ++ [p]}
+  defp add("tool.result", p, t), do: %{t | results: Map.put(t.results, p["call_id"], p)}
+
+  @doc "The user message of a `msg.user` payload; a page context is attached as a text block (07 §5.6)."
+  def user_message(p) do
+    text = p["text"] || ""
+
+    content =
+      case p["page_context"] do
+        %{} = ctx when map_size(ctx) > 0 ->
+          text <> "\n\n<page_context>" <> Jason.encode!(ctx) <> "</page_context>"
+
+        _ ->
+          text
+      end
+
+    %{"role" => "user", "content" => content}
+  end
+
+  # the finished turn's assistant message and its tool results, pushed onto the reversed list
+  defp flush(nil, acc), do: acc
+
+  defp flush(t, acc) do
+    text = Enum.join(t.text, "\n\n")
+
+    assistant =
+      %{"role" => "assistant", "content" => if(text == "", do: nil, else: text)}
+      |> then(fn m ->
+        if t.calls == [],
+          do: m,
+          else: Map.put(m, "tool_calls", Enum.map(t.calls, &call/1))
+      end)
+
+    results =
+      for c <- t.calls do
+        r = t.results[c["call_id"]]
+
+        %{
+          "role" => "tool",
+          "tool_call_id" => c["call_id"],
+          "content" =>
+            (r && r["content"]) ||
+              "interrupted: the run stopped before this call returned; it may or may not have applied"
+        }
+      end
+
+    Enum.reverse(results) ++ [assistant | acc]
+  end
+
+  defp call(p),
+    do: %{
+      "id" => p["call_id"],
+      "type" => "function",
+      "function" => %{"name" => p["tool"], "arguments" => Jason.encode!(p["input"] || %{})}
+    }
+end

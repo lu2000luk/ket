@@ -1,0 +1,76 @@
+{
+  "description": "Three OpenAI Chat answers of the dashboard agent loop (07 §5.4, #110): a read tool call (flags_list, env_id left to the run's default), then text plus a write (flags_create) that propose mode holds for approval, then the final answer after the member's next message.",
+  "source": "handwritten, 2026-11-25",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-agent-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {"id": "call_1", "type": "function", "function": {"name": "flags_list", "arguments": "{}"}}
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {"prompt_tokens": 1200, "completion_tokens": 12, "total_tokens": 1212}
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-agent-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "There are no flags yet. I will create one.",
+              "tool_calls": [
+                {
+                  "id": "call_2",
+                  "type": "function",
+                  "function": {
+                    "name": "flags_create",
+                    "arguments": "{\"key\":\"agent-flag\",\"name\":\"Agent flag\",\"value_type\":\"boolean\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {"prompt_tokens": 1300, "completion_tokens": 30, "total_tokens": 1330}
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-agent-3",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {"role": "assistant", "content": "Understood: I left the flag uncreated."},
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {"prompt_tokens": 1400, "completion_tokens": 9, "total_tokens": 1409}
+      }
+    }
+  ]
+}

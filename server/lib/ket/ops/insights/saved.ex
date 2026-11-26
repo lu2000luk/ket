@@ -102,6 +102,7 @@ defmodule Ket.Ops.Insights.Create do
     http: {:post, "/api/v1/projects/:project_id/insights"},
     risk: :write,
     toolset: :insights,
+    core: true,
     undo: {:inverse, "insights.delete"},
     examples: [
       %{
@@ -325,6 +326,7 @@ defmodule Ket.Ops.Insights.Get do
     http: {:get, "/api/v1/projects/:project_id/insights/:id"},
     risk: :read,
     toolset: :insights,
+    core: true,
     examples: [
       %{
         input: %{
@@ -407,6 +409,7 @@ defmodule Ket.Ops.Insights.List do
     http: {:get, "/api/v1/projects/:project_id/insights"},
     risk: :read,
     toolset: :insights,
+    core: true,
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", kind: "sql"},

@@ -51,6 +51,7 @@ defmodule Ket.Ops.Flags.List do
     http: {:get, "/api/v1/environments/:env_id/flags"},
     risk: :read,
     toolset: :flags,
+    core: true,
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},

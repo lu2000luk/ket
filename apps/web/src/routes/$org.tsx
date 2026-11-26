@@ -2,6 +2,7 @@ import { createFileRoute, notFound, Outlet, useMatch } from "@tanstack/react-rou
 import {
   FolderGit2,
   KeyRound,
+  PlugZap,
   ScrollText,
   Server,
   SlidersHorizontal,
@@ -84,6 +85,9 @@ function OrgNav({ org }: { org: MeOrg }) {
               {t("nav.api_keys")}
             </NavLink>
           )}
+          <NavLink href={`/${org.slug}/settings/mcp`} icon={<PlugZap aria-hidden />}>
+            {t("nav.mcp")}
+          </NavLink>
           {can(org, "audit:read") && (
             <NavLink href={`/${org.slug}/settings/audit`} icon={<ScrollText aria-hidden />}>
               {t("audit.title")}

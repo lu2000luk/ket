@@ -13,7 +13,11 @@ function Destination() {
   const { org, project, env } = Route.useRouteContext();
   const { destinationId } = Route.useParams();
   return (
-    <SettingsPage title={t("exports.destination")} description={destinationId}>
+    <SettingsPage
+      title={t("exports.destination")}
+      description={destinationId}
+      agentChange={{ type: "export_destinations", id: destinationId }}
+    >
       <DestinationDetail
         envId={env.id}
         id={destinationId}

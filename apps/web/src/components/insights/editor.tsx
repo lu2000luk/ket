@@ -5,6 +5,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, Play, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -196,6 +197,7 @@ export function InsightEditor({
           )}
         </div>
       </header>
+      {saved && <AgentChangeLine type="insights" id={saved.id} />}
 
       <Tabs value={q.kind} onValueChange={(k) => setQ((cur) => switchKind(cur, k as InsightKind))}>
         <TabsList aria-label={t("insights.kind")}>

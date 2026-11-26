@@ -181,6 +181,8 @@ These are available to both MCP and the agent. They are real Ops (`toolset: :met
 
 `ops_call` validates `input` against the target Op schema (OpenApiSpex) before anything else. Invalid input returns `invalid_input` with JSON-pointer paths, so the model can repair it.
 
+As built (Milestone F, #108): the meta-tools are the org-scoped Ops `ops.search`, `ops.describe`, `ops.call` (toolset `meta`, permission `mcp:connect`, `GET|POST /api/v1/orgs/:org_id/ops/...`), built on `Ket.Ops.Catalog` (the `Ket.Ops.Catalog.build/0` of §2.3: one MCP tool per Op with `:mcp` exposure, JSON Schema 2020-12 input from OpenApiSpex with `sensitive_inputs` removed and `org_id` optional, a deliberately loose `outputSchema` (shape only, every value nullable, because outputs are not cast against their schema and clients validate `structuredContent`), cached in `:persistent_term`; no per-scope ETS iodata cache yet). `ops.call` is `risk: :read` itself (not audited); the inner Op is authorized, gated and audited as a direct call; the `via: "ops_call"` audit marker is not recorded. MCP and `ops.call` fill `org_id` from the token and `env_id` from a single-environment token.
+
 Decided here
 - Op descriptions are English only: models handle that best and it keeps the cache prefix stable.
 
@@ -391,6 +393,8 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `docs_search` | Op `docs.search` | MCP + agent (C) | v1 | BM25 over bundled docs: `[{path, title, snippet, score}]`. |
 | `docs_read` | Op `docs.read` | MCP + agent (C) | v1 | Markdown of one page, optional `section` anchor. |
 | `script_api_lookup` | Op `docs.script_api` | MCP + agent (C) | v1 | One symbol from `@ket/script-types` with its JSDoc. |
+
+As built (Milestone F, #108): the docs Ops are `docs.search`, `docs.read`, `docs.script_api` (org-scoped, permission `mcp:connect`, toolset `docs`; MCP tool names `docs_search`, `docs_read`, `docs_script_api`), reading the release's `priv/docs` (or the checkout's `docs/` when `priv/docs` holds only its README) through `Ket.Docs` (BM25 index built on first use, kept in `:persistent_term`; `llms.txt` generated from the tree when none is bundled).
 | `agent_plan` | agent-local | agent | v1 | Replace the visible todo list (`[{id, text, status}]`). |
 | `agent_ask` | agent-local | agent | v1 | Ask the member a structured question (choices or free text). Pauses the run. |
 | `agent_remember` | agent-local | agent | v1 | Propose a project memory note (member confirms). |
@@ -485,6 +489,8 @@ Per request:
 
 This covers clients that still speak the handshake protocol, at the cost of no in-client confirmation dialogs.
 
+As built (Milestone F, #108): protocol in `Ket.MCP` (`lib/ket/mcp.ex`, `mcp/{resources,prompts,session}.ex`), transport in `KetWeb.MCP` (`lib/ket_web/mcp.ex`, per the 01 §3.1 layout) behind `KetWeb.PathDispatch`. Accepted tokens: `pat`, `sat` and OAuth `mcp` with `mcp` in `surfaces` and `mcp:connect` in scopes and grants; a `pat`/`sat` on `/mcp` is a model actor for `Ket.Ops` (`via: :mcp`: exposure, `sensitive_inputs` and the confirmation gate apply). JSON-RPC errors answer HTTP 200 except parse/invalid-request/`-32020`/`-32022` (400), 401/403 challenges and 429; 2026-07-28 requests must carry `Mcp-Method` (and `Mcp-Name` for `tools/call`, `prompts/get`, `resources/read`, `=?base64?…?=` decoded) matching the body. A compat request with no version header is treated as 2025-03-26. Compat session ids are `v1.<issued>.<hmac>` (24 h, per key), a foreign one answers 404. Not built in #108: `subscriptions/listen` (capabilities say `listChanged: false`), the tasks extension, MCP Apps, SSE responses, and the per-class rate limits of §4.12 (one per-token bucket, `config :ket, KetWeb.MCP, rate:`, default 20/s burst 60; 10/s per IP for public docs). Confirmations (§4.7) answer path C only (`confirmation_required` tool error) until #109 (built there: paths A, B and C, §4.7).
+
 `server/discover` result (shape abbreviated):
 ```json
 {"resultType":"complete",
@@ -527,9 +533,13 @@ Inputs: token scopes and restrictions, plus URL query `?toolsets=a,b` (default `
 
 `resources/list` returns only the concrete, non-templated set: `ket://projects`, `ket://script-types/index.d.ts`, `ket://docs/llms.txt`, `ket://query/reference`. Everything else goes through `resources/templates/list` plus `completion/complete` for `{env_id}`, `{scr_id}`, and `{+path}`. Resource-not-found is `-32602` (2026-07-28).
 
+As built (Milestone F, #108): each template is one read Op called as the token's actor, so the URI carries the scope id the Op needs: `ket://env/{env_id}/schema` (`sql.schema`), `ket://project/{project_id}/event-catalog` (`events.list_definitions`), `ket://env/{env_id}/flags` (`flags.list`), `ket://project/{project_id}/scripts/{id}` (`scripts.get`), `ket://project/{project_id}/insights/{id}` (`insights.get`), `ket://env/{env_id}/issues/{id}` (`issues.get`, markdown), `ket://docs/{+path}`. `completion/complete` completes `env_id`, `project_id` and `path`. Not yet: script source resources (no Op returns a source), `ket://env/{env_id}/brief` (the agent, #110), `ket://query/reference` (no such docs page yet). The docs profile and tokenless clients see only the docs resources.
+
 ### 4.6 Prompts
 
 Prompts are stored as EEx templates in `priv/agent/prompts/*.md.eex`. The agent's "quick actions" menu uses the same files.
+
+As built (Milestone F, #108): each file starts with a `---` front matter (`title:`, `description:`, `arg <name>[!]: <description>`, `!` = required) and is compiled into `Ket.MCP.Prompts` (no runtime eval; arguments are strings of at most 2000 characters, read as `args["name"]`). `investigate_issue` and `handle_data_request` also take `env_id`, `audit_tracking_plan` takes `project_id`; a test checks that every tool a prompt names exists.
 
 | Prompt | Arguments | Purpose |
 |---|---|---|
@@ -599,6 +609,8 @@ requestState = base64url_nopad( 0x01 | nonce[12] | ciphertext | tag[16] )
 ```
 Verification: GCM tag check (constant time) → `kid` = presenting token's key id → `sub` = actor member → `n` and `d` match the retried call → `exp > now` (TTL 10 min). Any failure → JSON-RPC `-32602` "invalid requestState". Key rotation: the `0x01` version byte identifies the scheme. The key is derived from the first key in `KET_ENCRYPTION_KEYS` once that keyring exists (01 §13) **[decide at kickoff: secret_key_base vs keyring]**.
 
+As built (Milestone F, #109): the matrix is `Ket.Ops`' confirm gate (no separate `ConfirmPolicy` module): `confirmation_required` carries `details.confirm = {policy, op, risk, org_id, project_id, env_id}`; policy `second_member` where a production environment's `settings.require_approval` is non-empty, `url` for egress/irreversible Ops or with org `settings.mcp.confirmation = "strict"`, else `form`; a dry run of an Op declaring `dry_run: true` passes the gate, and so does a call carrying the approved proposal (`opts[:proposal]`, also forwarded by `ops.call`; the audit row's changes name it). `Ket.MCP.Confirm` stores the proposal (`Ket.Ops.Proposals`, table `action_proposals` as in §5.17 plus `tool`: the called Op, `ops.call` wrapping the gated `op`; the agent columns are there for #110) with the dry-run output when the gated Op has one, then answers path A when the 2026-07-28 request's `_meta` client capabilities declare `elicitation.form` (or `elicitation: {}`) and the policy is `form`, path B when they declare `elicitation.url`, else path C (`confirmation_required` with `proposal_id`, `approve_url`, `policy`, `summary`, `diff`, `expires_at`). Approval URLs are `<KET_PUBLIC_URL>/approve/<prp_id>?org=<org_id>` (the dashboard page; `approve` is a reserved org slug). A pending proposal expires after 10 minutes, an approved one must be claimed within 10 minutes of its approval; claiming is `approved → applied` in one guarded `UPDATE` (single use), with the arguments digest and the member (or, for a `sat`, the key) re-checked; the outcome lands in `result`. Dashboard decisions are the human-only Ops `proposals.approve` / `proposals.reject` (a member session, no key; url/form: only the member the call was made for approves, the requester may always reject; second_member: a different member; the decider needs the gated Op's permission); `proposals.list` / `proposals.get` are readable by models (their own proposals only). A form answer for a non-form proposal counts as a URL retry; an expired or decided proposal answers `gone`. The `requestState` key is `HKDF-SHA256(KET_SECRET_KEY_BASE)` (decided: not the keyring); tamper fuzzing is a StreamData property test.
+
 ### 4.8 Long-running tools
 
 Default: Ops with `long_running: true` (exports, `scripts_test` above 200 cases, `query_sql` against the batch pool) return immediately with `{job_id: "job_…", status: "queued", poll: "jobs_get"}`. `jobs_get` returns status, progress, and the result when done. This works in every client.
@@ -652,6 +664,8 @@ Authorization code flow:
 
 Members can view and revoke grants in Settings → Connected apps (`oauth.grants_list/revoke`, human-only). Org admins can list and revoke all grants and set an **allowlist of client hosts** (`mcp.allowed_client_hosts`, default any).
 
+As built (Milestone F, #109): `Ket.OAuth` (`lib/ket/oauth.ex`, `oauth/{schemas,scopes,cimd}.ex`) behind `KetWeb.OAuth`. AS metadata also lists `revocation_endpoint_auth_methods_supported` and `response_modes_supported: ["query"]`; `client_id_metadata_document_supported` is the field name the MCP SDK reads. The consent screen's two session calls are `GET /api/v1/oauth/consent?request=` and `POST /api/v1/oauth/decision` (cookie + CSRF, like every dashboard call) instead of `POST /oauth/authorize/decision`; `GET /oauth/authorize` redirects to the SPA route `/oauth/consent?request=<sealed>` (the request is encrypted with `Plug.Crypto`, 10 min; `config :ket, KetWeb.OAuth, consent_url:` overrides the page). Bad `client_id`/`redirect_uri` are shown, never redirected; every other request error goes back with `error`, `state` and `iss`. `resource` is required on `/oauth/authorize`; a token request may repeat it. The decision takes `org_id`, `env_ids` or `project_ids` (a restriction), `read_only` and an optional `scopes` subset; scopes the member holds in no role of that org are dropped. Clients: CIMD (HTTPS URL with a path; fetched through `Ket.Egress`, no redirects, 5 s, ≤ 64 KiB; `client_name` required, logo optional; refetched after 24 h, a cached document is used for up to 7 days when the refetch fails), the built-in pre-registered `ket-cli` (loopback redirects) plus `config :ket, Ket.OAuth, clients: [...]`, and DCR (`application_type` required, `web` clients HTTPS only, ids `ket-dcr-…`, optional `client_secret_basic`/`client_secret_post` with a hashed secret; unused DCR clients holding no code or grant are swept after 90 days on each registration). Loopback redirect URIs match on any port (RFC 8252 §7.3). The access token is an `api_keys` row of kind `mcp` whose `scopes` keep the granted list and whose `grants` carry the restriction (an `owner` role grant on the chosen environments or projects, which only narrows the member's own roles, plus `mcp:connect` and `projects:read` org-wide); its audience is enforced in the key cache (kind `mcp` authenticates only on the `mcp` surface). Every refresh is a new `oauth_grants` row of the family (`aut_` = the family's first id, the grant a member sees); `oauth_codes.family_id` lets a reused code revoke its grant. Access-token revocation (RFC 7009) and grant revocation reach every node through the key cache broadcast. Connected apps are the Ops `oauth_grants.list` / `oauth_grants.revoke` (human-only; own grants, everyone's with `mcp:admin`); the org settings are `mcp_settings.get` / `mcp_settings.update` (`confirmation`, `allowed_client_hosts`; the allowlist is checked on the consent decision). The dashboard page is `/:org/settings/mcp`. Not built: member disable → token drop (no member disable yet), admin Ops over `oauth_clients`.
+
 ### 4.11 Scopes
 
 Scopes reuse permission strings (01 §4.5), with family wildcards:
@@ -661,6 +675,8 @@ Scopes reuse permission strings (01 §4.5), with family wildcards:
 - Hierarchy (spec: servers MUST honor scope hierarchies): `admin ⊃ delete ⊃ write ⊃ read`, and `deploy ⊃ write` for scripts and flags. `<resource>:*` = admin. The check is `Ket.OAuth.Scopes.covers?(granted, needed)`, a compiled lookup table.
 - Step-up: a tool needing an ungranted scope returns HTTP **403** with `WWW-Authenticate: Bearer error="insufficient_scope", scope="flags:write", resource_metadata="…"`. All scopes needed for that call are listed in one challenge (spec SHOULD).
 - PATs and SATs carry grants (permission or role × projects/envs × name pattern, 01 §4.5) and go through the same hierarchy check; a grant's `match` narrows it further for Ops that declare `resource_key`.
+- As built (Milestone F, #108): every built-in role grants `mcp:connect` (`Ket.Authz.role_grants?/2`), so any member's token may connect and reach the docs and meta tools; each other tool is its own permission check.
+- As built (Milestone F, #109): the protected resource metadata's minimal read set also has `projects:read` (`projects_list` starts every session); the `401` challenge names that set. `Ket.OAuth.Scopes` accepts every registered permission plus `<resource>:*`; the consent screen describes each as a sentence.
 
 ### 4.12 Rate limits (per token, ETS token buckets; Valkey-global when the optional Valkey is configured, OD-44)
 
@@ -675,6 +691,8 @@ Scopes reuse permission strings (01 §4.5), with family wildcards:
 | Pending proposals per token | 20 | `rate_limited` |
 | OAuth `/token` | 30/min per client+member | 429 |
 | DCR | 10/h per IP | 429 |
+
+As built (Milestone F, #109): the OAuth limits are node-local buckets (`Ket.Ingest.RateLimit.check_local/3`): DCR 10/h per IP, the token endpoint 30/min per client id (not per client+member: the member is unknown before the code or refresh token is read). The per-class tool limits and the pending-proposals cap are not built yet.
 
 These limits keep a looping or buggy client from overloading the server (R-1); they are not tenant quotas. Org admins can raise them (`mcp.limits`). Every 429 increments `ket_mcp_rate_limited_total{class}`.
 
@@ -707,6 +725,8 @@ lib/ket_web/controllers/oauth_controller.ex, well_known_controller.ex
 ```
 Tests:
 - Protocol conformance suite `test/mcp/conformance_test.exs`, driven by the official MCP TypeScript SDK client in a Node test harness (CI only; Node is allowed in CI) against a booted node, for both 2026-07-28 and 2025-11-25.
+  As built (Milestone F, #108): `server/test/ket_web/mcp_conformance_test.exs` (tag `:node`) boots a listener on port 0 and runs `packages/cli/test/mcp-conformance.test.ts` with `@modelcontextprotocol/client` 2.4.0: both eras over Streamable HTTP, both over stdio through `ket mcp`, toolsets, read-only, the docs profile and the HTTP edge cases. The protocol and transport also have ExUnit tests (`test/ket/mcp_test.exs`, `test/ket_web/mcp_test.exs`); the `requestState` fuzzing and OAuth e2e come with #109.
+  As built (Milestone F, #109): `server/test/ket_web/mcp_oauth_e2e_test.exs` (tag `:node`) runs `packages/cli/test/mcp-oauth.test.ts`: the SDK client gets a 401, discovers both metadata documents, registers through DCR, runs authorization code + PKCE (the consent is the dashboard's two session calls), calls tools, steps up on a `403 insufficient_scope` for `projects:admin`, confirms a gated call through form elicitation (MRTR, auto-fulfilled), refreshes with rotation and sees a reused refresh token revoke the family. CIMD is tested in ExUnit against a local listener (`test/ket/oauth_test.exs`; the SDK only sends HTTPS metadata URLs); confirmations and the `requestState` fuzzing in `test/ket/mcp_confirm_test.exs`; the HTTP surface in `test/ket_web/oauth_test.exs`.
 - OAuth flow e2e with a CIMD fixture server.
 - `requestState` tamper fuzzing (StreamData: bit flips, cross-user, cross-tool, expired).
 - Every Op has an MCP round-trip test generated from its `examples`.
@@ -841,6 +861,14 @@ end
 - When some calls in a turn are pending and others are already done, the done results wait. All results for that assistant turn are sent back together after the decisions (the model requires one `tool_result` per `tool_use` in the next user turn).
 - Cancellation: `agent.runs_cancel` sends `:cancel` → the run aborts the provider stream (`Ket.AI.Proxy.cancel/1` closes the HTTP/2 stream) and kills in-flight read tasks. Writes are not interrupted mid-transaction. The run ends with `cancelled`, and the partial assistant text is kept.
 
+As built (Milestone F, #110):
+- Context `Ket.Agent` (`lib/ket/agent.ex`): `Ket.Agent.Run` is one GenServer per active run registered with `:global` as `{Ket.Agent.Run, agr_id}` (in place of `Registry` + `:pg`, so a command on any node finds it), under `Ket.Agent.RunSupervisor` on every node; model calls run in `Ket.Agent.Tasks` so `agent.runs_cancel` kills them. `agent_runs` and `agent_events` as in §5.17 plus `agent_runs.pending` (what a waiting run waits on); `action_proposals`, memories, usage and subjects come with their steps.
+- Models: `ket.agent.smart`, `ket.agent.fast` and `ket.agent.small` are reserved aliases of `Ket.AI.Aliases`; unmapped, `Ket.AI.Snapshot` resolves them to `Ket.AI.AgentModels.default/2` (first usable provider in the order Anthropic, OpenAI, Gemini, OpenRouter; ids `claude-opus-5-5`/`claude-sonnet-5-5`/`claude-haiku-5-5`, `sol-6.2`/`terra-6.1`, `gemini-4-neon`/`gemini-3.8-flash`, `google/gemini-4-neon`/`openai/terra-6.1`, still **[verify]**). Settings → Agent is `agent.settings_get` / `agent.settings_update` (writes the alias env mapping; human only).
+- Call path: `Ket.AI.AgentCall.chat/4` instead of `Ket.AI.Proxy.stream/3`: an OpenAI Chat body translated per target (`Ket.AI.Translate`, lenient), targets tried in alias order, **non-streamed per turn** (the run emits `text.done` blocks, no `text.delta` yet). Each call is an `ai_requests` row via `Ket.AI.Observe.record/1` with the new `origin` / `purpose` columns written (`ket_agent`, purpose = mode); `ai_requests.list` filters by `origin` and returns `origin`/`purpose`.
+- Loop limits: 40 turns, 200 tool calls, 30 min active time, the run budget (default $2, cap $20), 3 identical calls → `stopped_limit`. Tools: agent-local `agent_plan`, `agent_ask`, `result_get` (no `ui_render`/`agent_remember` yet), meta, docs and core Ops; Op results are wrapped in `<untrusted source="op">` and results over 16 000 characters become `res_<n>` handles kept in the event row. Tool calls run sequentially (no 4-way parallel reads yet).
+- Until #111: propose-mode writes (and auto-mode D/E/I or production writes) put the run in `awaiting_approval` with `proposal.created` events; the member's next message answers them "not applied" and continues. Runs need a member credential (session, PAT, MCP token without R-19 grants); secret-key runs (`kind='api'`) are not offered yet. Titles are the first 80 characters of the first message (no `ket.agent.small` call yet).
+- Review fixes (#110): `auto` applies only W Ops with `confirm: :never` (confirm-marked ones become proposals); `<` inside `<untrusted>` data is written `<` and `result_get` pages are wrapped too; the `:agent` actor always gets PII masked (`agent.allow_pii_read` is not built yet); an `agent:admin` may read and cancel another member's run but only its own member may message it.
+
 ### 5.5 Tools offered to the model
 
 Order (stable, for caching): agent-local tools → meta-tools → docs tools → core Ops (sorted by toolset, name). Total ≤ 10k tokens is a CI-checked budget: `mix ket.agent.tool_tokens` counts with the proxy's tokenizer estimate.
@@ -924,6 +952,13 @@ Built from snapshots and one CH query (cached 1 h). The build cost is in the §9
 - If the resource changed since then (`conflict`), the undo proposal shows a three-way diff and needs manual edit.
 - `undo: :soft_delete` → `<resource>.restore` within the 30-day soft-delete window.
 - `:irreversible` Ops show "Cannot be undone" before approval.
+
+As built (Milestone F, #111):
+- A held change is an `action_proposals` row (`source: agent`, `run_id`, `call_id`, 24 h to decide) with the Op's dry run when it has one; its `proposal.created` event carries `proposal_id`, `op`, `input`, `risk`, `policy` and the undo kind (`inverse`, `soft_delete`, `none`, `irreversible`). In `auto` mode a write the Ops confirmation gate still guards (a project- or org-scoped Op counts as production there) becomes a card instead of an error.
+- Decisions are `agent.proposals_decide` (`approve` | `reject` + `note`; I-risk cards need `confirm` = the env slug), human only and the run's own member only (it reuses `Ket.Ops.Proposals.decide/5`). Approve claims the proposal and runs the Op as the agent with it (the Op's audit row carries `proposal`); each decision emits `tool.result` + `proposal.resolved`, and the run continues once no card of the turn is pending. Approve all is the panel calling it per card, stopping at the first failure. Edit (a form from the input schema) is not built.
+- Undo is `agent.proposals_undo`: the inverse `{op, input}` is stored at apply time (the inverse Op's input fields from the call's arguments, else its output; `:soft_delete` → `<resource>.restore`), runs as a new card (`undo_of`) approved by that request, and the original becomes `undone`. No three-way conflict view yet: a changed resource fails the inverse call and the card shows `undo_failed`. The model is not told about an undo.
+- A member message (or a cancel) instead of a decision withdraws the open cards (`rejected`, "answered by a message").
+- Review fixes: the applied `proposal.resolved` carries `undo_op`, `undo_input` and `undo_risk`; the card shows that call before Undo runs, and an inverse of risk destructive or irreversible needs `confirm` = the env slug (`agent.proposals_undo`). Approve all and the bare `a` key skip destructive, egress and irreversible cards (those take Shift+A); `proposal.created` carries `expires_at` and an expired card shows Expired. Quick actions and suggestions start `ask` runs. `page_context` keeps only `route`, `entity_type`, `entity_id`, `time_range`, `selection` and is dropped above 4 KB. `agent.runs_update` is REST only.
 
 ### 5.8 Planning and multi-step execution
 
@@ -1075,6 +1110,8 @@ Commands go over REST (Ops). The channel is read-only, so authz, audit, and idem
 - **History**: run list (keyset paginated) with titles generated by `ket.agent.small`.
 - **Undo** on applied proposal cards. A toast with Undo appears for 10 s after apply.
 - Accessibility: chat list `role="log"` + `aria-live="polite"` for completed blocks only, not per delta; every action reachable by keyboard.
+
+As built (Milestone F, #111): the panel is a fixed 400 px docked aside from 1024 px and a right sheet below (no resize), toggled with ⌘J / Ctrl+J and a top-bar button; open state, the panel's run per env and the Fast/Smart choice live in `localStorage` (`ket:agent:*`). The full page is `/agent` (new conversation + run history with a status filter) and `/agent/$runId` with Conversation (thread + 320 px facts: status, mode, model, cost meter against budget, tokens, turns, tool calls, times, Share), Timeline (every event with its offset and tool durations) and Audit (`audit.list` by `actor_id` = the run and `resource_id` = the run) tabs; `agent.runs_update` shares (the toggle) and renames (API only, no rename field yet). Tool cards are `<details>`; markdown is `marked` + DOMPurify without images (not micromark); the thread is not virtualized and polls `agent.events_list` every second while the run works (no channel client yet). Quick actions: "Explain this chart" on an insight and "Ask for an insight" on the insights pages start (or pre-fill) an agent run; they move to #113's NL→insight and explain Ops when those land. Not built: `@` mentions, the secure input card, reasoning summaries (no `reasoning.summary` events yet), generative UI blocks.
 
 ### 5.14 Security: prompt injection and exfiltration
 

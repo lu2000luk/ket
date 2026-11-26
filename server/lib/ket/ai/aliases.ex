@@ -5,7 +5,8 @@ defmodule Ket.AI.Aliases do
   timeouts, sticky, response cache, client-abort action). There are no env-only aliases.
 
   Reserved aliases: every project has `default` (used when a request names no model), `ket.decider` (kind
-  `decision`, §7.5) and `ket.judge` (kind `chat`: the satisfaction judge, §13.3, and the eval judge of `llm_judge` evaluators, §15.3, #168). Until first written they are virtual (listed, resolvable, not stored); `update/3` and
+  `decision`, §7.5), the agent's `ket.agent.smart`, `ket.agent.fast` and `ket.agent.small` (07 §5.2, defaults in
+  `Ket.AI.AgentModels`) and `ket.judge` (kind `chat`: the satisfaction judge, §13.3, and the eval judge of `llm_judge` evaluators, §15.3, #168). Until first written they are virtual (listed, resolvable, not stored); `update/3` and
   `set_targets/3` store them. They cannot be deleted or renamed, and the whole `ket.` prefix is refused for
   customer aliases (`invalid_input`, `details.reason = "reserved_alias"`).
 
@@ -34,6 +35,15 @@ defmodule Ket.AI.Aliases do
   @reserved %{
     "default" =>
       {:chat, "The project's default model: requests without a model use it (04 §2.2)."},
+    "ket.agent.smart" =>
+      {:chat,
+       "The dashboard agent's Smart mode (07 §5.2, OD-66). Unmapped, the first connected provider's default (Anthropic, OpenAI, Gemini, then OpenRouter)."},
+    "ket.agent.fast" =>
+      {:chat,
+       "The dashboard agent's Fast mode (07 §5.2, OD-66). Unmapped, the first connected provider's default."},
+    "ket.agent.small" =>
+      {:chat,
+       "Ket's background prose model: run titles, summaries, sub-runs (07 §5.2). Unmapped, Anthropic's Haiku or else the Fast default."},
     "ket.decider" =>
       {:decision,
        "Ket's decision model for smartDecide and ket.auto (04 §7.5). Unmapped, it uses the cheapest catalog model with json_schema among the environment's providers."},

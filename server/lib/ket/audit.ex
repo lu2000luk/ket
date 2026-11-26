@@ -23,7 +23,10 @@ defmodule Ket.Audit do
   @doc """
   A page of `org_id`'s audit log, newest first (`limit`/`after`, `Ket.Repo.Page`). Filters (nil = any): `actor_id`,
   `actor_kind`, `op` (exact, or a prefix ending in `*`, e.g. `read:*`), `resource_type`, `resource_id`,
-  `project_id`, `env_id`, `key_id`, `request_id`, `from`/`to` (`DateTime`, `to` exclusive).
+  `project_id`, `env_id`, `key_id`, `request_id`, `from`/`to` (`DateTime`, `to` exclusive). For `agent.changes_get`:
+  `env_scope` (rows of this env or project-wide), `writes: true` (no `read:*` rows) and `object: {type, id}` (the
+  object's rows; for `scripts` also rows of child Ops naming it as `script_id` in changes, e.g.
+  `script_versions.create`, `scripts.deploy`).
   """
   @spec list(String.t(), keyword(), pos_integer() | nil, String.t() | nil) ::
           {:ok, {[struct()], String.t() | nil}} | {:error, term()}
@@ -46,6 +49,24 @@ defmodule Ket.Audit do
       where(q, [e], e.op == ^op)
     end
   end
+
+  defp filter({:env_scope, env_id}, q),
+    do: where(q, [e], is_nil(e.env_id) or e.env_id == ^env_id)
+
+  defp filter({:writes, true}, q), do: where(q, [e], fragment("substr(?, 1, 5)", e.op) != "read:")
+
+  # a child Op's result has no script id (a version id, a DeployResult): its changes carry `script_id: [_, id]`
+  defp filter({:object, {"scripts", id}}, q),
+    do:
+      where(
+        q,
+        [e],
+        (e.resource_type == "scripts" and e.resource_id == ^id) or
+          fragment("((? -> 'script_id') ->> 1)", e.changes) == ^id
+      )
+
+  defp filter({:object, {type, id}}, q),
+    do: where(q, [e], e.resource_type == ^type and e.resource_id == ^id)
 
   defp filter({:from, t}, q), do: where(q, [e], e.inserted_at >= ^t)
   defp filter({:to, t}, q), do: where(q, [e], e.inserted_at < ^t)

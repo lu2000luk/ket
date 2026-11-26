@@ -10,7 +10,7 @@ defmodule Ket.Ops do
   3. `Ket.Authz.can?/3` (`forbidden`, nothing audited); an Op's `resource_key` adds the name a key grant's `match`
      is checked against (R-19); a member actor without `org_id` and `key_id` (a dashboard session) acts in the
      target's org
-  4. for `:agent`/`:mcp` actors: Ops whose `exposure` lacks that kind are refused first (`forbidden`, 07 §2.2),
+  4. for `:agent`/`:mcp` actors (and a `pat`/`sat` on `/mcp`, `via: :mcp`): Ops whose `exposure` lacks that kind are refused first (`forbidden`, 07 §2.2),
      `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
   5. the Op's `run/3` (it gets the resolved target as `opts[:target]`), then one `audit_entries` row with `sensitive_inputs` redacted (none when `run/3` returns `{:ok, result, :unchanged}`)
@@ -39,6 +39,7 @@ defmodule Ket.Ops do
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Agent,
       Ket.AI,
       Ket.Audit,
       Ket.Authz,
@@ -51,6 +52,7 @@ defmodule Ket.Ops do
       Ket.ConfigVars,
       Ket.Connectors,
       Ket.Crashes,
+      Ket.Docs,
       Ket.Error,
       Ket.Events,
       Ket.Experiments,
@@ -63,6 +65,7 @@ defmodule Ket.Ops do
       Ket.Ingest,
       Ket.Insights,
       Ket.Keys,
+      Ket.OAuth,
       Ket.Op,
       Ket.Pipelines,
       Ket.Policies,
@@ -79,7 +82,7 @@ defmodule Ket.Ops do
       Ket.Vault,
       Ket.Webhooks
     ],
-    exports: []
+    exports: [Catalog, Proposals]
 
   require Logger
 
@@ -185,6 +188,18 @@ defmodule Ket.Ops do
     Ket.Ops.AI.RateLimits.Update,
     Ket.Ops.Admin.Config,
     Ket.Ops.Admin.Health,
+    Ket.Ops.Agent.ChangesGet,
+    Ket.Ops.Agent.EventsList,
+    Ket.Ops.Agent.MessagesSend,
+    Ket.Ops.Agent.ProposalsDecide,
+    Ket.Ops.Agent.ProposalsUndo,
+    Ket.Ops.Agent.RunsCancel,
+    Ket.Ops.Agent.RunsCreate,
+    Ket.Ops.Agent.RunsGet,
+    Ket.Ops.Agent.RunsList,
+    Ket.Ops.Agent.RunsUpdate,
+    Ket.Ops.Agent.SettingsGet,
+    Ket.Ops.Agent.SettingsUpdate,
     Ket.Ops.ApprovalRequests.Approve,
     Ket.Ops.ApprovalRequests.Get,
     Ket.Ops.ApprovalRequests.List,
@@ -304,6 +319,9 @@ defmodule Ket.Ops do
     Ket.Ops.Crashes.SpoolStatus,
     Ket.Ops.Crashes.Symbolicate,
     Ket.Ops.Crashes.SymbolizerStatus,
+    Ket.Ops.Docs.Read,
+    Ket.Ops.Docs.ScriptApi,
+    Ket.Ops.Docs.Search,
     Ket.Ops.Artifacts.CreateUpload,
     Ket.Ops.Artifacts.Delete,
     Ket.Ops.Artifacts.Finalize,
@@ -321,6 +339,12 @@ defmodule Ket.Ops do
     Ket.Ops.Issues.Link,
     Ket.Ops.Issues.Trends,
     Ket.Ops.Issues.Tags,
+    Ket.Ops.OAuthGrants.List,
+    Ket.Ops.OAuthGrants.Revoke,
+    Ket.Ops.Proposals.Approve,
+    Ket.Ops.Proposals.Get,
+    Ket.Ops.Proposals.List,
+    Ket.Ops.Proposals.Reject,
     Ket.Ops.Releases.Create,
     Ket.Ops.Releases.List,
     Ket.Ops.Releases.Deploy,
@@ -522,6 +546,11 @@ defmodule Ket.Ops do
     Ket.Ops.Layers.Get,
     Ket.Ops.Layers.List,
     Ket.Ops.Layers.Update,
+    Ket.Ops.MCPSettings.Get,
+    Ket.Ops.MCPSettings.Update,
+    Ket.Ops.Meta.Call,
+    Ket.Ops.Meta.Describe,
+    Ket.Ops.Meta.Search,
     Ket.Ops.Metrics.Create,
     Ket.Ops.Metrics.Delete,
     Ket.Ops.Metrics.Get,
@@ -747,22 +776,27 @@ defmodule Ket.Ops do
     with {:ok, target} <- resolve(op.scope, input),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
-         :ok <- confirm(actor, op, target),
+         :ok <- confirm(actor, op, target, input, opts),
          {:ok, opts} <- op.module.prepare(actor, input, Keyword.put(opts, :target, target)),
          do: {:ok, Keyword.delete(opts, :target)}
   end
 
+  # models: agent and MCP tokens, and a `pat`/`sat` used on `/mcp` (07 §4.10: the same gate as `:mcp` actors)
+  defguardp model?(kind, via) when kind in [:agent, :mcp] or via == :mcp
+
   # 07 §2.2: human-only Ops (`exposure` without `:agent`/`:mcp`) are refused to models whatever the surface
-  defp check_exposure(%Actor{kind: kind}, op) when kind in [:agent, :mcp] do
-    if kind in op.exposure,
+  defp check_exposure(%Actor{kind: kind, via: via}, op) when model?(kind, via) do
+    surface = if kind == :agent, do: :agent, else: :mcp
+
+    if surface in op.exposure,
       do: :ok,
-      else: {:error, Error.new(:forbidden, "#{op.name} is not available to #{kind} actors")}
+      else: {:error, Error.new(:forbidden, "#{op.name} is not available to #{surface} actors")}
   end
 
   defp check_exposure(_actor, _op), do: :ok
 
   # 07 §2.1: a model never passes secrets
-  defp check_sensitive(%Actor{kind: kind}, op, input) when kind in [:agent, :mcp] do
+  defp check_sensitive(%Actor{kind: kind, via: via}, op, input) when model?(kind, via) do
     params = Op.params(input)
 
     case Enum.filter(op.sensitive_inputs, &Map.has_key?(params, &1)) do
@@ -813,7 +847,7 @@ defmodule Ket.Ops do
     with {:ok, target} <- resolve(op.scope, input),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
-         :ok <- confirm(actor, op, target),
+         :ok <- confirm(actor, op, target, input, opts),
          opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
          {:ok, result, changes} <- run_op(op, actor, input, opts),
          :ok <- audit(op, actor, target, result, changes, opts) do
@@ -830,8 +864,10 @@ defmodule Ket.Ops do
 
   # OD-26: without pii:read, a pii_output Op masks the values of PII-tagged keys (read fresh: a new tag applies now)
   defp pii_mask(%{pii_output: true}, actor, target) do
-    if target.project_id && not Ket.Authz.can?(actor, "pii:read", target),
-      do: target.project_id |> Ket.Events.pii_properties() |> Map.keys() |> MapSet.new()
+    # 07 §5.14 control 4: the agent always sees PII masked until org setting `agent.allow_pii_read` exists
+    if target.project_id &&
+         (actor.kind == :agent or not Ket.Authz.can?(actor, "pii:read", target)),
+       do: target.project_id |> Ket.Events.pii_properties() |> Map.keys() |> MapSet.new()
   end
 
   defp pii_mask(_op, _actor, _target), do: nil
@@ -900,19 +936,60 @@ defmodule Ket.Ops do
     do: Map.put(target, :key, {"#{m}", Map.get(input, field)})
 
   # 01 §9.3 confirm gate, 07 §4.7 matrix. Ops not scoped to an environment have no env kind: treated as production.
-  defp confirm(%Actor{kind: kind}, op, target) when kind in [:agent, :mcp] do
-    production = is_nil(target.env) or target.env.kind == :production
-
-    needed =
-      op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
-        (production and (op.risk == :write or op.confirm == :production))
-
-    if needed,
-      do: {:error, Error.new(:confirmation_required, "#{op.name} needs a human approval")},
-      else: :ok
+  # A dry run of an Op that supports one changes nothing; `opts[:proposal]` is a proposal a human approved for this
+  # Op (`Ket.Ops.Proposals.claim/3` took it for this very call).
+  defp confirm(%Actor{kind: kind, via: via}, op, target, input, opts) when model?(kind, via) do
+    cond do
+      not confirm_needed?(op, target) -> :ok
+      op.dry_run and Map.get(input, :dry_run) == true -> :ok
+      approved?(opts[:proposal], op.name) -> :ok
+      true -> {:error, confirmation(op, target)}
+    end
   end
 
-  defp confirm(_actor, _op, _target), do: :ok
+  defp confirm(_actor, _op, _target, _input, _opts), do: :ok
+
+  defp confirm_needed?(op, target) do
+    production = is_nil(target.env) or target.env.kind == :production
+
+    op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
+      (production and (op.risk == :write or op.confirm == :production))
+  end
+
+  defp approved?(%{op: name}, name), do: true
+  defp approved?(_proposal, _name), do: false
+
+  # 07 §4.7: form for reversible changes, url (approve on Ket's own page) for egress and irreversible ones or in an
+  # org with `settings.mcp.confirmation = "strict"`, a second member on a protected production environment
+  defp confirmation(op, target) do
+    env = target.env
+
+    protected =
+      env != nil and env.kind == :production and
+        List.wrap((env.settings || %{})["require_approval"]) != []
+
+    policy =
+      cond do
+        protected -> "second_member"
+        op.risk in [:egress, :irreversible] or strict?(target.org_id) -> "url"
+        true -> "form"
+      end
+
+    Error.new(:confirmation_required, "#{op.name} needs a human approval", %{
+      confirm: %{
+        policy: policy,
+        op: op.name,
+        risk: to_string(op.risk),
+        org_id: target.org_id,
+        project_id: target.project_id,
+        env_id: target.env_id
+      }
+    })
+  end
+
+  defp strict?(org_id) do
+    match?(%{settings: %{"mcp" => %{"confirmation" => "strict"}}}, Tenancy.get_org(org_id))
+  end
 
   defp run_op(op, actor, input, opts) do
     case op.module.run(actor, input, opts) do
@@ -935,13 +1012,13 @@ defmodule Ket.Ops do
   # 06 §5.9: an agent's or MCP client's read of PII-classified data is audited like a sensitive read
   defp audit(
          %{risk: :read, audit_read: false, pii_output: true} = op,
-         %{kind: kind} = actor,
+         %{kind: kind, via: via} = actor,
          target,
          result,
          changes,
          opts
        )
-       when kind in [:agent, :mcp],
+       when model?(kind, via),
        do: audit(%{op | audit_read: true}, actor, target, result, changes, opts)
 
   defp audit(%{risk: :read, audit_read: false}, _actor, _target, _result, _changes, _opts),
@@ -955,6 +1032,11 @@ defmodule Ket.Ops do
     changes =
       if opts[:approval_request],
         do: Map.put(changes, :approval_request, [nil, opts[:approval_request]]),
+        else: changes
+
+    changes =
+      if opts[:proposal],
+        do: Map.put(changes, :proposal, [nil, opts[:proposal].id]),
         else: changes
 
     attrs = %{

@@ -2,9 +2,11 @@
 // (match all/any; user property, behavior and nested cohort rules) or the id list of a static one (CSV replace or
 // append); refresh now (cohorts.materialize), size history (cohorts.size_history), members (cohorts.members) and a
 // CSV export with chosen properties (cohorts.export, every page), duplicate and delete.
+
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Download, RefreshCw, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { CsvImportDialog } from "@/components/data/csv-import";
 import { Choice, Confirm, LoadMore, PageHeader } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
@@ -121,6 +123,7 @@ function CohortPage() {
           </>
         }
       />
+      <AgentChangeLine type="cohorts" id={c.id} />
       {mat?.last_error && (
         <p role="alert" className="text-destructive-foreground text-sm">
           {t("cohort.last_error", { error: mat.last_error })}

@@ -13,7 +13,11 @@ function Webhook() {
   const { org, project, env } = Route.useRouteContext();
   const { webhookId } = Route.useParams();
   return (
-    <SettingsPage title={t("webhooks.endpoint")} description={webhookId}>
+    <SettingsPage
+      title={t("webhooks.endpoint")}
+      description={webhookId}
+      agentChange={{ type: "webhooks", id: webhookId }}
+    >
       <OutgoingWebhookDetail
         orgId={org.id}
         envId={env.id}

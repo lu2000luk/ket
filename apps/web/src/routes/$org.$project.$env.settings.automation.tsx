@@ -23,7 +23,10 @@ function AutomationSettings() {
     { enabled: can(project, "connectors:read") },
   );
   return (
-    <SettingsPage title={t("nav.automation_settings")}>
+    <SettingsPage
+      title={t("nav.automation_settings")}
+      agentChange={{ type: "script_settings", op: "script_settings.*" }}
+    >
       <Section title={t("settings.script_logging")}>
         <Loaded q={scripts}>
           {(s) => (

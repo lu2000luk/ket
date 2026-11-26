@@ -5,6 +5,7 @@
 import type { Page } from "@playwright/test";
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
 import { cssText, PRESETS, type Triple } from "../src/lib/theme-derive";
+import { AGENT_CHANGE_SHOTS, AGENT_SHOTS } from "./agent-fixtures";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -301,6 +302,9 @@ export const SHOTS: Shot[] = [
       },
     },
   },
+  ...AGENT_CHANGE_SHOTS,
+  { area: "gallery", name: "components", route: "/spike/gallery" },
+  ...AGENT_SHOTS,
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
     ["new-flag", ["New flag"]],
@@ -320,7 +324,6 @@ export const SHOTS: Shot[] = [
     ops: { "environments.list": { environments: [], next: null } },
     click: ["Create environment"],
   },
-  { area: "gallery", name: "components", route: "/spike/gallery" },
   // --- interaction states (DESIGN.md "Product philosophy" 3): open layers grow from their trigger ----------------
   {
     area: "interact",

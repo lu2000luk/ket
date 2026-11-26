@@ -23,7 +23,10 @@ function ProjectGeneral() {
   const q = useOpQuery<Schemas["Project"]>("projects.get", { project_id: project.id });
   const tz = ["UTC", ...zones().filter((z) => z !== "UTC")].map((z) => ({ value: z, label: z }));
   return (
-    <SettingsPage title={t("settings.project_general")}>
+    <SettingsPage
+      title={t("settings.project_general")}
+      agentChange={{ type: "projects", id: project.id }}
+    >
       <Section title={t("settings.project")}>
         <Loaded q={q}>
           {(p) => (

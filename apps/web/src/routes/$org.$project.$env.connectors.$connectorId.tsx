@@ -1,8 +1,10 @@
 // /connectors/$connectorId (08 §2.5, 03 §12): one connector: this env's config (URL or settings, write-only
 // credentials, mode, pool, timeouts, private network), test connection, a query console, rename, delete.
+
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   ChoiceField,
@@ -71,6 +73,7 @@ function ConnectorPage() {
           )
         }
       />
+      <AgentChangeLine type="connectors" id={c.id} />
       <Status connector={c} />
       {write && <ConfigForm connector={c} key={`${env.id}-${cfg?.version ?? 0}`} />}
       {cfg && <Console connector={c} />}

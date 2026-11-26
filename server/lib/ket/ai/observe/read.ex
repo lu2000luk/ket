@@ -17,7 +17,7 @@ defmodule Ket.AI.Observe.Read do
   tokens_cache_write_1h, reasoning_tokens, cost_micros, upstream_cost_micros, usage_estimated, latency_ms, ttft_ms,
   ket_overhead_us, attempts, finish_reason, abort_action, ingress_format, egress_format, route_reason, client,
   trace_id, log_level, log_level_source, body_key, toJSONString(properties), model_kind, units_audio_s_in,
-  units_audio_s_out, app, insured, provider_cost_micros, toString(alias_id), model_alias
+  units_audio_s_out, app, insured, provider_cost_micros, toString(alias_id), model_alias, origin, purpose
   """
 
   @filters [
@@ -29,13 +29,14 @@ defmodule Ket.AI.Observe.Read do
     {:user_id, "user_id = {user_id:UUID}", "UUID"},
     {:conversation_id, "conversation_id = {conversation_id:String}", "String"},
     {:log_level, "log_level = {log_level:String}", "String"},
-    {:app, "app = {app:String}", "String"}
+    {:app, "app = {app:String}", "String"},
+    {:origin, "origin = {origin:String}", "String"}
   ]
   @prefixes %{provider_id: "prv", key_id: "key", user_id: "usr"}
 
   @doc """
   Requests of `env_id`, newest first. `filters`: `from`/`to` (DateTime), `status`, `provider_id`,
-  `upstream_model`, `requested_model`, `key_id`, `user_id`, `conversation_id`, `log_level`, `app`, `limit` (1..200,
+  `upstream_model`, `requested_model`, `key_id`, `user_id`, `conversation_id`, `log_level`, `app`, `origin`, `limit` (1..200,
   default 50), `after`. `{:ok, %{requests: [...], next: cursor | nil}}`.
   """
   @spec list(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -588,7 +589,9 @@ defmodule Ket.AI.Observe.Read do
            insured,
            provider_cost,
            alias_id,
-           alias
+           alias,
+           origin,
+           purpose
          ],
          opts
        ) do
@@ -645,7 +648,9 @@ defmodule Ket.AI.Observe.Read do
       insured: insured == 1,
       provider_cost_micros: provider_cost,
       alias_id: enc("mdl", alias_id),
-      alias: blank(alias)
+      alias: blank(alias),
+      origin: origin,
+      purpose: blank(purpose)
     }
   end
 

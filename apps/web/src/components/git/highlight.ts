@@ -78,7 +78,10 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  * left (e.g. `javascript:` links). shortcut: no inline HTML (GitHub allows a safe subset); allow DOMPurify's
  * defaults through if READMEs need `<details>` or `<img>` tags.
  */
-export async function renderMarkdown(text: string): Promise<string> {
+export async function renderMarkdown(
+  text: string,
+  opts: { images?: boolean } = {},
+): Promise<string> {
   const [{ Marked }, { default: DOMPurify }] = await Promise.all([
     import("marked"),
     import("dompurify"),
@@ -91,5 +94,9 @@ export async function renderMarkdown(text: string): Promise<string> {
       if ((tok.type === "link" || tok.type === "image") && !safeHref(tok.href)) tok.href = "";
     },
   });
-  return DOMPurify.sanitize(await md.parse(text));
+  // the agent's text never loads remote images (07 §5.14: no exfiltration through image URLs)
+  return DOMPurify.sanitize(
+    await md.parse(text),
+    opts.images === false ? { FORBID_TAGS: ["img"] } : {},
+  );
 }

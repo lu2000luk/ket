@@ -1,9 +1,11 @@
 // /settings/git (08 §2.5, 03 §21): the project repo (clone URL, credential help), env branches (head vs
 // deployed, ahead, protected, pending request, promote), free branches, protected patterns, history, and linked
 // remotes (GitHub / Gitea / GitLab: URL, token secret, branch map, auto-deploy, sync).
+
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   ChoiceField,
@@ -62,6 +64,7 @@ function GitSettings() {
         title={t("git.title")}
         actions={<EnvLink to="/git">{t("repo.browse")}</EnvLink>}
       />
+      <AgentChangeLine type="git_settings" op="git_settings.*" />
       {!repo.data ? (
         <Skeleton className="h-40 w-full" />
       ) : (

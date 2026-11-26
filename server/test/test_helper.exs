@@ -52,5 +52,6 @@ ExUnit.start(
         do: [],
         else: [:esbuild]
       ) ++
-      if(System.find_executable("git"), do: [], else: [:git_interop])
+      if(System.find_executable("git"), do: [], else: [:git_interop]) ++
+      if(System.find_executable(System.get_env("KET_NODE_BIN", "node")), do: [], else: [:node])
 )

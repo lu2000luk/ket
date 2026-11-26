@@ -52,7 +52,11 @@ defmodule Ket.AuthzTest do
     {"analyst", "insights:read", true},
     {"analyst", "flags:write", false},
     {"analyst", "pii:read", false},
-    {"nobody", "flags:read", false}
+    {"nobody", "flags:read", false},
+    # 07 §4.11: any member may connect MCP (docs/meta tools); "member" alone still reads nothing
+    {"member", "mcp:connect", true},
+    {"viewer", "mcp:connect", true},
+    {"nobody", "mcp:connect", false}
   ]
 
   test "role matrix" do

@@ -28,7 +28,10 @@ function IngestSettings() {
     { staleTime: 0 },
   );
   return (
-    <SettingsPage title={t("nav.ingest")}>
+    <SettingsPage
+      title={t("nav.ingest")}
+      agentChange={{ type: "ingest", op: "ingest.update_settings" }}
+    >
       <Section title={t("settings.ingest_rules")}>
         <Loaded q={q}>
           {(s) => (

@@ -59,7 +59,12 @@ export function invalidateOp(qc: QueryClient, name: string, input: OpInput = {})
   return qc.invalidateQueries({
     predicate: (q) => {
       const [n, i] = q.queryKey as [unknown, OpInput | undefined];
-      if (typeof n !== "string" || resource(n) !== resource(name) || COMPUTE.has(n)) return false;
+      if (typeof n !== "string" || COMPUTE.has(n)) return false;
+      // the "Changed by the agent" line of an object goes when anyone else changes it
+      const same =
+        resource(n) === resource(name) ||
+        (n === "agent.changes_get" && i?.resource_type === resource(name));
+      if (!same) return false;
       return SCOPE_KEYS.every((k) => !i?.[k] || !input[k] || i[k] === input[k]);
     },
   });

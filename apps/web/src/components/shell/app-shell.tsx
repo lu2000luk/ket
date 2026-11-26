@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { AgentDock, AgentProvider, AgentTopBar } from "@/components/agent/panel";
 import { Breadcrumb, type Crumb, PageCrumbs } from "@/components/page";
 import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { Button } from "@/components/ui/button";
@@ -194,6 +195,7 @@ export function AppShell({
   else if (page && pathname !== base) crumbs.push({ label: page });
 
   return (
+    <AgentProvider scope={scope}>
     <div className="flex h-dvh min-w-0 bg-frame" data-env-kind={scope.env?.kind}>
       <a
         href="#main"
@@ -255,6 +257,7 @@ export function AppShell({
             )}
             <div className="flex-1 sm:hidden" />
             <div ref={setSlot} className="flex shrink-0 items-center gap-2" />
+              <AgentTopBar scope={scope} />
             {rest && <PinPage pins={pins} path={rest} fallback={page} />}
             {/* the sidebar carries search from md up; the drawer is closed by default below it */}
             <Button
@@ -276,6 +279,7 @@ export function AppShell({
           </PageCrumbs.Provider>
         </main>
       </div>
+      <AgentDock scope={scope} />
       <CommandPalette
         open={palette}
         onOpenChange={setPalette}
@@ -316,6 +320,7 @@ export function AppShell({
         scope={scope}
       />
     </div>
+    </AgentProvider>
   );
 }
 

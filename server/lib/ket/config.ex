@@ -76,6 +76,8 @@ defmodule Ket.Config do
     connectors_allow_local_files: [type: :boolean, default: false],
     storage_url: [type: :string, default: "file:///var/lib/ket/objects"],
     ai_resp_cache_mb: [type: :pos_integer, default: 256],
+    mcp_profile: [type: {:in, [:full, :docs_only]}, default: :full],
+    mcp_public_docs: [type: :boolean, default: false],
     valkey_url: [type: {:or, [:string, nil]}]
   ]
 
@@ -168,6 +170,9 @@ defmodule Ket.Config do
     {:storage_url, "KET_STORAGE_URL", :storage_url, false},
     # AI response cache (04 §8.7): L1 size per node
     {:ai_resp_cache_mb, "KET_AI_RESP_CACHE_MB", :pos_int, false},
+    # MCP (07 §4.4, OD-71): `docs-only` nodes serve only the docs profile; public docs need no token
+    {:mcp_profile, "KET_MCP_PROFILE", :mcp_profile, false},
+    {:mcp_public_docs, "KET_MCP_PUBLIC_DOCS", :bool, false},
     # optional Valkey/Redis (01 §6.2 L2): the AI response cache L2 (04 §8.7) and global AI rate limits (04 §10.3)
     {:valkey_url, "KET_VALKEY_URL", :url, false},
     # alert email (06 §2.10): smtp[s]://[user:pass@]host[:port][?from=address] (Ket.Alerts.SMTP)
@@ -395,6 +400,10 @@ defmodule Ket.Config do
   defp parse(:workerd_mode, "process"), do: {:ok, :process}
   defp parse(:workerd_mode, "nocgroup"), do: {:ok, :nocgroup}
   defp parse(:workerd_mode, _raw), do: {:error, "process or nocgroup"}
+
+  defp parse(:mcp_profile, "full"), do: {:ok, :full}
+  defp parse(:mcp_profile, "docs-only"), do: {:ok, :docs_only}
+  defp parse(:mcp_profile, _raw), do: {:error, "full or docs-only"}
 
   defp parse(:wal_fsync, "group"), do: {:ok, :group}
   defp parse(:wal_fsync, "interval_10ms"), do: {:ok, :interval_10ms}

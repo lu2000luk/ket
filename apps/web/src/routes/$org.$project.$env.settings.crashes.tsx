@@ -6,6 +6,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BellRing, RefreshCw } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { GroupingRules, ReportFilterCard } from "@/components/crashes/crash-settings";
 import { PageHeader } from "@/components/page";
 import { NoAccess, QueryError } from "@/components/states";
@@ -54,6 +55,7 @@ function CrashSettingsPage() {
           )
         }
       />
+      <AgentChangeLine type="crash_settings" op="crash_settings.*" />
       <Limits envId={env.id} editable={can(project, "crashes:admin")} />
       <ReportFilterCard envId={env.id} editable={can(project, "crashes:admin")} />
       {can(project, "issues:read") && (
