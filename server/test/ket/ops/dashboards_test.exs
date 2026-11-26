@@ -130,4 +130,74 @@ defmodule Ket.Ops.DashboardsTest do
                "layout" => [%{"id" => "b"}, %{"id" => "a"}]
              })
   end
+
+  test "expected_updated_at refuses a write over a newer change", c do
+    {:ok, %{id: id, updated_at: read_at}} = run(c, "dashboards.create", %{"name" => "D"})
+
+    {:ok, _} =
+      run(c, "dashboards.add_tile", %{"id" => id, "tile" => %{"type" => "text", "text" => "x"}})
+
+    assert {:error, %Error{code: :conflict}} =
+             run(c, "dashboards.update", %{
+               "id" => id,
+               "tiles" => [],
+               "expected_updated_at" => DateTime.to_iso8601(read_at)
+             })
+
+    {:ok, %{updated_at: now, tiles: [_]}} = run(c, "dashboards.get", %{"id" => id})
+
+    assert {:ok, %{name: "E"}} =
+             run(c, "dashboards.update", %{
+               "id" => id,
+               "name" => "E",
+               "expected_updated_at" => DateTime.to_iso8601(now)
+             })
+  end
+
+  test "a tile viz is capped", c do
+    {:ok, %{id: id}} = run(c, "dashboards.create", %{"name" => "D"})
+
+    big = %{
+      "type" => "insight",
+      "insight_id" => c.ins,
+      "viz" => %{"x" => String.duplicate("a", 5000)}
+    }
+
+    assert {:error, %Error{code: :invalid_input}} =
+             run(c, "dashboards.add_tile", %{"id" => id, "tile" => big})
+  end
+
+  test "another project's dashboards and insights are out of reach", c do
+    {:ok, other} = Tenancy.create_project(%{org_id: c.actor.org_id, slug: "other", name: "Other"})
+
+    Repo.insert!(%ProjectGrant{
+      project_id: other.id,
+      member_id: c.actor.id,
+      role: "project_admin"
+    })
+
+    {:ok, %{id: id}} = run(c, "dashboards.create", %{"name" => "D"})
+    in_other = &Ops.run(&1, c.actor, Map.put(&2, "project_id", other.id))
+
+    assert {:error, %Error{code: :not_found}} = in_other.("dashboards.get", %{"id" => id})
+
+    assert {:error, %Error{code: :invalid_input}} =
+             in_other.("dashboards.create", %{
+               "name" => "X",
+               "tiles" => [%{"type" => "insight", "insight_id" => c.ins}]
+             })
+  end
+
+  test "a viewer reads but cannot write", c do
+    {:ok, %{id: id}} = run(c, "dashboards.create", %{"name" => "D"})
+    mem = Repo.insert!(%Member{email: "v#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%ProjectGrant{project_id: c.p.id, member_id: mem.id, role: "viewer"})
+    viewer = %{c.actor | id: mem.id}
+    as_viewer = &Ops.run(&1, viewer, Map.put(&2, "project_id", c.p.id))
+
+    assert {:ok, _} = as_viewer.("dashboards.get", %{"id" => id})
+
+    assert {:error, %Error{code: :forbidden}} =
+             as_viewer.("dashboards.update", %{"id" => id, "name" => "X"})
+  end
 end

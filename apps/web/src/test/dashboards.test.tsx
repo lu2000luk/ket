@@ -210,6 +210,33 @@ describe("a dashboard", () => {
     );
   });
 
+  it("edits a text tile from a fresh read, conditional on its updated_at", async () => {
+    let reads = 0;
+    const later = "2026-11-22T11:00:00Z";
+    const api = apiWith({
+      // the second read sees a tile another member added after the page loaded
+      "dashboards.get": () =>
+        ++reads === 1
+          ? dashboard([TILES[2]])
+          : { ...dashboard([TILES[2], TILES[0]]), updated_at: later },
+      "dashboards.update": (input) => dashboard(input.tiles as never),
+    });
+    const r = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
+    await r.user.click(await r.findByRole("button", { name: "Actions for Notes" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Edit text" }));
+    const dlg = await r.findByRole("dialog");
+    const text = within(dlg).getByRole("textbox", { name: "Text" });
+    await r.user.clear(text);
+    await r.user.type(text, "Changed");
+    await r.user.click(within(dlg).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "dashboards.update")?.input).toMatchObject({
+        expected_updated_at: later,
+        tiles: [{ id: "t_text", text: "Changed" }, { id: "t_stat" }],
+      }),
+    );
+  });
+
   it("refreshes every tile and saves the range as the default", async () => {
     const api = apiWith({
       "dashboards.get": () => dashboard([TILES[1]]),
@@ -224,6 +251,25 @@ describe("a dashboard", () => {
     await r.user.click(r.getByRole("button", { name: /^Time range Last 30 days/ }));
     await r.user.click(await r.findByRole("menuitemradio", { name: "Last 7 days" }));
     await waitFor(() => expect(r.router.state.location.search).toMatchObject({ range: "7d" }));
+    await r.user.click(await r.findByRole("button", { name: "Save as default" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "dashboards.variables_update")?.input).toEqual({
+        project_id: "prj_app",
+        id: "dsh_1",
+        variables: { range: "7d" },
+      }),
+    );
+  });
+
+  it("drops a custom date_from/date_to when saving a range", async () => {
+    const vars = { range: "30d", date_from: "2026-01-01", date_to: "2026-01-31" };
+    const api = apiWith({
+      "dashboards.get": () => dashboard([TILES[2]], vars),
+      "dashboards.variables_update": (input) => dashboard([TILES[2]], input.variables as never),
+    });
+    const r = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
+    await r.user.click(await r.findByRole("button", { name: /^Time range Last 30 days/ }));
+    await r.user.click(await r.findByRole("menuitemradio", { name: "Last 7 days" }));
     await r.user.click(await r.findByRole("button", { name: "Save as default" }));
     await waitFor(() =>
       expect(api.calls.find((c) => c.name === "dashboards.variables_update")?.input).toEqual({

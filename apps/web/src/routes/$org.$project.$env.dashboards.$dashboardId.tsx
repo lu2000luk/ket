@@ -16,7 +16,7 @@ import {
   Trash2,
   Type,
 } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
 import { isRange, RANGES, type Range, useRange } from "@/components/filter-bar";
@@ -40,7 +40,7 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { opQuery, useOpMutation, useOpQuery } from "@/lib/api";
+import { opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import {
   type Dashboard,
   type DashboardVariables,
@@ -89,6 +89,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
   const navigate = useNavigate();
   const search = Route.useSearch();
   const qc = useQueryClient();
+  const api = useApi();
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const canWrite = can(project, "insights:write");
   const [range, setRange] = useRange(savedRange(d.variables));
@@ -106,21 +107,34 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
   const byId = new Map((insights.data?.insights ?? []).map((i) => [i.id, i]));
   const key = getKey(project.id, d.id);
 
-  // optimistic: the grid moves at once, a failed save puts the old dashboard back
-  const put = (next: Dashboard) => qc.setQueryData(key, next);
+  // optimistic: the grid moves at once; a failed save refetches the server's dashboard. Layout saves run one at a
+  // time (the latest pending layout goes next) and in-flight reads are cancelled, so a late response or refetch
+  // never moves tiles back over a newer optimistic state.
+  const put = (next: Dashboard) => {
+    void qc.cancelQueries({ queryKey: key });
+    qc.setQueryData(key, next);
+  };
   const onSaved = (saved: Dashboard) => put(saved);
+  const refetch = () => void qc.invalidateQueries({ queryKey: key });
+  const pendingLayout = useRef<{ busy: boolean; next?: Tile[] }>({ busy: false });
+  const sendLayout = (tiles: Tile[]) => {
+    pendingLayout.current = { busy: true };
+    void qc.cancelQueries({ queryKey: key });
+    layout.mutate({ project_id: project.id, id: d.id, layout: layoutOf(tiles) });
+  };
   const layout = useOpMutation<Dashboard>("dashboards.layout_update", {
-    onSuccess: onSaved,
-    onError: (e) => {
-      put(d);
-      toast.error(e);
+    onError: (e) => toast.error(e),
+    onSettled: (_saved, err) => {
+      const next = pendingLayout.current.next;
+      pendingLayout.current = { busy: false };
+      if (next) sendLayout(next);
+      else if (err) refetch();
     },
   });
   const addTile = useOpMutation<Dashboard>("dashboards.add_tile", { onSuccess: onSaved });
   const removeTile = useOpMutation<Dashboard>("dashboards.remove_tile", {
-    onSuccess: onSaved,
     onError: (e) => {
-      put(d);
+      refetch();
       toast.error(e);
     },
   });
@@ -142,7 +156,8 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
 
   const relayout = (tiles: Tile[]) => {
     put({ ...d, tiles });
-    layout.mutate({ project_id: project.id, id: d.id, layout: layoutOf(tiles) });
+    if (pendingLayout.current.busy) pendingLayout.current.next = tiles;
+    else sendLayout(tiles);
   };
   const remove = (tile: Tile, index: number) => {
     put({ ...d, tiles: d.tiles.filter((x) => x.id !== tile.id) });
@@ -214,6 +229,9 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                     // an unset interval is left out of the JSON: the saved default goes back to auto
                     variables: {
                       ...d.variables,
+                      // the saved range replaces a custom date_from/date_to written through the API
+                      date_from: undefined,
+                      date_to: undefined,
                       range,
                       interval,
                       filters: filters.length ? filters : undefined,
@@ -354,17 +372,28 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         onSave={async ({ title, text }) => {
           const editing = typeof dialog === "object" && dialog ? dialog.text : null;
           const tile = { type: "text", text, ...(title ? { title } : {}) };
+          // the edit rewrites the whole tile list: build it from a fresh read and make the write conditional on
+          // it, so a tile another member added or removed meanwhile is not lost (a race fails with conflict)
+          const editText = async (t: Tile) => {
+            const fresh = await qc.fetchQuery({
+              ...opQuery<Dashboard>(api, "dashboards.get", { project_id: project.id, id: d.id }),
+              staleTime: 0,
+            });
+            return update.mutateAsync({
+              project_id: project.id,
+              id: d.id,
+              expected_updated_at: fresh.updated_at,
+              tiles: fresh.tiles.map((x) =>
+                x.id === t.id ? { ...x, ...tile, title: title || undefined } : x,
+              ),
+            });
+          };
           await (editing
-            ? update.mutateAsync({
-                project_id: project.id,
-                id: d.id,
-                tiles: d.tiles.map((x) =>
-                  x.id === editing.id ? { ...x, ...tile, title: title || undefined } : x,
-                ),
-              })
+            ? editText(editing)
             : addTile.mutateAsync({ project_id: project.id, id: d.id, tile, index: 0 })
           ).catch((e) => {
             toast.error(e);
+            refetch();
             throw e;
           });
         }}

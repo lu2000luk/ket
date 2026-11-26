@@ -167,11 +167,13 @@ export function NumberField({
   min,
   max,
   step,
+  placeholder,
   hideLabel,
   className,
 }: {
   label: string;
   value: number | null | undefined;
+  placeholder?: string;
   onChange: (v: number | undefined) => void;
   min?: number;
   max?: number;
@@ -188,6 +190,7 @@ export function NumberField({
         min={min}
         max={max}
         step={step}
+        placeholder={placeholder}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
       />
