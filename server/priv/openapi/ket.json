@@ -122826,8 +122826,13 @@
                       "body_retention_days": 30,
                       "drain_max_ms": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "files_retention_days": null,
                       "log_level": "metadata",
-                      "redact_patterns": []
+                      "media_max_bytes": 536870912,
+                      "media_retention_days": 30,
+                      "redact_patterns": [],
+                      "store_media": false,
+                      "video_job_ttl_min": 120
                     }
                   }
                 },
@@ -123008,8 +123013,13 @@
                       "body_retention_days": 30,
                       "drain_max_ms": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "files_retention_days": null,
                       "log_level": "full",
-                      "redact_patterns": []
+                      "media_max_bytes": 536870912,
+                      "media_retention_days": 30,
+                      "redact_patterns": [],
+                      "store_media": false,
+                      "video_job_ttl_min": 120
                     }
                   }
                 },
