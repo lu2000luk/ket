@@ -22,6 +22,7 @@ export const settingsF = {
   "settings.joined": "Joined",
   "settings.member_actions": "Actions for {name}",
   "settings.edit_roles": "Edit roles",
+  "settings.owner_only": "Only an owner can change an owner",
   "settings.remove_member": "Remove from organization",
   "settings.members_count": "{n} members",
   "settings.search_members": "Search members",

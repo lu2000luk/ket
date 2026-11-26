@@ -61,6 +61,9 @@ function Members() {
   const [editing, setEditing] = useState<Member | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const manage = can(org, "members:write");
+  // members.update/remove refuse any change touching an owner unless the actor is an owner (Rules.owner_ok)
+  const ownerMe = org.role === "owner";
+  const editable = (m: Member) => manage && (ownerMe || m.role !== "owner");
   const projects = new Map(org.projects.map((p) => [p.id, p.name]));
   const all = q.data?.members ?? [];
   const rows = all.filter(
@@ -154,6 +157,7 @@ function Members() {
       header: <span className="sr-only">{t("security.actions")}</span>,
       label: t("security.actions"),
       hideable: false,
+      sticky: true,
       className: "w-10",
       cell: (m) =>
         manage && (
@@ -170,8 +174,12 @@ function Members() {
               <MoreHorizontal aria-hidden />
             </MenuTrigger>
             <MenuPopup align="end">
-              <MenuItem onClick={() => setEditing(m)}>{t("settings.edit_roles")}</MenuItem>
-              {can(org, "members:delete") && m.id !== me.member.id && (
+              {editable(m) ? (
+                <MenuItem onClick={() => setEditing(m)}>{t("settings.edit_roles")}</MenuItem>
+              ) : (
+                <MenuItem disabled>{t("settings.owner_only")}</MenuItem>
+              )}
+              {editable(m) && can(org, "members:delete") && m.id !== me.member.id && (
                 <MenuItem variant="destructive" onClick={() => setRemoving(m)}>
                   {t("settings.remove_member")}
                 </MenuItem>
@@ -205,7 +213,13 @@ function Members() {
           rows={q.data ? rows : undefined}
           loading={q.isPending}
           rowKey={(m) => m.id ?? m.email ?? ""}
-          onOpen={manage ? setEditing : undefined}
+          onOpen={
+            manage
+              ? (m) => {
+                  if (editable(m)) setEditing(m);
+                }
+              : undefined
+          }
           toolbar={
             <FilterBar
               filters={[
@@ -249,19 +263,34 @@ function Members() {
           }
         />
       )}
-      {editing && <EditSheet org={org} member={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <EditSheet org={org} ownerMe={ownerMe} member={editing} onClose={() => setEditing(null)} />
+      )}
       {removing && <RemoveDialog org={org} member={removing} onClose={() => setRemoving(null)} />}
     </SettingsPage>
   );
 }
 
-function EditSheet({ org, member, onClose }: { org: MeOrg; member: Member; onClose: () => void }) {
+function EditSheet({
+  org,
+  ownerMe,
+  member,
+  onClose,
+}: {
+  org: MeOrg;
+  ownerMe: boolean;
+  member: Member;
+  onClose: () => void;
+}) {
   const [role, setRole] = useState(member.role ?? "member");
   const [grants, setGrants] = useState<Record<string, string>>(() =>
     Object.fromEntries((member.grants ?? []).map((g) => [g.project_id ?? "", g.role ?? ""])),
   );
   const save = useSave("members.update", onClose);
-  const roleItems = ORG_ROLES.map((r) => ({ value: r, label: roleLabel(r) }));
+  const roleItems = ORG_ROLES.filter((r) => ownerMe || r !== "owner").map((r) => ({
+    value: r,
+    label: roleLabel(r),
+  }));
   const projectItems = [
     { value: "", label: t("settings.no_project_role") },
     ...PROJECT_ROLES.map((r) => ({ value: r, label: roleLabel(r) })),

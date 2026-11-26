@@ -472,6 +472,36 @@ describe("members", () => {
     );
   });
 
+  it("an admin cannot edit an owner nor offer the owner role", async () => {
+    const admin = me({
+      orgs: [
+        {
+          ...org("acme", [project("app", envs(), ADMIN)], "admin"),
+          permissions: ["members:read", "members:write", "members:delete"],
+        },
+      ],
+    });
+    const a = api(admin, {
+      "members.list": () => ({
+        members: [{ ...grace, id: "mem_3", name: "Olive", role: "owner" }, grace],
+        next: null,
+      }),
+    });
+    const { findByRole, queryByRole, user } = renderRoute("/acme/settings/members", { api: a });
+    await user.click(await findByRole("button", { name: "Actions for Olive" }));
+    const item = await findByRole("menuitem", { name: "Only an owner can change an owner" });
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(queryByRole("menuitem", { name: "Remove from organization" })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    await user.click(await findByRole("button", { name: "Actions for Grace Hopper" }));
+    await user.click(await findByRole("menuitem", { name: "Edit roles" }));
+    const sheet = await findByRole("dialog");
+    await user.click(within(sheet).getByRole("combobox", { name: "Org role" }));
+    expect(await findByRole("option", { name: "Admin" })).toBeTruthy();
+    expect(queryByRole("option", { name: "Owner" })).toBeNull();
+  });
+
   it("shows no row actions without members:write", async () => {
     const a = api(adminMe(ADMIN, ["members:read"]), {
       "members.list": () => ({ members: [grace], next: null }),
@@ -569,7 +599,7 @@ describe("instance admin", () => {
     cluster: { nodes: ["ket@n1"], roles: { api: ["ket@n1"] } },
     ready: false,
     checks: { app_db: "ok", clickhouse: "down" },
-    details: { clickhouse: "timeout" },
+    details: { app_db: { latency_ms: 3, pool: "4/4" }, clickhouse: "timeout" },
     queues: [
       { queue: "default", available: 4, scheduled: 0, executing: 1, retryable: 0, discarded: 2 },
     ],
@@ -594,9 +624,9 @@ describe("instance admin", () => {
 
     const r2 = renderRoute("/admin/health", { api: a });
     expect(await r2.findByRole("heading", { name: "Not ready" })).toBeTruthy();
-    expect(
-      within(await r2.findByRole("table", { name: "Readiness checks" })).getByText('"timeout"'),
-    ).toBeTruthy();
+    const checks = await r2.findByRole("table", { name: "Readiness checks" });
+    expect(within(checks).getByText("timeout")).toBeTruthy();
+    expect(within(checks).getByText("latency 3 ms, pool 4/4")).toBeTruthy();
     r2.unmount();
 
     const r3 = renderRoute("/admin/queues", { api: a });

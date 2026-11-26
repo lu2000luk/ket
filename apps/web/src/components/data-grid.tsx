@@ -36,6 +36,8 @@ export interface Column<T> {
   defaultHidden?: boolean;
   /** width or min-width classes for the column cells */
   className?: string;
+  /** pinned to the end edge while the grid scrolls sideways (row actions stay reachable on narrow screens) */
+  sticky?: boolean;
 }
 
 type Density = "comfortable" | "compact";
@@ -244,6 +246,7 @@ export function DataGrid<T>({
                     "sticky top-0 z-10 h-8 whitespace-nowrap border-b bg-muted px-3 font-medium text-micro text-muted-foreground",
                     c.numeric ? "text-end" : "text-start",
                     c === shown[0] && "min-w-48",
+                    c.sticky && "end-0 z-20",
                     c.className,
                   )}
                 >
@@ -319,6 +322,8 @@ export function DataGrid<T>({
                               ? // the name column takes the free width and truncates inside it
                                 "w-full min-w-48 max-w-0 truncate font-medium"
                               : "max-w-80 truncate",
+                          c.sticky &&
+                            "sticky end-0 bg-card [tr:hover>&]:bg-muted [tr:focus-visible>&]:bg-muted",
                           c.className,
                         )}
                       >

@@ -4,9 +4,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { KeysManager } from "@/components/keys/keys-manager";
 import { Page, PageHeader, Section } from "@/components/page";
-import { EmptyState, NoAccess } from "@/components/states";
+import { EmptyState } from "@/components/states";
 import { t } from "@/lib/i18n";
-import { can } from "@/lib/session";
 
 export const Route = createFileRoute("/account/tokens")({ component: Tokens });
 
@@ -18,18 +17,8 @@ function Tokens() {
       {me.orgs.length === 0 && <EmptyState title={t("keys.no_orgs")} />}
       {me.orgs.map((org) => (
         <Section key={org.id} title={org.name}>
-          {can(org, "keys:read") ? (
-            <KeysManager
-              scope={{
-                mode: "account",
-                org,
-                memberId: me.member.id,
-                canWrite: can(org, "keys:write"),
-              }}
-            />
-          ) : (
-            <NoAccess description={t("keys.tokens_no_access")} />
-          )}
+          {/* every member manages its own pats without keys:* (Op self_service?); the server enforces it */}
+          <KeysManager scope={{ mode: "account", org, memberId: me.member.id, canWrite: true }} />
         </Section>
       ))}
     </Page>

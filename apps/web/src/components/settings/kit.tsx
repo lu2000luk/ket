@@ -248,7 +248,8 @@ export function useSave<T = unknown>(
       if (message) toast.success(message);
       // names, slugs and environments shown by the shell come from /me; refetched before `done` so a navigation to
       // a renamed slug finds it (route guards read the cached /me)
-      if (/^(orgs|projects|environments)\./.test(name))
+      // members.*: demoting yourself changes the permissions the shell reads from /me
+      if (/^(orgs|projects|environments|members)\./.test(name))
         await qc.refetchQueries({ queryKey: ["me"] });
       done?.(data);
     },
@@ -725,9 +726,13 @@ export function ShownOnce({ label, secret }: { label: string; secret: string }) 
         <Button
           size="sm"
           variant="outline"
-          onClick={() => {
-            void navigator.clipboard?.writeText(secret);
-            toast.success(t("settings.copied"));
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(secret);
+              toast.success(t("settings.copied"));
+            } catch {
+              toast.error(new Error(t("keys.copy_failed")));
+            }
           }}
         >
           {t("settings.copy")}

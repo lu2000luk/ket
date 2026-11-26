@@ -218,8 +218,21 @@ export function Health({ orgId }: { orgId: string }) {
   );
 }
 
-const detail = (h: Health, name: string) =>
-  h.details?.[name] === undefined ? undefined : JSON.stringify(h.details[name]);
+/** A check's detail as words: `{"latency_ms":3,"pool":"4/4"}` reads "latency 3 ms, pool 4/4". */
+function detail(h: Health, name: string): string | undefined {
+  const d: unknown = h.details?.[name];
+  if (d === undefined || d === null) return undefined;
+  if (typeof d !== "object" || Array.isArray(d))
+    return typeof d === "string" ? d : JSON.stringify(d);
+  return Object.entries(d)
+    .map(([k, v]) => {
+      const text = typeof v === "object" ? JSON.stringify(v) : String(v);
+      return k.endsWith("_ms")
+        ? `${k.slice(0, -3)} ${text} ms`
+        : `${k.replaceAll("_", " ")} ${text}`;
+    })
+    .join(", ");
+}
 
 const QUEUE_STATES = ["available", "scheduled", "executing", "retryable", "discarded"] as const;
 type QueueRow = NonNullable<Health["queues"]>[number];
