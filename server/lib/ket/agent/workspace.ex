@@ -17,6 +17,8 @@ defmodule Ket.Agent.Workspace do
   def text(%{"kind" => "scratch"} = ws) do
     lang = if ws["lang"] == "js", do: "js", else: "ts"
     writes = ws["allow_writes"] == true
+    source = ws["source"] || ""
+    f = fence(source)
 
     """
     <workspace kind="scratch" lang="#{lang}">
@@ -29,9 +31,9 @@ defmodule Ket.Agent.Workspace do
     run it again (at most 5 runs), then say what the scratch does and what it returned.
     #{writes_rule(writes)}
     Current source:
-    ```#{lang}
-    #{ws["source"] || ""}
-    ```
+    #{f}#{lang}
+    #{source}
+    #{f}
     </workspace>
     """
   end
@@ -60,6 +62,17 @@ defmodule Ket.Agent.Workspace do
   end
 
   def text(_ws), do: nil
+
+  # a fence longer than any backtick run in `body`, so pasted text cannot close the block early
+  defp fence(body) do
+    longest =
+      ~r/`+/
+      |> Regex.scan(to_string(body))
+      |> Enum.map(&byte_size(hd(&1)))
+      |> Enum.max(fn -> 0 end)
+
+    String.duplicate("`", max(3, longest + 1))
+  end
 
   defp context_arg(%{"context" => %{"kind" => k, "id" => id}})
        when is_binary(k) and is_binary(id),

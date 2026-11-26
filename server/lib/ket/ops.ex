@@ -1002,7 +1002,7 @@ defmodule Ket.Ops do
   # Op (`Ket.Ops.Proposals.claim/3` took it for this very call).
   defp confirm(%Actor{kind: kind, via: via}, op, target, input, opts) when model?(kind, via) do
     cond do
-      not confirm_needed?(op, target) -> :ok
+      not confirm_needed?(op, target, input) -> :ok
       op.dry_run and Map.get(input, :dry_run) == true -> :ok
       approved?(opts[:proposal], op.name) -> :ok
       true -> {:error, confirmation(op, target)}
@@ -1011,10 +1011,12 @@ defmodule Ket.Ops do
 
   defp confirm(_actor, _op, _target, _input, _opts), do: :ok
 
-  defp confirm_needed?(op, target) do
+  defp confirm_needed?(op, target, input) do
     production = if is_nil(target.env), do: not op.inert, else: target.env.kind == :production
 
-    op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
+    # a scratch run is a read Op, but with allow_writes its script may change anything the member may (08 §13)
+    (op.name == "scripts.scratch_run" and Map.get(input, :allow_writes) == true) or
+      op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
       (production and (op.risk == :write or op.confirm == :production))
   end
 

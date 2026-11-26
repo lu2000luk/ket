@@ -539,7 +539,7 @@ export function Scratchpad({
           </p>
         )}
         {/* capped: a vh-only height grows without end in a tall window */}
-        <div className="h-[55vh] max-h-[36rem] min-h-64">
+        <div className="h-[40vh] max-h-[36rem] min-h-60 lg:h-[55vh] lg:min-h-64">
           <CodeEditor
             root={`scratch/${env.id}`}
             path={lang === "js" ? "scratch.js" : "scratch.ts"}

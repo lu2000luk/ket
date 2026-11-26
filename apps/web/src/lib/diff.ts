@@ -46,7 +46,7 @@ export function lineDiff(a: string, b: string): string[] {
 
 export interface FileDiff {
   path: string;
-  status: "added" | "changed";
+  status: "added" | "changed" | "deleted";
   added: number;
   removed: number;
   /** unified text: `@@ -a,b +c,d @@` headers and the lines of each hunk */
@@ -84,17 +84,17 @@ export function hunks(lines: string[], context = 3): string {
   return out.join("\n");
 }
 
-/** What applying `next` to the buffer `base` changes, file by file (only the files `next` names). */
+/** What replacing the buffer `base` with the complete files `next` changes, file by file (missing = deleted). */
 export function filesDiff(base: Record<string, string>, next: Record<string, string>): FileDiff[] {
   const out: FileDiff[] = [];
-  for (const path of Object.keys(next).sort()) {
+  for (const path of [...new Set([...Object.keys(base), ...Object.keys(next)])].sort()) {
     const before = base[path];
     const after = next[path];
     if (before === after) continue;
-    const lines = lineDiff(before ?? "", after);
+    const lines = lineDiff(before ?? "", after ?? "");
     out.push({
       path,
-      status: before === undefined ? "added" : "changed",
+      status: before === undefined ? "added" : after === undefined ? "deleted" : "changed",
       added: lines.filter((l) => l[0] === "+").length,
       removed: lines.filter((l) => l[0] === "-").length,
       unified: hunks(lines),

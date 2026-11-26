@@ -148,10 +148,12 @@ defmodule Ket.Scripts.Scratch do
   @doc false
   def start_child(args), do: DynamicSupervisor.start_child(__MODULE__.Sup, {Run, args})
 
-  # OD-26: a caller without pii:read sees PII-tagged values masked in what the bridge answers the run
+  # OD-26: a caller without pii:read sees PII-tagged values masked in what the bridge answers the run; a model
+  # (agent, MCP) always does (07 §5.14)
   defp pii_mask(actor, target) do
-    unless Authz.can?(actor, "pii:read", Map.take(target, [:org_id, :project_id, :env_id])),
-      do: target.project_id |> Ket.Events.pii_properties() |> Map.keys() |> MapSet.new()
+    if Actor.model?(actor) or
+         not Authz.can?(actor, "pii:read", Map.take(target, [:org_id, :project_id, :env_id])),
+       do: target.project_id |> Ket.Events.pii_properties() |> Map.keys() |> MapSet.new()
   end
 
   defp timezone(%{project_id: p}) when is_binary(p) do

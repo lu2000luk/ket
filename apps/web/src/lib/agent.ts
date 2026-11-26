@@ -396,21 +396,26 @@ export function useRunEvents(api: Api, envId: string, runId: string | null) {
     const poll = async () => {
       try {
         let out: EventsPage;
+        // every page first, then one update: listeners treat the first update as the run's history (review M4)
+        const fresh: AgentEvent[] = [];
+        let after = seq.current;
         do {
           out = await api.op<EventsPage>("agent.events_list", {
             env_id: envId,
             run_id: runId,
-            after_seq: seq.current,
+            after_seq: after,
             limit: PAGE,
           });
           if (!live) return;
-          const fresh = out.events.filter((e) => e.seq > seq.current);
-          seq.current = Math.max(seq.current, out.last_seq);
-          setState((s) => ({
-            run: out.run,
-            events: fresh.length ? [...s.events, ...fresh] : s.events,
-          }));
+          fresh.push(...out.events.filter((e) => e.seq > after));
+          after = Math.max(after, out.last_seq);
         } while (out.events.length === PAGE);
+        seq.current = after;
+        const run = out.run;
+        setState((s) => ({
+          run,
+          events: fresh.length ? [...s.events, ...fresh] : s.events,
+        }));
         failures = 0;
         setState((s) => (s.error ? { ...s, error: undefined } : s));
         if (isWorking(out.run.status)) timer = setTimeout(poll, 1000);

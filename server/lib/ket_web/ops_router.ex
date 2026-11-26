@@ -330,9 +330,9 @@ defmodule KetWeb.OpsRouter do
   # 08 §2.8 sudo mode: a browser session runs `sensitive` Ops only within 10 minutes of re-entering its password;
   # API credentials are not asked (they need the Op's permission themselves)
   # changes to what runs in a production env (OXU-329): deploys, promotions, rollbacks, pauses of scripts, approved
-  # deploy requests and promoted scratches; commits and ref updates on `env/<prod>` below
+  # deploy requests; commits and ref updates on `env/<prod>` below (scripts.scratch_promote only drafts a script)
   @sudo_production_ops ~w(scripts.deploy scripts.promote scripts.rollback scripts.pause scripts.resume
-                          deploy_requests.approve scratch_runs.promote)
+                          deploy_requests.approve)
   @sudo_env_branch_ops ~w(git_commits.create git_refs.update)
 
   defp sudo(conn, %{sensitive: true, name: "secrets.reveal"}, _params),

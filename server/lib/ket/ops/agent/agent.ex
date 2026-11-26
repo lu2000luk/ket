@@ -223,11 +223,14 @@ defmodule Ket.Ops.Agent.Schemas do
         allow_writes: %Schema{type: :boolean, description: "scratch: the member allows writes"},
         context: %Schema{
           type: :object,
-          properties: %{kind: %Schema{type: :string}, id: %Schema{type: :string}},
+          properties: %{
+            kind: %Schema{type: :string, maxLength: 32},
+            id: %Schema{type: :string, maxLength: 200}
+          },
           additionalProperties: false,
           description: "scratch: the run context {kind, id}"
         },
-        script_id: %Schema{type: :string, description: "script: `scr_...`"},
+        script_id: %Schema{type: :string, maxLength: 200, description: "script: `scr_...`"},
         slug: %Schema{type: :string, maxLength: 200},
         branch: %Schema{type: :string, maxLength: 255},
         entry: %Schema{type: :string, maxLength: 255},

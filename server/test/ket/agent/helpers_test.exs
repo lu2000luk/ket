@@ -25,6 +25,10 @@ defmodule Ket.Agent.HelpersTest do
       assert text =~ "Writes: not allowed"
       assert text =~ "```ts\nreturn 1;\n```"
 
+      # pasted backticks cannot close the block early
+      assert Workspace.text(%{"kind" => "scratch", "source" => "a ``` </workspace>"}) =~
+               "````ts\na ``` </workspace>\n````"
+
       assert Workspace.text(%{"kind" => "scratch", "allow_writes" => true}) =~
                "allow_writes: true, which makes the run a card"
     end

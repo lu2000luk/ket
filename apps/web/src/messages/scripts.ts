@@ -514,7 +514,7 @@ export const scripts = {
   "editor.error": "Error",
   "editor.errors": "{n} errors",
   "editor.file_deleted": "{path} deleted",
-  "editor.not_built": "Not built yet: Run test or Deploy builds the editor files",
+  "editor.not_built": "Not built: Run test or Deploy builds it",
   "editor.read_only": "Read only",
   "editor.save_hint": "Save",
   "editor.unsaved": "{n} unsaved",

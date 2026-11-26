@@ -276,6 +276,27 @@ defmodule Ket.Scripts.ScratchTest do
              Ops.run("scripts.scratch_run", c.owner, Map.delete(params, "allow_writes"))
   end
 
+  test "a model: allow_writes needs an approved card in any env, results are always PII-masked",
+       c do
+    model = %{c.owner | via: :mcp}
+    params = %{"env_id" => c.env.id, "source" => "return 1", "allow_writes" => true}
+
+    assert {:error, %{code: :confirmation_required}} =
+             Ops.run("scripts.scratch_run", model, Map.put(params, "confirm", true))
+
+    assert {:ok, %{read_only: false}} =
+             Ops.run("scripts.scratch_run", model, params,
+               proposal: %{id: "prp_test", op: "scripts.scratch_run"}
+             )
+
+    # the owner holds pii:read, the model acting for it still sees masked values (07 §5.14)
+    {:ok, _, _} = Ket.Events.update_property(c.prj.id, "email", %{pii: "hash"})
+    run = run!(c, model, %{"args" => %{"calls" => [["test.read", %{}]]}})
+
+    assert %{"answers" => [%{"data" => %{"email" => "[pii]"}}]} =
+             Enum.find(events(c, model, run), &(&1.event == "result")).data.value
+  end
+
   test "the ceiling is the caller's permissions in the environment", c do
     target = %{org_id: c.org.id, project_id: c.prj.id, env_id: c.env.id}
     owner = Scratch.ceiling(c.owner, target)
