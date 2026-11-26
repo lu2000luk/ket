@@ -45,6 +45,7 @@ defmodule KetWeb.OpsRouter do
   require Logger
 
   alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
+  alias Ket.Insights.Shares
   alias KetWeb.{EventsTail, Problem, RequestId, ScratchStream, Session}
 
   @max_body 8 * 1024 * 1024
@@ -147,6 +148,10 @@ defmodule KetWeb.OpsRouter do
           do: ScratchStream.call(conn, params, rid),
           else: op_route(conn, rid, "scripts.scratch_stream", params)
 
+      # 08 §2.14: the only public Op, its token is the credential
+      {:ok, "shares.view", _} ->
+        share_view(conn, rid)
+
       {:ok, name, path_params} ->
         op_route(conn, rid, name, path_params)
 
@@ -155,6 +160,69 @@ defmodule KetWeb.OpsRouter do
 
       :error ->
         Problem.send(conn, Error.new(:not_found, "no such route"))
+    end
+  end
+
+  # public links and embeds (08 §2.14): the body's share token authenticates a `:share` actor of the share's
+  # environment; 60 requests/min per token and 120/min per IP; unknown, expired and revoked tokens are all 404
+  @share_rate {1, 60}
+  @share_ip_rate {2, 120}
+
+  defp share_view(conn, rid) do
+    with {:ok, body, _raw, conn} <- read_json(conn),
+         {:ok, share} <- share_auth(body["token"]),
+         {:ok, conn} <- share_limit(conn, share) do
+      actor = %Ket.Actor{
+        kind: :share,
+        id: share.id,
+        org_id: share.org_id,
+        env_ids: [share.env_id],
+        scopes: ["insights:read"],
+        via: :rest,
+        request_id: rid
+      }
+
+      result =
+        Ops.run("shares.view", actor, Map.put(body, "env_id", share.env_id), audit_opts(conn))
+
+      conn |> put_resp_header("cache-control", "no-store") |> answer(result)
+    else
+      {:error, %Error{code: :unauthenticated} = e} ->
+        conn |> put_resp_header("www-authenticate", "Bearer") |> Problem.send(e)
+
+      {:error, %Error{} = e} ->
+        Problem.send(conn, e)
+
+      {:error, %Error{} = e, conn} ->
+        Problem.send(conn, e)
+    end
+  end
+
+  defp share_auth(token) when is_binary(token) do
+    case Shares.authenticate(token) do
+      {:ok, share} -> {:ok, share}
+      :error -> {:error, Error.new(:not_found, "share not found")}
+    end
+  end
+
+  defp share_auth(_),
+    do: {:error, Error.new(:unauthenticated, "missing credentials: the share token in `token`")}
+
+  defp share_limit(conn, share) do
+    with :ok <- share_bucket({:share, share.id}, @share_rate),
+         :ok <- share_bucket({:share_ip, client_ip(conn)}, @share_ip_rate) do
+      {:ok, conn}
+    else
+      {:error, secs} ->
+        {:error, Error.new(:rate_limited, "too many requests", %{retry_after: secs}),
+         put_resp_header(conn, "retry-after", to_string(secs))}
+    end
+  end
+
+  defp share_bucket(key, rate) do
+    case Ingest.RateLimit.check_api(key, 1, rate) do
+      {:ok, _remaining, _reset} -> :ok
+      {:error, secs} -> {:error, secs}
     end
   end
 
@@ -616,6 +684,10 @@ defmodule KetWeb.OpsRouter do
 
   defp batch_item(%{"name" => "events.tail"}, _conn, _actor, rid),
     do: failed(Error.new(:invalid_input, "events.tail streams: call it on its own route"), rid)
+
+  # the share token authenticates only on its own route
+  defp batch_item(%{"name" => "shares.view"}, _conn, _actor, rid),
+    do: failed(Error.new(:invalid_input, "shares.view: call it on its own route"), rid)
 
   defp batch_item(%{"name" => name} = call, conn, actor, rid) when is_binary(name) do
     case {Map.get(call, "input", %{}), Map.keys(call) -- ["name", "input"]} do

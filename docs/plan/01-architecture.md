@@ -528,7 +528,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `rtl` | AI rate limit (04 §10.3, added by #82) | | |
 | `dsi` | eval dataset item (04 §15.3, added #168) | `evo` | online eval: sampled live-traffic scoring (04 §15.3, added #168) |
 | `aup` | debug artifact upload (06 §2.5.4, added #86) | `pif` | PII finding sample: the PII review queue (06 §5.4.2, added #93) |
-| `asi` | audit sink: webhook, syslog or S3 stream of the audit log (06 §5.9, added #96) | | |
+| `asi` | audit sink: webhook, syslog or S3 stream of the audit log (06 §5.9, added #96) | `shl` | public link or embed of a dashboard/insight (08 §2.14, added #105) |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 

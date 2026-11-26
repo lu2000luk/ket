@@ -2246,6 +2246,150 @@
         "x-struct": "Elixir.Ket.Ops.Policies.Preview.Output",
         "x-validate": null
       },
+      "Share": {
+        "properties": {
+          "allowed_origins": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`shl_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "label": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_viewed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "locked_filters": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_range_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "enum": [
+              "link",
+              "embed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "signed": {
+            "description": "embed URLs must be signed with the embed key",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "target_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "target_name": {
+            "description": "null when the target was deleted",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "target_type": {
+            "enum": [
+              "dashboard",
+              "insight"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token_hint": {
+            "description": "the token's last 4 characters",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Share",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Shares.Share",
+        "x-validate": null
+      },
       "BehaviorSpacesVectorsOutput": {
         "properties": {
           "next": {
@@ -3237,6 +3381,72 @@
         "x-struct": "Elixir.Ket.Ops.Releases.DeployView",
         "x-validate": null
       },
+      "SharesViewOutput": {
+        "properties": {
+          "range": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ranges": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "with tile_id: the insight result (as insights.query returns it)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "share": {
+            "properties": {
+              "expires_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_range_days": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "mode": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "timezone": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "target": {
+            "additionalProperties": true,
+            "description": "type, id, name, description, interval, tiles [{id, type, title, w, h, text, viz, insight, available}]",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SharesViewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Shares.View.Output",
+        "x-validate": null
+      },
       "ReleasesListOutput": {
         "properties": {
           "next": {
@@ -4210,6 +4420,36 @@
         "title": "PluginsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Plugins.List.Output",
+        "x-validate": null
+      },
+      "SharesCreateOutput": {
+        "properties": {
+          "embed_secret": {
+            "description": "signed embeds: the HMAC key, shown once",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "share": {
+            "$ref": "#/components/schemas/Share"
+          },
+          "token": {
+            "description": "`ket_shr_…`, shown once",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the public page, `<KET_PUBLIC_URL>/s/<token>`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SharesCreateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Shares.Create.Output",
         "x-validate": null
       },
       "ArtifactsListOutput": {
@@ -20504,6 +20744,29 @@
         "x-struct": "Elixir.Ket.Ops.Events.Tail.Output",
         "x-validate": null
       },
+      "SharesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/Share"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SharesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Shares.List.Output",
+        "x-validate": null
+      },
       "DeployRequestsListOutput": {
         "properties": {
           "deploy_requests": {
@@ -35480,6 +35743,215 @@
         "x-ket-permission": "scripts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/shares": {
+      "post": {
+        "callbacks": {},
+        "description": "Shares a dashboard or a saved (non-SQL) insight read-only with people who have no Ket account: mode `link`\nis a page at `/s/<token>`, mode `embed` the same page framed by `allowed_origins`. Viewers only run the\ntarget's stored queries under `locked_filters`, pick a range up to `max_range_days` and refresh. The token\n(and, with `signed`, the embed key) is returned once. A signed embed URL appends `exp` (unix, ≤ now + 24 h),\n`filters` (base64url JSON, added to the locked filters, e.g. one tenant) and `sig` = base64url\nHMAC-SHA256(key, \"<token>.<exp>.<filters>\"). Expires after `expires_in_days` (default 30, max 365).\n",
+        "operationId": "shares.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`) whose data the share shows",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`) whose data the share shows",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allowed_origins": {
+                    "description": "embed only: exact origins allowed to frame it (https://app.example.com)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expires_in_days": {
+                    "description": "default 30",
+                    "maximum": 365,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "label": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locked_filters": {
+                    "description": "AST filters always applied server-side",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_range_days": {
+                    "description": "default 90",
+                    "maximum": 365,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mode": {
+                    "description": "default link",
+                    "enum": [
+                      "link",
+                      "embed"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "signed": {
+                    "description": "embed only: issue an embed key; URLs must then be signed",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "target_id": {
+                    "description": "`dsh_` or `ins_` id (SQL insights cannot be shared)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "target_type": {
+                    "enum": [
+                      "dashboard",
+                      "insight"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "target_type",
+                  "target_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Shares.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a signed embed for one admin panel",
+                    "value": {
+                      "embed_secret": "Zx8…",
+                      "share": {
+                        "allowed_origins": [
+                          "https://admin.example.com"
+                        ],
+                        "created_at": "2026-03-01T10:00:00.000Z",
+                        "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "expires_at": "2026-04-01T10:00:00.000Z",
+                        "id": "shl_01h455vb4pex5vsknk084sn02q",
+                        "label": "Customer admin panel",
+                        "last_viewed_at": null,
+                        "locked_filters": [],
+                        "max_range_days": 90,
+                        "mode": "embed",
+                        "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "revoked_at": null,
+                        "signed": true,
+                        "status": "active",
+                        "target_id": "dsh_01h455vb4pex5vsknk084sn02q",
+                        "target_name": "Growth",
+                        "target_type": "dashboard",
+                        "token_hint": "x9Qa"
+                      },
+                      "token": "ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa",
+                      "url": "https://ket.example.com/s/ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SharesCreateOutput"
+                }
+              }
+            },
+            "description": "Create a public link or embed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a public link or embed",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "allowed_origins": [
+                "https://admin.example.com"
+              ],
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "mode": "embed",
+              "signed": true,
+              "target_id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "target_type": "dashboard"
+            },
+            "note": "a signed embed for one admin panel"
+          }
+        ],
+        "x-ket-permission": "dashboards:share",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment",
+        "x-ket-secret-output": true
       }
     },
     "/api/v1/environments/{env_id}/users/{user_id}/unmerge": {
@@ -74606,6 +75078,185 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/shares": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's public links and embeds, newest first: target, mode, expiry, status (active, expired, revoked),\nlast view (updated at most once a minute) and who created it. Narrow by project, environment or target;\nrevoked shares only with include_revoked. Tokens and embed keys are never listed.\n",
+        "operationId": "shares.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this environment's shares",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "only this environment's shares",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default false",
+            "in": "query",
+            "name": "include_revoked",
+            "required": false,
+            "schema": {
+              "description": "default false",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this project's shares",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "only this project's shares",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only the shares of this dashboard or insight",
+            "in": "query",
+            "name": "target_id",
+            "required": false,
+            "schema": {
+              "description": "only the shares of this dashboard or insight",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every share of the org",
+                    "value": {
+                      "next": null,
+                      "shares": [
+                        {
+                          "allowed_origins": [
+                            "https://admin.example.com"
+                          ],
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "expires_at": "2026-04-01T10:00:00.000Z",
+                          "id": "shl_01h455vb4pex5vsknk084sn02q",
+                          "label": "Customer admin panel",
+                          "last_viewed_at": null,
+                          "locked_filters": [],
+                          "max_range_days": 90,
+                          "mode": "embed",
+                          "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "revoked_at": null,
+                          "signed": true,
+                          "status": "active",
+                          "target_id": "dsh_01h455vb4pex5vsknk084sn02q",
+                          "target_name": "Growth",
+                          "target_type": "dashboard",
+                          "token_hint": "x9Qa"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SharesListOutput"
+                }
+              }
+            },
+            "description": "List public links and embeds"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List public links and embeds",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "every share of the org"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "shares"
+        },
+        "x-ket-permission": "dashboards:share",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/ai/aliases": {
       "get": {
         "callbacks": {},
@@ -80309,6 +80960,119 @@
         "x-ket-permission": "scripts:admin",
         "x-ket-risk": "egress",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/shares/{id}/revoke": {
+      "post": {
+        "callbacks": {},
+        "description": "Revokes a public link or embed at once on every node: its page and embeds answer not_found from the next\nrequest. Cannot be undone; create a new share instead. Revoking a revoked share changes nothing.\n",
+        "operationId": "shares.revoke",
+        "parameters": [
+          {
+            "description": "the share's environment (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "the share's environment (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`shl_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`shl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "revoke",
+                    "value": {
+                      "allowed_origins": [
+                        "https://admin.example.com"
+                      ],
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "expires_at": "2026-04-01T10:00:00.000Z",
+                      "id": "shl_01h455vb4pex5vsknk084sn02q",
+                      "label": "Customer admin panel",
+                      "last_viewed_at": null,
+                      "locked_filters": [],
+                      "max_range_days": 90,
+                      "mode": "embed",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "revoked_at": "2026-03-02T10:00:00.000Z",
+                      "signed": true,
+                      "status": "revoked",
+                      "target_id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "target_name": "Growth",
+                      "target_type": "dashboard",
+                      "token_hint": "x9Qa"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Share"
+                }
+              }
+            },
+            "description": "Revoke a public link or embed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Revoke a public link or embed",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "shl_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "revoke"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "dashboards:share",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/decide": {
@@ -116984,6 +117748,174 @@
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/shares/view": {
+      "post": {
+        "callbacks": {},
+        "description": "Public: the share token is the credential (no API key or session). Without tile_id returns the shared\ndashboard's or insight's layout (names, tile sizes, text tiles, chart options; never query definitions),\nthe range in effect and the ranges the share allows. With tile_id runs that tile's stored insight under the\nrange, the dashboard's filters and the share's locked (and signed) filters. SQL tiles are not available in\nshared views. Signed embeds need exp, filters and sig. Unknown, expired and revoked tokens are not_found.\n",
+        "operationId": "shares.view",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "set by the server from the token",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "exp": {
+                    "description": "signed embeds: expiry, unix seconds",
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "signed embeds: base64url JSON filters",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "range": {
+                    "description": "default: the saved one",
+                    "enum": [
+                      "1h",
+                      "24h",
+                      "30d",
+                      "7d",
+                      "90d"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sig": {
+                    "description": "signed embeds: base64url HMAC-SHA256",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tile_id": {
+                    "description": "run this tile's insight (`insight` for an insight share); omit for the layout",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token": {
+                    "description": "the share token `ket_shr_…`",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Shares.View.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the layout; then one call per tile with tile_id",
+                    "value": {
+                      "range": "30d",
+                      "ranges": [
+                        "1h",
+                        "24h",
+                        "7d",
+                        "30d",
+                        "90d"
+                      ],
+                      "result": null,
+                      "share": {
+                        "expires_at": "2026-04-01T10:00:00.000Z",
+                        "max_range_days": 90,
+                        "mode": "link",
+                        "timezone": "UTC"
+                      },
+                      "target": {
+                        "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                        "name": "Growth",
+                        "tiles": [
+                          {
+                            "available": true,
+                            "h": 3,
+                            "id": "t1a2b3c4d",
+                            "insight": {
+                              "kind": "trends",
+                              "name": "Signups"
+                            },
+                            "type": "insight",
+                            "w": 6
+                          }
+                        ],
+                        "type": "dashboard"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SharesViewOutput"
+                }
+              }
+            },
+            "description": "View a public link or embed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "security": [],
+        "summary": "View a public link or embed",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "token": "ket_shr_0123456789abcdefghijABCDEFGHIJ0123456x9Qa"
+            },
+            "note": "the layout; then one call per tile with tile_id"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/export_destinations": {

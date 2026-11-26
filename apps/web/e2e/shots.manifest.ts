@@ -11,6 +11,7 @@ import { CRASH_SHOTS } from "./shots.crash";
 import { insightShots } from "./shots.insights";
 import { SCRIPT_SHOTS } from "./shots.scripts";
 import { SETTINGS_SHOTS, SETTINGS_SHOTS_2, SETTINGS_SHOTS_3 } from "./shots.settings";
+import { shareShots } from "./shots.shares";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -30,6 +31,8 @@ export interface Shot {
   storage?: Record<string, string>;
   /** the body of an SSE route (`text/event-stream`, e.g. the live tail), keyed by path suffix */
   sse?: Record<string, string>;
+  /** then clicks the button with this name and shoots the dialog it opens */
+  click?: string;
 }
 
 const env = (slug: string, kind: string) => ({
@@ -256,6 +259,7 @@ export const SHOTS: Shot[] = [
   ...SETTINGS_SHOTS,
   ...SETTINGS_SHOTS_2,
   ...SETTINGS_SHOTS_3,
+  ...shareShots,
 ];
 
 /** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */

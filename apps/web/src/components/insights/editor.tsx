@@ -20,6 +20,7 @@ import {
   Play,
   RefreshCw,
   Save,
+  Share2,
   Table2,
   Trash2,
   X,
@@ -29,6 +30,7 @@ import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
+import { ShareDialog } from "@/components/shares/share-dialog";
 import { ChartSkeleton, EmptyState } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -103,6 +105,7 @@ export function InsightEditor({
   const [dialog, setDialog] = useState<"save" | "save_as" | "delete" | null>(null);
   const [cohort, setCohort] = useState<CohortChoice[] | null>(null);
   const [adding, setAdding] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const main = useRef<HTMLElement>(null);
   const canWrite = can(project, "insights:write");
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
@@ -234,6 +237,12 @@ export function InsightEditor({
                     <Copy aria-hidden />
                     {t("insights.save_as")}
                   </MenuItem>
+                  {can(project, "dashboards:share") && (
+                    <MenuItem onClick={() => setSharing(true)}>
+                      <Share2 aria-hidden />
+                      {t("share.share_ellipsis")}
+                    </MenuItem>
+                  )}
                   <MenuSeparator />
                   <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
                     <Trash2 aria-hidden />
@@ -478,6 +487,16 @@ export function InsightEditor({
         projectId={project.id}
         onClose={() => setAdding(false)}
       />
+      {saved && (
+        <ShareDialog
+          open={sharing}
+          onClose={() => setSharing(false)}
+          orgId={org.id}
+          envId={env.id}
+          envName={env.name}
+          target={{ type: "insight", id: saved.id, name: saved.name }}
+        />
+      )}
     </Page>
   );
 }

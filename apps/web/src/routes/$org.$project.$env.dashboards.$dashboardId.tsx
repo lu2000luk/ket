@@ -13,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Share2,
   Trash2,
   Type,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
 import { FilterList } from "@/components/insights/filters";
 import { useVocab } from "@/components/insights/vocab";
 import { Page, PageHeader } from "@/components/page";
+import { ShareDialog } from "@/components/shares/share-dialog";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -92,6 +94,8 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
   const api = useApi();
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const canWrite = can(project, "insights:write");
+  const canShare = can(project, "dashboards:share");
+  const [sharing, setSharing] = useState(false);
   const [range, setRange] = useRange(savedRange(d.variables));
   const interval = search.interval ?? d.variables.interval;
   const [filterRows, setFilters] = useState<InsightFilter[]>(() => d.variables.filters ?? []);
@@ -255,6 +259,12 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
             >
               <RefreshCw aria-hidden />
             </Button>
+            {canShare && (
+              <Button variant="outline" size="sm" onClick={() => setSharing(true)}>
+                <Share2 aria-hidden />
+                {t("share.share")}
+              </Button>
+            )}
             {canWrite && (
               <>
                 <AddTileMenu onPick={setDialog} />
@@ -417,6 +427,14 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         action={t("dash.delete")}
         onClose={() => setDialog(null)}
         onConfirm={() => del.mutate({ project_id: project.id, id: d.id })}
+      />
+      <ShareDialog
+        open={sharing}
+        onClose={() => setSharing(false)}
+        orgId={org.id}
+        envId={env.id}
+        envName={env.name}
+        target={{ type: "dashboard", id: d.id, name: d.name }}
       />
     </Page>
   );

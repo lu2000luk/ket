@@ -69,6 +69,11 @@ for (const shot of SHOTS) {
           : page.getByRole("heading", { level: 1 }).first()
         ).waitFor();
         await page.waitForLoadState("networkidle");
+        if (shot.click) {
+          await page.getByRole("button", { name: shot.click, exact: true }).first().click();
+          await page.getByRole("dialog").first().waitFor();
+          await page.waitForLoadState("networkidle");
+        }
         // skeletons gone (shaped placeholders carry aria-busy)
         await page
           .waitForFunction(() => !document.querySelector("[aria-busy=true]"), undefined, {
@@ -78,7 +83,8 @@ for (const shot of SHOTS) {
         await page.evaluate(() => document.fonts.ready);
         // the page scrolls inside <main>: grow the viewport to its content so the PNG shows the whole page; a few
         // rounds, since a panel sized to the viewport (dvh) grows with it and pushes the content below further down
-        for (let round = 0; round < 4; round++) {
+        // a dialog is fixed to the viewport: its shot keeps the window size
+        for (let round = 0; round < 4 && !shot.click; round++) {
           const h = await page.evaluate(() => {
             const main = document.querySelector("#main");
             return main ? main.scrollHeight + (window.innerHeight - main.clientHeight) : 0;
@@ -88,7 +94,7 @@ for (const shot of SHOTS) {
         }
         await page.screenshot({
           path: join(OUT, shot.area, `${shot.name}-${theme}-${width}.png`),
-          fullPage: true,
+          fullPage: !shot.click,
         });
       });
     }

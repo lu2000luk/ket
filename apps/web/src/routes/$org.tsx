@@ -5,6 +5,7 @@ import {
   PlugZap,
   ScrollText,
   Server,
+  Share2,
   SlidersHorizontal,
   UsersRound,
   Webhook,
@@ -60,6 +61,7 @@ function OrgNav({ org }: { org: MeOrg }) {
       {(can(org, "projects:read") ||
         can(org, "pipelines:read") ||
         can(org, "keys:read") ||
+        can(org, "dashboards:share") ||
         can(org, "audit:read")) && (
         <NavGroup label={t("nav.settings")}>
           {can(org, "projects:read") && (
@@ -88,6 +90,11 @@ function OrgNav({ org }: { org: MeOrg }) {
           <NavLink href={`/${org.slug}/settings/mcp`} icon={<PlugZap aria-hidden />}>
             {t("nav.mcp")}
           </NavLink>
+          {can(org, "dashboards:share") && (
+            <NavLink href={`/${org.slug}/settings/shares`} icon={<Share2 aria-hidden />}>
+              {t("share.settings_title")}
+            </NavLink>
+          )}
           {can(org, "audit:read") && (
             <NavLink href={`/${org.slug}/settings/audit`} icon={<ScrollText aria-hidden />}>
               {t("audit.title")}
