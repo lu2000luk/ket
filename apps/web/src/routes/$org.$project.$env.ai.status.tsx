@@ -5,12 +5,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Ago, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
+import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
-import { type Endpoint, fmtMs, foldUptime, type StatusProvider } from "@/lib/ai-obs";
+import {
+  type Endpoint,
+  fmtMs,
+  foldUptime,
+  type StatusProvider,
+  type StatusTarget,
+} from "@/lib/ai-obs";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -30,6 +37,9 @@ const endpointStatus = (s?: number) =>
         : s === -3
           ? "open"
           : undefined;
+/** An uptime bar's height: full at 99 %+, then at most 65 %, down to a 20 % stub at 80 % uptime or less. */
+export const barHeight = (b: number | null) =>
+  b == null || b >= 0.99 ? "100%" : `${Math.round(20 + Math.max(0, b - 0.8) * 237)}%`;
 const perMillion = (v: string | null | undefined) =>
   v == null || v === "" ? "–" : `$${(Number(v) * 1e6).toFixed(Number(v) * 1e6 < 1 ? 3 : 2)}`;
 
@@ -79,11 +89,78 @@ function StatusPage() {
 }
 
 function ProviderCard({ p }: { p: StatusProvider }) {
+  const columns: Column<StatusTarget>[] = [
+    {
+      id: "model",
+      header: t("aio.model"),
+      cell: (tg) => <Mono>{tg.upstream_model}</Mono>,
+      title: (tg) => tg.upstream_model,
+      className: "min-w-40",
+    },
+    {
+      id: "breaker",
+      header: t("aio.breaker"),
+      cell: (tg) => (
+        <StatusBadge
+          status={tg.state === "closed" ? "operational" : tg.state}
+          label={tg.state?.replace(/_/g, " ")}
+        />
+      ),
+    },
+    {
+      id: "up30m",
+      header: t("aio.uptime_30m"),
+      numeric: true,
+      cell: (tg) => up(tg.uptime_last_30m),
+    },
+    {
+      id: "up30d",
+      header: t("aio.uptime_30d"),
+      numeric: true,
+      cell: (tg) => up(tg.uptime_last_30d),
+    },
+    {
+      id: "requests",
+      header: t("aio.requests_30d"),
+      numeric: true,
+      cell: (tg) => formatNumber(tg.requests_last_30d ?? 0),
+      // below lg the model name keeps its room; traffic and factor come back on wide screens
+      className: "hidden lg:table-cell",
+    },
+    {
+      id: "factor",
+      header: t("aio.factor"),
+      numeric: true,
+      cell: (tg) => (tg.factor == null ? "–" : tg.factor.toFixed(2)),
+      className: "hidden lg:table-cell",
+    },
+    {
+      id: "incident",
+      header: t("aio.last_incident"),
+      cell: (tg) => {
+        const last = [...(tg.incidents ?? [])].sort((a, b) =>
+          String(b.started_at).localeCompare(String(a.started_at)),
+        )[0];
+        return last ? (
+          <span className="text-meta text-muted-foreground">
+            {last.kind?.replace(/_/g, " ")} · <Ago iso={last.started_at} />
+            {last.duration_ms != null && ` · ${fmtMs(last.duration_ms)}`}
+            {(tg.incidents?.length ?? 0) > 1 && ` (+${(tg.incidents?.length ?? 1) - 1})`}
+          </span>
+        ) : (
+          <span className="text-meta text-muted-foreground">{t("aio.none")}</span>
+        );
+      },
+    },
+  ];
   return (
-    <Panel className="overflow-hidden">
-      <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <h3 className="font-medium text-body">{p.slug}</h3>
-        <span className="text-meta text-muted-foreground">{p.api_type}</span>
+        {/* the api type only adds something when the provider slug is not already it */}
+        {p.api_type && p.api_type !== p.slug && (
+          <span className="text-meta text-muted-foreground">{p.api_type}</span>
+        )}
         <StatusBadge
           status={p.usable === false ? "disabled" : p.status}
           label={p.usable === false ? t("aio.unusable") : undefined}
@@ -94,83 +171,15 @@ function ProviderCard({ p }: { p: StatusProvider }) {
           </span>
         )}
       </div>
-      {(p.targets ?? []).length === 0 ? (
-        <p className="px-4 py-3 text-meta text-muted-foreground">{t("aio.no_targets")}</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table
-            className="w-full border-collapse text-body"
-            aria-label={t("aio.targets_of", { provider: p.slug ?? "" })}
-          >
-            <thead>
-              <tr className="text-micro text-muted-foreground">
-                <th className="h-8 whitespace-nowrap border-b bg-muted px-4 text-start font-medium">
-                  {t("aio.model")}
-                </th>
-                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-start font-medium">
-                  {t("aio.breaker")}
-                </th>
-                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-end font-medium">
-                  {t("aio.uptime_30m")}
-                </th>
-                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-end font-medium">
-                  {t("aio.uptime_30d")}
-                </th>
-                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-end font-medium">
-                  {t("aio.requests_30d")}
-                </th>
-                <th className="h-8 whitespace-nowrap border-b bg-muted px-3 text-end font-medium">
-                  {t("aio.factor")}
-                </th>
-                <th className="h-8 whitespace-nowrap border-b bg-muted px-4 text-start font-medium">
-                  {t("aio.last_incident")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {(p.targets ?? []).map((tg) => {
-                const last = [...(tg.incidents ?? [])].sort((a, b) =>
-                  String(b.started_at).localeCompare(String(a.started_at)),
-                )[0];
-                return (
-                  <tr key={tg.upstream_model} className="h-(--row-h) border-b last:border-0">
-                    <td className="px-4">
-                      <Mono>{tg.upstream_model}</Mono>
-                    </td>
-                    <td className="px-3">
-                      <StatusBadge
-                        status={tg.state === "closed" ? "operational" : tg.state}
-                        label={tg.state?.replace(/_/g, " ")}
-                      />
-                    </td>
-                    <td className="px-3 text-end tabular-nums">{up(tg.uptime_last_30m)}</td>
-                    <td className="px-3 text-end tabular-nums">{up(tg.uptime_last_30d)}</td>
-                    <td className="px-3 text-end tabular-nums">
-                      {formatNumber(tg.requests_last_30d ?? 0)}
-                    </td>
-                    <td className="px-3 text-end tabular-nums">
-                      {tg.factor == null ? "–" : tg.factor.toFixed(2)}
-                    </td>
-                    <td className="px-4 text-meta text-muted-foreground">
-                      {last ? (
-                        <span>
-                          {last.kind?.replace(/_/g, " ")} · <Ago iso={last.started_at} />
-                          {last.duration_ms != null && ` · ${fmtMs(last.duration_ms)}`}
-                          {(tg.incidents?.length ?? 0) > 1 &&
-                            ` (+${(tg.incidents?.length ?? 1) - 1})`}
-                        </span>
-                      ) : (
-                        t("aio.none")
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Panel>
+      <DataGrid
+        controls={false}
+        label={t("aio.targets_of", { provider: p.slug ?? "" })}
+        columns={columns}
+        rows={p.targets ?? []}
+        rowKey={(tg) => tg.upstream_model ?? ""}
+        empty={<p className="px-3 py-3 text-meta text-muted-foreground">{t("aio.no_targets")}</p>}
+      />
+    </div>
   );
 }
 
@@ -247,7 +256,14 @@ function EndpointCard({ e }: { e: Endpoint }) {
   return (
     <Panel className="flex flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="min-w-0 flex-1 truncate font-medium text-body">{e.name}</h3>
+        <h3 className="flex min-w-0 flex-1 items-baseline gap-2 font-medium text-body">
+          <span className="truncate">{e.provider_name ?? e.name}</span>{" "}
+          {e.provider_name && e.ket?.upstream_model && (
+            <span className="truncate font-normal font-mono text-mono text-muted-foreground">
+              {e.ket.upstream_model}
+            </span>
+          )}
+        </h3>
         <StatusBadge status={endpointStatus(e.status)} />
       </div>
       {bars.length > 0 && (
@@ -262,8 +278,10 @@ function EndpointCard({ e }: { e: Endpoint }) {
                 // biome-ignore lint/suspicious/noArrayIndexKey: positional buckets
                 key={i}
                 title={b == null ? t("aio.no_traffic") : `${(b * 100).toFixed(2)}%`}
+                // height as well as colour: a bad bucket is short, so it reads without colour vision
+                style={{ height: barHeight(b) }}
                 className={cn(
-                  "h-full flex-1 rounded-[1px]",
+                  "flex-1 rounded-[1px]",
                   b == null
                     ? "bg-muted"
                     : b >= 0.99

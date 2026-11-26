@@ -14,7 +14,9 @@ import {
 } from "@/lib/ai-obs";
 import type { OpInput, OpName } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { encodeFile } from "@/routes/$org.$project.$env.ai.jobs";
 import { listInput } from "@/routes/$org.$project.$env.ai.requests.index";
+import { barHeight } from "@/routes/$org.$project.$env.ai.status";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 import { aiObsOps, REQUESTS } from "../../e2e/ai-obs.fixtures";
@@ -94,6 +96,25 @@ describe("helpers", () => {
         2,
       ),
     ).toEqual([0.75, null]);
+  });
+
+  it("sends valid UTF-8 as text and anything else as base64", async () => {
+    expect(await encodeFile(new Blob(['{"a":"é"}']))).toEqual({
+      content: '{"a":"é"}',
+      encoding: "utf8",
+    });
+    // a lone 0xff byte is not UTF-8: f.text() would have replaced it with U+FFFD
+    expect(await encodeFile(new Blob([new Uint8Array([0x61, 0xff])]))).toEqual({
+      content: "Yf8=",
+      encoding: "base64",
+    });
+  });
+
+  it("encodes a bad uptime bucket by height as well as colour", () => {
+    expect(barHeight(null)).toBe("100%");
+    expect(barHeight(0.995)).toBe("100%");
+    expect(barHeight(0)).toBe("20%");
+    expect(Number.parseInt(barHeight(0.94), 10)).toBeLessThan(100);
   });
 
   it("maps the URL search to the request log input", () => {
@@ -187,7 +208,34 @@ describe("AI pages", () => {
     expect(
       await screen.findByText("no deployed conversion script in this environment"),
     ).toBeTruthy();
-    expect(await screen.findByText("Anthropic | claude-sonnet-4-5")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Anthropic claude-sonnet-4-5" }),
+    ).toBeTruthy();
+  });
+
+  it("blocks playground runs with an out-of-range temperature or non-object variables", async () => {
+    const { screen, user } = renderRoute(`${BASE}/playground`, { api: api() });
+    await user.type(await screen.findByLabelText(t("aio.target_n", { n: 1 })), "support-chat");
+    await user.type(screen.getByLabelText(t("aio.user_message")), "Hello");
+    const run = screen.getByRole("button", { name: t("aio.run", { n: 1 }) });
+    await user.type(screen.getByLabelText(t("aio.temperature")), "abc");
+    expect(run).toHaveProperty("disabled", true);
+    expect(screen.getByText(t("aio.override_invalid"))).toBeTruthy();
+    await user.clear(screen.getByLabelText(t("aio.temperature")));
+    expect(run).toHaveProperty("disabled", false);
+  });
+
+  it("warns that spend totals are partial when the query hits its row cap", async () => {
+    // one group repeated: the cap is about the row count, and the grid stays one row
+    const rows = Array.from({ length: 10_000 }, () => ({
+      window_start: "2026-11-01T00:00:00Z",
+      group: "u1",
+      cost_micros: 1,
+    }));
+    const { screen } = renderRoute(`${BASE}/spend?group=user`, {
+      api: api({ "ai_spend.query": () => ({ rows }) }),
+    });
+    expect(await screen.findByText(t("aio.spend_partial"))).toBeTruthy();
   });
 
   it("shows an error state with retry when the log fails", async () => {

@@ -513,6 +513,14 @@ function History({
         <ListSkeleton rows={4} />
       ) : (
         <ol className="-mx-2 flex flex-col">
+          <li
+            aria-hidden
+            className="flex items-center gap-2 px-2 pb-1 text-micro text-muted-foreground"
+          >
+            <span className="w-8 shrink-0" />
+            <span className="min-w-0 flex-1">{t("aio.model")}</span>
+            <span className="shrink-0">{t("aio.created")}</span>
+          </li>
           {list.map((v) => (
             <li key={v.id}>
               <button

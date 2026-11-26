@@ -210,6 +210,14 @@ function ConversationPage() {
                   })}
                 </ol>
               )}
+              {!reqs.isPending && !reqs.isError && turns.length < (c.turns ?? 0) && (
+                <p className="border-t px-4 py-2 text-meta text-muted-foreground">
+                  {t("aio.turns_partial", {
+                    shown: formatNumber(turns.length),
+                    total: formatNumber(c.turns ?? 0),
+                  })}
+                </p>
+              )}
             </Panel>
           </Section>
         }
@@ -220,6 +228,11 @@ function ConversationPage() {
               title={t("aio.details")}
               items={[
                 [t("aio.conversation"), <Mono key="id">{c.id}</Mono>],
+                // the page title is the app's own thread id when it sent one
+                [
+                  t("aio.external_id"),
+                  c.external_id ? <Mono key="ext">{c.external_id}</Mono> : null,
+                ],
                 [
                   t("aio.user"),
                   c.user_id ? (

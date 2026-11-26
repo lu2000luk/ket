@@ -14,6 +14,7 @@ import { TimeRangePicker, useUrlFilter } from "@/components/filter-bar";
 import { formatKpi, KpiCard, KpiStrip } from "@/components/kpi";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   fmtCost,
@@ -36,6 +37,8 @@ type Metric = (typeof METRICS)[number];
 const metricValue = (m: Metric) => (r: SpendRow | SpendWindow) =>
   m === "cost" ? (r.cost_micros ?? 0) : m === "requests" ? (r.requests ?? 0) : (r.tokens ?? 0);
 const fmtOf = (m: Metric) => (m === "cost" ? (n: number) => fmtCost(n) : formatKpi);
+/** ai_spend.query returns at most this many rows; a full page means totals are partial. */
+const SPEND_ROW_CAP = 10_000;
 
 /** The request-log scope a spend group links to (null when the log has no such filter). */
 const logScope: Partial<Record<Group, string>> = {
@@ -212,6 +215,14 @@ function SpendPage() {
             onChange={(g) => setGroup(g === "model" ? undefined : g)}
           />
         </div>
+        {rows.length >= SPEND_ROW_CAP && (
+          <Alert variant="warning">
+            <AlertTitle>{t("aio.spend_partial")}</AlertTitle>
+            <AlertDescription>
+              {t("aio.spend_partial_body", { n: formatNumber(SPEND_ROW_CAP) })}
+            </AlertDescription>
+          </Alert>
+        )}
         {q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="" />
         ) : q.isPending ? (

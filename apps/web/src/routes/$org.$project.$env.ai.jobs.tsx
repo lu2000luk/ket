@@ -135,7 +135,9 @@ function Batches() {
     { refetchInterval: 15_000 },
   );
   const rows = q.data?.pages.flatMap((p) => p.batches ?? []);
-  const [open, setOpen] = useState<Batch | null>(null);
+  const [picked, setOpen] = useState<Batch | null>(null);
+  // the sheet follows the polled row, so status, progress and Cancel stay current
+  const open = picked && (rows?.find((r) => r.id === picked.id) ?? picked);
   const [cancel, setCancel] = useState(false);
   const stop = useOpMutation<Batch>("ai_batches.cancel", {
     onSuccess: (b) => {
@@ -440,14 +442,20 @@ function Files({ upload, setUpload }: { upload: boolean; setUpload: (o: boolean)
   );
 }
 
-/** The file's content for ai_files.create: text as utf8, anything else base64. */
-async function encodeFile(f: File): Promise<{ content: string; encoding: "utf8" | "base64" }> {
-  if (
-    /^(text\/|application\/(json|jsonl|x-ndjson))/.test(f.type) ||
-    /\.(jsonl|json|txt|csv|md)$/i.test(f.name)
-  )
-    return { content: await f.text(), encoding: "utf8" };
+/** ai_files.create caps `content` at 8 MiB characters; 6 MiB of bytes fits that even as base64. */
+export const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
+
+/** The file's content for ai_files.create: valid UTF-8 text as utf8, anything else base64. */
+export async function encodeFile(
+  f: Blob,
+): Promise<{ content: string; encoding: "utf8" | "base64" }> {
   const bytes = new Uint8Array(await f.arrayBuffer());
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (!text.includes("\u0000")) return { content: text, encoding: "utf8" };
+  } catch {
+    // not UTF-8: base64 keeps the bytes unchanged
+  }
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000)
     bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -478,7 +486,13 @@ function UploadFile({ onClose }: { onClose: () => void }) {
           <Field>
             <FieldLabel>{t("aio.file")}</FieldLabel>
             <Input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            {file && <FieldDescription>{fmtBytes(file.size)}</FieldDescription>}
+            {file && (
+              <FieldDescription>
+                {fmtBytes(file.size)}
+                {file.size > MAX_UPLOAD_BYTES &&
+                  ` · ${t("aio.file_too_large", { max: fmtBytes(MAX_UPLOAD_BYTES) })}`}
+              </FieldDescription>
+            )}
           </Field>
           <Field>
             <FieldLabel>{t("aio.purpose")}</FieldLabel>
@@ -494,13 +508,17 @@ function UploadFile({ onClose }: { onClose: () => void }) {
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>
           <Button
-            disabled={!file}
+            disabled={!file || file.size > MAX_UPLOAD_BYTES}
             loading={busy}
             onClick={() => {
               if (!file) return;
               setBusy(true);
-              void encodeFile(file).then((c) =>
-                create.mutate({ env_id: env.id, filename: file.name, purpose, ...c }),
+              encodeFile(file).then(
+                (c) => create.mutate({ env_id: env.id, filename: file.name, purpose, ...c }),
+                (e: unknown) => {
+                  setBusy(false);
+                  toast.error(e, t("aio.file_read_failed"));
+                },
               );
             }}
           >
@@ -523,7 +541,8 @@ function Videos() {
     { refetchInterval: 10_000 },
   );
   const rows = q.data?.pages.flatMap((p) => p.jobs ?? []);
-  const [open, setOpen] = useState<VideoJob | null>(null);
+  const [picked, setOpen] = useState<VideoJob | null>(null);
+  const open = picked && (rows?.find((r) => r.id === picked.id) ?? picked);
   const [cancel, setCancel] = useState(false);
   const [dropOutputs, setDropOutputs] = useState(false);
   const stop = useOpMutation<VideoJob>("ai_jobs.cancel", {

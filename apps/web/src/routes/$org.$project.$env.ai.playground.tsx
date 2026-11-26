@@ -106,19 +106,30 @@ function Compare() {
   let varsBad = false;
   if (vars.trim())
     try {
-      variables = JSON.parse(vars);
+      const parsed: unknown = JSON.parse(vars);
+      // the prompt's variables are an object of names; `[]` or `"x"` would only fail on the server
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+        variables = parsed as Record<string, unknown>;
+      else varsBad = true;
     } catch {
       varsBad = true;
     }
+  const temp = temperature.trim() === "" ? undefined : Number(temperature);
+  const max = maxTokens.trim() === "" ? undefined : Number(maxTokens);
+  const paramsBad =
+    (temp !== undefined && (Number.isNaN(temp) || temp < 0 || temp > 2)) ||
+    (max !== undefined && (!Number.isInteger(max) || max < 1));
   const ready =
-    clean.length > 0 && (source === "messages" ? !!user.trim() : !!promptSlug.trim() && !varsBad);
+    clean.length > 0 &&
+    !paramsBad &&
+    (source === "messages" ? !!user.trim() : !!promptSlug.trim() && !varsBad);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!ready) return;
     const params = {
-      ...(temperature !== "" ? { temperature: Number(temperature) } : {}),
-      ...(maxTokens !== "" ? { max_tokens: Number(maxTokens) } : {}),
+      ...(temp !== undefined ? { temperature: temp } : {}),
+      ...(max !== undefined ? { max_tokens: max } : {}),
     };
     run.mutate({
       env_id: env.id,
@@ -230,7 +241,7 @@ function Compare() {
                 />
                 {varsBad && (
                   <FieldDescription className="text-destructive-foreground">
-                    {t("aio.params_json")}
+                    {t("aio.variables_object")}
                   </FieldDescription>
                 )}
               </Field>
@@ -243,6 +254,7 @@ function Compare() {
                 size="sm"
                 inputMode="decimal"
                 value={temperature}
+                aria-invalid={(temp !== undefined && paramsBad) || undefined}
                 onChange={(e) => setTemperature(e.target.value)}
               />
             </Field>
@@ -252,10 +264,14 @@ function Compare() {
                 size="sm"
                 inputMode="numeric"
                 value={maxTokens}
+                aria-invalid={(max !== undefined && paramsBad) || undefined}
                 onChange={(e) => setMaxTokens(e.target.value)}
               />
             </Field>
           </div>
+          {paramsBad && (
+            <p className="text-destructive-foreground text-meta">{t("aio.override_invalid")}</p>
+          )}
         </Panel>
         <Button type="submit" loading={run.isPending} disabled={!ready} className="self-start">
           <Play aria-hidden />

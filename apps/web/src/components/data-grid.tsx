@@ -260,7 +260,7 @@ export function DataGrid<T>({
                 // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
                 <tr key={i} aria-hidden className="border-b last:border-0">
                   {shown.map((c, j) => (
-                    <td key={c.id} className="h-(--row-h) px-3">
+                    <td key={c.id} className={cn("h-(--row-h) px-3", c.className)}>
                       <Skeleton
                         className={cn(
                           "h-3.5",

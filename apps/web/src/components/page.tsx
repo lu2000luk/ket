@@ -200,7 +200,8 @@ export function Section({
       className={cn("flex min-w-0 flex-col gap-3", className)}
     >
       {title && <SectionHeader id={id} title={title} description={description} actions={actions} />}
-      {bordered ? <Panel>{children}</Panel> : children}
+      {/* flex-1: side-by-side sections in a grid row end level */}
+      {bordered ? <Panel className="flex-1">{children}</Panel> : children}
     </section>
   );
 }

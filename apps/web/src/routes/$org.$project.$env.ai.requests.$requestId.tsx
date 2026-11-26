@@ -61,7 +61,7 @@ function RequestPage() {
     [
       t("aio.conversation"),
       r.conversation_id
-        ? link(`${base}/conversations/${r.conversation_id}`, r.conversation_id)
+        ? link(`${base}/conversations/${encodeURIComponent(r.conversation_id)}`, r.conversation_id)
         : null,
     ],
     [t("aio.message"), r.message_id ? <Mono key="k67">{r.message_id}</Mono> : null],
@@ -199,7 +199,7 @@ function Bodies({ envId, r }: { envId: string; r: AiRequest }) {
               })}
             </p>
           )}
-          <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-4">
             <div className="flex min-w-0 flex-col gap-2">
               <h3 className="text-meta text-muted-foreground">{t("aio.request_body")}</h3>
               <CodeBlock value={q.data.request ?? null} label={t("aio.request_body")} />
