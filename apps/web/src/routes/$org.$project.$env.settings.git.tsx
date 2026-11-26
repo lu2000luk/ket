@@ -42,7 +42,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { isEnvBranch, type Out, shortSha } from "@/lib/scripts";
+import { gitKindFromUrl, isEnvBranch, type Out, shortSha } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 
@@ -612,13 +612,9 @@ function RemoteDialog({
   const qc = useQueryClient();
   const [url, setUrl] = useState(remote?.url ?? "");
   const [kindChoice, setKind] = useState<string | null>(remote?.kind ?? null);
-  // the host names the kind (gitlab.com, a gitea/codeberg host); the picker is only for hosts that do not
-  const derivedKind = /gitlab/i.test(url)
-    ? "gitlab"
-    : /gitea|codeberg/i.test(url)
-      ? "gitea"
-      : "github";
-  const kind = kindChoice ?? derivedKind;
+  // the host names the kind (github.com, a gitlab/gitea/codeberg host); the picker opens for hosts that do not
+  const derivedKind = gitKindFromUrl(url);
+  const kind = kindChoice ?? derivedKind ?? "github";
   const [map, setMap] = useState(
     (remote?.branch_map ?? [{ remote: "main", local: "env/staging" }])
       .map((m) => `${m.remote} = ${m.local}`)
@@ -684,6 +680,9 @@ function RemoteDialog({
                 required
                 className="w-full"
               />
+              {kindChoice === null && derivedKind && (
+                <FieldDescription className="font-mono">{derivedKind}</FieldDescription>
+              )}
             </Field>
             <ChoiceField
               label={t("git.auto_deploy")}
@@ -716,7 +715,12 @@ function RemoteDialog({
               <FieldDescription>{t("git.branch_map_body")}</FieldDescription>
             </Field>
             <OptionalFields className="col-span-2">
-              <OptionalField label={t("git.kind")} set={!!remote && remote.kind !== derivedKind}>
+              <OptionalField
+                label={t("git.kind")}
+                set={
+                  (!!remote && remote.kind !== derivedKind) || (URL.canParse(url) && !derivedKind)
+                }
+              >
                 <ChoiceField
                   label={t("git.kind")}
                   value={kind}

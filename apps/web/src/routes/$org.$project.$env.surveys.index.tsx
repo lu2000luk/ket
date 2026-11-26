@@ -226,6 +226,8 @@ function NewSurvey({ onClose }: { onClose: () => void }) {
     onError: (e) => toast.error(e),
   });
   const shownKey = keyTouched ? key : keyFromName(name);
+  // A name that derives no valid key (e.g. "123 survey") opens the Key field so the disabled Create has a cause.
+  const keyInvalid = name.trim() !== "" && !/^[a-z][a-z0-9_-]{0,63}$/.test(shownKey);
   function submit(e: FormEvent) {
     e.preventDefault();
     create.mutate({
@@ -269,15 +271,13 @@ function NewSurvey({ onClose }: { onClose: () => void }) {
               />
             </Field>
             <OptionalFields>
-              <OptionalField
-                label={t("fb.survey_key")}
-                set={shownKey !== "" && !/^[a-z][a-z0-9_-]{0,63}$/.test(shownKey)}
-              >
+              <OptionalField label={t("fb.survey_key")} set={keyInvalid}>
                 <Field>
                   <FieldLabel>{t("fb.survey_key")}</FieldLabel>
                   <Input
                     value={shownKey}
                     required
+                    aria-invalid={keyInvalid || undefined}
                     className="font-mono"
                     pattern="[a-z][a-z0-9_\-]{0,63}"
                     onChange={(e) => {

@@ -253,7 +253,11 @@ function PropertyDialog({
                   <Input name="tags" defaultValue={(prop.tags ?? []).join(", ")} />
                 </Field>
               </OptionalField>
-              <OptionalField label={t("def.hidden")} set={!!prop.hidden}>
+              <OptionalField
+                label={t("def.hidden")}
+                set={!!prop.hidden}
+                onOpen={() => setHidden(true)}
+              >
                 <Label className="flex cursor-pointer items-center font-normal gap-2 text-sm">
                   <Switch
                     checked={hidden}

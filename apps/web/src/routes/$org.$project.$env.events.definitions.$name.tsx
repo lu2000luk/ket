@@ -177,7 +177,11 @@ function DefinitionForm({
                   <FieldDescription>{t("def.tags_help")}</FieldDescription>
                 </Field>
               </OptionalField>
-              <OptionalField label={t("def.hidden")} set={!!def.hidden}>
+              <OptionalField
+                label={t("def.hidden")}
+                set={!!def.hidden}
+                onOpen={() => setHidden(true)}
+              >
                 <div className="flex items-center gap-2 text-sm">
                   <Switch
                     checked={hidden}

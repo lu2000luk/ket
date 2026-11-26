@@ -311,6 +311,7 @@ export function SettingsForm({
                 key={f.name}
                 label={f.label}
                 set={(draft[f.name] !== "" && draft[f.name] !== false) || !!errors[f.name]}
+                onOpen={f.kind === "bool" ? () => set(f.name, true) : undefined}
               >
                 <FieldInput
                   spec={f}

@@ -646,7 +646,11 @@ function QuestionEditor({
               </OptionalField>
             )}
             {overridable && (
-              <OptionalField label={t("fb.q_override")} set={!!q.sentiment_options}>
+              <OptionalField
+                label={t("fb.q_override")}
+                set={!!q.sentiment_options}
+                onOpen={() => set({ sentiment_options: defaults.map((o) => ({ ...o })) })}
+              >
                 <div className="flex flex-col gap-3 rounded-lg border p-3">
                   <div className="flex items-center gap-2 text-sm">
                     <Switch

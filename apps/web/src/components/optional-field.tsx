@@ -4,16 +4,20 @@
 import { Plus } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export function OptionalField({
   label,
   set = false,
+  onOpen,
   children,
 }: {
   label: string;
   /** The field has a value (or needs one, e.g. it is invalid): show it. Never hides an opened field again. */
   set?: boolean;
+  /** Runs when the chip is clicked. A boolean option sets itself here, so the chip click is the change. */
+  onOpen?: () => void;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(set);
@@ -38,7 +42,9 @@ export function OptionalField({
           variant="outline"
           size="xs"
           className="rounded-full text-muted-foreground hover:text-foreground"
+          aria-label={t("common.add_field", { label })}
           onClick={() => {
+            onOpen?.();
             setFocus(true);
             setOpen(true);
           }}

@@ -292,7 +292,8 @@ export const SHOTS: Shot[] = [
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
     ["new-flag", ["New flag"]],
-    ["new-flag-description", ["New flag", "Description"]],
+    ["new-flag-description", ["New flag", "Add Description"]],
+    ["new-flag-permanent", ["New flag", "Add Permanent (never stale)"]],
   ].map(([name, click]) => ({
     area: "forms",
     name: name as string,
@@ -300,5 +301,12 @@ export const SHOTS: Shot[] = [
     ops: { "flags.list": { flags: [], next: null } },
     click: click as string[],
   })),
+  {
+    area: "forms",
+    name: "new-environment",
+    route: "/acme/app/production/settings/environments",
+    ops: { "environments.list": { environments: [], next: null } },
+    click: ["Create environment"],
+  },
   { area: "gallery", name: "components", route: "/spike/gallery" },
 ];

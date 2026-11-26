@@ -81,7 +81,7 @@ this density).
   a labelled button the icon takes the label color; icon-only ghost/outline buttons are muted until hover; disabled
   dims the whole control (64 %); status icons use their status token. Alignment: `inline-flex items-center` +
   `shrink-0`; beside multi-line text the icon sits in an `h-lh` box.
-- **Motion:** `--ease-out: cubic-bezier(.23,1,.32,1)`. Hover/press 120ms, popover/menu/drawer 160–200ms (scale from
+- **Motion:** `--ease-out: cubic-bezier(.23,1,.32,1)`. Control hover colour and press 120ms (row, nav and tab hover are still, see below), popover/menu/drawer 160–200ms (scale from
   .96 + fade, origin at the trigger), dialog ≤ 250ms. Only `transform`/`opacity`, never `transition: all`. No motion
   on keyboard actions, the command palette, tables or live data. Press: `scale(.97)`. Respect reduced motion.
   **Motion has a purpose** (owner, Linear pass): animate only to show where something went (a menu from its

@@ -98,7 +98,7 @@ export function TabsTab({
   return (
     <TabsPrimitive.Tab
       className={cn(
-        "relative flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-disabled:pointer-events-none data-active:text-foreground data-disabled:opacity-64",
+        "relative flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-disabled:pointer-events-none data-active:text-foreground data-disabled:opacity-64",
         ctx.segmented
           ? cn(
               "grow justify-center rounded-sm border border-transparent",

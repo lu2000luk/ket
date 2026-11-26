@@ -479,6 +479,8 @@ function CreateDialog({
   });
   const enumValues = parseIds(members);
   const effectiveKey = keyEdited ? key : slug(name);
+  // A name that derives no valid key (e.g. "日本語") opens the Key field so the disabled Create has a visible cause.
+  const keyInvalid = name.trim() !== "" && !FLAG_KEY.test(effectiveKey);
   const ok =
     name.trim() !== "" && FLAG_KEY.test(effectiveKey) && (type !== "enum" || enumValues.length > 0);
 
@@ -541,18 +543,13 @@ function CreateDialog({
               </Field>
             )}
             <OptionalFields>
-              <OptionalField
-                label={t("flags.key")}
-                set={effectiveKey !== "" && !FLAG_KEY.test(effectiveKey)}
-              >
+              <OptionalField label={t("flags.key")} set={keyInvalid}>
                 <Field>
                   <FieldLabel>{t("flags.key")}</FieldLabel>
                   <Input
                     className="font-mono"
                     value={effectiveKey}
-                    aria-invalid={
-                      effectiveKey !== "" && !FLAG_KEY.test(effectiveKey) ? true : undefined
-                    }
+                    aria-invalid={keyInvalid || undefined}
                     onChange={(e) => {
                       setKeyEdited(true);
                       setKey(e.target.value);
@@ -571,13 +568,13 @@ function CreateDialog({
                   />
                 </Field>
               </OptionalField>
-              <OptionalField label={t("flags.permanent_flag")}>
+              <OptionalField label={t("flags.permanent_flag")} onOpen={() => setPermanent(true)}>
                 <Label className="flex items-center gap-2">
                   <Switch checked={permanent} onCheckedChange={setPermanent} />
                   {t("flags.permanent_flag")}
                 </Label>
               </OptionalField>
-              <OptionalField label={t("flags.client_visible")}>
+              <OptionalField label={t("flags.server_only")} onOpen={() => setClientVisible(false)}>
                 <Label className="flex items-center gap-2">
                   <Switch checked={clientVisible} onCheckedChange={setClientVisible} />
                   {t("flags.client_visible")}

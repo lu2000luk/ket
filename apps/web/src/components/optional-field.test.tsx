@@ -26,12 +26,12 @@ describe("OptionalField", () => {
     const user = userEvent.setup();
     render(<Form />);
     expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Note" }));
+    await user.click(screen.getByRole("button", { name: "Add Note" }));
     const input = screen.getByRole("textbox", { name: "Note" });
     expect(document.activeElement).toBe(input);
-    expect(screen.queryByRole("button", { name: "Note" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add Note" })).toBeNull();
     // the other field stays a chip
-    expect(screen.getByRole("button", { name: "Ref" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add Ref" })).toBeTruthy();
   });
 
   it("shows a field that already has a value and keeps hidden defaults in the form data", () => {
@@ -39,6 +39,31 @@ describe("OptionalField", () => {
     expect(screen.getByRole("textbox", { name: "Note" })).toBeTruthy();
     const form = screen.getByRole("form", { name: "f" }) as HTMLFormElement;
     expect(new FormData(form).get("ref")).toBe("R-1");
+  });
+});
+
+function Bool() {
+  const [on, setOn] = useState(false);
+  return (
+    <OptionalField label="Pinned" onOpen={() => setOn(true)}>
+      <input
+        type="checkbox"
+        aria-label="Pinned"
+        checked={on}
+        onChange={(e) => setOn(e.target.checked)}
+      />
+    </OptionalField>
+  );
+}
+
+describe("OptionalField onOpen", () => {
+  it("runs onOpen on the chip click, so a boolean option is set by that click", async () => {
+    const user = userEvent.setup();
+    render(<Bool />);
+    await user.click(screen.getByRole("button", { name: "Add Pinned" }));
+    expect((screen.getByRole("checkbox", { name: "Pinned" }) as HTMLInputElement).checked).toBe(
+      true,
+    );
   });
 });
 

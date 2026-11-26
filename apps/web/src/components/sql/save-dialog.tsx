@@ -98,27 +98,31 @@ export function SaveDialog({
                   />
                 </Field>
               </OptionalField>
-              <OptionalField label={t("sql.view_name")} set={viewName !== ""}>
-                <Field>
-                  <FieldLabel>{t("sql.view_name")}</FieldLabel>
-                  <Input
-                    className="font-mono"
-                    value={viewName}
-                    onChange={(e) => setViewName(e.target.value)}
-                    disabled={dialect !== "ketql"}
-                    aria-invalid={!viewOk || undefined}
-                    placeholder="active_users"
-                  />
-                  <FieldDescription>
-                    {dialect === "ketql" ? t("sql.view_name_body") : t("sql.view_name_ketql_only")}
-                  </FieldDescription>
-                  {!viewOk && (
-                    <p className="text-destructive-foreground text-sm">
-                      {t("sql.view_name_invalid")}
-                    </p>
-                  )}
-                </Field>
-              </OptionalField>
+              {(dialect === "ketql" || viewName !== "") && (
+                <OptionalField label={t("sql.view_name")} set={viewName !== ""}>
+                  <Field>
+                    <FieldLabel>{t("sql.view_name")}</FieldLabel>
+                    <Input
+                      className="font-mono"
+                      value={viewName}
+                      onChange={(e) => setViewName(e.target.value)}
+                      disabled={dialect !== "ketql"}
+                      aria-invalid={!viewOk || undefined}
+                      placeholder="active_users"
+                    />
+                    <FieldDescription>
+                      {dialect === "ketql"
+                        ? t("sql.view_name_body")
+                        : t("sql.view_name_ketql_only")}
+                    </FieldDescription>
+                    {!viewOk && (
+                      <p className="text-destructive-foreground text-sm">
+                        {t("sql.view_name_invalid")}
+                      </p>
+                    )}
+                  </Field>
+                </OptionalField>
+              )}
             </OptionalFields>
             {error != null && (
               <p role="alert" className="text-destructive-foreground text-sm">

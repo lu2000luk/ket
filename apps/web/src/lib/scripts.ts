@@ -23,6 +23,20 @@ export const scriptDir = (slug: string) => `scripts/${slug}`;
 export const envBranch = (envSlug: string) => `env/${envSlug}`;
 export const isEnvBranch = (b: string) => b.startsWith("env/");
 
+/** The git provider named by a remote URL's host, or null when the host does not say (self-hosted, unparsable). */
+export function gitKindFromUrl(url: string): "github" | "gitlab" | "gitea" | null {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (host === "github.com" || host.endsWith(".github.com")) return "github";
+  if (/(^|[.-])gitlab([.-]|$)/.test(host)) return "gitlab";
+  if (/(^|[.-])(gitea|codeberg)([.-]|$)/.test(host)) return "gitea";
+  return null;
+}
+
 const SOURCE = /\.(ts|js|mts|mjs|tsx|jsx|json|ex)$/;
 
 /** Monaco language of a file path. */

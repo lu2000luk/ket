@@ -127,6 +127,33 @@ describe("flags list (08 §2.5 /flags)", () => {
     });
   });
 
+  it("opens the Key field when the name derives no valid key, and a chip sets its option", async () => {
+    const a = api({
+      "flags.create": (i) => ({ ...flag(), key: i.key, name: i.name }),
+    });
+    const { findByRole, user } = renderRoute("/acme/app/staging/flags", { api: a });
+    await user.click(await findByRole("button", { name: "New flag" }));
+    const dialog = await findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Name"), "日本語");
+    const key = within(dialog).getByRole("textbox", { name: "Key" });
+    expect(key.getAttribute("aria-invalid")).toBe("true");
+    expect(within(dialog).queryByRole("button", { name: "Add Key" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Create flag" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await user.type(key, "jp");
+    await user.click(within(dialog).getByRole("button", { name: "Add Permanent (never stale)" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add Server only" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create flag" }));
+    await waitFor(() => expect(callsOf(a, "flags.create")[0]).toBeTruthy());
+    expect(callsOf(a, "flags.create")[0]).toMatchObject({
+      key: "jp",
+      lifecycle: "permanent",
+      client_visible: false,
+    });
+  });
+
   it("lists stale flags and archives one", async () => {
     const a = api({
       "flags.stale_report": () => ({
@@ -202,7 +229,7 @@ describe("flag targeting (05 §4.4)", () => {
     await user.click(await findByRole("button", { name: "Review and save" }));
     const dialog = await findByRole("dialog");
     expect(await within(dialog).findByRole("table", { name: "Changed fields" })).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Sample users" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add Check samples" }));
     await user.type(within(dialog).getByLabelText("Sample users"), "u_1");
     await user.click(within(dialog).getByRole("button", { name: "Check samples" }));
     expect(

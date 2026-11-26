@@ -175,7 +175,10 @@ export function CsvImportDialog({
                   <FieldDescription>{t("csv.column_help")}</FieldDescription>
                 </Field>
               </OptionalField>
-              <OptionalField label={t("csv.delimiter")}>
+              {/* the chip names the guessed delimiter, so a wrong guess is visible before importing */}
+              <OptionalField
+                label={`${t("csv.delimiter")}: ${t(delimiter === ";" ? "csv.semicolon" : delimiter === "	" ? "csv.tab" : "csv.comma")}`}
+              >
                 <Choice
                   label={t("csv.delimiter")}
                   value={delimiter}

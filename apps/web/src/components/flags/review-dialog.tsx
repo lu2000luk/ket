@@ -121,7 +121,7 @@ export function ReviewDialog({
             <DiffView changes={q.data.changes} label={t("flags.review_changes")} />
           )}
           <OptionalFields>
-            <OptionalField label={t("flags.sample_users")}>
+            <OptionalField label={t("flags.sample_run")}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel>{t("flags.sample_users")}</FieldLabel>
