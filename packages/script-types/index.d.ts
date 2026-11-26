@@ -71,7 +71,8 @@ declare global {
       /** 0..1 deterministic sampling on the trigger id */
       sample?: number;
       /** Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths
-       *  changes, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only. */
+       *  changes, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only.
+       *  Anything else the handler reads (time, net.fetch bodies, ctx.config without "config") can be stale until the TTL. */
       deps?: ReadonlyArray<HookDep>;
       /** with deps: max age of a cached result in ms, 1000..604800000 (7 d), default 86400000 (24 h) */
       cacheTtlMs?: number;
