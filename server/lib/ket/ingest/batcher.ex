@@ -38,12 +38,16 @@ defmodule Ket.Ingest.Batcher do
   when it has had work without completing an insert; one busy for longer than the threshold (default 120 s, past
   the 30 s backoff cap) is stuck: ClickHouse down, a schema mismatch, or a dead batcher.
 
+  While the analytics write freeze holds (`Ket.Analytics.Freeze`, 11 §10.5) a batcher neither reads the WAL nor
+  flushes; an insert already running completes.
+
   Emits `[:ket, :ingest, :batcher, :insert]` with `%{rows, bytes}` and `%{table, consumer, attempt, result,
   first, to}` after each insert (after the checkpoint on success).
   """
   use GenServer
   require Logger
 
+  alias Ket.Analytics.Freeze
   alias Ket.Ingest.Rows
 
   @chunk 100
@@ -221,7 +225,18 @@ defmodule Ket.Ingest.Batcher do
   defp settle(s, b, :ok), do: elem(advance(s, b.to), 0)
   defp settle(_s, _b, _error), do: :skip
 
-  defp step(s), do: s |> maybe_flush() |> fill() |> schedule() |> track()
+  defp step(s) do
+    if Freeze.frozen?(),
+      do: frozen(s),
+      else: s |> maybe_flush() |> fill() |> schedule() |> track()
+  end
+
+  # the write freeze (11 §10.5): nothing is read or flushed while it holds (the WAL keeps accepting); checked
+  # again every second, and a frozen batcher is not stuck for readiness
+  defp frozen(s) do
+    s = if s.busy_since != nil, do: health_put(%{s | busy_since: nil}), else: s
+    if s.timer == nil, do: %{s | timer: Process.send_after(self(), :tick, 1_000)}, else: s
+  end
 
   defp track(s, progress? \\ false) do
     busy? = s.buf != nil or s.inflight != nil or s.cursor < s.head

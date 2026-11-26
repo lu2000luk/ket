@@ -18391,6 +18391,51 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Status.Output",
         "x-validate": null
       },
+      "AnalyticsFreezeOutput": {
+        "properties": {
+          "by": {
+            "description": "who froze them (`cli` or `<actor kind>:<id>`)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "frozen": {
+            "description": "analytics writes are held",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "queues": {
+            "description": "the background job queues a freeze pauses",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "since": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "frozen",
+          "by",
+          "since",
+          "queues"
+        ],
+        "title": "AnalyticsFreezeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Analytics.FreezeOutput",
+        "x-validate": null
+      },
       "FlagsCodeRefsOutput": {
         "properties": {
           "next": {
@@ -30052,6 +30097,107 @@
         "x-ket-confirm": "never",
         "x-ket-permission": "instance:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/analytics/freeze": {
+      "get": {
+        "callbacks": {},
+        "description": "Whether the analytics write freeze holds on the node answering, who set it and since when, and the job\nqueues it pauses. Every node follows the same stored freeze. Needs instance admin.\n",
+        "operationId": "analytics.freeze_status",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsFreezeOutput"
+                }
+              }
+            },
+            "description": "Whether analytics writes are frozen"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Whether analytics writes are frozen",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Holds every write to the analytics database on every node, so `ket migrate` can copy it while Ket keeps\nrunning: the ingest batchers stop flushing (the write-ahead log keeps accepting events and drains them after\nthe freeze, into the new backend once KET_ANALYTICS_DB is switched), the queues that write analytics\n(cohorts, compliance, exports, ch_maint, rollups) pause, and other analytics writes are refused. Insights keep\nreading. The freeze is stored, so nodes that start later are frozen too; freezing twice keeps the first.\nLift it with analytics.unfreeze. Needs instance admin.\n",
+        "operationId": "analytics.freeze",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsFreezeOutput"
+                }
+              }
+            },
+            "description": "Freeze analytics writes (before ket migrate)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Freeze analytics writes (before ket migrate)",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
         "x-ket-scope": "org"
       }
     },
@@ -57394,6 +57540,58 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/analytics/unfreeze": {
+      "post": {
+        "callbacks": {},
+        "description": "Lifts the analytics write freeze set by analytics.freeze or `ket analytics freeze`: the ingest batchers drain\nwhat the write-ahead log held, the paused queues resume and analytics writes are accepted again, on every\nnode. Unfreezing an install that is not frozen is a no-op. After `ket migrate` to another backend, switch\nKET_ANALYTICS_DB and restart instead, so the held events go to the new backend. Needs instance admin.\n",
+        "operationId": "analytics.unfreeze",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsFreezeOutput"
+                }
+              }
+            },
+            "description": "Lift the analytics write freeze"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Lift the analytics write freeze",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/incoming-webhooks/{id}": {

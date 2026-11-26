@@ -14,20 +14,22 @@ defmodule Ket.Analytics do
   `Ket.Analytics.Capabilities` says what the backend can do. Code branches on capabilities, never on `name/0`.
   """
   use Boundary,
-    deps: [Ket.CH, Ket.Config, Ket.Error],
+    deps: [Ket.CH, Ket.Config, Ket.Error, Ket.Repo],
     exports: [
       Backend,
       Capabilities,
       Dialect,
       Error,
+      Freeze,
       Janitor,
+      Migrate,
       Jobs.Backup,
       Result,
       Rollups,
       Schema
     ]
 
-  alias Ket.Analytics.{Capabilities, Error, Janitor, Result}
+  alias Ket.Analytics.{Capabilities, Error, Freeze, Janitor, Result}
   alias Ket.Analytics.Jobs.Backup
 
   @backends %{
@@ -78,6 +80,17 @@ defmodule Ket.Analytics do
   @spec pending?(keyword) :: boolean
   def pending?(boot), do: backend(boot).pending?(boot)
 
+  @doc """
+  The migration versions the database of `boot` lacks (`ket schema status`): all of them when it does not exist
+  yet; `{:error, reason}` when it is unreachable.
+  """
+  @spec pending_versions(keyword) :: {:ok, [pos_integer]} | {:error, term}
+  def pending_versions(boot), do: backend(boot).pending_versions(boot)
+
+  @doc "One round trip to the database of `boot` (`ket doctor`, `ket migrate`): `%{version, now}`."
+  @spec server_info(keyword) :: {:ok, %{version: String.t(), now: DateTime.t()}} | {:error, term}
+  def server_info(boot), do: backend(boot).server_info(boot)
+
   @doc "True when this node runs the backend's pools."
   @spec running?() :: boolean
   def running?, do: backend().running?()
@@ -98,7 +111,7 @@ defmodule Ket.Analytics do
 
   @doc "Inserts `rows` (value lists in `:columns` order, `:types` per column). Options: see the moduledoc."
   @spec insert(String.t() | atom, [list], keyword) :: :ok | {:error, term}
-  def insert(table, rows, opts), do: backend().insert(table, rows, opts)
+  def insert(table, rows, opts), do: gated(fn -> backend().insert(table, rows, opts) end)
 
   @doc "Like `insert/3`, raising the error."
   @spec insert!(String.t() | atom, [list], keyword) :: :ok
@@ -113,7 +126,8 @@ defmodule Ket.Analytics do
 
   @doc "Inserts rows `encode/2` produced. `:token` makes a replay with the same rows a no-op."
   @spec insert_encoded(String.t() | atom, iodata, keyword) :: :ok | {:error, term}
-  def insert_encoded(table, data, opts), do: backend().insert_encoded(table, data, opts)
+  def insert_encoded(table, data, opts),
+    do: gated(fn -> backend().insert_encoded(table, data, opts) end)
 
   @doc """
   An insert token from the rows themselves (`<node>:<table>:<sha256>`), for writers that retry a buffer after an
@@ -128,16 +142,18 @@ defmodule Ket.Analytics do
   @doc "`INSERT INTO table <select>`."
   @spec insert_select(String.t() | atom, Ket.Analytics.Backend.stmt(), keyword) ::
           :ok | {:error, term}
-  def insert_select(table, stmt, opts \\ []), do: backend().insert_select(table, stmt, opts)
+  def insert_select(table, stmt, opts \\ []),
+    do: gated(fn -> backend().insert_select(table, stmt, opts) end)
 
   @doc "Deletes the rows matching `where`, waited for: they are invisible when it returns."
   @spec delete(String.t() | atom, Ket.Analytics.Backend.stmt(), keyword) :: :ok | {:error, term}
-  def delete(table, where, opts \\ []), do: backend().delete(table, where, opts)
+  def delete(table, where, opts \\ []), do: gated(fn -> backend().delete(table, where, opts) end)
 
   @doc "Updates the rows matching `where` (`set` is the `col = expr, ...` list), waited for."
   @spec update(String.t() | atom, String.t(), Ket.Analytics.Backend.stmt(), keyword) ::
           :ok | {:error, term}
-  def update(table, set, where, opts \\ []), do: backend().update(table, set, where, opts)
+  def update(table, set, where, opts \\ []),
+    do: gated(fn -> backend().update(table, set, where, opts) end)
 
   @doc """
   `:ok` when `table` has the `columns` (of logical `types`) a writer sends, else `{:error, {expected, actual}}`
@@ -150,7 +166,17 @@ defmodule Ket.Analytics do
 
   @doc "Physically removes deleted rows of `table` (06 §5.6.2)."
   @spec purge_physical(String.t() | atom, keyword) :: :ok | {:error, term}
-  def purge_physical(table, opts \\ []), do: backend().purge_physical(table, opts)
+  def purge_physical(table, opts \\ []),
+    do: gated(fn -> backend().purge_physical(table, opts) end)
+
+  # the write freeze (11 §10.5): every write is refused like an unavailable database until it lifts
+  defp gated(fun) do
+    if Freeze.frozen?(),
+      do:
+        {:error,
+         %Error{kind: :frozen, message: "analytics writes are frozen (ket analytics freeze)"}},
+      else: fun.()
+  end
 
   # ---- reads ----
 

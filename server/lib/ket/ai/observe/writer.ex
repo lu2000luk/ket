@@ -25,6 +25,8 @@ defmodule Ket.AI.Observe.Writer do
   require Logger
 
   alias Ket.AI.Redact
+  alias Ket.Analytics.Error, as: AnalyticsError
+  alias Ket.Analytics.Freeze
 
   @zero <<0::128>>
   @inline_max 65_536
@@ -265,12 +267,19 @@ defmodule Ket.AI.Observe.Writer do
         "#{n} #{table} rows not written: #{inspect(elem(result, 1)) |> binary_slice(0, 200)}"
       )
 
-      max = config(st.opts, :max_buffer)
-      if n > max, do: dropped(n - max, table, :buffer_full)
+      {max, drop} = buffer_limit(st, result)
+      if n > max, do: drop.(n - max, table)
       kept = Enum.take(rows, max)
       {kept, length(kept)}
     end
   end
+
+  # while analytics writes are frozen (11 §10.5) at most `Freeze.frozen_buffer/0` rows stay
+  defp buffer_limit(st, {:error, %AnalyticsError{kind: :frozen}}),
+    do: {min(config(st.opts, :max_buffer), Freeze.frozen_buffer()), &Freeze.dropped/2}
+
+  defp buffer_limit(st, _result),
+    do: {config(st.opts, :max_buffer), &dropped(&1, &2, :buffer_full)}
 
   defp dropped(n, table, reason),
     do:

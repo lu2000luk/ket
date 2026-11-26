@@ -16,7 +16,15 @@ defmodule Ket.Analytics.Error do
   """
   defexception [:kind, :code, :message]
 
-  @type kind :: :timeout | :row_limit | :memory | :cancelled | :bad_regex | :rejected | :failed
+  @type kind ::
+          :timeout
+          | :row_limit
+          | :memory
+          | :cancelled
+          | :bad_regex
+          | :rejected
+          | :frozen
+          | :failed
   @type t :: %__MODULE__{kind: kind, code: integer | nil, message: String.t() | nil}
 
   @impl true
