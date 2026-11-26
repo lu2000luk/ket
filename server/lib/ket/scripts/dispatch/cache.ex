@@ -7,8 +7,9 @@ defmodule Ket.Scripts.Dispatch.Cache do
       (`scv_<id>:<bundle sha12>:<env>`) changes on every deploy, so a redeploy misses and nothing is invalidated by
       hand. The fingerprint is the SHA-256 of the canonical JSON (sorted keys) of `%{path => value}` for the
       declared paths, read from the ctx the invocation carries (`fingerprint/3`); `user.flags[.key]` re-evaluates
-      the flags for the ctx user in memory (`Ket.Flags.Snapshot`, no bridge call), `config[.k]` reads the env's
-      config snapshot.
+      the flags for the ctx user in memory (`Ket.Flags.Snapshot`, with the env's `flags.evaluate:<key>` hooks, as
+      the bridge does), `user.kv[.k]` reads the user's KV (`Ket.UserKV`), `config[.k]` reads the env's config
+      snapshot; `user.cohorts` / `user.counts` bypass when the ctx does not carry them.
     * Store: one node-local Cachex `:ket_hook_cache` (entries tagged with env and script, so `clear/2` drops one
       env's or one script's), bounded by `KET_HOOK_CACHE_MAX_MB` (default 64): every 3 s the least recently used
       entries go while the total is over (a hit touches its entry). An entry holds its own absolute expiry
@@ -24,12 +25,16 @@ defmodule Ket.Scripts.Dispatch.Cache do
 
   alias Ket.Flags.Snapshot
   alias Ket.Scripts.Dispatch.Stats
+  alias Ket.Scripts.FlagHook
+  alias Ket.UserKV
 
   @cache :ket_hook_cache
   @check_ms 3_000
   @default_ttl_ms 86_400_000
   @max_ttl_ms 604_800_000
   @entry_max 256 * 1024
+  # the key, the ETS record and the tuple around the value: counted so small entries do not overshoot the bound
+  @entry_overhead 200
 
   @doc "The Cachex and this process (pruning), started by `Ket.Scripts.Dispatch` on `scripts` nodes."
   @spec children() :: [Supervisor.child_spec()]
@@ -60,7 +65,7 @@ defmodule Ket.Scripts.Dispatch.Cache do
   # sha1 is the key R-27 names: a cache key over Ket's own data, not a security boundary
   # sobelow_skip ["Crypto.WeakHash"]
   def key(h, t, ctx, s) do
-    with {:ok, fp} <- fingerprint(h.deps, ctx, s.env_id) do
+    with {:ok, fp} <- fingerprint(h.deps, ctx, s.env_id, flag_hook(s)) do
       bin =
         :erlang.term_to_binary(
           {t.version_key, s.hook, h[:reg_index] || 0, s.env_id, fp},
@@ -75,9 +80,11 @@ defmodule Ket.Scripts.Dispatch.Cache do
   SHA-256 of the canonical JSON of `%{path => value}` for `deps`, the values as `ctx` carries them (string or
   atom keys); `:error` when a value is not JSON or the flags cannot be evaluated.
   """
-  @spec fingerprint([String.t()], map(), String.t()) :: {:ok, binary()} | :error
-  def fingerprint(deps, ctx, env_id) do
-    values = Map.new(deps, &{&1, value(&1, ctx, env_id)})
+  @spec fingerprint([String.t()], map(), String.t(), term()) :: {:ok, binary()} | :error
+  def fingerprint(deps, ctx, env_id, hook \\ nil) do
+    # the flags.evaluate:<key> hook (05 §4.4 step 9) applies as in the bridge's flags.evaluate
+    env = {env_id, hook}
+    values = Map.new(deps, &{&1, value(&1, ctx, env)})
 
     if Enum.any?(values, fn {_, v} -> v == :error end) do
       :error
@@ -89,8 +96,8 @@ defmodule Ket.Scripts.Dispatch.Cache do
     end
   end
 
-  defp value("user", ctx, env_id) do
-    with %{} = flags <- flags(ctx, env_id, nil) do
+  defp value("user", ctx, env) do
+    with %{} = flags <- flags(ctx, env, nil) do
       case get(ctx, "user") do
         %{} = u -> u |> stringify() |> Map.put("flags", flags)
         other -> other
@@ -98,13 +105,27 @@ defmodule Ket.Scripts.Dispatch.Cache do
     end
   end
 
-  defp value("user.flags", ctx, env_id), do: flags(ctx, env_id, nil)
+  defp value("user.flags", ctx, env), do: flags(ctx, env, nil)
 
-  defp value("user.flags." <> key, ctx, env_id) do
-    with %{} = flags <- flags(ctx, env_id, [key]), do: Map.get(flags, key)
+  defp value("user.flags." <> key, ctx, env) do
+    with %{} = flags <- flags(ctx, env, [key]), do: Map.get(flags, key)
   end
 
-  defp value("user." <> rest, ctx, _env_id) do
+  # ctx.user.kv is read through the bridge, not carried in the ctx: the fingerprint reads the user's KV itself
+  defp value("user.kv", ctx, {env_id, _}), do: kv(ctx, env_id, &UserKV.list(&1, &2))
+
+  defp value("user.kv." <> key, ctx, {env_id, _}),
+    do: kv(ctx, env_id, &UserKV.get_many(&1, &2, [key]))
+
+  # only some families' ctx carry these (the AI router profile); without them the dep cannot be fingerprinted
+  defp value("user." <> field, ctx, _env) when field in ["cohorts", "counts"] do
+    case get(get(ctx, "user"), field) do
+      nil -> :error
+      v -> v
+    end
+  end
+
+  defp value("user." <> rest, ctx, _env) do
     user = get(ctx, "user")
 
     case String.split(rest, ".", parts: 2) do
@@ -113,23 +134,23 @@ defmodule Ket.Scripts.Dispatch.Cache do
     end
   end
 
-  defp value("config", _ctx, env_id), do: config(env_id)
+  defp value("config", _ctx, {env_id, _}), do: config(env_id)
 
-  defp value("config." <> key, _ctx, env_id) do
+  defp value("config." <> key, _ctx, {env_id, _}) do
     with %{} = vars <- config(env_id), do: get(vars, key)
   end
 
-  defp value("env", ctx, env_id), do: get(ctx, "env") || env_id
-  defp value("conversation", ctx, _env_id), do: get(ctx, "conversation")
+  defp value("env", ctx, {env_id, _}), do: get(ctx, "env") || env_id
+  defp value("conversation", ctx, _env), do: get(ctx, "conversation")
 
-  defp value("conversation." <> rest, ctx, _env_id),
+  defp value("conversation." <> rest, ctx, _env),
     do: dig(get(ctx, "conversation"), String.split(rest, "."))
 
-  defp value("request." <> rest, ctx, _env_id),
+  defp value("request." <> rest, ctx, _env),
     do: dig(get(ctx, "request"), String.split(rest, "."))
 
-  defp value("input." <> rest, ctx, _env_id), do: dig(ctx, String.split(rest, "."))
-  defp value(_, _ctx, _env_id), do: :error
+  defp value("input." <> rest, ctx, _env), do: dig(ctx, String.split(rest, "."))
+  defp value(_, _ctx, _env), do: :error
 
   defp dig(v, []), do: v
   defp dig(v, [k | rest]), do: dig(get(v, k), rest)
@@ -160,8 +181,27 @@ defmodule Ket.Scripts.Dispatch.Cache do
     _ -> :error
   end
 
-  # the evaluated variant per flag key for the ctx user (05 §4.4, trusted, no flags.evaluate hook)
-  defp flags(ctx, env_id, keys) do
+  # a flags.evaluate hook reading flags must not recurse (as in the bridge's flags.evaluate)
+  defp flag_hook(%{hook: "flags.evaluate" <> _}), do: nil
+  defp flag_hook(%{env_id: env_id}), do: FlagHook.fun(env_id)
+
+  # `{key => %{value, version}}` of the ctx user's live KV entries (`get_many`) or all of them (`list`)
+  defp kv(ctx, env_id, read) do
+    case read.(env_id, get(get(ctx, "user"), "id")) do
+      {:ok, entries} when is_list(entries) -> Map.new(entries, &{&1.key, kv_entry(&1)})
+      {:ok, %{} = found} -> Map.new(found, fn {k, e} -> {k, kv_entry(e)} end)
+      _ -> :error
+    end
+  rescue
+    _ -> :error
+  catch
+    :exit, _ -> :error
+  end
+
+  defp kv_entry(e), do: %{"value" => e.value, "version" => e.version}
+
+  # the evaluated variant per flag key for the ctx user (05 §4.4, trusted, the env's flags.evaluate hooks)
+  defp flags(ctx, {env_id, hook}, keys) do
     user = get(ctx, "user")
 
     fctx =
@@ -176,7 +216,7 @@ defmodule Ket.Scripts.Dispatch.Cache do
           %{}
       end
 
-    case Snapshot.evaluate_all(env_id, fctx, keys: keys, trusted: true) do
+    case Snapshot.evaluate_all(env_id, fctx, keys: keys, trusted: true, hook: hook) do
       {:ok, _version, %{} = results} -> Map.new(results, fn {k, r} -> {k, r.variant} end)
       _ -> :error
     end
@@ -229,7 +269,7 @@ defmodule Ket.Scripts.Dispatch.Cache do
   @doc "Stores `{result, effects}` under `key` for `ttl_ms`, tagged with the env and script (`clear/2`)."
   @spec put(binary(), String.t(), String.t() | nil, {term(), [map()]}, pos_integer()) :: :ok
   def put(key, env_id, script_id, value, ttl_ms) do
-    size = :erlang.external_size(value)
+    size = :erlang.external_size(value) + @entry_overhead
 
     if size <= min(@entry_max, div(max_bytes(), 16)) do
       Cachex.put(@cache, key, {size, env_id, script_id, now() + ttl_ms, value}, expire: ttl_ms)

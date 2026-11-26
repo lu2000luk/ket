@@ -317,7 +317,7 @@ defmodule Ket.Scripts.Replay do
       grants: t[:grants],
       on_behalf_of: t[:on_behalf_of],
       # 03 §6.4: a hook with deps keeps its read-only bridge in a test (the cache itself is bypassed)
-      cached: is_list(h[:deps])
+      cached: is_list(Map.merge(h, t[:cache] || %{})[:deps])
     }
 
   defp scv(key), do: key |> String.split(":") |> hd()
