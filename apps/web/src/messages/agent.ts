@@ -199,5 +199,11 @@ export const agentEn = {
   "agent.audit_actor_agent": "Agent",
   "agent.audit_actor_member": "Member",
   "agent.audit_empty": "Nothing on this run is in the audit log yet.",
+  "agent.change_label": "Agent change",
+  "agent.change_by": "Changed by the agent",
+  "agent.change_show": "Show changes",
+  "agent.change_hide": "Hide changes",
+  "agent.change_run": "View run",
+  "agent.change_dismiss": "Dismiss",
   "agent.not_found": "This conversation does not exist or is not shared with you.",
 } as const;

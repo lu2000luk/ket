@@ -105,6 +105,7 @@ for (const shot of SHOTS) {
           : page.getByRole("heading", { level: 1 }).first()
         ).waitFor();
         await page.waitForLoadState("networkidle");
+        if (shot.click) await page.getByRole("button", { name: shot.click }).first().click();
         // skeletons gone (shaped placeholders carry aria-busy)
         await page
           .waitForFunction(() => !document.querySelector("[aria-busy=true]"), undefined, {

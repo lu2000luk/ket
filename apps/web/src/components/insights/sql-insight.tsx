@@ -1,6 +1,7 @@
 // A saved SQL insight (`kind: "sql"`, 02 §10.9) shown read-only: its query, declared params and the result of
 // `insights.run` as a table. Editing it (KetQL editor, viz picker, transforms) is roadmap #155.
 
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { DataTable } from "@/components/charts/chart-frame";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { QueryError } from "@/components/states";
@@ -46,6 +47,7 @@ export function SqlInsight({
         </div>
         <OpenInScratchpad kind="insight" id={insight.id} />
       </header>
+      <AgentChangeLine type="insights" id={insight.id} />
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

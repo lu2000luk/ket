@@ -1,8 +1,10 @@
 // Building blocks of the settings, compliance and admin pages (#104, 08 §2.5): page/section chrome, a query
 // boundary, a field-spec form that sends only the changed fields (so each save is one tidy audit row), and a
 // confirm button for destructive or egress Ops.
+
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type FormEvent, type ReactNode, useId, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { Page, PageHeader } from "@/components/page";
 import { QueryError } from "@/components/states";
 import { StatusBadge as SharedStatusBadge } from "@/components/status-badge";
@@ -37,16 +39,20 @@ export function SettingsPage({
   title,
   description,
   actions,
+  agentChange,
   children,
 }: {
   title: string;
   description?: string;
   actions?: ReactNode;
+  /** the object (or settings singleton) whose latest agent change shows under the header; env pages only */
+  agentChange?: ComponentProps<typeof AgentChangeLine>;
   children: ReactNode;
 }) {
   return (
     <Page width="reading">
       <PageHeader title={title} description={description} actions={actions} />
+      {agentChange && <AgentChangeLine {...agentChange} />}
       {children}
     </Page>
   );

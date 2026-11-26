@@ -618,3 +618,104 @@ export const AGENT_SHOTS: Shot[] = [
     waitFor: "New conversation",
   },
 ];
+
+// --- "Changed by the agent" lines (quality pass, 07 §5.13) ----------------------------------------------------------
+
+const CHANGE = {
+  id: "aud_change",
+  run_id: "agr_done",
+  run_title: "Roll checkout-v2 out to half of the users and rename it",
+  summary: "Roll checkout-v2 out to half of the users and rename it",
+  ops: ["flags.update", "flags.set_rules"],
+  proposal_ids: ["prp_done_1"],
+  changes: [
+    { field: "name", before: "Checkout v2 (beta)", after: "Checkout v2" },
+    { field: "rollout", before: 10, after: 50 },
+    {
+      field: "rules",
+      before: [],
+      after: [{ when: 'user.country == "IT"', serve: { variant: "on" } }],
+    },
+  ],
+  first_at: iso(t0),
+  at: iso(t0 + 2 * MIN),
+};
+
+const FLAG = {
+  id: "flg_checkout",
+  project_id: "prj_app",
+  key: "checkout-v2",
+  name: "Checkout v2",
+  description: null,
+  value_type: "boolean",
+  variants: [
+    { key: "off", value: false },
+    { key: "on", value: true },
+  ],
+  lifecycle: "temporary",
+  owner_member_id: null,
+  tags: [],
+  expires_on: null,
+  client_visible: true,
+  archived_at: null,
+  updated_at: iso(t0 + 2 * MIN),
+  env_id: "env_staging",
+  version: 4,
+  enabled: true,
+  off_variant: "off",
+  default_serve: { variant: "off" },
+  rules: [],
+  targets: {},
+  prerequisites: [],
+  bucket_by: "user",
+  track_exposures: true,
+  hook_enabled: false,
+  allow_user_overrides: false,
+  allow_script_control: false,
+  locality: "local",
+  updated_by: "mem_1",
+};
+
+const flagOps: Record<string, Fixture> = {
+  ...FLAGS,
+  "flags.get": FLAG,
+  "cohorts.list": { cohorts: [], next: null },
+  "agent.changes_get": { change: CHANGE },
+};
+
+export const AGENT_CHANGE_SHOTS: Shot[] = [
+  {
+    area: "agent-change",
+    name: "flag",
+    route: "/acme/app/staging/flags/checkout-v2",
+    ops: flagOps,
+    waitFor: "Changed by the agent",
+  },
+  {
+    area: "agent-change",
+    name: "flag-open",
+    route: "/acme/app/staging/flags/checkout-v2",
+    ops: flagOps,
+    waitFor: "Changed by the agent",
+    click: "Show changes",
+  },
+  {
+    area: "agent-change",
+    name: "settings",
+    route: "/acme/app/staging/settings/general",
+    ops: {
+      "projects.get": { id: "prj_app", slug: "app", name: "Mobile app", timezone: "Europe/Rome" },
+      "agent.changes_get": {
+        change: {
+          ...CHANGE,
+          id: "aud_project",
+          run_title: null,
+          summary: "Update a project",
+          ops: ["projects.update"],
+          changes: [{ field: "timezone", before: "UTC", after: "Europe/Rome" }],
+        },
+      },
+    },
+    waitFor: "Changed by the agent",
+  },
+];

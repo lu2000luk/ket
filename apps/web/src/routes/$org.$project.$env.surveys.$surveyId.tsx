@@ -6,6 +6,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { Bars } from "@/components/charts/bars";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { Choice, Confirm } from "@/components/data/parts";
@@ -116,6 +117,7 @@ function SurveyDetail() {
         }
         actions={can(project, "surveys:write") && <SurveyActions s={s} />}
       />
+      <AgentChangeLine type="surveys" id={s.id} />
       <Tabs
         value={tab}
         onValueChange={(v) => void navigate({ search: v === "results" ? {} : { tab: v as Tab } })}

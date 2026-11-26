@@ -94,7 +94,10 @@ function RevenueSettings() {
     env_id: env.id,
   });
   return (
-    <SettingsPage title={t("nav.revenue_settings")}>
+    <SettingsPage
+      title={t("nav.revenue_settings")}
+      agentChange={{ type: "revenue_settings", op: "revenue_settings.*" }}
+    >
       {can(project, "config:read") && (
         <Section title={t("settings.currency")}>
           <Loaded q={settings}>

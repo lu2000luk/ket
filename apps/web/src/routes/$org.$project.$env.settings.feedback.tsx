@@ -46,7 +46,10 @@ function FeedbackSettingsPage() {
   if (!can(project, "feedback:read")) return <NoAccess />;
   const writable = can(project, "feedback:write");
   return (
-    <SettingsPage title={t("fb.settings")}>
+    <SettingsPage
+      title={t("fb.settings")}
+      agentChange={{ type: "feedback_settings", op: "feedback_settings.*" }}
+    >
       <Section title={t("fb.sentiment_options")}>
         <Loaded q={projectQ}>
           {(p) => (

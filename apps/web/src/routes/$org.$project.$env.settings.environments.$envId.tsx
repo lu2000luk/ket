@@ -59,7 +59,7 @@ function EnvironmentSettings() {
   const admin = can(project, "projects:admin");
 
   return (
-    <SettingsPage title={target.name}>
+    <SettingsPage title={target.name} agentChange={{ type: "environments", id: target.id }}>
       <Loaded q={q}>
         {(e) => (
           <>

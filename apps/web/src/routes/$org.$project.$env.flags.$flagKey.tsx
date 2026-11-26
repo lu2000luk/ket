@@ -1,7 +1,9 @@
 // Flag page chrome (08 §2.5 `/flags/$flagKey`): name, key, type and locality, the kill switch for this env (no
 // dialog, also in production: incident speed, 05 §16), and the sections as sub-routes.
+
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { LocalityBadge } from "@/components/flags/kex-input";
 import { useFlag, useToggle } from "@/components/flags/use-flag";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
@@ -98,6 +100,7 @@ function FlagLayout() {
           )}
         </div>
       </header>
+      {f && <AgentChangeLine type="flags" id={f.id} />}
       <nav aria-label={t("flags.sections")} className="flex gap-1 overflow-x-auto border-b">
         {SECTIONS.map(([sub, label]) => (
           <Link
