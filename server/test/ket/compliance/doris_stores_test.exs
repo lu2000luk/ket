@@ -12,6 +12,7 @@ defmodule Ket.Compliance.DorisStoresTest do
   alias Ket.Compliance.{ExportSink, ObjectRefs, Subject}
   alias Ket.Compliance.Retention.Stores, as: RetentionStores
   alias Ket.Pipelines.{Destination, Export}
+  alias Ket.Pipelines.Export.Local
   alias Ket.Test.{FakeMySQL, Golden}
   alias Ket.Users.Jobs.Squash
   alias Ket.Users.Unmerge
@@ -77,7 +78,7 @@ defmodule Ket.Compliance.DorisStoresTest do
       end)
     end
 
-    %{fe: fe, conn: conn, dir: dir}
+    %{fe: fe, conn: conn, dir: dir, st: st}
   end
 
   # ---- the fake FE: canned answers by statement shape ----------------------------------------------------------
@@ -93,6 +94,9 @@ defmodule Ket.Compliance.DorisStoresTest do
       m = Regex.run(~r/\ASELECT DISTINCT (`.+?`) FROM \S+ WHERE .* LIMIT 10000\z/s, sql) ->
         cols = for [_, c] <- Regex.scan(~r/`(\w+)`/, hd(tl(m))), do: c
         once(st, sql, {:rows, cols, [Enum.map(cols, &"v_#{&1}")]}, {:rows, cols, []})
+
+      sql =~ ~r/\ASELECT count\(\*\) FROM/ and MapSet.member?(Agent.get(st, & &1), :zero_counts) ->
+        {:rows, ["count(*)"], [[0]]}
 
       hit = Enum.find(canned(), fn {pattern, _} -> sql =~ pattern end) ->
         elem(hit, 1)
@@ -227,6 +231,17 @@ defmodule Ket.Compliance.DorisStoresTest do
                  "AND `ts` IN ('2026-01-01 00:00:00.000')"
     end
 
+    test "a full key page that comes back unchanged stops with an error" do
+      page = %{rows: [["e", "s1"], ["e", "s2"]]}
+      {q, log} = recording([page, %{rows: Enum.reverse(page.rows)}])
+
+      assert {:error, %Ket.Analytics.Error{message: m}} =
+               Delete.run("sessions", "env_id = 'e' AND end_ts < from_second(0)", [page: 2], q)
+
+      assert m =~ "no progress"
+      assert [_select, _delete, _select_again] = log.()
+    end
+
     test "simple/2 refuses what a Doris DELETE cannot take" do
       assert :error = Delete.simple("a = 1 OR b = 2", :any)
       assert :error = Delete.simple("x IN (SELECT 1)", :any)
@@ -277,6 +292,17 @@ defmodule Ket.Compliance.DorisStoresTest do
     assert :ok = CH.delete_objects([{"crash_occurrences", :crash_keys}], [subject()], [])
     [keys] = golden!(c.fe, "dsr_object_keys", k2)
     assert keys =~ "LATERAL VIEW explode(array_concat(ifnull(cast(json_extract(payload"
+  end
+
+  test "a DSR retry after a failed map sync still drops the erased overrides from the map", c do
+    Agent.update(c.st, &MapSet.put(&1, :zero_counts))
+    k = length(queries(c.fe))
+    assert {:ok, 0} = CH.delete(["user_id_overrides", "users"], [subject()], [])
+    sqls = c.fe |> queries() |> Enum.drop(k)
+
+    assert Enum.any?(sqls, &(&1 =~ "DELETE FROM user_overrides_map WHERE NOT EXISTS"))
+    # a table with nothing to delete still sends no DELETE
+    refute Enum.any?(sqls, &(&1 =~ ~r/\ADELETE FROM users /))
   end
 
   # ---- retention -------------------------------------------------------------------------------------------------
@@ -392,6 +418,31 @@ defmodule Ket.Compliance.DorisStoresTest do
     # Ket writes no Parquet: only Doris itself does, to S3
     assert {:error, %{message: m}} = Export.table("events", dest(format: :parquet), run(), ctx(c))
     assert m =~ "s3"
+  end
+
+  test "a selection without the full key orders the pages by its other columns too", c do
+    d = dest(columns: %{"events" => ["env_id", "event", "received_at"]})
+    assert {:ok, _} = Export.table("events", d, run(), ctx(c))
+
+    assert Enum.any?(
+             queries(c.fe),
+             &(&1 =~ "ORDER BY `env_id`, `received_at`, `event` LIMIT 50000 OFFSET 0")
+           )
+  end
+
+  test "INTO OUTFILE signs with the endpoint's region when the destination names none", c do
+    d =
+      dest(
+        kind: :s3,
+        url: "https://bucket.s3.eu-west-1.amazonaws.com/pre",
+        format: :parquet,
+        compression: :zstd,
+        access_key_id: "AKID",
+        secret_access_key: "secret"
+      )
+
+    assert {:ok, _} = Local.write(d, "x/f.parquet", {"SELECT 1", %{}}, c.conn, 5_000)
+    assert Enum.any?(queries(c.fe), &(&1 =~ "'s3.region' = 'eu-west-1'"))
   end
 
   test "Parquet to S3 is INTO OUTFILE; the manifest names Doris's file and Ket uploads it", c do

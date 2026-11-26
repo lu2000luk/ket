@@ -11,6 +11,11 @@ defmodule Ket.Analytics.Doris.Export do
       with gzip or zstd at the end; the caller uploads it. Parquet cannot be written by Ket, so a Parquet export to
       another destination kind fails with a setting error.
 
+  shortcut: a retried OUTFILE writes new `<query id>` files beside the earlier attempt's; the run's
+  `_manifest.json` is authoritative (it names only the files of the attempt that finished). Upgrade by deleting
+  the run's earlier objects first once Ket lists S3 prefixes.
+  The S3 keys are OUTFILE properties, so they sit in the statement text (the FE audit log unless the release masks
+  them); Ket never logs the statement and scrubs them from errors (`Ket.Pipelines.scrub/2`).
   shortcut: a file is compressed in one piece (one window of one table in memory), like the upload that follows it.
   shortcut: OFFSET pages over the key columns, as the DSR export pages; rows arriving mid-export can shift a page.
   """

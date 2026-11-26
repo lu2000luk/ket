@@ -251,6 +251,9 @@ defmodule Ket.Pipelines.Export.Local do
   def write(dest, path, stmt, conn, timeout, order) do
     opts = [conn: conn, timeout: timeout, order: order]
 
+    # a database that signs the upload itself (Doris INTO OUTFILE) gets the region Ket's own uploads sign with
+    dest = %{dest | region: dest.region || Sign.region(URI.parse(dest.url).host)}
+
     case Ket.Analytics.export(stmt, {:object, dest, path}, {dest.format, dest.compression}, opts) do
       {:ok, %{files: files}} -> {:ok, files}
       {:error, :unsupported} -> upload_copy(dest, path, stmt, opts)

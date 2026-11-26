@@ -17,7 +17,7 @@ defmodule Ket.Analytics.Doris.Delete do
       no-op: Doris drops the partitions itself.
   """
   alias Ket.Analytics.Dialect.Doris, as: Dialect
-  alias Ket.Analytics.Schema
+  alias Ket.Analytics.{Error, Schema}
 
   @dir Path.expand("../../../../priv/doris/migrations", __DIR__)
   @files @dir |> Path.join("*.sql") |> Path.wildcard() |> Enum.sort()
@@ -84,15 +84,28 @@ defmodule Ket.Analytics.Doris.Delete do
     end
   end
 
-  defp paged(table, ident, pred, page, q) do
+  # shortcut: the predicate is evaluated by the SELECT only (Doris takes no predicate on an Aggregate key DELETE), so a
+  # key whose aggregate turns ineligible between the SELECT and its DELETE (a retention sweep) still goes; ClickHouse
+  # does it in one statement. Upgrade if Doris gains predicate deletes on Aggregate tables.
+  defp paged(table, ident, pred, page, q, prev \\ nil) do
     cols = Enum.map_join(ident, ", ", &Dialect.quote_ident/1)
 
     with {:ok, %{rows: rows}} <-
            q.("SELECT DISTINCT #{cols} FROM #{table} WHERE #{pred} LIMIT #{page}"),
+         seen = Enum.sort(rows),
+         :ok <- progress(table, seen, prev),
          :ok <- each(by_key(table, ident, rows), q) do
-      if length(rows) < page, do: :ok, else: paged(table, ident, pred, page, q)
+      if length(rows) < page, do: :ok, else: paged(table, ident, pred, page, q, seen)
     end
   end
+
+  # a full page equal to the last one: the DELETEs removed nothing (an identity value that does not round-trip)
+  defp progress(table, seen, seen),
+    do:
+      {:error,
+       %Error{kind: :failed, message: "key-paged delete on #{table} made no progress; stopped"}}
+
+  defp progress(_table, _seen, _prev), do: :ok
 
   defp each(stmts, q) do
     Enum.reduce_while(stmts, :ok, fn sql, :ok ->
