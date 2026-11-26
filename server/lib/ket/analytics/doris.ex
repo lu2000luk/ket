@@ -10,7 +10,8 @@ defmodule Ket.Analytics.Doris do
   (`KET_DORIS_HTTP_URL`, default the FE host on 8030). `KET_DORIS_USER` / `KET_DORIS_PASSWORD` replace the URL's
   userinfo.
 
-  A connection (`conn:`) is a pool atom or `%{sql: <MyXQL conn>, http: <Stream Load target>}` (tests).
+  A connection (`conn:`) is a pool atom or `%{sql: <MyXQL conn>, http: <Stream Load target>}` (tests; an optional
+  `mysql:` keyword of MyXQL options is where an editor user's own connection goes).
 
   Writes (11 §7.4): a table without rollups is one Stream Load with `label` = the batch token (a replay is the
   reused label of a finished load: success). A rollup source (`events`, `ai_requests`, `release_sessions`,
@@ -22,15 +23,20 @@ defmodule Ket.Analytics.Doris do
   crashed before COMMIT, aborted later by Doris) is a retryable error. Unlabeled writes
   (`insert/3` without `:token`) get a random token on staged tables and `group_commit` on the others.
 
-  Queries: parameters are inlined by `Ket.Analytics.Dialect.Doris.render/2`; `:settings` `max_execution_time` /
-  `max_memory_usage` become a `SET_VAR` hint; a `:query_id` is the session's `trace_id`, so `cancel/2` is
-  `KILL QUERY '<id>'` (a prefix cancels every running id this node registered with it).
+  Queries: Ket's statements are turned into Doris SQL by `Ket.Analytics.Doris.Compat.rewrite/1` (`raw: true`, a
+  `doris`-dialect editor query, runs as written) and refused with `capability_missing` when a ClickHouse function
+  without a Doris equivalent is left; parameters are inlined by `Ket.Analytics.Dialect.Doris.render/2`;
+  `:settings` `max_execution_time` / `max_memory_usage` become a `SET_VAR` hint; a `:query_id` is the session's
+  `trace_id`, so `cancel/2` is `KILL QUERY '<id>'` (a prefix cancels every running id this node registered with
+  it). `format: "JSONCompact"` returns the ClickHouse-shaped body (`meta`, `data`, `rows`) the SQL editor reads.
+  With `:username` / `:password` / `:database` (the editor's env user, `Ket.Analytics.Doris.Editor`) the statement
+  runs on a connection of its own as that user.
   """
   @behaviour Ket.Analytics.Backend
 
   alias Ket.Analytics.{Capabilities, Error, Result}
   alias Ket.Analytics.Dialect.Doris, as: Dialect
-  alias Ket.Analytics.Doris.{Encoder, Migrator, Rollups, StreamLoad}
+  alias Ket.Analytics.Doris.{Compat, Editor, Encoder, Migrator, Rollups, StreamLoad}
 
   @pools [
     {Ket.Analytics.Doris.Write, :write, 4,
@@ -362,17 +368,79 @@ defmodule Ket.Analytics.Doris do
 
   @impl true
   def query({sql, params}, opts) do
+    sql = if opts[:raw], do: Compat.top_aliases(sql), else: Compat.rewrite(sql)
+
+    case if(opts[:raw], do: [], else: Compat.unsupported(sql)) do
+      [] -> run_query(sql, params, opts)
+      names -> {:error, missing(names)}
+    end
+  end
+
+  defp missing(names),
+    do: %Error{
+      kind: :failed,
+      code: "capability_missing",
+      message: "no Doris equivalent for #{Enum.join(names, ", ")}"
+    }
+
+  defp run_query(sql, params, opts) do
     {sql, _} = Dialect.render(sql, params)
     sql = hint(sql, opts[:settings] || [])
     c = conn(Keyword.get(opts, :conn, :read))
     timeout = Keyword.get(opts, :timeout, @timeout)
 
-    case run(c.sql, sql, opts[:query_id], timeout) do
-      {:ok, r} -> {:ok, %Result{columns: r.columns, rows: r.rows || [], num_rows: r.num_rows}}
+    case on_conn(c, opts, &run(&1, sql, opts[:query_id], timeout)) do
+      {:ok, r} -> {:ok, result(r, opts[:format])}
       error -> normalize(error)
     end
   catch
     :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  defp result(r, "JSONCompact") do
+    rows = Enum.map(r.rows || [], fn row -> Enum.map(row, &plain/1) end)
+
+    body = %{
+      "meta" => Enum.map(r.columns || [], &%{"name" => &1, "type" => ""}),
+      "data" => rows,
+      "rows" => length(rows)
+    }
+
+    %Result{columns: r.columns, rows: Jason.encode_to_iodata!(body), num_rows: length(rows)}
+  end
+
+  defp result(r, _format),
+    do: %Result{columns: r.columns, rows: r.rows || [], num_rows: r.num_rows}
+
+  # the SQL editor's env user: a connection of its own for the statement (the pools log in as Ket)
+  defp on_conn(c, opts, fun) do
+    if opts[:username] do
+      user_opts =
+        Keyword.merge(mysql_opts(c),
+          username: opts[:username],
+          password: opts[:password],
+          database: opts[:database],
+          pool_size: 1,
+          after_connect: {__MODULE__, :session, ["SET time_zone = '+00:00'"]}
+        )
+
+      {:ok, pid} = MyXQL.start_link(user_opts)
+
+      try do
+        fun.(pid)
+      after
+        GenServer.stop(pid)
+      end
+    else
+      fun.(c.sql)
+    end
+  end
+
+  defp mysql_opts(%{mysql: opts}), do: opts
+
+  defp mysql_opts(_c) do
+    boot = Application.get_env(:ket, :boot, [])
+    conn_opts(boot, boot[:doris_read_url] || boot[:doris_url] || "mysql://localhost")
   end
 
   defp run(conn, sql, id, timeout) when is_binary(id) do
@@ -480,8 +548,10 @@ defmodule Ket.Analytics.Doris do
   @impl true
   def estimate(stmt, opts) do
     {sql, params} = stmt
+    sql = if opts[:raw], do: sql, else: Compat.rewrite(sql)
 
-    with {:ok, %Result{rows: rows}} <- query({["EXPLAIN ", sql], params}, opts) do
+    with {:ok, %Result{rows: rows}} <-
+           query({["EXPLAIN ", sql], params}, Keyword.put(opts, :raw, true)) do
       {:ok, %{rows: Enum.map(rows, fn [line | _] -> %{"plan" => line} end)}}
     end
   end
@@ -522,17 +592,15 @@ defmodule Ket.Analytics.Doris do
   # ---- SQL editor (#197: per-env users, views and row policies) ----
 
   @impl true
-  def editor_ensure(_env, _opts),
-    do:
-      {:error,
-       Ket.Error.new(:unavailable, "the SQL editor is not available on the Doris backend yet")}
+  def editor_ensure(env, opts), do: Editor.ensure(env, opts)
 
   @impl true
-  def editor_drop(_env, _opts), do: :ok
+  def editor_drop(env, opts), do: Editor.drop(env, opts)
 
   @impl true
-  def editor_forget(_env, _opts), do: :ok
+  def editor_forget(env, opts), do: Editor.forget(env, opts)
 
+  # isolation is the env's Doris user, its view database and the row policies, not the statement text
   @impl true
   def editor_check(_sql, _env_id), do: :ok
 

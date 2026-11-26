@@ -13382,8 +13382,8 @@ export interface Ops {
     input: {
       /** sql.query: return {status: running, query_id} when not done after wait_ms (poll sql.query_result) */
       async?: boolean;
-      /** `ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged) */
-      dialect?: "ketql" | "clickhouse";
+      /** `ketql` (default: ClickHouse SQL plus sugar, run on any analytics backend) or the active backend's own SQL, raw and unchanged (`clickhouse`, `duckdb` or `doris`; another backend's is refused) */
+      dialect?: "ketql" | "clickhouse" | "duckdb" | "doris";
       /** Environment id (`env_...`) */
       env_id: string;
       /** sql.download only */
@@ -13420,8 +13420,8 @@ export interface Ops {
     input: {
       /** sql.query: return {status: running, query_id} when not done after wait_ms (poll sql.query_result) */
       async?: boolean;
-      /** `ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged) */
-      dialect?: "ketql" | "clickhouse";
+      /** `ketql` (default: ClickHouse SQL plus sugar, run on any analytics backend) or the active backend's own SQL, raw and unchanged (`clickhouse`, `duckdb` or `doris`; another backend's is refused) */
+      dialect?: "ketql" | "clickhouse" | "duckdb" | "doris";
       /** Environment id (`env_...`) */
       env_id: string;
       /** sql.download only */
@@ -13469,8 +13469,8 @@ export interface Ops {
     input: {
       /** sql.query: return {status: running, query_id} when not done after wait_ms (poll sql.query_result) */
       async?: boolean;
-      /** `ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged) */
-      dialect?: "ketql" | "clickhouse";
+      /** `ketql` (default: ClickHouse SQL plus sugar, run on any analytics backend) or the active backend's own SQL, raw and unchanged (`clickhouse`, `duckdb` or `doris`; another backend's is refused) */
+      dialect?: "ketql" | "clickhouse" | "duckdb" | "doris";
       /** Environment id (`env_...`) */
       env_id: string;
       /** sql.download only */
@@ -13535,8 +13535,8 @@ export interface Ops {
     input: {
       /** sql.query: return {status: running, query_id} when not done after wait_ms (poll sql.query_result) */
       async?: boolean;
-      /** `ketql` (default: ClickHouse SQL plus sugar) or `clickhouse` (raw, unchanged) */
-      dialect?: "ketql" | "clickhouse";
+      /** `ketql` (default: ClickHouse SQL plus sugar, run on any analytics backend) or the active backend's own SQL, raw and unchanged (`clickhouse`, `duckdb` or `doris`; another backend's is refused) */
+      dialect?: "ketql" | "clickhouse" | "duckdb" | "doris";
       /** Environment id (`env_...`) */
       env_id: string;
       /** sql.download only */

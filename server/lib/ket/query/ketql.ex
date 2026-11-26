@@ -85,7 +85,8 @@ defmodule Ket.Query.KetQL do
   def views, do: @views |> Map.keys() |> Enum.sort()
 
   @doc """
-  Translates (KetQL) or checks (raw) one query. Options: `:dialect` (`"ketql"` default, `"clickhouse"`), `:database`
+  Translates (KetQL) or checks (raw) one query. Options: `:dialect` (`"ketql"` default, or the active analytics
+  backend's own name: `"clickhouse"`, `"doris"`), `:database`
   (the env's view database, qualifies generated joins), `:params` (values of `{name:Type}` parameters),
   `:variables`, `:prop_types`, `:group_types`, `:cohorts`.
 
@@ -161,8 +162,18 @@ defmodule Ket.Query.KetQL do
     end)
   end
 
-  defp dialect(d) when d in ["ketql", "clickhouse"], do: :ok
-  defp dialect(_), do: {:error, Error.new(:invalid_input, "dialect must be ketql or clickhouse")}
+  # raw SQL is the active analytics backend's own dialect (11 §3.4): another backend's raw text is refused
+  defp dialect("ketql"), do: :ok
+
+  defp dialect(d) do
+    active = to_string(Ket.Analytics.name())
+
+    if d == active,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(:invalid_input, "dialect must be ketql or #{active}", %{dialect: active})}
+  end
 
   defp located({:error, msg, pos}, src), do: {:error, error(msg, pos, src)}
   defp located(ok, _), do: ok

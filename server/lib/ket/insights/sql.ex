@@ -28,6 +28,7 @@ defmodule Ket.Insights.SQL do
   """
   require Logger
 
+  alias Ket.Analytics.Dialect
   alias Ket.Error
   alias Ket.Insights
   alias Ket.Insights.{Async, Cache}
@@ -57,9 +58,21 @@ defmodule Ket.Insights.SQL do
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
          {:ok, creds} <- creds(ctx, opts),
          {:ok, t, _src} <- do_translate(input, creds, opts) do
-      {:ok, %{sql: t.sql, params: t.params, referenced_views: t.referenced_views}}
+      {:ok,
+       %{sql: backend_sql(input, t.sql), params: t.params, referenced_views: t.referenced_views}}
     end
   end
+
+  # the KetQL translation as the active backend runs it (Doris rewrites the ClickHouse forms, #197)
+  defp backend_sql(input, sql),
+    do:
+      if(raw?(input),
+        do: sql,
+        else: IO.iodata_to_binary(Dialect.rewrite(Ket.Analytics.dialect(), sql))
+      )
+
+  # a query in the backend's own dialect runs as written
+  defp raw?(input), do: (input[:dialect] || "ketql") != "ketql"
 
   @doc """
   Runs one query. Same as `translate/2`, plus `:conn` (the read pool, default `:read`), `:request_id`,
@@ -77,7 +90,7 @@ defmodule Ket.Insights.SQL do
         compiled = compiled(ctx, t, @row_limit, opts)
 
         ctx
-        |> execute(compiled, id, creds, opts)
+        |> execute(compiled, id, creds, Keyword.put(opts, :raw, raw?(input)))
         |> shape(t, id, src, Keyword.put(opts, :row_limit, @row_limit))
       end
 
@@ -126,7 +139,12 @@ defmodule Ket.Insights.SQL do
 
         with {:ok, r} <-
                ctx
-               |> execute(compiled, id, creds, Keyword.delete(opts, :cache))
+               |> execute(
+                 compiled,
+                 id,
+                 creds,
+                 opts |> Keyword.delete(:cache) |> Keyword.put(:raw, raw?(input))
+               )
                |> shape(t, id, src, Keyword.put(opts, :row_limit, @download_limit)) do
           {:ok, encode(format, r)}
         end
@@ -236,7 +254,8 @@ defmodule Ket.Insights.SQL do
       conn: opts[:conn] || :read,
       query_id: id,
       format: "JSONCompact",
-      ch_message: true
+      ch_message: true,
+      raw: opts[:raw] == true
     ]
 
     run = fn -> Insights.with_slot(ctx, fn -> ch_run(ctx, compiled, exec ++ creds, opts) end) end

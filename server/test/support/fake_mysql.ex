@@ -9,7 +9,9 @@ defmodule Ket.Test.FakeMySQL do
   TRUNCATE) in a read-only transaction fail with 1792, `SET SESSION max_execution_time = N` makes `SELECT
   SLEEP(s)` fail with 3024 after N ms. Everything else goes to `handler.(sql, params)`, which returns `{:rows,
   columns, rows}`, `{:ok, affected_rows, last_insert_id}` or `{:error, code, message}`. `statements/1` lists every
-  statement received (text and prepared), oldest first.
+  statement received (text and prepared), oldest first. `users:` (`%{name => password}`) adds logins beside
+  `username`/`password`; `statements_by/2` lists the text statements one login ran (the Doris SQL editor's env
+  users, #197).
   """
   use Boundary, check: [in: false, out: false]
 
@@ -31,6 +33,7 @@ defmodule Ket.Test.FakeMySQL do
       Agent.start(fn ->
         %{
           log: [],
+          by_user: [],
           labels: [],
           prepared: [],
           handler: opts[:handler] || fn _sql, _params -> {:ok, 0, 0} end
@@ -41,7 +44,8 @@ defmodule Ket.Test.FakeMySQL do
     {:ok, port} = :inet.port(l)
     user = Keyword.get(opts, :username, "app")
     pass = Keyword.get(opts, :password, "pw")
-    acceptor = spawn(fn -> accept(l, store, {user, pass}, 1) end)
+    users = Map.put(Keyword.get(opts, :users, %{}), user, pass)
+    acceptor = spawn(fn -> accept(l, store, users, 1) end)
     :ok = :gen_tcp.controlling_process(l, acceptor)
     %__MODULE__{port: port, store: store, listener: acceptor}
   end
@@ -53,6 +57,10 @@ defmodule Ket.Test.FakeMySQL do
 
   @doc "Every statement received, oldest first."
   def statements(%__MODULE__{store: s}), do: Agent.get(s, &Enum.reverse(&1.log))
+
+  @doc "The text statements the login `user` ran, oldest first."
+  def statements_by(%__MODULE__{store: s}, user),
+    do: Agent.get(s, &for({^user, sql} <- Enum.reverse(&1.by_user), do: sql))
 
   def set_handler(%__MODULE__{store: s}, fun), do: Agent.update(s, &%{&1 | handler: fun})
 
@@ -133,7 +141,7 @@ defmodule Ket.Test.FakeMySQL do
 
   # --- connection phase ---------------------------------------------------------------------------------------------
 
-  defp session(sock, store, {user, pass}, id) do
+  defp session(sock, store, users, id) do
     scramble = for(_ <- 1..20, into: "", do: <<Enum.random(?a..?z)>>)
     <<s1::binary-size(8), s2::binary-size(12)>> = scramble
 
@@ -157,8 +165,11 @@ defmodule Ket.Test.FakeMySQL do
       [got_user, after_user] = :binary.split(rest_resp, <<0>>)
       {auth, _} = take_lenenc_str(after_user)
 
-      if got_user == user and auth == native(pass, scramble) do
+      pass = Map.get(users, got_user)
+
+      if pass != nil and auth == native(pass, scramble) do
         st = %{
+          user: got_user,
           in_trans: false,
           tx_ro: false,
           session_ro: false,
@@ -276,6 +287,7 @@ defmodule Ket.Test.FakeMySQL do
 
   defp run(sql, params, store, st) do
     log(store, {:query, sql, params})
+    Agent.update(store, &%{&1 | by_user: [{st.user, sql} | &1.by_user]})
     norm = sql |> String.trim() |> String.downcase()
     word = norm |> String.split(~r/[^a-z]/, parts: 2) |> hd()
 

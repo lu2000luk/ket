@@ -49,8 +49,8 @@ defmodule Ket.Ops.SQL.Query do
     `dialect: "ketql"` (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,
     `user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and
     `{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved
-    SQL views by name. `dialect: "clickhouse"` runs the SQL unchanged. Bind values as `{name:Type}` parameters with
-    `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;
+    SQL views by name. `dialect: "clickhouse"` (or the active backend's `duckdb`/`doris`) runs SQL unchanged.
+    Bind values as `{name:Type}` parameters with `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;
     sql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.
     Needs pii:read too (values are unmasked); audited by query hash.
     Errors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.
