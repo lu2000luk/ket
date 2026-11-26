@@ -7,7 +7,8 @@ defmodule Ket.Analytics.Backend do
   Statements are `{sql, params}` with params by name; the SQL comes from `Ket.Analytics.Dialect` helpers, so it is
   in the backend's own dialect. Write options: `:columns` (insert order), `:types` (logical types, the
   ClickHouse type names of `Ket.Analytics.Schema`), `:token` (idempotency token: a replayed insert with the same
-  token and rows is dropped), `:settings` (backend settings, ignored by a backend without them).
+  token and rows is dropped), `:settings` (backend settings, ignored by a backend without them), `:mark` (delete and
+  update: a DSR write whose erased values the physical purge must remove from storage; `physical_purge: :rewrite`).
   """
   alias Ket.Analytics.{Capabilities, Error, Result}
 

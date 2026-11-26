@@ -113,12 +113,18 @@ defmodule Ket.Analytics do
 
   @doc """
   An insert token from the rows themselves (`<node>:<table>:<sha256>`), for writers that retry a buffer after an
-  error: a retry of a write that did commit (a timeout) is then dropped instead of doubling the rows.
+  error: a retry of a write that did commit (a timeout) is then dropped instead of doubling the rows. nil on
+  ClickHouse (`insert_dedup: :token`), whose writers never sent one: there it would also drop a legitimate
+  identical batch inside the dedup window.
   """
-  @spec content_token(String.t() | atom, iodata) :: String.t()
+  @spec content_token(String.t() | atom, iodata) :: String.t() | nil
   def content_token(table, data) do
-    hash = :crypto.hash(:sha256, data) |> binary_part(0, 16) |> Base.encode16(case: :lower)
-    "#{node()}:#{table}:#{hash}"
+    if capabilities().insert_dedup == :token do
+      nil
+    else
+      hash = :crypto.hash(:sha256, data) |> binary_part(0, 16) |> Base.encode16(case: :lower)
+      "#{node()}:#{table}:#{hash}"
+    end
   end
 
   @doc "`INSERT INTO table [(columns)] <select>`; `columns:` names the select's columns (default: all, in order)."

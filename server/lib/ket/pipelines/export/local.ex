@@ -9,12 +9,14 @@ defmodule Ket.Pipelines.Export.Local do
     * `describe/3`: the SELECT's columns, typed with the ClickHouse names the filters, manifests and schema hash
       use on every backend (`ch_type/1`).
     * `write/5`: the file goes to a temp path and Ket uploads it (S3/GCS SigV4 `PUT`, Azure Shared Key `PUT`,
-      `http` `POST`, through `Ket.Egress`), or, for a `file` destination, straight to its path under
+      `http` `POST`, through `Ket.Egress`), or, for a `file` destination, to a temp name beside its path under
       `config :ket, Ket.Pipelines, file_root:` (default `user_files/` beside the DuckDB file, as ClickHouse's
-      `file()` writes under its `user_files`). No `httpfs`: a query never downloads an extension.
+      `file()` writes under its `user_files`), renamed on success. No `httpfs`: a query never downloads an
+      extension.
 
-  shortcut: an upload holds one file (one window of one table) in memory; switch to a multipart upload when
-  windows outgrow it.
+  shortcut: an upload holds one file (one window of one table) in memory, so a file above
+  `config :ket, Ket.Pipelines, max_upload_bytes:` (default 256 MB) fails the run instead of the node; switch to a
+  multipart upload when windows outgrow it.
   """
   alias Ket.Pipelines.{Export, Sign}
 
@@ -158,8 +160,22 @@ defmodule Ket.Pipelines.Export.Local do
   in place for a `file` destination, else to a temp file that is uploaded and removed.
   """
   @spec write(map, String.t(), {String.t(), map}, term, non_neg_integer) :: :ok | {:error, term}
-  def write(%{kind: :file} = dest, path, stmt, conn, timeout),
-    do: copy(stmt, file_path(dest, path), dest, conn, timeout)
+  # a COPY that outlives its timeout keeps writing its own temp name, never the final file a retry writes
+  # the path is checked by `Destination.check_target` and a random suffix, never raw input
+  # sobelow_skip ["Traversal.FileModule"]
+  def write(%{kind: :file} = dest, path, stmt, conn, timeout) do
+    final = file_path(dest, path)
+    part = final <> ".part-" <> Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)
+
+    case copy(stmt, part, dest, conn, timeout) do
+      :ok ->
+        File.rename(part, final)
+
+      error ->
+        File.rm(part)
+        error
+    end
+  end
 
   # the temp file is Ket's own (a random name under the system temp dir), never input
   # sobelow_skip ["Traversal.FileModule"]
@@ -172,10 +188,23 @@ defmodule Ket.Pipelines.Export.Local do
 
     try do
       with :ok <- copy(stmt, tmp, dest, conn, timeout),
+           :ok <- check_size(tmp),
            do: upload(dest, path, File.read!(tmp), timeout)
     after
       File.rm(tmp)
     end
+  end
+
+  @max_upload 256 * 1024 * 1024
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp check_size(tmp) do
+    max = Application.get_env(:ket, Ket.Pipelines, [])[:max_upload_bytes] || @max_upload
+    %{size: size} = File.stat!(tmp)
+
+    if size <= max,
+      do: :ok,
+      else: {:error, "export file is #{size} bytes, above the #{max}-byte upload limit"}
   end
 
   defp copy(stmt, file, dest, conn, timeout) do

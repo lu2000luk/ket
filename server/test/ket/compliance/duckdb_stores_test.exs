@@ -48,7 +48,7 @@ defmodule Ket.Compliance.DuckDBStoresTest do
   end
 
   setup %{tmp_dir: dir} do
-    %{duck: duck} = Ket.DuckDBFixture.start()
+    %{duck: duck, duck_path: duck_path} = Ket.DuckDBFixture.start()
     Ket.DuckDBFixture.use_duckdb()
 
     envs = [
@@ -83,6 +83,7 @@ defmodule Ket.Compliance.DuckDBStoresTest do
 
     %{
       duck: duck,
+      duck_path: duck_path,
       dir: dir,
       env: env,
       other: other,
@@ -186,6 +187,16 @@ defmodule Ket.Compliance.DuckDBStoresTest do
        c do
     seeded = seed(c)
 
+    # the subject's crash also names two attachment objects in its JSON payload (`:crash_keys`)
+    [dump | _] = seeded["crash_occurrences"]
+    attachments = for n <- 1..2, do: object(c, "crash-att-#{n}")
+    payload = Jason.encode!(%{attachments: Enum.map(attachments, &%{key: &1, name: "a, \"b\""})})
+
+    q(
+      c.duck,
+      "UPDATE crash_occurrences SET payload = #{lit(payload)} WHERE dump_key = #{lit(dump)}"
+    )
+
     # script log lines go with the subject's invocations (by inv_id)
     q(c.duck, """
     INSERT INTO script_logs (env_id, ts, inv_id, message) SELECT env_id, ts, inv_id, 'line' FROM script_invocations
@@ -238,14 +249,32 @@ defmodule Ket.Compliance.DuckDBStoresTest do
       assert {:ok, _} = Storage.get(kb), t
     end
 
-    # the deletes marked their tables; the purge rewrites each and clears the marks
+    for k <- attachments, do: assert({:error, _} = Storage.get(k))
+
+    # the DSR writes marked their tables (the pseudonymized consent ledger too); the purge rebuilds the file and
+    # clears the marks, and no erased id is left in its bytes
     marked = c.duck |> q("SELECT table_name FROM ket_purge_pending") |> List.flatten()
-    assert "events" in marked and "users" in marked
+    assert "events" in marked and "users" in marked and "consent_records" in marked
     assert {:ok, n} = DSR.physical_purge([])
     assert n >= length(marked)
     assert q(c.duck, "SELECT count(*) FROM ket_purge_pending") == [[0]]
+    refute c.duck_path |> File.read!() |> String.contains?(["u_1", "a_1"])
     assert Enum.filter(subject_tables(), &(env_rows(c, &1) == 0)) == []
     assert Map.new(subject_tables(), &{&1, elem(CH.count([&1], set), 1)}) == after_erase
+  end
+
+  test "DSR requests wait for the identity port; retry tokens only where they are kept (not ClickHouse)",
+       c do
+    assert {:error, %Ket.Error{code: :unsupported_feature}} =
+             DSR.create(c.env, %{type: "erase", subject: %{app_user_id: "u_1"}}, %Ket.Actor{
+               kind: :system
+             })
+
+    assert String.starts_with?(Ket.Analytics.content_token("events", "rows"), "#{node()}:events:")
+
+    boot = Application.get_env(:ket, :boot, [])
+    Application.put_env(:ket, :boot, Keyword.put(boot, :analytics_db, :clickhouse))
+    assert Ket.Analytics.content_token("events", "rows") == nil
   end
 
   # ---- retention -----------------------------------------------------------------------------------------------
@@ -433,6 +462,8 @@ defmodule Ket.Compliance.DuckDBStoresTest do
 
     file = Path.join(dir, "exr_test-0.parquet")
     assert count(c, "SELECT count(*) FROM read_parquet(#{lit(file)})") == 2
+    # each COPY wrote a temp name and renamed it: no partial file stays
+    refute dir |> File.ls!() |> Enum.any?(&String.contains?(&1, ".part"))
   end
 
   defp amz_time(
@@ -545,5 +576,17 @@ defmodule Ket.Compliance.DuckDBStoresTest do
     Agent.update(:duck_fake, fn _ -> [] end)
     assert %{ok: true} = Export.probe(s3, ctx(c))
     assert [%{method: "PUT"}, %{method: "DELETE"}] = Agent.get(:duck_fake, & &1)
+
+    # a file above the upload cap fails the run, nothing is sent
+    Application.put_env(
+      :ket,
+      Ket.Pipelines,
+      Application.get_env(:ket, Ket.Pipelines) ++ [max_upload_bytes: 10]
+    )
+
+    Agent.update(:duck_fake, fn _ -> [] end)
+    assert {:error, msg} = Export.table("events", s3, run(), ctx(c))
+    assert inspect(msg) =~ "upload limit"
+    assert Agent.get(:duck_fake, & &1) == []
   end
 end

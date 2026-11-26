@@ -63,7 +63,8 @@ defmodule Ket.Compliance.DSR do
   @spec create(map(), map(), Actor.t()) ::
           {:ok, Request.t(), :created | :existing} | {:error, Error.t()}
   def create(env, attrs, %Actor{} = actor) do
-    with {:ok, type} <- check_type(attrs[:type]),
+    with :ok <- check_backend(),
+         {:ok, type} <- check_type(attrs[:type]),
          {:ok, {kind, value}} <- subject(attrs[:subject]),
          :ok <- check_rectify(type, kind),
          {:ok, region} <- check_region(attrs[:region]) do
@@ -118,6 +119,19 @@ defmodule Ket.Compliance.DSR do
   # a logically complete erasure covers data up to its request only: a new request erases what came after
   defp open("erase"), do: @open -- ["logically_complete"]
   defp open(_type), do: @open
+
+  # shortcut: subject resolution (`Ket.Users.Identity.Store`) still reads ClickHouse SQL, so a request on another
+  # backend would be accepted and stall; refuse it until #194/#207 port the identity reads, then drop this check
+  defp check_backend do
+    if Ket.Analytics.capabilities().name == :clickhouse,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :unsupported_feature,
+           "data subject requests need the ClickHouse analytics database"
+         )}
+  end
 
   defp check_type(t) when t in @types, do: {:ok, t}
   defp check_type(_), do: invalid("type must be one of #{Enum.join(@types, ", ")}")
@@ -492,8 +506,8 @@ defmodule Ket.Compliance.DSR do
 
   @doc """
   `Jobs.PhysicalPurge` (weekly): `APPLY DELETED MASK` on every partition of the DSR stores' tables that holds
-  lightweight-deleted rows, one partition at a time (ClickHouse; DuckDB rewrites each table a delete marked,
-  `Ket.Analytics.DuckDB.Compact`); then every request logically complete before the run started
+  lightweight-deleted rows, one partition at a time (ClickHouse; DuckDB rebuilds its file once when a DSR write
+  left a mark, `Ket.Analytics.DuckDB.Compact`); then every request logically complete before the run started
   (and with its SweepLate run and no store task left) is `complete`, with its report and webhook. Returns the
   partitions (DuckDB: tables) purged.
   """

@@ -15,6 +15,8 @@ defmodule Ket.Analytics.DuckDB.Owner do
   """
   use GenServer
 
+  alias Ket.Analytics.DuckDB.Conn
+
   @doc false
   def child_spec(opts),
     do: %{id: Keyword.get(opts, :name, __MODULE__), start: {__MODULE__, :start_link, [opts]}}
@@ -30,6 +32,21 @@ defmodule Ket.Analytics.DuckDB.Owner do
   catch
     :exit, {:noproc, _} -> {:error, :analytics_not_running}
     # a timeout: the write may still finish in the owner (an insert token keeps its retry exact)
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  @doc """
+  Rebuilds the database into a fresh file and swaps it in (the physical purge, 11 §4.4): DuckDB frees a deleted
+  row's blocks without zeroing them, so only a copy leaves erased values out of the file. `prepare.(conn, schema)`
+  runs on the writer with the copy attached (`schema` is its Ket schema, catalog-qualified) before it is closed.
+  Serialized with every write; `FORCE CHECKPOINT` first aborts open read transactions. `:ok` or `{:error, _}`.
+  """
+  @spec rebuild(GenServer.server(), (reference, String.t() -> term), timeout) ::
+          :ok | {:error, term}
+  def rebuild(owner, prepare, timeout \\ :infinity) do
+    GenServer.call(owner, {:rebuild, prepare}, timeout)
+  catch
+    :exit, {:noproc, _} -> {:error, :analytics_not_running}
     :exit, reason -> {:error, {:exit, reason}}
   end
 
@@ -174,7 +191,7 @@ defmodule Ket.Analytics.DuckDB.Owner do
           {:ok, _} = Duckdbex.query(conn, "CREATE SCHEMA IF NOT EXISTS #{schema}")
           setup!(conn, schema)
           :persistent_term.put({__MODULE__, self()}, {db, schema, Keyword.fetch!(opts, :path)})
-          {:ok, %{db: db, conn: conn, schema: schema}}
+          {:ok, %{db: db, conn: conn, schema: schema, opts: opts}}
 
         {:error, reason} ->
           {:stop, {:duckdb_open, reason}}
@@ -196,11 +213,67 @@ defmodule Ket.Analytics.DuckDB.Owner do
     {:reply, reply, s}
   end
 
+  def handle_call({:rebuild, prepare}, _from, s) do
+    path = Keyword.fetch!(s.opts, :path)
+    tmp = path <> ".rebuild"
+
+    case copy_into(s, tmp, prepare) do
+      :ok -> swap(s, path, tmp)
+      {:error, _} = e -> {:reply, e, s}
+    end
+  end
+
   @impl true
   def terminate(_reason, s) do
     :persistent_term.erase({__MODULE__, self()})
     Duckdbex.release(s.conn)
     Duckdbex.release(s.db)
+  end
+
+  # the temp file sits beside the database file (operator config, KET_DUCKDB_PATH), never input
+  # sobelow_skip ["Traversal.FileModule"]
+  defp copy_into(s, tmp, prepare) do
+    Enum.each([tmp, tmp <> ".wal"], &File.rm/1)
+    %{rows: [[name]]} = Conn.exec!(s.conn, "SELECT current_database()")
+
+    # the WAL is empty before the swap: the old instance, kept alive by open reads, never writes it again
+    Conn.exec!(s.conn, "FORCE CHECKPOINT")
+    Conn.exec!(s.conn, "ATTACH '#{String.replace(tmp, "'", "''")}' AS ket_rebuild")
+
+    Conn.exec!(
+      s.conn,
+      ~s(COPY FROM DATABASE "#{String.replace(name, ~s("), ~s(""))}" TO ket_rebuild)
+    )
+
+    prepare.(s.conn, "ket_rebuild.#{s.schema}")
+    Conn.exec!(s.conn, "DETACH ket_rebuild")
+    :ok
+  rescue
+    e ->
+      rollback(s.conn)
+      Duckdbex.query(s.conn, "DETACH DATABASE IF EXISTS ket_rebuild")
+      Enum.each([tmp, tmp <> ".wal"], &File.rm/1)
+      {:error, e}
+  end
+
+  # rename over the open file (POSIX), open the copy, publish it to readers, then let the old instance go (reads
+  # still running on it finish on the old, unlinked file)
+  # sobelow_skip ["Traversal.FileModule"]
+  defp swap(s, path, tmp) do
+    File.rename!(tmp, path)
+
+    case open(s.opts) do
+      {:ok, {db, conn}} ->
+        setup!(conn, s.schema)
+        :persistent_term.put({__MODULE__, self()}, {db, s.schema, path})
+        Duckdbex.release(s.conn)
+        Duckdbex.release(s.db)
+        {:reply, :ok, %{s | db: db, conn: conn}}
+
+      {:error, reason} ->
+        # the file at `path` is the complete copy: a restart opens it
+        {:stop, {:duckdb_open, reason}, {:error, reason}, s}
+    end
   end
 
   defp rollback(conn) do
