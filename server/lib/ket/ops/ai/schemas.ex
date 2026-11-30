@@ -87,6 +87,12 @@ defmodule Ket.Ops.AI.Schemas do
           description: "custom: the script has convertStream"
         },
         stream_batch_ms: %Schema{type: :integer, minimum: 1, maximum: 250},
+        upstream_api: %Schema{
+          type: :string,
+          enum: ["auto", "chat", "responses"],
+          description:
+            "openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise"
+        },
         probe_path: %Schema{
           type: :string,
           description: "path of the test GET, overriding the apiType's"

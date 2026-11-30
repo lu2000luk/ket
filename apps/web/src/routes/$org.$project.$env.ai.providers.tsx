@@ -616,6 +616,25 @@ function ProviderSheet({
                   disabled={readOnly}
                 />
               )}
+              {d.api_type === "openai" && (
+                <SelectField
+                  label={t("ai.set_upstream_api")}
+                  value={d.settings.upstream_api ?? "auto"}
+                  options={[
+                    ["auto", t("ai.upstream_api_auto")],
+                    ["chat", t("ai.upstream_api_chat")],
+                    ["responses", t("ai.upstream_api_responses")],
+                  ]}
+                  hint={t("ai.upstream_api_hint")}
+                  onChange={(v) =>
+                    setSetting(
+                      "upstream_api",
+                      v === "auto" ? undefined : (v as "chat" | "responses"),
+                    )
+                  }
+                  disabled={readOnly}
+                />
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField
                   label={t("ai.set_api_version")}

@@ -23,7 +23,8 @@ defmodule Ket.AI.AgentModels do
     openrouter: %{"smart" => "google/gemini-4-neon", "fast" => "openai/terra-6.1"}
   }
   # 07 §5.2: effort per mode (raised to high for plan-first runs by the caller)
-  @effort %{"smart" => "medium", "fast" => "low", "small" => "low"}
+  # fast sends no reasoning_effort: the model's default (some refuse it next to tools on chat completions)
+  @effort %{"smart" => "medium", "fast" => nil, "small" => "low"}
 
   @doc "The model modes a member picks per run."
   def modes, do: ["smart", "fast"]
@@ -33,7 +34,7 @@ defmodule Ket.AI.AgentModels do
   def alias_of(mode) when mode in ["smart", "fast", "small"], do: "ket.agent." <> mode
 
   @doc "The default effort of a mode (07 §5.2 table)."
-  @spec effort(String.t()) :: String.t()
+  @spec effort(String.t()) :: String.t() | nil
   def effort(mode), do: Map.fetch!(@effort, mode)
 
   @doc "The per-provider default models (OD-66): `%{api_type => %{mode => upstream_model}}`."

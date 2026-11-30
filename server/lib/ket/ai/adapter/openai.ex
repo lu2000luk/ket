@@ -2,7 +2,10 @@ defmodule Ket.AI.Adapter.OpenAI do
   @moduledoc """
   apiType `openai` (04 §4.2): any OpenAI-compatible server (OpenAI, Groq, Together, DeepSeek, xAI, Mistral, Fireworks,
   vLLM, Ollama, LM Studio, Azure OpenAI v1, Bedrock Mantle). `base_url` includes the version (`…/v1`). Chat is
-  `oa_chat`, plus `oa_resp` when `settings.supports_responses`; kinds per §24.1 (`rerank` needs
+  `oa_chat`, plus `oa_resp` when `settings.supports_responses` or on `api.openai.com`; `settings.upstream_api`
+  (`auto` | `chat` | `responses`) picks the API: `responses` serves only `oa_resp`, `chat` never translates to it,
+  and `auto` (default) sends an `oa_chat` request with tools and `reasoning_effort` to an official OpenAI host as
+  Responses (`request_formats/4`: OpenAI refuses that pair on chat completions); kinds per §24.1 (`rerank` needs
   `settings.supports_rerank`, `video` `settings.supports_video`). Bearer auth, or the provider's `headers` with
   `auth: none`. The body is the client's with `model` patched and, for streams, usage forced on. Kind `realtime`
   (`oa_realtime`, unless `settings.supports_realtime` is false) is the WebSocket `<base>/realtime?model=…` (§25.7).
@@ -41,9 +44,39 @@ defmodule Ket.AI.Adapter.OpenAI do
   def api_type, do: :openai
 
   @impl true
+  def formats(p, :chat, _model) do
+    s = p.settings || %{}
+
+    case s["upstream_api"] do
+      "responses" -> [:oa_resp]
+      "chat" -> [:oa_chat | only(s["supports_responses"] == true, :oa_resp)]
+      # OpenAI's own API serves /responses
+      _ -> [:oa_chat | only(s["supports_responses"] == true or official?(p), :oa_resp)]
+    end
+  end
+
   def formats(p, kind, _model), do: kind_formats(kind, p.settings)
 
-  defp kind_formats(:chat, s), do: [:oa_chat | only(s["supports_responses"] == true, :oa_resp)]
+  @doc """
+  The chat formats for one request (04 §5.1, as built): with `upstream_api` `auto` (or unset), an `oa_chat` request
+  carrying tools and a `reasoning_effort` other than `none` goes to an official OpenAI host as `oa_resp` (translated),
+  since chat completions refuse function tools with reasoning there. Otherwise `formats` unchanged.
+  """
+  @spec request_formats(map(), atom(), map() | term(), [atom()]) :: [atom()]
+  def request_formats(p, :oa_chat, %{} = body, formats) do
+    if (p.settings || %{})["upstream_api"] in [nil, "auto"] and official?(p) and
+         :oa_resp in formats and
+         tools_with_reasoning?(body),
+       do: formats -- [:oa_chat],
+       else: formats
+  end
+
+  def request_formats(_p, _ingress, _body, formats), do: formats
+
+  defp tools_with_reasoning?(b) do
+    match?([_ | _], b["tools"]) and b["reasoning_effort"] not in [nil, "none"]
+  end
+
   defp kind_formats(:embedding, _s), do: [:oa_embed]
   defp kind_formats(:rerank, s), do: only(s["supports_rerank"] == true, :rerank)
   defp kind_formats(:image, _s), do: [:oa_image]
@@ -138,6 +171,11 @@ defmodule Ket.AI.Adapter.OpenAI do
     b = if a.strict_params, do: b, else: Map.drop(b, Map.get(learned, :drop, []))
 
     b =
+      if learned[:effort] != nil and is_map_key(b, "reasoning_effort") and not a.strict_params,
+        do: Map.put(b, "reasoning_effort", learned[:effort]),
+        else: b
+
+    b =
       if f == :oa_chat,
         do: max_field(b, learned[:max] || catalog_max(p, a) || official_max(p)),
         else: b
@@ -173,7 +211,9 @@ defmodule Ket.AI.Adapter.OpenAI do
   @doc """
   The self-heal of 04 §5.3 (as built): an `openai` target's 400 whose error `code` is `unsupported_parameter` for
   `max_tokens` / `max_completion_tokens` (sent as the other) or `unsupported_parameter` / `unsupported_value` for
-  `temperature` / `top_p` (dropped, never under strict-params) gives `{:ok, attempt, warning}`: the caller retries
+  `temperature` / `top_p` (dropped, never under strict-params), or any 400 naming `reasoning_effort` on chat
+  completions (sent as `none` when the message asks for it, as with function tools on some OpenAI models, else
+  dropped; never under strict-params) gives `{:ok, attempt, warning}`: the caller retries
   once with it and sends the `ket-warning`. This node remembers the shape for the provider and model, so later
   requests go out right first. Anything else is `:error`.
   """
@@ -181,8 +221,8 @@ defmodule Ket.AI.Adapter.OpenAI do
           {:ok, Ket.AI.Attempt.t(), String.t()} | :error
   def heal(%{api_type: :openai} = p, %{format: f, body: %{} = b} = a, 400, resp_body)
       when f in [:oa_chat, :oa_resp] do
-    with %{code: code, param: param} <- Adapter.upstream_error(resp_body),
-         {:ok, b, learn, warning} <- fix(code, param, b, f, a.strict_params) do
+    with %{code: code, param: param} = e <- Adapter.upstream_error(resp_body),
+         {:ok, b, learn, warning} <- fix(code, param, b, f, a.strict_params, e.message) do
       Health.learn_param_shape(p.id, a.upstream_model, learn)
       {:ok, %{a | body: b}, warning}
     else
@@ -192,7 +232,7 @@ defmodule Ket.AI.Adapter.OpenAI do
 
   def heal(_p, _a, _status, _body), do: :error
 
-  defp fix("unsupported_parameter", param, b, :oa_chat, _strict)
+  defp fix("unsupported_parameter", param, b, :oa_chat, _strict, _msg)
        when param in @max_keys and is_map_key(b, param) do
     [other] = @max_keys -- [param]
 
@@ -200,14 +240,28 @@ defmodule Ket.AI.Adapter.OpenAI do
      "params: #{param} sent as #{other} (the model rejects #{param})"}
   end
 
-  defp fix(code, param, b, _f, false)
+  defp fix(code, param, b, _f, false, _msg)
        when code in ["unsupported_parameter", "unsupported_value"] and param in @droppable and
               is_map_key(b, param) do
     learn = fn s -> Map.update(s, :drop, [param], &Enum.uniq([param | &1])) end
     {:ok, Map.delete(b, param), learn, "params: #{param} dropped (the model rejects it)"}
   end
 
-  defp fix(_code, _param, _b, _f, _strict), do: :error
+  # "Function tools with reasoning_effort are not supported … set reasoning_effort to 'none'" (any code)
+  defp fix(_code, "reasoning_effort", %{"reasoning_effort" => e} = b, :oa_chat, false, msg)
+       when e != "none" do
+    if is_binary(msg) and msg =~ "'none'" do
+      {:ok, Map.put(b, "reasoning_effort", "none"), &Map.put(&1, :effort, "none"),
+       "params: reasoning_effort sent as none (the model refuses #{e} here)"}
+    else
+      {:ok, Map.delete(b, "reasoning_effort"),
+       fn s ->
+         Map.update(s, :drop, ["reasoning_effort"], &Enum.uniq(["reasoning_effort" | &1]))
+       end, "params: reasoning_effort dropped (the model rejects it)"}
+    end
+  end
+
+  defp fix(_code, _param, _b, _f, _strict, _msg), do: :error
 
   # the beta protocol needs `openai-beta: realtime=v1`; the GA one ignores it
   @impl true

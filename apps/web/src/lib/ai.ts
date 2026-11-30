@@ -53,6 +53,7 @@ export interface ProviderSettings {
   api_version?: string;
   h2_ok?: boolean;
   image_route?: "images" | "chat";
+  upstream_api?: "auto" | "chat" | "responses";
   no_train?: boolean;
   probe_path?: string;
   region?: string;

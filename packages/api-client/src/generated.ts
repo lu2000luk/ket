@@ -1013,6 +1013,8 @@ export interface Schemas {
       supports_stream?: boolean;
       /** openai: the server exposes the OpenAI Videos job API */
       supports_video?: boolean;
+      /** openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise */
+      upstream_api?: "auto" | "chat" | "responses";
       /** zero data retention (OpenRouter provider.zdr routing filter) */
       zdr?: boolean;
     };
@@ -1060,6 +1062,8 @@ export interface Schemas {
         supports_stream?: boolean;
         /** openai: the server exposes the OpenAI Videos job API */
         supports_video?: boolean;
+        /** openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise */
+        upstream_api?: "auto" | "chat" | "responses";
         /** zero data retention (OpenRouter provider.zdr routing filter) */
         zdr?: boolean;
       };
@@ -1132,6 +1136,8 @@ export interface Schemas {
         supports_stream?: boolean;
         /** openai: the server exposes the OpenAI Videos job API */
         supports_video?: boolean;
+        /** openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise */
+        upstream_api?: "auto" | "chat" | "responses";
         /** zero data retention (OpenRouter provider.zdr routing filter) */
         zdr?: boolean;
       };
@@ -7539,6 +7545,8 @@ export interface Ops {
         supports_stream?: boolean;
         /** openai: the server exposes the OpenAI Videos job API */
         supports_video?: boolean;
+        /** openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise */
+        upstream_api?: "auto" | "chat" | "responses";
         /** zero data retention (OpenRouter provider.zdr routing filter) */
         zdr?: boolean;
       };
@@ -7735,6 +7743,8 @@ export interface Ops {
         supports_stream?: boolean;
         /** openai: the server exposes the OpenAI Videos job API */
         supports_video?: boolean;
+        /** openai: the chat API sent upstream; auto (default) uses Responses on api.openai.com when a request has tools and reasoning_effort, chat completions otherwise */
+        upstream_api?: "auto" | "chat" | "responses";
         /** zero data retention (OpenRouter provider.zdr routing filter) */
         zdr?: boolean;
       };
@@ -14881,7 +14891,7 @@ export interface Ops {
   /** Create a public link or embed */
   "shares.create": {
     input: {
-      /** embed only: exact origins allowed to frame it (https://app.example.com) */
+      /** embed only: origins allowed to frame it (https://app.example.com, https://*.example.com, *) */
       allowed_origins?: Array<string>;
       /** Environment id (`env_...`) whose data the share shows */
       env_id: string;

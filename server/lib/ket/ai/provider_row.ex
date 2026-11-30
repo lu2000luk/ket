@@ -32,7 +32,9 @@ defmodule Ket.AI.ProviderRow do
     "cache_min_tokens" => :integer,
     # auto prompt_cache_key on openai/openrouter targets (default: openrouter and api.openai.com only)
     "prompt_cache_key" => :boolean,
-    "image_route" => :string
+    "image_route" => :string,
+    # openai: which chat API goes upstream (auto: Responses for tools + reasoning on api.openai.com)
+    "upstream_api" => :string
   }
   # set by Ket from the request or the transport; a static provider header must not override them
   @reserved_headers ~w(host content-length transfer-encoding connection keep-alive upgrade te trailer
@@ -173,6 +175,12 @@ defmodule Ket.AI.ProviderRow do
 
   defp setting_errors(field, "image_route", :string, _),
     do: [{field, "image_route is images or chat"}]
+
+  defp setting_errors(_field, "upstream_api", :string, v) when v in ["auto", "chat", "responses"],
+    do: []
+
+  defp setting_errors(field, "upstream_api", :string, _),
+    do: [{field, "upstream_api is auto, chat or responses"}]
 
   defp setting_errors(_field, _k, :string, v) when is_binary(v) and byte_size(v) <= 200, do: []
   defp setting_errors(_field, _k, :boolean, v) when is_boolean(v), do: []

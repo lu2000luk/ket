@@ -47,7 +47,9 @@ defmodule KetMock.Provider do
       `chunk_bytes` bytes of text per chunk (default 4, `tok `), `ping=1` an SSE comment before the first chunk
     * `status` an error status in the format's native envelope, `retry_after` seconds for it
     * `reject` a comma list of body params (OpenAI formats): a request holding one gets OpenAI's `400`
-      `unsupported_parameter` (`unsupported_value` for `temperature` / `top_p`) naming it (04 §5.3 self-heal)
+      `unsupported_parameter` (`unsupported_value` for `temperature` / `top_p`) naming it (04 §5.3 self-heal);
+      `reasoning_effort` is refused only next to `tools` (not `none`), with OpenAI's "use /v1/responses" message,
+      and only on chat completions
     * `max_context` N: a 400 when the request's estimate (JSON bytes / 4, as in `usage`) is over N tokens, so
       message transforms (04 §25.3) can be shown to fit a prompt
     * `fail_after` N: close the connection after N content chunks (mid-stream failure)
@@ -474,9 +476,23 @@ defmodule KetMock.Provider do
 
   # `reject=max_tokens,temperature`: an OpenAI-format body holding one of them gets OpenAI's own 400
   defp rejected(:oa, %{"reject" => list}, req),
-    do: list |> String.split(",", trim: true) |> Enum.find(&Map.has_key?(req, &1))
+    do: list |> String.split(",", trim: true) |> Enum.find(&rejects?(&1, req))
 
   defp rejected(_fmt, _k, _req), do: nil
+
+  # OpenAI refuses function tools with a reasoning effort on chat completions (not `none`, not without tools)
+  defp rejects?("reasoning_effort", req),
+    do: match?([_ | _], req["tools"]) and req["reasoning_effort"] not in [nil, "none"]
+
+  defp rejects?(param, req), do: Map.has_key?(req, param)
+
+  defp unsupported_param(conn, "reasoning_effort" = param) do
+    message =
+      "Function tools with reasoning_effort are not supported for this model in /v1/chat/completions. " <>
+        "To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+
+    json(conn, 400, %{error: %{message: message, type: "invalid_request_error", param: param, code: nil}})
+  end
 
   defp unsupported_param(conn, param) do
     {code, message} =

@@ -85,6 +85,14 @@
         }
       },
       {
+        "match": "gpt-6*",
+        "note": "reasoning models like GPT-5; chat completions refuse function tools with an effort, so Ket sends those to api.openai.com as Responses [verify]",
+        "flags": {
+          "sampling": ["stop", "seed", "logprobs", "top_logprobs"],
+          "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh"]
+        }
+      },
+      {
         "match": "o1*",
         "flags": {
           "sampling": ["stop", "seed"],

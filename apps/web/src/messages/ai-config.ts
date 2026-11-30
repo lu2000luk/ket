@@ -173,6 +173,12 @@ export const aiConfigEn = {
   "ai.set_h2_ok": "HTTP/2",
   "ai.set_h2_ok_hint": "Use HTTP/2 to the upstream.",
   "ai.set_image_route": "Image generation route",
+  "ai.set_upstream_api": "Upstream API",
+  "ai.upstream_api_auto": "Auto",
+  "ai.upstream_api_chat": "Chat completions",
+  "ai.upstream_api_responses": "Responses",
+  "ai.upstream_api_hint":
+    "Auto sends requests with tools and reasoning to api.openai.com as Responses, everything else as chat completions.",
   "ai.image_route_images": "Images API",
   "ai.image_route_chat": "Chat with image output",
   "ai.set_api_version": "API version",
