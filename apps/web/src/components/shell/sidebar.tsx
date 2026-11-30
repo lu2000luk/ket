@@ -31,7 +31,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { Kbd } from "@/components/ui/kbd";
 import {
   Menu,
   MenuGroup,
@@ -101,16 +101,15 @@ export function SidebarBody({
       <LucideProvider strokeWidth={1.75} nonScalingStroke>
         <ChromeTips>
           <div className="flex h-full min-h-0 flex-col">
-            <div className={cn("flex flex-col gap-2 p-2", rail && "items-center")}>
-              <ScopeSwitcher scope={scope} rail={rail} />
-              {scope.project && (
-                <div className={cn("flex min-w-0", !rail && "ps-[7px]")}>
-                  <EnvPill scope={scope} rail={rail} />
-                </div>
-              )}
-              <div className={cn("flex items-center gap-1", rail && "flex-col")}>
+            {/* Linear's top: the switcher row (project + env), then search and quick create; the rail stacks them */}
+            <div className={cn("flex flex-col gap-1 p-2", rail && "items-center")}>
+              <div className={cn("flex min-w-0 items-center gap-0.5", rail && "flex-col gap-1")}>
+                <ScopeSwitcher scope={scope} rail={rail} />
+                {scope.project && <EnvPill scope={scope} rail={rail} />}
+              </div>
+              <div className={cn("flex items-center gap-0.5", rail && "flex-col gap-1")}>
                 <SearchButton rail={rail} onClick={onSearch} />
-                {create && !rail && <NewMenu create={create} />}
+                {create && <NewMenu create={create} rail={rail} />}
               </div>
             </div>
             <ScrollArea className="min-h-0 flex-1" scrollFade verticalOnly>
@@ -187,26 +186,33 @@ function SearchButton({ rail, onClick }: { rail: boolean; onClick: () => void })
       type="button"
       onClick={onClick}
       aria-keyshortcuts="Meta+K Control+K"
-      className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-sidebar-border bg-background/60 ps-[6px] pe-1 text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+      className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md ps-[7px] pe-1.5 font-medium text-sidebar-foreground text-sm outline-none hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
     >
       <Search aria-hidden className="size-4 shrink-0" />
       <span className="flex-1 truncate text-start">{t("palette.open")}</span>
-      <KbdGroup>
-        {(shortcutText("palette") ?? "").split(" ").map((k) => (
-          <Kbd key={k}>{k}</Kbd>
-        ))}
-      </KbdGroup>
+      {/* one keycap, spaced like the menus' shortcuts */}
+      <Kbd className="px-1.5">{shortcutText("palette")}</Kbd>
     </button>
   );
 }
 
-function NewMenu({ create }: { create: QuickCreate }) {
+function NewMenu({ create, rail }: { create: QuickCreate; rail: boolean }) {
   return (
     <Menu>
-      <MenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={t("shell.new")} />}>
+      <MenuTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t("shell.new")}
+            tooltip={t("shell.new")}
+            tooltipSide={rail ? "right" : "bottom"}
+          />
+        }
+      >
         <Plus aria-hidden />
       </MenuTrigger>
-      <MenuPopup align="end" className="w-52">
+      <MenuPopup align={rail ? "start" : "end"} side={rail ? "right" : "bottom"} className="w-52">
         {create.insight && (
           <MenuLinkItem render={<Link to={create.insight as "/"} />}>
             {t("shell.new_insight")}

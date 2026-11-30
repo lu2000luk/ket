@@ -1,10 +1,10 @@
-// Org / project switcher and env pill at the top of the sidebar (08 §1 [added], §2.5, DESIGN.md "Sidebar"). One
-// trigger (org tile, project name, org name, chevron) opens a searchable list of every org's projects; the
-// environment is a small colored pill (production red, staging amber) whose switch keeps project-level sub-paths.
-// In the rail only the org tile and the env dot show.
+// The sidebar's top row (08 §1 [added], §2.5, DESIGN.md "Sidebar"): the project switcher (org tile, project name;
+// the org name in its tooltip) opens a searchable list of every org's projects, and on the same row the environment
+// (its colored dot, its name once, a chevron) switches env keeping project-level sub-paths. In the rail the tile and
+// the env dot stack.
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { EntityAvatar } from "@/components/ui/avatar";
 import {
@@ -80,37 +80,27 @@ export function ScopeSwitcher({ scope, rail = false }: { scope: Scope; rail?: bo
     ],
   }));
 
+  // the org shows in the tooltip; the row stays one line (DESIGN.md "Sidebar")
+  const tip = project && org ? `${org.name} / ${title}` : title;
   const trigger = (
     <PopoverPrimitive.Trigger
       className={cn(
-        "flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg ps-[7px] pe-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
-        rail && "size-10 flex-none justify-center px-0",
+        "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md ps-[3px] pe-1.5 text-start outline-none hover:bg-sidebar-accent/70 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
+        rail && "size-8 flex-none justify-center px-0",
       )}
       aria-label={t("switcher.project", { name: title })}
     >
       <OrgTile name={org?.name ?? "Ket"} />
       {!rail && (
-        <>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate font-medium text-foreground leading-5">{title}</span>
-            {project && org && (
-              <span className="truncate text-meta text-muted-foreground">{org.name}</span>
-            )}
-          </span>
-          <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        </>
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{title}</span>
       )}
     </PopoverPrimitive.Trigger>
   );
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
-      {rail ? (
-        <Tip label={title} side="right" sideOffset={8}>
-          {trigger}
-        </Tip>
-      ) : (
-        trigger
-      )}
+      <Tip label={tip} side={rail ? "right" : "bottom"} sideOffset={8}>
+        {trigger}
+      </Tip>
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Positioner
           className="z-50"
@@ -183,7 +173,7 @@ export function ScopeSwitcher({ scope, rail = false }: { scope: Scope; rail?: bo
   );
 }
 
-/** The environment as a small colored pill; its menu switches env and keeps the project-level sub-path. */
+/** The environment on the switcher's row: its dot and name; its menu switches env and keeps the sub-path. */
 export function EnvPill({ scope, rail = false }: { scope: Scope; rail?: boolean }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -192,36 +182,34 @@ export function EnvPill({ scope, rail = false }: { scope: Scope; rail?: boolean 
   const trigger = (
     <MenuTrigger
       className={cn(
-        "flex h-6 min-w-0 items-center gap-1.5 rounded-full border border-sidebar-border bg-background/60 px-2 font-medium text-micro outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent",
-        rail ? "mx-auto size-7 justify-center px-0" : "max-w-full",
+        "flex h-6 min-w-0 max-w-28 shrink-0 items-center gap-1.5 rounded-md px-1.5 font-medium text-meta text-sidebar-foreground outline-none hover:bg-sidebar-accent/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent/70",
+        rail && "size-8 max-w-none justify-center px-0",
       )}
       aria-label={t("switcher.env", { name: env?.name ?? "" })}
     >
       <span aria-hidden className="size-2 shrink-0 rounded-full bg-(--env-accent)" />
       {!rail && (
         <>
+          {/* the name once (the kind is in the tooltip and the menu); a compact badge, no chevron */}
           <span className="truncate">{env?.name ?? t("switcher.choose_env")}</span>
-          {/* the kind only when the name does not already say it ("Production production") */}
-          {env && env.name.toLowerCase() !== env.kind && (
-            <span className="truncate font-normal text-muted-foreground">
-              {t(`env.${env.kind}`)}
-            </span>
-          )}
-          <ChevronsUpDown aria-hidden className="size-3 shrink-0 text-muted-foreground" />
         </>
       )}
     </MenuTrigger>
   );
   return (
     <Menu>
-      {rail ? (
-        <Tip label={t("switcher.env", { name: env?.name ?? "" })} side="right" sideOffset={8}>
-          {trigger}
-        </Tip>
-      ) : (
-        trigger
-      )}
-      <MenuPopup align="start" side={rail ? "right" : "bottom"} className="max-w-80">
+      <Tip
+        label={env ? `${env.name} · ${t(`env.${env.kind}`)}` : t("switcher.choose_env")}
+        side={rail ? "right" : "bottom"}
+        sideOffset={8}
+      >
+        {trigger}
+      </Tip>
+      <MenuPopup
+        align={rail ? "start" : "end"}
+        side={rail ? "right" : "bottom"}
+        className="max-w-80"
+      >
         <MenuRadioGroup
           value={env?.slug ?? ""}
           onValueChange={(slug: string) => {
