@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel } from "@/components/ui/card";
+import { DialogClose, DialogFooter, DialogPanel } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -267,6 +268,8 @@ export function SettingsForm({
   disabled,
   saveLabel,
   extra,
+  dialog,
+  children,
 }: {
   fields: FieldSpec[];
   value: Record<string, unknown>;
@@ -276,6 +279,10 @@ export function SettingsForm({
   saveLabel?: string;
   /** changes made outside the fields (e.g. an event picker), sent with the next save */
   extra?: Record<string, unknown>;
+  /** inside a `DialogPopup`: the fields in its panel, Cancel and the save button in its footer (DESIGN.md "Dialogs") */
+  dialog?: boolean;
+  /** content above the fields (dialog mode), e.g. a picker whose value goes in `extra` */
+  children?: ReactNode;
 }) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(fields, value));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -294,8 +301,9 @@ export function SettingsForm({
     onSave(changes);
   }
 
-  return (
-    <form className="flex flex-col gap-4" onSubmit={submit}>
+  const body = (
+    <>
+      {children}
       {fields
         .filter((f) => !f.optional)
         .map((f) => (
@@ -330,13 +338,25 @@ export function SettingsForm({
             ))}
         </OptionalFields>
       )}
-      {!disabled && (
-        <div>
-          <Button type="submit" loading={pending}>
-            {saveLabel ?? t("common.save")}
-          </Button>
-        </div>
-      )}
+    </>
+  );
+  const save = (
+    <Button type="submit" loading={pending}>
+      {saveLabel ?? t("common.save")}
+    </Button>
+  );
+  return dialog ? (
+    <form onSubmit={submit}>
+      <DialogPanel className="flex flex-col gap-4">{body}</DialogPanel>
+      <DialogFooter>
+        <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
+        {!disabled && save}
+      </DialogFooter>
+    </form>
+  ) : (
+    <form className="flex flex-col gap-4" onSubmit={submit}>
+      {body}
+      {!disabled && <div>{save}</div>}
     </form>
   );
 }

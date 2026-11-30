@@ -12,13 +12,7 @@ import {
 } from "@/components/settings/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -99,41 +93,40 @@ function Environments() {
           <DialogHeader>
             <DialogTitle>{t("settings.env_create")}</DialogTitle>
           </DialogHeader>
-          <DialogPanel>
-            <SettingsForm
-              value={{ kind: "development" }}
-              pending={create.isPending}
-              saveLabel={t("settings.create")}
-              fields={[
-                { name: "name", label: t("settings.name"), kind: "text", required: true },
-                {
-                  name: "slug",
-                  label: t("settings.slug"),
-                  kind: "text",
-                  help: t("settings.slug_help"),
-                  optional: true,
-                },
-                { name: "kind", label: t("settings.kind"), kind: "select", options: envKinds() },
-                {
-                  name: "retention_days",
-                  label: t("settings.retention_days"),
-                  kind: "number",
-                  min: 1,
-                  placeholder: "365",
-                  optional: true,
-                },
-              ]}
-              onSave={(c) =>
-                create.mutate({
-                  project_id: project.id,
-                  kind: "development",
-                  ...c,
-                  // the slug derives from the name unless set; an underivable one comes back as the server's error
-                  slug: c.slug ?? envSlug(String(c.name ?? "")),
-                })
-              }
-            />
-          </DialogPanel>
+          <SettingsForm
+            dialog
+            value={{ kind: "development" }}
+            pending={create.isPending}
+            saveLabel={t("settings.create")}
+            fields={[
+              { name: "name", label: t("settings.name"), kind: "text", required: true },
+              {
+                name: "slug",
+                label: t("settings.slug"),
+                kind: "text",
+                help: t("settings.slug_help"),
+                optional: true,
+              },
+              { name: "kind", label: t("settings.kind"), kind: "select", options: envKinds() },
+              {
+                name: "retention_days",
+                label: t("settings.retention_days"),
+                kind: "number",
+                min: 1,
+                placeholder: "365",
+                optional: true,
+              },
+            ]}
+            onSave={(c) =>
+              create.mutate({
+                project_id: project.id,
+                kind: "development",
+                ...c,
+                // the slug derives from the name unless set; an underivable one comes back as the server's error
+                slug: c.slug ?? envSlug(String(c.name ?? "")),
+              })
+            }
+          />
         </DialogPopup>
       </Dialog>
     </SettingsPage>

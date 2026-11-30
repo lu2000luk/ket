@@ -21,13 +21,7 @@ import {
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -486,49 +480,48 @@ function Sinks() {
           <DialogHeader>
             <DialogTitle>{t("audit.add_sink")}</DialogTitle>
           </DialogHeader>
-          <DialogPanel>
-            <SettingsForm
-              value={{ kind: "webhook", publish_checkpoints: false, backfill: false }}
-              saveLabel={t("settings.create")}
-              pending={create.isPending}
-              fields={[
-                { name: "name", label: t("kit.name"), kind: "text", required: true },
-                {
-                  name: "kind",
-                  label: t("audit.kind"),
-                  kind: "select",
-                  options: [
-                    { value: "webhook", label: "webhook" },
-                    { value: "syslog", label: "syslog" },
-                    { value: "s3", label: "s3" },
-                  ],
-                },
-                {
-                  name: "config",
-                  label: t("audit.config"),
-                  kind: "json",
-                  required: true,
-                  help: t("audit.config_help"),
-                  placeholder: '{"url": "https://siem.example.com/ket"}',
-                },
-                {
-                  name: "secret",
-                  label: t("audit.secret"),
-                  kind: "secret",
-                  help: t("audit.secret_help"),
-                },
-                {
-                  name: "publish_checkpoints",
-                  optional: true,
-                  label: t("audit.publish_checkpoints"),
-                  kind: "bool",
-                },
-                { name: "backfill", label: t("audit.backfill"), kind: "bool", optional: true },
-              ]}
-              // the form diff leaves out unchanged defaults: kind is required by the Op
-              onSave={(c) => create.mutate({ org_id: org.id, kind: "webhook", ...c })}
-            />
-          </DialogPanel>
+          <SettingsForm
+            dialog
+            value={{ kind: "webhook", publish_checkpoints: false, backfill: false }}
+            saveLabel={t("settings.create")}
+            pending={create.isPending}
+            fields={[
+              { name: "name", label: t("kit.name"), kind: "text", required: true },
+              {
+                name: "kind",
+                label: t("audit.kind"),
+                kind: "select",
+                options: [
+                  { value: "webhook", label: "webhook" },
+                  { value: "syslog", label: "syslog" },
+                  { value: "s3", label: "s3" },
+                ],
+              },
+              {
+                name: "config",
+                label: t("audit.config"),
+                kind: "json",
+                required: true,
+                help: t("audit.config_help"),
+                placeholder: '{"url": "https://siem.example.com/ket"}',
+              },
+              {
+                name: "secret",
+                label: t("audit.secret"),
+                kind: "secret",
+                help: t("audit.secret_help"),
+              },
+              {
+                name: "publish_checkpoints",
+                optional: true,
+                label: t("audit.publish_checkpoints"),
+                kind: "bool",
+              },
+              { name: "backfill", label: t("audit.backfill"), kind: "bool", optional: true },
+            ]}
+            // the form diff leaves out unchanged defaults: kind is required by the Op
+            onSave={(c) => create.mutate({ org_id: org.id, kind: "webhook", ...c })}
+          />
         </DialogPopup>
       </Dialog>
     </Section>

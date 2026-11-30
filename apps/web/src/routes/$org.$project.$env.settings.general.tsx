@@ -27,7 +27,7 @@ function ProjectGeneral() {
       title={t("settings.project_general")}
       agentChange={{ type: "projects", id: project.id }}
     >
-      <Section title={t("settings.project")}>
+      <Section>
         <Loaded q={q}>
           {(p) => (
             <OpSettings

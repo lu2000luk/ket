@@ -255,7 +255,6 @@ export const enSettings = {
   "settings.pii_props": "PII properties",
   "settings.pii_props_help":
     'Property key to hash or drop, e.g. {"email": "hash"}. Replaces the map; project PII tags still apply.',
-  "settings.project": "Project",
   "settings.project_general": "Project settings",
   "settings.project_roles": "Project roles",
   "settings.property_allowlist": "Property allowlist",

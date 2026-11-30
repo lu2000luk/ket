@@ -22,7 +22,6 @@ import {
   Dialog,
   DialogDescription,
   DialogHeader,
-  DialogPanel,
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -246,28 +245,28 @@ function Sources({ envId, write }: { envId: string; write: boolean }) {
             </DialogTitle>
             <DialogDescription>{t("settings.source_dialog_body")}</DialogDescription>
           </DialogHeader>
-          <DialogPanel>
-            {editing === "new" ? (
+          {editing === "new" ? (
+            <SettingsForm
+              dialog
+              value={{ provider: "stripe", enabled: true }}
+              fields={sourceFields(true)}
+              pending={create.isPending}
+              saveLabel={t("settings.create")}
+              onSave={(c) =>
+                create.mutate({ env_id: envId, provider: "stripe", enabled: true, ...c })
+              }
+            />
+          ) : (
+            editing && (
               <SettingsForm
-                value={{ provider: "stripe", enabled: true }}
-                fields={sourceFields(true)}
-                pending={create.isPending}
-                saveLabel={t("settings.create")}
-                onSave={(c) =>
-                  create.mutate({ env_id: envId, provider: "stripe", enabled: true, ...c })
-                }
+                dialog
+                value={editing}
+                fields={sourceFields(false)}
+                pending={update.isPending}
+                onSave={(c) => update.mutate({ env_id: envId, id: editing.id, ...c })}
               />
-            ) : (
-              editing && (
-                <SettingsForm
-                  value={editing}
-                  fields={sourceFields(false)}
-                  pending={update.isPending}
-                  onSave={(c) => update.mutate({ env_id: envId, id: editing.id, ...c })}
-                />
-              )
-            )}
-          </DialogPanel>
+            )
+          )}
         </DialogPopup>
       </Dialog>
     </Section>

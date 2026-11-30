@@ -189,36 +189,36 @@ export function OutgoingWebhooks({
             <DialogTitle>{t("webhooks.add_endpoint")}</DialogTitle>
             <DialogDescription>{t("webhooks.add_body")}</DialogDescription>
           </DialogHeader>
-          <DialogPanel className="flex flex-col gap-4">
+          <SettingsForm
+            dialog
+            value={{}}
+            saveLabel={t("settings.create")}
+            pending={create.isPending}
+            fields={[
+              {
+                name: "url",
+                label: t("webhooks.url"),
+                kind: "text",
+                required: true,
+                placeholder: "https://",
+              },
+              {
+                name: "description",
+                label: t("settings.description"),
+                kind: "text",
+                optional: true,
+              },
+              {
+                name: "secret",
+                label: t("webhooks.secret"),
+                kind: "secret",
+                help: t("webhooks.secret_help"),
+              },
+            ]}
+            onSave={(c) => create.mutate({ ...scope, events, ...c })}
+          >
             <EventPicker types={types} value={events} onChange={setEvents} />
-            <SettingsForm
-              value={{}}
-              saveLabel={t("settings.create")}
-              pending={create.isPending}
-              fields={[
-                {
-                  name: "url",
-                  label: t("webhooks.url"),
-                  kind: "text",
-                  required: true,
-                  placeholder: "https://",
-                },
-                {
-                  name: "description",
-                  label: t("settings.description"),
-                  kind: "text",
-                  optional: true,
-                },
-                {
-                  name: "secret",
-                  label: t("webhooks.secret"),
-                  kind: "secret",
-                  help: t("webhooks.secret_help"),
-                },
-              ]}
-              onSave={(c) => create.mutate({ ...scope, events, ...c })}
-            />
-          </DialogPanel>
+          </SettingsForm>
         </DialogPopup>
       </Dialog>
     </Section>
@@ -608,15 +608,14 @@ export function IncomingWebhooks({
           <DialogHeader>
             <DialogTitle>{t("webhooks.add_incoming")}</DialogTitle>
           </DialogHeader>
-          <DialogPanel>
-            <SettingsForm
-              value={{ scheme: "standard_webhooks" }}
-              fields={incomingFields(true)}
-              saveLabel={t("settings.create")}
-              pending={create.isPending}
-              onSave={(c) => create.mutate({ env_id: envId, scheme: "standard_webhooks", ...c })}
-            />
-          </DialogPanel>
+          <SettingsForm
+            dialog
+            value={{ scheme: "standard_webhooks" }}
+            fields={incomingFields(true)}
+            saveLabel={t("settings.create")}
+            pending={create.isPending}
+            onSave={(c) => create.mutate({ env_id: envId, scheme: "standard_webhooks", ...c })}
+          />
         </DialogPopup>
       </Dialog>
     </Section>

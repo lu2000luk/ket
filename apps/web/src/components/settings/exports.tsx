@@ -18,7 +18,6 @@ import {
   Dialog,
   DialogDescription,
   DialogHeader,
-  DialogPanel,
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -208,23 +207,22 @@ export function Destinations({
             <DialogTitle>{t("exports.add_destination")}</DialogTitle>
             <DialogDescription>{t("exports.add_body")}</DialogDescription>
           </DialogHeader>
-          <DialogPanel>
-            <SettingsForm
-              value={{ kind: "s3", interval: "hour", format: "parquet", compression: "zstd" }}
-              fields={destinationFields(true)}
-              saveLabel={t("settings.create")}
-              pending={create.isPending}
-              onSave={(c) =>
-                create.mutate({
-                  env_id: envId,
-                  kind: "s3",
-                  interval: "hour",
-                  tables: ["events"],
-                  ...c,
-                })
-              }
-            />
-          </DialogPanel>
+          <SettingsForm
+            dialog
+            value={{ kind: "s3", interval: "hour", format: "parquet", compression: "zstd" }}
+            fields={destinationFields(true)}
+            saveLabel={t("settings.create")}
+            pending={create.isPending}
+            onSave={(c) =>
+              create.mutate({
+                env_id: envId,
+                kind: "s3",
+                interval: "hour",
+                tables: ["events"],
+                ...c,
+              })
+            }
+          />
         </DialogPopup>
       </Dialog>
     </Section>
