@@ -1,4 +1,6 @@
 // A `field -> [from, to]` change map (flags.diff, flags.dry_run) as a table.
+
+import { JsonInspector } from "@/components/ui/json-inspector";
 import {
   Table,
   TableBody,
@@ -9,8 +11,18 @@ import {
 } from "@/components/ui/table";
 import { t } from "@/lib/i18n";
 
-const show = (v: unknown) =>
-  v === null || v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v, null, 2);
+/** One side of a change: objects and arrays as a tree, everything else as text in the side's tone. */
+function Side({ v, tone, label }: { v: unknown; tone: string; label: string }) {
+  if (v !== null && typeof v === "object")
+    return <JsonInspector value={v} label={label} framed={false} expandDepth={1} />;
+  return (
+    <pre
+      className={`max-h-48 max-w-md overflow-auto whitespace-pre-wrap font-mono text-xs ${tone}`}
+    >
+      {v === null || v === undefined ? "—" : typeof v === "string" ? v : String(v)}
+    </pre>
+  );
+}
 
 export function DiffView({
   changes,
@@ -41,15 +53,11 @@ export function DiffView({
           return (
             <TableRow key={field}>
               <TableCell className="align-top font-mono">{field}</TableCell>
-              <TableCell className="align-top">
-                <pre className="max-h-48 max-w-md overflow-auto whitespace-pre-wrap font-mono text-xs text-destructive-foreground">
-                  {show(a)}
-                </pre>
+              <TableCell className="max-w-md align-top">
+                <Side v={a} tone="text-destructive-foreground" label={`${field} ${fromLabel}`} />
               </TableCell>
-              <TableCell className="align-top">
-                <pre className="max-h-48 max-w-md overflow-auto whitespace-pre-wrap font-mono text-xs text-success-foreground">
-                  {show(b)}
-                </pre>
+              <TableCell className="max-w-md align-top">
+                <Side v={b} tone="text-success-foreground" label={`${field} ${toLabel}`} />
               </TableCell>
             </TableRow>
           );

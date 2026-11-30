@@ -1,6 +1,8 @@
 // English UI strings of the automation area (#101: scripts, editor, deploys, invocations, hooks, jobs, configs,
 // secrets, connectors, deploy requests, git). Spread into `en` (messages/en.ts).
 export const scripts = {
+  "scripts.json": "JSON",
+  "scripts.logged_value": "Logged value",
   "canary.action": "Next check: {action}. {reason}",
   "canary.apply": "Set share",
   "canary.canary": "Canary",

@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import { Textarea } from "@/components/ui/textarea";
 import { isOpName, type OpName, opPathParams, useOpMutation } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
@@ -141,9 +142,11 @@ export function OpRunner({
           {run.isSuccess && (
             <Field>
               <FieldLabel>{t("op.result")}</FieldLabel>
-              <pre className="max-h-64 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
-                {run.data === undefined ? t("op.no_content") : JSON.stringify(run.data, null, 2)}
-              </pre>
+              {run.data === undefined ? (
+                <p className="text-body text-muted-foreground">{t("op.no_content")}</p>
+              ) : (
+                <JsonInspector value={run.data} label={t("op.result")} maxHeight="16rem" />
+              )}
             </Field>
           )}
         </DialogPanel>

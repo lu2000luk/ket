@@ -204,6 +204,22 @@ const CHARTS: Lch[] = [
   [0.648, 0.175, 131.684],
   [0.554, 0.041, 257.417],
 ];
+/** JSON and code syntax text (JsonInspector): keys, strings, numbers, booleans; fixed hues, held >= 4.5:1 like text */
+const SYNTAX = {
+  light: {
+    key: [0.48, 0.2, 310],
+    string: [0.52, 0.19, 32],
+    number: [0.48, 0.2, 268],
+    boolean: [0.5, 0.11, 200],
+  },
+  dark: {
+    key: [0.78, 0.13, 310],
+    string: [0.78, 0.13, 50],
+    number: [0.76, 0.13, 280],
+    boolean: [0.8, 0.1, 195],
+  },
+} as const satisfies Record<string, Record<string, Lch>>;
+
 /** chart series 1 when the accent has no hue to show (a gray accent) */
 const CHART_1_FALLBACK: Lch = [0.585, 0.204, 277.117];
 
@@ -322,6 +338,9 @@ export function derive(t: Triple): Derived {
   series.forEach((s, i) => {
     tokens[`chart-${i + 1}`] = hold(s, surfaces, MIN_UI, away);
   });
+
+  for (const [name, x] of Object.entries(SYNTAX[kind]))
+    tokens[`syntax-${name}`] = hold(x, surfaces, MIN_TEXT, away);
 
   const vars: Record<string, string> = {};
   for (const [n, v] of Object.entries(tokens)) vars[`--${n}`] = css(v);

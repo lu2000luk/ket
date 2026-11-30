@@ -30,6 +30,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpQuery } from "@/lib/api";
@@ -363,16 +364,14 @@ function Sandbox() {
       {r && (
         <div className="mt-4 flex flex-col gap-3" aria-live="polite">
           {r.dropped && <StatusBadge tone="error" label={t("pii.dropped")} />}
-          <CodeBlock
-            label={t("pii.result")}
-            text={
-              r.result == null
-                ? t("pii.result_dropped")
-                : typeof r.result === "string"
-                  ? r.result
-                  : JSON.stringify(r.result, null, 2)
-            }
-          />
+          {r.result !== null && typeof r.result === "object" ? (
+            <JsonInspector value={r.result} label={t("pii.result")} expandDepth={3} />
+          ) : (
+            <CodeBlock
+              label={t("pii.result")}
+              text={r.result == null ? t("pii.result_dropped") : String(r.result)}
+            />
+          )}
           <DataGrid
             label={t("pii.test_findings")}
             columns={columns}

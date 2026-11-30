@@ -22,8 +22,8 @@ describe("/events/explore (events.list)", () => {
     expect(Date.now() - Date.parse(String(first.since))).toBeLessThan(86_400_000 + 60_000);
 
     await user.click(within(table).getByRole("button", { name: /Details of checkout/ }));
-    expect((await findByRole("region", { name: "Details of checkout" })).textContent).toContain(
-      '"amount": 42',
+    expect((await findByRole("tree", { name: "Details of checkout" })).textContent).toContain(
+      "amount: 42",
     );
   });
 
@@ -214,11 +214,13 @@ describe("definitions and properties", () => {
         ],
       }),
     });
-    const { findByRole, findByText, user } = renderRoute(`${base}/events/warnings`, { api });
+    const { findByRole, user } = renderRoute(`${base}/events/warnings`, { api });
     const table = await findByRole("table", { name: "Ingestion warnings" });
     expect(await within(table).findByText("old_timestamp")).toBeTruthy();
     await user.click(within(table).getByRole("button", { name: "Latest sample of old_timestamp" }));
     // the sample opens in a drawer, pretty-printed
-    expect(await findByText(/"event": "checkout"/)).toBeTruthy();
+    expect((await findByRole("tree", { name: "Sample" })).textContent).toContain(
+      'event: "checkout"',
+    );
   });
 });

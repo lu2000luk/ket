@@ -3,7 +3,6 @@
 // and the run's end notes. `role="log"` announces completed blocks only.
 import {
   Check,
-  ChevronRight,
   CircleAlert,
   CircleCheck,
   CircleDashed,
@@ -17,6 +16,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -156,78 +156,76 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
   const Icon = !r ? LoaderCircle : r.ok ? CircleCheck : CircleX;
   const digest = r?.ok ? toolDigest(item.op, r.content) : null;
   return (
-    <details className="group min-w-0 rounded-lg border bg-card">
-      <summary
-        className={cn(
-          "flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-body outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
-          digest ? "min-h-9 py-1.5" : "h-9",
-        )}
-      >
-        <ChevronRight
-          aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) ease-out group-open:rotate-90 motion-reduce:transition-none"
-        />
-        <Wrench aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        {/* what the call found reads under its Op: a result, an error, a pass count */}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-mono text-mono">{item.op}</span>
-          {digest && (
-            <span
-              className={cn(
-                "truncate text-meta",
-                digest.tone === "error"
-                  ? "text-destructive-foreground"
-                  : digest.tone === "success"
-                    ? "text-success-foreground"
-                    : "text-muted-foreground",
-              )}
-              title={digest.text}
-            >
-              {digest.text}
+    <Disclosure
+      className="rounded-lg border bg-card"
+      triggerClassName={cn(
+        "gap-2 rounded-lg px-3 text-body hover:bg-accent/50 focus-visible:ring-offset-0",
+        digest ? "min-h-9 py-1.5" : "h-9",
+      )}
+      panelClassName="flex min-w-0 flex-col gap-2 border-t px-3 py-3"
+      title={
+        <>
+          <Wrench aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          {/* what the call found reads under its Op: a result, an error, a pass count */}
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-mono text-mono">{item.op}</span>
+            {digest && (
+              <span
+                className={cn(
+                  "truncate text-meta",
+                  digest.tone === "error"
+                    ? "text-destructive-foreground"
+                    : digest.tone === "success"
+                      ? "text-success-foreground"
+                      : "text-muted-foreground",
+                )}
+                title={digest.text}
+              >
+                {digest.text}
+              </span>
+            )}
+          </span>
+          {item.risk !== "read" && <RiskBadge risk={item.risk} />}
+          {r && (
+            <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+              {t("agent.ms", { n: r.ms })}
             </span>
           )}
-        </span>
-        {item.risk !== "read" && <RiskBadge risk={item.risk} />}
-        {r && (
-          <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
-            {t("agent.ms", { n: r.ms })}
-          </span>
-        )}
-        <Icon
-          aria-label={
-            !r
-              ? t("agent.tool_running")
-              : r.ok
-                ? t("agent.status.applied")
-                : t("agent.status.failed")
-          }
-          className={cn(
-            "size-3.5 shrink-0",
-            !r && "animate-spin text-muted-foreground motion-reduce:animate-none",
-            r?.ok && "text-success-foreground",
-            r && !r.ok && "text-destructive-foreground",
-          )}
-        />
-      </summary>
-      <div className="flex min-w-0 flex-col gap-2 border-t px-3 py-3">
-        <p className="text-meta text-muted-foreground">{opSummary(item.op)}</p>
-        {Object.keys(item.input).length > 0 && (
-          <>
-            <h4 className="text-micro text-muted-foreground">{t("agent.tool_input")}</h4>
-            <InputTable input={item.input} />
-          </>
-        )}
-        {r && (
-          <>
-            <h4 className="text-micro text-muted-foreground">{t("agent.tool_result")}</h4>
-            <p className={cn("break-words text-body", !r.ok && "text-destructive-foreground")}>
-              {r.summary}
-            </p>
-            {r.content && <JsonBlock value={untrustedValue(r.content)} className="max-h-48" />}
-          </>
-        )}
-      </div>
-    </details>
+          <Icon
+            aria-label={
+              !r
+                ? t("agent.tool_running")
+                : r.ok
+                  ? t("agent.status.applied")
+                  : t("agent.status.failed")
+            }
+            className={cn(
+              "size-3.5 shrink-0",
+              !r && "animate-spin text-muted-foreground motion-reduce:animate-none",
+              r?.ok && "text-success-foreground",
+              r && !r.ok && "text-destructive-foreground",
+            )}
+          />
+        </>
+      }
+    >
+      <p className="text-meta text-muted-foreground">{opSummary(item.op)}</p>
+      {Object.keys(item.input).length > 0 && (
+        <>
+          <h4 className="text-micro text-muted-foreground">{t("agent.tool_input")}</h4>
+          <InputTable input={item.input} />
+        </>
+      )}
+      {r && (
+        <>
+          <h4 className="text-micro text-muted-foreground">{t("agent.tool_result")}</h4>
+          <p className={cn("break-words text-body", !r.ok && "text-destructive-foreground")}>
+            {r.summary}
+          </p>
+          {r.content && <JsonBlock value={untrustedValue(r.content)} className="max-h-48" />}
+        </>
+      )}
+    </Disclosure>
   );
 }
 
@@ -529,27 +527,26 @@ const PLAN_ICON = { todo: CircleDashed, doing: LoaderCircle, done: CircleCheck, 
 export function PlanView({ items, compact }: { items: PlanItem[]; compact?: boolean }) {
   const done = items.filter((i) => i.status === "done").length;
   return (
-    <details
-      open
-      aria-label={t("agent.plan")}
+    <Disclosure
+      defaultOpen
       className={cn(
-        "group sticky z-10 min-w-0 rounded-xl border bg-card/95 backdrop-blur",
+        "sticky z-10 rounded-xl border bg-card/95 backdrop-blur",
         // the panel's scroller pads its top by 16: stick at its edge, not 16 below with messages showing above
         compact ? "-top-4" : "top-0",
       )}
+      triggerClassName="h-10 gap-2 rounded-xl px-3 text-section focus-visible:ring-offset-0"
+      panelClassName="px-3 pt-0 pb-3"
+      title={
+        <>
+          <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          {t("agent.plan")}
+          <span className="ms-auto font-normal text-meta text-muted-foreground tabular-nums">
+            {t("agent.plan_done", { done, total: items.length })}
+          </span>
+        </>
+      }
     >
-      <summary className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-section outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        {t("agent.plan")}
-        <span className="ms-auto font-normal text-meta text-muted-foreground tabular-nums">
-          {t("agent.plan_done", { done, total: items.length })}
-        </span>
-        <ChevronRight
-          aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground group-open:rotate-90"
-        />
-      </summary>
-      <ol className="flex flex-col gap-1 px-3 pb-3">
+      <ol aria-label={t("agent.plan")} className="flex flex-col gap-1">
         {items.map((i) => {
           const Icon = PLAN_ICON[i.status] ?? CircleDashed;
           return (
@@ -576,6 +573,6 @@ export function PlanView({ items, compact }: { items: PlanItem[]; compact?: bool
           );
         })}
       </ol>
-    </details>
+    </Disclosure>
   );
 }

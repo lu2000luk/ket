@@ -11,6 +11,7 @@ import { Spans, TestResult } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -375,12 +376,9 @@ function InvocationDetail({ invId }: { invId: string }) {
             </section>
             {q.data.spans.length > 0 && <Spans spans={q.data.spans} />}
             {q.data.capture && (
-              <details className="text-body">
-                <summary className="w-fit cursor-pointer rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  {t("invocations.capture")}
-                </summary>
-                <Json value={q.data.capture} className="mt-2" />
-              </details>
+              <Disclosure title={t("invocations.capture")}>
+                <Json value={q.data.capture} />
+              </Disclosure>
             )}
             {replay.isError && (
               <p role="alert" className="text-body text-destructive-foreground">

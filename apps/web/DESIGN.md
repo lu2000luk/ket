@@ -285,6 +285,19 @@ this density).
   the accent at 28 %.
 - **Code and logs:** Monaco themed to the tokens (both modes); logs and stack traces in mono 12 with line numbers,
   level colors, sticky filters.
+- **JSON** (`components/ui/json-inspector.tsx`, owner 2026-11-30): every JSON value shown to people is a
+  `JsonInspector`, never `JSON.stringify` in a `<pre>`. It looks like the Chrome devtools inspector: collapsible
+  objects and arrays, a one-line preview (`{a: 1, b: "x", …} 12 keys`, `(3) [1, 2, 3]`), keys / strings / numbers /
+  booleans in the derived `syntax-*` tokens (null and undefined muted), children rendered only when opened and in
+  ranges of 100 (`[0 … 99]`) for long collections, strings cut at 500 characters with a "… n more" button. Keyboard:
+  the tree pattern (arrows, Home/End, Right opens or enters, Left closes or goes to the parent, Enter toggles), `C`
+  copies the focused value, `P` its path (`a.b[0]["x-y"]`), both also in the right-click menu. `framed` (default) is
+  the bordered block with a copy button (bodies, payloads, settings JSON); `framed={false}` is the bare tree for a log
+  line, table cell or diff side. Log lines go through `JsonText`, which turns the JSON inside the text into trees.
+- **Disclosure** (`components/ui/disclosure.tsx`): the one show/hide block, never a native `<details>`. A button with
+  a 14 chevron (12 on triggers under 28) that turns 90°, the focus-visible ring (2px, offset 2), and a panel that
+  opens by height (grid rows + opacity, 180ms ease-out; instant on keyboard toggles and with reduced motion). The
+  panel mounts on first open and stays mounted, inert, while closed.
 - **Agent panel:** right-hand panel; proposals shown as diffs or Op previews with Approve/Reject, a visible run
   timeline, undo for applied actions.
 
@@ -397,6 +410,8 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
   `components/ui/dialog.tsx` `DialogPopup size`; `components/ui/tabs.tsx` underline `TabsList` (`variant="segmented"`
   for view modes);
   `lib/toast.ts` `toast.undo(title, onUndo)` for reversible actions.
+- `components/ui/json-inspector.tsx`: `JsonInspector`, `JsonText`, `JsonLeaf`, `jsonPath`,
+  `parseJsonish`; `components/ui/disclosure.tsx`: `Disclosure`.
 - `components/ui/tooltip.tsx`: `Tip` (label + shortcut), `ChromeTips`, `TIP_DELAY`; `components/ui/picker.tsx`:
   `Picker`, `pickerOrder`; `lib/actions.ts`: `ACTIONS`, `shortcutText`, `keysOf`, `ariaKeys`, `actionForKey`;
   `lib/utils.ts`: `popupMotion`.

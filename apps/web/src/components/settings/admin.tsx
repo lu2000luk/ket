@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/states";
 import { StatusBadge as Status } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
@@ -348,14 +349,11 @@ export function InstanceConfig({ orgId }: { orgId: string }) {
                   </div>
                 }
               />
-              <details className="rounded-xl border bg-card px-4 py-3">
-                <summary className="cursor-pointer font-medium text-body">
-                  {t("admin.env_vars")}
-                </summary>
-                <p className="mt-2 break-words font-mono text-mono text-muted-foreground">
+              <Disclosure title={t("admin.env_vars")}>
+                <p className="break-words font-mono text-mono text-muted-foreground">
                   {(c.env_vars ?? []).join(" ")}
                 </p>
-              </details>
+              </Disclosure>
             </div>
           );
         }}

@@ -147,7 +147,7 @@ describe("AI pages", () => {
     const { screen, api: a } = renderRoute(`${BASE}/requests/${r.id}`, { api: api() });
     expect(await screen.findByRole("heading", { level: 1, name: r.requested_model })).toBeTruthy();
     await waitFor(() => expect(a.calls.some((c) => c.name === "ai_requests.get_body")).toBe(true));
-    expect(await screen.findByLabelText(/Request/, { selector: "section" })).toBeTruthy();
+    expect(await screen.findByRole("tree", { name: /Request/ })).toBeTruthy();
   });
 
   it("shows live spend windows", async () => {

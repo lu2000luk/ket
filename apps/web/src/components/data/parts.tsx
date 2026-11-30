@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import {
   Select,
   SelectItem,
@@ -81,14 +82,8 @@ export function LoadMore({
   );
 }
 
-export function JsonView({ value, label }: { value: unknown; label?: string }) {
-  return (
-    <section aria-label={label}>
-      <pre className="max-h-96 overflow-auto rounded-lg border bg-muted p-3 font-mono text-mono">
-        {JSON.stringify(value, null, 2)}
-      </pre>
-    </section>
-  );
+export function JsonView({ value, label }: { value: unknown; label: string }) {
+  return <JsonInspector value={value} label={label} />;
 }
 
 /** Properties as key / value rows (mono, hairline separated), keys sorted. */
@@ -103,7 +98,11 @@ export function PropList({ props, label }: { props: Record<string, unknown>; lab
             {k}
           </dt>
           <dd className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]">
-            {showValue(props[k])}
+            {props[k] !== null && typeof props[k] === "object" ? (
+              <JsonInspector value={props[k]} label={k} framed={false} />
+            ) : (
+              showValue(props[k])
+            )}
           </dd>
         </div>
       ))}

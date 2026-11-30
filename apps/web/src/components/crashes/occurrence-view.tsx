@@ -15,6 +15,7 @@ import { ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge, type Tone, toneFromVariant } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import {
   Table,
   TableBody,
@@ -180,7 +181,11 @@ export function KV({ label, rows }: { label: string; rows: [string, ReactNode][]
 }
 
 const scalar = (v: unknown): ReactNode =>
-  v == null ? null : typeof v === "object" ? JSON.stringify(v) : String(v);
+  v == null ? null : typeof v === "object" ? (
+    <JsonInspector value={v} label={t("crashes.context")} framed={false} />
+  ) : (
+    String(v)
+  );
 
 type SymbolicateResult = {
   status: "none" | "ok" | "partial" | "missing" | "failed";
@@ -315,8 +320,16 @@ function Breadcrumbs({ items }: { items: Breadcrumb[] }) {
               <TableCell className="whitespace-normal py-1.5">
                 {b.message && <span className="break-words">{b.message}</span>}
                 {b.data != null && (
-                  <span className="block break-all text-muted-foreground">
-                    {JSON.stringify(b.data)}
+                  <span className="block">
+                    {typeof b.data === "object" ? (
+                      <JsonInspector
+                        value={b.data}
+                        label={t("crashes.breadcrumbs")}
+                        framed={false}
+                      />
+                    ) : (
+                      String(b.data)
+                    )}
                   </span>
                 )}
               </TableCell>
@@ -544,9 +557,13 @@ function Context({ p }: { p: CrashPayload }) {
       )}
       {extra && (
         <ContextPanel title={t("crashes.extra")}>
-          <pre className="max-h-80 overflow-auto px-2 py-1.5 text-mono">
-            {JSON.stringify(extra, null, 2)}
-          </pre>
+          <JsonInspector
+            value={extra}
+            label={t("crashes.extra")}
+            framed={false}
+            expandDepth={1}
+            className="flex px-1 py-1.5"
+          />
         </ContextPanel>
       )}
       {images.length > 0 && (
@@ -719,7 +736,7 @@ function Raw({ p }: { p: CrashPayload }) {
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
           tabIndex={0}
         >
-          <pre className="text-mono">{json}</pre>
+          <JsonInspector value={p} label={t("crashes.raw_json")} framed={false} expandDepth={1} />
         </section>
       )}
     </Section>

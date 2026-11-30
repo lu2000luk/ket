@@ -52,6 +52,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import { Kbd } from "@/components/ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Picker } from "@/components/ui/picker";
@@ -841,9 +842,7 @@ function SqlWorkspace() {
                       })}
                     </p>
                     {Object.keys(translated.params).length > 0 && (
-                      <pre className="overflow-auto rounded-lg border bg-muted p-3 font-mono text-mono">
-                        {JSON.stringify(translated.params, null, 2)}
-                      </pre>
+                      <JsonInspector value={translated.params} label={t("sql.params")} />
                     )}
                   </div>
                 ) : result?.sql ? (

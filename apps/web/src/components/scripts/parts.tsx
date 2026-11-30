@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { JsonInspector, JsonText } from "@/components/ui/json-inspector";
 import {
   Select,
   SelectItem,
@@ -24,7 +25,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Tip } from "@/components/ui/tooltip";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
-import { pretty } from "@/lib/scripts";
 import { cn } from "@/lib/utils";
 
 /** The org/project/env (and member) of the current env route. */
@@ -81,17 +81,16 @@ export function AllCapsBadge({ caps }: { caps: unknown }) {
 export const capDiff = (caps: readonly string[] | null | undefined, sign: "+" | "-" = "+") =>
   (caps ?? []).map((c) => `${sign} ${c}`).join(", ");
 
-export function Json({ value, className }: { value: unknown; className?: string }) {
-  return (
-    <pre
-      className={cn(
-        "max-h-80 overflow-auto rounded-xl border bg-card p-3 font-mono text-mono",
-        className,
-      )}
-    >
-      {pretty(value)}
-    </pre>
-  );
+export function Json({
+  value,
+  className,
+  label = t("scripts.json"),
+}: {
+  value: unknown;
+  className?: string;
+  label?: string;
+}) {
+  return <JsonInspector value={value} label={label} className={className} />;
 }
 
 export const When = ({ at }: { at?: string | null }) =>
@@ -206,7 +205,7 @@ export function LogLines({
               {String(l.level ?? "info").slice(0, 5)}
             </span>
             <span className="whitespace-pre-wrap break-all">
-              {l.message}
+              <JsonText text={l.message ?? ""} label={t("scripts.logged_value")} />
               {l.meta && <span className="ms-2 text-muted-foreground">{l.meta}</span>}
             </span>
           </li>

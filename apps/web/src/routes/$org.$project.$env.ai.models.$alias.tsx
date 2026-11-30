@@ -20,6 +20,7 @@ import { Choice } from "@/components/flags/choice";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { NotFound, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { JsonInspector, JsonLeaf } from "@/components/ui/json-inspector";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -546,8 +547,12 @@ function AliasSidebar({ alias: a }: { alias: Alias }) {
                     {Object.entries(a.default_params).map(([k, v]) => (
                       <div key={k} className="flex min-w-0 gap-1">
                         <dt className="text-muted-foreground">{k}</dt>
-                        <dd className="min-w-0 truncate" title={JSON.stringify(v)}>
-                          {JSON.stringify(v)}
+                        <dd className="min-w-0">
+                          {v !== null && typeof v === "object" ? (
+                            <JsonInspector value={v} label={k} framed={false} />
+                          ) : (
+                            <JsonLeaf value={v} />
+                          )}
                         </dd>
                       </div>
                     ))}

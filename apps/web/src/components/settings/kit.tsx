@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { DialogClose, DialogFooter, DialogPanel } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { JsonInspector, parseJsonish } from "@/components/ui/json-inspector";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import {
   Select,
@@ -856,9 +857,9 @@ export function ShownOnce({ label, secret }: { label: string; secret: string }) 
   );
 }
 
-/** Pretty JSON, read-only. */
+/** JSON as a tree, read-only (a body stored as JSON text is parsed first). */
 export function JsonView({ value, label }: { value: unknown; label: string }) {
-  return <CodeBlock label={label} text={JSON.stringify(value, null, 2)} />;
+  return <JsonInspector value={parseJsonish(value)} label={label} />;
 }
 
 /** Read-only code or data, keyboard-scrollable. */

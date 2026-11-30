@@ -1151,6 +1151,23 @@ export const SETTINGS_SHOTS_3: Shot[] = [
   { area: "settings", name: "admin-nodes", route: "/admin", ops: { "admin.health": health } },
   {
     area: "settings",
+    name: "revenue-rates",
+    route: "/acme/app/production/settings/revenue",
+    ops: {
+      "revenue_settings.get": {
+        reporting_currency: "EUR",
+        fx_rates: {},
+        default_rates: { EUR: 1, USD: 1.0842, GBP: 0.8571, JPY: 162.31, CHF: 0.9563 },
+      },
+      "revenue_sources.list": { sources: [], next: null },
+    },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Built-in exchange rates" }).click();
+      await page.getByRole("tree", { name: "Built-in exchange rates" }).waitFor();
+    },
+  },
+  {
+    area: "settings",
     name: "admin-health",
     route: "/admin/health",
     ops: { "admin.health": health },

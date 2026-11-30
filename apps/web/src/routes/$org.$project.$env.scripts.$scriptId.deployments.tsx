@@ -11,6 +11,7 @@ import { Ago, ConfirmDialog, Json, Mono, useBase } from "@/components/scripts/pa
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -405,12 +406,12 @@ function Canary({ scriptId, deploy }: { scriptId: string; deploy: boolean }) {
           </table>
         )}
         {c?.policy && (
-          <details className="text-meta">
-            <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-              {t("canary.policy")}
-            </summary>
-            <Json value={c.policy} className="mt-2" />
-          </details>
+          <Disclosure
+            triggerClassName="min-h-6 w-fit gap-1 rounded-sm text-meta text-muted-foreground hover:text-foreground [&>svg]:size-3"
+            title={t("canary.policy")}
+          >
+            <Json value={c.policy} />
+          </Disclosure>
         )}
       </div>
       {deploy && (

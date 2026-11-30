@@ -25,6 +25,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   Table,
   TableBody,
@@ -122,12 +123,9 @@ function RevenueSettings() {
                     },
                   ]}
                 />
-                <details className="mt-4">
-                  <summary className="cursor-pointer text-sm">
-                    {t("settings.default_rates")}
-                  </summary>
+                <Disclosure className="mt-4" title={t("settings.default_rates")}>
                   <JsonView label={t("settings.default_rates")} value={s.default_rates ?? {}} />
-                </details>
+                </Disclosure>
               </>
             )}
           </Loaded>
