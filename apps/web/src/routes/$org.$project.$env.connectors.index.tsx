@@ -1,10 +1,14 @@
 // /connectors (08 §2.5, 03 §12): app-DB connectors of the project with this env's status; create one.
+
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Database, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { kindIcon } from "@/components/brand-icons";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
+import { HideWhenEmpty } from "@/components/page";
 import { ChoiceField, EnvLink, Page, PageHeader, useBase, When } from "@/components/scripts/parts";
-import { QueryError } from "@/components/states";
+import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -43,13 +47,19 @@ function Connectors() {
     limit: 200,
   });
   const [creating, setCreating] = useState(false);
+  const canWrite = can(project, "connectors:write");
   return (
     <Page>
       <PageHeader
         title={t("connectors.title")}
         actions={
-          can(project, "connectors:write") && (
-            <Button onClick={() => setCreating(true)}>{t("connectors.new")}</Button>
+          canWrite && (
+            <HideWhenEmpty>
+              <Button onClick={() => setCreating(true)}>
+                <Plus aria-hidden />
+                {t("connectors.new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -58,7 +68,19 @@ function Connectors() {
       ) : !q.data ? (
         <Skeleton className="h-40 w-full" />
       ) : (q.data.connectors ?? []).length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("connectors.empty")}</p>
+        <EmptyState
+          firstRun
+          icon={<Database aria-hidden />}
+          title={t("connectors.empty")}
+          action={
+            canWrite && (
+              <Button onClick={() => setCreating(true)}>
+                <Plus aria-hidden />
+                {t("connectors.new")}
+              </Button>
+            )
+          }
+        />
       ) : (
         <Table aria-label={t("connectors.title")}>
           <TableHeader>
@@ -143,7 +165,7 @@ function NewConnector({
               label={t("connectors.kind")}
               value={kind}
               onChange={setKind}
-              choices={KINDS.map((k) => ({ value: k, label: k }))}
+              choices={KINDS.map((k) => ({ value: k, label: k, icon: kindIcon(k) }))}
             />
             <OptionalFields>
               <OptionalField label={t("scripts.description_label")}>

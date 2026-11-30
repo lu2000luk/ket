@@ -1,8 +1,10 @@
 // `/settings/revenue` (E): reporting currency and FX table (revenue_settings), revenue sources (Stripe, App Store,
 // Google Play: create, edit, rotate credentials, backfill, delete) and the customer → app user map.
+
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { kindIcon } from "@/components/brand-icons";
 import {
   ConfirmButton,
   type FieldSpec,
@@ -52,9 +54,9 @@ const sourceFields = (create: boolean): FieldSpec[] => [
           label: t("settings.provider"),
           kind: "select" as const,
           options: [
-            { value: "stripe", label: "Stripe" },
-            { value: "app_store", label: "App Store" },
-            { value: "play", label: "Google Play" },
+            { value: "stripe", label: "Stripe", icon: kindIcon("stripe") },
+            { value: "app_store", label: "App Store", icon: kindIcon("app_store") },
+            { value: "play", label: "Google Play", icon: kindIcon("play") },
           ],
         },
       ]

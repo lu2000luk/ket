@@ -11,7 +11,7 @@ import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { SaveCohortDialog } from "@/components/data/save-cohort";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
-import { Page, PageHeader, Panel, SectionHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader, Panel, SectionHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Ago } from "@/components/time";
@@ -170,10 +170,12 @@ function Cohorts() {
                 <Upload aria-hidden />
                 {t("cohorts.import_csv")}
               </Button>
-              <Button onClick={() => setCreating(!creating)} aria-expanded={creating}>
-                <Plus aria-hidden />
-                {t("cohorts.new")}
-              </Button>
+              <HideWhenEmpty>
+                <Button onClick={() => setCreating(!creating)} aria-expanded={creating}>
+                  <Plus aria-hidden />
+                  {t("cohorts.new")}
+                </Button>
+              </HideWhenEmpty>
             </>
           )
         }
@@ -259,6 +261,7 @@ function Cohorts() {
               />
             ) : (
               <EmptyState
+                firstRun
                 title={t("cohorts.empty")}
                 description={t("cohorts.empty_body")}
                 action={

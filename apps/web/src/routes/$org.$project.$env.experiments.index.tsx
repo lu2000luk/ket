@@ -9,7 +9,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { ExperimentStatus } from "@/components/experiments/results";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { KpiCard, KpiStrip } from "@/components/kpi";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -163,10 +163,12 @@ function ExperimentsPage() {
               {t("exp.metrics")}
             </Button>
             {canWrite && (
-              <Button render={<Link to={`${base}/new` as "/"} />}>
-                <Plus aria-hidden />
-                {t("exp.new")}
-              </Button>
+              <HideWhenEmpty>
+                <Button render={<Link to={`${base}/new` as "/"} />}>
+                  <Plus aria-hidden />
+                  {t("exp.new")}
+                </Button>
+              </HideWhenEmpty>
             )}
           </>
         }
@@ -224,6 +226,7 @@ function ExperimentsPage() {
           }
           empty={
             <EmptyState
+              firstRun
               variant={filtered ? "no-results" : "first-run"}
               icon={filtered ? undefined : <FlaskConical aria-hidden />}
               title={filtered ? t("exp.none_match") : t("exp.none")}
@@ -231,6 +234,7 @@ function ExperimentsPage() {
               action={
                 !filtered && canWrite ? (
                   <Button variant="outline" render={<Link to={`${base}/new` as "/"} />}>
+                    <Plus aria-hidden />
                     {t("exp.new")}
                   </Button>
                 ) : undefined

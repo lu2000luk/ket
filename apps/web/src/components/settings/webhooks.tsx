@@ -1,10 +1,12 @@
 // Webhook screens (08 §2.5 `/webhooks`, `/:org/settings/webhooks`, §3.3, OD-84): outgoing endpoints of an org
 // (no `envId`) or an environment, with event picker, signing secret, test send, request preview, delivery log
 // and redelivery; incoming endpoints (env only) with provider presets (`scheme`), delivery log and replay.
+
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Webhook } from "lucide-react";
 import { useState } from "react";
+import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Panel } from "@/components/page";
@@ -627,7 +629,11 @@ const incomingFields = (create: boolean): FieldSpec[] => [
           label: t("webhooks.preset"),
           kind: "select" as const,
           help: t("webhooks.preset_help"),
-          options: SCHEMES.map((s) => ({ value: s, label: t(`webhooks.scheme.${s}`) })),
+          options: SCHEMES.map((s) => ({
+            value: s,
+            label: t(`webhooks.scheme.${s}`),
+            icon: kindIcon(s),
+          })),
         },
       ]
     : [{ name: "enabled", label: t("settings.enabled"), kind: "bool" as const }]),

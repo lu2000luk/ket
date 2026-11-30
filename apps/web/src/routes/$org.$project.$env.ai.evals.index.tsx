@@ -13,7 +13,7 @@ import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { TimeSeries } from "@/components/charts/time-series";
 import { Choice, Confirm, LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -88,10 +88,12 @@ function EvalsPage() {
         title={t("aio.evals_title")}
         actions={
           canWrite && (
-            <Button onClick={() => setCreate(true)}>
-              <Plus aria-hidden />
-              {t(NEW[view])}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setCreate(true)}>
+                <Plus aria-hidden />
+                {t(NEW[view])}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -232,6 +234,7 @@ function Runs({ create, setCreate }: CreateProps) {
           onOpen={(r) => void navigate({ to: `${base}/evals/runs/${r.id}` as "/" })}
           empty={
             <EmptyState
+              firstRun
               title={t("aio.runs_empty")}
               description={t("aio.runs_empty_body")}
               action={

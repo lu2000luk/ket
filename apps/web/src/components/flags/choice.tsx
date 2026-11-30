@@ -1,6 +1,8 @@
 // A labelled coss Select over `[value, label]` pairs, the one select shape the flag screens need.
+import type { ReactNode } from "react";
 import {
   Select,
+  SelectIconValue,
   SelectItem,
   SelectPopup,
   SelectTrigger,
@@ -14,6 +16,7 @@ export function Choice<T extends string>({
   onChange,
   disabled,
   className,
+  iconOf,
 }: {
   label: string;
   value: T | null;
@@ -21,8 +24,10 @@ export function Choice<T extends string>({
   onChange: (v: T) => void;
   disabled?: boolean;
   className?: string;
+  /** a leading icon or logo per value (DESIGN.md "Selects") */
+  iconOf?: (v: T) => ReactNode;
 }) {
-  const items = options.map(([v, l]) => ({ value: v, label: l }));
+  const items = options.map(([v, l]) => ({ value: v, label: l, icon: iconOf?.(v) }));
   return (
     <Select
       items={items}
@@ -31,11 +36,11 @@ export function Choice<T extends string>({
       disabled={disabled}
     >
       <SelectTrigger aria-label={label} className={className}>
-        <SelectValue />
+        {iconOf ? <SelectIconValue items={items} /> : <SelectValue />}
       </SelectTrigger>
       <SelectPopup>
         {items.map((i) => (
-          <SelectItem key={i.value} value={i.value}>
+          <SelectItem key={i.value} value={i.value} icon={i.icon}>
             {i.label}
           </SelectItem>
         ))}

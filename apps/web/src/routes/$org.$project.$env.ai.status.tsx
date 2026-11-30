@@ -2,7 +2,9 @@
 // with each target's breaker state, uptime over 30 min and 30 days, traffic and incidents (ai_status.get); then a
 // model's endpoints (`?model=`, an alias or direct model, picked from the project's aliases) with 30-day uptime
 // bars from the 5-minute buckets, latency, throughput, context and pricing (ai_endpoints.list buckets: true).
+
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { Ago, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -245,6 +247,7 @@ function Endpoints() {
                   />
                 }
               >
+                <Plus aria-hidden />
                 {t("aio.add_targets")}
               </Button>
             }

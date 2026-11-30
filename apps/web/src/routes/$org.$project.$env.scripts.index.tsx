@@ -15,7 +15,7 @@ import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
-import { Page, PageHeader, Section } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader, Section } from "@/components/page";
 import { Ago, AllCapsBadge, EnvLink, Mono, useBase } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -247,10 +247,12 @@ function ScriptsPage() {
             </Button>
             {/* the first-run empty state carries the one primary action instead */}
             {writable && all?.length !== 0 && (
-              <Button onClick={() => setCreating(true)}>
-                <Plus aria-hidden />
-                {t("scripts.new")}
-              </Button>
+              <HideWhenEmpty>
+                <Button onClick={() => setCreating(true)}>
+                  <Plus aria-hidden />
+                  {t("scripts.new")}
+                </Button>
+              </HideWhenEmpty>
             )}
           </>
         }
@@ -266,6 +268,7 @@ function ScriptsPage() {
         <QueryError error={scripts.error} retry={() => scripts.refetch()} className="" />
       ) : all && all.length === 0 ? (
         <EmptyState
+          firstRun
           icon={<FileCode2 aria-hidden />}
           title={t("scripts.empty_title")}
           description={t("scripts.empty")}

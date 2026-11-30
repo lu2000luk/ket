@@ -7,7 +7,7 @@ import { type FormEvent, useState } from "react";
 import { Ago, aiBase } from "@/components/ai-obs/parts";
 import { LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -103,10 +103,12 @@ function PromptsPage() {
         title={t("aio.prompts_title")}
         actions={
           canWrite && (
-            <Button onClick={() => setCreate(true)}>
-              <Plus aria-hidden />
-              {t("aio.new_prompt")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setCreate(true)}>
+                <Plus aria-hidden />
+                {t("aio.new_prompt")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -123,6 +125,7 @@ function PromptsPage() {
           onOpen={open}
           empty={
             <EmptyState
+              firstRun
               title={t("aio.prompts_empty")}
               description={t("aio.prompts_empty_body")}
               action={

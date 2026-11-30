@@ -7,7 +7,7 @@ import { AliasSheet, kindFilter } from "@/components/ai/alias-sheet";
 import { Mono, useAiBase, useHubTabs, useProviders } from "@/components/ai/parts";
 import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -148,10 +148,12 @@ function AliasesPage() {
         tabs={tabs}
         actions={
           canWrite && (
-            <Button onClick={() => setCreate(true)}>
-              <Plus aria-hidden />
-              {t("ai.alias_new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setCreate(true)}>
+                <Plus aria-hidden />
+                {t("ai.alias_new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -181,6 +183,7 @@ function AliasesPage() {
           }
           empty={
             <EmptyState
+              firstRun
               variant={needle || kind ? "no-results" : "first-run"}
               title={needle || kind ? t("ai.none_match") : t("ai.aliases_none")}
               description={needle || kind ? undefined : t("ai.aliases_none_body")}

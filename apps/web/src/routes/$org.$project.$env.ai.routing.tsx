@@ -14,7 +14,7 @@ import {
   SheetForm,
   TextField,
 } from "@/components/ai/parts";
-import { Page, PageHeader, Panel } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader, Panel } from "@/components/page";
 import { Delayed, EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,10 +76,12 @@ function RoutingPage() {
         description={t("ai.routing_subtitle")}
         actions={
           canWrite && (
-            <Button onClick={() => setOpen("new")}>
-              <Plus aria-hidden />
-              {t("ai.rule_new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setOpen("new")}>
+                <Plus aria-hidden />
+                {t("ai.rule_new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -92,6 +94,7 @@ function RoutingPage() {
       ) : rules.length === 0 ? (
         <Panel>
           <EmptyState
+            firstRun
             title={t("ai.rules_none")}
             description={t("ai.rules_none_body")}
             action={

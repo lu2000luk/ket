@@ -12,7 +12,7 @@ import { Ago, Cost, Facts, Meter, Mono } from "@/components/ai-obs/parts";
 import { Choice, Confirm, LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -90,10 +90,12 @@ function JobsPage() {
         actions={
           view === "files" &&
           can(project, "ai:write") && (
-            <Button onClick={() => setUpload(true)}>
-              <Upload aria-hidden />
-              {t("aio.upload_file")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setUpload(true)}>
+                <Upload aria-hidden />
+                {t("aio.upload_file")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -416,6 +418,7 @@ function Files({ upload, setUpload }: { upload: boolean; setUpload: (o: boolean)
           }
           empty={
             <EmptyState
+              firstRun
               title={t("aio.files_empty")}
               description={t("aio.files_empty_body")}
               action={

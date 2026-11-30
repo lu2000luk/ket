@@ -96,7 +96,7 @@ this density).
   (a pseudo-element, not a bigger control). Page-header and toolbar controls are 32; 36 only in auth, onboarding and
   page-level empty states. Table rows 36 default / 28
   compact (`--row-h`), table header 32, top bar 48, sidebar item 28–32, sidebar 224 expanded / 56 rail.
-- **Icons:** Lucide only, with one `<LucideProvider strokeWidth={1.5} nonScalingStroke>` in `routes/__root.tsx`: a
+- **Icons:** Lucide only (brand logos of known products excepted, see "Selects with logos"), with one `<LucideProvider strokeWidth={1.5} nonScalingStroke>` in `routes/__root.tsx`: a
   1.5 CSS px stroke at every size (never a per-icon `strokeWidth`, never `absoluteStrokeWidth`). Whole-pixel sizes,
   no breakpoint size flips:
 
@@ -231,6 +231,12 @@ this density).
   (sidebar, top bar, DataGrid toolbar), then neighbours open instantly for 300ms (root `TooltipProvider`, `TIP_DELAY`). An icon-only
   `Button` (`size="icon*"`) shows its `aria-label` as the tooltip by itself (`shortcut="<action id>"` adds the keys and
   `aria-keyshortcuts`, `tooltip={false}` opts out, `title` is replaced); other icon-only controls wrap in `Tip`.
+- **Selects with logos:** options for a known set of products or brands show their logo (DB connector kinds,
+  export destinations, alert channels, AI providers, SQL dialects; value types get Lucide type icons):
+  `SelectItem icon`, the selected option's check takes the icon's place (no extra column), `SelectIconValue` shows
+  the selected icon in the trigger. Logos come from `components/brand-icons.tsx` (`kindIcon`, simple-icons paths,
+  CC0) in `currentColor`, monochrome like every icon; `BrandIcon brand` paints the official color only where
+  recognition needs it (none today). A brand simple-icons lacks gets a neutral Lucide icon.
 - **Pickers** (`components/ui/picker.tsx`, every pick-from-a-list control: members, environments, event types,
   surfaces, variants, cohorts, columns): a select-like 32 trigger (selected labels, "+n" after two) opening a popup
   with the filter focused; type to filter, arrows move, Enter toggles (`multiple`) or picks, Esc closes; selected
@@ -278,7 +284,7 @@ this density).
 - **States:** loading shows nothing under ~200ms, then a skeleton shaped like the final layout; stale data stays
   visible while refetching. Empty states are one short line plus one action (a button or a code snippet), distinct
   for first-run, no-results and error. A first-run empty list offers its create action once: the empty state's
-  button (Plus icon); the header's Plus button hides while that empty state shows (styles.css, by the Plus icon). Page level: a 20 icon in a 40 tile, a 14/600 title, max 360 wide. Inside a
+  button (`EmptyState firstRun`), and the page's header create button, wrapped in `HideWhenEmpty`, steps aside while it shows (the page counts its first-run empty states through context). Every create button ("New …", "Add …") carries the Lucide `Plus`. Page level: a 20 icon in a 40 tile, a 14/600 title, max 360 wide. Inside a
   widget (`widget:` variant = in a `Panel`, card or table cell) the empty state keeps the widget's normal height: a
   16 muted icon without a tile, a 13/500 title. Errors are per widget with Retry and copyable details. Destructive actions:
   Undo toast if reversible, typed-name confirmation only if irreversible.

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Choice } from "@/components/flags/choice";
 import { useFlag } from "@/components/flags/use-flag";
-import { Section } from "@/components/page";
+import { HideWhenEmpty, Section } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -198,10 +198,12 @@ function Overrides() {
                   {t("flags.overrides_clear_all")}
                 </Button>
               )}
-              <Button variant="outline" onClick={() => setAdd(true)}>
-                <Plus aria-hidden />
-                {t("flags.override_add")}
-              </Button>
+              <HideWhenEmpty>
+                <Button variant="outline" onClick={() => setAdd(true)}>
+                  <Plus aria-hidden />
+                  {t("flags.override_add")}
+                </Button>
+              </HideWhenEmpty>
             </>
           )
         }
@@ -218,6 +220,7 @@ function Overrides() {
             loading={list.isPending}
             empty={
               <EmptyState
+                firstRun
                 title={t("flags.overrides_none")}
                 description={t("flags.overrides_none_body")}
                 action={

@@ -88,6 +88,34 @@ export function SelectTrigger({
   );
 }
 
+/** The trigger's value with the selected item's icon (items as passed to `Select items`, each with an `icon`). */
+export function SelectIconValue({
+  items,
+  className,
+}: {
+  items: { value: string; label: React.ReactNode; icon?: React.ReactNode }[];
+  className?: string;
+}): React.ReactElement {
+  return (
+    <SelectValue className={className}>
+      {(v: unknown) => {
+        const it = items.find((i) => i.value === v);
+        if (!it) return null;
+        return (
+          <span className="flex min-w-0 items-center gap-2">
+            {it.icon != null && (
+              <span aria-hidden className="flex shrink-0 text-muted-foreground">
+                {it.icon}
+              </span>
+            )}
+            <span className="truncate">{it.label}</span>
+          </span>
+        );
+      }}
+    </SelectValue>
+  );
+}
+
 export function SelectValue({
   className,
   ...props
@@ -173,8 +201,12 @@ export function SelectPopup({
 export function SelectItem({
   className,
   children,
+  icon,
   ...props
-}: SelectPrimitive.Item.Props): React.ReactElement {
+}: SelectPrimitive.Item.Props & {
+  /** a leading icon or logo; the selected item shows its check in this place (DESIGN.md "Selects") */
+  icon?: React.ReactNode;
+}): React.ReactElement {
   return (
     <SelectPrimitive.Item
       className={cn(
@@ -184,7 +216,15 @@ export function SelectItem({
       data-slot="select-item"
       {...props}
     >
-      <SelectPrimitive.ItemIndicator className="col-start-1">
+      {icon != null && (
+        <span
+          aria-hidden
+          className="col-start-1 row-start-1 flex items-center text-muted-foreground in-data-selected:invisible"
+        >
+          {icon}
+        </span>
+      )}
+      <SelectPrimitive.ItemIndicator className="col-start-1 row-start-1">
         <svg
           aria-hidden="true"
           fill="none"

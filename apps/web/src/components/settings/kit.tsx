@@ -41,6 +41,7 @@ import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import {
   Select,
+  SelectIconValue,
   SelectItem,
   SelectPopup,
   SelectTrigger,
@@ -317,7 +318,7 @@ export interface FieldSpec {
   label: string;
   kind: FieldKind;
   help?: string;
-  options?: { value: string; label: string }[];
+  options?: { value: string; label: string; icon?: ReactNode }[];
   /** number/text/json: empty sends null instead of leaving the field out (also when it had a value: a clear) */
   nullable?: boolean;
   required?: boolean;
@@ -602,11 +603,15 @@ function FieldInput({
           onValueChange={(v) => onChange(String(v ?? ""))}
         >
           <SelectTrigger aria-label={f.label}>
-            <SelectValue />
+            {f.options?.some((o) => o.icon) ? (
+              <SelectIconValue items={f.options} />
+            ) : (
+              <SelectValue />
+            )}
           </SelectTrigger>
           <SelectPopup>
             {(f.options ?? []).map((o) => (
-              <SelectItem key={o.value} value={o.value}>
+              <SelectItem key={o.value} value={o.value} icon={o.icon}>
                 {o.label}
               </SelectItem>
             ))}

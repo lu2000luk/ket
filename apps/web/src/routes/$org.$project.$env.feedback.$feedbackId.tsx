@@ -4,7 +4,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
-import { ExternalLink, X } from "lucide-react";
+import { ExternalLink, Plus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice, PropList } from "@/components/data/parts";
 import { Ago, AsideSection, DetailLayout, Facts } from "@/components/detail";
@@ -478,6 +478,7 @@ function TagsField({ tags, onSave }: { tags: string[]; onSave: (tags: string[]) 
               onChange={(e) => setDraft(e.target.value)}
             />
             <Button type="submit" variant="outline" disabled={!draft.trim()}>
+              <Plus aria-hidden />
               {t("fb.add_tag")}
             </Button>
           </div>

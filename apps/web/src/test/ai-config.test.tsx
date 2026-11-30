@@ -73,6 +73,14 @@ const status = {
   ],
 };
 
+/** The page's one create button once the list is known empty: the empty state's (the header's steps aside). */
+async function oneButton(name: string) {
+  await waitFor(() =>
+    expect(document.querySelector("[data-slot=empty-state] button")).toBeTruthy(),
+  );
+  return within(document.body).getByRole("button", { name });
+}
+
 describe("lib/ai helpers", () => {
   it("moves, splits variants, parses money and KEX positions", () => {
     expect(move(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
@@ -131,7 +139,7 @@ describe("/ai/providers", () => {
       "ai_providers.create": (i) => provider({ slug: i.slug, name: "Groq" }),
     });
     const { findAllByRole, findByRole, user } = renderRoute(`${BASE}/providers`, { api: a });
-    await user.click((await findAllByRole("button", { name: "Add provider" }))[0]);
+    await user.click(await oneButton("Add provider"));
     const sheet = await findByRole("dialog");
     await user.type(within(sheet).getByLabelText(/^Name/), "Groq");
     await user.type(within(sheet).getByLabelText("Slug"), "groq");
@@ -336,7 +344,7 @@ describe("/ai/routing", () => {
       },
     });
     const { findAllByRole, findByRole, user } = renderRoute(`${BASE}/routing`, { api: a });
-    await user.click((await findAllByRole("button", { name: "New rule" }))[0]);
+    await user.click(await oneButton("New rule"));
     const sheet = await findByRole("dialog");
     await user.type(within(sheet).getByLabelText("Name"), "Big");
     await user.type(within(sheet).getByLabelText("Condition"), "reqest.x > 1");
@@ -362,7 +370,7 @@ describe("/ai/guardrails", () => {
     const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/guardrails`, {
       api: a,
     });
-    await user.click((await findAllByRole("button", { name: "New guardrail" }))[0]);
+    await user.click(await oneButton("New guardrail"));
     const sheet = await findByRole("dialog");
     await user.type(within(sheet).getByLabelText("Name"), "No secrets");
     await user.click(within(sheet).getByRole("combobox", { name: "Kind" }));
@@ -440,7 +448,7 @@ describe("/ai/keys", () => {
       "ai_virtual_keys.create": () => ({ token: "ket_vk_secret_token", virtual_key: vk }),
     });
     const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/keys`, { api: a });
-    await user.click((await findAllByRole("button", { name: "New virtual key" }))[0]);
+    await user.click(await oneButton("New virtual key"));
     const sheet = await findByRole("dialog");
     await user.type(within(sheet).getByLabelText("Name"), "iOS app");
     await user.type(within(sheet).getByLabelText(/^Allowed aliases/), "smart\nfast");
