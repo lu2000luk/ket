@@ -75,7 +75,7 @@ export function ThreadView({
 }) {
   return (
     <div className={cn("flex min-w-0 flex-col", compact ? "gap-4" : "gap-5")}>
-      {thread.plan.length > 0 && <PlanView items={thread.plan} />}
+      {thread.plan.length > 0 && <PlanView items={thread.plan} compact={compact} />}
       <div
         role="log"
         aria-live="polite"
@@ -506,13 +506,17 @@ function AskCard({
 
 const PLAN_ICON = { todo: CircleDashed, doing: LoaderCircle, done: CircleCheck, skipped: CircleX };
 
-export function PlanView({ items }: { items: PlanItem[] }) {
+export function PlanView({ items, compact }: { items: PlanItem[]; compact?: boolean }) {
   const done = items.filter((i) => i.status === "done").length;
   return (
     <details
       open
       aria-label={t("agent.plan")}
-      className="group sticky top-0 z-10 min-w-0 rounded-xl border bg-card/95 backdrop-blur"
+      className={cn(
+        "group sticky z-10 min-w-0 rounded-xl border bg-card/95 backdrop-blur",
+        // the panel's scroller pads its top by 16: stick at its edge, not 16 below with messages showing above
+        compact ? "-top-4" : "top-0",
+      )}
     >
       <summary className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-section outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
