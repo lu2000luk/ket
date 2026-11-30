@@ -72,20 +72,38 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
  * left (e.g. `javascript:` links). shortcut: no inline HTML (GitHub allows a safe subset); allow DOMPurify's
  * defaults through if READMEs need `<details>` or `<img>` tags.
  */
-export async function renderMarkdown(
-  text: string,
-  opts: { images?: boolean; links?: boolean } = {},
-): Promise<string> {
+export interface MarkdownLinks {
+  /** the app URL of a link relative to the file (a repo path), or null to keep the link as written */
+  link?: (href: string) => string | null;
+  /** the repo path of a relative image, or null to keep it; the page loads it through git_blobs.get */
+  image?: (href: string) => string | null;
+  /** false: no images at all */
+  images?: boolean;
+  /** false: link text only, no links or images */
+  links?: boolean;
+}
+
+export async function renderMarkdown(text: string, opts: MarkdownLinks = {}): Promise<string> {
   const [{ Marked }, { default: DOMPurify }] = await Promise.all([
     import("marked"),
     import("dompurify"),
   ]);
   const md = new Marked({
     gfm: true,
-    renderer: { html: ({ text }) => escapeHtml(text) },
+    renderer: {
+      html: ({ text }) => escapeHtml(text),
+      // a repo image: no src until the page has its bytes (data-repo-path), so nothing is fetched from the URL
+      image: ({ href, title, text }) => {
+        const path = href ? opts.image?.(href) : null;
+        if (path == null) return false;
+        const tip = title ? ` title="${escapeHtml(title)}"` : "";
+        return `<img data-repo-path="${escapeHtml(path)}" alt="${escapeHtml(text)}"${tip}>`;
+      },
+    },
     // also drop unsafe link schemes here, so safety does not rest on DOMPurify alone
     walkTokens: (tok) => {
       if ((tok.type === "link" || tok.type === "image") && !safeHref(tok.href)) tok.href = "";
+      else if (tok.type === "link") tok.href = opts.link?.(tok.href) ?? tok.href;
     },
   });
   // links: false — model-written text (report narratives) shows link text only and no images, so nothing loads or leaks

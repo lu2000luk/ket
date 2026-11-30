@@ -131,6 +131,7 @@ end
 defmodule Ket.Ops.Git.LastCommits do
   @moduledoc "Op `git_trees.last_commits` (08 §13): the last commit that changed each entry of a directory."
   alias Ket.Error
+  alias Ket.Git
   alias Ket.Git.Object
   alias Ket.Ops.Git.{Browse, Schemas}
   alias Ket.Scripts.GitDeploy
@@ -229,39 +230,44 @@ defmodule Ket.Ops.Git.LastCommits do
     with {:ok, start} <- Schemas.resolve(actor, t, GitDeploy.repo(pid), input.ref),
          {:ok, c} <- Schemas.commit(pid, start),
          tree when not is_nil(tree) <- Browse.dir_at(pid, c, path) do
-      pending = Map.new(Browse.entries(pid, tree), fn {name, {_, sha}} -> {name, sha} end)
-
-      st =
-        walk(
-          pid,
-          path,
-          start,
-          c,
-          tree,
-          %{pending: pending, found: %{}, commits: %{}, latest: nil},
-          @scan
-        )
-
+      # a commit's history never changes: one scan per (commit, directory) and node
       {:ok,
-       %{
-         commit: Object.hex(start),
-         path: path,
-         latest: st.latest && Object.hex(st.latest),
-         entries:
-           pending
-           |> Map.keys()
-           |> Enum.sort()
-           |> Enum.map(fn name -> %{name: name, commit: hex_or_nil(st.found[name])} end),
-         commits:
-           st.commits
-           |> Enum.sort_by(fn {_, c} -> -c.time end)
-           |> Enum.map(fn {s, c} -> Schemas.render_commit(s, c) end),
-         truncated: map_size(st.pending) > 0
-       }}
+       Git.cached({:last_commits, pid, start, path}, fn -> scan(pid, path, start, c, tree) end)}
     else
       nil -> {:error, Error.new(:not_found, "no directory #{inspect(path)}")}
       error -> error
     end
+  end
+
+  defp scan(pid, path, start, c, tree) do
+    pending = Map.new(Browse.entries(pid, tree), fn {name, {_, sha}} -> {name, sha} end)
+
+    st =
+      walk(
+        pid,
+        path,
+        start,
+        c,
+        tree,
+        %{pending: pending, found: %{}, commits: %{}, latest: nil},
+        @scan
+      )
+
+    %{
+      commit: Object.hex(start),
+      path: path,
+      latest: st.latest && Object.hex(st.latest),
+      entries:
+        pending
+        |> Map.keys()
+        |> Enum.sort()
+        |> Enum.map(fn name -> %{name: name, commit: hex_or_nil(st.found[name])} end),
+      commits:
+        st.commits
+        |> Enum.sort_by(fn {_, c} -> -c.time end)
+        |> Enum.map(fn {s, c} -> Schemas.render_commit(s, c) end),
+      truncated: map_size(st.pending) > 0
+    }
   end
 
   defp hex_or_nil(nil), do: nil

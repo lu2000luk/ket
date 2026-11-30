@@ -13872,6 +13872,19 @@
             "type": "string",
             "x-struct": null,
             "x-validate": null
+          },
+          "total": {
+            "description": "with `count`: matching commits, at most 10,000",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total_capped": {
+            "description": "the 10,000-commit scan ended first",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "GitLogOutput",
@@ -33565,7 +33578,7 @@
     "/api/v1/projects/{project_id}/git/log": {
       "get": {
         "callbacks": {},
-        "description": "Commits reachable from `ref` (default `HEAD`) along first parents, newest first, `limit` per page (default 50);\npass `next` as `after`. `path` keeps only commits that changed that file or directory compared with their first\nparent. At most 10,000 commits are scanned per call.\n",
+        "description": "Commits reachable from `ref` (default `HEAD`) along first parents, newest first, `limit` per page (default 50);\npass `next` as `after`. `path` keeps only commits that changed that file or directory compared with their first\nparent; `until` stops at a revision (the commits a compare head adds over its base). `count` adds `total`, the\nnumber of matching commits from the start (cached per commit). At most 10,000 commits are scanned per call.\n",
         "operationId": "git.log",
         "parameters": [
           {
@@ -33588,6 +33601,18 @@
             "schema": {
               "description": "`next` of the previous page",
               "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also answer `total`: the number of matching commits from the start",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "description": "also answer `total`: the number of matching commits from the start",
+              "type": "boolean",
               "x-struct": null,
               "x-validate": null
             }
@@ -33626,6 +33651,19 @@
             "required": false,
             "schema": {
               "description": "a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "stop at this revision (excluded), e.g. the base of a compare: the commits of `ref` not in `until`",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "description": "stop at this revision (excluded), e.g. the base of a compare: the commits of `ref` not in `until`",
               "maxLength": 1024,
               "type": "string",
               "x-struct": null,
@@ -51356,7 +51394,7 @@
     "/api/v1/projects/{project_id}/git/commits": {
       "post": {
         "callbacks": {},
-        "description": "Writes files (`content` utf-8 or base64, optional `mode`) or removes them (`delete: true`) on `branch` as one\ncommit; the REST alternative to a push. The parent is the branch head; pass `parent` to fail (409) if it moved.\nA missing branch is created from `from` (a revision; omitted = a root commit). Author defaults to the caller.\nChanged `scripts/<slug>/` dirs are built first (a failed build refuses the commit). On `env/<env>` the commit is\na deploy (`canary` for a canary), or a pending deploy request when the env needs approval or the caller lacks\nscripts:deploy or scripts:grant; env branches are never created here.\n",
+        "description": "Writes files (`content` utf-8 or base64, optional `mode`), removes them (`delete: true`) or renames them\n(`from_path`) on `branch` as one commit; the REST alternative to a push. The parent is the branch head; pass\n`parent` to fail (409, details `head` and `conflicts`) if it moved, plus `rebase` to commit on the new head when\nthe changed paths are untouched there. A missing branch is created from `from` (a revision; omitted = a root\ncommit); `create` refuses an existing one. Author defaults to the caller.\nChanged `scripts/<slug>/` dirs are built first (a failed build refuses the commit). On `env/<env>` the commit is\na deploy (`canary` for a canary), or a pending deploy request when the env needs approval or the caller lacks\nscripts:deploy or scripts:grant; env branches are never created here.\n",
         "operationId": "git_commits.create",
         "parameters": [
           {
@@ -51417,6 +51455,12 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "create": {
+                    "description": "the branch must not exist yet (409 when it does)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "files": {
                     "items": {
                       "additionalProperties": false,
@@ -51439,6 +51483,14 @@
                             "utf-8",
                             "base64"
                           ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "from_path": {
+                          "description": "rename or move: the entry's current path; without `content` the file or directory moves unchanged",
+                          "maxLength": 4096,
+                          "minLength": 1,
                           "type": "string",
                           "x-struct": null,
                           "x-validate": null
@@ -51491,6 +51543,12 @@
                   "parent": {
                     "description": "expected head of the branch (40-hex); the commit fails with 409 when it moved",
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rebase": {
+                    "description": "with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing",
+                    "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
                   }

@@ -502,7 +502,14 @@ defmodule Ket.Ops.Git.CommitsCreate do
                   enum: ["100644", "100755", "120000"],
                   description: "default 100644"
                 },
-                delete: %Schema{type: :boolean, description: "remove this file (or directory)"}
+                delete: %Schema{type: :boolean, description: "remove this file (or directory)"},
+                from_path: %Schema{
+                  type: :string,
+                  minLength: 1,
+                  maxLength: 4096,
+                  description:
+                    "rename or move: the entry's current path; without `content` the file or directory moves unchanged"
+                }
               },
               required: [:path],
               additionalProperties: false
@@ -514,6 +521,15 @@ defmodule Ket.Ops.Git.CommitsCreate do
               "expected head of the branch (40-hex); the commit fails with 409 when it moved"
           },
           from: Schemas.rev(),
+          create: %Schema{
+            type: :boolean,
+            description: "the branch must not exist yet (409 when it does)"
+          },
+          rebase: %Schema{
+            type: :boolean,
+            description:
+              "with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing"
+          },
           canary: %Schema{
             type: :integer,
             minimum: 1,
@@ -560,9 +576,11 @@ defmodule Ket.Ops.Git.CommitsCreate do
     name: "git_commits.create",
     summary: "Commit files to a branch",
     description: """
-    Writes files (`content` utf-8 or base64, optional `mode`) or removes them (`delete: true`) on `branch` as one
-    commit; the REST alternative to a push. The parent is the branch head; pass `parent` to fail (409) if it moved.
-    A missing branch is created from `from` (a revision; omitted = a root commit). Author defaults to the caller.
+    Writes files (`content` utf-8 or base64, optional `mode`), removes them (`delete: true`) or renames them
+    (`from_path`) on `branch` as one commit; the REST alternative to a push. The parent is the branch head; pass
+    `parent` to fail (409, details `head` and `conflicts`) if it moved, plus `rebase` to commit on the new head when
+    the changed paths are untouched there. A missing branch is created from `from` (a revision; omitted = a root
+    commit); `create` refuses an existing one. Author defaults to the caller.
     Changed `scripts/<slug>/` dirs are built first (a failed build refuses the commit). On `env/<env>` the commit is
     a deploy (`canary` for a canary), or a pending deploy request when the env needs approval or the caller lacks
     scripts:deploy or scripts:grant; env branches are never created here.
@@ -637,9 +655,11 @@ defmodule Ket.Ops.Git.CommitsCreate do
     name = "refs/heads/" <> input.branch
     head = Store.ref(repo, name)
 
-    with {:ok, changes, blobs} <- changes(input.files),
-         {:ok, parent} <- parent(actor, t, repo, head, input),
+    with :ok <- fresh(head, input),
+         {:ok, changes, blobs} <- changes(input.files),
+         {:ok, parent} <- parent(actor, t, repo, head, input, Map.keys(changes)),
          {:ok, base_tree} <- base_tree(pid, parent),
+         {:ok, changes} <- moves(pid, base_tree, changes),
          {:ok, tree, trees} <- build(pid, base_tree, changes),
          {:ok, tree, trees} <- root(tree, trees),
          commit = commit_body(actor, input, tree, parent),
@@ -658,8 +678,8 @@ defmodule Ket.Ops.Git.CommitsCreate do
       path = String.trim(f.path, "/")
 
       case path_change(path, f, total) do
-        {:ok, change, blob, total} ->
-          {:cont, {:ok, Map.put(acc, path, change), List.wrap(blob) ++ blobs, total}}
+        {:ok, pairs, blob, total} ->
+          {:cont, {:ok, Enum.into(pairs, acc), List.wrap(blob) ++ blobs, total}}
 
         {:error, _} = e ->
           {:halt, e}
@@ -673,18 +693,35 @@ defmodule Ket.Ops.Git.CommitsCreate do
 
   defp path_change(path, f, total) do
     with :ok <- valid_path(path),
-         {:ok, change, blob} <- change(f) do
+         {:ok, from} <- from_path(f),
+         {:ok, change, blob} <- change(f, from) do
       total = total + if(blob, do: byte_size(elem(blob, 1)), else: 0)
 
       if total > @max_total,
         do: {:error, Error.new(:invalid_input, "files over 50 MiB in total")},
-        else: {:ok, change, blob, total}
+        else: {:ok, moved_away(from, path) ++ [{path, change}], blob, total}
     end
   end
 
-  defp change(%{delete: true}), do: {:ok, :delete, nil}
+  defp from_path(f) do
+    case Map.get(f, :from_path) do
+      nil ->
+        {:ok, nil}
 
-  defp change(%{content: content} = f) when is_binary(content) do
+      from ->
+        from = String.trim(from, "/")
+        with :ok <- valid_path(from), do: {:ok, from}
+    end
+  end
+
+  # a rename removes the old path
+  defp moved_away(nil, _path), do: []
+  defp moved_away(path, path), do: []
+  defp moved_away(from, _path), do: [{from, :delete}]
+
+  defp change(%{delete: true}, _from), do: {:ok, :delete, nil}
+
+  defp change(%{content: content} = f, _from) when is_binary(content) do
     with {:ok, body} <- decode(content, Map.get(f, :encoding)) do
       if byte_size(body) > @max_file,
         do: {:error, Error.new(:invalid_input, "#{f.path}: over 5 MiB")},
@@ -692,8 +729,29 @@ defmodule Ket.Ops.Git.CommitsCreate do
     end
   end
 
-  defp change(f),
-    do: {:error, Error.new(:invalid_input, "#{f.path}: content or delete is required")}
+  defp change(_f, from) when is_binary(from), do: {:ok, {:move, from}, nil}
+
+  defp change(f, nil),
+    do: {:error, Error.new(:invalid_input, "#{f.path}: content, delete or from_path is required")}
+
+  # a move without new content takes the entry (file or directory) at its old path in the parent's tree
+  defp moves(pid, base_tree, changes) do
+    Enum.reduce_while(changes, {:ok, changes}, fn
+      {path, {:move, from}}, {:ok, acc} ->
+        case base_tree && Schemas.at_path(pid, base_tree, from) do
+          {:ok, mode, sha} -> {:cont, {:ok, Map.put(acc, path, {:put, mode, sha})}}
+          _ -> {:halt, {:error, Error.new(:not_found, "#{from}: no such file or directory")}}
+        end
+
+      _, ok ->
+        {:cont, ok}
+    end)
+  end
+
+  defp fresh(head, %{create: true}) when head != nil,
+    do: {:error, Error.new(:conflict, "the branch already exists", %{head: Object.hex(head.sha)})}
+
+  defp fresh(_head, _input), do: :ok
 
   defp decode(content, "base64") do
     case Base.decode64(content) do
@@ -716,17 +774,57 @@ defmodule Ket.Ops.Git.CommitsCreate do
        else: {:error, Error.new(:invalid_input, "bad path #{inspect(path)}")}
   end
 
-  defp parent(_actor, _t, _repo, head, %{parent: hex}) when is_binary(hex) do
+  defp parent(_actor, t, _repo, head, %{parent: hex} = input, paths) when is_binary(hex) do
     case Object.from_hex(hex) do
-      {:ok, sha} when head != nil and head.sha == sha -> {:ok, sha}
-      {:ok, _} -> {:error, Error.new(:conflict, "the branch moved: fetch its head and retry")}
-      :error -> {:error, Error.new(:invalid_input, "parent must be a 40-hex commit id")}
+      {:ok, sha} when head != nil and head.sha == sha ->
+        {:ok, sha}
+
+      {:ok, sha} when head != nil ->
+        moved(t.project_id, sha, head.sha, paths, input.rebase == true)
+
+      {:ok, _} ->
+        {:error, Error.new(:conflict, "the branch no longer exists", %{head: nil})}
+
+      :error ->
+        {:error, Error.new(:invalid_input, "parent must be a 40-hex commit id")}
     end
   end
 
-  defp parent(_actor, _t, _repo, %{sha: sha}, _input), do: {:ok, sha}
-  defp parent(_actor, _t, _repo, nil, %{from: nil}), do: {:ok, nil}
-  defp parent(actor, t, repo, nil, %{from: rev}), do: Schemas.resolve(actor, t, repo, rev)
+  defp parent(_actor, _t, _repo, %{sha: sha}, _input, _paths), do: {:ok, sha}
+  defp parent(_actor, _t, _repo, nil, %{from: nil}, _paths), do: {:ok, nil}
+  defp parent(actor, t, repo, nil, %{from: rev}, _paths), do: Schemas.resolve(actor, t, repo, rev)
+
+  # the branch moved from `base` to `head`: changed paths that differ between the two block a rebase
+  defp moved(pid, base, head, paths, rebase?) do
+    conflicts =
+      case {Schemas.commit(pid, base), Schemas.commit(pid, head)} do
+        {{:ok, b}, {:ok, h}} ->
+          Enum.filter(paths, &(entry(pid, b.tree, &1) != entry(pid, h.tree, &1)))
+
+        _ ->
+          paths
+      end
+
+    details = %{head: Object.hex(head), conflicts: Enum.sort(conflicts)}
+
+    cond do
+      rebase? and conflicts == [] ->
+        {:ok, head}
+
+      rebase? ->
+        {:error, Error.new(:conflict, "the branch moved and changed these files", details)}
+
+      true ->
+        {:error, Error.new(:conflict, "the branch moved: fetch its head and retry", details)}
+    end
+  end
+
+  defp entry(pid, tree, path) do
+    case Schemas.at_path(pid, tree, path) do
+      {:ok, mode, sha} -> {mode, sha}
+      {:error, _} -> nil
+    end
+  end
 
   defp base_tree(_pid, nil), do: {:ok, nil}
 

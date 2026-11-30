@@ -1,5 +1,5 @@
 // Screenshot harness (DESIGN.md "Process"): every route of shots.manifest.ts, rendered against the built SPA with
-// the mocked API (@ket/api's mock server answering /api/v1 in the browser), in light and dark at 1280 and 768 px.
+// the mocked API (@ket/api's mock server answering /api/v1 in the browser), in light and dark at 1280, 1024 and 768 px.
 // PNGs land in e2e/shots/<area>/<name>-<theme>-<width>.png (gitignored) to be looked at, not compared.
 //   pnpm --filter web build && pnpm --filter web shots                 every area
 //   pnpm --filter web shots --grep @shell                              one area
@@ -10,7 +10,7 @@ import { ME, SHOTS, type Shot } from "./shots.manifest";
 
 const OUT = join(import.meta.dirname, "shots");
 const THEMES = ["light", "dark"] as const;
-const WIDTHS = [1280, 768] as const;
+const WIDTHS = [1280, 1024, 768] as const;
 
 async function mock(page: Page, shot: Shot) {
   const server = createMockServer((shot.ops ?? {}) as MockHandlers);

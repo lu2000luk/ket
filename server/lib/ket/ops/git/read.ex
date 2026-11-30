@@ -114,6 +114,7 @@ end
 defmodule Ket.Ops.Git.Log do
   @moduledoc "Op `git.log` (03 §18): first-parent commit history."
   alias Ket.Error
+  alias Ket.Git
   alias Ket.Git.Object
   alias Ket.Ops.Git.Schemas
   alias Ket.Ops.Page
@@ -136,6 +137,16 @@ defmodule Ket.Ops.Git.Log do
             maxLength: 4096,
             description:
               "only commits that changed this file or directory (vs. their first parent)"
+          },
+          until: %Schema{
+            type: :string,
+            maxLength: 1024,
+            description:
+              "stop at this revision (excluded), e.g. the base of a compare: the commits of `ref` not in `until`"
+          },
+          count: %Schema{
+            type: :boolean,
+            description: "also answer `total`: the number of matching commits from the start"
           }
         })
       )
@@ -149,7 +160,16 @@ defmodule Ket.Ops.Git.Log do
     OpenApiSpex.schema(%{
       title: "GitLogOutput",
       type: :object,
-      properties: %{commits: %Schema{type: :array, items: Schemas.Commit}, next: Page.next()}
+      properties: %{
+        commits: %Schema{type: :array, items: Schemas.Commit},
+        next: Page.next(),
+        total: %Schema{
+          type: :integer,
+          nullable: true,
+          description: "with `count`: matching commits, at most 10,000"
+        },
+        total_capped: %Schema{type: :boolean, description: "the 10,000-commit scan ended first"}
+      }
     })
   end
 
@@ -159,7 +179,8 @@ defmodule Ket.Ops.Git.Log do
     description: """
     Commits reachable from `ref` (default `HEAD`) along first parents, newest first, `limit` per page (default 50);
     pass `next` as `after`. `path` keeps only commits that changed that file or directory compared with their first
-    parent. At most 10,000 commits are scanned per call.
+    parent; `until` stops at a revision (the commits a compare head adds over its base). `count` adds `total`, the
+    number of matching commits from the start (cached per commit). At most 10,000 commits are scanned per call.
     """,
     permission: "scripts:read",
     resource_key: {:branch, :list},
@@ -183,11 +204,46 @@ defmodule Ket.Ops.Git.Log do
     repo = GitDeploy.repo(t.project_id)
     limit = min(input.limit || 50, 200)
 
-    with {:ok, start} <- start(actor, t, repo, input) do
-      {commits, next} = scan(t.project_id, start, input.path, limit, @scan, [])
+    with {:ok, start} <- start(actor, t, repo, input),
+         {:ok, stop} <- stop(actor, t, repo, input.until) do
+      pid = t.project_id
+      {commits, next} = scan(pid, start, stop, input.path, limit, @scan, [])
+
+      out = %{
+        commits: Enum.map(commits, fn {s, c} -> Schemas.render_commit(s, c) end),
+        next: next
+      }
 
       {:ok,
-       %{commits: Enum.map(commits, fn {s, c} -> Schemas.render_commit(s, c) end), next: next}}
+       if(input.count == true, do: Map.merge(out, total(pid, start, stop, input.path)), else: out)}
+    end
+  end
+
+  defp total(pid, start, stop, path) do
+    {total, capped} =
+      Git.cached({:log_count, pid, start, stop, path}, fn ->
+        count(pid, start, stop, path, @scan, 0)
+      end)
+
+    %{total: total, total_capped: capped}
+  end
+
+  defp stop(_actor, _t, _repo, nil), do: {:ok, nil}
+  defp stop(actor, t, repo, rev), do: Schemas.resolve(actor, t, repo, rev)
+
+  defp count(_pid, nil, _stop, _path, _left, n), do: {n, false}
+  defp count(_pid, sha, sha, _path, _left, n), do: {n, false}
+  defp count(_pid, _sha, _stop, _path, 0, n), do: {n, true}
+
+  defp count(pid, sha, stop, path, left, n) do
+    case Schemas.commit(pid, sha) do
+      {:ok, c} ->
+        parent = List.first(c.parents)
+        n = if changed?(pid, c, parent, path), do: n + 1, else: n
+        count(pid, parent, stop, path, left - 1, n)
+
+      {:error, _} ->
+        {n, false}
     end
   end
 
@@ -201,18 +257,19 @@ defmodule Ket.Ops.Git.Log do
 
   defp start(actor, t, repo, input), do: Schemas.resolve(actor, t, repo, input.ref)
 
-  defp scan(_pid, nil, _path, _limit, _left, acc), do: {Enum.reverse(acc), nil}
-  defp scan(_pid, sha, _path, _limit, 0, acc), do: {Enum.reverse(acc), Object.hex(sha)}
+  defp scan(_pid, nil, _stop, _path, _limit, _left, acc), do: {Enum.reverse(acc), nil}
+  defp scan(_pid, sha, sha, _path, _limit, _left, acc), do: {Enum.reverse(acc), nil}
+  defp scan(_pid, sha, _stop, _path, _limit, 0, acc), do: {Enum.reverse(acc), Object.hex(sha)}
 
-  defp scan(_pid, sha, _path, limit, _left, acc) when length(acc) == limit,
+  defp scan(_pid, sha, _stop, _path, limit, _left, acc) when length(acc) == limit,
     do: {Enum.reverse(acc), Object.hex(sha)}
 
-  defp scan(pid, sha, path, limit, left, acc) do
+  defp scan(pid, sha, stop, path, limit, left, acc) do
     case Schemas.commit(pid, sha) do
       {:ok, c} ->
         parent = List.first(c.parents)
         acc = if changed?(pid, c, parent, path), do: [{sha, c} | acc], else: acc
-        scan(pid, parent, path, limit, left - 1, acc)
+        scan(pid, parent, stop, path, limit, left - 1, acc)
 
       {:error, _} ->
         {Enum.reverse(acc), nil}
