@@ -24,6 +24,7 @@ vi.mock("@/components/sql/sql-editor", () => ({
     return (
       <textarea
         aria-label={p.label}
+        aria-describedby={p.describedBy}
         value={p.value}
         data-error={p.error ? `${p.error.line}:${p.error.column}` : ""}
         onChange={(e) => p.onChange(e.target.value)}
@@ -303,6 +304,24 @@ describe("SQL editor", () => {
       env_id: "env_production",
       query_id: "qry_9",
     });
+  });
+
+  it("switches the dialect in place: same editor, same text, the Tab hint shows with editor focus and is announced", async () => {
+    const api = setup();
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    type(ed, "SELECT 42");
+    const calls = api.calls.length;
+    for (const name of ["ClickHouse", "KetQL"]) {
+      await r.user.click(r.getByRole("combobox", { name: "Dialect" }));
+      await r.user.click(await r.findByRole("option", { name }));
+    }
+    expect(await editor(r)).toBe(ed);
+    expect(ed.value).toBe("SELECT 42");
+    expect(api.calls.length).toBe(calls);
+    const hint = document.getElementById(ed.getAttribute("aria-describedby") ?? "");
+    expect(hint?.textContent).toMatch(/^Tab indents in the editor/);
+    expect(hint?.className).toMatch(/^sr-only .*group-focus-within\/editor:not-sr-only/);
   });
 
   it("marks the error position and suggests raw mode for parse errors", async () => {

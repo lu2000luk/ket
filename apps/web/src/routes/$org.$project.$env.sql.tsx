@@ -23,7 +23,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { FilterList } from "@/components/insights/filters";
@@ -191,6 +191,8 @@ function SqlWorkspace() {
   const [resultTab, setResultTab] = useState<string>("table");
 
   const editor = useRef<EditorHandle | null>(null);
+  const tabHintId = useId();
+  const tabHint = t("sql.tab_hint", { keys: isMac() ? "Ctrl+Shift+M" : "Ctrl+M" });
   const runCtl = useRef<AbortController | null>(null);
   // the ClickHouse query of the run in flight, killed when the run is superseded or the page goes away
   const runId = useRef<string | null>(null);
@@ -608,9 +610,6 @@ function SqlWorkspace() {
                   ))}
                 </SelectPopup>
               </Select>
-              <span className="hidden text-meta text-muted-foreground 2xl:inline">
-                {t("sql.tab_hint", { keys: isMac() ? "Ctrl+Shift+M" : "Ctrl+M" })}
-              </span>
               <div className="ms-auto flex flex-wrap items-center gap-1">
                 <Button
                   variant="ghost"
@@ -689,7 +688,16 @@ function SqlWorkspace() {
               </div>
             </div>
 
-            <div className="h-80">
+            <div className="group/editor relative h-80">
+              {/* shown only while the editor has focus, over its corner so nothing moves; announced via describedBy */}
+              <span className="pointer-events-none absolute end-3 bottom-2 z-10">
+                <span
+                  id={tabHintId}
+                  className="sr-only rounded-md bg-background/90 px-1.5 py-0.5 text-meta text-muted-foreground group-focus-within/editor:not-sr-only"
+                >
+                  {tabHint}
+                </span>
+              </span>
               <Suspense fallback={<Skeleton className="h-full w-full rounded-none" />}>
                 <SqlEditor
                   value={query}
@@ -701,6 +709,7 @@ function SqlWorkspace() {
                   schema={schemaQ.data}
                   error={marker}
                   label={t("sql.editor")}
+                  describedBy={tabHintId}
                   onReady={(h) => {
                     editor.current = h;
                   }}
