@@ -57,7 +57,6 @@ function EncryptionPage() {
   ];
   return (
     <SettingsPage
-      wide
       title={t("nav.encryption")}
       actions={
         can(project, "compliance:admin") && (

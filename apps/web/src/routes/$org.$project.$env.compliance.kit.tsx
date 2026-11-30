@@ -34,7 +34,7 @@ export const Route = createFileRoute("/$org/$project/$env/compliance/kit")({
 function KitPage() {
   const { org, project } = Route.useRouteContext();
   return (
-    <SettingsPage wide title={t("nav.kit")}>
+    <SettingsPage title={t("nav.kit")}>
       {can(org, "compliance:read") && <Controls />}
       {can(org, "compliance:admin") && <Evidence />}
       {can(org, "compliance:read") && <Subprocessors />}

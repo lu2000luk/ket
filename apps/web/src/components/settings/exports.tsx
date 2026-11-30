@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/sheet";
 import { useApi, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
+import type { SqlSchema } from "@/lib/sql";
 import { toast } from "@/lib/toast";
 import {
   Ago,
@@ -295,7 +296,6 @@ export function DestinationDetail({
   const d = q.data;
   return (
     <SettingsPage
-      wide
       title={<span className="break-all font-mono">{host(d.url) || id}</span>}
       description={d.description ?? (d.enabled ? undefined : t("exports.paused_body"))}
       breadcrumb={[{ label: t("nav.exports"), href: back }, { label: t("exports.destination") }]}
@@ -543,6 +543,12 @@ export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boo
     { env_id: envId, limit: 100 },
     { staleTime: 0 },
   );
+  // views and columns for the SQL field's completion
+  const schema = useOpQuery<SqlSchema>(
+    "sql.schema",
+    { env_id: envId },
+    { enabled: canWrite, staleTime: 5 * 60_000 },
+  );
   const create = useSave("exports.create", undefined, t("settings.queued"));
   const cancel = useSave("exports.cancel_adhoc", undefined, t("settings.done"));
   async function download(id: string) {
@@ -611,7 +617,7 @@ export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boo
     },
   ];
   return (
-    <Section variant="bare" title={t("exports.adhoc")} description={t("exports.adhoc_body")}>
+    <Section variant="bare" title={t("exports.adhoc")}>
       {canWrite && (
         <Panel>
           <SettingsForm
@@ -623,10 +629,8 @@ export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boo
               {
                 name: "query",
                 label: t("exports.sql"),
-                kind: "textarea",
-                mono: true,
-                required: true,
-                placeholder: "SELECT event, count() FROM events GROUP BY event",
+                kind: "sql",
+                schema: schema.data,
               },
               {
                 name: "format",

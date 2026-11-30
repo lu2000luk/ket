@@ -190,7 +190,6 @@ function Members() {
 
   return (
     <SettingsPage
-      wide
       title={t("settings.members")}
       meta={
         q.data && (

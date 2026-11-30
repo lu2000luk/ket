@@ -1,6 +1,6 @@
 // The page contract (DESIGN.md "Layout"): every route renders <Page> with one <PageHeader> (title, description,
-// actions, overflow menu, tabs, breadcrumb) and then <Section>s. Widths: reading pages 1200, forms and settings 640,
-// data pages (tables, charts, editors) the full width. Padding 24 (16 below `lg`). Also the detail-page layout
+// actions, overflow menu, tabs, breadcrumb) and then <Section>s. Every page uses the full width (never a capped
+// container); readable widths live inside: prose `max-w-prose`, forms a field grid. Padding 24 (16 below `lg`). Also the detail-page layout
 // (`DetailLayout` + `FactsList`) and the builder layout (`BuilderLayout`).
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Ellipsis } from "lucide-react";
@@ -21,23 +21,12 @@ import { cn } from "@/lib/utils";
 /** Set by the app shell: a page's breadcrumb goes to the top bar, so the path shows once (DESIGN.md "Page header"). */
 export const PageCrumbs = createContext<((crumbs: Crumb[] | null) => void) | null>(null);
 
-const WIDTH = {
-  full: "",
-  reading: "max-w-[1200px]",
-  form: "max-w-[640px]",
-} as const;
-
-export function Page({
-  children,
-  width = "full",
-  className,
-}: {
-  children: ReactNode;
-  width?: keyof typeof WIDTH;
-  className?: string;
-}) {
+export function Page({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex w-full min-w-0 flex-col gap-6 p-4 lg:p-6", WIDTH[width], className)}>
+    <div
+      data-slot="page"
+      className={cn("flex w-full min-w-0 flex-col gap-6 p-4 lg:p-6", className)}
+    >
       {children}
     </div>
   );
@@ -115,7 +104,10 @@ export function PageHeader({
         </div>
         {(actions || overflow) && (
           // centered on the title's 28px line box
-          <div className="flex min-h-7 shrink-0 flex-wrap items-center gap-2">
+          <div
+            data-slot="page-actions"
+            className="flex min-h-7 shrink-0 flex-wrap items-center gap-2"
+          >
             {actions}
             {overflow && <OverflowMenu>{overflow}</OverflowMenu>}
           </div>
@@ -252,6 +244,7 @@ export function Section({
   bordered,
   children,
   className,
+  "data-slot": slot,
 }: {
   title?: ReactNode;
   description?: ReactNode;
@@ -259,10 +252,12 @@ export function Section({
   bordered?: boolean;
   children: ReactNode;
   className?: string;
+  "data-slot"?: string;
 }) {
   const id = useId();
   return (
     <section
+      data-slot={slot}
       aria-labelledby={title ? id : undefined}
       className={cn("flex min-w-0 flex-col gap-3", className)}
     >

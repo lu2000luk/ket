@@ -428,6 +428,14 @@ samp {
 :is(#main, [data-slot="list"]) {
   scrollbar-gutter: stable;
 }
+/* DESIGN.md "States": an empty list's state carries the one create action (a Plus button); while it shows, the
+   header's Plus action hides, so the page never offers the same button twice.
+   shortcut: matches by the Plus icon, not by action identity; give a page with two lists explicit logic */
+[data-slot="page"]:has([data-slot="empty-state"] button .lucide-plus)
+  [data-slot="page-actions"]
+  > :is(button, a):has(> .lucide-plus) {
+  display: none;
+}
 /* Replaces the inline <style> Base UI would inject (CSPProvider disableStyleElements, strict CSP). */
 .base-ui-disable-scrollbar {
   scrollbar-width: none;

@@ -320,7 +320,6 @@ export function OutgoingWebhookDetail({
   };
   return (
     <SettingsPage
-      wide
       title={<span className="break-all font-mono">{w.url}</span>}
       description={w.description ?? undefined}
       breadcrumb={[{ label: t("nav.webhooks"), href: back }, { label: t("webhooks.endpoint") }]}
@@ -860,7 +859,6 @@ export function IncomingWebhookDetail({
   ];
   return (
     <SettingsPage
-      wide
       title={w.name ?? id}
       description={w.scheme ? t(`webhooks.scheme.${w.scheme}`) : undefined}
       breadcrumb={[

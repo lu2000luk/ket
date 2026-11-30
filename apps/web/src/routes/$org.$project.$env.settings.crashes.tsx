@@ -140,7 +140,7 @@ function LimitsForm({
   );
 
   return (
-    <form className="flex max-w-[640px] flex-col gap-4" onSubmit={submit}>
+    <form className="flex flex-col gap-4" onSubmit={submit}>
       {field(
         t("crash_settings.attachment"),
         t("crash_settings.attachment_body"),

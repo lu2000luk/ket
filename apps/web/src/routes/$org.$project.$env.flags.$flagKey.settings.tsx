@@ -7,6 +7,7 @@ import { Choice } from "@/components/flags/choice";
 import { useFlag } from "@/components/flags/use-flag";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Section } from "@/components/page";
+import { SettingsGrid } from "@/components/settings/kit";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -98,8 +99,8 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
   ].filter(Boolean) as string[];
 
   return (
-    <div className="flex max-w-[640px] flex-col gap-8">
-      <Section title={t("flags.details")} bordered>
+    <SettingsGrid>
+      <Section data-slot="settings-section" title={t("flags.details")} bordered>
         <div className="p-4">
           <fieldset disabled={!canWrite} className="grid gap-4">
             <Field>
@@ -220,7 +221,12 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
         </div>
       </Section>
 
-      <Section title={t("flags.rename")} description={t("flags.rename_help")} bordered>
+      <Section
+        data-slot="settings-section"
+        title={t("flags.rename")}
+        description={t("flags.rename_help")}
+        bordered
+      >
         <div className="p-4">
           <fieldset disabled={!canWrite} className="flex flex-col gap-2">
             <div className="flex gap-2">
@@ -253,6 +259,7 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
       </Section>
 
       <Section
+        data-slot="settings-section"
         title={f.archived_at ? t("flags.restore") : t("flags.archive")}
         description={
           f.archived_at
@@ -308,6 +315,6 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
           </AlertDialogFooter>
         </AlertDialogPopup>
       </AlertDialog>
-    </div>
+    </SettingsGrid>
   );
 }

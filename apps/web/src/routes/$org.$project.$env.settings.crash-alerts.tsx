@@ -215,7 +215,7 @@ function Alerts() {
   ];
 
   return (
-    <Page width="reading">
+    <Page>
       <PageHeader
         title={t("alerts.title")}
         actions={

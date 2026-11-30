@@ -59,7 +59,6 @@ export const enSettings = {
   "exports.add_body": "Ket writes one file per table and window to the destination.",
   "exports.add_destination": "Add destination",
   "exports.adhoc": "Ad-hoc exports",
-  "exports.adhoc_body": "Run a SQL query once and download the result. Files expire after a while.",
   "exports.backfill": "Backfill",
   "exports.backfill_body": "Queue the windows of a past range (at most 365 days back).",
   "exports.backfill_confirm_body":
@@ -220,7 +219,7 @@ export const enSettings = {
   "settings.identity_link_target": "Read users from",
   "settings.ingest_rules": "Ingest rules",
   "settings.ingest_warnings": "Ingest warnings",
-  "settings.ingest_warnings_body": "Problems seen in incoming events in the last 24 hours.",
+  "settings.last_24h": "Last 24 hours",
   "settings.ip_full": "Store the full IP",
   "settings.ip_none": "Do not store IPs",
   "settings.ip_truncated": "Store truncated IPs (/24, /48)",

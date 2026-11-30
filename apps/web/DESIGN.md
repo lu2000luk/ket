@@ -182,8 +182,9 @@ this density).
     their item there and the layout, rail, palette, shortcut sheet and breadcrumb follow. Org and account pages
     pass their own `NavGroup`/`NavLink` children.
 - **Page contract:** every route renders `<Page>` with `<PageHeader title description? (live facts only) meta? actions? overflow? tabs?
-  breadcrumb?>` and then sections. Content max width 1200 for reading pages (settings, forms ≤ 640); data pages
-  (tables, charts, editors) use the full width.
+  breadcrumb?>` and then sections. Every page uses the full width: `Page` has no width cap, and two different max
+  widths on one page are a bug. Readable widths live inside: prose `max-w-prose`, form fields in a field grid,
+  short inputs (numbers, selects) sized to their content.
 - **Page header:** title 20, an optional live-fact subtitle 13, meta 12 with `·` separators and at most one badge, 4
   apart. Actions sit right, vertically centered on the title's 28px line, 8 apart, 32 high; destructive and rare
   actions go in the trailing `⋯` (`overflow` = `MenuItem`s; destructive last after a separator), never as loose red
@@ -260,12 +261,19 @@ this density).
   timezone in one footer line; "view as table"/CSV; no decorative animation. Loading is `ChartSkeleton` (dashed grid
   + pulsing path), never a spinner.
 - **Filters:** chips, URL-synced, visible active state, "Clear all"; the time-range picker sits top right.
-- **Forms and settings:** single column ≤ 640, labels above, hints only for formats, limits or consequences, "(optional)" instead of asterisks,
-  validate on blur with specific messages, sections with a title above (none when the section is the page's one block), save bar for
-  multi-field forms, optimistic toggles with rollback.
+- **Forms and settings:** a responsive grid, never one narrow column. Section cards flow in `SettingsGrid`
+  (`components/settings/kit.tsx`: auto-fit columns of at least 28rem, so 1 column narrow, 2+ wide, and a card alone
+  takes the whole row); a card holding a table, list, editor or pattern list spans the full row (`Section wide`, or
+  automatically when it holds a table). Inside a card the fields sit in a field grid (2-3 columns of short fields as
+  the card widens, long fields such as lists, JSON and code on a full row; `SettingsForm` does it). One save bar per
+  form, as wide as its card (a page-level sticky bar spans the page). Labels above, hints only for formats, limits or
+  consequences (a default goes in the placeholder), "(optional)" instead of asterisks, validate on blur with specific
+  messages, sections with a title above (none when the section is the page's one block), optimistic toggles with
+  rollback.
 - **States:** loading shows nothing under ~200ms, then a skeleton shaped like the final layout; stale data stays
   visible while refetching. Empty states are one short line plus one action (a button or a code snippet), distinct
-  for first-run, no-results and error. Page level: a 20 icon in a 40 tile, a 14/600 title, max 360 wide. Inside a
+  for first-run, no-results and error. A first-run empty list offers its create action once: the empty state's
+  button (Plus icon); the header's Plus button hides while that empty state shows (styles.css, by the Plus icon). Page level: a 20 icon in a 40 tile, a 14/600 title, max 360 wide. Inside a
   widget (`widget:` variant = in a `Panel`, card or table cell) the empty state keeps the widget's normal height: a
   16 muted icon without a tile, a 13/500 title. Errors are per widget with Retry and copyable details. Destructive actions:
   Undo toast if reversible, typed-name confirmation only if irreversible.
@@ -377,7 +385,7 @@ control heights `--control-xs…lg`, `--row-h`, `--topbar-h`, `--sidebar-w`, `--
 (`--background`, `--border`, `--muted-foreground`, `--primary` = brand…) map onto the ramp, so house components follow.
 The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` ("Theming" → "Derivation").
 
-- `components/page.tsx`: `Page` (`width="full" | "reading" | "form"`), `PageHeader` (title, live-fact description, meta,
+- `components/page.tsx`: `Page` (full width, never capped), `PageHeader` (title, live-fact description, meta,
   actions, `overflow` menu items, tabs, breadcrumb → top bar), `OverflowMenu`, `PageTabs`, `Breadcrumb`, `Section`,
   `SectionHeader`, `Panel` (the one card surface), `FactsList`, `DetailLayout`, `BuilderLayout`, `ListRow`.
 - `components/data-grid.tsx`: `DataGrid` (sticky header, density toggle, numeric columns with units, `lines={2}`,

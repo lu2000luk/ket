@@ -80,7 +80,7 @@ function FilterForm({
     });
   }
   return (
-    <form className="flex max-w-[640px] flex-col gap-4" onSubmit={submit}>
+    <form className="flex flex-col gap-4" onSubmit={submit}>
       <div className="flex flex-wrap items-start gap-4">
         <Field>
           <FieldLabel>{t("crash_settings.min_level")}</FieldLabel>
@@ -222,7 +222,7 @@ function GroupingForm({
     });
   return (
     <form
-      className="flex max-w-[640px] flex-col gap-3"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         run(false);
@@ -302,7 +302,7 @@ function OwnershipForm({
   });
   return (
     <form
-      className="flex max-w-[640px] flex-col gap-3"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (!parsed.error) save.mutate({ env_id: envId, ownership_rules: parsed.rules });

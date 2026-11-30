@@ -9,7 +9,7 @@ export const Route = createFileRoute("/admin/queues")({ component: AdminQueues }
 function AdminQueues() {
   const { org } = Route.useRouteContext();
   return (
-    <SettingsPage wide title={t("admin.queues")}>
+    <SettingsPage title={t("admin.queues")}>
       <Queues orgId={org.id} />
     </SettingsPage>
   );
