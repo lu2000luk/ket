@@ -7730,6 +7730,150 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "look": {
+                "additionalProperties": false,
+                "description": "the widgets' look (widget studio): colors derived from accent, background and contrast; code options win",
+                "nullable": true,
+                "properties": {
+                  "accent": {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "background": {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branding": {
+                    "description": "the \"Powered by Ket\" line",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "contrast": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "font": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "radius": {
+                    "maximum": 32,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scheme": {
+                    "enum": [
+                      "light",
+                      "dark",
+                      "auto"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "strings": {
+                    "additionalProperties": {
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "widget texts by locale: locale → text key → text",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trigger": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "icon": {
+                        "maxLength": 16,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "label": {
+                        "description": "\"\" = icon only",
+                        "maxLength": 40,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "enum": [
+                          "bottom-right",
+                          "bottom-left",
+                          "top-right",
+                          "top-left"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "size": {
+                        "enum": [
+                          "sm",
+                          "md",
+                          "lg"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "x": {
+                        "maximum": 400,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "y": {
+                        "maximum": 400,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": {
+                      "maxLength": 200,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "CSS custom properties (--name: value)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "z": {
+                    "maximum": 2147483647,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
               "screenshots": {
                 "nullable": true,
                 "type": "boolean",
@@ -7881,6 +8025,150 @@
                 },
                 "nullable": true,
                 "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "look": {
+                "additionalProperties": false,
+                "description": "the widgets' look (widget studio): colors derived from accent, background and contrast; code options win",
+                "nullable": true,
+                "properties": {
+                  "accent": {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "background": {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branding": {
+                    "description": "the \"Powered by Ket\" line",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "contrast": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "font": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "radius": {
+                    "maximum": 32,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scheme": {
+                    "enum": [
+                      "light",
+                      "dark",
+                      "auto"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "strings": {
+                    "additionalProperties": {
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "widget texts by locale: locale → text key → text",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trigger": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "icon": {
+                        "maxLength": 16,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "label": {
+                        "description": "\"\" = icon only",
+                        "maxLength": 40,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "enum": [
+                          "bottom-right",
+                          "bottom-left",
+                          "top-right",
+                          "top-left"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "size": {
+                        "enum": [
+                          "sm",
+                          "md",
+                          "lg"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "x": {
+                        "maximum": 400,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "y": {
+                        "maximum": 400,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": {
+                      "maxLength": 200,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "CSS custom properties (--name: value)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "z": {
+                    "maximum": 2147483647,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -71808,7 +72096,7 @@
     "/api/v1/projects/{project_id}/feedback-settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads the feedback settings of a project (the project default) or, with env_id, of one of its environments\n(the override): `stored` is what that scope sets, `effective` the resolved values (env override ?? project\ndefault ?? built-in) that the widget config and the edge use, `source` where the effective sentiment options\ncome from (env, project or builtin). Keys: sentiment_options (the configurable sentiment/rating choices\n{value, label, icon, score 0..1}), kinds, email_field, screenshots, consent_text, ai_triage.\n",
+        "description": "Reads the feedback settings of a project (the project default) or, with env_id, of one of its environments\n(the override): `stored` is what that scope sets, `effective` the resolved values (env override ?? project\ndefault ?? built-in) that the widget config and the edge use, `source` where the effective sentiment options\ncome from (env, project or builtin). Keys: sentiment_options (the configurable sentiment/rating choices\n{value, label, icon, score 0..1}), kinds, email_field, screenshots, consent_text, ai_triage, look (the\nwidgets' look from the widget studio).\n",
         "operationId": "feedback_settings.get",
         "parameters": [
           {
@@ -71934,7 +72222,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets feedback settings for a project (the default) or, with env_id, an environment override; omitted keys are\nkept, null clears a key at this scope (the env then falls back to the project, the project to the built-in).\nsentiment_options: 2..10 options {value ^[a-z][a-z0-9_]{0,31}$ unique, label 1..40 chars, icon <= 16 chars,\nscore 0..1 unique}, list order = display order; an env list replaces the project's whole. Stored feedback keeps\nits value, label and score; a removed value is still accepted from widgets for 24 h. Also kinds (1..20 keys),\nemail_field, screenshots, consent_text (<= 500 chars), ai_triage (sends feedback text to your AI provider\nthrough the feedback_triage and embeddings model aliases), ai_triage_daily_cap, cluster_threshold and\nsurvey_cooldown_days.\n",
+        "description": "Sets feedback settings for a project (the default) or, with env_id, an environment override; omitted keys are\nkept, null clears a key at this scope (the env then falls back to the project, the project to the built-in).\nsentiment_options: 2..10 options {value ^[a-z][a-z0-9_]{0,31}$ unique, label 1..40 chars, icon <= 16 chars,\nscore 0..1 unique}, list order = display order; an env list replaces the project's whole. Stored feedback keeps\nits value, label and score; a removed value is still accepted from widgets for 24 h. Also kinds (1..20 keys),\nemail_field, screenshots, consent_text (<= 500 chars), ai_triage (sends feedback text to your AI provider\nthrough the feedback_triage and embeddings model aliases), ai_triage_daily_cap, cluster_threshold,\nsurvey_cooldown_days and look (the widgets' look: scheme, accent/background/contrast, radius, font, z,\nbranding, vars, trigger, strings by locale; served to the SDK, code options win).\n",
         "operationId": "feedback_settings.update",
         "parameters": [
           {
@@ -72004,6 +72292,150 @@
                     },
                     "nullable": true,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "look": {
+                    "additionalProperties": false,
+                    "description": "the widgets' look (widget studio): colors derived from accent, background and contrast; code options win",
+                    "nullable": true,
+                    "properties": {
+                      "accent": {
+                        "pattern": "^#[0-9a-fA-F]{6}$",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "background": {
+                        "pattern": "^#[0-9a-fA-F]{6}$",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "branding": {
+                        "description": "the \"Powered by Ket\" line",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "contrast": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "font": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "radius": {
+                        "maximum": 32,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "scheme": {
+                        "enum": [
+                          "light",
+                          "dark",
+                          "auto"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "strings": {
+                        "additionalProperties": {
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "widget texts by locale: locale → text key → text",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "trigger": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "icon": {
+                            "maxLength": 16,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "label": {
+                            "description": "\"\" = icon only",
+                            "maxLength": 40,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "position": {
+                            "enum": [
+                              "bottom-right",
+                              "bottom-left",
+                              "top-right",
+                              "top-left"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "size": {
+                            "enum": [
+                              "sm",
+                              "md",
+                              "lg"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "x": {
+                            "maximum": 400,
+                            "minimum": 0,
+                            "type": "number",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "y": {
+                            "maximum": 400,
+                            "minimum": 0,
+                            "type": "number",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "vars": {
+                        "additionalProperties": {
+                          "maxLength": 200,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "CSS custom properties (--name: value)",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "z": {
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },

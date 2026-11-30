@@ -478,6 +478,56 @@ defmodule Ket.FeedbackTest do
 
       assert conn.status == 200 and body(conn)["email_field"] == false
     end
+
+    test "the widget look: validated, per env over the project, served in the config and the bootstrap",
+         c do
+      p = %{"project_id" => c.prj.id}
+      e = Map.put(p, "env_id", c.env.id)
+      cfg = fn -> body(get("/i/v1/feedback/config", [{"authorization", "Bearer " <> c.pk}])) end
+      assert cfg.()["look"] == nil
+
+      look = %{
+        "scheme" => "auto",
+        "accent" => "#047857",
+        "contrast" => 40,
+        "radius" => 12,
+        "font" => "Inter, sans-serif",
+        "branding" => false,
+        "vars" => %{"--ket-fb-backdrop" => "rgb(0 0 0/.6)"},
+        "trigger" => %{"position" => "bottom-left", "x" => 24, "label" => "", "icon" => "💬"},
+        "strings" => %{"de" => %{"title" => "Sag es uns", "kinds" => %{"bug" => "Fehler"}}}
+      }
+
+      {:ok, _} = Ops.run("feedback_settings.update", c.owner, Map.put(p, "look", look))
+      assert cfg.()["look"] == look
+
+      # the env's look replaces the project's whole; clearing it falls back
+      {:ok, out} =
+        Ops.run("feedback_settings.update", c.owner, Map.put(e, "look", %{"scheme" => "dark"}))
+
+      assert out.effective.look == %{"scheme" => "dark"}
+      assert cfg.()["look"] == %{"scheme" => "dark"}
+
+      boot = body(get("/f/v1/bootstrap", [{"authorization", "Bearer " <> c.pk}]))
+      assert boot["banner"]["look"] == %{"scheme" => "dark"}
+
+      {:ok, _} = Ops.run("feedback_settings.update", c.owner, Map.put(e, "look", nil))
+      assert cfg.()["look"] == look
+
+      for bad <- [
+            %{"accent" => "red"},
+            %{"font" => "x;}body{color:red"},
+            %{"vars" => %{"color" => "red"}},
+            %{"vars" => %{"--a" => "</style>"}},
+            %{"trigger" => %{"x" => 9999}},
+            %{"strings" => %{"de" => %{"title" => String.duplicate("x", 301)}}},
+            %{"radius" => -1}
+          ] do
+        assert {:error, %Error{code: :invalid_input}} =
+                 Ops.run("feedback_settings.update", c.owner, Map.put(p, "look", bad)),
+               inspect(bad)
+      end
+    end
   end
 
   describe "inbox, estimates and the after-write job" do

@@ -3327,6 +3327,31 @@ export interface Schemas {
       consent_text?: string | null;
       email_field?: boolean | null;
       kinds?: Array<string> | null;
+      /** the widgets' look (widget studio): colors derived from accent, background and contrast; code options win */
+      look?: {
+        accent?: string;
+        background?: string;
+        /** the "Powered by Ket" line */
+        branding?: boolean;
+        contrast?: number;
+        font?: string;
+        radius?: number;
+        scheme?: "light" | "dark" | "auto";
+        /** widget texts by locale: locale → text key → text */
+        strings?: { [key: string]: { [key: string]: unknown } };
+        trigger?: {
+          icon?: string;
+          /** "" = icon only */
+          label?: string;
+          position?: "bottom-right" | "bottom-left" | "top-right" | "top-left";
+          size?: "sm" | "md" | "lg";
+          x?: number;
+          y?: number;
+        };
+        /** CSS custom properties (--name: value) */
+        vars?: { [key: string]: string };
+        z?: number;
+      } | null;
       screenshots?: boolean | null;
       sentiment_options?: Array<{
         /** emoji or icon name */
@@ -3355,6 +3380,31 @@ export interface Schemas {
       consent_text?: string | null;
       email_field?: boolean | null;
       kinds?: Array<string> | null;
+      /** the widgets' look (widget studio): colors derived from accent, background and contrast; code options win */
+      look?: {
+        accent?: string;
+        background?: string;
+        /** the "Powered by Ket" line */
+        branding?: boolean;
+        contrast?: number;
+        font?: string;
+        radius?: number;
+        scheme?: "light" | "dark" | "auto";
+        /** widget texts by locale: locale → text key → text */
+        strings?: { [key: string]: { [key: string]: unknown } };
+        trigger?: {
+          icon?: string;
+          /** "" = icon only */
+          label?: string;
+          position?: "bottom-right" | "bottom-left" | "top-right" | "top-left";
+          size?: "sm" | "md" | "lg";
+          x?: number;
+          y?: number;
+        };
+        /** CSS custom properties (--name: value) */
+        vars?: { [key: string]: string };
+        z?: number;
+      } | null;
       screenshots?: boolean | null;
       sentiment_options?: Array<{
         /** emoji or icon name */
@@ -10885,6 +10935,31 @@ export interface Ops {
       /** Environment id (`env_...`) of the project: write the env override */
       env_id?: string;
       kinds?: Array<string> | null;
+      /** the widgets' look (widget studio): colors derived from accent, background and contrast; code options win */
+      look?: {
+        accent?: string;
+        background?: string;
+        /** the "Powered by Ket" line */
+        branding?: boolean;
+        contrast?: number;
+        font?: string;
+        radius?: number;
+        scheme?: "light" | "dark" | "auto";
+        /** widget texts by locale: locale → text key → text */
+        strings?: { [key: string]: { [key: string]: unknown } };
+        trigger?: {
+          icon?: string;
+          /** "" = icon only */
+          label?: string;
+          position?: "bottom-right" | "bottom-left" | "top-right" | "top-left";
+          size?: "sm" | "md" | "lg";
+          x?: number;
+          y?: number;
+        };
+        /** CSS custom properties (--name: value) */
+        vars?: { [key: string]: string };
+        z?: number;
+      } | null;
       /** Project id (`prj_...`) */
       project_id: string;
       screenshots?: boolean | null;

@@ -75,11 +75,16 @@ defmodule Ket.Feedback do
 
   @doc """
   The widget config of `env_id` (06 §3.6 SDK delivery): `version` (the ETag), `kinds`, `sentiment_options`,
-  `email_field`, `screenshots`, `consent_text`. nil when the env does not exist.
+  `email_field`, `screenshots`, `consent_text`, `look` (the widget studio's look, nil = the SDK's built-in one).
+  nil when the env does not exist.
   """
   @spec config(String.t()) :: map() | nil
   def config(env_id) do
     with %{} = s <- Settings.for_env(env_id),
-         do: Map.take(s, ~w(version kinds sentiment_options email_field screenshots consent_text))
+         do:
+           Map.take(
+             s,
+             ~w(version kinds sentiment_options email_field screenshots consent_text look)
+           )
   end
 end
