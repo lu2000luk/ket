@@ -501,19 +501,17 @@ defmodule Ket.AI.Catalog do
     with {:ok, prj} <- project(project_id),
          {:ok, _} <- provider_of(prj, provider_id),
          :ok <- valid_model(model),
-         {:ok, data} <- validate(data) do
-      prev =
-        Repo.get_by(CatalogOverride,
-          project_id: project_id,
-          provider_id: provider_id,
-          upstream_model: model
-        )
-
-      with {:ok, data} <- merged(data, prev, Keyword.get(opts, :merge, false)) do
-        result = put_override(project_id, provider_id, model, data, prev)
-        Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
-        {:ok, {result, prev}}
-      end
+         {:ok, data} <- validate(data),
+         prev =
+           Repo.get_by(CatalogOverride,
+             project_id: project_id,
+             provider_id: provider_id,
+             upstream_model: model
+           ),
+         {:ok, data} <- merged(data, prev, Keyword.get(opts, :merge, false)) do
+      result = put_override(project_id, provider_id, model, data, prev)
+      Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
+      {:ok, {result, prev}}
     end
   end
 

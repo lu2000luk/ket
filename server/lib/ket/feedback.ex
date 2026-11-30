@@ -97,11 +97,16 @@ defmodule Ket.Feedback do
   def banner_look(env_id) do
     with %{} = env <- Ket.Tenancy.get_environment(env_id),
          look when is_map(look) <-
-           Settings.stored(env.settings)["look"] ||
-             (with %{} = p <- Ket.Tenancy.get_project(env.project_id),
-                   do: Settings.stored(p.settings)["look"]) do
+           Settings.stored(env.settings)["look"] || project_look(env.project_id) do
       Map.delete(look, "strings")
     else
+      _ -> nil
+    end
+  end
+
+  defp project_look(project_id) do
+    case Ket.Tenancy.get_project(project_id) do
+      %{} = p -> Settings.stored(p.settings)["look"]
       _ -> nil
     end
   end
