@@ -30,6 +30,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectGroup,
@@ -671,23 +672,23 @@ function BlobView({ refName, path, blame }: { refName: string; path: string; bla
         </span>
         <div className="ms-auto flex flex-wrap items-center gap-1">
           {md && (
-            <fieldset className="me-1 flex rounded-lg bg-muted p-0.5">
-              <legend className="sr-only">{t("repo.preview")}</legend>
+            <SegmentedControl
+              size="sm"
+              role="group"
+              aria-label={t("repo.preview")}
+              className="me-1"
+            >
               {[true, false].map((p) => (
-                <button
+                <SegmentedControlItem
                   key={String(p)}
-                  type="button"
                   aria-pressed={preview === p}
+                  data-pressed={preview === p ? "" : undefined}
                   onClick={() => setPreview(p)}
-                  className={cn(
-                    "rounded-md px-2.5 py-0.5 font-medium text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    preview === p ? "bg-background" : "text-muted-foreground hover:text-foreground",
-                  )}
                 >
                   {p ? t("repo.preview") : t("repo.source")}
-                </button>
+                </SegmentedControlItem>
               ))}
-            </fieldset>
+            </SegmentedControl>
           )}
           {text !== null && (
             <Button

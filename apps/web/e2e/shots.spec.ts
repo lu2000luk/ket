@@ -37,6 +37,8 @@ function overflowProblems(): string[] {
     const cs = getComputedStyle(el);
     if (cs.overflowX !== "hidden" && cs.overflowX !== "clip") continue;
     if (cs.textOverflow === "ellipsis") continue;
+    // visually hidden (Base UI's slider input, sr-only text): nothing on screen to clip
+    if (cs.clipPath === "inset(50%)" || el.matches(".sr-only")) continue;
     // a clipped child that itself truncates or scrolls is fine
     const kids = [...el.children].filter((k) => k instanceof HTMLElement) as HTMLElement[];
     if (
