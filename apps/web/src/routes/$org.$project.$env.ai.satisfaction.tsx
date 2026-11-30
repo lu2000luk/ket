@@ -335,7 +335,9 @@ function Overview() {
                       }
                       className="flex min-w-0 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted focus-visible:bg-muted"
                     >
-                      <Mono className="flex-1">{w.conversation_id}</Mono>
+                      <Mono className="flex-1" copy={false}>
+                        {w.conversation_id}
+                      </Mono>
                       <span className="text-meta text-muted-foreground tabular-nums">
                         {t("aio.n_messages", { n: w.messages ?? 0 })}
                       </span>

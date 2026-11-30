@@ -15,6 +15,7 @@ import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
   DialogClose,
@@ -78,7 +79,7 @@ export function UserAiConversations({ ctx, userId }: { ctx: Ctx; userId: string 
       title: (c) => c.external_id ?? c.id,
       cell: (c) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate font-mono text-mono">{c.external_id || c.id}</span>
+          <CopyValue value={c.external_id || c.id} />
           {c.model_override && (
             <span className="truncate font-normal text-meta text-muted-foreground">
               {c.model_override}

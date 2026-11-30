@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -93,7 +94,7 @@ export function Facts({
       )}
     >
       {shown.map(([k, v]) => (
-        <div key={k} className="contents">
+        <div key={k} className="contents" data-copy-row>
           <dt className="pt-px text-meta text-muted-foreground">{k}</dt>
           <dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd>
         </div>
@@ -112,8 +113,29 @@ export function Ago({ iso, className }: { iso: string | null | undefined; classN
   );
 }
 
-/** A mono id or key that truncates with its full value on hover. */
-export function Mono({ children, className }: { children: string; className?: string }) {
+/**
+ * A mono id or key that truncates with its full value on hover, plus a copy button (`copy`: false for values nobody
+ * pastes, or the full value when the text is shortened).
+ */
+export function Mono({
+  children,
+  className,
+  copy = true,
+}: {
+  children: string;
+  className?: string;
+  copy?: boolean | string;
+}) {
+  if (copy !== false)
+    return (
+      <CopyValue
+        value={typeof copy === "string" ? copy : children}
+        className={className}
+        textClassName="text-mono"
+      >
+        {children}
+      </CopyValue>
+    );
   return (
     <span title={children} className={cn("block min-w-0 truncate text-mono", className)}>
       {children}

@@ -1,6 +1,7 @@
 // `/settings/general` (08 §2.5, P): project name and timezone (projects.get / projects.update).
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
+import { Fragment } from "react";
 import { Facts, Loaded, OpSettings, Section, SettingsPage } from "@/components/settings/kit";
 import { useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -58,7 +59,15 @@ function ProjectGeneral() {
           ]}
         />
         <p className="mt-3 text-meta text-muted-foreground">
-          {t("settings.slug_fixed", { slug: project.slug })}
+          {t("settings.slug_fixed", { slug: "\u0000" })
+            .split("\u0000")
+            .map((part, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the text around the slug is positional
+              <Fragment key={i}>
+                {i > 0 && <code className="font-mono text-mono">{project.slug}</code>}
+                {part}
+              </Fragment>
+            ))}
         </p>
       </Section>
     </SettingsPage>

@@ -753,6 +753,28 @@ export const SETTINGS_SHOTS_2: Shot[] = [
   },
   {
     area: "settings",
+    name: "project-general-copy",
+    route: "/acme/app/production/settings/general",
+    ops: {
+      "projects.get": {
+        id: APP,
+        org_id: ORG,
+        slug: "app",
+        name: "Mobile app",
+        timezone: "Europe/Rome",
+        inserted_at: ago(60 * 24 * 300),
+        updated_at: ago(60 * 24),
+      },
+    },
+    // the copy button of the Project ID row, hovered: its "Copy" tooltip
+    play: async (page) => {
+      await page.getByText("prj_app", { exact: true }).hover();
+      await page.getByRole("button", { name: "Copy Project ID" }).hover();
+      await page.locator("[data-slot=tooltip-popup]").waitFor();
+    },
+  },
+  {
+    area: "settings",
     name: "environments",
     route: "/acme/app/production/settings/environments",
     ops: { "environments.list": environments },

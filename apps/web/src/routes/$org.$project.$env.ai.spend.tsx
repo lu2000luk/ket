@@ -115,7 +115,7 @@ function SpendPage() {
             href={`${base}/requests?${scope}=${encodeURIComponent(g.group)}`}
             className="truncate underline-offset-4 hover:underline"
           >
-            {group === "key" || group === "user" ? <Mono>{g.group}</Mono> : g.group}
+            {group === "key" || group === "user" ? <Mono copy={false}>{g.group}</Mono> : g.group}
           </QLink>
         ) : (
           g.group

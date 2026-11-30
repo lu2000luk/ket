@@ -532,7 +532,9 @@ function History({
                 className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current]:bg-muted"
               >
                 <span className="w-8 shrink-0 font-medium tabular-nums">v{v.number}</span>
-                <Mono className="min-w-0 flex-1 text-muted-foreground">{v.model}</Mono>
+                <Mono className="min-w-0 flex-1 text-muted-foreground" copy={false}>
+                  {v.model}
+                </Mono>
                 {(v.warnings?.length ?? 0) > 0 && (
                   <TriangleAlert
                     aria-label={t("aio.cache_warnings")}

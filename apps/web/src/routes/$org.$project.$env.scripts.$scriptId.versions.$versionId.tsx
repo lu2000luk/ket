@@ -236,7 +236,7 @@ function VersionPage() {
               <When at={ver.created_at} />
             </Fact>
             <Fact label={t("versions.commit")}>
-              <Mono>{shortSha(ver.git_sha)}</Mono>
+              <Mono copy={ver.git_sha ?? false}>{shortSha(ver.git_sha)}</Mono>
             </Fact>
             <Fact label={t("versions.api_version")}>{ver.api_version ?? "—"}</Fact>
             <Fact label={t("versions.bundle")}>

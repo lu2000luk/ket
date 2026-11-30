@@ -12,6 +12,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { renderMarkdown } from "@/components/git/highlight";
 import { StatusBadge, type Tone } from "@/components/status-badge";
+import { CopyValue } from "@/components/ui/copy-value";
 import { JsonInspector } from "@/components/ui/json-inspector";
 import {
   type AgentRun,
@@ -379,7 +380,7 @@ export function CostMeter({ run }: { run: Pick<AgentRun, "cost_micros" | "budget
 /** A labelled value of a facts list. */
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className="flex min-w-0 flex-col gap-0.5" data-copy-row>
       <dt className="text-meta text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words text-body">{children}</dd>
     </div>
@@ -446,7 +447,7 @@ export function RunFacts({ run, children }: { run: AgentRun; children?: ReactNod
         </Fact>
       </div>
       <Fact label={t("agent.fact_id")}>
-        <code className="break-all font-mono text-mono">{run.id}</code>
+        <CopyValue value={run.id} label={t("agent.fact_id")} />
       </Fact>
       {children}
     </dl>

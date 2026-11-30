@@ -13,6 +13,7 @@ import { Panel } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge as Status } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Picker, type PickerOption } from "@/components/ui/picker";
 import {
@@ -330,7 +331,7 @@ export function OutgoingWebhookDetail({
         <>
           <EnabledBadge enabled={w.enabled} reason={w.disabled_reason} />
           <span>{t("settings.created_ago", { ago: when(w.created_at) })}</span>
-          <span className="font-mono">{w.id}</span>
+          {w.id && <CopyValue value={w.id} textClassName="font-mono" />}
         </>
       }
       actions={
@@ -577,7 +578,7 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
         <SheetPopup className="[--sheet-w:40rem]">
           <SheetHeader>
             <SheetTitle>{t("webhooks.delivery")}</SheetTitle>
-            <SheetDescription className="font-mono">{open?.id}</SheetDescription>
+            <SheetDescription>{open?.id && <CopyValue value={open.id} />}</SheetDescription>
           </SheetHeader>
           {open && (
             <SheetBody className="flex flex-col gap-6">
@@ -730,7 +731,7 @@ export function IncomingWebhooks({
         <Panel className="flex flex-col gap-3 p-4">
           <p className="text-body">
             {t("webhooks.receive_at")}{" "}
-            <code className="break-all font-mono text-mono">{created.url}</code>
+            {created.url && <CopyValue value={created.url} label={t("webhooks.receive_at")} />}
           </p>
           {created.secret && (
             <ShownOnce label={t("webhooks.secret_once")} secret={created.secret} />
@@ -874,7 +875,7 @@ export function IncomingWebhookDetail({
       meta={
         <>
           <EnabledBadge enabled={w.enabled} />
-          <span className="font-mono">{w.id}</span>
+          {w.id && <CopyValue value={w.id} textClassName="font-mono" />}
         </>
       }
       actions={
@@ -891,7 +892,13 @@ export function IncomingWebhookDetail({
     >
       <Panel className="flex flex-col gap-1 p-4">
         <span className="text-meta text-muted-foreground">{t("webhooks.receive_at")}</span>
-        <code className="break-all font-mono text-body">{w.url}</code>
+        {w.url && (
+          <CopyValue
+            value={w.url}
+            label={t("webhooks.receive_at")}
+            textClassName="font-mono text-body"
+          />
+        )}
         {w.previous_secret_valid_until && (
           <span className="text-meta text-muted-foreground">
             {t("webhooks.previous_secret", { at: when(w.previous_secret_valid_until) })}

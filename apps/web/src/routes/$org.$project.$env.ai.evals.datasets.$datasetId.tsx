@@ -109,7 +109,7 @@ function DatasetPage() {
       header: t("aio.variables"),
       cell: (i) =>
         i.input?.variables && Object.keys(i.input.variables).length ? (
-          <Mono>{Object.keys(i.input.variables).join(", ")}</Mono>
+          <Mono copy={false}>{Object.keys(i.input.variables).join(", ")}</Mono>
         ) : (
           "—"
         ),

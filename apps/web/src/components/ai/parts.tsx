@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -722,7 +723,7 @@ export function Facts({ items }: { items: [string, ReactNode][] }) {
   return (
     <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
       {items.map(([k, v]) => (
-        <div key={k} className="contents">
+        <div key={k} className="contents" data-copy-row>
           <dt className="text-muted-foreground">{k}</dt>
           <dd className="min-w-0 break-words">{v ?? "—"}</dd>
         </div>
@@ -731,8 +732,18 @@ export function Facts({ items }: { items: [string, ReactNode][] }) {
   );
 }
 
-/** A mono identifier that truncates with the full value on hover. */
-export function Mono({ children, className }: { children: string; className?: string }) {
+/** A mono identifier that truncates with the full value on hover, plus a copy button. */
+export function Mono({
+  children,
+  className,
+  copy = true,
+}: {
+  children: string;
+  className?: string;
+  copy?: boolean;
+}) {
+  if (copy)
+    return <CopyValue value={children} className={className} textClassName="font-mono text-xs" />;
   return (
     <span className={cn("block truncate font-mono text-xs", className)} title={children}>
       {children}

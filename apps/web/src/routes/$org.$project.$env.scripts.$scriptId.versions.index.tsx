@@ -94,7 +94,11 @@ function Versions() {
       id: "commit",
       header: t("versions.commit"),
       className: "w-24",
-      cell: (v) => <Mono className="text-muted-foreground">{shortSha(v.git_sha)}</Mono>,
+      cell: (v) => (
+        <Mono className="text-muted-foreground" copy={v.git_sha ?? false}>
+          {shortSha(v.git_sha)}
+        </Mono>
+      ),
     },
     {
       id: "created",
