@@ -7,11 +7,11 @@ import { BellRing, History, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { DeliveriesSheet } from "@/components/crashes/alert-deliveries";
 import {
+  conditionSummary,
   draftOf,
   emptyRule,
   RuleDialog,
   type RuleDraft,
-  windowLabel,
 } from "@/components/crashes/alert-rule-editor";
 import { Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -21,7 +21,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useApi, useOpMutation } from "@/lib/api";
-import type { AlertRule, Json } from "@/lib/crashes";
+import type { AlertRule } from "@/lib/crashes";
 import { type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -32,20 +32,6 @@ export const Route = createFileRoute("/$org/$project/$env/settings/crash-alerts"
 });
 
 type TestResult = { action: number; type: string; ok: boolean; error: string | null };
-
-/** "New issue or 10 events in 1 hour" style summary of a rule's conditions. */
-export function conditionSummary(r: Pick<AlertRule, "conditions" | "match">): string {
-  const one = (c: Json) => {
-    if (c.type === "frequency" || c.type === "users")
-      return t(`alerts.sum_${c.type}` as MessageKey, {
-        n: Number(c.count),
-        w: windowLabel(Number(c.window_s)),
-      });
-    if (c.type === "priority_at_least") return t("alerts.sum_priority", { n: Number(c.priority) });
-    return t(`alerts.cond_${c.type}` as MessageKey);
-  };
-  return r.conditions.map(one).join(r.match === "all" ? t("alerts.and") : t("alerts.or"));
-}
 
 function AlertsPage() {
   const { project } = Route.useRouteContext();

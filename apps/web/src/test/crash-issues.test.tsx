@@ -2,7 +2,12 @@
 // symbolication and downloads, releases, debug artifacts, alert rules and the crash settings additions.
 import { waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanRule, emptyRule, windowLabel } from "@/components/crashes/alert-rule-editor";
+import {
+  cleanRule,
+  conditionSummary,
+  emptyRule,
+  windowLabel,
+} from "@/components/crashes/alert-rule-editor";
 import { parseRules } from "@/components/crashes/crash-settings";
 import type { OpInput } from "@/lib/api";
 import { formatRate, type Issue, type Occurrence } from "@/lib/crashes";
@@ -10,7 +15,6 @@ import { inFlight } from "@/routes/$org.$project.$env.debug-artifacts";
 import { denseHourly } from "@/routes/$org.$project.$env.issues.$issueId.index";
 import { parseIssueSearch } from "@/routes/$org.$project.$env.issues.index";
 import { dayRange } from "@/routes/$org.$project.$env.releases.index";
-import { conditionSummary } from "@/routes/$org.$project.$env.settings.crash-alerts";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 
