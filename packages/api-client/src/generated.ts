@@ -5185,24 +5185,58 @@ export interface Schemas {
   /** {hooks: {hook_id: {counts: {status: n}, p50: {deployment_id: {p50_us, samples}}}}} */
   ScriptHandlersStatsOutput: { [key: string]: unknown };
   ScriptHookFamily: {
+    /** runs inside a job; .background is an alias */
+    always_durable?: boolean;
     /** how a script registers it */
     api?: string;
+    /** the part of Ket that calls it (ai, crashes, ...) */
+    area?: string;
+    /** the .background variant: timeouts (plain and durable), fail mode, effects */
+    background?: {
+      default_timeout_ms?: number;
+      durable_default_timeout_ms?: number | null;
+      durable_max_timeout_ms?: number | null;
+      effects?: Array<string>;
+      fail_mode?: string;
+      max_timeout_ms?: number;
+    } | null;
     /** the .background (async) variant, null for sync-only families */
     background_id?: string | null;
+    /** the result may be cached (ttlMs) */
+    cacheable?: boolean;
     /** ctx type in @ket/script-types */
     ctx_type?: string;
     default_timeout_ms?: number;
     effects?: Array<string>;
+    fail_mode?: "open" | "closed" | "log" | "retry";
+    /** how several handlers combine */
+    fanout?: string;
     fires?: string;
     /** the sync (awaited) hook id */
     id?: string;
     /** the id takes :<key> (an event name, a job name) */
     keyed?: boolean;
+    max_handlers?: number;
     max_timeout_ms?: number;
     /** a user request waits on the sync variant */
     request_path?: boolean;
     /** null: the return value is ignored */
     result_type?: string | null;
+  };
+  ScriptHookRegistration: {
+    env_id?: string;
+    family?: string;
+    /** the hook id, e.g. events.trigger:signup */
+    hook?: string;
+    key?: string | null;
+    /** script slug */
+    script?: string;
+    script_id?: string;
+    script_name?: string;
+    track?: "stable" | "canary";
+    variant?: "sync" | "background";
+    /** the deployed version number */
+    version?: number;
   };
   ScriptInvocationsGetOutput: {
     /** {ctx, output {status, result, effects, error}, version_key, capabilities, pii_masked} */
@@ -5422,6 +5456,8 @@ export interface Schemas {
   ScriptsHooksCatalogOutput: {
     grammar: string;
     hooks: Array<Schemas["ScriptHookFamily"]>;
+    /** with registered: true, one row per (environment, deployment, hook id) */
+    registered?: Array<Schemas["ScriptHookRegistration"]>;
   };
   ScriptsListOutput: {
     /** pass as `after` for the next page; null on the last page */
@@ -14608,6 +14644,8 @@ export interface Ops {
       project_id: string;
       /** only families whose id, API or trigger contains this (case-insensitive) */
       q?: string;
+      /** also list the hook ids the project's live deployments register, in every environment */
+      registered?: boolean;
     };
     output: Schemas["ScriptsHooksCatalogOutput"];
   };
@@ -16339,7 +16377,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "scripts.deploy": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/{script_id}/deploy","pathParams":["env_id","script_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:deploy","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.dev_bridge": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/dev-bridge","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:write","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.get": {"method":"GET","path":"/api/v1/projects/{project_id}/scripts/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "scripts.hooks_catalog": {"method":"GET","path":"/api/v1/projects/{project_id}/script_hooks","pathParams":["project_id"],"query":{"q":"string"},"body":false,"stream":false,"page":null,"permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "scripts.hooks_catalog": {"method":"GET","path":"/api/v1/projects/{project_id}/script_hooks","pathParams":["project_id"],"query":{"q":"string","registered":"boolean"},"body":false,"stream":false,"page":null,"permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "scripts.list": {"method":"GET","path":"/api/v1/projects/{project_id}/scripts","pathParams":["project_id"],"query":{"after":"string","limit":"number"},"body":false,"stream":false,"page":"scripts","permission":"scripts:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "scripts.pause": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/{script_id}/pause","pathParams":["env_id","script_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:deploy","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "scripts.promote": {"method":"POST","path":"/api/v1/environments/{env_id}/scripts/{script_id}/promote","pathParams":["env_id","script_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"scripts:deploy","scope":"environment","risk":"write","confirm":"production","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},

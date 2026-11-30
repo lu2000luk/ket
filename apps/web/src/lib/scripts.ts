@@ -97,9 +97,70 @@ export function languageOf(path: string): string {
 }
 
 /** The files of a new script (03 §21.3 layout: script.json + the entry). */
+export type HookFamily = Schemas["ScriptHookFamily"];
+
+// a readable stand-in for an argument the hook id does not give (no key: the family row of the catalog)
+const SAMPLE_ARG: Record<string, string> = { spec: "GET /hello", expr: "0 * * * *" };
+const ARGS = /\(([^)]*)\)/g;
+
+/**
+ * The script-API path that registers hook `family` (its `api`, e.g. `events.event(name).trigger`) with `key` in
+ * place of the arguments: one argument takes the whole key, several split it on `:` (`journeys.step:onboard:n1`).
+ */
+export function hookPath(family: HookFamily, key: string | null | undefined, background: boolean) {
+  const api = family.api ?? family.id ?? "";
+  const count = [...api.matchAll(ARGS)].flatMap((m) => (m[1] ?? "").split(",")).length;
+  const parts = !key ? [] : count === 1 ? [key] : key.split(":");
+  let i = 0;
+  const path = api.replace(
+    ARGS,
+    (_, list: string) =>
+      `(${list
+        .split(",")
+        .map((a) => JSON.stringify(parts[i++] ?? SAMPLE_ARG[a.trim()] ?? a.trim()))
+        .join(", ")})`,
+  );
+  return background ? `${path}.background` : path;
+}
+
+/** `<family>[.background][:<key>]` → its parts; the key is everything after the first `:`. */
+export function parseHookId(id: string) {
+  const at = id.indexOf(":");
+  const base = at < 0 ? id : id.slice(0, at);
+  const background = base.endsWith(".background");
+  return {
+    family: background ? base.slice(0, -".background".length) : base,
+    background,
+    key: at < 0 ? null : id.slice(at + 1),
+  };
+}
+
+/** The TypeScript signature of a handler: `(ctx: EventContext) => Promise<void>`. */
+export const hookSignature = (family: HookFamily, background: boolean) =>
+  `(ctx: ${family.ctx_type ?? "unknown"}) => Promise<${(!background && family.result_type) || "void"}>`;
+
+/** A starter handler for one hook id, in the assignment style of the script API (03 §8). */
+export function hookExample(
+  family: HookFamily,
+  key: string | null | undefined,
+  background: boolean,
+) {
+  const result = !background && family.result_type;
+  return [
+    `// ${family.fires ?? family.id}`,
+    `${hookPath(family, key, background)} = async (ctx) => {`,
+    `  ctx.log.info(${JSON.stringify(family.id)});`,
+    ...(result ? [`  // return ${result}`] : []),
+    "};",
+    "",
+  ].join("\n");
+}
+
 export function starterFiles(
   name: string,
   runtime: "js" | "elixir" = "js",
+  /** the handler code of a script made for one hook ("New script for this hook") */
+  code?: string,
 ): Record<string, string> {
   if (runtime === "elixir")
     return {
@@ -110,7 +171,9 @@ export function starterFiles(
   return {
     "script.json": `${JSON.stringify({ name, runtime: "js" }, null, 2)}\n`,
     // assignment-style registration (03 §8: there are no onX(fn) functions)
-    "index.ts": `// runs on every "signup" event (hook id events.trigger:signup)\nevents.event("signup").trigger = async (ctx) => {\n  ctx.log.info("signed up", { user: ctx.user?.id ?? null });\n};\n`,
+    "index.ts":
+      code ??
+      `// runs on every "signup" event (hook id events.trigger:signup)\nevents.event("signup").trigger = async (ctx) => {\n  ctx.log.info("signed up", { user: ctx.user?.id ?? null });\n};\n`,
   };
 }
 

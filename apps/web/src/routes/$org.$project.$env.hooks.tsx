@@ -1,10 +1,13 @@
 // /hooks (08 §2.5, 03 §6, §13): the hook registry of this env (sync and `.background` variants listed apart,
-// R-5) with per-hook metrics, circuit breakers (reset), registry reload, and the Elixir hook modules admin
-// (build, load/unload on every node, dry-run test, delete).
+// R-5) with per-hook metrics, the hooks list (every hook point plus what live scripts register, `?tab=list`),
+// circuit breakers (reset), registry reload, and the Elixir hook modules admin (build, load/unload on every node,
+// dry-run test, delete).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { useUrlFilter } from "@/components/filter-bar";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
+import { HooksList } from "@/components/scripts/hooks-list";
 import {
   Json,
   JsonField,
@@ -41,7 +44,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
-import { formatUs, type Out } from "@/lib/scripts";
+import { formatUs, type Out, parseHookId } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -77,17 +80,25 @@ interface Breaker {
 
 function HooksPage() {
   const { project } = Route.useRouteContext();
+  const [tab, setTab] = useUrlFilter("tab");
   return (
     <Page>
       <PageHeader title={t("hooks.title")} />
-      <Tabs defaultValue="registry">
+      <Tabs
+        value={tab ?? "registry"}
+        onValueChange={(v: string) => setTab(v === "registry" ? undefined : v)}
+      >
         <TabsList>
           <TabsTab value="registry">{t("hooks.registry")}</TabsTab>
+          <TabsTab value="list">{t("hooks.list")}</TabsTab>
           <TabsTab value="breakers">{t("hooks.breakers")}</TabsTab>
           {can(project, "scripts:read") && <TabsTab value="elixir">{t("hooks.elixir")}</TabsTab>}
         </TabsList>
         <TabsPanel value="registry" className="mt-4">
           <Registry />
+        </TabsPanel>
+        <TabsPanel value="list" className="mt-4">
+          <HooksList />
         </TabsPanel>
         <TabsPanel value="breakers" className="mt-4">
           <Breakers />
@@ -118,8 +129,16 @@ function Registry() {
   if (!q.data) return <Skeleton className="h-40 w-full" />;
   const hooks = q.data.hooks ?? [];
   const groups = [
-    { label: t("hooks.sync"), rows: hooks.filter((h) => !h.hook.endsWith(".background")) },
-    { label: t("hooks.background"), rows: hooks.filter((h) => h.hook.endsWith(".background")) },
+    {
+      label: t("hooks.sync"),
+      none: t("hooks.none_sync"),
+      rows: hooks.filter((h) => !parseHookId(h.hook).background),
+    },
+    {
+      label: t("hooks.background"),
+      none: t("hooks.none_background"),
+      rows: hooks.filter((h) => parseHookId(h.hook).background),
+    },
   ];
   return (
     <div className="flex flex-col gap-4">
@@ -137,15 +156,18 @@ function Registry() {
           </Button>
         )}
       </div>
-      {groups.map((g) => (
-        <Card key={g.label}>
-          <CardHeader>
-            <CardTitle>{g.label}</CardTitle>
-          </CardHeader>
-          <CardPanel>
-            {g.rows.length === 0 ? (
-              <p className="text-muted-foreground text-sm">{t("hooks.none")}</p>
-            ) : (
+      {groups.map((g) =>
+        g.rows.length === 0 ? (
+          // an empty group is one line, not a card
+          <p key={g.label} className="text-muted-foreground text-sm">
+            {g.none}
+          </p>
+        ) : (
+          <Card key={g.label}>
+            <CardHeader>
+              <CardTitle>{g.label}</CardTitle>
+            </CardHeader>
+            <CardPanel>
               <Table aria-label={g.label}>
                 <TableHeader>
                   <TableRow>
@@ -186,10 +208,10 @@ function Registry() {
                   })}
                 </TableBody>
               </Table>
-            )}
-          </CardPanel>
-        </Card>
-      ))}
+            </CardPanel>
+          </Card>
+        ),
+      )}
     </div>
   );
 }

@@ -5,7 +5,7 @@ defmodule Ket.Ops.ScriptsOpsTest do
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Audit.Entry
-  alias Ket.Scripts.Dispatch
+  alias Ket.Scripts.{Deployment, Dispatch, Hook, HookCatalog, Store, Version}
   alias Ket.Tenancy.{Member, Membership}
   alias Oban.Job
 
@@ -57,6 +57,7 @@ defmodule Ket.Ops.ScriptsOpsTest do
 
     %{
       org: org,
+      prj: prj.id,
       env: dev.id,
       other: other.id,
       admin: member.("a@b.c", "admin"),
@@ -186,5 +187,84 @@ defmodule Ket.Ops.ScriptsOpsTest do
              Ops.run("script_dead_letters.discard", c.admin, %{env_id: c.env, id: j1.id})
 
     assert {:ok, %{confirm: :destructive}} = Ops.fetch("script_dead_letters.discard")
+  end
+
+  test "scripts.hooks_catalog lists every catalog family and, on request, what live deployments register",
+       c do
+    assert {:ok, %{hooks: hooks} = out} =
+             Ops.run("scripts.hooks_catalog", c.viewer, %{project_id: c.prj})
+
+    refute Map.has_key?(out, :registered)
+    assert Enum.map(hooks, & &1.id) == Enum.map(HookCatalog.families(), & &1.id)
+    assert %{area: "computed", cacheable: true} = Enum.find(hooks, &(&1.id == "computed.compute"))
+    assert %{background: nil} = Enum.find(hooks, &(&1.id == "insights.transform"))
+
+    assert %{background: %{default_timeout_ms: 5000, durable_max_timeout_ms: 900_000}} =
+             Enum.find(hooks, &(&1.id == "crash.report"))
+
+    {:ok, s} =
+      Store.create_script(%{
+        project_id: c.prj,
+        slug: "signup-mail",
+        name: "Signup mail",
+        runtime: :js,
+        origin: :dashboard,
+        created_by: "mem_test"
+      })
+
+    v =
+      Repo.insert!(%Version{
+        script_id: s.id,
+        project_id: c.prj,
+        number: 4,
+        status: :ready,
+        api_version: "2026-11",
+        compat_date: "2026-11-01",
+        bundle_sha256: :crypto.hash(:sha256, "b"),
+        source_sha256: :crypto.hash(:sha256, "s"),
+        manifest: %{},
+        deps: %{},
+        created_by: "mem_test"
+      })
+
+    for id <- ["events.trigger.background:signup", "crash.report"],
+        do: Repo.insert!(%Hook{script_version_id: v.id, hook_id: id, timeout_ms: 5000})
+
+    for {env, status} <- [{c.env, :active}, {c.other, :superseded}],
+        do:
+          Repo.insert!(%Deployment{
+            env_id: env,
+            script_id: s.id,
+            script_version_id: v.id,
+            track: :stable,
+            status: status,
+            created_by: "mem_test"
+          })
+
+    assert {:ok, %{registered: rows}} =
+             Ops.run("scripts.hooks_catalog", c.viewer, %{project_id: c.prj, registered: true})
+
+    env = c.env
+
+    assert [
+             %{hook: "crash.report", key: nil, variant: "sync"},
+             %{
+               hook: "events.trigger.background:signup",
+               family: "events.trigger",
+               variant: "background",
+               key: "signup",
+               env_id: ^env,
+               script: "signup-mail",
+               version: 4,
+               track: "stable"
+             }
+           ] = rows
+
+    assert {:ok, %{registered: [%{key: "signup"}]}} =
+             Ops.run("scripts.hooks_catalog", c.viewer, %{
+               project_id: c.prj,
+               q: "signup",
+               registered: true
+             })
   end
 end

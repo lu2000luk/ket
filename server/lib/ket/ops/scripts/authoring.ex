@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Scripts.HooksCatalog do
   @moduledoc "Op `scripts.hooks_catalog` (07 §3.7, §5.9 step 1): the hook families a script can register."
   alias Ket.Ops.Scripts.Schemas
-  alias Ket.Scripts.HookCatalog
+  alias Ket.Scripts.{Deployments, HookCatalog}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -14,6 +14,11 @@ defmodule Ket.Ops.Scripts.HooksCatalog do
           type: :string,
           maxLength: 100,
           description: "only families whose id, API or trigger contains this (case-insensitive)"
+        },
+        registered: %Schema{
+          type: :boolean,
+          description:
+            "also list the hook ids the project's live deployments register, in every environment"
         }
       })
     )
@@ -51,7 +56,55 @@ defmodule Ket.Ops.Scripts.HooksCatalog do
           type: :boolean,
           description: "a user request waits on the sync variant"
         },
-        effects: %Schema{type: :array, items: %Schema{type: :string}}
+        effects: %Schema{type: :array, items: %Schema{type: :string}},
+        area: %Schema{
+          type: :string,
+          description: "the part of Ket that calls it (ai, crashes, ...)"
+        },
+        fail_mode: %Schema{type: :string, enum: ["open", "closed", "log", "retry"]},
+        fanout: %Schema{type: :string, description: "how several handlers combine"},
+        always_durable: %Schema{
+          type: :boolean,
+          description: "runs inside a job; .background is an alias"
+        },
+        cacheable: %Schema{type: :boolean, description: "the result may be cached (ttlMs)"},
+        max_handlers: %Schema{type: :integer},
+        background: %Schema{
+          type: :object,
+          nullable: true,
+          description:
+            "the .background variant: timeouts (plain and durable), fail mode, effects",
+          properties: %{
+            default_timeout_ms: %Schema{type: :integer},
+            max_timeout_ms: %Schema{type: :integer},
+            durable_default_timeout_ms: %Schema{type: :integer, nullable: true},
+            durable_max_timeout_ms: %Schema{type: :integer, nullable: true},
+            fail_mode: %Schema{type: :string},
+            effects: %Schema{type: :array, items: %Schema{type: :string}}
+          }
+        }
+      }
+    })
+  end
+
+  defmodule Registered do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "ScriptHookRegistration",
+      type: :object,
+      properties: %{
+        hook: %Schema{type: :string, description: "the hook id, e.g. events.trigger:signup"},
+        family: %Schema{type: :string},
+        variant: %Schema{type: :string, enum: ["sync", "background"]},
+        key: %Schema{type: :string, nullable: true},
+        env_id: %Schema{type: :string},
+        script: %Schema{type: :string, description: "script slug"},
+        script_name: %Schema{type: :string},
+        script_id: %Schema{type: :string},
+        version: %Schema{type: :integer, description: "the deployed version number"},
+        track: %Schema{type: :string, enum: ["stable", "canary"]}
       }
     })
   end
@@ -65,7 +118,12 @@ defmodule Ket.Ops.Scripts.HooksCatalog do
       type: :object,
       properties: %{
         grammar: %Schema{type: :string},
-        hooks: %Schema{type: :array, items: Hook}
+        hooks: %Schema{type: :array, items: Hook},
+        registered: %Schema{
+          type: :array,
+          items: Registered,
+          description: "with registered: true, one row per (environment, deployment, hook id)"
+        }
       },
       required: [:grammar, :hooks]
     })
@@ -79,7 +137,9 @@ defmodule Ket.Ops.Scripts.HooksCatalog do
     the ctx and result types in @ket/script-types, the default and max timeout, the effects it may return, and
     its .background variant. Hooks are sync (awaited, may change the call: e.g. set a conversation's model) by
     default; a script that only records, notifies or calls out should register the .background id so it never
-    adds latency (R-5). Keyed ids take :<key>, e.g. events.trigger.background:signup. Filter with q.
+    adds latency (R-5). Keyed ids take :<key>, e.g. events.trigger.background:signup. Filter with q. With
+    registered: true it also lists the hook ids the project's live deployments register (keyed instances such as
+    jobs.run:<name>), per environment, with the script and its deployed version.
     """,
     permission: "scripts:read",
     scope: :project,
@@ -106,37 +166,114 @@ defmodule Ket.Ops.Scripts.HooksCatalog do
               default_timeout_ms: 50,
               max_timeout_ms: 500,
               request_path: false,
-              effects: []
+              effects: [],
+              area: "ingest",
+              fail_mode: "log",
+              fanout: "all",
+              always_durable: false,
+              cacheable: false,
+              max_handlers: 20,
+              background: %{
+                default_timeout_ms: 5000,
+                max_timeout_ms: 30_000,
+                durable_default_timeout_ms: 30_000,
+                durable_max_timeout_ms: 900_000,
+                fail_mode: "log",
+                effects: []
+              }
             }
           ]
         },
         note: "the event hook"
+      },
+      %{
+        input: %{project_id: Schemas.ids().prj, q: "jobs.run", registered: true},
+        output: %{
+          grammar: "<family>[.background][:<key>]",
+          hooks: [],
+          registered: [
+            %{
+              hook: "jobs.run:nightly",
+              family: "jobs.run",
+              variant: "sync",
+              key: "nightly",
+              env_id: "env_01h455vb4pex5vsknk084sn02q",
+              script: "nightly-report",
+              script_name: "Nightly report",
+              script_id: "scr_01h455vb4pex5vsknk084sn02q",
+              version: 4,
+              track: "stable"
+            }
+          ]
+        },
+        note: "what deployed scripts register"
       }
     ]
 
   @impl true
-  def run(_actor, input, _opts) do
+  def run(_actor, input, opts) do
     q = input.q && String.downcase(input.q)
 
     hooks =
       for f <- HookCatalog.families(),
           q == nil or
             Enum.any?([f.id, f.api, f.fires], &(&1 |> to_string() |> String.downcase() =~ q)),
-          do: %{
-            id: f.id,
-            background_id: if(f.no_background, do: nil, else: f.id <> ".background"),
-            keyed: f.keyed?,
-            api: to_string(f.api),
-            fires: to_string(f.fires),
-            ctx_type: to_string(f.ctx_schema),
-            result_type: f.sync.result_schema && to_string(f.sync.result_schema),
-            default_timeout_ms: f.sync.default_timeout_ms,
-            max_timeout_ms: f.sync.max_timeout_ms,
-            request_path: f.request_path?,
-            effects: f.sync.effects_allowed
-          }
+          do: family(f)
 
-    {:ok, %{grammar: "<family>[.background][:<key>]", hooks: hooks}}
+    out = %{grammar: "<family>[.background][:<key>]", hooks: hooks}
+
+    if input.registered,
+      do: {:ok, Map.put(out, :registered, registered(opts[:target].project_id, q))},
+      else: {:ok, out}
+  end
+
+  # rows whose family the runtime no longer knows (an old manifest) are left out
+  defp registered(project_id, q) do
+    for r <- Deployments.project_hooks(project_id),
+        {:ok, p} <- [HookCatalog.parse_id(r.hook)],
+        q == nil or String.downcase(r.hook) =~ q,
+        do:
+          Map.merge(r, %{
+            family: p.family,
+            variant: to_string(p.variant),
+            key: p.key,
+            track: to_string(r.track)
+          })
+  end
+
+  defp family(f) do
+    bg = HookCatalog.variant(f, :background)
+
+    %{
+      id: f.id,
+      background_id: if(f.no_background, do: nil, else: f.id <> ".background"),
+      keyed: f.keyed?,
+      api: to_string(f.api),
+      fires: to_string(f.fires),
+      ctx_type: to_string(f.ctx_schema),
+      result_type: f.sync.result_schema && to_string(f.sync.result_schema),
+      default_timeout_ms: f.sync.default_timeout_ms,
+      max_timeout_ms: f.sync.max_timeout_ms,
+      request_path: f.request_path?,
+      effects: f.sync.effects_allowed,
+      area: to_string(f.call_site),
+      fail_mode: to_string(f.sync.fail_mode),
+      fanout: to_string(f.sync.fanout),
+      always_durable: f.always_durable?,
+      # computed.compute is the one family whose manifest options take ttlMs
+      cacheable: f.id == "computed.compute",
+      max_handlers: f.max_handlers,
+      background:
+        bg &&
+          %{
+            default_timeout_ms: bg.default_timeout_ms,
+            max_timeout_ms: bg.max_timeout_ms,
+            durable_default_timeout_ms: bg.durable && bg.durable.default_timeout_ms,
+            durable_max_timeout_ms: bg.durable && bg.durable.max_timeout_ms,
+            fail_mode: to_string(bg.fail_mode),
+            effects: bg.effects_allowed
+          }
+    }
   end
 end
 

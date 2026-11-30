@@ -1,6 +1,8 @@
 // Screenshot fixtures of the automation area (OXU-329): scripts list, editor (real Monaco on the token theme),
 // versions and a side-by-side diff, deployments with a canary, invocations, scratchpad and the git browser.
 // Deterministic data, relative to "now" only through `ago`.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Fixture, Shot } from "./shots.manifest";
 
 const ago = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString();
@@ -454,6 +456,113 @@ const gitOps: Record<string, Fixture> = {
   },
 };
 
+// the hooks page: the real catalog (packages/script-types/hooks.json) in the scripts.hooks_catalog shape
+type CatalogFamily = {
+  id: string;
+  api: string;
+  fires: string;
+  call_site: string;
+  keyed: boolean;
+  request_path: boolean;
+  always_durable: boolean;
+  no_background: boolean;
+  max_handlers: number;
+  ctx_schema: string;
+  sync: {
+    default_timeout_ms: number;
+    max_timeout_ms: number;
+    fail_mode: string;
+    fanout: string;
+    result_schema: string | null;
+    effects_allowed: string[];
+  };
+  background: { effects_allowed: string[] } | null;
+};
+const HOOKS_JSON = JSON.parse(
+  readFileSync(join(import.meta.dirname, "../../../packages/script-types/hooks.json"), "utf8"),
+) as { families: CatalogFamily[] };
+const catalog = HOOKS_JSON.families.map((f) => ({
+  id: f.id,
+  background_id: f.no_background ? null : `${f.id}.background`,
+  keyed: f.keyed,
+  api: f.api,
+  fires: f.fires,
+  ctx_type: f.ctx_schema,
+  result_type: f.sync.result_schema,
+  default_timeout_ms: f.sync.default_timeout_ms,
+  max_timeout_ms: f.sync.max_timeout_ms,
+  request_path: f.request_path,
+  effects: f.sync.effects_allowed,
+  area: f.call_site,
+  fail_mode: f.sync.fail_mode,
+  fanout: f.sync.fanout,
+  always_durable: f.always_durable,
+  cacheable: f.id === "computed.compute",
+  max_handlers: f.max_handlers,
+  background: f.no_background
+    ? null
+    : f.always_durable
+      ? {
+          default_timeout_ms: f.sync.default_timeout_ms,
+          max_timeout_ms: f.sync.max_timeout_ms,
+          durable_default_timeout_ms: null,
+          durable_max_timeout_ms: null,
+          fail_mode: f.sync.fail_mode,
+          effects: f.sync.effects_allowed,
+        }
+      : {
+          default_timeout_ms: 5000,
+          max_timeout_ms: 30_000,
+          durable_default_timeout_ms: 30_000,
+          durable_max_timeout_ms: 900_000,
+          fail_mode: "log",
+          effects: f.background?.effects_allowed ?? [],
+        },
+}));
+const reg = (hook: string, env: string, script: string, name: string, version: number) => {
+  const [base = "", key = null] = hook.split(/:(.*)/s);
+  const background = base.endsWith(".background");
+  return {
+    hook,
+    family: background ? base.slice(0, -11) : base,
+    variant: background ? "background" : "sync",
+    key,
+    env_id: `env_${env}`,
+    script,
+    script_name: name,
+    script_id: `scr_${script}`,
+    version,
+    track: "stable",
+  };
+};
+const hooksOps: Record<string, Fixture> = {
+  "scripts.hooks_catalog": {
+    grammar: "<family>[.background][:<key>]",
+    hooks: catalog,
+    registered: [
+      reg("events.trigger:signup", "production", "welcome-email", "Welcome email", 18),
+      reg("events.trigger:signup", "staging", "welcome-email", "Welcome email", 19),
+      reg("crash.report.background", "production", "crash-triage", "Crash triage and paging", 7),
+      reg("jobs.run:nightly-churn", "production", "churn-score", "Churn score", 3),
+      reg("http.route:GET /v1/plans/:id", "staging", "stripe-sync", "Stripe revenue sync", 2),
+      reg(
+        "webhooks.receive:legacy-tracker-import-with-a-very-long-name",
+        "dev",
+        "legacy-import-of-every-historical-event-from-the-old-tracker",
+        "Legacy import of every historical event from the old tracker (one-off)",
+        112,
+      ),
+    ],
+  },
+  "script_handlers.list": {
+    version: 13,
+    hooks: [
+      { hook: "events.trigger:signup", handlers: [{ script: "welcome-email", priority: 100 }] },
+    ],
+  },
+  "script_handlers.stats": { hooks: {} },
+};
+
 const route = (p: string) => `/acme/app/production${p}`;
 
 export const SCRIPT_SHOTS: Shot[] = [
@@ -558,4 +667,16 @@ export const SCRIPT_SHOTS: Shot[] = [
   },
   { area: "scripts", name: "scratchpad", route: "/acme/app/staging/scratchpad" },
   { area: "scripts", name: "git", route: route("/git"), ops: gitOps },
+  { area: "scripts", name: "hooks-registry", route: route("/hooks"), ops: hooksOps },
+  { area: "scripts", name: "hooks-list", route: route("/hooks?tab=list"), ops: hooksOps },
+  {
+    area: "scripts",
+    name: "hooks-list-detail",
+    route: route("/hooks?tab=list"),
+    ops: hooksOps,
+    play: async (page) => {
+      await page.getByRole("cell", { name: "events.trigger:signup", exact: true }).click();
+      await page.getByText("(ctx: EventContext) => Promise<void>").waitFor();
+    },
+  },
 ];
