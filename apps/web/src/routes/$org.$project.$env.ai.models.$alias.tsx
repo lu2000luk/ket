@@ -20,11 +20,11 @@ import { Choice } from "@/components/flags/choice";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { NotFound, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
-import { JsonInspector, JsonLeaf } from "@/components/ui/json-inspector";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { JsonInspector, JsonLeaf } from "@/components/ui/json-inspector";
 import {
   type Alias,
   type Mapping,

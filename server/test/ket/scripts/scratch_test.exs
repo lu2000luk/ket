@@ -212,6 +212,13 @@ defmodule Ket.Scripts.ScratchTest do
     assert Enum.map(evs, & &1.id) == Enum.to_list(1..7)
 
     [live, read, write, load, late, result, _] = evs
+
+    # each event carries its µs since the run began (the console's "+12 ms"); a log line's comes from when the
+    # script logged it (the stand-in's ts 1 and 2 are long before the run, so 0), the rest count up from the run
+    assert Enum.all?(evs, &(is_integer(&1.t_us) and &1.t_us >= 0))
+    assert live.t_us == 0 and late.t_us == 0
+    server = Enum.map([read, write, load, result, List.last(evs)], & &1.t_us)
+    assert server == Enum.sort(server) and List.last(server) > 0
     # the shim's flushed line, redacted; the response's lines it did not flush come after
     assert live.data.message == "hello token=[redacted]"
     assert late.data == %{level: "warn", message: "not flushed", at: 2}

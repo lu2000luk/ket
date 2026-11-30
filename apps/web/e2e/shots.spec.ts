@@ -39,6 +39,8 @@ function overflowProblems(): string[] {
     if (cs.textOverflow === "ellipsis") continue;
     // visually hidden (Base UI's slider input, sr-only text): nothing on screen to clip
     if (cs.clipPath === "inset(50%)" || el.matches(".sr-only")) continue;
+    // Monaco's scroll panes clip on purpose and draw their own scrollbars (a scroll pane, not clipped content)
+    if (el.matches(".monaco-scrollable-element")) continue;
     // a clipped child that itself truncates or scrolls is fine
     const kids = [...el.children].filter((k) => k instanceof HTMLElement) as HTMLElement[];
     if (

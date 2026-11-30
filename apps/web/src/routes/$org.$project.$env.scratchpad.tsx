@@ -24,15 +24,10 @@ function ScratchpadPage() {
       <PageHeader
         title={t("scratch.title")}
         meta={
-          <>
-            <StatusBadge
-              tone={
-                env.kind === "production" ? "error" : env.kind === "staging" ? "warning" : "info"
-              }
-              label={t("scratch.runs_in", { env: env.name })}
-            />
-            <span>{t("scratch.runs_as")}</span>
-          </>
+          <StatusBadge
+            tone={env.kind === "production" ? "error" : env.kind === "staging" ? "warning" : "info"}
+            label={t("scratch.runs_in", { env: env.name })}
+          />
         }
       />
       {/* a new context remounts with its prefilled line */}
@@ -43,6 +38,8 @@ function ScratchpadPage() {
         env={env}
         initialContext={ctx}
         memberId={me.member.id}
+        // the window's height below the page header, so the editor and the console scroll inside
+        className="lg:h-[calc(100dvh-12rem)] lg:min-h-[30rem]"
       />
     </Page>
   );

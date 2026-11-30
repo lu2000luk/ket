@@ -5431,6 +5431,8 @@ export interface Schemas {
       event?: "log" | "call" | "result" | "error" | "done";
       /** 1, 2, ... (SSE `id`, pass as `after`) */
       id?: number;
+      /** µs since the run started (a log line: when the script logged it) */
+      t_us?: number;
       /** Unix ms */
       ts?: number;
     }>;

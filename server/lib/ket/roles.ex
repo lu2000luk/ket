@@ -3,7 +3,16 @@ defmodule Ket.Roles do
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
   use Boundary,
-    deps: [Ket.AI, Ket.Cluster, Ket.Crashes, Ket.Flags, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV],
+    deps: [
+      Ket.AI,
+      Ket.Cluster,
+      Ket.Crashes,
+      Ket.Flags,
+      Ket.Shard,
+      Ket.Scripts,
+      Ket.Ingest,
+      Ket.UserKV
+    ],
     exports: []
 
   alias Ket.AI.Budgets.Global
@@ -97,14 +106,13 @@ defmodule Ket.Roles do
 
   # the ket-symbolizer sidecar (06 §2.5.2)
   defp children(:jobs),
-    do:
-      [
-        {Member, :jobs}
-        | if(Symbolizer.enabled?(),
-            do: [{Symbolizer.Supervisor, []}],
-            else: []
-          )
-      ]
+    do: [
+      {Member, :jobs}
+      | if(Symbolizer.enabled?(),
+          do: [{Symbolizer.Supervisor, []}],
+          else: []
+        )
+    ]
 
   # api and query serve from the shared endpoint and Repo: the member is their whole subtree, so the role shows as
   # running in `Ket.Cluster` (admin.status, the per-node rate limit shares) while this node runs it

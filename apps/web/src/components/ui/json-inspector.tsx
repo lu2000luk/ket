@@ -285,7 +285,8 @@ function Row({
         onClick={expandable ? () => setOpen(!open) : undefined}
         style={{ paddingInlineStart: `${(level - 1) * 12 + 2}px` }}
         className={cn(
-          "flex min-w-0 items-start rounded-sm pe-1 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          // the focused row is filled with a 2px ring-colored bar at its start (Chrome's selected row), not boxed
+          "flex min-w-0 items-start rounded-sm pe-1 outline-none hover:bg-accent/60 focus-visible:bg-accent focus-visible:shadow-[inset_2px_0_0_var(--ring)]",
           expandable && "cursor-default",
         )}
       >
@@ -294,7 +295,8 @@ function Row({
             <ChevronRight className={cn("size-3 text-muted-foreground", open && "rotate-90")} />
           )}
         </span>
-        <span className="min-w-0 [overflow-wrap:anywhere]">
+        {/* an object's preview stays one line (cut with …); a primitive wraps, it is the whole value */}
+        <span className={cn("min-w-0", expandable ? "truncate" : "[overflow-wrap:anywhere]")}>
           {label}
           {range ? null : isObj(value) ? <JsonPreview value={value} /> : <JsonLeaf value={value} />}
         </span>

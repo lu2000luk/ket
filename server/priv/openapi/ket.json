@@ -21738,6 +21738,12 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "t_us": {
+                  "description": "µs since the run started (a log line: when the script logged it)",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "ts": {
                   "description": "Unix ms",
                   "type": "integer",
@@ -44174,6 +44180,7 @@
                           },
                           "event": "call",
                           "id": 1,
+                          "t_us": 1240,
                           "ts": 1763632800123
                         },
                         {
@@ -44183,6 +44190,7 @@
                           },
                           "event": "log",
                           "id": 2,
+                          "t_us": 1900,
                           "ts": 1763632800124
                         },
                         {
@@ -44193,6 +44201,7 @@
                           },
                           "event": "result",
                           "id": 3,
+                          "t_us": 2310,
                           "ts": 1763632800125
                         },
                         {
@@ -44205,6 +44214,7 @@
                           },
                           "event": "done",
                           "id": 4,
+                          "t_us": 41000,
                           "ts": 1763632800126
                         }
                       ],
