@@ -683,6 +683,7 @@ defmodule Ket.Ops do
     Ket.Ops.Scripts.Delete,
     Ket.Ops.Scripts.DevBridge,
     Ket.Ops.Scripts.Deploy,
+    Ket.Ops.Scripts.GenerateTestInput,
     Ket.Ops.Scripts.Get,
     Ket.Ops.Scripts.HooksCatalog,
     Ket.Ops.Scripts.List,

@@ -598,6 +598,7 @@ export const OPS = {
   "scripts.delete": ["DELETE", "/projects/{project_id}/scripts/{id}", "Delete a script"],
   "scripts.deploy": ["POST", "/environments/{env_id}/scripts/{script_id}/deploy", "Deploy a script version"],
   "scripts.dev_bridge": ["POST", "/environments/{env_id}/scripts/dev-bridge", "Run one bridge op for ket dev --remote"],
+  "scripts.generate_test_input": ["POST", "/environments/{env_id}/scripts/test_input", "Draft a script's test input with AI"],
   "scripts.get": ["GET", "/projects/{project_id}/scripts/{id}", "Get a script"],
   "scripts.hooks_catalog": ["GET", "/projects/{project_id}/script_hooks", "List the script hooks"],
   "scripts.list": ["GET", "/projects/{project_id}/scripts", "List scripts"],

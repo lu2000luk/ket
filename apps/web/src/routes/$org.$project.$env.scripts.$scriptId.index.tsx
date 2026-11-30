@@ -940,7 +940,17 @@ function EditorPage() {
               </div>
             )}
             <div hidden={helper && side !== "tests"} className="min-h-0 flex-1">
-              <TestPanel script={script.data} build={build} lastBuild={lastBuild} bare={helper} />
+              <TestPanel
+                script={script.data}
+                build={build}
+                lastBuild={lastBuild}
+                source={() =>
+                  Object.entries(files)
+                    .map(([p, text]) => `// file: ${p}\n${text}`)
+                    .join("\n")
+                }
+                bare={helper}
+              />
             </div>
             {helper && (
               // mounted while hidden: a card approved earlier still lands in the buffer from the Tests tab

@@ -593,6 +593,48 @@ export const SCRIPT_SHOTS: Shot[] = [
   },
   {
     area: "scripts",
+    name: "editor-wand",
+    route: route("/scripts/welcome-email"),
+    ops: scriptOps,
+    waitFor: "index.ts",
+    play: async (page) => {
+      await page.getByRole("button", { name: "Generate ctx and mocks with AI" }).click();
+      await page
+        .getByRole("textbox", { name: "Instruction" })
+        .fill("a returning user on the pro plan");
+    },
+  },
+  {
+    area: "scripts",
+    name: "editor-wand-proposal",
+    route: route("/scripts/welcome-email"),
+    ops: {
+      ...scriptOps,
+      "scripts.generate_test_input": {
+        target: "both",
+        hook: "events.trigger:signup",
+        ctx_type: "EventContext",
+        ctx: {
+          event: { name: "signup", props: { plan: "pro", source: "pricing_page" } },
+          user: { id: "usr_01jdc5m2v0ewsr4r3ph1yt8q9k", props: { country: "DE" } },
+          userTriggerCount: 2,
+        },
+        mocks: {
+          kv: { welcome_sent: false },
+          fetch: [{ url: "https://mail.example.com/", status: 202 }],
+        },
+        cost_micros: 410,
+      },
+    },
+    waitFor: "index.ts",
+    play: async (page) => {
+      await page.getByRole("button", { name: "Generate ctx and mocks with AI" }).click();
+      await page.getByRole("button", { name: "Generate", exact: true }).click();
+      await page.getByRole("region", { name: "Proposal" }).first().waitFor();
+    },
+  },
+  {
+    area: "scripts",
     name: "versions",
     route: route("/scripts/welcome-email/versions"),
     ops: versionOps,

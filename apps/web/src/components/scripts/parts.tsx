@@ -1,6 +1,8 @@
 // Small building blocks shared by the automation pages (scripts, hooks, jobs, configs, secrets, connectors, git).
 import { Link, useRouteContext } from "@tanstack/react-router";
+import { Braces } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { UnifiedDiff } from "@/components/agent/parts";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -24,8 +26,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Tip } from "@/components/ui/tooltip";
+import { hunks, lineDiff } from "@/lib/diff";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { pretty } from "@/lib/scripts";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 /** The org/project/env (and member) of the current env route. */
@@ -261,6 +265,11 @@ export function ChoiceField({
 }
 
 /** A JSON textarea with its parse error. */
+/**
+ * A JSON code field: monospace, checked as you type (the parse error unless `error` names another), a Format
+ * button, an `actions` slot (the AI wand) and a `proposal` shown as a diff against the text (or as is when the
+ * field is empty) until it is applied (with an Undo toast) or discarded.
+ */
 export function JsonField({
   label,
   value,
@@ -268,6 +277,9 @@ export function JsonField({
   error,
   rows = 6,
   description,
+  actions,
+  proposal,
+  onProposal,
 }: {
   label: string;
   value: string;
@@ -275,24 +287,100 @@ export function JsonField({
   error?: string | null;
   rows?: number;
   description?: string;
+  actions?: ReactNode;
+  proposal?: string | null;
+  onProposal?: (p: string | null) => void;
 }) {
+  const parsed = parseJson(value);
+  const shown = error ?? (parsed.ok ? null : parsed.error);
+  const formatted =
+    parsed.ok && parsed.value !== undefined && JSON.stringify(parsed.value, null, 2);
   return (
     <Field className="w-full">
-      <FieldLabel>{label}</FieldLabel>
+      <div className="flex min-h-6 w-full items-center justify-between gap-2">
+        <FieldLabel>{label}</FieldLabel>
+        <span className="flex items-center gap-0.5">
+          {formatted && formatted !== value && (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t("json.format", { field: label })}
+              tooltip={t("json.format_tip")}
+              onClick={() => onChange(formatted)}
+            >
+              <Braces aria-hidden />
+            </Button>
+          )}
+          {actions}
+        </span>
+      </div>
       <Textarea
         className="w-full font-mono text-xs"
         rows={rows}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         spellCheck={false}
+        aria-invalid={shown ? true : undefined}
       />
+      {proposal != null && onProposal && (
+        <JsonProposal
+          current={value}
+          proposal={proposal}
+          onDiscard={() => onProposal(null)}
+          onApply={() => {
+            const before = value;
+            onChange(proposal);
+            onProposal(null);
+            toast.undo(t("wand.applied", { field: label }), () => onChange(before));
+          }}
+        />
+      )}
       {description && <FieldDescription>{description}</FieldDescription>}
-      {error && (
+      {shown && (
         <p role="alert" className="text-destructive-foreground text-sm">
-          {error}
+          {shown}
         </p>
       )}
     </Field>
+  );
+}
+
+function JsonProposal({
+  current,
+  proposal,
+  onApply,
+  onDiscard,
+}: {
+  current: string;
+  proposal: string;
+  onApply: () => void;
+  onDiscard: () => void;
+}) {
+  const empty = !current.trim();
+  return (
+    <section
+      aria-label={t("wand.proposal")}
+      className="flex w-full flex-col gap-2 rounded-lg border border-brand/40 p-2"
+    >
+      {empty ? (
+        <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted px-3 py-2 font-mono text-mono">
+          {proposal}
+        </pre>
+      ) : (
+        <UnifiedDiff
+          className="max-h-60"
+          diff={hunks(lineDiff(current, proposal)) || ` ${t("wand.no_change")}`}
+        />
+      )}
+      <div className="flex justify-end gap-2">
+        <Button size="xs" variant="ghost" onClick={onDiscard}>
+          {t("wand.discard")}
+        </Button>
+        <Button size="xs" onClick={onApply}>
+          {empty ? t("wand.insert") : t("wand.replace")}
+        </Button>
+      </div>
+    </section>
   );
 }
 
