@@ -98,6 +98,7 @@ Each kind is a module implementing `Ket.Integrations.Kind` (`config_schema/0`, `
 | `telemetry_sink` | out | OTLP export target (§6.3) |
 | `status_target` | out | receives Ket's health as a push heartbeat (§10.1) |
 | `backup_target` | out | destination of Ket backups (13 §6, R-31) |
+| `benchmark_source` | in | model and provider benchmark data synced on a schedule (interval, cron or manual) into persisted snapshots: kinds `artificial_analysis`, `openrouter_stats` (16 §13, R-35) |
 | `release_source`, `artifact_source`, `git_source` | in (git: in + out) | forge releases, debug artifacts and the primary git repository (14 Part A, R-32) |
 | `survey_source` | in | form platform definitions and responses as Ket surveys (14 Part B, R-32) |
 

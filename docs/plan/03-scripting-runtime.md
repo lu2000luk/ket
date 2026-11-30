@@ -122,6 +122,7 @@ Owner-listed features are unmarked; **[added]** = added for parity (Segment Func
 | Flags toggled by scripts: per-user override and env-level rollout/enable | v1 | owner ("toggle via scripts"). Env-level needs the flag's `allow_script_control` |
 | `ai.complete` from scripts (call a model alias through the proxy) **[added]** | v1 | LLM-in-the-loop automations |
 | `ai.provider(slug).convertRequest / convertResponse / convertStream / convertError`: the conversion script of a `custom` AI provider (R-8) | v1 | 04 §4.4 |
+| AI search hooks, script-registered search engines, tool-call hooks (trigger, processor, handler), benchmark data in pick hooks, pick results with `disableFallbacks`, the `utils.fetch` response cache (R-34, R-35) | v1 | 16 |
 | `messaging.beforeSend`, `journeys.journey(k).step(n).run` hooks | v1 | messaging is v1 (OD-09) |
 | `hook({when})` prefilter expression evaluated in Elixir (no invoke if false) **[added]** | v1 | perf: cuts invocations |
 | `hook({prefetch})` (KV keys / counters loaded into ctx) **[added]** | v1 | perf: no bridge round trip |
@@ -482,6 +483,7 @@ Per-invocation limits, enforced in `:ket_inflight` counters. They exist so a bug
   5. Add `Idempotency-Key: <inv idempotency key>:<seq>` on non-GET requests from durable invocations, unless the script sets one.
   6. Telemetry and per-env egress counters. Optionally write `$script_fetch` debug rows when tracing is on. Logs, traces and error messages record the URL and headers with every substituted secret re-masked (`https://ket-secret.invalid/<name>`).
 - There is no host allowlist: under R-1 a script may call any host. What remains is what protects the server and the logs.
+- **Response cache (R-35, 16 §15).** `utils.fetch(url, {cache})` caches responses per env and script (or project-wide with `shared`): `ttl` mode, or `"http"` mode following RFC 9111 (Cache-Control, Expires, ETag/Last-Modified revalidation, Vary, Age), at most 7 days and 1 MiB per entry, GET/HEAD unless an explicit `key`, off unless `cache` is set. The store is shared with the R-27 hook output cache; hits show as `ket-cache` on the response and in invocation logs and spans. The global `fetch()` keeps standard semantics.
 - Webhook helpers (`discordWebhook`, `slackWebhook`, `webhook`) are pure JS in the shim that build the request (multipart for Discord `files`; Slack `attachments` are `KetFile`s sent through Slack's external file-upload API with the message's `botToken`, R-13) and call the `net.fetch` bridge op with `url_ref`. `utils.webhook({sign})` adds Standard Webhooks headers, computed in Elixir from the named secret (the secret never enters JS).
 - Contract test: owner example 3 verbatim (§8) against real workerd and a mock Discord.
 - **As built (Milestone B, #48).**
@@ -586,6 +588,8 @@ Timeouts are default / max and apply to the sync variant.
 | `policies.decide:<policy>` | `policies.policy(k).decide` | each assignment batch of ≤ 1000 users (05 §8.6) | the batch is written (**always durable**) | 30 s / 15 min | retried; then the model's choice stands | returns overrides `{userId: assignment \| null}`, validated against the candidates and caps | v1 |
 
 **External handlers (R-30, 12 §5).** A script with `runtime = 'external'` handles hooks with an n8n, Node-RED, Activepieces or Windmill workflow (or any HTTPS URL) instead of code: Ket POSTs a Standard-Webhooks-signed JSON payload with the ctx snapshot (PII masked by default) and records the call as an invocation. Only hooks no call site waits on are eligible: every `.background` variant, the always-durable families without a result (`schedules.cron:<name>`, `jobs.run:<name>`, `webhooks.receive:<name>`, `users.deleted`, `cohorts.entered:<k>`, `cohorts.left:<k>`), and `journeys.step:<jrn>:<node>` in reply mode (the JSON reply becomes `journeys.next` / `journeys.set_var`). Sync request-path and result hooks (`ai.onRequest.*`, `ai.provider.*`, `events.transform`, `crash.beforeGroup`, `flags.evaluate:<key>`, `computed.compute:<key>`, `http.route:<M> <path>`, `insights.transform:<name>`, `policies.*`, …) are refused at deploy (`invalid_input:hook_not_external`). The rule is computed from `hooks.json`; no hook family is added.
+
+**Planned families (R-34, R-35; 16 §6.2).** The AI search hooks (engine registration, beforeQuery, pickEngine, afterResults, format) and the tool-call hooks (trigger, background-only; processor; handler) are specified in 16 §5.6 and §6 and join this table and `hooks.json` with roadmap #303, #307, #308 and #309; until then 16 writes their ids in bold, not code. Pick hooks (`ai.onRequest.initialPickModel`, `ai.onRequest.onError`, the R-27 resolveAlias hook and the search engine pick) return fallback chains and `disableFallbacks` as 16 §14 defines; their contexts carry benchmark and provider data (16 §13.6).
 
 Rules common to every hook:
 1. **Fan-out**: several scripts may register the same hook id in an env, at most `max_handlers` (request-path sync 3, everything else 20). Order is `priority` ascending, then script slug.
@@ -812,6 +816,99 @@ declare global {
       readonly usageDescription: string | null;
       readonly tags: ReadonlyArray<string>; readonly contextWindow: number;
       readonly pricing: { readonly inputPerMTokMicros: number; readonly outputPerMTokMicros: number };
+      /** Benchmark data (R-35, 16 §13; planned, #318). Always present; leaves undefined when unlinked. */
+      readonly benchmarks: ModelBenchmarks;
+      /** Capabilities from the catalog plus Artificial Analysis (R-35; planned, #318). */
+      readonly properties: ModelProperties;
+      /** The targets (provider endpoints) this model or alias routes to, with provider data (R-35; planned, #318). */
+      readonly targets: RankedList<TargetRef>;
+    }
+    // ── Benchmarks and provider data (R-35, 16 §13; planned with #318: absent until built) ──
+    /** Dotted path below an item, e.g. "benchmarks.artificialAnalysis.generic.intelligence", "provider.best.ttftMs", "measured.latencyMs". */
+    type MetricPath = string;
+    interface BenchmarkSource {
+      readonly name: "artificialAnalysis" | "openRouter" | "ket" | "measured";
+      readonly url: string | null; readonly version: string | null; readonly fetchedAt: string | null; readonly stale: boolean;
+    }
+    /** Always present; every leaf is undefined when the model is not linked, the source lacks the value or the install's tier does not include it. */
+    interface AaModelBenchmarks {
+      readonly linked: boolean; readonly source: BenchmarkSource;
+      /** The effort of the linked entry that answered (closest to the request's effort). */
+      readonly effort: ReasoningEffort | null;
+      readonly generic: {
+        readonly intelligence?: number; readonly costPerTask?: number; readonly costToRunIndex?: number;
+        readonly outputSpeed?: number; readonly ttftMs?: number; readonly timeToFirstAnswerTokenMs?: number; readonly timePerTaskMs?: number;
+        readonly priceInputPerMTok?: number; readonly priceOutputPerMTok?: number; readonly priceBlendedPerMTok?: number;
+      };
+      readonly topic: {
+        readonly legal?: number; readonly financeAndAccounting?: number; readonly strategyAndOps?: number;
+        readonly healthcareAndMedical?: number; readonly engineering?: number; readonly economics?: number;
+      };
+      /** Every named benchmark the tier includes, by AA field key (e.g. aa_briefcase_elo). */
+      readonly benches: Readonly<Record<string, number>>;
+      /** A named benchmark by AA field key or display name ("AA-Briefcase v1.1"). */
+      bench(name: string): number | undefined;
+    }
+    interface OpenRouterModelBenchmarks {
+      readonly linked: boolean; readonly source: BenchmarkSource;
+      /** Rank in OpenRouter's daily token rankings (needs an OpenRouter key). */
+      readonly popularityRank?: number; readonly weeklyTokens?: number;
+      /** Artificial Analysis scores relayed by OpenRouter; used only when the org has no AA install. */
+      readonly artificialAnalysis: { readonly intelligence?: number };
+    }
+    /** A Ket eval published as a benchmark (16 §13.4). */
+    interface KetBenchmark { readonly value: number; readonly n: number; readonly runId: string | null; readonly at: string }
+    interface ModelBenchmarks {
+      readonly artificialAnalysis: AaModelBenchmarks;
+      readonly openRouter: OpenRouterModelBenchmarks;
+      readonly ket: Readonly<Record<string, KetBenchmark | undefined>>;
+      /** Value at a path below benchmarks, e.g. "artificialAnalysis.generic.intelligence"; undefined when missing. */
+      get(path: MetricPath): number | undefined;
+    }
+    interface ModelProperties {
+      readonly vision: boolean; readonly visionVideo: boolean; readonly document: boolean; readonly audio: boolean;
+      readonly thinking: boolean; readonly thinkingEffort: ReadonlyArray<ReasoningEffort>; readonly tools: boolean; readonly jsonSchema: boolean;
+      readonly contextWindow: number;
+      readonly artificialAnalysis: {
+        readonly openSource?: boolean; readonly creator?: string; readonly releaseDate?: string;
+        readonly parametersTotal?: number; readonly parametersActive?: number;
+        /** The creator's country (AA Pro); all false when unknown. */
+        readonly country: { readonly code?: string; readonly us: boolean; readonly china: boolean; readonly eu: boolean; readonly other: boolean };
+      };
+    }
+    /** Live provider stats of one endpoint (provider × model) from one source; leaves undefined when absent. */
+    interface ProviderMetrics {
+      readonly outputSpeed?: number; readonly ttftMs?: number; readonly latencyMs?: number; readonly uptime?: number; readonly errorRate?: number;
+      readonly priceInputPerMTok?: number; readonly priceOutputPerMTok?: number; readonly contextWindow?: number; readonly quantization?: string;
+      readonly samples?: number; readonly source: BenchmarkSource;
+    }
+    interface ProviderRef {
+      readonly slug: string; readonly apiType: AiApiType;
+      readonly measured: ProviderMetrics; readonly openRouter: ProviderMetrics; readonly artificialAnalysis: ProviderMetrics;
+      /** Per metric: Ket-measured with enough samples, else OpenRouter, else Artificial Analysis; price and context from the catalog (16 §13.5). */
+      readonly best: ProviderMetrics & { readonly sources: Readonly<Record<string, BenchmarkSource["name"]>> };
+    }
+    /** One target (provider endpoint) of a model or alias. `ref` pins exactly this target when returned from a pick hook. */
+    interface TargetRef { readonly ref: ModelRef; readonly provider: ProviderRef; readonly upstreamModel: string; readonly weight: number; readonly health: number }
+    /** An array with metric helpers. sortBy puts items without the value last; dir defaults to the metric's better direction. */
+    interface RankedList<T> extends ReadonlyArray<T> { sortBy(path: MetricPath, dir?: "asc" | "desc"): T[] }
+    interface SearchEngineInfo {
+      readonly slug: string; readonly kind: string; readonly label: string; readonly capabilities: ReadonlyArray<string>;
+      readonly measured: { readonly latencyMs?: number; readonly speed?: number; readonly successRate?: number; readonly costMicros?: number; readonly results?: number; readonly tokens?: number; readonly searches: number };
+      /** artificialAnalysis is always present and empty: AA publishes its search index on its website only. */
+      readonly benchmarks: { readonly artificialAnalysis: { readonly accuracy?: number; readonly costPerTask?: number; readonly timePerTaskMs?: number }; readonly ket: Readonly<Record<string, KetBenchmark | undefined>> };
+    }
+    /** The search engine pick (16 §14): a slug, an ordered chain, or either with disableFallbacks. */
+    type SearchEnginePick = string | ReadonlyArray<string> | { engine: string; disableFallbacks?: boolean } | { chain: ReadonlyArray<string>; disableFallbacks?: boolean } | undefined;
+    interface BenchmarksApi {
+      /** Items no other item beats on both metrics ("attractive quadrant"); items missing either value are left out. */
+      paretoFront<T>(items: ReadonlyArray<T>, x: MetricPath, y: MetricPath): T[];
+      /** A weighted blend of one provider metric over its sources, e.g. {measured: 0.7, openRouter: 0.3}. */
+      blend(target: TargetRef, metric: keyof ProviderMetrics, weights: Partial<Record<BenchmarkSource["name"], number>>): number | undefined;
+      readonly artificialAnalysis: {
+        /** Pareto front of the env's models (or `models`) on two paths relative to benchmarks.artificialAnalysis, e.g. ("generic.intelligence", "generic.costPerTask"). */
+        attractiveQuadrant(x: MetricPath, y: MetricPath, models?: ReadonlyArray<ModelRef>): ModelRef[];
+      };
     }
     /** Aliases that have a usageDescription, plus a prompt-ready rendering (alias, description, cost tier, latency tier, capabilities). */
     interface DecidingSet { readonly models: ReadonlyArray<ModelRef>; format(): string }
@@ -821,6 +918,14 @@ declare global {
       forDeciding(filter?: { aliases?: ReadonlyArray<ModelAlias>; tags?: ReadonlyArray<string>; requires?: ReadonlyArray<"tools" | "vision" | "reasoning"> }): DecidingSet;
       list(): ModelRef[];
       has(alias: string): boolean;
+      // Array helpers over list() (R-35, 16 §13.6; planned, #318); sort returns a new array.
+      sort(compare: (a: ModelRef, b: ModelRef) => number): ModelRef[];
+      sortBy(path: MetricPath, dir?: "asc" | "desc"): ModelRef[];
+      filter(pred: (m: ModelRef) => boolean): ModelRef[];
+      find(pred: (m: ModelRef) => boolean): ModelRef | undefined;
+      map<U>(fn: (m: ModelRef) => U): U[];
+      readonly length: number;
+      [Symbol.iterator](): Iterator<ModelRef>;
     }
     /** Callable: ctx.clients("server") returns the slug (throws KetError("unknown_client") on typos), so === works. */
     interface ClientRegistry { (slug: ClientSlug): ClientSlug; list(): ClientSlug[] }
@@ -1040,6 +1145,10 @@ declare global {
       logMode(mode: AiLogMode): void;
       /** What happens when the app's client disconnects mid-stream: "cancel" (default) or "drain" (OD-61, 04 §3.6). Effect ai.set_abort_behavior. */
       setAbortBehavior(b: "cancel" | "drain"): void;
+      /** Targets of the requested model or alias, with provider data (R-35, 16 §13.6; planned, #318). */
+      readonly targets: RankedList<TargetRef>;
+      /** Pareto fronts and blends over benchmark data (R-35; planned, #318). */
+      readonly benchmarks: BenchmarksApi;
     }
     interface BeforeSendContext extends AiRequestContext {
       readonly model: ModelRef;                         // chosen so far
@@ -1066,7 +1175,22 @@ declare global {
     }
     interface BudgetContext extends BaseContext { readonly budget: { readonly scope: "user" | "env" | "virtual_key"; readonly limitMicros: number; readonly spentMicros: number; readonly window: WindowUnit } }
     /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
-    type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;
+    type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias>
+      /** disableFallbacks (R-35, 16 §14; planned, #320): true = only the picked target(s), no retry on other targets; the request fails if they fail. */
+      | { model: ModelRef | ModelAlias; disableFallbacks?: boolean } | { chain: ReadonlyArray<ModelRef | ModelAlias>; disableFallbacks?: boolean } | undefined;
+    /** Response cache of utils.fetch (R-35, 16 §15). mode "ttl" (default when ttlMs is set) keeps the response ttlMs; mode "http" follows Cache-Control, Expires, ETag/Last-Modified revalidation, Vary and Age, capped by maxTtlMs. Every lifetime is capped at 7 days. */
+    interface FetchCacheOptions {
+      mode?: "ttl" | "http"; ttlMs?: number; maxTtlMs?: number;
+      /** Explicit cache key; required to cache a POST. Default key: method + final URL + the vary request headers. */
+      key?: string;
+      /** Request header names that are part of the key (in "http" mode the response Vary header adds more). */
+      vary?: ReadonlyArray<string>;
+      staleWhileRevalidateMs?: number; staleIfErrorMs?: number;
+      /** Share the entry with every script of the project in this env (default: this script only). */
+      shared?: boolean;
+      /** Cache even when the response says no-store or private. */
+      force?: boolean;
+    }
     /** ai.eval.score (04 §15.3): a `script` evaluator scoring an eval run item (runId, itemId) or a sampled live request (onlineEvalId, requestId). */
     interface EvalScoreContext extends BaseContext {
       readonly evaluator: { readonly id: string; readonly slug: string; readonly name: string; readonly config: Readonly<JsonObject> };
@@ -1148,6 +1272,8 @@ declare global {
       get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);
       get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);
       eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3
+      /** The env's models with benchmark data, outside AI request hooks; needs ai: ["decide"] (R-35, 16 §13.6; planned, #318). */
+      models(): ModelRegistry;
       /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */
       complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;
     }
@@ -1771,7 +1897,7 @@ declare global {
       app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };
       /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);
        *  global fetch() also works for plain URLs via the Egress entrypoint. */
-      fetch(url: string | SecretRef, init?: Omit<RequestInit, "headers"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;
+      fetch(url: string | SecretRef, init?: Omit<RequestInit, "headers" | "cache"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; "http" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: "http" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;
       /** Built on utils.fetch; multipart when files are present. */
       discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;
       slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;

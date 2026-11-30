@@ -173,6 +173,8 @@ Headers win over body fields. They are all optional.
 | `ket-on-client-abort` | — | `cancel` \| `drain` for this request (OD-61, §3.6). `sk` only; ignored for `vk` |
 | `ket-timeout-ms` | — | total deadline, capped by the alias config |
 | `ket-route` | — | debug: pin to a target `prv_…/upstream_model`. Needs `sk` and permission `ai:debug` |
+| — | `ket_search`, `tools[{type: "ket_search"}]` (Gemini `ketSearch`) | the Ket-managed web search tool or the provider's built-in search (`source`), R-34, 16 §4–§5 |
+| — | `ket_tools`, `tools[{type: "ket_tool", name}]` (Gemini `ketTool`) | opt in to script tool handlers that Ket runs in a tool loop, R-34, 16 §6.4 |
 
 Model naming in the `model` field (or Gemini path segment):
 - `<alias_slug>`, for example `cheaper`, `default`, `getUserHookedIntoProduct__smarterModel`. Resolves through the env alias mapping.
@@ -183,7 +185,7 @@ Model naming in the `model` field (or Gemini path segment):
 
 ### 2.3 Response headers
 
-`ket-request-id: air_…` (the same 128-bit value as the request's `req_` id, R-31; `x-request-id` and `traceresponse` as on every public response, 13 §12), `ket-conversation-id: cnv_…`, `ket-message-id: msg_…`, `ket-model: <alias>`, `ket-provider: <prv_…>`, `ket-upstream-model`, `ket-attempts: 1`, `ket-cache: miss|hit|bypass|semantic`, `ket-route-reason: alias|rule:<rtr_id>|hook|conversation|sticky|fallback`, and `ket-warning` (repeatable). Upstream rate-limit headers are passed through renamed `ket-upstream-ratelimit-*`. Our own limits use the IETF `ratelimit-*` names (01 §9.4).
+`ket-request-id: air_…` (the same 128-bit value as the request's `req_` id, R-31; `x-request-id` and `traceresponse` as on every public response, 13 §12), `ket-conversation-id: cnv_…`, `ket-message-id: msg_…`, `ket-model: <alias>`, `ket-provider: <prv_…>`, `ket-upstream-model`, `ket-attempts: 1`, `ket-cache: miss|hit|bypass|semantic`, `ket-route-reason: alias|rule:<rtr_id>|hook|conversation|sticky|fallback`, and `ket-warning` (repeatable); R-35 adds `ket-route-data: artificialanalysis, openrouter` when a routing decision used external benchmark or provider data (16 §13.6). Upstream rate-limit headers are passed through renamed `ket-upstream-ratelimit-*`. Our own limits use the IETF `ratelimit-*` names (01 §9.4).
 
 The response body keeps the upstream's `model` value, so clients see the real model. In OA-format bodies Ket adds OpenRouter-shaped usage fields (§8.5).
 
@@ -194,7 +196,7 @@ Errors before the first byte use the ingress format's native error envelope, so 
 - Anthropic: `{"type":"error","error":{"type":"rate_limit_error","message"},"ket":{"code","request_id"}}`
 - Gemini: `{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message","details":[{"@type":"ket.dev/ErrorInfo","code","request_id"}]}}`
 
-New AI codes, to add to 01 §9.2: `budget_exceeded` (402), `model_not_allowed` (403), `unknown_model` (404), `unsupported_feature` (400), `guardrail_blocked` (400), `no_healthy_target` (503), `upstream_timeout` (504), `context_length_exceeded` (400), `provider_auth_failed` (502), `provider_script_failed` (502, a `custom` conversion script errored or timed out, §4.4). As built (#73): also `upstream_error` (502, the provider could not be reached or broke a stream). As built (#162): also `invalid_model_variant` (400, an unknown variant suffix after a model that resolves, §25.1).
+New AI codes, to add to 01 §9.2: `budget_exceeded` (402), `model_not_allowed` (403), `unknown_model` (404), `unsupported_feature` (400), `guardrail_blocked` (400), `no_healthy_target` (503), `upstream_timeout` (504), `context_length_exceeded` (400), `provider_auth_failed` (502), `provider_script_failed` (502, a `custom` conversion script errored or timed out, §4.4). As built (#73): also `upstream_error` (502, the provider could not be reached or broke a stream). As built (#162): also `invalid_model_variant` (400, an unknown variant suffix after a model that resolves, §25.1). R-34: also `tool_failed` (502, a Ket tool handler failed with `onError: "request"`, 16 §6.1).
 
 Decided
 - Raw `provider/model` access is a per-model, per-env dashboard toggle, default off (OD-57).
@@ -584,7 +586,7 @@ Every stage appends to `route_trace` (a list of `{stage, decision, us}`). It is 
 
 - It is invoked only when the env has an active deployment for the hook (ETS bitmap).
 - The ctx is built from data already in memory. `ctx.user.id`/`appId` are derived synchronously from headers (02 §8.1); `ctx.user.props` comes from the profile cache with a ≤ 5 ms prefetch wait (03 `HookOptions.prefetch.props`, default on for `ai.onRequest.*`); `ctx.user` is null only when the request names no user. Full `messages` are included only if the hook declares `needs: ["messages"]`. Otherwise only `lastUserMessage` (truncated to 4 KB) and summary fields are sent. This keeps the invoke body ≤ 16 KB.
-- The return value is a ModelRef, a ModelRef array (fallback chain), or `undefined` (keep the current choice).
+- The return value is a ModelRef, a ModelRef array (fallback chain), or `undefined` (keep the current choice). R-35 adds `{model | chain, disableFallbacks}` and fixes the chain semantics with weights, breakers and the R-27 cache (16 §14); the ctx carries benchmark and provider data (16 §13.6).
 - Effects returned (`ai.set_params`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `ai.conversation.*`) are applied in order after the return value.
 - Deadline: the hook's `timeoutMs` (default 50 ms, max 500 ms; **default 400 ms, max 1000 ms when the script declares `capabilities({ai:["decide"]})`**, set at manifest extraction, 03 §6.2; the deploy diff shows the TTFT cost). On timeout or error the hook fails open (the choice from stage 3 stands), the row records `hook_status=timeout|error`, and the circuit breaker opens after 5 consecutive failures for 30 s.
 
@@ -1987,3 +1989,7 @@ Added (Milestone D, #170; the §25.5 spec text lives on master):
 - **Per-target checks** (`Ket.AI.Translate.accepts?/3`, translated requests): the egress format (audio and video only OpenAI Chat and Gemini), the matrix flags `audio_input`, `video_input` (on for Gemini, OpenRouter and generic OpenAI-compatible servers, off for OpenAI `gpt-*` / `o*`), `file_input`, and the catalog row's `audio`, `video` (new capability; the OpenRouter sync maps the `video` input modality) and `pdf` capabilities, unchecked when the model has no row. OpenRouter takes files for every model. Passthrough requests are left to the provider.
 - **Strict vs fallback.** A part the target cannot take is `400 unsupported_feature` in strict mode (documents: the message names `plugins: [{"id": "file-parser"}]`); in lenient mode the proxy adds the `file-parser` plugin (`pdf-text`) when the target has no file input, so base64 documents arrive as text, and what remains is dropped with `ket-warning: dropped=audio_input | video_input | file_input`. Provider file ids of audio and video are refused across formats like those of images and documents; shortcut: Ket's own file ids (`/ai/v1/files`) resolve with #166.
 - **Fixtures.** Golden request cases `server/test/fixtures/ai/translate/request/{oa_chat/video, oa_chat/audio_caps, oa_chat/file_no_input, oa_chat/file_no_input_lenient, gm_gen/video, gm_gen/video_lenient, gm_gen/audio_file, an_msg/documents}.json` (a case may give a target `capabilities`); the proxy fallback runs against `bench/mock-provider` (`KetWeb.AIMultimodalTest`).
+
+## 26. Search engines, Ket-managed tools, tool-call hooks and benchmark routing (R-34, R-35)
+
+Specified in `16-ai-search-and-tools.md`, which wins over this file where they disagree: the search engine registry grows to sixteen kinds plus script-registered engines with one result model, an engine chain and per-kind prices (16 §3, replacing the five kinds and the `custom` shortcut of §25.2); provider built-in search moves to a catalog capability `native_search` and is available to scripts (16 §4); `ket_search` and Ket tool handlers run in a tool loop with stitched streaming and per-round accounting (16 §5–§8); routing reads Artificial Analysis, OpenRouter, Ket eval and Ket-measured data, including routing-rule variables and `order_by` (16 §13); pick hooks return fallback chains with `disableFallbacks` (16 §14); the OpenRouter catalog sync gets interval, cron or manual schedules (16 §13.3). Roadmap track J (#300–#324).
