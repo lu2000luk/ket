@@ -35,6 +35,10 @@ defmodule Ket.Analytics.Doris.Compat do
                    quantilesStateIf quantilesIfState groupArray groupUniqArray groupArraySorted windowFunnel topK),
                 &{&1, true}
               )
+  @zone "__ket_tz"
+  # a zone/2 marker (recursive balanced group), with a calendar step after it
+  @zoned ~r/__ket_tz(\((?:[^()]++|(?1))*\))(?:\s*([+-])\s*INTERVAL\s+(\d+|\x01\d+\x02)\s+(DAY|WEEK|MONTH|QUARTER|YEAR)S?\b)?/i
+  @calendar_steps ~w(addDays addWeeks addMonths addYears subtractDays subtractWeeks subtractMonths subtractYears)
   @lits :ket_doris_compat_lits
   @seq :ket_doris_compat_seq
   @mask ~r/'(?:[^'\\]|\\.|'')*'|`(?:[^`\\]|\\.|``)*`|"(?:[^"\\]|\\.|"")*"|--[^\n]*|\/\*.*?\*\/|\{\w+:[^{}]+\}/s
@@ -51,7 +55,7 @@ defmodule Ket.Analytics.Doris.Compat do
     Process.put(@seq, 0)
 
     try do
-      masked |> level() |> unmask()
+      masked |> level() |> zones() |> unmask()
     after
       Process.delete(@lits)
       Process.delete(@seq)
@@ -81,7 +85,8 @@ defmodule Ket.Analytics.Doris.Compat do
   def unsupported(sql) do
     {masked, _} = mask(sql)
 
-    ~r/(?<![\w.])([a-z]+[A-Z][A-Za-z0-9]*)\s*\(/
+    # ket_canon: the ClickHouse canonical-id function, Doris has no stand-in yet (#198)
+    ~r/(?<![\w.])([a-z]+[A-Z][A-Za-z0-9]*|ket_canon)\s*\(/
     |> Regex.scan(masked, capture: :all_but_first)
     |> List.flatten()
     |> Enum.uniq()
@@ -296,7 +301,9 @@ defmodule Ket.Analytics.Doris.Compat do
   `keys` value, ordered by keys and col (ClickHouse `ORDER BY keys, col WITH FILL FROM from TO to STEP INTERVAL 1
   unit`); an added row has `defaults` (`[{column, sql}]`, NULL kept as is). Days and longer step in the local
   calendar of the `tz` param. shortcut: a key group exists only when the body has a row for it (ClickHouse fills an
-  empty input with the default key); every Ket fill reads at least one row per group it shows.
+  empty input with the default key); every Ket fill reads at least one row per group it shows. shortcut: body rows
+  outside [from, to) are dropped (ClickHouse keeps them); every Ket compiler reads only that range (`ts >= from_ts
+  AND ts < to_ts`, lifecycle filters `x >= from_fill`). Upgrade to a UNION of the out-of-grid rows if one does not.
   """
   @spec fill(String.t(), [String.t()], String.t(), String.t(), [{String.t(), String.t()}], tuple) ::
           String.t()
@@ -911,8 +918,8 @@ defmodule Ket.Analytics.Doris.Compat do
 
   defp zoned(x, t, tz) do
     if local_value?(x) and str_value(tz) != "UTC",
-      do: utc(cast(x, t), tz),
-      else: cast(x, t)
+      do: zone(utc(cast(x, t), tz), tz),
+      else: zone(cast(x, t), tz)
   end
 
   # a DATE (to_date …) or text (a String parameter, a string literal): a wall clock, not an instant
@@ -930,16 +937,63 @@ defmodule Ket.Analytics.Doris.Compat do
   # ---- time (instants are UTC DATETIMEs; tz is applied around the calendar step) ----
 
   @doc false
-  def local(x, nil), do: x
+  # without a tz argument, a zoned value (`zone/2`) reads its own zone's clock
+  def local(x, nil) do
+    case peel(x, nil) do
+      {_, nil} -> x
+      {v, tz} -> local(v, tz)
+    end
+  end
+
   def local(x, tz), do: "convert_tz(#{x}, 'UTC', #{tz})"
 
   @doc false
   def utc(x, nil), do: x
   def utc(x, tz), do: "convert_tz(#{x}, #{tz}, 'UTC')"
 
-  @doc "The UTC instant of the start of `x`'s local `unit` (`day`, `week` (ISO Monday), `month`, …) in `tz`."
+  @doc """
+  `x` as a value of zone `tz` (ClickHouse `DateTime('tz')`): it is the UTC instant, but `+`/`-` `INTERVAL n` of a
+  day or longer and `addDays`/`subtractMonths`/… step `tz`'s calendar, and a call without a tz argument
+  (`toHour(x)`, `toStartOfDay(x)`) reads `tz`'s clock. `rewrite/1` resolves the marker after the function rewrite
+  (`zones/1`); text outside `rewrite/1` must not hold one.
+  """
+  @spec zone(String.t(), String.t() | nil) :: String.t()
+  def zone(x, nil), do: x
+
+  def zone(x, tz) do
+    if str_value(tz) == "UTC" or String.trim(tz) == "'UTC'", do: x, else: "#{@zone}(#{x}, #{tz})"
+  end
+
+  # {value, tz} of a zoned value when no tz argument was given
+  defp peel(x, nil) do
+    with [@zone, {"(", inner, ")"}, ""] <- items(String.trim(x)),
+         [v, tz] <- args(inner) do
+      {v, tz}
+    else
+      _ -> {x, nil}
+    end
+  end
+
+  defp peel(x, tz), do: {x, tz}
+
+  # calendar steps on zoned values in their zone, then every remaining marker is the plain UTC instant
+  defp zones(text) do
+    Regex.replace(@zoned, text, fn _, group, op, n, unit ->
+      [v, tz] = group |> binary_part(1, byte_size(group) - 2) |> args()
+      v = zones(v)
+
+      if op == "",
+        do: v,
+        else: utc("(#{local(v, tz)} #{op} INTERVAL #{n} #{String.upcase(unit)})", tz)
+    end)
+  end
+
+  @doc "The UTC instant of the start of `x`'s local `unit` (`day`, `week` (ISO Monday), `month`, …) in `tz`, zoned."
   @spec bucket_start(String.t(), String.t(), String.t() | nil) :: String.t()
-  def bucket_start(x, unit, tz), do: utc("date_trunc(#{local(x, tz)}, '#{unit}')", tz)
+  def bucket_start(x, unit, tz) do
+    {x, tz} = peel(x, tz)
+    zone(utc("date_trunc(#{local(x, tz)}, '#{unit}')", tz), tz)
+  end
 
   @units %{
     "SECOND" => 1,
@@ -955,6 +1009,8 @@ defmodule Ket.Analytics.Doris.Compat do
   end
 
   defp start_of_interval(x, {n, u}, tz) do
+    {x, tz} = peel(x, tz)
+
     cond do
       secs = @units[u] ->
         "from_second(floor(unix_timestamp(#{x}) / #{n * secs}) * #{n * secs})"
@@ -963,7 +1019,7 @@ defmodule Ket.Analytics.Doris.Compat do
         bucket_start(x, String.downcase(u), tz)
 
       true ->
-        utc("#{String.downcase(u)}_floor(#{local(x, tz)}, #{n})", tz)
+        zone(utc("#{String.downcase(u)}_floor(#{local(x, tz)}, #{n})", tz), tz)
     end
   end
 
@@ -987,6 +1043,8 @@ defmodule Ket.Analytics.Doris.Compat do
 
   # ClickHouse formatDateTime: %z (the zone offset) has no MySQL code, so it is computed
   defp format_datetime(t, fmt, tz) do
+    {t, tz} = peel(t, tz)
+
     case str_value(fmt) do
       nil ->
         "date_format(#{local(t, tz)}, #{fmt})"
@@ -1211,14 +1269,14 @@ defmodule Ket.Analytics.Doris.Compat do
   end
 
   def fun(n, [x, tz | _], nil) when n in ["toDate", "toDate32"], do: "to_date(#{local(x, tz)})"
-  def fun(n, [x], nil) when n in ["toDate", "toDate32"], do: "to_date(#{x})"
+  def fun(n, [x], nil) when n in ["toDate", "toDate32"], do: "to_date(#{local(x, nil)})"
 
   # a date or a text in a zone is that zone's wall clock (ClickHouse parses it in the target zone); an instant stays
   def fun("toDateTime", [x, tz], nil), do: zoned(x, "DATETIME", tz)
   def fun("toDateTime", [x | _], nil), do: cast(x, "DATETIME")
   def fun("toDateTime64", [x, _p, tz], nil), do: zoned(x, "DATETIME(3)", tz)
   def fun("toDateTime64", [x | _], nil), do: cast(x, "DATETIME(3)")
-  def fun("toTimeZone", [x, _tz], nil), do: x
+  def fun("toTimeZone", [x, tz], nil), do: x |> peel(nil) |> elem(0) |> zone(tz)
   def fun("fromUnixTimestamp64Milli", [x | _], nil), do: "from_millisecond(#{x})"
   def fun("toUnixTimestamp64Milli", [x], nil), do: "cast(unix_timestamp(#{x}) * 1000 AS BIGINT)"
   def fun("toUnixTimestamp", [x | _], nil), do: "cast(unix_timestamp(#{x}) AS BIGINT)"
@@ -1238,10 +1296,12 @@ defmodule Ket.Analytics.Doris.Compat do
         [m, tz] -> {String.trim(m), tz}
       end
 
+    {x, tz} = peel(x, tz)
+
     # mode 0 (ClickHouse's default) weeks start on Sunday, odd modes on Monday
     if mode in ["1", "3"],
       do: bucket_start(x, "week", tz),
-      else: utc("days_sub(date_trunc(days_add(#{local(x, tz)}, 1), 'week'), 1)", tz)
+      else: zone(utc("days_sub(date_trunc(days_add(#{local(x, tz)}, 1), 'week'), 1)", tz), tz)
   end
 
   def fun("toStartOfInterval", [x, i | rest], nil) do
@@ -1422,6 +1482,14 @@ defmodule Ket.Analytics.Doris.Compat do
 
   def fun("windowFunnel", conds, [w | _]), do: D.window_funnel(w, hd(conds), tl(conds))
   def fun("topK", [x], [n]), do: "topn_array(#{x}, #{n})"
+
+  # a calendar step on a zoned value steps its zone's calendar
+  def fun(name, [x, n], nil) when name in @calendar_steps do
+    case peel(x, nil) do
+      {_, nil} -> "#{@rename[name]}(#{x}, #{n})"
+      {v, tz} -> zone(utc("#{@rename[name]}(#{local(v, tz)}, #{n})", tz), tz)
+    end
+  end
 
   def fun(name, args, nil) when is_map_key(@rename, name),
     do: "#{@rename[name]}(#{Enum.join(args, ", ")})"

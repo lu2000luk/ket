@@ -57,7 +57,7 @@ SELECT coalesce(o.to_user_id, u.user_id) AS user_id,
 FROM {database}.users AS u
 LEFT JOIN {database}.user_overrides_map AS o ON o.env_id = '{env_id}' AND o.from_user_id = u.user_id
 WHERE u.env_id = '{env_id}'
-GROUP BY user_id;
+GROUP BY coalesce(o.to_user_id, u.user_id);
 
 -- value is the JSON-encoded value (02 §9.2)
 CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_properties_latest AS
@@ -67,7 +67,7 @@ SELECT coalesce(o.to_user_id, p.user_id) AS user_id,
 FROM (SELECT * FROM {database}.user_properties WHERE is_deleted = 0) AS p
 LEFT JOIN {database}.user_overrides_map AS o ON o.env_id = '{env_id}' AND o.from_user_id = p.user_id
 WHERE p.env_id = '{env_id}'
-GROUP BY user_id, `key`;
+GROUP BY coalesce(o.to_user_id, p.user_id), `key`;
 
 CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_kv_latest AS
 SELECT coalesce(o.to_user_id, k.user_id) AS user_id,
@@ -75,7 +75,7 @@ SELECT coalesce(o.to_user_id, k.user_id) AS user_id,
 FROM {database}.user_kv_changes AS k
 LEFT JOIN {database}.user_overrides_map AS o ON o.env_id = '{env_id}' AND o.from_user_id = k.user_id
 WHERE k.env_id = '{env_id}'
-GROUP BY user_id, `key`;
+GROUP BY coalesce(o.to_user_id, k.user_id), `key`;
 
 -- 02 §7.4 derived columns: duration (s), duration_ms, bounce
 CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.sessions AS
@@ -117,7 +117,7 @@ SELECT coalesce(o.to_user_id, c.user_id) AS user_id,
 FROM {database}.user_event_counts AS c
 LEFT JOIN {database}.user_overrides_map AS o ON o.env_id = '{env_id}' AND o.from_user_id = c.user_id
 WHERE c.env_id = '{env_id}'
-GROUP BY user_id, event, day;
+GROUP BY coalesce(o.to_user_id, c.user_id), event, day;
 
 CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_devices AS
 SELECT coalesce(o.to_user_id, d.user_id) AS user_id,
@@ -130,7 +130,7 @@ SELECT coalesce(o.to_user_id, d.user_id) AS user_id,
 FROM {database}.user_devices AS d
 LEFT JOIN {database}.user_overrides_map AS o ON o.env_id = '{env_id}' AND o.from_user_id = d.user_id
 WHERE d.env_id = '{env_id}'
-GROUP BY user_id, device_id;
+GROUP BY coalesce(o.to_user_id, d.user_id), device_id;
 
 -- latest group property per (type index, group, key); value is JSON-encoded
 CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.groups AS
@@ -218,7 +218,7 @@ SELECT x.flag_key AS flag_key, x.day AS day,
 FROM {database}.flag_exposures AS x
 LEFT JOIN {database}.user_overrides_map AS o ON o.env_id = '{env_id}' AND o.from_user_id = x.user_id
 WHERE x.env_id = '{env_id}'
-GROUP BY flag_key, day, user_id, variant;
+GROUP BY flag_key, day, coalesce(o.to_user_id, x.user_id), variant;
 
 -- click points exploded from $heatmap events (02 §10.3 heatmaps, §10.7.1)
 CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.heatmap_points AS

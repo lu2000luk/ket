@@ -368,12 +368,22 @@ defmodule Ket.Analytics.Doris do
 
   @impl true
   def query({sql, params}, opts) do
-    sql = if opts[:raw], do: Compat.top_aliases(sql), else: Compat.rewrite(sql)
-
-    case if(opts[:raw], do: [], else: Compat.unsupported(sql)) do
-      [] -> run_query(sql, params, opts)
+    with {:ok, sql} <- to_doris(sql, opts[:raw]),
+         [] <- if(opts[:raw], do: [], else: Compat.unsupported(sql)) do
+      run_query(sql, params, opts)
+    else
+      {:error, _} = error -> error
       names -> {:error, missing(names)}
     end
+  end
+
+  # the rewrite parses brackets and clauses: text it cannot read is the caller's error, not a crash
+  defp to_doris(sql, raw) do
+    {:ok, if(raw, do: Compat.top_aliases(sql), else: Compat.rewrite(sql))}
+  rescue
+    _ in [ArgumentError, MatchError] ->
+      {:error,
+       %Error{kind: :failed, code: "invalid_input", message: "the statement could not be parsed"}}
   end
 
   defp missing(names),

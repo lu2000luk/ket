@@ -203,10 +203,11 @@ defmodule Ket.Analytics.Dialect.Doris do
   end
 
   @impl true
-  def count_if(c), do: "sum(CASE WHEN #{c} THEN 1 ELSE 0 END)"
+  # coalesce: ClickHouse gives 0 on an empty set
+  def count_if(c), do: "coalesce(sum(CASE WHEN #{c} THEN 1 ELSE 0 END), 0)"
 
   @impl true
-  def sum_if(x, c), do: "sum(CASE WHEN #{c} THEN #{x} END)"
+  def sum_if(x, c), do: "coalesce(sum(CASE WHEN #{c} THEN #{x} END), 0)"
 
   @impl true
   def group_list(x), do: "collect_list(#{x})"

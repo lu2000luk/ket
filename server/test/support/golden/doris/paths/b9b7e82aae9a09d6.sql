@@ -1,3 +1,4 @@
+-- no Doris equivalent: ket_canon
 SELECT k, lvl, s, d, cast(sum(c) AS BIGINT) AS cnt, cast(sum(dc) AS BIGINT) AS dc FROM (
   SELECT k, lvl, if(rk <= 3, src, '$other') AS s, if(rk <= 3 OR k = 0, dst, '$other') AS d, c, dc
   FROM (
@@ -21,7 +22,7 @@ SELECT k, lvl, s, d, cast(sum(c) AS BIGINT) AS cnt, cast(sum(dc) AS BIGINT) AS d
                       SELECT cast(cast(unix_timestamp(ts) * 1000 AS BIGINT) AS BIGINT) AS t, session_id, if(session_id = '00000000-0000-0000-0000-000000000000', ket_canon(user_id), '00000000-0000-0000-0000-000000000000') AS u, CASE WHEN event = '$pageview' THEN concat('p:', pathname) WHEN event = '$screen' THEN concat('s:', cast(screen_name AS STRING)) ELSE concat('e:', cast(event AS STRING)) END AS lbl
                       FROM ket.events
                       WHERE env_id = {env:UUID}
-                    AND ts >= (cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 7), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
+                    AND ts >= (cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 7), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
                     AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND))
                     AND is_bot = 0
                     ) AS _ket_d1

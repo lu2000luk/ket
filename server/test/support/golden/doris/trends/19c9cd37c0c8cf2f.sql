@@ -6,20 +6,20 @@ FROM (
   FROM ket.events
   WHERE env_id = {env:UUID}
     AND event = {p0:String}
-    AND ts >= (cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
+    AND ts >= (cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
     AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND))
     AND is_bot = 0
   GROUP BY bd, b
 
   ) AS _ket_d1) AS _ket_fk) AS k
-  CROSS JOIN (SELECT b FROM (SELECT convert_tz(days_add(convert_tz((convert_tz(date_trunc(convert_tz((cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC')), 'UTC', {tz:String}), _ket_i), {tz:String}, 'UTC') AS b FROM (SELECT 1) AS _ket_one LATERAL VIEW explode(array_range(0, timestampdiff(DAY, convert_tz((convert_tz(date_trunc(convert_tz((cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC')), 'UTC', {tz:String}), convert_tz((cast((least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) + INTERVAL 999 MILLISECOND AS DATETIME)), 'UTC', {tz:String})) + 1)) _ket_g AS _ket_i) AS _ket_gr WHERE b < (cast((least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) + INTERVAL 999 MILLISECOND AS DATETIME))) AS g
+  CROSS JOIN (SELECT b FROM (SELECT convert_tz(days_add(convert_tz((convert_tz(date_trunc(convert_tz((cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC')), 'UTC', {tz:String}), _ket_i), {tz:String}, 'UTC') AS b FROM (SELECT 1) AS _ket_one LATERAL VIEW explode(array_range(0, timestampdiff(DAY, convert_tz((convert_tz(date_trunc(convert_tz((cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3))), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC')), 'UTC', {tz:String}), convert_tz((cast((least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) + INTERVAL 999 MILLISECOND AS DATETIME)), 'UTC', {tz:String})) + 1)) _ket_g AS _ket_i) AS _ket_gr WHERE b < (cast((least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND)) + INTERVAL 999 MILLISECOND AS DATETIME))) AS g
   LEFT JOIN (
   SELECT s, bd, b, v FROM (
   SELECT cast(0 AS TINYINT) AS s, '' AS bd, convert_tz(date_trunc(convert_tz(ts, 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS b, cast(count(*) AS DOUBLE) AS v
   FROM ket.events
   WHERE env_id = {env:UUID}
     AND event = {p0:String}
-    AND ts >= (cast(convert_tz(date_trunc(convert_tz(days_sub((from_millisecond({now:Int64})), 30), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
+    AND ts >= (cast(convert_tz(date_trunc(convert_tz(convert_tz(days_sub(convert_tz((from_millisecond({now:Int64})), 'UTC', {tz:String}), 30), {tz:String}, 'UTC'), 'UTC', {tz:String}), 'day'), {tz:String}, 'UTC') AS DATETIME(3)))
     AND ts < (least((from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND, (from_millisecond({now:Int64})) + INTERVAL 1 MILLISECOND))
     AND is_bot = 0
   GROUP BY bd, b

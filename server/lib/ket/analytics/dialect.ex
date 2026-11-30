@@ -105,6 +105,9 @@ defmodule Ket.Analytics.Dialect do
   @doc "`sql` as `dialect` runs it (`rewrite/1` when the dialect has one)."
   @spec rewrite(module, iodata) :: iodata
   def rewrite(dialect, sql) do
-    if function_exported?(dialect, :rewrite, 1), do: dialect.rewrite(sql), else: sql
+    # ensure_loaded: dev/test load modules lazily, so an unloaded dialect would look rewrite-less
+    if Code.ensure_loaded?(dialect) and function_exported?(dialect, :rewrite, 1),
+      do: dialect.rewrite(sql),
+      else: sql
   end
 end
