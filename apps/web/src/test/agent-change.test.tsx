@@ -1,4 +1,4 @@
-// Quality pass, "agents' changes are visible" (07 §5.13): the "Changed by the agent" line on an object's page from
+// Quality pass, "agents' changes are visible" (07 §5.13): the "... by the agent" line on an object's page from
 // `agent.changes_get`: summary and relative time, the before/after table behind "Show changes", the run link, a
 // per-member dismiss, and the line going away when someone else edits the object.
 import { waitFor, within } from "@testing-library/react";
@@ -80,7 +80,7 @@ describe("agent change line", () => {
     const a = api();
     const { findByRole, user } = renderRoute("/acme/app/staging/flags/new-ui", { api: a });
     const line = await findByRole("region", { name: "Agent change" });
-    expect(line.textContent).toContain("Changed by the agent");
+    expect(line.textContent).toContain("by the agent");
     expect(line.textContent).toContain("Roll new-ui out to half of users");
     expect(a.calls.find((c) => c.name === "agent.changes_get")?.input).toEqual({
       env_id: "env_staging",

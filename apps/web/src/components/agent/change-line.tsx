@@ -71,10 +71,11 @@ export function AgentChangeLine({
       <div className="flex min-h-9 min-w-0 items-center gap-2 py-1 ps-3 pe-1">
         <Sparkles aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <p className="min-w-0 flex-1 text-body break-words">
+          {/* the summary leads ("Changed rollout"), so the line never says "Changed" twice */}
+          {c.summary}{" "}
           <span className="text-muted-foreground">
-            {t("agent.change_by")} <Ago iso={c.at} /> —{" "}
+            · {t("agent.change_by")} <Ago iso={c.at} />
           </span>
-          {c.summary}
         </p>
         {c.changes.length > 0 && (
           <Button

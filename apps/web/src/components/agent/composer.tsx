@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Tip } from "@/components/ui/tooltip";
 import {
   type AgentSettings,
   type ModelMode,
@@ -126,14 +127,16 @@ export function Composer({
           <span className="inline-flex h-6 max-w-full items-center gap-1 rounded-md border bg-muted ps-1.5 text-meta">
             <MapPin aria-hidden className="size-3 shrink-0 text-muted-foreground" />
             <span className="min-w-0 truncate">{t("agent.context", { route: context.route })}</span>
-            <button
-              type="button"
-              aria-label={t("agent.context_remove")}
-              className="flex h-full items-center rounded-e-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => setWithContext(false)}
-            >
-              <X aria-hidden className="size-3" />
-            </button>
+            <Tip label={t("agent.context_remove")}>
+              <button
+                type="button"
+                aria-label={t("agent.context_remove")}
+                className="flex h-full items-center rounded-e-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => setWithContext(false)}
+              >
+                <X aria-hidden className="size-3" />
+              </button>
+            </Tip>
           </span>
         </div>
       )}

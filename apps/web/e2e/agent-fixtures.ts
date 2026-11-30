@@ -689,14 +689,14 @@ export const AGENT_CHANGE_SHOTS: Shot[] = [
     name: "flag",
     route: "/acme/app/staging/flags/checkout-v2",
     ops: flagOps,
-    waitFor: "Changed by the agent",
+    waitFor: "by the agent",
   },
   {
     area: "agent-change",
     name: "flag-open",
     route: "/acme/app/staging/flags/checkout-v2",
     ops: flagOps,
-    waitFor: "Changed by the agent",
+    waitFor: "by the agent",
     click: ["Show changes"],
   },
   {
@@ -716,6 +716,6 @@ export const AGENT_CHANGE_SHOTS: Shot[] = [
         },
       },
     },
-    waitFor: "Changed by the agent",
+    waitFor: "by the agent",
   },
 ];
