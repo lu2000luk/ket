@@ -441,7 +441,7 @@ describe("invocations: one view", () => {
         capture: { ctx: { user: "u_ctx" }, output: { result: { delivered: "yes_result" } } },
       }),
     });
-    const { findByRole, findByText, getByRole, queryByRole, user } = renderRoute(
+    const { findAllByText, findByRole, findByText, getByRole, queryByRole, user } = renderRoute(
       "/acme/app/production/scripts/hello/invocations?slow=1s&hook=crash.report",
       { api: a },
     );
@@ -463,8 +463,8 @@ describe("invocations: one view", () => {
     expect(await findByText("sent")).toBeTruthy();
     // a line opens its run's drawer: ctx and result of the capture
     await user.click(getByRole("button", { name: "inv_1" }));
-    expect(await findByText(/u_ctx/)).toBeTruthy();
-    expect(await findByText(/yes_result/)).toBeTruthy();
+    expect((await findAllByText(/u_ctx/)).length).toBeGreaterThan(0);
+    expect((await findAllByText(/yes_result/)).length).toBeGreaterThan(0);
   });
 
   it("Live is a pressed streaming button", async () => {

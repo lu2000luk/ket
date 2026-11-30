@@ -12,6 +12,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { renderMarkdown } from "@/components/git/highlight";
 import { StatusBadge, type Tone } from "@/components/status-badge";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import {
   type AgentRun,
   formatMicros,
@@ -190,8 +191,18 @@ export function AgentMarkdown({ text }: { text: string }) {
 const show = (v: unknown) =>
   v === null || v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v, null, 2);
 
-/** A pretty-printed JSON value in mono, scrolling inside its box. */
+/** A value in a table cell: objects and arrays as a collapsed tree, the rest as text. */
+const Cell = ({ v, label }: { v: unknown; label: string }) =>
+  v !== null && typeof v === "object" ? (
+    <JsonInspector value={v} label={label} framed={false} />
+  ) : (
+    show(v)
+  );
+
+/** A JSON value as a tree (text as text), scrolling inside its box. */
 export function JsonBlock({ value, className }: { value: unknown; className?: string }) {
+  if (value !== null && typeof value === "object")
+    return <JsonInspector value={value} label={t("agent.tool_result")} className={className} />;
   return (
     <pre
       className={cn(
@@ -274,13 +285,13 @@ export function ChangeTable({ changes }: { changes: Change[] }) {
               <td className="px-3 py-2">
                 <span className="whitespace-pre-wrap break-all font-mono text-destructive-foreground text-mono">
                   <span aria-hidden>− </span>
-                  {show(c.before)}
+                  <Cell v={c.before} label={`${c.field} ${t("agent.diff_before")}`} />
                 </span>
               </td>
               <td className="px-3 py-2">
                 <span className="whitespace-pre-wrap break-all font-mono text-mono text-success-foreground">
                   <span aria-hidden>+ </span>
-                  {show(c.after)}
+                  <Cell v={c.after} label={`${c.field} ${t("agent.diff_after")}`} />
                 </span>
               </td>
             </tr>
@@ -302,7 +313,9 @@ export function InputTable({ input }: { input: Record<string, unknown> }) {
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="truncate font-mono text-mono text-muted-foreground">{k}</dt>
-          <dd className="min-w-0 whitespace-pre-wrap break-all font-mono text-mono">{show(v)}</dd>
+          <dd className="min-w-0 whitespace-pre-wrap break-all font-mono text-mono">
+            <Cell v={v} label={k} />
+          </dd>
         </div>
       ))}
     </dl>

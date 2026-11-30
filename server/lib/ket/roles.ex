@@ -3,14 +3,23 @@ defmodule Ket.Roles do
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
   use Boundary,
-    deps: [Ket.AI, Ket.Crashes, Ket.Flags, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV],
+    deps: [
+      Ket.AI,
+      Ket.Cluster,
+      Ket.Crashes,
+      Ket.Flags,
+      Ket.Shard,
+      Ket.Scripts,
+      Ket.Ingest,
+      Ket.UserKV
+    ],
     exports: []
 
   alias Ket.AI.Budgets.Global
   alias Ket.AI.Cache
   alias Ket.Crashes.Pipeline
   alias Ket.Crashes.Symbolizer
-  alias Ket.Roles.Keeper
+  alias Ket.Roles.{Keeper, Member}
 
   alias Ket.Ingest.{Geo, UA, WAL}
   alias Ket.Scripts.{Dispatch, Runtime}
@@ -97,11 +106,17 @@ defmodule Ket.Roles do
 
   # the ket-symbolizer sidecar (06 §2.5.2)
   defp children(:jobs),
-    do:
-      if(Symbolizer.enabled?(),
-        do: [{Symbolizer.Supervisor, []}],
-        else: []
-      )
+    do: [
+      {Member, :jobs}
+      | if(Symbolizer.enabled?(),
+          do: [{Symbolizer.Supervisor, []}],
+          else: []
+        )
+    ]
+
+  # api and query serve from the shared endpoint and Repo: the member is their whole subtree, so the role shows as
+  # running in `Ket.Cluster` (admin.status, the per-node rate limit shares) while this node runs it
+  defp children(role) when role in [:api, :query], do: [{Member, role}]
 
   defp children(:scripts) do
     boot = Application.get_env(:ket, :boot, [])
@@ -122,6 +137,7 @@ defmodule Ket.Roles do
     global = if Global.url(), do: [Global], else: []
 
     [
+      {Member, :ai},
       Ket.AI.Snapshot,
       Ket.AI.Conns,
       Ket.AI.PromptCache,

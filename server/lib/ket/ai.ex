@@ -113,6 +113,7 @@ defmodule Ket.AI do
       CacheReport.Stream,
       Capture,
       Catalog,
+      Catalog.ModelsDev,
       CatalogEntry,
       CatalogOverride,
       Conns,

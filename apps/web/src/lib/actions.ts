@@ -26,6 +26,9 @@ export const ACTIONS: Action[] = [
   { id: "save", label: "editor.save_hint", keys: ["Mod", "S"], local: true },
   // bound by AgentProvider (components/agent/panel.tsx), which owns the panel state
   { id: "agent", label: "agent.toggle", keys: ["Mod", "J"], local: true },
+  // bound by the focused row of a JSON inspector (components/ui/json-inspector.tsx)
+  { id: "json:copy", label: "json.copy_value", keys: ["C"], local: true },
+  { id: "json:path", label: "json.copy_path", keys: ["P"], local: true },
   { id: "go:/", label: "nav.overview", keys: ["G", "H"] },
   ...NAV_ITEMS.filter((i) => i.key).map((i) => ({
     id: `go:${i.to}`,

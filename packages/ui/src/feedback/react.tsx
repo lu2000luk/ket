@@ -7,10 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { type Look, mergeLook } from "../look.ts";
 import { strings } from "./i18n.ts";
 import type { FeedbackClient } from "./types.ts";
 import type { FeedbackWidget, OpenOptions, WidgetOptions } from "./widget.ts";
 
+export type { Look } from "../look.ts";
 export type { FeedbackClient, FeedbackInput, FeedbackResult, SentimentOption } from "./types.ts";
 export type { OpenOptions, WidgetOptions } from "./widget.ts";
 
@@ -73,6 +75,8 @@ export interface FeedbackButtonProps extends ButtonHTMLAttributes<HTMLButtonElem
   client: FeedbackClient;
   /** Widget options (locale, kinds/options subsets, theme, …). */
   options?: WidgetOptions;
+  /** The widget's look (colors, radius, font, texts, …): over the env's look from the dashboard, under `options.look`. */
+  look?: Look;
   /** What each open starts with (kind, links, metadata, crash mode, …). */
   openWith?: OpenOptions;
   /** Default: the localized "Feedback". */
@@ -83,12 +87,16 @@ export interface FeedbackButtonProps extends ButtonHTMLAttributes<HTMLButtonElem
 export function FeedbackButton({
   client,
   options,
+  look,
   openWith,
   children,
   onClick,
   ...rest
 }: FeedbackButtonProps) {
-  const w = useFeedbackWidget(client, options);
+  const w = useFeedbackWidget(
+    client,
+    look ? { ...options, look: mergeLook(look, options?.look) } : options,
+  );
   return (
     <button
       type="button"

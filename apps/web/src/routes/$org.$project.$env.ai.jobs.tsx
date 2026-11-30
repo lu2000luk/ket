@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import { Label } from "@/components/ui/label";
 import {
   Sheet,
@@ -690,9 +691,7 @@ function Videos() {
                 {open.params && Object.keys(open.params).length > 0 && (
                   <section className="flex flex-col gap-1">
                     <h3 className="text-meta text-muted-foreground">{t("aio.params")}</h3>
-                    <pre className="overflow-auto rounded-xl border bg-muted/50 p-3 font-mono text-mono">
-                      {JSON.stringify(open.params, null, 2)}
-                    </pre>
+                    <JsonInspector value={open.params} label={t("aio.params")} />
                   </section>
                 )}
                 {(open.outputs ?? []).length > 0 && (

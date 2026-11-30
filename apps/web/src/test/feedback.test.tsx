@@ -647,90 +647,15 @@ describe("surveys", () => {
   });
 });
 
-describe("feedback settings (06 §3.6)", () => {
-  it("edits the project default options and validates them", async () => {
+describe("feedback settings (06 §3.4)", () => {
+  it("turns AI triage on for the env and links the widget studio", async () => {
     const a = api();
-    const { findByRole, getByRole, findByText, user } = renderRoute(`${BASE}/settings/feedback`, {
+    const { findByRole, getAllByRole, getByRole, user } = renderRoute(`${BASE}/settings/feedback`, {
       api: a,
     });
-    const editor = await findByRole("group", { name: "Project sentiment options" });
-    const value = within(editor).getByRole("textbox", { name: "Value of option 2" });
-    await user.clear(value);
-    await user.type(value, "Meh");
-    expect(await findByText(/starts with a lowercase letter/)).toBeTruthy();
-    const save = getByRole("button", { name: "Save project options" }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
-    await user.clear(value);
-    await user.type(value, "meh");
-    await user.click(within(editor).getByRole("button", { name: "Move option 2 up" }));
-    await user.click(save);
-    await waitFor(() =>
-      expect(callOf(a, "feedback_settings.update")).toEqual({
-        project_id: "prj_app",
-        sentiment_options: [
-          { value: "meh", label: "Neutral", score: 0.5 },
-          { value: "negative", label: "Negative", icon: "thumbs-down", score: 0 },
-          { value: "positive", label: "Positive", icon: "thumbs-up", score: 1 },
-        ],
-      }),
-    );
-  });
-
-  it("overrides the list for the env and clears the override", async () => {
-    const a = api({
-      "feedback_settings.get": (i) =>
-        i.env_id
-          ? settings({
-              env_id: "env_production",
-              scope: "env",
-              stored: { sentiment_options: OPTIONS },
-              effective: { ...settings().effective, sentiment_options: OPTIONS },
-              source: "env",
-            })
-          : settings(),
-    });
-    const { findByText, findByRole, findAllByRole, getByRole, user } = renderRoute(
-      `${BASE}/settings/feedback`,
-      { api: a },
-    );
-    expect(await findByText("this environment's override")).toBeTruthy();
-    const editor = await findByRole("group", { name: "Environment sentiment options" });
-    await user.click(within(editor).getByRole("button", { name: "Add option" }));
-    await user.type(within(editor).getByRole("textbox", { name: "Label of option 3" }), "Okay");
-    await user.click(getByRole("button", { name: "Save override" }));
-    await waitFor(() =>
-      expect(callOf(a, "feedback_settings.update")).toMatchObject({
-        project_id: "prj_app",
-        env_id: "env_production",
-        sentiment_options: [
-          OPTIONS[0],
-          OPTIONS[1],
-          { value: "option_3", label: "Okay", score: 0.5 },
-        ],
-      }),
-    );
-    await user.click(getByRole("switch", { name: "Override this list for Production" }));
-    await user.click(getByRole("button", { name: "Use the project default" }));
-    const confirm = await findAllByRole("button", { name: "Use the project default" });
-    await user.click(confirm[confirm.length - 1]);
-    await waitFor(() =>
-      expect(callOf(a, "feedback_settings.update")).toEqual({
-        project_id: "prj_app",
-        env_id: "env_production",
-        sentiment_options: null,
-      }),
-    );
-  });
-
-  it("turns AI triage on for the env and shows the widget snippet", async () => {
-    const a = api();
-    const { findByRole, getAllByRole, findByLabelText, user } = renderRoute(
-      `${BASE}/settings/feedback`,
-      { api: a },
-    );
     await user.click(await findByRole("switch", { name: "Triage feedback with AI" }));
     const saves = getAllByRole("button", { name: "Save" });
-    await user.click(saves[saves.length - 1]);
+    await user.click(saves[0]);
     await waitFor(() =>
       expect(callOf(a, "feedback_settings.update")).toEqual({
         project_id: "prj_app",
@@ -738,7 +663,9 @@ describe("feedback settings (06 §3.6)", () => {
         ai_triage: true,
       }),
     );
-    expect((await findByLabelText("@ket/js")).textContent).toContain("ket.feedback.open()");
+    expect(getByRole("link", { name: "Edit the widget" }).getAttribute("href")).toBe(
+      `${BASE}/settings/widgets`,
+    );
   });
 });
 

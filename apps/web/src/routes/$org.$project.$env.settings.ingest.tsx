@@ -184,7 +184,6 @@ function IngestSettings() {
 }
 
 /** One warning with its sample payload, formatted. */
-// TODO(JsonInspector): show the sample in the shared JsonInspector (ui2/json) once it is on master
 function WarningSheet({ warning: w, onClose }: { warning: Warning; onClose: () => void }) {
   let sample: unknown = w.sample;
   try {

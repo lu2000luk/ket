@@ -221,7 +221,13 @@ defmodule Ket.Ops.AI.Catalog.Override do
           description:
             "catalog fields to override (see ai_catalog.list data); null clears a field; replaces the previous override"
         },
-        reset: %Schema{type: :boolean, description: "true removes the override"}
+        reset: %Schema{type: :boolean, description: "true removes the override"},
+        merge: %Schema{
+          type: :boolean,
+          default: false,
+          description:
+            "true merges data into the existing override (its other fields stay) instead of replacing it"
+        }
       },
       required: [:project_id, :provider_id, :upstream_model],
       additionalProperties: false
@@ -252,7 +258,8 @@ defmodule Ket.Ops.AI.Catalog.Override do
     Sets the project's override of one provider model (04 §6.1): fields such as kind, prices, context window,
     cache_mode and capabilities, merged over the synced or shipped row (null clears a field). A model no source
     lists, e.g. on a self-hosted or custom provider, is declared this way; aliases then check its kind and
-    capabilities and the proxy prices it. reset: true removes the override.
+    capabilities and the proxy prices it. reset: true removes the override; merge: true sets only the given fields
+    and keeps the override's others.
     """,
     permission: "ai:admin",
     scope: :project,
@@ -299,7 +306,9 @@ defmodule Ket.Ops.AI.Catalog.Override do
     pid = opts[:target].project_id
 
     with {:ok, {row, prev}} <-
-           Catalog.override(pid, input.provider_id, input.upstream_model, data) do
+           Catalog.override(pid, input.provider_id, input.upstream_model, data,
+             merge: input.merge == true
+           ) do
       {:ok,
        %{
          project_id: pid,

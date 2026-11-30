@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   createFeedbackWidget,
   DEFAULT_CONFIG,
+  derive,
   type FeedbackClient,
   type FeedbackConfig,
   FeedbackError,
@@ -9,6 +10,8 @@ import {
   type FeedbackWidget,
   type WidgetOptions,
 } from "../src/feedback/index.ts";
+import { iconOf } from "../src/feedback/widget.ts";
+import { fromHex, lookCss, ratio } from "../src/look.ts";
 
 const CFG: FeedbackConfig = {
   version: "v1",
@@ -293,5 +296,118 @@ describe("the widget", () => {
     expect(w.isOpen).toBe(false);
     w.destroy();
     expect(document.querySelector("[data-ket-feedback]")).toBeNull();
+  });
+});
+
+describe("the look", () => {
+  test("the env's look styles the trigger and texts; code wins field by field", async () => {
+    const look = {
+      accent: "#ff0000",
+      radius: 2,
+      z: 99,
+      trigger: {
+        position: "top-left" as const,
+        x: 40,
+        y: 8,
+        label: "",
+        icon: "star",
+        size: "lg" as const,
+      },
+      strings: { de: { title: "Sag es uns" } },
+    };
+    const t = setup(
+      { ...CFG, look },
+      { locale: "de-DE", trigger: true, look: { radius: 12, trigger: { size: "sm" } } },
+    );
+    const trigger = t.$("button.trigger") as HTMLButtonElement;
+    expect(trigger.hidden).toBe(true);
+    await vi.waitFor(() => expect(trigger.hidden).toBe(false));
+    // icon-only: the label is the accessible name
+    expect(trigger.className).toBe("trigger sm left top");
+    expect(trigger.textContent).toBe(iconOf("star"));
+    expect(trigger.getAttribute("aria-label")).toBe("Feedback");
+    const css = t.$$("style")[1].textContent ?? "";
+    expect(css).toContain("--ket-fb-radius:12px");
+    expect(css).toContain("--ket-fb-z:99");
+    expect(css).toContain("--ket-fb-x:40px");
+    expect(css).toMatch(/--ket-fb-accent:#[0-9a-f]{6}/);
+    await t.w.open();
+    expect(t.$("#kfb-t")?.textContent).toBe("Sag es uns");
+    expect(t.$(".by")?.textContent).toBe("Bereitgestellt von Ket");
+  });
+
+  test("branding off and theme variables beat the look", async () => {
+    const t = setup(
+      { ...CFG, look: { branding: false, scheme: "dark" } },
+      { theme: { "--ket-fb-accent": "#047857" } },
+    );
+    await t.w.open();
+    expect(t.$(".by")).toBeNull();
+    const hostEl = document.querySelector("[data-ket-feedback]") as HTMLElement;
+    expect(hostEl.dataset.scheme).toBe("dark");
+    expect(hostEl.style.getPropertyValue("--ket-fb-accent")).toBe("#047857");
+  });
+
+  test("undefined code options and empty texts keep the env's values", async () => {
+    const t = setup(
+      { ...CFG, look: { radius: 3, trigger: { size: "lg" }, strings: { en: { title: "" } } } },
+      { locale: "en", trigger: { size: undefined }, look: { radius: undefined } },
+    );
+    const trigger = t.$("button.trigger") as HTMLButtonElement;
+    await vi.waitFor(() => expect(trigger.hidden).toBe(false));
+    expect(trigger.className).toContain("lg");
+    expect(t.$$("style")[1].textContent).toContain("--ket-fb-radius:3px");
+    await t.w.open();
+    expect(t.$("#kfb-t")?.textContent).not.toBe("");
+  });
+
+  test("a slow config does not hide the trigger; the first dialog waits for the look", async () => {
+    vi.useFakeTimers();
+    try {
+      let answer: (c: FeedbackConfig) => void = () => {};
+      const client = {
+        config: vi.fn(() => new Promise<FeedbackConfig>((r) => (answer = r))),
+        send: vi.fn(async () => ({ id: "fbk_1", duplicate: false })),
+      } satisfies FeedbackClient;
+      const w = createFeedbackWidget(client, { trigger: true });
+      widgets.push(w);
+      const root = (document.querySelector("[data-ket-feedback]") as HTMLElement)
+        .shadowRoot as ShadowRoot;
+      const trigger = root.querySelector("button.trigger") as HTMLButtonElement;
+      expect(trigger.hidden).toBe(true);
+      void w.open();
+      const bd = root.querySelector(".backdrop") as HTMLElement;
+      expect(bd.style.visibility).toBe("hidden");
+      vi.advanceTimersByTime(1500);
+      expect(trigger.hidden).toBe(false);
+      expect(bd.style.visibility).toBe("");
+      answer(CFG);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("css values cannot open a comment or load a url", () => {
+    const css = lookCss(
+      { font: "Inter, /*", vars: { "--a": "url(https://x.test/a.png)", "--b": "x@import" } },
+      { sel: ":host", p: "ket-fb", scheme: "light", colors: false },
+    );
+    expect(css).not.toMatch(/\/\*|url\(|@/i);
+  });
+
+  test("derived colors hold the contrast minimums in both schemes", () => {
+    type L = [number, number, number];
+    const c = (a: string, b: string) => ratio(fromHex(a) as L, fromHex(b) as L);
+    for (const background of ["#ffffff", "#fdf6e3", "#0b1020", "#7a7a7a", "#ff00ff"])
+      for (const accent of ["#1d4ed8", "#ffff00", "#000000", "#ffffff", "#22c55e"])
+        for (const contrast of [0, 30, 100])
+          for (const dark of [false, true]) {
+            const k = derive({ background, accent, contrast }, dark);
+            expect(c(k.fg, k.bg)).toBeGreaterThanOrEqual(4.5);
+            expect(c(k.muted, k.bg)).toBeGreaterThanOrEqual(4.5);
+            expect(c(k.border, k.bg)).toBeGreaterThanOrEqual(3);
+            expect(c(k.error, k.bg)).toBeGreaterThanOrEqual(4.5);
+            expect(c(k["accent-fg"], k.accent)).toBeGreaterThanOrEqual(4.5);
+          }
   });
 });

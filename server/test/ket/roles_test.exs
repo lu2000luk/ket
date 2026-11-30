@@ -2,6 +2,7 @@ defmodule Ket.RolesTest do
   # stops the application's role subtrees while it starts its own: role children register names
   use ExUnit.Case, async: false
 
+  alias Ket.Ops.Admin.Health
   alias Ket.Roles.Keeper
 
   setup do
@@ -31,6 +32,23 @@ defmodule Ket.RolesTest do
 
   test "all starts every role" do
     assert started(Ket.Config.roles()) == Enum.sort(Ket.Config.roles())
+  end
+
+  # admin.status reads Ket.Cluster: a node running api, query, ai and jobs listed them as "not running"
+  test "api, query, ai and jobs are in their cluster group while their subtree runs" do
+    roles = [:api, :query, :ai, :jobs]
+    {:ok, sup} = Supervisor.start_link(Ket.Roles.child_specs(roles), strategy: :one_for_one)
+    for r <- roles, do: assert(node() in Ket.Cluster.members(r), "#{r} not in its group")
+
+    {:ok, status} = Health.run(nil, %{}, checks: [])
+
+    for r <- roles,
+        do: assert(status.cluster.roles[to_string(r)] == [to_string(node())])
+
+    Supervisor.stop(sup)
+    # pg has seen the members go
+    _ = :sys.get_state(Ket.Cluster)
+    for r <- roles, do: refute(node() in Ket.Cluster.members(r))
   end
 
   test "state starts first; a role that gives up stays down without taking its parent along" do

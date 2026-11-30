@@ -1,4 +1,4 @@
-import type { FeedbackClient, OpenOptions, WidgetOptions } from "@ket/ui/feedback";
+import type { FeedbackClient, Look, OpenOptions, WidgetOptions } from "@ket/ui/feedback";
 import type { KpkEvent, Props } from "@ket/wire";
 
 export type {
@@ -6,6 +6,7 @@ export type {
   FeedbackInput,
   FeedbackLinks,
   FeedbackResult,
+  Look as WidgetLook,
   OpenOptions as FeedbackOpenOptions,
   WidgetOptions as FeedbackWidgetOptions,
 } from "@ket/ui/feedback";
@@ -306,6 +307,8 @@ export interface BannerConfig {
   version: string;
   /** False only under `show_only_opt_in` outside opt_in regions. */
   show: boolean;
+  /** The env's widget look from the dashboard's widget studio. */
+  look?: Look | null;
 }
 
 export interface ConsentBootstrap {

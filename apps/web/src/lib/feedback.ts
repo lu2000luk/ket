@@ -89,6 +89,8 @@ export interface FeedbackSettingsFields {
   ai_triage_daily_cap?: number | null;
   cluster_threshold?: number | null;
   survey_cooldown_days?: number | null;
+  /** the widgets' look (widget studio, `@ket/ui` `Look`) */
+  look?: import("@ket/ui/feedback").Look | null;
 }
 
 export interface FeedbackSettings {

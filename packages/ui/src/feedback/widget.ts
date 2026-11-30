@@ -3,6 +3,7 @@
 // the fetch fails), a screenshot with preview and mark-up, and the crash report dialog mode. Keyboard: focus moves
 // into the dialog and is trapped there, Esc closes, focus returns where it was. `@ket/js` (`ket.feedback.open`,
 // `ket.showReportDialog`) and the React bindings use it.
+import { defined, type Look, lookCss, lookStrings, mergeLook } from "../look.ts";
 import { type Annotator, annotate } from "./annotate.ts";
 import { kindLabel, type Strings, strings } from "./i18n.ts";
 import type { ScreenshotOptions } from "./screenshot.ts";
@@ -19,10 +20,8 @@ import {
 } from "./types.ts";
 
 export interface WidgetOptions extends ScreenshotOptions {
-  /** A floating button that opens the widget (default none: call `open()`). */
-  trigger?:
-    | boolean
-    | { label?: string; position?: "bottom-right" | "bottom-left" | "top-right" | "top-left" };
+  /** A floating button that opens the widget (default none: call `open()`); its look also comes from `look.trigger`. */
+  trigger?: boolean | Look["trigger"];
   /** Default `navigator.language`; bundles: en, de, fr, es, it. */
   locale?: string;
   strings?: Partial<Strings>;
@@ -30,10 +29,15 @@ export interface WidgetOptions extends ScreenshotOptions {
   kinds?: string[];
   /** Subset or reorder of the configured sentiment option values (06 §3.6). */
   options?: string[];
-  /** CSS variables set on the host, e.g. `{"--ket-fb-accent": "#047857"}`. */
+  /** CSS variables set on the host, e.g. `{"--ket-fb-accent": "#047857"}` (win over `look`). */
   theme?: Record<string, string>;
-  /** Default "light"; "auto" follows `prefers-color-scheme`. */
+  /** Default `look.scheme`, else "light"; "auto" follows `prefers-color-scheme`. */
   colorScheme?: "light" | "dark" | "auto";
+  /**
+   * The look (colors from accent, background and contrast; radius, font, z-index, trigger, texts by locale,
+   * "Powered by"), over the env's look from the dashboard: code wins, field by field.
+   */
+  look?: Look;
   /** Where the host element goes (default `document.body`). */
   container?: HTMLElement;
   /** Takes the screenshot; default the bundled DOM capture (a lazy chunk). */
@@ -103,6 +107,9 @@ export function subset<T>(all: T[], pick: string[] | undefined, key: (t: T) => s
   return out.length ? out : all;
 }
 
+/** How long the trigger (and a first dialog) waits for the env's look before showing in the built-in one. */
+const SHOW_CAP_MS = 1500;
+
 const defaultCapture = (o: ScreenshotOptions) =>
   import("./screenshot.ts").then((m) => m.captureScreenshot(o));
 
@@ -110,16 +117,36 @@ export function createFeedbackWidget(
   client: FeedbackClient,
   wo: WidgetOptions = {},
 ): FeedbackWidget {
-  const s = strings(
-    wo.locale ?? (typeof navigator === "undefined" ? undefined : navigator.language),
-    wo.strings,
-  );
+  const loc = wo.locale ?? (typeof navigator === "undefined" ? "en" : navigator.language);
+  let s = strings(loc, wo.strings);
+  let lk: Look = {};
   const host = h("div", { "data-ket-feedback": true, "data-ket-no-capture": true });
-  host.dataset.scheme = wo.colorScheme ?? "light";
   for (const [k, v] of Object.entries(wo.theme ?? {})) host.style.setProperty(k, v);
   const root = host.attachShadow({ mode: "open" });
-  root.append(h("style", {}, CSS));
+  const lookStyle = h("style");
+  root.append(h("style", {}, CSS), lookStyle);
   (wo.container ?? document.body).append(host);
+  let trigger: HTMLButtonElement | undefined;
+  /** Applies the env's look (from the config) under the code's. */
+  const apply = (env?: Look | null) => {
+    lk = mergeLook(env, wo.look);
+    const scheme = wo.colorScheme ?? lk.scheme ?? "light";
+    host.dataset.scheme = scheme;
+    s = strings(loc, { ...(lookStrings(lk, loc) as Partial<Strings>), ...wo.strings });
+    lookStyle.textContent = lookCss(lk, { sel: ":host([data-scheme])", p: "ket-fb", scheme });
+    if (!trigger) return;
+    const t = { ...lk.trigger, ...defined(typeof wo.trigger === "object" ? wo.trigger : {}) };
+    const pos = t.position ?? "bottom-right";
+    const label = t.label ?? s.trigger;
+    const icon = iconOf(t.icon);
+    trigger.className = `trigger ${t.size ?? "md"}${pos.endsWith("left") ? " left" : ""}${pos.startsWith("top") ? " top" : ""}`;
+    trigger.replaceChildren(
+      ...[icon && h("span", { "aria-hidden": "true" }, icon), label].filter(Boolean),
+    );
+    if (label) trigger.removeAttribute("aria-label");
+    else trigger.setAttribute("aria-label", s.trigger);
+  };
+  apply();
 
   let backdrop: HTMLElement | undefined;
   let restore: HTMLElement | null = null;
@@ -127,21 +154,35 @@ export function createFeedbackWidget(
   let url: string | undefined;
   let gen = 0;
   let destroyed = false;
+  let lastCfg: FeedbackConfig | undefined;
 
   if (wo.trigger) {
-    const t = typeof wo.trigger === "object" ? wo.trigger : {};
-    const pos = t.position ?? "bottom-right";
-    const cls = `trigger${pos.endsWith("left") ? " left" : ""}${pos.startsWith("top") ? " top" : ""}`;
-    root.append(
-      h(
-        "button",
-        { type: "button", class: cls, onclick: () => void widget.open() },
-        t.label ?? s.trigger,
-      ),
-    );
+    // shown once the env's look is known (or could not be read), so it does not jump; a slow config
+    // must not hide the button, so it shows after SHOW_CAP_MS anyway and takes the look when it arrives
+    trigger = h("button", { type: "button", hidden: true, onclick: () => void widget.open() });
+    root.append(trigger);
+    apply();
+    const show = (c?: FeedbackConfig) => {
+      if (c) {
+        lastCfg = c;
+        apply(c.look);
+      }
+      if (trigger) trigger.hidden = false;
+    };
+    const cap = setTimeout(show, SHOW_CAP_MS);
+    void client
+      .config()
+      .then(show, () => show())
+      .finally(() => clearTimeout(cap));
   }
 
-  const active = () => (root.activeElement ?? document.activeElement) as HTMLElement | null;
+  const active = () => {
+    try {
+      return (root.activeElement ?? document.activeElement) as HTMLElement | null;
+    } catch {
+      return null; // some DOM shims throw while nothing is focused
+    }
+  };
 
   const focusables = (panel: HTMLElement) =>
     Array.from(
@@ -302,6 +343,7 @@ export function createFeedbackWidget(
         h("button", { type: "button", onclick: () => widget.close() }, s.cancel),
         submit,
       ),
+      lk.branding !== false && h("p", { class: "by" }, s.by),
     );
 
     el.addEventListener("submit", async (e) => {
@@ -354,7 +396,6 @@ export function createFeedbackWidget(
     return { el, first: ta };
   };
 
-  let lastCfg: FeedbackConfig | undefined;
   const widget: FeedbackWidget = {
     async open(o = {}) {
       if (backdrop || destroyed) return;
@@ -376,12 +417,25 @@ export function createFeedbackWidget(
       root.append(backdrop);
       panel.tabIndex = -1;
       panel.focus();
+      // before the first config the look is unknown: keep the loading panel invisible a moment, not in the built-in look
+      const bd = backdrop;
+      const reveal = () => {
+        bd.style.visibility = "";
+      };
+      if (!lastCfg) bd.style.visibility = "hidden";
+      const cap = setTimeout(() => {
+        reveal();
+        panel.focus();
+      }, SHOW_CAP_MS);
       // The last good config beats the built-in one: a 429 must not drop a required consent box.
       const cfg = await client.config().then(
         (c) => (lastCfg = c),
         () => lastCfg ?? DEFAULT_CONFIG,
       );
+      clearTimeout(cap);
       if (g !== gen || !backdrop) return;
+      apply(cfg.look);
+      reveal();
       const f = form(panel, cfg, o);
       panel.replaceChildren(f.el);
       f.first.focus();

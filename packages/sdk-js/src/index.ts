@@ -39,4 +39,5 @@ export type {
   Purpose,
   PurposeState,
   ReportDialogOptions,
+  WidgetLook,
 } from "./types.ts";

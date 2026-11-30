@@ -50,7 +50,9 @@ defmodule Ket.Scripts.Scratch.Run do
        subs: %{},
        status: nil,
        cancelled: false,
-       t0: System.monotonic_time(:millisecond)
+       t0: System.monotonic_time(:millisecond),
+       t0_us: System.monotonic_time(:microsecond),
+       epoch0: System.os_time(:millisecond)
      }}
   end
 
@@ -254,17 +256,43 @@ defmodule Ket.Scripts.Scratch.Run do
     emit(
       st,
       "log",
-      if(line["attrs"] == nil, do: data, else: Map.put(data, :attrs, line["attrs"]))
+      if(line["attrs"] == nil, do: data, else: Map.put(data, :attrs, scrub_attrs(line["attrs"]))),
+      logged_at(st, line["ts"])
     )
   end
 
   defp log_event(st, _line), do: st
 
-  defp emit(%{kept: kept} = st, type, _data) when type in ["log", "call"] and kept >= @max_events,
-    do: %{st | dropped: st.dropped + 1}
+  # attrs are scrubbed like the message (and like Observe stores them): as JSON text, read back as a value
+  defp scrub_attrs(attrs) do
+    with {:ok, json} <- Jason.encode(attrs),
+         scrubbed = Redact.scrub(json),
+         {:ok, v} <- Jason.decode(scrubbed) do
+      v
+    else
+      _ -> nil
+    end
+  end
 
-  defp emit(st, type, data) do
-    ev = %{id: st.seq + 1, event: type, ts: System.os_time(:millisecond), data: data}
+  # a log line is stamped when the script logged it (the shim's Unix ms), not when its batch was flushed
+  defp logged_at(st, ts) when is_number(ts), do: max(0, round((ts - st.epoch0) * 1000))
+  defp logged_at(_st, _ts), do: nil
+
+  defp emit(st, type, data, t_us \\ nil)
+
+  defp emit(%{kept: kept} = st, type, _data, _t_us)
+       when type in ["log", "call"] and kept >= @max_events,
+       do: %{st | dropped: st.dropped + 1}
+
+  defp emit(st, type, data, t_us) do
+    ev = %{
+      id: st.seq + 1,
+      event: type,
+      ts: System.os_time(:millisecond),
+      t_us: t_us || System.monotonic_time(:microsecond) - st.t0_us,
+      data: data
+    }
+
     for pid <- Map.keys(st.subs), do: send(pid, {:ket_scratch_event, st.run_id, ev})
     %{st | seq: ev.id, events: [ev | st.events], kept: st.kept + 1}
   end

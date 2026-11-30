@@ -159,7 +159,7 @@ describe("/users/$userId", () => {
     const table = await findByRole("table", { name: "Events timeline" });
     expect(within(table).getByText("checkout")).toBeTruthy();
     await user.click(within(table).getByRole("button", { name: /Details of checkout/ }));
-    expect(await findByRole("region", { name: "Details of checkout" })).toBeTruthy();
+    expect(await findByRole("tree", { name: "Details of checkout" })).toBeTruthy();
     expect(inputs(api, "users.timeline")[0]).toEqual({
       env_id: "env_production",
       user_id: "usr_ada",

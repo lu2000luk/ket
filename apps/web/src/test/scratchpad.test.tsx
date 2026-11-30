@@ -94,27 +94,71 @@ describe("/scratchpad", () => {
     expect(await within(log).findByText("hello from scratch")).toBeTruthy();
     expect(within(log).getByText(/users\.get → ok/)).toBeTruthy();
     expect(await findByText("Done", { selector: "[data-slot=status-badge] span" })).toBeTruthy();
-    expect(await findByText("CPU 2.5 ms · wall 4.1 ms")).toBeTruthy();
+    // the outcome and times once, in the output header; the console has no done row
+    expect(await findByText("4.1 ms wall · 2.5 ms CPU")).toBeTruthy();
+    expect(log.querySelector('[data-kind="done"]')).toBeNull();
+    // offsets from the run's start
+    expect(within(log).getByText("1.2 ms")).toBeTruthy();
     expect(runs(a)[0]).toEqual({
       env_id: "env_staging",
       source: 'console.log("x")',
       lang: "ts",
       timeout_ms: 10000,
     });
-    // filters hide a kind
-    await user.click(getByRole("button", { name: /^Logs/ }));
+    // the returned value is the console's last row, open
+    const res = within(log).getByRole("tree", { name: "Result" });
+    expect(within(res).getAllByText("true").length).toBeGreaterThan(0);
+    expect(within(res).getAllByText("3").length).toBeGreaterThan(0);
+    // one filter: a kind at a time
+    await user.click(getByRole("button", { name: /^Calls/ }));
     expect(within(log).queryByText("hello from scratch")).toBeNull();
     expect(within(log).getByText(/users\.get/)).toBeTruthy();
-    // result viewer and timeline
-    await user.click(getByRole("tab", { name: "Result" }));
-    const res = await findByRole("region", { name: "Result" });
-    expect(within(res).getByText("true")).toBeTruthy();
-    expect(within(res).getByText("3")).toBeTruthy();
-    await user.click(getByRole("tab", { name: "Timeline" }));
-    expect(await findByText("users.get", { selector: "span" })).toBeTruthy();
+    await user.click(getByRole("button", { name: "All" }));
+    expect(within(log).getByText("hello from scratch")).toBeTruthy();
     // recent scratches are kept in this browser, per env
     const stored = JSON.parse(localStorage.getItem("ket.scratchpad.recent.env_staging") ?? "[]");
     expect(stored[0]).toMatchObject({ source: 'console.log("x")', lang: "ts" });
+  });
+
+  it("reads the server's event envelopes: log text, logged objects as trees, the returned value, the outcome", async () => {
+    // what KetWeb.ScratchStream sends: `data` is the whole event `{id, event, ts, data}`
+    const env = (id: number, event: string, data: unknown) =>
+      ev(event, { id, event, ts: 1_796_060_215_455 + id, t_us: id * 6000, data }, String(id));
+    const a = api(
+      {},
+      {
+        [path("env_staging")]: () => [
+          env(1, "log", { level: "info", message: "hello", at: 1_796_060_215_455 }),
+          env(2, "log", { level: "info", message: 'user {"id":7,"tags":["a"]}' }),
+          env(3, "call", { op: "users.get", status: "ok", us: 1500 }),
+          env(4, "result", { value: { ok: true } }),
+          env(5, "done", { status: "ok", wall_ms: 197, cpu_ms: 12, build_ms: 40 }),
+        ],
+      },
+    );
+    const { findByRole, getByRole, findByText, user } = renderRoute(`${STG}/scratchpad`, {
+      api: a,
+    });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("button", { name: "Run" }));
+    const log = await findByRole("log", { name: "Console" });
+    expect(await within(log).findByText("hello")).toBeTruthy();
+    expect(log.textContent).not.toContain('"event":"log"');
+    // the logged object is a collapsed tree with its preview; Enter opens it
+    const logged = within(log).getByRole("tree", { name: "Logged value" });
+    expect(logged.textContent).toContain("id: 7");
+    expect(within(log).getByText(/users\.get → ok/).textContent).toContain("1.5 ms");
+    // the envelope's t_us is the offset (log 2 at 12 ms, the call at 18 ms)
+    expect(within(log).getByText("12 ms")).toBeTruthy();
+    expect(within(log).getByText("18 ms")).toBeTruthy();
+    // the result row shows the value; the header the outcome and times
+    const returned = within(log).getByRole("tree", { name: "Result" });
+    expect(returned.textContent).toContain("ok: true");
+    expect(await findByText("197 ms wall · 12 ms CPU")).toBeTruthy();
+    const row = within(logged).getAllByRole("treeitem")[0];
+    row.focus();
+    await user.keyboard("{Enter}");
+    expect(within(logged).getAllByRole("treeitem").length).toBe(3);
   });
 
   it("runs with Mod+Enter from the editor", async () => {
@@ -131,7 +175,7 @@ describe("/scratchpad", () => {
       api: a,
     });
     await findByRole("textbox", { name: "Scratch source" }, SLOW);
-    await user.click(getByRole("switch", { name: "Allow writes" }));
+    await user.click(getByRole("button", { name: "Writes" }));
     expect(await findByText(/you confirm before it starts/)).toBeTruthy();
     await user.click(getByRole("button", { name: "Run" }));
     const dialog = await findByRole("alertdialog");
@@ -201,7 +245,7 @@ describe("/scratchpad", () => {
     const { findByRole, getByRole, user } = renderRoute(`${STG}/scratchpad`, { api: a });
     await findByRole("textbox", { name: "Scratch source" }, SLOW);
     await user.click(getByRole("button", { name: "Run" }));
-    expect((await findByRole("alert")).textContent).toContain("Allow writes");
+    expect((await findByRole("alert")).textContent).toContain("Switch to Writes");
   });
 
   it("starts with the page context from the URL and sends it", async () => {
@@ -234,8 +278,10 @@ describe("/scratchpad", () => {
       { name: "Scratch source" },
       SLOW,
     )) as HTMLTextAreaElement;
-    await user.click(getByRole("tab", { name: "Recent" }));
-    await user.click(await findByRole("button", { name: /return 42;/ }));
+    await user.click(getByRole("button", { name: "More" }));
+    await user.click(await findByRole("menuitem", { name: "Recent scratches" }));
+    // the submenu is still growing in (pointer-events off while it animates): click it directly
+    fireEvent.click(await findByRole("menuitem", { name: /return 42;/ }));
     expect(src.value).toBe("return 42;\n");
   });
 
@@ -250,7 +296,8 @@ describe("/scratchpad", () => {
     } as Ops);
     const { findByRole, getByRole, user, router } = renderRoute(`${STG}/scratchpad`, { api: a });
     await findByRole("textbox", { name: "Scratch source" }, SLOW);
-    await user.click(getByRole("button", { name: "Save as script" }));
+    await user.click(getByRole("button", { name: "More" }));
+    await user.click(await findByRole("menuitem", { name: "Save as script" }));
     const dialog = await findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Script name"), "Tmp");
     await user.click(within(dialog).getByRole("button", { name: "Create draft" }));
@@ -352,7 +399,7 @@ describe("/scratchpad review fixes", () => {
     });
     await findByRole("textbox", { name: "Scratch source" }, SLOW);
     await user.click(getByRole("button", { name: "Run" }));
-    expect(await findByText(/^101 earlier lines not shown/)).toBeTruthy();
+    expect(await findByText(/^100 earlier lines not shown/)).toBeTruthy();
     const log = getByRole("log", { name: "Console" });
     expect(log.getAttribute("tabindex")).toBe("0");
     expect(within(log).getByText("line 599")).toBeTruthy();
@@ -376,7 +423,6 @@ describe("/scratchpad review fixes", () => {
     await user.click(getByRole("button", { name: "Run" }));
     const badge = await findByText("Failed", { selector: "[data-slot=status-badge] span" });
     expect(badge.closest("[aria-live]")?.textContent).toContain("timeout");
-    await user.click(getByRole("tab", { name: "Result" }));
     expect(await findByText(/Truncated at 1 MiB/)).toBeTruthy();
   });
 
@@ -384,7 +430,8 @@ describe("/scratchpad review fixes", () => {
     const a = api();
     const { findByRole, getByRole, user } = renderRoute(`${STG}/scratchpad`, { api: a });
     const src = await findByRole("textbox", { name: "Scratch source" }, SLOW);
-    await user.click(getByRole("button", { name: "Save as script" }));
+    await user.click(getByRole("button", { name: "More" }));
+    await user.click(await findByRole("menuitem", { name: "Save as script" }));
     const dialog = await findByRole("dialog");
     fireEvent.keyDown(within(dialog).getByLabelText("Script name"), {
       key: "Enter",

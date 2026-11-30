@@ -129,5 +129,6 @@ export async function config(api: KetPluginApi): Promise<FeedbackConfig> {
     emailField: j.email_field !== false,
     screenshots: j.screenshots !== false,
     consentText: typeof j.consent_text === "string" && j.consent_text ? j.consent_text : null,
+    look: j.look && typeof j.look === "object" ? j.look : null,
   };
 }

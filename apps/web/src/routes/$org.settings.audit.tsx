@@ -24,6 +24,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import {
   Sheet,
@@ -297,8 +298,21 @@ function Log({
   );
 }
 
-const show = (v: unknown) =>
-  v === null || v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v);
+/** One side of a change: `−`/`+` and the value, objects and arrays as a collapsed tree. */
+function Side({ v, sign, label }: { v: unknown; sign: "−" | "+"; label: string }) {
+  return (
+    <div
+      className={`flex min-w-0 gap-1 break-all font-mono text-mono ${sign === "+" ? "text-success-foreground" : "text-destructive-foreground"}`}
+    >
+      <span aria-hidden>{sign}</span>
+      {v !== null && typeof v === "object" ? (
+        <JsonInspector value={v} label={label} framed={false} />
+      ) : (
+        <span>{v === null || v === undefined ? "—" : String(v)}</span>
+      )}
+    </div>
+  );
+}
 
 function EntrySheet({
   e,
@@ -346,12 +360,8 @@ function EntrySheet({
                   return (
                     <div key={field} className="border-b p-3 last:border-0">
                       <p className="mb-1.5 font-medium font-mono text-mono">{field}</p>
-                      <p className="break-all font-mono text-destructive-foreground text-mono">
-                        − {show(before)}
-                      </p>
-                      <p className="break-all font-mono text-mono text-success-foreground">
-                        + {show(after)}
-                      </p>
+                      <Side v={before} sign="−" label={`${field} ${t("audit.before")}`} />
+                      <Side v={after} sign="+" label={`${field} ${t("audit.after")}`} />
                     </div>
                   );
                 })}

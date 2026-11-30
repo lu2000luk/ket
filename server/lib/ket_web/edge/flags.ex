@@ -12,7 +12,7 @@ defmodule KetWeb.Edge.Flags do
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
-  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap) | → `{"consent_region", "consent_mode", "gpc", "banner"}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`) |
+  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap) | → `{"consent_region", "consent_mode", "gpc", "banner"}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look) |
 
   `/f/v1/overrides` is the server SDK's `setUserOverride` (05 §19): the Op `flags.set_user_override` (or, with
   `"variant": null`, `flags.clear_user_override`) run as the key, audited like any API call.
@@ -152,6 +152,10 @@ defmodule KetWeb.Edge.Flags do
         region: region,
         gpc: header(conn, "sec-gpc") == "1"
       })
+
+    # the widget studio's look styles the banner too (06 §3.6); nil keeps the banner's own defaults
+    look = Ket.Feedback.banner_look(a.env_id)
+    body = %{body | banner: Map.put(body.banner, :look, look)}
 
     {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body), &noop/0}
   end

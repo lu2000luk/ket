@@ -18,6 +18,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -264,14 +265,12 @@ export function PlanItem({
           {breached > 0 && ` · ${t("flags.plan_breached", { n: breached })}`}
         </p>
       )}
-      <details className="group text-meta">
-        <summary className="cursor-pointer select-none rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-          {t("flags.plan_schedule")}
-        </summary>
-        <ol
-          className="mt-2 flex flex-col gap-1"
-          aria-label={t("flags.plan_schedule_of", { label })}
-        >
+      <Disclosure
+        className="text-meta"
+        triggerClassName="min-h-6 w-fit gap-1 rounded-sm text-meta [&>svg]:size-3 text-muted-foreground hover:text-foreground"
+        title={t("flags.plan_schedule")}
+      >
+        <ol className="flex flex-col gap-1" aria-label={t("flags.plan_schedule_of", { label })}>
           {p.schedule.map((s) => (
             <li key={s.step} className="flex items-center gap-2 tabular-nums">
               {s.applied ? (
@@ -286,7 +285,7 @@ export function PlanItem({
             </li>
           ))}
         </ol>
-      </details>
+      </Disclosure>
       {canWrite && live && (
         <div className="flex flex-wrap gap-1">
           {p.status === "active" ? (

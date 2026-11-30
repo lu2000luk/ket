@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import { Label } from "@/components/ui/label";
 import { Radio, RadioGroup } from "@/components/ui/radio-group";
 import { useApi } from "@/lib/api";
@@ -181,9 +182,7 @@ function TestFlag() {
                           {outcome && <span className="ms-2 text-muted-foreground">{outcome}</span>}
                         </span>
                         {Object.keys(rest).length > 0 && (
-                          <code className="break-all text-mono text-muted-foreground">
-                            {JSON.stringify(rest)}
-                          </code>
+                          <JsonInspector value={rest} label={step} framed={false} />
                         )}
                       </div>
                     </li>

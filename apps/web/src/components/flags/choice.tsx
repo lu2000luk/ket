@@ -17,6 +17,7 @@ export function Choice<T extends string>({
   disabled,
   className,
   iconOf,
+  placeholder,
 }: {
   label: string;
   value: T | null;
@@ -26,6 +27,8 @@ export function Choice<T extends string>({
   className?: string;
   /** a leading icon or logo per value (DESIGN.md "Selects") */
   iconOf?: (v: T) => ReactNode;
+  /** shown while nothing is picked */
+  placeholder?: string;
 }) {
   const items = options.map(([v, l]) => ({ value: v, label: l, icon: iconOf?.(v) }));
   return (
@@ -36,7 +39,11 @@ export function Choice<T extends string>({
       disabled={disabled}
     >
       <SelectTrigger aria-label={label} className={className}>
-        {iconOf ? <SelectIconValue items={items} /> : <SelectValue />}
+        {iconOf && value !== null ? (
+          <SelectIconValue items={items} />
+        ) : (
+          <SelectValue placeholder={placeholder} />
+        )}
       </SelectTrigger>
       <SelectPopup>
         {items.map((i) => (

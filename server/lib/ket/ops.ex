@@ -111,6 +111,8 @@ defmodule Ket.Ops do
     Ket.Ops.AI.Cache.Purge,
     Ket.Ops.AI.Cache.Stats,
     Ket.Ops.AI.Catalog.Get,
+    Ket.Ops.AI.Catalog.Import,
+    Ket.Ops.AI.Catalog.ImportSources,
     Ket.Ops.AI.Catalog.List,
     Ket.Ops.AI.Catalog.Override,
     Ket.Ops.AI.Catalog.Sync,

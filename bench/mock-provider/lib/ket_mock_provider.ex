@@ -25,6 +25,7 @@ defmodule KetMock.Provider do
       outputs, no cost); the default lists `outputs` with `usage.cost` 0.1. Knobs are read at submit.
     * Gemini explicit cache: `POST …/cachedContents` (stores the prefix size; a later `generateContent` naming it in
       `cachedContent` reports it as `cachedContentTokenCount`)
+    * `GET /api.json`: the models.dev catalog from `bench/fixtures/ai/models_dev.json` (the catalog import's source)
     * probes: `GET …/models` (OpenRouter's models list from `bench/fixtures/ai/openrouter_models.json`, or
       `openrouter_models_v2.json` with `?catalog=v2`: the catalog sync's source), `GET …/key`
     * media: `GET …/media/<name>` answers a tiny PNG (`.png`) or PDF (`.pdf`), for URL inlining tests
@@ -331,6 +332,7 @@ defmodule KetMock.Provider do
   defp route(conn, "GET", ["google.ai.generativelanguage." <> _, "ws" | _], _b, o),
     do: realtime(conn, :gm, nil, o)
 
+  defp route(conn, "GET", ["api.json" | _], _b, _o), do: fixture(conn, "models_dev.json")
   defp route(conn, "GET", ["models" | _], _b, _o), do: models(conn)
   defp route(conn, "GET", ["key" | _], _b, _o), do: json(conn, 200, %{data: %{label: "mock"}})
 
@@ -381,6 +383,14 @@ defmodule KetMock.Provider do
     case File.read(Path.join(@fixtures, name)) do
       {:ok, body} -> conn |> put_resp_content_type("application/json") |> send_resp(200, body)
       {:error, _} -> json(conn, 200, %{data: [%{id: "mock"}]})
+    end
+  end
+
+  # a models.dev-shaped `api.json` (the catalog import's source, 04 §6.1)
+  defp fixture(conn, name) do
+    case File.read(Path.join(@fixtures, name)) do
+      {:ok, body} -> conn |> put_resp_content_type("application/json") |> send_resp(200, body)
+      {:error, _} -> json(conn, 404, %{error: %{message: "no fixture"}})
     end
   end
 

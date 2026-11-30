@@ -18,7 +18,8 @@ defmodule Ket.Ops.FeedbackSettings.Update do
     :ai_triage,
     :ai_triage_daily_cap,
     :cluster_threshold,
-    :survey_cooldown_days
+    :survey_cooldown_days,
+    :look
   ]
 
   defmodule Input do
@@ -51,8 +52,9 @@ defmodule Ket.Ops.FeedbackSettings.Update do
     score 0..1 unique}, list order = display order; an env list replaces the project's whole. Stored feedback keeps
     its value, label and score; a removed value is still accepted from widgets for 24 h. Also kinds (1..20 keys),
     email_field, screenshots, consent_text (<= 500 chars), ai_triage (sends feedback text to your AI provider
-    through the feedback_triage and embeddings model aliases), ai_triage_daily_cap, cluster_threshold and
-    survey_cooldown_days.
+    through the feedback_triage and embeddings model aliases), ai_triage_daily_cap, cluster_threshold,
+    survey_cooldown_days and look (the widgets' look: scheme, accent/background/contrast, radius, font, z,
+    branding, vars, trigger, strings by locale; served to the SDK, code options win).
     """,
     permission: "feedback:write",
     scope: :project,

@@ -5,6 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AliasSheet } from "@/components/ai/alias-sheet";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import {
   ConfirmDelete,
   Facts,
@@ -24,6 +25,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { JsonInspector, JsonLeaf } from "@/components/ui/json-inspector";
 import {
   type Alias,
   type Mapping,
@@ -269,14 +271,12 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
                       />
                     </td>
                     <td className="px-2">
-                      <Input
-                        aria-label={t("ai.model_of", { n: i + 1 })}
-                        className="font-mono"
-                        title={r.upstream_model || undefined}
+                      <ModelCombobox
+                        label={t("ai.model_of", { n: i + 1 })}
                         value={r.upstream_model}
-                        placeholder="anthropic/claude-sonnet-4.5"
+                        providerId={r.provider_id || null}
                         disabled={!canWrite}
-                        onChange={(e) => setRow(r.key, { upstream_model: e.target.value })}
+                        onChange={(upstream_model) => setRow(r.key, { upstream_model })}
                       />
                     </td>
                     <td className="px-2">
@@ -546,8 +546,12 @@ function AliasSidebar({ alias: a }: { alias: Alias }) {
                     {Object.entries(a.default_params).map(([k, v]) => (
                       <div key={k} className="flex min-w-0 gap-1">
                         <dt className="text-muted-foreground">{k}</dt>
-                        <dd className="min-w-0 truncate" title={JSON.stringify(v)}>
-                          {JSON.stringify(v)}
+                        <dd className="min-w-0">
+                          {v !== null && typeof v === "object" ? (
+                            <JsonInspector value={v} label={k} framed={false} />
+                          ) : (
+                            <JsonLeaf value={v} />
+                          )}
                         </dd>
                       </div>
                     ))}

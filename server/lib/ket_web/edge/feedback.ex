@@ -1,7 +1,8 @@
 defmodule KetWeb.Edge.Feedback do
   @moduledoc """
   `GET /i/v1/feedback/config` (06 §3.6 SDK delivery): the widget config of the key's environment
-  (`Ket.Feedback.config/1`: `version`, `kinds`, `sentiment_options`, `email_field`, `screenshots`, `consent_text`),
+  (`Ket.Feedback.config/1`: `version`, `kinds`, `sentiment_options`, `email_field`, `screenshots`, `consent_text`,
+  `look`),
   with a pk or sk key (`Authorization: Bearer` or `?k=`). `ETag` is the config version (`If-None-Match` → 304) and
   `Cache-Control: private, max-age=60` (`Vary: Authorization`: never shared across keys), so a widget opening often
   costs one read a minute. A per env and IP bucket (10/s, burst 60) bounds what a loop can cost the app DB.

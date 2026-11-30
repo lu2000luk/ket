@@ -709,6 +709,73 @@ const SEARCH = [
 
 const page = (key: string, rows: unknown[]) => ({ [key]: rows, next: null });
 const providers = { "ai_providers.list": page("providers", PROVIDERS), "ai_status.get": STATUS };
+// the catalog filtered the way the server filters it (the model fields ask per provider and typed text)
+const catalog = (i: Record<string, unknown>) =>
+  page(
+    "models",
+    CATALOG.filter(
+      (m) =>
+        (!i.provider_id || m.provider_id === i.provider_id) &&
+        (!i.q || m.upstream_model.includes(String(i.q))),
+    ),
+  );
+const IMPORT_SOURCES = page("providers", [
+  { id: "anthropic", name: "Anthropic", api: null, doc: null, models: 24 },
+  {
+    id: "crossmodel",
+    name: "CrossModel",
+    api: "https://api.crossmodel.ai/v1",
+    doc: null,
+    models: 76,
+  },
+  {
+    id: "deepinfra",
+    name: "Deep Infra",
+    api: "https://api.deepinfra.com/v1/openai",
+    doc: null,
+    models: 143,
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    api: "https://openrouter.ai/api/v1",
+    doc: null,
+    models: 412,
+  },
+]);
+const IMPORTED = [
+  ["anthropic/claude-haiku-4-5", 200_000, 1_000_000, 5_000_000],
+  ["deepseek/deepseek-v4-pro", 1_048_576, 435_000, 870_000],
+  ["openai/gpt-4o-mini", 128_000, 150_000, 600_000],
+  ["openai/gpt-5.5", 400_000, 1_250_000, 10_000_000],
+  ["qwen/qwen3.8-flash", 1_000_000, 50_000, 400_000],
+  ["tencent/hy3", 262_144, 160_000, 640_000],
+  ["tencent/hy4-flash", 1_048_576, 80_000, 320_000],
+  ["x-ai/grok-4.7", 2_000_000, 3_000_000, 15_000_000],
+] as const;
+const importPlan = (i: Record<string, unknown>) => {
+  const keep = i.keep_prefix !== false;
+  const over = i.on_conflict === "overwrite";
+  const models = IMPORTED.map(([id, ctx, pin, pout]) => {
+    const exists = id === "openai/gpt-4o-mini" || id === "tencent/hy3";
+    return {
+      upstream_model: keep ? id : id.slice(id.indexOf("/") + 1),
+      source_model: id,
+      status: exists ? (over ? "overwrite" : "skip") : "add",
+      existing: exists ? "override" : null,
+      data: { kind: "chat", context_window: ctx, price_input: pin, price_output: pout },
+    };
+  });
+  return {
+    source: i.source,
+    provider_id: i.provider_id,
+    dry_run: true,
+    added: models.filter((m) => m.status === "add").length,
+    overwritten: models.filter((m) => m.status === "overwrite").length,
+    skipped: models.filter((m) => m.status === "skip").length,
+    models,
+  };
+};
 
 export const AI_CONFIG_SHOTS: Shot[] = [
   { area: "ai-config", name: "providers", route: `${base}/providers`, ops: providers },
@@ -731,13 +798,75 @@ export const AI_CONFIG_SHOTS: Shot[] = [
     area: "ai-config",
     name: "alias",
     route: `${base}/models/smart`,
-    ops: { ...providers, "ai_aliases.get": SMART },
+    ops: { ...providers, "ai_aliases.get": SMART, "ai_catalog.list": catalog },
+  },
+  {
+    area: "ai-config",
+    name: "alias-model-suggestions",
+    route: `${base}/models/smart`,
+    ops: { ...providers, "ai_aliases.get": SMART, "ai_catalog.list": catalog },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Add target" }).click();
+      const input = page.getByLabel("Model of target 4");
+      await input.click();
+      await page.getByRole("listbox").waitFor();
+    },
   },
   {
     area: "ai-config",
     name: "catalog",
     route: `${base}/catalog`,
     ops: { ...providers, "ai_catalog.list": page("models", CATALOG) },
+  },
+  {
+    area: "ai-config",
+    name: "catalog-add-model",
+    route: `${base}/catalog`,
+    ops: { ...providers, "ai_catalog.list": catalog },
+    click: "Add model",
+  },
+  {
+    area: "ai-config",
+    name: "catalog-edit-model",
+    route: `${base}/catalog`,
+    ops: { ...providers, "ai_catalog.list": catalog },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Actions for openrouter/openai/gpt-5-mini" }).click();
+      await page.getByRole("menuitem", { name: "Edit" }).click();
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("button", { name: "Add Release date" }).click();
+    },
+  },
+  {
+    area: "ai-config",
+    name: "catalog-remove-model",
+    route: `${base}/catalog`,
+    ops: { ...providers, "ai_catalog.list": catalog },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Actions for local-vllm/llama-3.3-70b" }).click();
+      await page.getByRole("menuitem", { name: "Remove" }).click();
+      await page.getByRole("alertdialog").waitFor();
+    },
+  },
+  {
+    area: "ai-config",
+    name: "catalog-import",
+    route: `${base}/catalog`,
+    ops: {
+      ...providers,
+      "ai_catalog.list": page("models", CATALOG),
+      "ai_catalog.import_sources": IMPORT_SOURCES,
+      "ai_catalog.import": importPlan,
+    },
+    click: "Add models to provider",
+    play: async (page) => {
+      await page.getByRole("combobox", { name: "From models.dev" }).click();
+      await page.getByRole("option", { name: /CrossModel/ }).click();
+      await page.getByRole("combobox", { name: "To provider" }).click();
+      await page.getByRole("option", { name: "openai" }).click();
+      await page.getByRole("checkbox", { name: /Overwrite/ }).click();
+      await page.getByText("Overwrites").first().waitFor();
+    },
   },
   {
     area: "ai-config",
@@ -768,6 +897,20 @@ export const AI_CONFIG_SHOTS: Shot[] = [
     name: "guardrails",
     route: `${base}/guardrails`,
     ops: { "ai_guardrails.list": page("guardrails", GUARDRAILS) },
+  },
+  {
+    area: "ai-config",
+    name: "guardrail-requested-models",
+    route: `${base}/guardrails`,
+    ops: { "ai_guardrails.list": page("guardrails", GUARDRAILS) },
+    play: async (page) => {
+      await page.getByRole("button", { name: "New guardrail" }).first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByLabel("Requested models 1").fill("support-chat");
+      await sheet.getByRole("button", { name: "Add model" }).click();
+      await sheet.getByLabel("Requested models 2").fill("openai/gpt-5-mini");
+      await sheet.getByLabel("Requested models 2").scrollIntoViewIfNeeded();
+    },
   },
   {
     area: "ai-config",

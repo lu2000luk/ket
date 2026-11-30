@@ -17,6 +17,7 @@ Widget:
 - Keyboard and screen readers: `role="dialog"`, `aria-modal`, labelled fields, errors in `role="alert"`, focus moves into the dialog and is trapped there, Esc closes (or leaves mark-up), focus returns to where it was. Default colours meet WCAG 2.2 AA in light and dark (`colorScheme: "light" | "dark" | "auto"`).
 - Theming: CSS variables on the host (`theme` option): `--ket-fb-bg`, `--ket-fb-fg`, `--ket-fb-muted`, `--ket-fb-border`, `--ket-fb-accent`, `--ket-fb-accent-fg`, `--ket-fb-error`, `--ket-fb-backdrop`, `--ket-fb-radius`, `--ket-fb-font`, `--ket-fb-z`. `trigger: { label, position }` adds a floating button.
 - i18n: bundles en, de, fr, es, it by the primary subtag of `locale` (default `navigator.language`), `strings` overrides any text and kind label.
+- Look (`look` option, and the env's look from the dashboard's widget studio, served in the config): `scheme`; `accent`, `background` (`#rrggbb`) and `contrast` (0–100), from which every color is derived in OKLCH with the WCAG minimums held (`derive`, the same rules as the dashboard's themes); `radius`, `font`, `z`; `branding: false` hides the "Powered by Ket" line; `vars` (any CSS variable); `trigger: { position, x, y, label, icon, size }` (`label: ""` is icon-only); `strings` by locale. The code's `look` wins over the env's field by field, and `theme`/`strings`/`colorScheme` win over both. The floating trigger shows once the config was read, so a dashboard change applies without a redeploy.
 
 Screenshots (`captureScreenshot`, lazy; the widget calls it when the user ticks "include a screenshot"): the visible viewport through `modern-screenshot` 4.7.0 (MIT; spike C-S5 was not run, this is the plan's first choice). Before rasterizing, every `[data-ket-mask]` (grey box), `[data-ket-block]` (dark box) and form field (`maskInputs: false` keeps only passwords; `data-ket-unmask` opts a field out, never a password) loses its content in the clone and keeps only its box; `mask` adds a selector; the widget is left out. Encoded as WebP (JPEG where WebP cannot be encoded) ≤ 1600 px wide and ≤ 2 MiB (lower quality, then half size). The user sees a preview, can mark it up (`annotate`: draw, arrow, blur box, which pixelates in big blocks; undo) or remove it.
 
@@ -58,7 +59,8 @@ honoured.
 
 Theming: CSS variables on the element (`--ket-banner-bg`, `-fg`, `-muted`, `-border`, `-accent`,
 `-accent-fg`, `-radius`, `-font`, `-shadow`, `-z`, `-max-width`); light and dark defaults follow
-`prefers-color-scheme`. `::part(panel)`, `::part(button)` and `::part(link)` reach inside.
+`prefers-color-scheme`. The env's look from the dashboard's widget studio (`banner.look` of the bootstrap: scheme, the
+three color inputs, radius, font, z-index, variables) applies under those variables and under `config.look`. `::part(panel)`, `::part(button)` and `::part(link)` reach inside.
 
 Every change is dispatched as `ket:consent` on `window` (by `@ket/js`), so other tags can follow it:
 

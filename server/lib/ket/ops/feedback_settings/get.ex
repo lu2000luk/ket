@@ -31,7 +31,8 @@ defmodule Ket.Ops.FeedbackSettings.Get do
     (the override): `stored` is what that scope sets, `effective` the resolved values (env override ?? project
     default ?? built-in) that the widget config and the edge use, `source` where the effective sentiment options
     come from (env, project or builtin). Keys: sentiment_options (the configurable sentiment/rating choices
-    {value, label, icon, score 0..1}), kinds, email_field, screenshots, consent_text, ai_triage.
+    {value, label, icon, score 0..1}), kinds, email_field, screenshots, consent_text, ai_triage, look (the
+    widgets' look from the widget studio).
     """,
     permission: "feedback:read",
     scope: :project,
