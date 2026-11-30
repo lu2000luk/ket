@@ -18,11 +18,16 @@ defmodule Ket.Scripts.Bridge.Grants do
     * `jobs.enqueue`: `jobs: true`; `offers.grant` / `offers.revoke`: `offers: true`; `journeys.enroll`:
       `journeys: true`.
 
+  `capabilities("all")` (`%{"all" => true}`, R-26) passes every one of these checks, and `connector/2` gives it
+  write access on every connector; the hook variant's allowlist (checked separately in
+  `Ket.Scripts.Bridge.Dispatch`) and the `scripts.test` / read-only scratch downgrade still apply.
+
   Every other op is decided by the coarse permission alone. A context without `grants` (contract tests, an Elixir
   hook, a replay with explicit capabilities) gets only the coarse check, and `connector/2` falls back to the
   capability strings `appdb:<name>:read|write` / `connectors:read|write` (03 §12.5).
   """
   alias Ket.Error
+  alias Ket.Scripts.Capabilities
 
   @flag_writes ~w(flags.set_state flags.set_rollout_plan flags.pause_rollout flags.resume_rollout
                   flags.cancel_rollout flags.advance_rollout flags.check_rollout_guards
@@ -31,7 +36,7 @@ defmodule Ket.Scripts.Bridge.Grants do
   @doc "`:ok`, or the bridge error that refuses `op` for `call` (`forbidden_capability`, `details.capability`)."
   def check(call, op, args) do
     case call[:grants] do
-      g when is_map(g) -> narrow(g, op, args)
+      g when is_map(g) -> if Capabilities.all?(g), do: :ok, else: narrow(g, op, args)
       _ -> :ok
     end
   end
@@ -65,7 +70,7 @@ defmodule Ket.Scripts.Bridge.Grants do
   def connector(call, name) do
     access =
       case call[:grants] do
-        g when is_map(g) -> granted_connector(get(get(g, "connectors") || %{}, name), name)
+        g when is_map(g) -> granted_connector(connector_level(g, name), name)
         _ -> listed_connector(call[:capabilities] || [], name)
       end
 
@@ -76,6 +81,9 @@ defmodule Ket.Scripts.Bridge.Grants do
        do: {:ok, :read},
        else: access
   end
+
+  defp connector_level(g, name),
+    do: if(Capabilities.all?(g), do: "write", else: get(get(g, "connectors") || %{}, name))
 
   defp granted_connector("write", _name), do: {:ok, :prefer_write}
   defp granted_connector("read", _name), do: {:ok, :read}

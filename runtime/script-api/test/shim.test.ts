@@ -494,6 +494,8 @@ describe("globals", () => {
     });
     expect(m.schedules).toEqual([{ name: "nightly", cron: "0 3 * * *", tz: "UTC" }]);
     expect(m.capabilities).toEqual({ kv: "read" });
+    g.capabilities("all"); // R-26: stored as {all: true}
+    expect(((await entry(fake().env).e.manifest()) as G).capabilities).toEqual({ all: true });
     g.crash.report = undefined;
     expect(((await entry(fake().env).e.manifest()) as G).hooks.map((h: G) => h.id)).not.toContain(
       "crash.report",

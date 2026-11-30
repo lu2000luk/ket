@@ -277,7 +277,7 @@ var registry = /* @__PURE__ */ new Map();
 var schedules = [];
 var declaredCapabilities = {};
 var setCapabilities = (c) => {
-  declaredCapabilities = c;
+  declaredCapabilities = c === "all" ? { all: true } : c;
 };
 var backgroundId = (id) => id.replace(/^[^:]*/, "$&.background");
 var isBackground = (id) => /^[^:]*\.background(:|$)/.test(id);

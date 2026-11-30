@@ -5112,7 +5112,7 @@ export interface Schemas {
     created_by?: string;
     ended_at?: string | null;
     env_id?: string;
-    /** the capabilities approved for this deployment */
+    /** the capabilities approved for this deployment: the manifest's capability map, or {all: true} for capabilities("all") (every capability, current and future) */
     granted_caps?: { [key: string]: unknown };
     /** `dpl_` id */
     id?: string;
@@ -5297,7 +5297,7 @@ export interface Schemas {
     hooks?: Array<{ [key: string]: unknown }>;
     /** `scv_` id */
     id?: string;
-    /** {hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]} */
+    /** {hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities("all")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]} */
     manifest?: { [key: string]: unknown };
     message?: string | null;
     /** 1, 2, 3... per script */

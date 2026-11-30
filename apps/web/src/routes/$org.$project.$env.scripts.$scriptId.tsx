@@ -4,7 +4,7 @@ import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal, Pause, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Page, PageHeader } from "@/components/page";
-import { Mono, useBase } from "@/components/scripts/parts";
+import { AllCapsBadge, Mono, useBase } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -90,6 +90,7 @@ function ScriptLayout() {
                         : undefined
                     }
                   />
+                  <AllCapsBadge caps={live.granted_caps} />
                   <Mono>{live.version_id}</Mono>
                 </span>
               ) : (

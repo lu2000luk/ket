@@ -283,7 +283,8 @@ export const registry = new Map<string, Slot>();
 export const schedules: { name: string; cron: string; tz?: string }[] = [];
 export let declaredCapabilities: unknown = {};
 export const setCapabilities = (c: unknown): void => {
-  declaredCapabilities = c;
+  // capabilities("all") is stored as {all: true} (R-26)
+  declaredCapabilities = c === "all" ? { all: true } : c;
 };
 export const resetRegistry = (): void => {
   registry.clear();

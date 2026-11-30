@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Page, PageHeader, StatusBadge, When } from "@/components/scripts/parts";
+import { capDiff, Page, PageHeader, StatusBadge, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -103,7 +103,7 @@ function RequestPage() {
             <ul>
               {caps.map(([slug, list]) => (
                 <li key={slug}>
-                  <code>{slug}</code>: {list.join(", ")}
+                  <code>{slug}</code>: {capDiff(list)}
                 </li>
               ))}
             </ul>
@@ -217,7 +217,7 @@ function ChangeDiff({ from, to }: { from: string; to: string }) {
     <section className="flex flex-col gap-3" aria-label={t("requests.diff")}>
       {(d.data.capabilities?.escalation ?? []).length > 0 && (
         <p className="text-warning-foreground text-sm">
-          {t("versions.escalation")}: {(d.data.capabilities?.escalation ?? []).join(", ")}
+          {t("versions.escalation")}: {capDiff(d.data.capabilities?.escalation)}
         </p>
       )}
       {(d.data.files ?? []).map((f) => (

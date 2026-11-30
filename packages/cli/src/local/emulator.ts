@@ -123,6 +123,7 @@ const rw = (caps: Obj, k: string, need: "read" | "write") =>
     : level(caps, k) === "write";
 
 function capable(caps: Obj, op: string, args: Obj): string | null {
+  if (caps.all === true) return null; // capabilities("all"), R-26: the hook's allowlist still applies
   const deny = (what: string) => `${op} needs capabilities({ ${what} })`;
   switch (op) {
     case "user.kv.get":

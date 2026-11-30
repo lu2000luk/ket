@@ -9,7 +9,13 @@ defmodule Ket.Scripts.Capabilities do
   "override" | "write"`; `events`: a list of event names or `"*"`; `connectors`: `%{name => "read" | "write"}`;
   `ai`: a subset of `["decide", "complete"]`; `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
   `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
+
+  `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
+  level, including ones a later Ket version adds (`all?/1`; `Ket.Scripts.Bridge.Grants` passes every fine-grained
+  check for it, the hook variant's allowlist still applies).
   """
+  alias Ket.Scripts.Bridge.Catalog
+
   @rw ~w(read write)
   @leveled %{
     "kv" => @rw,
@@ -25,10 +31,48 @@ defmodule Ket.Scripts.Capabilities do
   @flags ~w(jobs offers journeys pii)
   @ai ~w(decide complete)
   @name ~r/^[A-Za-z0-9_$.:\-]{1,128}$/
+  @all_label "all capabilities (current and future)"
+  # what `all` grants today, as a capability map (grants/1)
+  @widest %{
+    "kv" => "write",
+    "users" => "write",
+    "computed" => "write",
+    "policies" => "write",
+    "experiments" => "write",
+    "flags" => "write",
+    "cohorts" => "read",
+    "insights" => "read",
+    "sql" => "read",
+    "events" => "*",
+    "connectors" => %{"*" => "write"},
+    "ai" => ["complete", "decide"],
+    "jobs" => true,
+    "offers" => true,
+    "journeys" => true,
+    "pii" => true
+  }
+
+  @doc ~s|Whether `caps` is `capabilities("all")` (`%{"all" => true}`, string or atom key).|
+  @spec all?(term()) :: boolean()
+  def all?(%{"all" => true}), do: true
+  def all?(%{all: true}), do: true
+  def all?(_), do: false
+
+  @doc "Whether `caps` grants `ai: [\"decide\"]` (the AI decision deadlines, 03 §6.2; `all` does)."
+  @spec decide?(term()) :: boolean()
+  def decide?(caps) when is_map(caps), do: all?(caps) or "decide" in List.wrap(caps["ai"])
+  def decide?(_), do: false
 
   @doc "Validates a requested capability map; `nil` is none. Returns the map with `false` flags dropped."
   @spec validate(term()) :: {:ok, map()} | {:error, String.t()}
   def validate(nil), do: {:ok, %{}}
+  def validate("all"), do: {:ok, %{"all" => true}}
+
+  def validate(caps) when is_map(caps) and (is_map_key(caps, "all") or is_map_key(caps, :all)) do
+    if map_size(caps) == 1 and all?(caps),
+      do: {:ok, %{"all" => true}},
+      else: {:error, "capabilities.all: expected {all: true} alone (or capabilities(\"all\"))"}
+  end
 
   def validate(caps) when is_map(caps) do
     Enum.reduce_while(caps, {:ok, %{}}, fn {k, v}, {:ok, acc} ->
@@ -40,7 +84,7 @@ defmodule Ket.Scripts.Capabilities do
     end)
   end
 
-  def validate(_), do: {:error, "capabilities must be an object"}
+  def validate(_), do: {:error, "capabilities must be an object or \"all\""}
 
   defp check(k, v) when is_map_key(@leveled, k) do
     levels = Map.fetch!(@leveled, k)
@@ -75,10 +119,19 @@ defmodule Ket.Scripts.Capabilities do
   @doc """
   The capabilities `new` requests beyond `old` (both stored maps), as sorted `"<path>: <level>"` strings such as
   `"connectors.main: write"` or `"events: signup"`. Empty when `new` asks for nothing more (removing needs no
-  approval, 03 §9.4).
+  approval, 03 §9.4). Going to `all` from anything else is `"all capabilities (current and future)"`; going from
+  `all` to anything is a removal (R-26).
   """
   @spec escalation(map() | nil, map() | nil) :: [String.t()]
   def escalation(old, new) do
+    cond do
+      all?(old) -> []
+      all?(new) -> [@all_label]
+      true -> diff(old, new)
+    end
+  end
+
+  defp diff(old, new) do
     have = entries(old || %{})
 
     for(
@@ -129,6 +182,13 @@ defmodule Ket.Scripts.Capabilities do
   @doc "The bridge permissions (`kv:write`, `events:write`, ...) a deployment with `caps` grants its invocations."
   @spec grants(map() | nil) :: [String.t()]
   def grants(caps) do
+    if all?(caps),
+      # every coarse permission the bridge knows, so an op a later version adds is covered too
+      do: Enum.sort(Enum.uniq(grant_list(@widest) ++ Catalog.capabilities())),
+      else: grant_list(caps)
+  end
+
+  defp grant_list(caps) do
     (caps || %{})
     |> Enum.flat_map(fn
       {"flags", "read"} ->

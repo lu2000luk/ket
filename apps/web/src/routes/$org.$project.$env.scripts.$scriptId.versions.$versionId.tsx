@@ -9,7 +9,15 @@ import { useState } from "react";
 import { Panel, Section } from "@/components/page";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
 import { DiffEditor } from "@/components/scripts/editor-loader";
-import { Fact, Facts, Mono, When } from "@/components/scripts/parts";
+import {
+  AllCapsBadge,
+  allCaps,
+  capDiff,
+  Fact,
+  Facts,
+  Mono,
+  When,
+} from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -240,7 +248,9 @@ function VersionPage() {
               </span>
             </Fact>
             <Fact label={t("versions.capabilities")}>
-              {caps.length === 0 ? (
+              {allCaps(manifest.capabilities) ? (
+                <AllCapsBadge caps={manifest.capabilities} />
+              ) : caps.length === 0 ? (
                 <span className="text-muted-foreground">{t("versions.none")}</span>
               ) : (
                 <ul className="flex flex-wrap gap-1.5">
@@ -376,7 +386,7 @@ function Diff({ from, to, fromLabel }: { from: string; to: string; fromLabel: st
             <Alert variant="warning" role="note">
               <ShieldAlert aria-hidden />
               <AlertTitle>{t("versions.escalation")}</AlertTitle>
-              <AlertDescription className="font-mono">{escalation.join(", ")}</AlertDescription>
+              <AlertDescription className="font-mono">{capDiff(escalation)}</AlertDescription>
             </Alert>
           )}
           <ChangeChips diff={diff} />
@@ -451,7 +461,7 @@ function ChangeChips({ diff }: { diff: Out<"script_versions.diff"> }) {
       tone: "text-destructive-foreground",
     })),
     ...(diff.capabilities?.removed ?? []).map((c) => ({
-      label: `${t("versions.caps_removed")}: ${c}`,
+      label: `${t("versions.caps_removed")}: ${capDiff([c], "-")}`,
       tone: "text-muted-foreground",
     })),
     ...(diff.deps ?? []).map((x) => ({

@@ -154,7 +154,7 @@ defmodule Ket.Scripts.Manifest do
   end
 
   defp timeouts(%{v: v} = ctx) do
-    decide = String.starts_with?(ctx.fam, "ai.") and "decide" in List.wrap(ctx.caps["ai"])
+    decide = String.starts_with?(ctx.fam, "ai.") and Capabilities.decide?(ctx.caps)
 
     cond do
       ctx.durable and v.durable != nil ->

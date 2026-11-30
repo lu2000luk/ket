@@ -15,7 +15,7 @@ import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
 import { Page, PageHeader, Section } from "@/components/page";
-import { Ago, EnvLink, Mono, useBase } from "@/components/scripts/parts";
+import { Ago, AllCapsBadge, EnvLink, Mono, useBase } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -186,6 +186,7 @@ function ScriptsPage() {
                 : t(`scripts.state_${r.state}`)
             }
           />
+          <AllCapsBadge caps={r.stable?.granted_caps} />
         </span>
       ),
     },

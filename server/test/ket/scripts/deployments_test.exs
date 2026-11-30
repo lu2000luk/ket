@@ -303,6 +303,39 @@ defmodule Ket.Scripts.DeploymentsTest do
              Ops.run("scripts.rollback", c.dev, %{env_id: c.env.id, script_id: "welcome"})
   end
 
+  test "capabilities(\"all\") deploys only with scripts:grant; back to an object is a removal",
+       c do
+    all = %{"all" => true}
+    label = "all capabilities (current and future)"
+    {:ok, _} = deploy(c, c.admin, c.env, version(c, 1, caps: %{"kv" => "write"}))
+    v = version(c, 2, caps: all)
+
+    assert {:error, %{code: :forbidden, details: %{capabilities: [^label]}}} =
+             deploy(c, c.dev, c.env, v)
+
+    assert {:error,
+            %{
+              code: :confirmation_required,
+              details: %{capabilities: [^label], permission: "scripts:grant"}
+            }} =
+             deploy(c, c.agent, c.env, v)
+
+    assert {:ok, %{deployment: %{granted_caps: ^all, approved_by: approver}}} =
+             deploy(c, c.admin, c.env, v)
+
+    assert approver == c.admin.id
+    # the registry: every coarse permission, the decide deadline, write access on any connector
+    assert [%{decide: true, stable: %{capabilities: caps, grants: ^all} = t}] = handlers(c.env)
+    assert "pii:read" in caps and "connectors:write" in caps and "ai:read" in caps
+    assert {:ok, :prefer_write} = Bridge.Grants.connector(t, "billing")
+
+    # all -> all, and all -> an object, need no approval
+    assert {:ok, _} = deploy(c, c.dev, c.env, version(c, 3, caps: all))
+
+    assert {:ok, %{deployment: %{approved_by: nil}}} =
+             deploy(c, c.dev, c.env, version(c, 4, caps: %{"kv" => "write", "jobs" => true}))
+  end
+
   test "canary: a sticky share on top of stable, promote, and canary rollback", c do
     v1 = version(c, 1)
     v2 = version(c, 2)

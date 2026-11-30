@@ -397,6 +397,7 @@ defmodule Ket.Scripts.ElixirHooks.Build do
 
   # the JS capability map (03 §9.4) works too, so a version can name connectors as a deployment grants them
   defp check_caps(%{} = caps), do: Capabilities.validate(caps)
+  defp check_caps("all"), do: Capabilities.validate("all")
   defp check_caps(_), do: {:error, "capabilities/0 must return a list or a capability map"}
 
   # a permission, or a capability a bridge op asks for (kv:read, ...)

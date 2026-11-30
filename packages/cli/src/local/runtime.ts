@@ -136,9 +136,9 @@ export class LocalRuntime {
       );
     const { family: fam, background } = family(hook);
     const handler = s.manifest.hooks.find((h) => h.id === hook);
-    const decides = ((s.manifest.capabilities?.ai as string[] | undefined) ?? []).includes(
-      "decide",
-    );
+    const caps = s.manifest.capabilities;
+    const decides =
+      caps?.all === true || ((caps?.ai as string[] | undefined) ?? []).includes("decide");
     const variantMs = background
       ? hooks().background_timeouts.default_timeout_ms
       : ((decides ? fam?.sync.decide_default_timeout_ms : null) ??

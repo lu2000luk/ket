@@ -261,7 +261,7 @@ defmodule Ket.Ops.Scripts.Version do
       manifest: %Schema{
         type: :object,
         description:
-          "{hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}"
+          "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}"
       },
       deps: %Schema{
         type: :object,
@@ -320,7 +320,8 @@ defmodule Ket.Ops.Scripts.Deployment do
       },
       granted_caps: %Schema{
         type: :object,
-        description: "the capabilities approved for this deployment"
+        description:
+          "the capabilities approved for this deployment: the manifest's capability map, or {all: true} for capabilities(\"all\") (every capability, current and future)"
       },
       auto_rollback: %Schema{type: :object},
       previous_id: %Schema{

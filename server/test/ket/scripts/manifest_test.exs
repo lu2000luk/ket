@@ -2,6 +2,7 @@ defmodule Ket.Scripts.ManifestTest do
   # Manifest validation (03 §9.2 step 7) and the capability model (03 §9.4): pure functions.
   use ExUnit.Case, async: true
 
+  alias Ket.Scripts.Bridge.{Catalog, Grants}
   alias Ket.Scripts.{Build, Capabilities, Manifest}
 
   defp m(hooks, extra \\ %{}),
@@ -175,6 +176,97 @@ defmodule Ket.Scripts.ManifestTest do
              "connectors.x: read",
              "jobs: true"
            ]
+  end
+
+  describe "capabilities(\"all\") (R-26)" do
+    @all %{"all" => true}
+
+    test "validation: {all: true} alone or the string \"all\"; nothing else" do
+      assert Capabilities.validate("all") == {:ok, @all}
+      assert Capabilities.validate(@all) == {:ok, @all}
+      assert Capabilities.validate(%{all: true}) == {:ok, @all}
+
+      assert {:ok, %{"capabilities" => @all}, _, _} =
+               Manifest.check(m([], %{"capabilities" => @all}))
+
+      for bad <- [
+            "everything",
+            "*",
+            %{"all" => true, "kv" => "read"},
+            %{"all" => false},
+            %{"all" => "yes"}
+          ],
+          do: assert({:error, _} = Capabilities.validate(bad), inspect(bad))
+
+      assert {:error, [%{"message" => msg}]} =
+               Manifest.check(m([], %{"capabilities" => %{"all" => true, "kv" => "read"}}))
+
+      assert msg =~ "capabilities.all"
+      assert {:error, _} = Manifest.check(m([], %{"capabilities" => "everything"}))
+    end
+
+    test "escalation: object -> all escalates, all -> object is a removal" do
+      label = "all capabilities (current and future)"
+      assert Capabilities.escalation(nil, @all) == [label]
+      assert Capabilities.escalation(%{"kv" => "write", "ai" => ["decide"]}, @all) == [label]
+      assert Capabilities.escalation(@all, @all) == []
+
+      assert Capabilities.escalation(@all, %{"kv" => "write", "connectors" => %{"x" => "write"}}) ==
+               []
+
+      assert Capabilities.escalation(@all, nil) == []
+      # the version diff's `removed` side (Ket.Scripts.Store) reads it the other way round
+      assert Capabilities.escalation(%{"kv" => "read"}, @all) == [label]
+    end
+
+    test "grants: every coarse permission the bridge catalog knows" do
+      g = Capabilities.grants(@all)
+
+      for cap <-
+            Catalog.capabilities() ++
+              ~w(connectors:write events:write flags:write ai:read ai:write jobs:write pii:read),
+          do: assert(cap in g, cap)
+
+      assert Capabilities.grants(%{all: true}) == g
+      assert Capabilities.decide?(@all)
+      assert Capabilities.decide?(%{"ai" => ["decide"]})
+      refute Capabilities.decide?(%{"ai" => ["complete"]})
+    end
+
+    test "the AI decision hook gets the ai: [\"decide\"] deadline" do
+      {:ok, manifest, [row], _} =
+        Manifest.check(m([h("ai.onRequest.initialPickModel")], %{"capabilities" => @all}))
+
+      {:ok, _, [plain], _} = Manifest.check(m([h("ai.onRequest.initialPickModel")]))
+      assert manifest["capabilities"] == @all
+      assert row.timeout_ms > plain.timeout_ms
+    end
+
+    test "Bridge.Grants passes every fine-grained check; scripts.test still reads connectors" do
+      call = %{grants: @all}
+
+      for {op, args} <- [
+            {"events.trigger", %{"name" => "anything"}},
+            {"flags.set_state", %{}},
+            {"flags.set_rollout_plan", %{}},
+            {"flags.override", %{}},
+            {"ai.smart_decide", %{}},
+            {"ai.complete", %{}},
+            {"jobs.enqueue", %{}},
+            {"offers.grant", %{}},
+            {"offers.revoke", %{}},
+            {"journeys.enroll", %{}}
+          ],
+          do: assert(Grants.check(call, op, args) == :ok, op)
+
+      assert Grants.check(%{grants: %{all: true}}, "jobs.enqueue", %{}) == :ok
+      assert Grants.connector(call, "main") == {:ok, :prefer_write}
+      assert Grants.connector(Map.put(call, :test, %{}), "main") == {:ok, :read}
+      assert Grants.connector(Map.put(call, :scratch, %{read_only: true}), "main") == {:ok, :read}
+      # an object without the grant is still refused
+      assert {:error, :forbidden_capability, _, _} =
+               Grants.check(%{grants: %{}}, "jobs.enqueue", %{})
+    end
   end
 
   test "esbuild and tsc diagnostics are parsed with locations" do
