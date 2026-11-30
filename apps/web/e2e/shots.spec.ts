@@ -121,8 +121,20 @@ for (const shot of SHOTS) {
           const main = document.querySelector("#main");
           return main ? main.scrollHeight + (window.innerHeight - main.clientHeight) : 0;
         });
-        if (h > (page.viewportSize()?.height ?? 0))
+        if (h > (page.viewportSize()?.height ?? 0)) {
           await page.setViewportSize({ width, height: Math.min(h, 6000) });
+          // the resize lays out asynchronously: shoot once <main> holds its content without scrolling
+          await page
+            .waitForFunction(
+              () => {
+                const main = document.querySelector("#main");
+                return !main || main.scrollHeight <= main.clientHeight + 1;
+              },
+              undefined,
+              { timeout: 3_000 },
+            )
+            .catch(() => {});
+        }
         if (shot.play) {
           await shot.play(page);
           // let the hover rest and positioning settle (reduced motion: no transitions to wait for)
