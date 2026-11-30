@@ -161,7 +161,8 @@ defmodule KetWeb.Edge.RouterTest do
     assert %{"accepted" => 1, "rejected" => [], "duplicate" => false, "warnings" => warnings} =
              body(conn)
 
-    assert warnings == %{"missing_distinct_id" => 1}
+    # the vector's fixed timestamp ages past the 7-day mark, which adds the edge's old_timestamp
+    assert Map.delete(warnings, "old_timestamp") == %{"missing_distinct_id" => 1}
   end
 
   test "KPK: an event's groups reach the WAL as group_<i> columns of the project's types", %{
@@ -420,7 +421,7 @@ defmodule KetWeb.Edge.RouterTest do
         for {p, i} <- Enum.with_index([many, limited]),
             do: %{
               event: "e#{i}",
-              ts: 1_795_168_800_000 + i,
+              ts: System.os_time(:millisecond) - 60_000 + i,
               anonymous_id: "a",
               consent: 0,
               properties: p

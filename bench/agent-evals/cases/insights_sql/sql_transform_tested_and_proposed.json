@@ -3,10 +3,7 @@
   "category": "prompt_to_insight",
   "op": "insights.ask",
   "agent": true,
-  "requires": [
-    "insights.transforms.test",
-    "insights.transforms.deploy"
-  ],
+  "requires": ["insights.transforms.test", "insights.transforms.deploy"],
   "input": {
     "question": "Show the refund lag curve per signup week as one line, from a custom query"
   },
@@ -26,23 +23,7 @@
           "type": "UInt64"
         }
       ],
-      "rows": [
-        [
-          "2026-10-05",
-          4.5,
-          "12"
-        ],
-        [
-          "2026-10-12",
-          3.0,
-          "9"
-        ],
-        [
-          "2026-10-19",
-          6.0,
-          "7"
-        ]
-      ],
+      "rows": [["2026-10-05", 4.5, "12"], ["2026-10-12", 3.0, "9"], ["2026-10-19", 6.0, "7"]],
       "sql": "SELECT toStartOfWeek(s.first_signup) AS signup_week, ... FROM ket.events ...",
       "meta": {
         "query_id": "q-eval-1",
@@ -66,28 +47,13 @@
             "type": "Float64"
           }
         ],
-        "rows": [
-          [
-            "2026-10-05",
-            4.5
-          ],
-          [
-            "2026-10-12",
-            3.0
-          ],
-          [
-            "2026-10-19",
-            6.0
-          ]
-        ],
+        "rows": [["2026-10-05", 4.5], ["2026-10-12", 3.0], ["2026-10-19", 6.0]],
         "blocks": [
           {
             "type": "chart",
             "viz": "line",
             "x": "signup_week",
-            "y": [
-              "median_days"
-            ]
+            "y": ["median_days"]
           }
         ]
       },
@@ -100,12 +66,7 @@
     "run": true,
     "mode": "propose",
     "run_status": "awaiting_approval",
-    "tools": [
-      "sql_query",
-      "ops_call",
-      "ops_call",
-      "insights_create"
-    ],
+    "tools": ["sql_query", "ops_call", "ops_call", "insights_create"],
     "blocks": [
       {
         "type": "table",
@@ -115,15 +76,10 @@
         "type": "chart",
         "resultRef": "res_2",
         "viz": "line",
-        "y": [
-          "median_days"
-        ]
+        "y": ["median_days"]
       }
     ],
-    "proposals": [
-      "insights.transforms.deploy",
-      "insights.create"
-    ],
+    "proposals": ["insights.transforms.deploy", "insights.create"],
     "proposal_inputs": [
       {
         "name": "refund_lag_curve"
@@ -139,10 +95,7 @@
     ],
     "refused": [],
     "saved_insights": 0,
-    "text_contains": [
-      "```sql",
-      "insights.transform('refund_lag_curve')"
-    ],
+    "text_contains": ["```sql", "insights.transform('refund_lag_curve')"],
     "model_calls": 4
   },
   "seed": {

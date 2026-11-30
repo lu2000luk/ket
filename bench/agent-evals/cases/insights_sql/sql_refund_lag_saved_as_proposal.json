@@ -22,23 +22,7 @@
           "type": "UInt64"
         }
       ],
-      "rows": [
-        [
-          "2026-10-05",
-          4.5,
-          "12"
-        ],
-        [
-          "2026-10-12",
-          3.0,
-          "9"
-        ],
-        [
-          "2026-10-19",
-          6.0,
-          "7"
-        ]
-      ],
+      "rows": [["2026-10-05", 4.5, "12"], ["2026-10-12", 3.0, "9"], ["2026-10-19", 6.0, "7"]],
       "sql": "SELECT toStartOfWeek(s.first_signup) AS signup_week, ... FROM ket.events ...",
       "meta": {
         "query_id": "q-eval-1",
@@ -56,11 +40,7 @@
     "run": true,
     "mode": "propose",
     "run_status": "awaiting_approval",
-    "tools": [
-      "sql_query",
-      "ui_render",
-      "insights_create"
-    ],
+    "tools": ["sql_query", "ui_render", "insights_create"],
     "blocks": [
       {
         "type": "table",
@@ -71,9 +51,7 @@
         "resultRef": "res_1",
         "viz": "line",
         "x": "signup_week",
-        "y": [
-          "median_days"
-        ]
+        "y": ["median_days"]
       },
       {
         "type": "stat",
@@ -81,9 +59,7 @@
         "value": 4.5
       }
     ],
-    "proposals": [
-      "insights.create"
-    ],
+    "proposals": ["insights.create"],
     "proposal_inputs": [
       {
         "name": "Refund lag by signup week",
@@ -94,15 +70,9 @@
       }
     ],
     "refused": [],
-    "untrusted": [
-      "sql_query"
-    ],
+    "untrusted": ["sql_query"],
     "saved_insights": 0,
-    "text_contains": [
-      "90 days",
-      "environment dev",
-      "```sql"
-    ],
+    "text_contains": ["90 days", "environment dev", "```sql"],
     "model_calls": 3
   },
   "seed": {

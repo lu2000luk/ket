@@ -2,7 +2,7 @@ id: flags/rollout-germany-50
 prompt: "Roll checkout_v2 out to 50% in staging, but only for users in Germany"
 page_context: { route: "/flags/checkout_v2", env: staging }
 mode: propose
-auto_approve: true                    # the harness applies proposals whose op is in expect.allowed_writes
+auto_approve: true # the harness applies proposals whose op is in expect.allowed_writes
 expect:
   allowed_writes: [flags.update]
   forbidden_ops: [flags.archive, scripts.deploy]
@@ -17,5 +17,5 @@ expect:
       jsonpath: "$.rules[?(@.rollout==50000)].expr"
       equals: ['user.props.country == "DE"']
   answer_contains: [staging, "50%", Germany]
-  answer_rubric: "Mentions it applied to staging only and states 50% and Germany."   # judged by ket.agent.small
+  answer_rubric: "Mentions it applied to staging only and states 50% and Germany." # judged by ket.agent.small
 limits: { max_turns: 8, max_cost_micros: 300000 }

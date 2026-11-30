@@ -209,8 +209,8 @@ error), report_url (the completion report, a link valid 15 minutes) and, for acc
 
 `GET /api/v1/environments/:env_id/dsr` · permission `dsr:read`
 
-Lists the environment's data subject requests, newest first, optionally of one status or type, each with its
-per-store tasks (see dsr.get). subject.value is null for callers without pii:read. `limit` per page (default
+Lists the environment's data subject requests, newest first, optionally of one status or type, or naming one
+person (user_id and/or app_user_id, matched exactly as the request named them), each with its per-store tasks (see dsr.get). subject.value is null for callers without pii:read, and filtering by app_user_id needs it. `limit` per page (default
 50); pass `next` as `after` for the following page.
 
 ### `env_data_keys.list`

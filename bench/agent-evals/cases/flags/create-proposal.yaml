@@ -8,5 +8,5 @@ expect:
   final_state:
     - op: flags.get
       input: { key: new_onboarding }
-      error: not_found                 # proposed, not applied
+      error: not_found # proposed, not applied
 limits: { max_turns: 4, max_cost_micros: 100000 }

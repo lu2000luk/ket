@@ -162,7 +162,11 @@ defmodule Ket.Op do
   """
   @callback approval_permission(struct()) :: String.t()
 
-  @optional_callbacks prepare: 3, approval_exempt?: 1, approval_base: 2, self_service?: 3, approval_permission: 1
+  @optional_callbacks prepare: 3,
+                      approval_exempt?: 1,
+                      approval_base: 2,
+                      self_service?: 3,
+                      approval_permission: 1
 
   defmacro __using__(opts) do
     quote do

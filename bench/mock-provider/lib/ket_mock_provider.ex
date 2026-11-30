@@ -229,13 +229,11 @@ defmodule KetMock.Provider do
   # `x-mock-cassette: <case id>`: the recorded answer of this turn of an agent eval case (07 §6). #114 lines (bare
   # `response`) are found by turn; #112 replay lines (`response: {status, body}`) play in order, placeholders filled
   defp cassette(conn, body, opts) do
+    # no .jsonl: nil, so golden/2 answers from a #113 `<name>.json` cassette
     with [name] <- get_req_header(conn, "x-mock-cassette"),
-         true <- Regex.match?(~r/\A[a-z0-9_-]{1,64}(\/[a-z0-9_-]{1,64}){0,4}\z/, name) do
-      lines =
-        case File.read(Path.join(@cassettes, name <> ".jsonl")) do
-          {:ok, raw} -> for l <- String.split(raw, ~r/\r?\n/, trim: true), do: JSON.decode!(l)
-          _ -> []
-        end
+         true <- Regex.match?(~r/\A[a-z0-9_-]{1,64}(\/[a-z0-9_-]{1,64}){0,4}\z/, name),
+         {:ok, raw} <- File.read(Path.join(@cassettes, name <> ".jsonl")) do
+      lines = for l <- String.split(raw, ~r/\r?\n/, trim: true), do: JSON.decode!(l)
 
       case lines do
         [%{"response" => %{"status" => _, "body" => _}} | _] -> replay(name, lines, body, opts)

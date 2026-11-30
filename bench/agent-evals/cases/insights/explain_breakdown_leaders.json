@@ -11,38 +11,20 @@
         {
           "label": "signup",
           "breakdown_value": "DE",
-          "data": [
-            40,
-            60
-          ],
-          "labels": [
-            "2026-03-01",
-            "2026-03-02"
-          ]
+          "data": [40, 60],
+          "labels": ["2026-03-01", "2026-03-02"]
         },
         {
           "label": "signup",
           "breakdown_value": "US",
-          "data": [
-            100,
-            90
-          ],
-          "labels": [
-            "2026-03-01",
-            "2026-03-02"
-          ]
+          "data": [100, 90],
+          "labels": ["2026-03-01", "2026-03-02"]
         },
         {
           "label": "signup",
           "breakdown_value": "FR",
-          "data": [
-            5,
-            7
-          ],
-          "labels": [
-            "2026-03-01",
-            "2026-03-02"
-          ]
+          "data": [5, 7],
+          "labels": ["2026-03-01", "2026-03-02"]
         }
       ],
       "meta": {
@@ -52,11 +34,7 @@
   },
   "expect": {
     "validated": true,
-    "leaders": [
-      "US",
-      "DE",
-      "FR"
-    ]
+    "leaders": ["US", "DE", "FR"]
   },
   "seed": {
     "events": [

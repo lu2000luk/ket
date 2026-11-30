@@ -127,13 +127,6 @@ defmodule Ket.Agent.NLQ do
       else: encoded
   end
 
-  # the escalated run stores and resends its page context every turn: the same cut as the Fast prompt
-  defp run_context(%{} = c) do
-    if byte_size(Jason.encode!(c)) > @max_page_context, do: %{"cut" => page_context(c)}, else: c
-  end
-
-  defp run_context(_c), do: nil
-
   defp call(actor, target, messages) do
     body = %{
       "messages" => messages,
@@ -558,7 +551,8 @@ defmodule Ket.Agent.NLQ do
 
       case Ket.Agent.start_run(actor, target, %{
              message: seed(out, mode),
-             page_context: run_context(attrs[:page_context]),
+             # Ket.Agent keeps its known keys and drops an oversized one (07 §5.6)
+             page_context: attrs[:page_context],
              mode: mode,
              model_mode: :smart,
              title: String.slice(out.question, 0, 80)
