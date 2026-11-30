@@ -193,14 +193,14 @@ export function AuthorAvatar({ name, className }: { name?: string; className?: s
   );
 }
 
-/** The repo, its refs (one page of 500) and what the current ref is. */
+/** The repo, its refs (one page of 200) and what the current ref is. */
 export function useRepo() {
   const { project } = useScope();
   const repo = useOpQuery<Out<"git_repos.get">>("git_repos.get", { project_id: project.id });
   const refs = useOpQuery<Out<"git_refs.list">>("git_refs.list", {
     project_id: project.id,
-    // shortcut: one page of 500 refs; page with `after` if repos grow past that
-    limit: 500,
+    // shortcut: one page of 200 refs (the Op maximum); page with `after` if repos grow past that
+    limit: 200,
   });
   return { repo, refs };
 }
