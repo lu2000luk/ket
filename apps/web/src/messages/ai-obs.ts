@@ -303,6 +303,8 @@ export const aiObsEn = {
   "aio.no_changes": "No changes",
   "aio.no_datasets": "No datasets yet: create one in Evals.",
   "aio.no_endpoints": "No endpoints for this model",
+  "aio.alias_no_targets": "{alias} has no targets in this environment",
+  "aio.add_targets": "Add targets",
   "aio.no_evaluators": "No evaluators yet: create one in Evals.",
   "aio.no_labels": "No labels in this environment yet.",
   "aio.no_providers": "No providers",

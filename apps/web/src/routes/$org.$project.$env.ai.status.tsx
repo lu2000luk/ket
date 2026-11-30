@@ -2,7 +2,7 @@
 // with each target's breaker state, uptime over 30 min and 30 days, traffic and incidents (ai_status.get); then a
 // model's endpoints (`?model=`, an alias or direct model, picked from the project's aliases) with 30-day uptime
 // bars from the 5-minute buckets, latency, throughput, context and pricing (ai_endpoints.list buckets: true).
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Ago, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -10,6 +10,7 @@ import { useUrlFilter } from "@/components/filter-bar";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   type Endpoint,
@@ -18,7 +19,7 @@ import {
   type StatusProvider,
   type StatusTarget,
 } from "@/lib/ai-obs";
-import { useOpQuery } from "@/lib/api";
+import { ApiError, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -184,6 +185,7 @@ function ProviderCard({ p }: { p: StatusProvider }) {
 
 function Endpoints() {
   const { env, project } = Route.useRouteContext();
+  const params = Route.useParams();
   const aliases = useOpQuery<{ aliases?: { slug?: string }[] }>("ai_aliases.list", {
     project_id: project.id,
     limit: 200,
@@ -227,6 +229,26 @@ function Endpoints() {
       {!model ? (
         <Panel>
           <EmptyState variant="no-results" title={t("aio.pick_model")} />
+        </Panel>
+      ) : q.error instanceof ApiError && q.error.code === "unknown_model" ? (
+        // an alias without targets in this env is a setup state, not a failure
+        <Panel>
+          <EmptyState
+            title={t("aio.alias_no_targets", { alias: model })}
+            action={
+              <Button
+                size="sm"
+                render={
+                  <Link
+                    to="/$org/$project/$env/ai/models/$alias"
+                    params={{ ...params, alias: model }}
+                  />
+                }
+              >
+                {t("aio.add_targets")}
+              </Button>
+            }
+          />
         </Panel>
       ) : q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
