@@ -93,10 +93,11 @@ await ket.feedback.config(); // {version, kinds, sentimentOptions, emailField, s
 await ket.feedback.open({ kind: "idea", metadata: { plan: "free" } }); ket.feedback.close();
 await ket.showReportDialog(); // the widget in crash mode, linked to the last crash (or `{ crashId }`)
 init(key, { host, feedback: { widget: { trigger: true, locale: "de", options: ["positive", "negative"] }, crashDialog: true } });
+init(key, { host, feedback: { widget: { trigger: true, look: { accent: "#047857", radius: 12, trigger: { position: "bottom-left", icon: "💬" } } } } });
 ```
 
 - `send`: one `ket.feedback` item (`feedback_id` UUIDv7, `url` without sensitive query params, `client`, `release`) and the screenshot as an `attachment` item it names (`screenshot.webp`), `POST /i/v1/envelope`. Identifiers (`user`, `session_id`, the user token) go only with a consent grant; the server applies the header's consent bits again. It resolves to `{id, duplicate}` (`fbk_…`) and rejects with a `FeedbackError` (`status`, `code`, `retryAfter`; status 0 for a network failure); nothing is queued, the widget shows the error and the user retries.
-- `config`: `GET /i/v1/feedback/config` (the browser cache honours its ETag and `max-age=60`); the widget falls back to the built-in kinds and sentiment options when it fails.
+- `config`: `GET /i/v1/feedback/config` (the browser cache honours its ETag and `max-age=60`), with the env's widget `look` from the dashboard's widget studio; the widget falls back to the built-in kinds and sentiment options when it fails. A `look` in `feedback.widget` wins over the env's, field by field.
 - The widget (`@ket/ui`, see its README): fields from the config, `kinds`/`options` subsets, i18n (en, de, fr, es, it), CSS-variable theming, focus trap and Esc, screenshot with masking before rasterizing (`data-ket-mask`, `data-ket-block`, every form field), preview and mark-up (draw, arrow, blur box). `feedback.widget.trigger` adds the floating button at init.
 - Crash report dialog: `showReportDialog({ crashId?, … })` (default the last crash this page sent); `feedback.crashDialog: true` opens it after each unhandled crash (opt-in).
 - `@ket/js/feedback` re-exports `@ket/ui/feedback` plus `feedbackWidget(ket, options)` for more widgets.

@@ -1,6 +1,7 @@
 // <ket-consent-banner> (06 §5.3.5): the first layer (Accept all / Reject all with the same weight,
 // Customize), the settings layer (one unticked switch per purpose), and a persistent "Privacy settings"
 // re-open button. Shadow DOM, CSS variables, no framework.
+import { lookCss, mergeLook } from "../look.ts";
 import type { BannerConfig, ConsentMeta, ConsentState, Purpose } from "./types.ts";
 
 /** What the banner needs from a Ket client: `ket.consent`. */
@@ -247,8 +248,19 @@ export class KetConsentBanner extends HTMLElement {
           ? `[name="${name}"]`
           : "";
 
+    // the env's look under the code's; a scheme without colors still pins light or dark
+    const look = mergeLook(this.ket?.consent.banner?.look, this.config?.look);
+    const scheme = look.scheme ?? "auto";
+    const lookStyle = lookCss(look, {
+      sel: ":host",
+      p: "ket-banner",
+      scheme,
+      accent: "#18181b",
+      colors: scheme !== "auto",
+      map: { border: "line" },
+    });
     this.#root.innerHTML =
-      `<style>${CSS}</style>` +
+      `<style>${CSS}${lookStyle}</style>` +
       `<div class="w ${esc(layout)}"${this.#layer ? "" : " hidden"}>` +
       `<section class="p" part="panel" role="dialog" aria-modal="${modal}" aria-labelledby="t" aria-describedby="d">` +
       `<h2 id="t" tabindex="-1">${esc(this.#layer === 2 ? t.settings : t.title)}</h2>` +

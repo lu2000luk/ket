@@ -1,5 +1,6 @@
 // The consent shapes of @ket/js (06 §5.3.1, §5.3.5), restated here because @ket/js depends on @ket/ui.
 // Keep in step with packages/sdk-js/src/types.ts (the tests check a real @ket/js client against them).
+import type { Look } from "../look.ts";
 
 export type Purpose = "analytics" | "marketing" | "personalization" | "replay" | "ai_logging";
 export type PurposeState = "granted" | "denied" | "pending";
@@ -23,4 +24,6 @@ export interface BannerConfig {
   version: string;
   /** False only under `show_only_opt_in` outside opt_in regions. */
   show: boolean;
+  /** The env's widget look (colors, radius, font, z-index, variables); a `config.look` in code wins. */
+  look?: Look | null;
 }

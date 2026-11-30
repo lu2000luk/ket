@@ -1,4 +1,13 @@
 // @ket/ui/feedback: the framework-free feedback widget (06 §3.1) and its parts.
+export {
+  derive,
+  type Look,
+  lookCss,
+  lookStrings,
+  mergeLook,
+  type Tokens,
+  type TriggerLook,
+} from "../look.ts";
 export { type Annotator, annotate, type Shape, type Tool } from "./annotate.ts";
 export { BUNDLES, kindLabel, type Strings, strings } from "./i18n.ts";
 export {

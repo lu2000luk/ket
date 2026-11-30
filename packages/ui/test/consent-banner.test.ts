@@ -52,6 +52,21 @@ afterEach(() => {
 });
 
 describe("<ket-consent-banner>", () => {
+  test("the env's look styles it under the code's config.look", async () => {
+    const { ket } = fake({
+      banner: { look: { scheme: "dark", accent: "#047857", radius: 4, font: "Georgia;}<x>" } },
+    });
+    const el = await mount(ket);
+    const css = $(el, "style")?.textContent ?? "";
+    expect(css).toMatch(/:host\{--ket-banner-bg:#[0-9a-f]{6}/);
+    expect(css).toContain("--ket-banner-radius:4px");
+    // values cannot close the rule
+    expect(css).toContain("--ket-banner-font:Georgiax");
+    expect(css).not.toContain("prefers-color-scheme:dark){:host{--ket-banner-bg");
+    el.config = { look: { radius: 20 } };
+    expect($(el, "style")?.textContent).toContain("--ket-banner-radius:20px");
+  });
+
   test("the first layer: a labelled dialog, Reject all with the same weight as Accept all", async () => {
     const { ket } = fake();
     const el = await mount(ket);

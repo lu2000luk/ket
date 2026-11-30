@@ -33,6 +33,8 @@ export interface Strings {
   blur: string;
   undo: string;
   done: string;
+  /** The "Powered by" line (look `branding`). */
+  by: string;
   kinds: Record<string, string>;
 }
 
@@ -70,6 +72,7 @@ const en: Strings = {
   blur: "Blur box",
   undo: "Undo",
   done: "Done",
+  by: "Powered by Ket",
   kinds: { bug: "Bug", idea: "Idea", praise: "Praise", question: "Question", other: "Other" },
 };
 
@@ -107,6 +110,7 @@ const de: Strings = {
   blur: "Unkenntlich machen",
   undo: "Rückgängig",
   done: "Fertig",
+  by: "Bereitgestellt von Ket",
   kinds: { bug: "Fehler", idea: "Idee", praise: "Lob", question: "Frage", other: "Sonstiges" },
 };
 
@@ -144,6 +148,7 @@ const fr: Strings = {
   blur: "Flouter",
   undo: "Annuler le dernier",
   done: "Terminé",
+  by: "Propulsé par Ket",
   kinds: { bug: "Bug", idea: "Idée", praise: "Compliment", question: "Question", other: "Autre" },
 };
 
@@ -181,6 +186,7 @@ const es: Strings = {
   blur: "Difuminar",
   undo: "Deshacer",
   done: "Listo",
+  by: "Con la tecnología de Ket",
   kinds: { bug: "Error", idea: "Idea", praise: "Elogio", question: "Pregunta", other: "Otro" },
 };
 
@@ -218,6 +224,7 @@ const it: Strings = {
   blur: "Sfoca",
   undo: "Annulla",
   done: "Fatto",
+  by: "Offerto da Ket",
   kinds: { bug: "Bug", idea: "Idea", praise: "Complimento", question: "Domanda", other: "Altro" },
 };
 
