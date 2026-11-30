@@ -301,7 +301,7 @@ describe("script editor", () => {
       env_id: "env_production",
       version_key: `scv_2:${SHA.slice(0, 12)}:env_production`,
       bridge: "mock",
-      fixture: { event: { name: "signup", properties: {} } },
+      fixture: { event: { name: "signup", props: {} } },
     });
     expect(a.calls.some((c) => c.name === "script_versions.create")).toBe(true);
   });
@@ -811,6 +811,73 @@ describe("review fixes (#101)", () => {
     await user.type(getByLabelText("Captured invocation id"), "inv_9");
     await user.click(await findByRole("button", { name: "Run test" }));
     await waitFor(() => expect(test).toMatchObject({ from: { inv_id: "inv_9" } }));
+  });
+
+  it("the AI wand drafts the fixture and mocks as proposals: replace with undo, insert into an empty field", async () => {
+    const asked: OpInput[] = [];
+    const a = api({
+      "scripts.generate_test_input": (i) => {
+        asked.push(i);
+        if (i.target === "mocks") throw new ApiError(502, "upstream_error", "openai: rate limited");
+        return {
+          target: i.target,
+          hook: i.hook,
+          ctx_type: "EventContext",
+          ctx: { event: { name: "signup", props: { plan: "pro" } } },
+          mocks: { kv: { visits: 3 } },
+          cost_micros: 1,
+        };
+      },
+    });
+    const { findByLabelText, findByRole, getByLabelText, findByText, queryByRole, user } =
+      renderRoute("/acme/app/production/scripts/hello", { api: a });
+    const fixture = (await findByLabelText("ctx fixture (JSON)")) as HTMLTextAreaElement;
+    const before = fixture.value;
+
+    // one wand fills both fields; the instruction and the editor's code go to the Op
+    await user.click(await findByRole("button", { name: "Generate ctx and mocks with AI" }));
+    await user.type(await findByRole("textbox", { name: "Instruction" }), "a pro user");
+    await user.click(await findByRole("button", { name: "Generate" }));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]).toMatchObject({ target: "both", instruction: "a pro user" });
+    expect(String(asked[0].source)).toContain("// file: index.ts");
+    expect(asked[0].current).toMatchObject({ ctx: { event: { name: "signup" } } });
+
+    // the non-empty fixture gets a diff, the empty mocks the proposal as is
+    const proposals = await waitFor(() => {
+      const p = document.querySelectorAll('section[aria-label="Proposal"]');
+      expect(p).toHaveLength(2);
+      return p;
+    });
+    expect(proposals[0].textContent).toContain('+      "plan": "pro"');
+    await user.click(within(proposals[0] as HTMLElement).getByRole("button", { name: "Replace" }));
+    expect(JSON.parse(fixture.value)).toEqual({
+      event: { name: "signup", props: { plan: "pro" } },
+    });
+    expect(await findByText("ctx fixture (JSON) replaced")).toBeTruthy();
+    await user.click(await findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(fixture.value).toBe(before));
+    await user.click(within(proposals[1] as HTMLElement).getByRole("button", { name: "Insert" }));
+    expect(JSON.parse((getByLabelText("Mocks (JSON)") as HTMLTextAreaElement).value)).toEqual({
+      kv: { visits: 3 },
+    });
+
+    // a provider error stays in the popover
+    await user.click(getByLabelText("Generate Mocks (JSON) with AI"));
+    await user.click(await findByRole("button", { name: "Generate" }));
+    expect(await findByText("openai: rate limited")).toBeTruthy();
+    expect(queryByRole("region", { name: "Proposal" })).toBeNull();
+  });
+
+  it("a JSON field checks its text as it is typed", async () => {
+    const { findByLabelText, findByRole, user } = renderRoute(
+      "/acme/app/production/scripts/hello",
+      { api: api() },
+    );
+    const mocks = await findByLabelText("Mocks (JSON)");
+    await user.type(mocks, "{{");
+    expect(mocks.getAttribute("aria-invalid")).toBe("true");
+    expect((await findByRole("alert")).textContent).toMatch(/JSON|property|position/i);
   });
 
   it("promoting a production canary needs a confirmation that names the env", async () => {

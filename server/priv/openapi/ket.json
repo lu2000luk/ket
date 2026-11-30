@@ -15795,6 +15795,56 @@
         "x-struct": "Elixir.Ket.Ops.AI.Satisfaction.GetEstimates.Output",
         "x-validate": null
       },
+      "ScriptsGenerateTestInputOutput": {
+        "properties": {
+          "cost_micros": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ctx": {
+            "description": "the drafted ctx fixture (or args)",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ctx_type": {
+            "description": "the ctx type name of the hook",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hook": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mocks": {
+            "description": "the drafted mocks",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "target": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "target",
+          "ctx",
+          "mocks",
+          "cost_micros"
+        ],
+        "title": "ScriptsGenerateTestInputOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.GenerateTestInput.Output",
+        "x-validate": null
+      },
       "AiEvalResult": {
         "description": "one ClickHouse ai_eval_results row",
         "properties": {
@@ -44664,6 +44714,181 @@
           }
         ],
         "x-ket-permission": "connectors:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/scripts/test_input": {
+      "post": {
+        "callbacks": {},
+        "description": "Drafts test inputs for a script: the ctx fixture and/or the mocks scripts.test takes (target ctx, mocks or\r\nboth), or the args of a scratchpad run (target args). One Fast model call (ket.agent.fast through Ket's AI proxy,\r\norigin ket_agent) gets the hook's ctx type from @ket/script-types, the code (source, or the files of\r\nversion_id), the current values and the optional instruction. The answer is validated: ctx an object, mocks\r\nonly kv {key: value}, connectors {name: rows}, fetch [{url, method?, status?, body?}], ops {op: data} and\r\nsecrets {name: string}. Values are synthetic. Provider errors come back with the provider's message. Nothing is\r\nrun or saved; every call is audited (it spends model money).\r\n",
+        "operationId": "scripts.generate_test_input",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "current": {
+                    "description": "the fields' current values, which the model may build on",
+                    "properties": {
+                      "ctx": {
+                        "description": "the field's current ctx (or args)",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "mocks": {
+                        "description": "the field's current mocks",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "hook": {
+                    "description": "the hook under test (its ctx type goes to the model); not used for args",
+                    "maxLength": 300,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "instruction": {
+                    "description": "what the input should exercise, e.g. a premium user from Germany",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "the code under test (the editor's files); else version_id's source",
+                    "maxLength": 1048576,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "target": {
+                    "description": "what to draft: the ctx fixture, the mocks, both (default), or scratchpad args",
+                    "enum": [
+                      "ctx",
+                      "mocks",
+                      "both",
+                      "args"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version_id": {
+                    "description": "an `scv_` of the project",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.GenerateTestInput.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a fixture and mocks for a signup handler",
+                    "value": {
+                      "cost_micros": 420,
+                      "ctx": {
+                        "event": {
+                          "name": "signup",
+                          "props": {
+                            "plan": "pro"
+                          }
+                        },
+                        "user": {
+                          "id": "usr_01jdc5m2v0ewsr4r3ph1yt8q9k",
+                          "props": {
+                            "country": "DE"
+                          }
+                        },
+                        "userTriggerCount": 2
+                      },
+                      "ctx_type": "EventContext",
+                      "hook": "events.trigger:signup",
+                      "mocks": {
+                        "kv": {
+                          "visits": 3
+                        }
+                      },
+                      "target": "both"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsGenerateTestInputOutput"
+                }
+              }
+            },
+            "description": "Draft a script's test input with AI"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Draft a script's test input with AI",
+        "tags": [
+          "scripts"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "hook": "events.trigger:signup",
+              "instruction": "a returning user on a paid plan"
+            },
+            "note": "a fixture and mocks for a signup handler"
+          }
+        ],
+        "x-ket-permission": "scripts:write",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }

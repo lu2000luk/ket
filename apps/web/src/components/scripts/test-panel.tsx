@@ -27,19 +27,24 @@ import {
 import { can } from "@/lib/session";
 import { errorMessage } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { GenerateWand } from "./generate-wand";
 import { ChoiceField, Json, JsonField, LogLines, parseJson, StatusBadge, useScope } from "./parts";
 
 type Result = Out<"scripts.test">;
+type Drafted = Out<"scripts.generate_test_input">;
 
 export function TestPanel({
   script,
   build,
   lastBuild,
+  source,
   bare,
 }: {
   script: Script;
   build: () => Promise<ScriptVersion>;
   lastBuild?: ScriptVersion;
+  /** the editor's code, sent to the AI wand */
+  source?: () => string;
   /** without its title bar (the editor's column tabs name it) */
   bare?: boolean;
 }) {
@@ -49,8 +54,10 @@ export function TestPanel({
   const [code, setCode] = useState<"editor" | "deployed">("editor");
   const [hook, setHook] = useState("");
   const [bridge, setBridge] = useState<"mock" | "live_read">("mock");
-  const [fixture, setFixture] = useState('{\n  "event": { "name": "signup", "properties": {} }\n}');
+  const [fixture, setFixture] = useState('{\n  "event": { "name": "signup", "props": {} }\n}');
   const [mocks, setMocks] = useState("");
+  const [fixtureProposal, setFixtureProposal] = useState<string | null>(null);
+  const [mocksProposal, setMocksProposal] = useState<string | null>(null);
   const [invId, setInvId] = useState("");
   const [eventId, setEventId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -97,6 +104,33 @@ export function TestPanel({
   }
 
   const canRun = can(project, "scripts:write");
+
+  // the AI wand: drafts the fixture, the mocks or both; the answer lands as a proposal on each field
+  async function generate(target: "ctx" | "mocks" | "both", instruction: string) {
+    const current: Record<string, unknown> = {};
+    const fx = parseJson(fixture);
+    const mk = parseJson(mocks);
+    if (fx.ok && fx.value !== undefined) current.ctx = fx.value;
+    if (mk.ok && mk.value !== undefined) current.mocks = mk.value;
+    const code = source?.();
+    const out = await api.op<Drafted>("scripts.generate_test_input", {
+      env_id: env.id,
+      hook: hook || hooks[0] || "",
+      target,
+      current,
+      ...(instruction ? { instruction } : {}),
+      ...(code ? { source: code } : {}),
+    });
+    if (out.ctx != null) setFixtureProposal(JSON.stringify(out.ctx, null, 2));
+    if (out.mocks != null) setMocksProposal(JSON.stringify(out.mocks, null, 2));
+  }
+  const wand = (target: "ctx" | "mocks", field: string) => (
+    <GenerateWand
+      label={t("wand.generate_for", { field })}
+      onGenerate={(i) => generate(target, i)}
+      disabled={!canRun}
+    />
+  );
 
   return (
     <section aria-label={t("test.title")} className="flex h-full min-h-0 flex-col">
@@ -163,6 +197,9 @@ export function TestPanel({
                   value={fixture}
                   onChange={setFixture}
                   rows={8}
+                  actions={wand("ctx", t("test.fixture"))}
+                  proposal={fixtureProposal}
+                  onProposal={setFixtureProposal}
                 />
               </TabsPanel>
               <TabsPanel value="replay" className="mt-3 flex flex-col gap-3">
@@ -190,16 +227,30 @@ export function TestPanel({
               onChange={setMocks}
               rows={3}
               description={t("test.mocks_body")}
+              actions={wand("mocks", t("test.mocks"))}
+              proposal={mocksProposal}
+              onProposal={setMocksProposal}
             />
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={() => void run()}
-              loading={busy}
-              disabled={!canRun || (mode === "replay" && !invId && !eventId)}
-            >
-              {t("test.run")}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => void run()}
+                loading={busy}
+                disabled={!canRun || (mode === "replay" && !invId && !eventId)}
+              >
+                {t("test.run")}
+              </Button>
+              {mode === "fixture" && (
+                <GenerateWand
+                  label={t("wand.generate_both")}
+                  tooltip={t("wand.generate_both")}
+                  prominent
+                  onGenerate={(i) => generate("both", i)}
+                  disabled={!canRun}
+                />
+              )}
+            </div>
           </div>
           <div className="flex min-w-0 flex-col gap-4 @3xl:border-s @3xl:ps-6">
             {error && (

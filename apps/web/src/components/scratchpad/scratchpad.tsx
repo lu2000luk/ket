@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AgentHelper, canUseHelper } from "@/components/agent/helper";
 import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
 import { CodeEditor } from "@/components/scripts/editor-loader";
+import { GenerateWand } from "@/components/scripts/generate-wand";
 import { ConfirmDialog, JsonField, parseJson } from "@/components/scripts/parts";
 import { Spans } from "@/components/scripts/test-panel";
 import { isMac } from "@/components/shell/hotkeys";
@@ -60,7 +61,7 @@ import {
   streamPath,
   toEntry,
 } from "@/lib/scratchpad";
-import { formatUs } from "@/lib/scripts";
+import { formatUs, type Out } from "@/lib/scripts";
 import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -122,6 +123,7 @@ export function Scratchpad({
   const [allowWrites, setAllowWrites] = useState(false);
   const [timeoutS, setTimeoutS] = useState(String(DEFAULT_TIMEOUT_MS / 1000));
   const [args, setArgs] = useState("");
+  const [argsProposal, setArgsProposal] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [problem, setProblem] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -567,6 +569,29 @@ export function Scratchpad({
               onChange={setArgs}
               rows={4}
               error={parsedArgs.ok ? null : parsedArgs.error}
+              proposal={argsProposal}
+              onProposal={setArgsProposal}
+              actions={
+                <GenerateWand
+                  label={t("wand.generate_for", { field: t("scratch.args_json") })}
+                  disabled={!can(project, "scripts:write")}
+                  onGenerate={async (instruction) => {
+                    const out = await api.op<Out<"scripts.generate_test_input">>(
+                      "scripts.generate_test_input",
+                      {
+                        env_id: env.id,
+                        target: "args",
+                        source,
+                        ...(parsedArgs.ok && parsedArgs.value !== undefined
+                          ? { current: { ctx: parsedArgs.value } }
+                          : {}),
+                        ...(instruction ? { instruction } : {}),
+                      },
+                    );
+                    setArgsProposal(JSON.stringify(out.ctx ?? null, null, 2));
+                  }}
+                />
+              }
             />
           </div>
         </details>
