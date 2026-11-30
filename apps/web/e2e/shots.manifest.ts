@@ -286,6 +286,16 @@ export const SHOTS: Shot[] = [
   },
   { area: "shell", name: "account-profile", route: "/account/profile" },
   { area: "shell", name: "account-appearance", route: "/account/appearance" },
+  {
+    // a personal theme that is no preset: teal on a warm light background, amber on a green-tinted dark one
+    area: "shell",
+    name: "account-appearance-custom",
+    route: "/account/appearance",
+    storage: themes(
+      { background: [0.97, 0.012, 80], accent: [0.55, 0.12, 190], contrast: 45 },
+      { background: [0.22, 0.02, 150], accent: [0.75, 0.16, 70], contrast: 20 },
+    ),
+  },
   { area: "shell", name: "not-found", route: "/acme/nope", waitFor: "Page not found" },
   {
     area: "flags",

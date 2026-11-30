@@ -15,11 +15,11 @@ import {
   useMemo,
   useState,
 } from "react";
-import { shortcutText } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { shortcutText } from "@/lib/actions";
 import { type AgentRun, formatMicros, pageContext, prefs } from "@/lib/agent";
 import { opQuery, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -224,13 +224,7 @@ function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
       </Button>
       <Menu>
         <MenuTrigger
-          render={
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t("agent.history")}
-            />
-          }
+          render={<Button size="icon-sm" variant="ghost" aria-label={t("agent.history")} />}
         >
           <History aria-hidden className="size-4" />
         </MenuTrigger>
