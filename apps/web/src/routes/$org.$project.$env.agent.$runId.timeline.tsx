@@ -136,7 +136,8 @@ function Timeline() {
           {offset(e.at - t0)}
         </time>
       ),
-      className: "w-24",
+      // a time, not the name column: never squeezed to "+0…"; the detail takes the free width instead
+      className: "w-24 max-w-none font-normal",
     },
     {
       id: "event",
@@ -162,7 +163,7 @@ function Timeline() {
         </span>
       ),
       title: eventDetail,
-      className: "max-w-[36rem]",
+      className: "w-full max-w-0",
     },
     {
       id: "duration",
