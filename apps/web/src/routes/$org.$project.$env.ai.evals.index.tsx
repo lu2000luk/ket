@@ -1167,7 +1167,7 @@ function OnlineDrawer({ online, onClose }: { online: OnlineEval | null; onClose:
   const { env, project } = Route.useRouteContext();
   const q = useOpQuery<{ results?: EvalResult[] }>(
     "ai_eval_results.list",
-    { env_id: env.id, online_eval_id: online?.id ?? "", limit: 500 },
+    { env_id: env.id, online_eval_id: online?.id ?? "", limit: 200 },
     { enabled: !!online },
   );
   const cols = dailyScores(q.data?.results ?? []);

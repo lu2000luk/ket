@@ -51,6 +51,26 @@ describe("createApi", () => {
     });
   });
 
+  it("names the failing field of an invalid input in dev builds", async () => {
+    const problem = {
+      code: "invalid_input",
+      title: "invalid input for git_refs.list",
+      details: { errors: [{ path: "/limit", message: "500 is larger than the maximum 200" }] },
+    };
+    const api = createApi({
+      fetch: async () =>
+        new Response(JSON.stringify(problem), {
+          status: 422,
+          headers: { "content-type": "application/problem+json" },
+        }),
+    });
+    const err = await api.op("git_refs.list", { project_id: "prj_1", limit: 500 }).catch((e) => e);
+    expect(err).toMatchObject({
+      code: "invalid_input",
+      message: "invalid input for git_refs.list: limit: 500 is larger than the maximum 200",
+    });
+  });
+
   it("reports 401 except on the session probes", async () => {
     const onUnauthenticated = vi.fn();
     const api = createApi({
