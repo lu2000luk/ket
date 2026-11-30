@@ -432,7 +432,8 @@ function TopIssues({ envId, base }: { envId: string; base: string }) {
         </Button>
       }
     >
-      <Panel>
+      {/* flex-1: as tall as Top events beside it, the empty state centered in that height */}
+      <Panel className="flex flex-1 flex-col">
         {q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="m-3" />
         ) : q.isPending ? (
@@ -440,7 +441,9 @@ function TopIssues({ envId, base }: { envId: string; base: string }) {
             <ListSkeleton rows={5} />
           </div>
         ) : (q.data?.issues ?? []).length === 0 ? (
-          <EmptyState variant="no-results" title={t("overview.no_issues")} />
+          <div className="flex flex-1 items-center justify-center">
+            <EmptyState variant="no-results" title={t("overview.no_issues")} />
+          </div>
         ) : (
           <ul className="divide-y">
             {(q.data?.issues ?? []).map((i) => (
