@@ -36,7 +36,7 @@ export function ChipList({
     );
   };
   return (
-    <div role="group" aria-label={label} className="flex flex-col gap-2">
+    <fieldset aria-label={label} className="flex flex-col gap-2">
       <ul className="flex flex-wrap gap-1.5" data-reorder="">
         {value.map((v, i) => (
           <li
@@ -108,6 +108,6 @@ export function ChipList({
           )}
         </div>
       )}
-    </div>
+    </fieldset>
   );
 }

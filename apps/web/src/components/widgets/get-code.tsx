@@ -154,8 +154,9 @@ function Body({
         )}
       </div>
       {look && (
-        <label className="flex items-start gap-3 text-sm">
+        <label htmlFor="gc-pin-switch" className="flex items-start gap-3 text-sm">
           <Switch
+            id="gc-pin-switch"
             checked={pin}
             onCheckedChange={setPin}
             aria-label={t("widgets.pin_look")}
