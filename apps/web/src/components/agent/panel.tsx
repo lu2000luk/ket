@@ -15,7 +15,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { isMac } from "@/components/shell/hotkeys";
+import { shortcutText } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
@@ -218,7 +218,6 @@ function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
         size="icon-sm"
         variant="ghost"
         aria-label={t("agent.new")}
-        title={t("agent.new")}
         onClick={() => agent.setRunId(null)}
       >
         <Plus aria-hidden className="size-4" />
@@ -230,7 +229,6 @@ function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
               size="icon-sm"
               variant="ghost"
               aria-label={t("agent.history")}
-              title={t("agent.history")}
             />
           }
         >
@@ -262,7 +260,6 @@ function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
           size="icon-sm"
           variant="ghost"
           aria-label={t("agent.open_page")}
-          title={t("agent.open_page")}
           render={<Link to={`${base}/agent/${agent.runId}` as "/"} />}
         >
           <Maximize2 aria-hidden className="size-4" />
@@ -272,7 +269,7 @@ function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
         size="icon-sm"
         variant="ghost"
         aria-label={t("agent.close")}
-        title={`${t("agent.close")} (${isMac() ? "⌘" : "Ctrl+"}J)`}
+        shortcut="agent"
         onClick={() => agent.setOpen(false)}
       >
         <X aria-hidden className="size-4" />
@@ -320,14 +317,14 @@ export function AgentTopBar({ scope }: { scope: AgentScope }) {
         size="sm"
         variant={agent.open ? "secondary" : "outline"}
         aria-pressed={agent.open}
-        aria-keyshortcuts="Meta+J Control+J"
-        title={`${t("agent.toggle")} (${isMac() ? "⌘" : "Ctrl+"}J)`}
+        tooltip={t("agent.toggle")}
+        shortcut="agent"
         className={cn("shrink-0", !agent.open && "text-muted-foreground")}
         onClick={() => agent.setOpen(!agent.open)}
       >
         <Sparkles aria-hidden className="size-4" />
         <span className="hidden lg:inline">{t("agent.open")}</span>
-        <Kbd className="hidden lg:inline-flex">{isMac() ? "⌘J" : "Ctrl J"}</Kbd>
+        <Kbd className="hidden lg:inline-flex">{shortcutText("agent")}</Kbd>
       </Button>
     </>
   );

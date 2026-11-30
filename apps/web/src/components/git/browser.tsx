@@ -497,7 +497,7 @@ function TreeView({ refName, path }: { refName: string; path: string }) {
                         className="flex min-w-0 items-center gap-2 underline-offset-4 hover:underline [&_svg]:size-4 [&_svg]:shrink-0"
                       >
                         {dir ? (
-                          <Folder aria-hidden className="text-sky-600 dark:text-sky-400" />
+                          <Folder aria-hidden className="text-muted-foreground" />
                         ) : (
                           <FileIcon aria-hidden className="text-muted-foreground" />
                         )}
@@ -1004,10 +1004,10 @@ function CommitView({ sha, base, refName }: { sha: string; base?: string; refNam
       </Card>
       <p className="text-sm">
         {plural("repo.files_changed", files.length)}{" "}
-        <span className="font-mono text-emerald-600 text-xs dark:text-emerald-400">
+        <span className="font-mono text-success-foreground text-xs">
           +{formatNumber(q.data.additions ?? 0)}
         </span>{" "}
-        <span className="font-mono text-red-600 text-xs dark:text-red-400">
+        <span className="font-mono text-destructive-foreground text-xs">
           −{formatNumber(q.data.deletions ?? 0)}
         </span>
       </p>
@@ -1062,8 +1062,8 @@ function FileDiff({ file, commitSha, big }: { file: DiffFile; commitSha: string;
           {t(`repo.status_${status}`)}
         </Badge>
         <span className="font-mono text-xs">
-          <span className="text-emerald-600 dark:text-emerald-400">+{file.additions ?? 0}</span>{" "}
-          <span className="text-red-600 dark:text-red-400">−{file.deletions ?? 0}</span>
+          <span className="text-success-foreground">+{file.additions ?? 0}</span>{" "}
+          <span className="text-destructive-foreground">−{file.deletions ?? 0}</span>
         </span>
         {status !== "removed" && (
           <Button
@@ -1109,7 +1109,7 @@ function Hunk({ hunk }: { hunk: NonNullable<DiffFile["hunks"]>[number] }) {
   let n = hunk.new_start ?? 1;
   return (
     <>
-      <tr className="bg-sky-50 text-muted-foreground dark:bg-sky-400/10">
+      <tr className="bg-info/8 text-muted-foreground dark:bg-info/16">
         <td colSpan={3} className="px-3 py-0.5">
           @@ -{hunk.old_start},{hunk.old_lines} +{hunk.new_start},{hunk.new_lines} @@
         </td>
@@ -1122,8 +1122,8 @@ function Hunk({ hunk }: { hunk: NonNullable<DiffFile["hunks"]>[number] }) {
             // biome-ignore lint/suspicious/noArrayIndexKey: hunk lines are positional
             key={i}
             className={cn(
-              k === "+" && "bg-emerald-50 dark:bg-emerald-400/10",
-              k === "-" && "bg-red-50 dark:bg-red-400/10",
+              k === "+" && "bg-success/8 dark:bg-success/16",
+              k === "-" && "bg-destructive/8 dark:bg-destructive/16",
             )}
           >
             <td className="w-1 select-none px-2 text-right text-muted-foreground/70 tabular-nums">

@@ -7,7 +7,6 @@ import { Link, useRouteContext } from "@tanstack/react-router";
 import { ChevronDown, Sparkles, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -101,26 +100,18 @@ export function AgentChangeLine({
             {t("agent.change_run")}
           </Button>
         )}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-muted-foreground hover:text-foreground"
-                aria-label={t("agent.change_dismiss")}
-                onClick={() => {
-                  // the line unmounts with the focused button: keep keyboard focus in the content
-                  document.getElementById("main")?.focus({ preventScroll: true });
-                  dismiss(c.id);
-                }}
-              >
-                <X aria-hidden />
-              </Button>
-            }
-          />
-          <TooltipPopup>{t("agent.change_dismiss")}</TooltipPopup>
-        </Tooltip>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t("agent.change_dismiss")}
+          onClick={() => {
+            // the line unmounts with the focused button: keep keyboard focus in the content
+            document.getElementById("main")?.focus({ preventScroll: true });
+            dismiss(c.id);
+          }}
+        >
+          <X aria-hidden />
+        </Button>
       </div>
       {open && (
         <div

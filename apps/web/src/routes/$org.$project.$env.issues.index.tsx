@@ -337,7 +337,7 @@ function IssueTable({ search }: { search: IssueSearch }) {
       {writable && chosen.length > 0 && (
         <section
           aria-label={t("issues.bulk")}
-          className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2 shadow-xs"
+          className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background p-2"
         >
           <span className="px-1 text-sm tabular-nums" aria-live="polite">
             {t("issues.selected", { n: formatNumber(chosen.length) })}

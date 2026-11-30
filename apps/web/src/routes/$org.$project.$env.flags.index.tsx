@@ -528,7 +528,8 @@ function CreateDialog({
                 options={VALUE_TYPES.map((v) => [v, t(`flags.type_${v}` as MessageKey)])}
                 onChange={setType}
               />
-              <FieldDescription>{t(`flags.type_${type}_help` as MessageKey)}</FieldDescription>
+              {/* the other types say it in their name */}
+              {type === "json" && <FieldDescription>{t("flags.type_json_help")}</FieldDescription>}
             </Field>
             {type === "enum" && (
               <Field>
