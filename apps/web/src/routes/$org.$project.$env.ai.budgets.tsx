@@ -17,7 +17,7 @@ import {
 } from "@/components/ai/parts";
 import { fmtMicros } from "@/components/charts/format";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Page, PageHeader, Panel, Section } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader, Panel, Section } from "@/components/page";
 import { Delayed, EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -74,10 +74,12 @@ function Budgets() {
       description={t("ai.budgets_body")}
       actions={
         canWrite && (
-          <Button onClick={() => setOpen("new")}>
-            <Plus aria-hidden />
-            {t("ai.budget_new")}
-          </Button>
+          <HideWhenEmpty>
+            <Button onClick={() => setOpen("new")}>
+              <Plus aria-hidden />
+              {t("ai.budget_new")}
+            </Button>
+          </HideWhenEmpty>
         )
       }
     >
@@ -90,6 +92,7 @@ function Budgets() {
       ) : list.length === 0 ? (
         <Panel>
           <EmptyState
+            firstRun
             title={t("ai.budgets_none")}
             description={t("ai.budgets_none_body")}
             action={

@@ -889,3 +889,23 @@ describe("Monaco token theme", () => {
     }
   });
 });
+
+describe("DB connectors", () => {
+  it("an empty list is one centered state with the one Add connector button; kinds show their logos", async () => {
+    const a = api({ "connectors.list": () => ({ connectors: [], next: null }) });
+    const { findByRole, findByText, getAllByRole, user } = renderRoute(
+      "/acme/app/production/connectors",
+      { api: a },
+    );
+    expect(await findByRole("heading", { name: "DB connectors" })).toBeTruthy();
+    expect(await findByText("No DB connectors yet")).toBeTruthy();
+    await waitFor(() => expect(getAllByRole("button", { name: "Add connector" })).toHaveLength(1));
+    await user.click(getAllByRole("button", { name: "Add connector" })[0]);
+    const dlg = await findByRole("dialog");
+    await user.click(within(dlg).getByRole("combobox", { name: "Kind" }));
+    const pg = await findByRole("option", { name: "postgres" });
+    // the selected option shows its check in place of its logo
+    expect(pg.querySelector("[data-brand=postgresql]")).toBeTruthy();
+    expect((await findByRole("option", { name: "http" })).querySelector("svg")).toBeTruthy();
+  });
+});

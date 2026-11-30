@@ -1,7 +1,9 @@
 // One request preset (04 §25.1, #162): the template editor (every save is a new version), a render preview through
 // ai_presets.render, this environment's labels (promote a version, roll back, remove) and the version history with
 // a diff against the latest version.
+
 import { createFileRoute } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import {
   ConfirmDelete,
@@ -382,6 +384,7 @@ function Labels({ preset: p }: { preset: Preset }) {
             onChange={(e) => setName(e.target.value)}
           />
           <Button type="submit" size="sm" variant="outline" disabled={!name.trim()}>
+            <Plus aria-hidden />
             {t("ai.label_add", { version: p.latest_version })}
           </Button>
         </form>

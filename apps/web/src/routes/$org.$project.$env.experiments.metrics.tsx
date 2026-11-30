@@ -7,7 +7,7 @@ import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Choice } from "@/components/flags/choice";
 import { JsonInput } from "@/components/flags/value-input";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import {
   AlertDialog,
@@ -117,10 +117,12 @@ function Metrics() {
         title={t("exp.metrics")}
         actions={
           canWrite && (
-            <Button onClick={() => setOpen("new")}>
-              <Plus aria-hidden />
-              {t("exp.metric_new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setOpen("new")}>
+                <Plus aria-hidden />
+                {t("exp.metric_new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -137,6 +139,7 @@ function Metrics() {
           onOpen={canWrite ? setOpen : undefined}
           empty={
             <EmptyState
+              firstRun
               title={t("exp.metrics_none")}
               description={t("exp.metrics_none_body")}
               action={

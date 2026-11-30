@@ -14,7 +14,7 @@ import {
 } from "@/components/ai/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -124,10 +124,12 @@ function PresetsPage() {
         tabs={tabs}
         actions={
           canWrite && (
-            <Button onClick={() => setCreate(true)}>
-              <Plus aria-hidden />
-              {t("ai.preset_new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setCreate(true)}>
+                <Plus aria-hidden />
+                {t("ai.preset_new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -154,6 +156,7 @@ function PresetsPage() {
           }
           empty={
             <EmptyState
+              firstRun
               variant={needle ? "no-results" : "first-run"}
               title={needle ? t("ai.none_match") : t("ai.presets_none")}
               description={needle ? undefined : t("ai.presets_none_body")}

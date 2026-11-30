@@ -16,7 +16,7 @@ import {
   TextField,
   ToggleRow,
 } from "@/components/ai/parts";
-import { Page, PageHeader, Panel } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader, Panel } from "@/components/page";
 import { Delayed, EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,10 +80,12 @@ function GuardrailsPage() {
         title={t("ai.guardrails_title")}
         actions={
           canWrite && (
-            <Button onClick={() => setOpen("new")}>
-              <Plus aria-hidden />
-              {t("ai.guardrail_new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setOpen("new")}>
+                <Plus aria-hidden />
+                {t("ai.guardrail_new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -96,6 +98,7 @@ function GuardrailsPage() {
       ) : list.length === 0 ? (
         <Panel>
           <EmptyState
+            firstRun
             title={t("ai.guardrails_none")}
             description={t("ai.guardrails_none_body")}
             action={

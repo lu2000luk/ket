@@ -13,7 +13,7 @@ import {
 } from "@/components/crashes/alert-rule-editor";
 import { Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -220,10 +220,12 @@ function Alerts() {
         title={t("alerts.title")}
         actions={
           writable && (
-            <Button onClick={() => open("new")}>
-              <Plus aria-hidden />
-              {t("alerts.new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => open("new")}>
+                <Plus aria-hidden />
+                {t("alerts.new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -240,6 +242,7 @@ function Alerts() {
           controls={false}
           empty={
             <EmptyState
+              firstRun
               icon={<BellRing aria-hidden />}
               title={t("alerts.empty")}
               description={t("alerts.empty_body")}

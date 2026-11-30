@@ -9,7 +9,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { Choice } from "@/components/flags/choice";
 import { KpiCard, KpiStrip } from "@/components/kpi";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { PolicyStatusBadge } from "@/components/policies/status";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -156,10 +156,12 @@ function PoliciesPage() {
         title={t("pol.title")}
         actions={
           canWrite && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus aria-hidden />
-              {t("pol.new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setCreating(true)}>
+                <Plus aria-hidden />
+                {t("pol.new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -216,6 +218,7 @@ function PoliciesPage() {
           }
           empty={
             <EmptyState
+              firstRun
               variant={filtered ? "no-results" : "first-run"}
               icon={filtered ? undefined : <RouteIcon aria-hidden />}
               title={filtered ? t("pol.none_match") : t("pol.none")}

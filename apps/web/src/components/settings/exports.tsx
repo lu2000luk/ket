@@ -1,9 +1,11 @@
 // Export screens (08 §2.5 `/exports`): scheduled warehouse destinations (S3/R2/MinIO, GCS, Azure, HTTP) with
 // test, pause/resume, backfill and the run log (retry, cancel); ad-hoc SQL exports with download and cancel.
+
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { DatabaseZap, Download, Plus } from "lucide-react";
 import { useState } from "react";
+import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Panel } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
@@ -57,7 +59,10 @@ const destinationFields = (create: boolean): FieldSpec[] => [
           name: "kind",
           label: t("exports.kind"),
           kind: "select" as const,
-          options: opts(["s3", "gcs", "azure", "http"]),
+          options: opts(["s3", "gcs", "azure", "http"]).map((o) => ({
+            ...o,
+            icon: kindIcon(o.value),
+          })),
         },
       ]
     : []),

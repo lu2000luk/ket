@@ -16,7 +16,7 @@ import {
   useHubTabs,
 } from "@/components/ai/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -198,10 +198,12 @@ function KeysPage() {
         tabs={tabs}
         actions={
           canWrite && (
-            <Button onClick={() => setOpen("new")}>
-              <Plus aria-hidden />
-              {t("ai.vk_new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setOpen("new")}>
+                <Plus aria-hidden />
+                {t("ai.vk_new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -235,6 +237,7 @@ function KeysPage() {
           }
           empty={
             <EmptyState
+              firstRun
               variant={needle ? "no-results" : "first-run"}
               title={needle ? t("ai.none_match") : t("ai.vks_none")}
               description={needle ? undefined : t("ai.vks_none_body")}

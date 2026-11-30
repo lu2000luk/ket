@@ -3,7 +3,7 @@
 // also starts it (`experiments.start`). `?flag=` preselects the flag (from a flag's Experiments panel).
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Check } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   AnalysisFields,
@@ -114,6 +114,7 @@ function NewExperiment() {
             description={t("exp.metrics_none_body")}
             action={
               <Button variant="outline" render={<Link to={`${base}/metrics` as "/"} />}>
+                <Plus aria-hidden />
                 {t("exp.metric_new")}
               </Button>
             }

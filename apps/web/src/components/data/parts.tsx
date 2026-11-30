@@ -1,5 +1,7 @@
 // Small building blocks of the data pages (#100): page header, a labelled select, "load more", JSON view,
 // key/value list and a delete confirmation.
+
+import type { ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -12,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   Select,
+  SelectIconValue,
   SelectItem,
   SelectPopup,
   SelectTrigger,
@@ -27,6 +30,8 @@ export { PageHeader } from "@/components/page";
 export interface Option {
   value: string;
   label: string;
+  /** a leading icon or logo (DESIGN.md "Selects") */
+  icon?: ReactNode;
 }
 
 /** A house Select with an accessible name. */
@@ -48,11 +53,11 @@ export function Choice({
   return (
     <Select items={options} value={value} onValueChange={(v) => onChange(String(v ?? ""))}>
       <SelectTrigger aria-label={label} size={size} className={cn("w-auto min-w-32", className)}>
-        <SelectValue />
+        {options.some((o) => o.icon) ? <SelectIconValue items={options} /> : <SelectValue />}
       </SelectTrigger>
       <SelectPopup>
         {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
+          <SelectItem key={o.value} value={o.value} icon={o.icon}>
             {o.label}
           </SelectItem>
         ))}

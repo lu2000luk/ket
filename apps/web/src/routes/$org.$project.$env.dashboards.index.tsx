@@ -8,7 +8,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { areaTabs } from "@/components/insights/area";
 import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -180,7 +180,7 @@ function DashboardsList() {
       <PageHeader
         title={t("nav.dashboards")}
         tabs={areaTabs(base)}
-        actions={canWrite && newButton("default")}
+        actions={canWrite && <HideWhenEmpty>{newButton("default")}</HideWhenEmpty>}
       />
       {list.isError ? (
         <QueryError error={list.error} retry={() => list.refetch()} className="" />
@@ -220,6 +220,7 @@ function DashboardsList() {
               />
             ) : (
               <EmptyState
+                firstRun
                 title={t("dash.empty")}
                 description={t("dash.empty_body")}
                 action={canWrite && newButton("outline")}

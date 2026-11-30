@@ -1,8 +1,10 @@
 // The crash alert rule editor (06 §2.10): name, any/all conditions, filters, actions (Discord, Slack, email,
 // webhook, PagerDuty, Teams; URLs inline or by secret name), the per-issue interval and the email digest. It builds
 // the `crash_alert_rules.create` / `.update` input; the server validates (errors show in the dialog).
+
 import { Plus, X } from "lucide-react";
 import { type ComponentProps, type FormEvent, type ReactNode, useState } from "react";
+import { kindIcon } from "@/components/brand-icons";
 import { Choice } from "@/components/data/parts";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
@@ -516,6 +518,7 @@ function ActionFields({ a, onChange }: { a: Json; onChange: (a: Json) => void })
         options={ACTION_TYPES.map((x) => ({
           value: x,
           label: t(`alerts.action_${x}` as MessageKey),
+          icon: kindIcon(x === "msteams" ? "teams" : x),
         }))}
         onChange={(v) =>
           onChange(

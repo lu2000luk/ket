@@ -1,6 +1,7 @@
 // AI providers (08 §2.5 `/ai/providers`, 04 §4.1, §18.2): the environment's effective provider set (project
 // providers plus inherited org ones), health from ai_status.get, a sheet to create (from a preset) or edit one with
 // its write-only key, settings toggles, the connection test and, for custom providers, the conversion test panel.
+
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -16,8 +17,9 @@ import {
   ToggleRow,
   useProviders,
 } from "@/components/ai/parts";
+import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -145,10 +147,12 @@ function ProvidersPage() {
         title={t("ai.providers_title")}
         actions={
           admin && (
-            <Button onClick={() => setOpen("new")}>
-              <Plus aria-hidden />
-              {t("ai.provider_new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setOpen("new")}>
+                <Plus aria-hidden />
+                {t("ai.provider_new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -175,6 +179,7 @@ function ProvidersPage() {
           }
           empty={
             <EmptyState
+              firstRun
               variant={needle ? "no-results" : "first-run"}
               title={needle ? t("ai.none_match") : t("ai.providers_none")}
               description={needle ? undefined : t("ai.providers_none_body")}
@@ -513,6 +518,7 @@ function ProviderSheet({
                   label={t("ai.api_type")}
                   value={d.api_type}
                   options={API_TYPES.map((a): [ApiType, string] => [a, t(`ai.api_${a}`)])}
+                  iconOf={kindIcon}
                   onChange={(api_type) => set({ api_type })}
                   disabled={readOnly}
                   hint={t(`ai.api_${d.api_type}_hint`)}

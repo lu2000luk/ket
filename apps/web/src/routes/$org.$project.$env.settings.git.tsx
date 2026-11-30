@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { kindIcon } from "@/components/brand-icons";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   ChoiceField,
@@ -728,7 +729,11 @@ function RemoteDialog({
                   label={t("git.kind")}
                   value={kind}
                   onChange={setKind}
-                  choices={["github", "gitlab", "gitea"].map((k) => ({ value: k, label: k }))}
+                  choices={["github", "gitlab", "gitea"].map((k) => ({
+                    value: k,
+                    label: k,
+                    icon: kindIcon(k),
+                  }))}
                 />
               </OptionalField>
               <OptionalField label={t("git.auth_secret")} set={!!remote?.auth_secret}>

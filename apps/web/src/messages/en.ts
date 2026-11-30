@@ -658,7 +658,7 @@ export const en = {
   "nav.cohorts": "Cohorts",
   "nav.computed": "Computed values",
   "nav.configs": "Config vars",
-  "nav.connectors": "Connectors",
+  "nav.connectors": "DB connectors",
   "nav.definitions": "Event definitions",
   "nav.deploy_requests": "Deploy requests",
   "nav.environments": "Environments",

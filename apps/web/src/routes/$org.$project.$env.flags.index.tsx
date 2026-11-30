@@ -13,7 +13,7 @@ import { type RolloutPlan, RolloutProgress } from "@/components/flags/rollouts";
 import { describePatch, type ScheduledChange } from "@/components/flags/scheduled";
 import { useToggle } from "@/components/flags/use-flag";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge, toneFromVariant } from "@/components/status-badge";
 import {
@@ -106,10 +106,12 @@ function FlagsPage() {
         title={t("flags.title")}
         actions={
           can(project, "flags:write") && (
-            <Button onClick={() => setCreate(true)}>
-              <Plus aria-hidden />
-              {t("flags.new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setCreate(true)}>
+                <Plus aria-hidden />
+                {t("flags.new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -369,6 +371,7 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
       }
       empty={
         <EmptyState
+          firstRun
           variant={filtered ? "no-results" : "first-run"}
           title={
             configOnly

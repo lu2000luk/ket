@@ -14,7 +14,7 @@ import {
 } from "@/components/ai/parts";
 import { fmtMicros } from "@/components/charts/format";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -94,10 +94,12 @@ function SearchProvidersPage() {
         title={t("ai.search_title")}
         actions={
           admin && (
-            <Button onClick={() => setOpen("new")}>
-              <Plus aria-hidden />
-              {t("ai.search_new")}
-            </Button>
+            <HideWhenEmpty>
+              <Button onClick={() => setOpen("new")}>
+                <Plus aria-hidden />
+                {t("ai.search_new")}
+              </Button>
+            </HideWhenEmpty>
           )
         }
       />
@@ -114,6 +116,7 @@ function SearchProvidersPage() {
           onOpen={setOpen}
           empty={
             <EmptyState
+              firstRun
               title={t("ai.search_none")}
               description={t("ai.search_none_body")}
               action={

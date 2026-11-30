@@ -411,6 +411,7 @@ export function SelectField<T extends string>({
   onChange,
   hint,
   disabled,
+  iconOf,
 }: {
   label: string;
   value: T;
@@ -418,6 +419,7 @@ export function SelectField<T extends string>({
   onChange: (v: T) => void;
   hint?: ReactNode;
   disabled?: boolean;
+  iconOf?: (v: T) => ReactNode;
 }) {
   return (
     <div className="flex w-full flex-col items-start gap-2">
@@ -428,6 +430,7 @@ export function SelectField<T extends string>({
         options={options}
         onChange={onChange}
         disabled={disabled}
+        iconOf={iconOf}
         className="w-full"
       />
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Ago, aiBase, Mono } from "@/components/ai-obs/parts";
 import { Choice, Confirm, LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { Page, PageHeader } from "@/components/page";
+import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -150,10 +150,12 @@ function DatasetPage() {
               <Button variant="ghost" onClick={() => setDialog("delete")}>
                 {t("aio.delete")}
               </Button>
-              <Button variant="outline" onClick={() => setDialog("import")}>
-                <Upload aria-hidden />
-                {t("aio.import")}
-              </Button>
+              <HideWhenEmpty>
+                <Button variant="outline" onClick={() => setDialog("import")}>
+                  <Upload aria-hidden />
+                  {t("aio.import")}
+                </Button>
+              </HideWhenEmpty>
               <Button onClick={() => setDialog("add")}>
                 <Plus aria-hidden />
                 {t("aio.add_item")}
@@ -191,6 +193,7 @@ function DatasetPage() {
           }
           empty={
             <EmptyState
+              firstRun
               title={t("aio.items_empty")}
               description={t("aio.items_empty_body")}
               action={

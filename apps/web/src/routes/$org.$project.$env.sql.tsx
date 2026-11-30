@@ -23,8 +23,19 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { kindIcon } from "@/components/brand-icons";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { FilterList } from "@/components/insights/filters";
 import { KindLabel } from "@/components/insights/kinds";
@@ -58,6 +69,7 @@ import { Picker } from "@/components/ui/picker";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
+  SelectIconValue,
   SelectItem,
   SelectPopup,
   SelectTrigger,
@@ -99,9 +111,9 @@ export const sqlTiming = { waitMs: 2000, pollMs: 500 };
 
 const INTERVALS = ["minute", "hour", "day", "week", "month", "year"] as const;
 const intervalLabel = (i: (typeof INTERVALS)[number]) => t(`sql.interval_${i}`);
-const DIALECTS: { value: Dialect; label: string }[] = [
-  { value: "ketql", label: "KetQL" },
-  { value: "clickhouse", label: "ClickHouse" },
+const DIALECTS: { value: Dialect; label: string; icon: ReactNode }[] = [
+  { value: "ketql", label: "KetQL", icon: kindIcon("ketql") },
+  { value: "clickhouse", label: "ClickHouse", icon: kindIcon("clickhouse") },
 ];
 const DEFAULT_QUERY =
   "SELECT event, count() AS n\nFROM events\nWHERE timestamp >= now() - INTERVAL 7 DAY\nGROUP BY event\nORDER BY n DESC\nLIMIT 100";
@@ -600,11 +612,11 @@ function SqlWorkspace() {
                 onValueChange={(v) => setDialect(v === "clickhouse" ? "clickhouse" : "ketql")}
               >
                 <SelectTrigger size="sm" aria-label={t("sql.dialect")} className="w-36">
-                  <SelectValue />
+                  <SelectIconValue items={DIALECTS} />
                 </SelectTrigger>
                 <SelectPopup>
                   {DIALECTS.map((d) => (
-                    <SelectItem key={d.value} value={d.value}>
+                    <SelectItem key={d.value} value={d.value} icon={d.icon}>
                       {d.label}
                     </SelectItem>
                   ))}

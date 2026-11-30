@@ -1,8 +1,10 @@
 // /configs (08 §2.5, 03 §11): config vars (`ctx.config.<key>`): project definitions (type, default,
 // description) and per-env values, plus what this env resolves to.
+
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { kindIcon } from "@/components/brand-icons";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { ChoiceField, Json, Page, PageHeader } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
@@ -268,6 +270,7 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
               choices={(["string", "number", "boolean", "json"] as const).map((x) => ({
                 value: x,
                 label: x,
+                icon: kindIcon(x),
               }))}
             />
             <Field>

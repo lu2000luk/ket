@@ -2,6 +2,7 @@
 import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
 import { CircleAlert, Copy, Inbox, Lock, SearchX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { useFirstRunEmpty } from "@/components/page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -224,6 +225,7 @@ export function EmptyState({
   icon,
   action,
   level,
+  firstRun,
 }: {
   variant?: keyof typeof EMPTY_ICON;
   title: string;
@@ -231,7 +233,10 @@ export function EmptyState({
   icon?: ReactNode;
   action?: ReactNode;
   level?: 1 | 2;
+  /** the list's first-run state whose `action` is the page's create action: the header's `HideWhenEmpty` hides */
+  firstRun?: boolean;
 }) {
+  useFirstRunEmpty(!!firstRun && !!action && variant === "first-run");
   return (
     <div data-slot="empty-state" data-variant={variant}>
       <State

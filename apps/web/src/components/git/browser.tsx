@@ -17,6 +17,7 @@ import {
   History,
   MoreHorizontal,
   Pencil,
+  Plus,
   Rocket,
   Tag,
   Trash2,
@@ -790,6 +791,7 @@ function TreeView({ refName, path }: { refName: string; path: string }) {
               variant="outline"
               render={<GitLink search={{ ref: refName, view: "new", path: undefined }} />}
             >
+              <Plus aria-hidden />
               {t("repo.add_readme")}
             </Button>
           </Panel>

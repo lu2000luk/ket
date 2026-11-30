@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
   Select,
+  SelectIconValue,
   SelectItem,
   SelectPopup,
   SelectTrigger,
@@ -219,6 +220,8 @@ export function LogLines({
 export interface Choice {
   value: string;
   label: string;
+  /** a leading icon or logo (DESIGN.md "Selects") */
+  icon?: ReactNode;
 }
 
 /** A labelled coss Select over plain string values. */
@@ -242,11 +245,11 @@ export function ChoiceField({
       <FieldLabel>{label}</FieldLabel>
       <Select items={choices} value={value} onValueChange={(v) => onChange(String(v ?? ""))}>
         <SelectTrigger aria-label={label}>
-          <SelectValue />
+          {choices.some((c) => c.icon) ? <SelectIconValue items={choices} /> : <SelectValue />}
         </SelectTrigger>
         <SelectPopup>
           {choices.map((c) => (
-            <SelectItem key={c.value} value={c.value}>
+            <SelectItem key={c.value} value={c.value} icon={c.icon}>
               {c.label}
             </SelectItem>
           ))}

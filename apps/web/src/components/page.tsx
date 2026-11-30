@@ -8,10 +8,13 @@ import {
   type ComponentProps,
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
+  useState,
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
@@ -21,15 +24,41 @@ import { cn } from "@/lib/utils";
 /** Set by the app shell: a page's breadcrumb goes to the top bar, so the path shows once (DESIGN.md "Page header"). */
 export const PageCrumbs = createContext<((crumbs: Crumb[] | null) => void) | null>(null);
 
+/**
+ * How many first-run empty states (`EmptyState firstRun`) the page shows: while one does, the header's create action
+ * (`HideWhenEmpty`) steps aside, so the page offers the same button once (DESIGN.md "States").
+ */
+const PageEmpty = createContext<{ count: number; add: (d: number) => void } | null>(null);
+
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
+  const [count, setCount] = useState(0);
+  const add = useCallback((d: number) => setCount((n) => n + d), []);
+  const value = useMemo(() => ({ count, add }), [count, add]);
   return (
-    <div
-      data-slot="page"
-      className={cn("flex w-full min-w-0 flex-col gap-6 p-4 lg:p-6", className)}
-    >
-      {children}
-    </div>
+    <PageEmpty.Provider value={value}>
+      <div
+        data-slot="page"
+        className={cn("flex w-full min-w-0 flex-col gap-6 p-4 lg:p-6", className)}
+      >
+        {children}
+      </div>
+    </PageEmpty.Provider>
   );
+}
+
+/** Registers a first-run empty state with its page while mounted. */
+export function useFirstRunEmpty(on: boolean) {
+  const add = useContext(PageEmpty)?.add;
+  useEffect(() => {
+    if (!on || !add) return;
+    add(1);
+    return () => add(-1);
+  }, [on, add]);
+}
+
+/** A header create action that steps aside while the page's list shows its first-run empty state (which has it). */
+export function HideWhenEmpty({ children }: { children: ReactNode }) {
+  return (useContext(PageEmpty)?.count ?? 0) > 0 ? null : <>{children}</>;
 }
 
 export interface Crumb {
