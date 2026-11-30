@@ -109,6 +109,7 @@ defmodule KetWeb.SessionTest do
     assert "flags:write" in prj["permissions"]
     refute "secrets:write" in prj["permissions"]
     refute "flags:write" in org["permissions"]
+    refute "pii:read" in prj["permissions"]
 
     # the row stores only the hash
     [s] = Repo.all(Session)
@@ -133,6 +134,8 @@ defmodule KetWeb.SessionTest do
 
     %{me: me} = login()
     assert ["app", "web"] = Enum.map(hd(me["orgs"])["projects"], & &1["slug"])
+    # specials that Ops check on top of their own permission are listed too (the SQL page gates on pii:read)
+    assert "pii:read" in hd(hd(me["orgs"])["projects"])["permissions"]
   end
 
   test "wrong password, unknown email, disabled member and bad bodies are refused alike", c do

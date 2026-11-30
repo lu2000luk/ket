@@ -100,7 +100,7 @@ defmodule KetWeb.Session do
 
           doc =
             member
-            |> Accounts.me(Enum.map(Ket.Ops.all(), & &1.permission))
+            |> Accounts.me(me_permissions())
             |> Map.merge(%{
               credential: %{key_id: actor.key_id, kind: to_string(actor.key_kind)},
               socket_token: socket,
@@ -185,8 +185,13 @@ defmodule KetWeb.Session do
   defp member_of(%Ket.Actor{kind: kind, on_behalf_of: id}) when kind in [:mcp, :agent], do: id
   defp member_of(_actor), do: nil
 
+  # every Op's permission plus the specials Ops check on top of it (pii:read for raw SQL rows, secrets:reveal, ...):
+  # the dashboard gates pages on this list, so a special missing here hid pages from owners
+  defp me_permissions,
+    do: Enum.uniq(Enum.map(Ket.Ops.all(), & &1.permission) ++ Ket.Authz.permissions())
+
   defp me(token, session, member) do
-    perms = Ket.Ops.all() |> Enum.map(& &1.permission)
+    perms = me_permissions()
     {socket, _exp} = Keys.socket_token(%{"s" => session.id})
 
     member
