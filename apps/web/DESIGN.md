@@ -236,7 +236,11 @@ this density).
   `SelectItem icon`, the selected option's check takes the icon's place (no extra column), `SelectIconValue` shows
   the selected icon in the trigger. Logos come from `components/brand-icons.tsx` (`kindIcon`, simple-icons paths,
   CC0) in `currentColor`, monochrome like every icon; `BrandIcon brand` paints the official color only where
-  recognition needs it (none today). A brand simple-icons lacks gets a neutral Lucide icon.
+  recognition needs it (none today). A brand simple-icons lacks (Slack, Microsoft Teams, OpenAI, AWS S3, Azure,
+  Twilio, Standard Webhooks) keeps a neutral Lucide icon on purpose: those marks are withheld from simple-icons at
+  their owners' request, so we don't redraw them. `brand-icons.tsx` is a lazy chunk shared by the routes that use
+  it; keep it out of the entry: a route file exports only `Route` (helpers that tests need live in components/lib,
+  since anything else a route file exports stays in the entry bundle with its imports).
 - **Pickers** (`components/ui/picker.tsx`, every pick-from-a-list control: members, environments, event types,
   surfaces, variants, cohorts, columns): a select-like 32 trigger (selected labels, "+n" after two) opening a popup
   with the filter focused; type to filter, arrows move, Enter toggles (`multiple`) or picks, Esc closes; selected

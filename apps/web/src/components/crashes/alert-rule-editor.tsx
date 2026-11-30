@@ -87,6 +87,20 @@ export const windowLabel = (s: number) =>
     ? t(`alerts.window_${s}` as MessageKey)
     : t("alerts.interval_min", { n: Math.round(s / 60) });
 
+/** "New issue or 10 events in 1 hour" style summary of a rule's conditions. */
+export function conditionSummary(r: Pick<AlertRule, "conditions" | "match">): string {
+  const one = (c: Json) => {
+    if (c.type === "frequency" || c.type === "users")
+      return t(`alerts.sum_${c.type}` as MessageKey, {
+        n: Number(c.count),
+        w: windowLabel(Number(c.window_s)),
+      });
+    if (c.type === "priority_at_least") return t("alerts.sum_priority", { n: Number(c.priority) });
+    return t(`alerts.cond_${c.type}` as MessageKey);
+  };
+  return r.conditions.map(one).join(r.match === "all" ? t("alerts.and") : t("alerts.or"));
+}
+
 /**
  * Comma-separated list input. Keeps its own text (so a trailing comma survives typing) but
  * resyncs when the value changes from outside: a row removed above it or a type switch.
