@@ -16,8 +16,9 @@ defmodule Ket.Crashes.AlertRules do
       `tag {key, value}`, `handled {value}`;
     * `actions` (1..10): `discord {url | url_secret, mention?, attach?}`, `slack {url | url_secret}` or
       `slack {token_secret, channel}`, `email {to}`, `webhook {url | url_secret, secret?}` (signing secret),
-      `pagerduty {routing_key_secret, severity?}`, `msteams {url | url_secret}`; `*_secret` fields name project
-      secrets (`Ket.Secrets`), resolved when the alert is sent;
+      `pagerduty {routing_key_secret, severity?}`, `msteams {url | url_secret}`, `script {script, job}` (runs the
+      deployed script's `jobs.run:<job>` handler with the alert as the job args, 12 §4.3 `script_job`);
+      `*_secret` fields name project secrets (`Ket.Secrets`), resolved when the alert is sent;
     * `action_interval_s` (60..604800, default 1800): each (rule, issue, action) fires at most once per interval;
     * `digest` (`hour | day | week` or null): the rule's email actions send one digest of the new issues per
       window instead of one mail per alert (the other actions still fire per alert);
@@ -39,6 +40,8 @@ defmodule Ket.Crashes.AlertRules do
   @digests ~w(hour day week)
   @severities ~w(critical error warning info)
   @secret ~r/\A[A-Za-z_][A-Za-z0-9_-]{0,63}\z/
+  @script ~r/\A[a-z0-9][a-z0-9_-]{0,62}\z/
+  @job ~r/\A[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}\z/
   @max_rules 200
 
   @doc "The digest window units."
@@ -118,6 +121,35 @@ defmodule Ket.Crashes.AlertRules do
       changed(env_id)
       {:ok, rule}
     end
+  end
+
+  @doc """
+  The delivery history of rule `rule_id`: its `Ket.Crashes.Jobs.Notify` jobs (one per action and alert), newest
+  first, `limit` per page after job id `after`, while Oban keeps them (`Ket.Jobs.Prune`). `{jobs, next}`.
+  """
+  @spec deliveries(String.t(), pos_integer(), integer() | nil) ::
+          {[Oban.Job.t()], integer() | nil}
+  def deliveries(rule_id, limit, after_id) do
+    q =
+      from(j in Oban.Job,
+        where: j.worker == "Ket.Crashes.Jobs.Notify",
+        order_by: [desc: j.id],
+        limit: ^(limit + 1)
+      )
+
+    q = if after_id, do: from(j in q, where: j.id < ^after_id), else: q
+
+    # the rule in the args, per dialect (jsonb on Postgres, JSON text on the SQLite family)
+    q =
+      if Repo.dialect() == :postgres,
+        do: from(j in q, where: fragment("?->>'rule_id'", j.args) == ^rule_id),
+        else: from(j in q, where: fragment("json_extract(?, '$.rule_id')", j.args) == ^rule_id)
+
+    jobs = Repo.all(q)
+
+    if length(jobs) > limit,
+      do: {Enum.take(jobs, limit), Enum.at(jobs, limit - 1).id},
+      else: {jobs, nil}
   end
 
   defp view_fields(r),
@@ -267,8 +299,21 @@ defmodule Ket.Crashes.AlertRules do
          do: {:ok, %{"type" => "pagerduty", "routing_key_secret" => s, "severity" => sev}}
   end
 
+  defp action(%{"type" => "script"} = a, _p) do
+    cond do
+      not (is_binary(a["script"]) and Regex.match?(@script, a["script"])) ->
+        invalid("script must be a script slug")
+
+      not (is_binary(a["job"]) and Regex.match?(@job, a["job"])) ->
+        invalid("job must name the script's jobs.run:<job> handler")
+
+      true ->
+        {:ok, %{"type" => "script", "script" => a["script"], "job" => a["job"]}}
+    end
+  end
+
   defp action(_a, _p),
-    do: invalid("type must be one of discord, slack, email, webhook, pagerduty, msteams")
+    do: invalid("type must be one of discord, slack, email, webhook, pagerduty, msteams, script")
 
   # a webhook-like target: a plain http(s) url or the name of a secret holding it
   defp target(%{"url_secret" => s}, p) when is_binary(s) do

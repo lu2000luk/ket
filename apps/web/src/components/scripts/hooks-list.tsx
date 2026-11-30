@@ -437,15 +437,22 @@ function HookDetail({
   );
 }
 
-/** Creates a script and opens its editor, which starts from the hook's handler (`?hook=`). */
-function NewHookScript({
+/**
+ * Creates a script and opens its editor, which starts from the hook's handler (`?hook=`). `newTab` opens the editor
+ * in a new tab, so a half-built form behind the dialog (an alert rule) survives; `onCreated` gets the slug.
+ */
+export function NewHookScript({
   hook,
   open,
   onOpenChange,
+  newTab,
+  onCreated,
 }: {
   hook: string;
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  newTab?: boolean;
+  onCreated?: (slug: string) => void;
 }) {
   const { project } = useScope();
   const navigate = useNavigate();
@@ -458,7 +465,10 @@ function NewHookScript({
   const create = useOpMutation<Script>("scripts.create", {
     onSuccess: (s) => {
       onOpenChange(false);
-      void navigate({ href: `${base}/scripts/${s.slug}?${new URLSearchParams({ hook })}` });
+      if (s.slug) onCreated?.(s.slug);
+      const href = `${base}/scripts/${s.slug}?${new URLSearchParams({ hook })}`;
+      if (newTab) window.open(href, "_blank", "noopener");
+      else void navigate({ href });
     },
     onError: (e) => toast.error(e),
   });
