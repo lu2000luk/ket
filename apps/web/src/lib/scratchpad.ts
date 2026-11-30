@@ -163,25 +163,6 @@ export function entryText(e: Entry): string {
 export const callDur = (d: Record<string, unknown>) =>
   num(d.us) ?? num(d.dur_us) ?? (typeof d.duration_ms === "number" ? d.duration_ms * 1000 : 0);
 
-/** Calls as `Spans` rows: started at the event time minus the duration unless the event says. */
-export function callSpans(entries: Entry[]) {
-  return entries
-    .filter((e) => e.kind === "call")
-    .map((e) => {
-      const dur = callDur(e.data);
-      const start =
-        typeof e.data.start_offset_us === "number"
-          ? e.data.start_offset_us
-          : Math.max(0, e.t - dur);
-      return {
-        op: String(e.data.op ?? "?"),
-        start_offset_us: start,
-        dur_us: dur,
-        status: String(e.data.outcome ?? e.data.status ?? "ok"),
-      };
-    });
-}
-
 // ---- recent scratches (browser only, per env) -------------------------------------------------------------------
 
 export interface Recent {

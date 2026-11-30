@@ -11,7 +11,6 @@ import {
   type ReactNode,
   useContext,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
@@ -66,8 +65,13 @@ export function parseJsonish(v: unknown): unknown {
   }
 }
 
+/** Writes to the clipboard; fails (toasts) where there is none, e.g. a self-host served over plain http. */
+function writeClipboard(text: string): Promise<void> {
+  return navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard"));
+}
+
 function copy(text: string) {
-  void navigator.clipboard?.writeText(text).then(
+  void writeClipboard(text).then(
     () => toast.success(t("json.copied")),
     () => toast.error(new Error(t("json.copy_failed"))),
   );
@@ -76,8 +80,8 @@ function copy(text: string) {
 // ---- values ------------------------------------------------------------------------------------------------------
 
 function Str({ s, full = false }: { s: string; full?: boolean }) {
-  const [all, setAll] = useState(full);
-  const long = !all && s.length > STRING_MAX;
+  const [own, setAll] = useState(false);
+  const long = !(full || own) && s.length > STRING_MAX;
   return (
     <span className="text-syntax-string">
       {JSON.stringify(long ? s.slice(0, STRING_MAX) : s)}
@@ -99,8 +103,8 @@ function Str({ s, full = false }: { s: string; full?: boolean }) {
 }
 
 /** A primitive in its syntax color. */
-export function JsonLeaf({ value }: { value: unknown }) {
-  if (typeof value === "string") return <Str s={value} />;
+export function JsonLeaf({ value, full }: { value: unknown; full?: boolean }) {
+  if (typeof value === "string") return <Str s={value} full={full} />;
   if (typeof value === "number" || typeof value === "bigint")
     return <span className="text-syntax-number">{String(value)}</span>;
   if (typeof value === "boolean") return <span className="text-syntax-boolean">{String(value)}</span>;
@@ -198,6 +202,9 @@ function Row({
   const ctx = useContext(TreeCtx) as Ctx;
   const expandable = range !== undefined || (isObj(value) && count(value) > 0);
   const [open, setOpen] = useState(expandable && !range && level <= ctx.depth);
+  // a cut long string: Enter/Space shows the rest, like its "… n more" button
+  const [full, setFull] = useState(false);
+  const cut = typeof value === "string" && value.length > STRING_MAX && !full;
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -235,6 +242,7 @@ function Row({
       case "Enter":
       case " ":
         if (expandable) setOpen(!open);
+        else if (cut) setFull(true);
         break;
       case "c":
         if (range) return;
@@ -282,11 +290,14 @@ function Row({
           ctx.current.el = el;
         }}
         onKeyDown={onKeyDown}
-        onClick={expandable ? () => setOpen(!open) : undefined}
+        // a drag that selects text (to copy a key by mouse) does not toggle the row
+        onClick={
+          expandable ? () => window.getSelection()?.isCollapsed !== false && setOpen(!open) : undefined
+        }
         style={{ paddingInlineStart: `${(level - 1) * 12 + 2}px` }}
         className={cn(
           // the focused row is filled with a 2px ring-colored bar at its start (Chrome's selected row), not boxed
-          "flex min-w-0 items-start rounded-sm pe-1 outline-none hover:bg-accent/60 focus-visible:bg-accent focus-visible:shadow-[inset_2px_0_0_var(--ring)]",
+          "relative flex min-w-0 items-start rounded-sm pe-1 outline-none hover:bg-accent/60 focus-visible:bg-accent focus-visible:before:absolute focus-visible:before:inset-y-0 focus-visible:before:start-0 focus-visible:before:w-0.5 focus-visible:before:bg-ring",
           expandable && "cursor-default",
         )}
       >
@@ -298,7 +309,7 @@ function Row({
         {/* an object's preview stays one line (cut with …); a primitive wraps, it is the whole value */}
         <span className={cn("min-w-0", expandable ? "truncate" : "[overflow-wrap:anywhere]")}>
           {label}
-          {range ? null : isObj(value) ? <JsonPreview value={value} /> : <JsonLeaf value={value} />}
+          {range ? null : isObj(value) ? <JsonPreview value={value} /> : <JsonLeaf value={value} full={full} />}
         </span>
       </div>
       {open && (
@@ -382,7 +393,8 @@ export function JsonInspector({
     () => ({ depth: expandDepth, rows: new WeakMap(), current: { el: null } }),
     [expandDepth],
   );
-  const target = useRef<Target | null>(null);
+  // state, not a ref: the menu items are built in this render and must see the row just right-clicked
+  const [target, setTarget] = useState<Target | null>(null);
   const [copied, setCopied] = useState(false);
 
   const tree = (
@@ -397,14 +409,14 @@ export function JsonInspector({
               framed
                 ? "max-h-96 overflow-auto rounded-lg border bg-muted/50 py-2 pe-10 ps-1"
                 : "inline-flex max-w-full flex-col align-top",
-              !framed && className,
+              className,
             )}
             style={framed && maxHeight ? { maxHeight } : undefined}
           />
         }
         onContextMenu={(e) => {
           const row = (e.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
-          target.current = row ? (ctx.rows.get(row) ?? null) : { value, path: [] };
+          setTarget(row ? (ctx.rows.get(row) ?? null) : { value, path: [] });
           row?.focus();
         }}
       >
@@ -422,15 +434,15 @@ export function JsonInspector({
           >
             <LucideProvider strokeWidth={1.5} nonScalingStroke>
               <MenuItem
-                disabled={!target.current}
-                onClick={() => target.current && copy(copyText(target.current.value))}
+                disabled={!target}
+                onClick={() => target && copy(copyText(target.value))}
               >
                 {t("json.copy_value")}
                 <MenuShortcut>{shortcutText("json:copy")}</MenuShortcut>
               </MenuItem>
               <MenuItem
-                disabled={!target.current?.path?.length}
-                onClick={() => target.current?.path && copy(jsonPath(target.current.path))}
+                disabled={!target?.path?.length}
+                onClick={() => target?.path && copy(jsonPath(target.path))}
               >
                 {t("json.copy_path")}
                 <MenuShortcut>{shortcutText("json:path")}</MenuShortcut>
@@ -443,7 +455,7 @@ export function JsonInspector({
   );
   if (!framed) return tree;
   return (
-    <div className={cn("relative min-w-0", className)}>
+    <div className="relative min-w-0">
       {tree}
       <Button
         size="icon-xs"
@@ -451,7 +463,7 @@ export function JsonInspector({
         className="absolute end-2 top-2"
         aria-label={t("json.copy_all", { what: label })}
         onClick={() =>
-          void navigator.clipboard?.writeText(copyText(value)).then(
+          void writeClipboard(copyText(value)).then(
             () => {
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
@@ -486,7 +498,8 @@ export function splitJson(text: string): (string | Record<string, unknown> | unk
     } catch {
       continue;
     }
-    if (!isObj(v)) continue;
+    // "[200] OK" or "[0] done" is text, not a one-item array
+    if (!isObj(v) || (Array.isArray(v) && v.length === 1 && !isObj(v[0]))) continue;
     if (i > last) out.push(text.slice(last, i));
     out.push(v);
     last = end + 1;
@@ -517,7 +530,7 @@ function closing(s: string, start: number): number {
 
 /** A log message with the JSON in it as collapsed inspectors (`attrs`, when given, as one more). */
 export function JsonText({ text, attrs, label }: { text: string; attrs?: unknown; label: string }) {
-  const parts = splitJson(text);
+  const parts = useMemo(() => splitJson(text), [text]);
   return (
     <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
       {parts.map((p, i) =>

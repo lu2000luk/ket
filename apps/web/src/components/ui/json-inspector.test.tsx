@@ -2,8 +2,9 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { toastManager } from "@/components/ui/toast";
 import { Disclosure } from "@/components/ui/disclosure";
-import { JsonInspector, jsonPath, splitJson } from "@/components/ui/json-inspector";
+import { JsonInspector, JsonText, jsonPath, splitJson } from "@/components/ui/json-inspector";
 
 const rows = (tree: HTMLElement) => within(tree).getAllByRole("treeitem");
 
@@ -69,10 +70,49 @@ describe("JsonInspector", () => {
     expect(splitJson('user {"id":1} and [2] {not json} x{"y":1}')).toEqual([
       "user ",
       { id: 1 },
-      " and ",
-      [2],
-      ' {not json} x{"y":1}',
+      ' and [2] {not json} x{"y":1}',
     ]);
+    // a one-item array of a primitive is text ("[200] OK"); a longer one or one of objects is JSON
+    expect(splitJson("[200] OK")).toEqual(["[200] OK"]);
+    expect(splitJson("a [1, 2] b [{}]")).toEqual(["a ", [1, 2], " b ", [{}]]);
+  });
+
+  it("copies the right-clicked row's value and path from the context menu", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<JsonInspector label="Doc" value={{ a: { b: 1 } }} expandDepth={2} />);
+    const tree = screen.getByRole("tree", { name: "Doc" });
+    await user.pointer({ keys: "[MouseRight]", target: rows(tree)[2] });
+    await user.click(await screen.findByRole("menuitem", { name: /Copy path/ }));
+    expect(writeText).toHaveBeenLastCalledWith("a.b");
+    await user.pointer({ keys: "[MouseRight]", target: rows(tree)[1] });
+    await user.click(await screen.findByRole("menuitem", { name: /Copy value/ }));
+    expect(writeText).toHaveBeenLastCalledWith('{\n  "b": 1\n}');
+  });
+
+  it("shows the rest of a long string with Enter, and toasts when there is no clipboard", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    const add = vi.spyOn(toastManager, "add");
+    render(<JsonInspector label="Long" value={{ s: "x".repeat(600) }} />);
+    const tree = screen.getByRole("tree", { name: "Long" });
+    const row = rows(tree)[1];
+    expect(row.textContent).toContain("… 100 more");
+    row.focus();
+    await user.keyboard("{Enter}");
+    expect(row.textContent).toBe(`s: "${"x".repeat(600)}"`);
+    await user.keyboard("c");
+    await vi.waitFor(() =>
+      expect(add).toHaveBeenCalledWith(expect.objectContaining({ type: "error" })),
+    );
+    add.mockRestore();
+  });
+
+  it("shows a log line's attrs as one more tree", () => {
+    render(<JsonText text="saved" attrs={{ id: 1 }} label="Logged" />);
+    expect(screen.getByText("saved")).toBeTruthy();
+    expect(screen.getByRole("treeitem").textContent).toBe("{id: 1}");
   });
 });
 

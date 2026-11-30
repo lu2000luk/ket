@@ -301,7 +301,7 @@ function Log({
 /** One side of a change: `−`/`+` and the value, objects and arrays as a collapsed tree. */
 function Side({ v, sign, label }: { v: unknown; sign: "−" | "+"; label: string }) {
   return (
-    <p
+    <div
       className={`flex min-w-0 gap-1 break-all font-mono text-mono ${sign === "+" ? "text-success-foreground" : "text-destructive-foreground"}`}
     >
       <span aria-hidden>{sign}</span>
@@ -310,7 +310,7 @@ function Side({ v, sign, label }: { v: unknown; sign: "−" | "+"; label: string
       ) : (
         <span>{v === null || v === undefined ? "—" : String(v)}</span>
       )}
-    </p>
+    </div>
   );
 }
 

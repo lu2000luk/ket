@@ -23,7 +23,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AgentHelper, canUseHelper } from "@/components/agent/helper";
 import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
 import { CodeEditor } from "@/components/scripts/editor-loader";
@@ -864,7 +864,8 @@ function Console({ entries, live }: { entries: Entry[]; live: boolean }) {
 }
 
 /** One console row: offset, an icon for the kind or level, the content. Warnings and errors tint the row. */
-function Line({ e }: { e: Entry }) {
+// memo: entries never change, so a console flush re-renders only the new rows
+const Line = memo(function Line({ e }: { e: Entry }) {
   const d = e.data;
   const level = e.kind === "log" ? String(d.level ?? "info") : null;
   const warn = level === "warn";
@@ -905,7 +906,7 @@ function Line({ e }: { e: Entry }) {
       </div>
     </div>
   );
-}
+});
 
 /** A console row's content: a log's message (JSON in it as trees), a call with its time, the returned value, an
  * error with its stack. */

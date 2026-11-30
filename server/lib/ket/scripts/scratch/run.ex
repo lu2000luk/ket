@@ -256,12 +256,23 @@ defmodule Ket.Scripts.Scratch.Run do
     emit(
       st,
       "log",
-      if(line["attrs"] == nil, do: data, else: Map.put(data, :attrs, line["attrs"])),
+      if(line["attrs"] == nil, do: data, else: Map.put(data, :attrs, scrub_attrs(line["attrs"]))),
       logged_at(st, line["ts"])
     )
   end
 
   defp log_event(st, _line), do: st
+
+  # attrs are scrubbed like the message (and like Observe stores them): as JSON text, read back as a value
+  defp scrub_attrs(attrs) do
+    with {:ok, json} <- Jason.encode(attrs),
+         scrubbed = Redact.scrub(json),
+         {:ok, v} <- Jason.decode(scrubbed) do
+      v
+    else
+      _ -> nil
+    end
+  end
 
   # a log line is stamped when the script logged it (the shim's Unix ms), not when its batch was flushed
   defp logged_at(st, ts) when is_number(ts), do: max(0, round((ts - st.epoch0) * 1000))
