@@ -760,6 +760,7 @@ declare global {
       pii?: boolean;                                          // receive raw PII-tagged props (else masked)
       experiments?: "read" | "write";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude
       policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
+      insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -1617,9 +1618,35 @@ declare global {
       readonly params: Readonly<Record<string, JsonValue>>;
       readonly meta: { readonly insight: string | null; readonly truncated: boolean };
     }
-    /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9). */
+    type InsightExportFormat = "csv" | "xlsx" | "png" | "pdf";
+    /** Overrides of the insight's or dashboard's own variables (15 §5.5). */
+    interface InsightRunOptions {
+      /** "1h" … "90d", or dateFrom/dateTo (ISO dates or times) */
+      range?: string; dateFrom?: string; dateTo?: string;
+      interval?: WindowUnit;
+      filters?: ReadonlyArray<JsonObject>;
+      /** SQL insight params by name */
+      params?: JsonObject;
+      /** IANA zone; default the project's */
+      timezone?: string;
+    }
+    interface InsightExportOptions extends InsightRunOptions {
+      format: InsightExportFormat;
+      theme?: "light" | "dark"; scale?: 1 | 2 | 3;
+      /** px of the chart at scale 1 (default 960 × 540) */
+      width?: number; height?: number;
+      /** BCP 47 tag for labels, numbers, day names and the week start (default the project's) */
+      locale?: string;
+      /** pdf/xlsx: the data table (default true) and the chart image (default true) */
+      table?: boolean; chart?: boolean;
+    }
     interface InsightsApi {
+      /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9). */
       transform(name: string): { get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) };
+      /** Runs a saved insight in this env as the script (capability insights: "read"; SQL insights too; PII-tagged values masked unless pii). */
+      run(id: string, opts?: InsightRunOptions): Promise<InsightTable & { readonly meta: JsonObject }>;
+      /** A saved insight or a dashboard as a file (R-33, 15 §6), ≤ 8 MiB; pass it as Discord files or Slack attachments. */
+      export(target: { insight: string } | { dashboard: string }, opts: InsightExportOptions): Promise<KetFile>;
     }
 
     // ───────── Connectors (utils.app.db) ─────────
@@ -1880,6 +1907,8 @@ Risks
 Added (Milestone C, #69): `experiments.readout(key)` (verdict, facts, banners, narrative; read) and `experiments.restart(key)` (write); results carry `banners`, experiments `stop_reason`.
 
 **Added (Milestone C, #151).** Global `policies`: `policies.policy(key)` gets `get()`, `update(patch)` (patch also takes `preset`; `status` waits for the lifecycle Ops of #153), `fit({wait})`, `model(version?)` (`Ket.PolicyModel`, deltas and diagnostics) and `models({limit, after})`, and `policies.list(...)`; each is the bridge op of the same-named Op (`policies.*`). Capability `policies: "read" | "write"` stands for the `experiments:*` permission of those Ops for these calls only (catalog form `{:op, name, permission}`). `assignment`/`explain` answer `unavailable` until #152; the `target`/`decide` hooks are #153.
+
+**Added (R-33, 15 §10).** Capability `insights: "read"` gives `insights.run(id, opts)` (a saved insight's table and meta, run as the script, PII-tagged values masked unless `pii: true`) and `insights.export({insight} | {dashboard}, opts)` returning a `KetFile` (≤ 8 MiB; dashboard exports wait for the async job, so use them from jobs and schedules). They are the bridge ops of `insights.run`, `insights.export` and `dashboards.export` with permission `insights:read` (SQL insights also `sql:read`); `capabilities("all")` includes them.
 
 **Added (Milestone C, #152).** `policies.policy(key)` gains `assignment(user)` (the stored `{flag: variant}` or null),
 `explain(user)` (`Ket.PolicyExplain`, the `policies.explain` Op output), `preview({sample, minMarginZ})`, `start()`,

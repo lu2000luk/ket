@@ -1,0 +1,497 @@
+# 15 — Time heatmaps, custom views, export and the visual query builder
+
+Status: v1 plan · 2026-11-30. Owner ruling R-33 (10-decisions Part 2). Roadmap track **I** (09, #280–#297). This file is binding for the `time_heatmap` insight kind, the extra share/target vizzes, the customizable area views built on dashboards, file export of insights, dashboards and report runs, the visual query builder and the agent help in the SQL editor and the builder. Where it disagrees with 02 §10.2, §10.7, §10.9, §12.2, 07 §5.10 or 08 §2.2, §2.5, §2.14, §13, this file wins; those sections point here.
+
+Why a new file: the requests share one model (an insight or KetQL spec drawn as a tile, rendered on screen and on the server, built without code or with the agent) and touch 02, 03, 07, 08 and 11 at once. Writing them into five plans would split one design across them.
+
+## 1. Goals and non-goals
+
+Goals
+
+- **G1 Time heatmap.** Any event series, OTel metric (once #237 lands) or SQL result drawn as a weekday × hour punch card, a day-of-month × hour grid, a date × hour grid or a calendar, with marginal totals, segment toggles ("All traffic | Bots"), the project's or the viewer's time zone, a one-line summary ("Busiest on Mon around 16, in your time zone"), on ClickHouse, DuckDB and Doris.
+- **G2 Custom views.** The env Overview and the area overviews (web analytics, AI, AI spend, revenue, reliability, releases, feedback, experiments, flags) become dashboards made of insight tiles and built-in widgets. Ket ships the default layouts; admins change them for the project, members keep a personal variant, anyone resets; any dashboard can be pinned to the sidebar for everyone.
+- **G3 Export.** Any insight, dashboard tile, dashboard and report run as CSV, XLSX, PNG or PDF, from the dashboard, the REST API, MCP and scripts, with PII rules, row limits and a sensitive-read audit row.
+- **G4 Visual query builder.** A no-code builder over every table the SQL editor exposes (sources, columns with typed properties, type-aware filters, aggregations with group-by and time buckets, known relations as plain choices, sort, limit, formulas, live preview and chart) that writes the same KetQL as the editor, switches both ways with it, and saves as an insight or tile.
+- **G5 Agent help with queries.** In the SQL editor and the builder: write from a description, explain, fix an error, optimize, convert dialects, sentence → builder state; answers arrive as diffs the member accepts or rejects, read-only by default.
+
+Non-goals
+
+- No pixel-identical server copy of the on-screen uPlot canvas: the server renders the same spec with the same tokens through ECharts (§6.2).
+- No headless browser in the image (Chromium would break the single-container DuckDB install and the single-file binaries, R-25).
+- No box plot, scatter, world map or small multiples in this track (§4 lists them as options).
+- No free join conditions in the builder (only the known relations of §7.3) and no write statements anywhere.
+- No free-form pixel layout: tiles keep the ordered 12-column flow of the as-built dashboards (02 §10.9).
+- No benchmarks run by agents (owner rule); budgets get harnesses only.
+
+## 2. What exists today
+
+| Piece | Where | Used here for |
+|---|---|---|
+| The screenshot card ("When traffic arrives", "Busiest on …", "Flagged and blocked") | **not in Ket**: no string, component or Op matches; the Italian day names (lun … dom) suggest another product's UI. The closest Ket concepts are bots (`is_bot`, ingest bot policy) and blocked AI requests | the target look of §3.9 |
+| Insight kinds `trends funnel retention funnel_correlation stickiness lifecycle paths` + `sql` | `Ket.Query.Vocab.kinds/0`, `Ket.Query.*`, `insights.query`/`insights.run` | the new kind joins them |
+| Click/scroll `heatmap` (page heatmaps) | 02 §10.3, `heatmap_points` | unrelated; the new kind is named `time_heatmap` to keep them apart |
+| Charts | `apps/web/src/components/charts`: `TimeSeries` (uPlot), `Bars`, `Funnel`, `RetentionGrid` (the retention heatmap), `Sankey` (ECharts, lazy), `Sparkline`, `BarList`, `ChartFrame` | `TimeHeatmap` is added beside them |
+| Viz types | `viz.type` `line area bar stacked number table` (02 §10.9); UiBlock `pie` in transforms only | §4 adds `pie donut treemap gauge bar_list time_heatmap` |
+| Dashboards | `Ket.Insights.Dashboards` (`dsh_`, ≤ 50 tiles `insight text stat view`, `w` 1–12, `h` 1–8, variables), Ops `dashboards.*`, the 12-column page with S/M/L/full and move earlier/later | views are dashboards rows (§5) |
+| Overview pages | `/` (KPI strip, one chart, top events, top issues, activity; widgets hidden without permission), `/web` (`insights.web`), `/ai/spend`, `/releases`, `/revenue`; `/ai` is in the page map but not built | become views (§5.2) |
+| Pins | `ket:nav:pins:<member>:<project>` in localStorage (any page, per browser) | kept; shared pins added (§5.7) |
+| Export | `ChartFrame` client CSV; `sql.download` (CSV/JSON ≤ 99 999 rows, 16 MiB, audited `read:sql.download`); `exports.create` ad-hoc (`exr_`, CSV/JSON/Parquet to `Ket.Storage`, 7 days, `exports.download`); `cohorts.export`; report runs freeze results, **no chart images** (R-20, Later #190) | §6 builds on the ad-hoc export store and replaces the client CSV |
+| SQL editor | `/sql`: Monaco with KetQL/raw dialects, `sql.schema` completion, schema browser with `sql.column_values`, `sql.estimate`, `sql.translate`, async runs, history, CSV/JSON download, params, viz picker (`sql-chart.tsx`), save as SQL insight; error markers from `details.line/column` | the visual builder is a second tab on it (§7) |
+| Agent | side panel (07 §5), `insights.ask` NL → InsightSpec fast path (#113), SQL + transform path with result blocks and proposals (#156), helpers with a `workspace` for the scratchpad and the script editor (08 §13, #174), recorded-fixture evals | §8 adds the SQL editor and builder workspaces |
+| Renderer | none on the server; workerd sandbox pool (`KET_SCRIPTS_SANDBOX_PROCS`) runs capability-free transforms | the render worker runs there (§6.3) |
+
+## 3. Time heatmap insight (`kind: time_heatmap`)
+
+### 3.1 Spec
+
+```jsonc
+{
+  "kind": "time_heatmap",
+  "date_range": { "from": "-28d", "to": null },
+  "series": [ { "event": "$any", "math": "total" } ],          // exactly one series; "$any" = every event (also valid in trends)
+  "filters": [], "exclude_bots": true, "exclude_test_accounts": true,
+  "time_heatmap": {
+    "axes": "weekday_hour",          // | "monthday_hour" | "date_hour" | "calendar"
+    "aggregate": "sum",              // | "average" (per occurrence of the cell, §3.2)
+    "timezone": "viewer",            // | "project" (default) | an IANA name
+    "week_start": "locale",          // | "monday" | "sunday" | "saturday"
+    "scale": "sqrt",                 // colour scale: | "linear" | "log"
+    "marginals": true, "summary": true,
+    "segments": [                    // ≤ 6; the first is selected by default; none = one implicit segment
+      { "key": "all",  "label": "All traffic" },
+      { "key": "bots", "label": "Bots", "bots": "only", "filters": [] }
+    ]
+  }
+}
+```
+
+| `axes` | Rows × columns | Cell | Range limit |
+|---|---|---|---|
+| `weekday_hour` (punch card) | 7 weekdays × 24 hours | all occurrences of that weekday and hour | any |
+| `monthday_hour` | 31 days of month × 24 hours | all occurrences of that day of month and hour | any |
+| `date_hour` | dates × 24 hours | one hour | ≤ 92 days (2 208 cells) |
+| `calendar` | weeks (columns) × 7 weekdays (rows), GitHub style | one day | ≤ 3 years (1 096 cells) |
+
+The viewer time zone comes from the client (`Intl.DateTimeFormat().resolvedOptions().timeZone`) as `date_range.timezone` when `timezone` is `viewer`; the server echoes the zone it used in `meta.timezone`. A share-link viewer, a report and an API call without a zone get the project's.
+
+### 3.2 Measures and aggregation
+
+`math`: `total`, `unique_users`, `unique_sessions`, and `sum avg min max median p90 p95 p99` of a numeric property (`prop`); `dau wau mau per_user_avg first_time` are rejected (`invalid_input`, they have no meaning per cell). Series filters, global filters, cohorts and test-account exclusion work as in trends. Sources: events (any event, `$any`), the OTel metric source of 12 §6.4 once #237 lands (`source: "otel_metric"`), and SQL insights (§3.8).
+
+- `sum`: the measure over every event that falls in the cell. Uniques are distinct counts over the cell, never sums of per-day counts.
+- `average`: the measure per occurrence of the cell (per Monday 16:00 in the range), so a range with five Mondays and four Sundays compares fairly. The denominator is the number of occurrences in the range and zone, computed by Ket from the bounds (empty hours count as 0), not from the rows. Uniques average the per-occurrence distinct counts.
+
+### 3.3 Segments
+
+A segment is a named set of extra filters plus `bots` (`exclude` default, `include`, `only`). All segments are computed in **one scan**: each becomes a conditional aggregate column (`countIf(cond_k)`, `uniqIf(user, cond_k)`, …), so switching the toggle never re-queries. The base WHERE keeps bots when any segment wants them. Ket's default overview tile uses "All traffic | Bots"; the AI view uses "All requests | Errors and blocked" over `ai_requests` (a SQL tile, §3.8). Segments replace breakdowns for this kind (`breakdown` is rejected).
+
+### 3.4 Time zone, week start, locale
+
+- Rows follow the viewer's locale: day names from `Intl.DateTimeFormat(locale, {weekday: "short"})`, the first day from `Intl.Locale#getWeekInfo().firstDay` (fallback Monday, R-12), the weekend from `weekInfo.weekend` (fallback Saturday/Sunday); `week_start` overrides the first day. The server always returns ISO weekdays (1 = Monday … 7 = Sunday); rotation is display only.
+- Hours use the locale's hour cycle (`16` or `4 PM`), axis ticks every 6 hours as in the screenshot.
+- DST: buckets come from the zone's wall clock, so a spring-forward day has no 02:00 cell occurrence (the `average` denominator knows) and a fall-back day counts 01:00 twice.
+
+### 3.5 Result
+
+```jsonc
+{
+  "kind": "time_heatmap",
+  "axes": "weekday_hour",
+  "rows": [1, 2, 3, 4, 5, 6, 7], "cols": [0, 1, "…", 23],     // calendar: dates (rows = weekdays, cols = ISO week starts)
+  "segments": [
+    { "key": "all", "label": "All traffic",
+      "cells": [[1, 16, 4], [1, 17, 3]],                        // [row, col, value]; zero cells left out
+      "row_totals": [[1, 7]], "col_totals": [[16, 4], [17, 3]], "total": 7,
+      "summary": { "kind": "peak", "row": 1, "col": 16, "value": 4, "share": 0.57, "band": [16, 17] } }
+  ],
+  "meta": { "timezone": "Europe/Rome", "timezone_source": "viewer", "aggregate": "sum", "rollup": false, "cached": false }
+}
+```
+
+Marginals are computed in the same statement with `GROUPING SETS ((row, col), (row), (col), ())`, so the row and column totals of uniques are distinct counts too.
+
+### 3.6 Summary line
+
+The server returns facts, the client and the render worker phrase them in the viewer's locale (message keys, numbers and day names through `Intl`). Rules, in order, tested on fixtures:
+
+| `summary.kind` | When | Text (en) |
+|---|---|---|
+| `sparse` | total < 20, or fewer than 5 non-zero cells | "Not enough data yet" |
+| `flat` | the largest cell ≤ 1.5 × the mean of non-zero cells | "Spread evenly across the week" |
+| `weekday_band` | the locale's weekdays hold ≥ 85 % of the total and their peak hours fall in one 1–4 h band | "Busiest on weekdays between 9 and 12" |
+| `weekend` | the locale's weekend holds ≥ 60 % | "Busiest on weekends around 11" |
+| `peak` | otherwise | "Busiest on Mon around 16" (band of ≥ 3 hours: "between 14 and 17") |
+| `peak_day` | `calendar` / `date_hour` | "Busiest on 3 Nov" (`date_hour`: "… around 16") |
+
+The band is the run of consecutive hours (wrapping midnight, ≤ 4) around the peak hour whose cells reach ≥ 70 % of the peak. Suffix: ", in your time zone" when the zone came from the viewer; ", Europe/Rome time" when the project zone differs from the viewer's; nothing when they match.
+
+### 3.7 Compilation and parity (`Ket.Query.TimeHeatmap`)
+
+ClickHouse, `weekday_hour`, `sum`, two segments:
+
+```sql
+SELECT toDayOfWeek(ts, 0, {tz:String}) AS r,          -- ISO: 1 = Monday
+       toHour(ts, {tz:String})        AS c,
+       countIf(is_bot = 0)            AS s0,           -- "All traffic"
+       countIf(is_bot = 1)            AS s1,           -- "Bots"
+       grouping(r, c)                 AS g             -- 0 cell, 1 row total, 2 column total, 3 grand total
+FROM ket.events
+WHERE env_id = {env:UUID} AND ts >= {from:DateTime64(3)} AND ts < {to:DateTime64(3)}
+GROUP BY GROUPING SETS ((r, c), (r), (c), ())
+SETTINGS group_by_use_nulls = 1, log_comment = {lc:String}
+```
+
+`average` wraps an inner `GROUP BY toStartOfHour(ts, tz)` (or `toDate` for `calendar`) and divides the outer sums by the Elixir-computed occurrence counts. `unique_users` uses `uniqIf(ket_canon(user_id), cond)`; property maths use the 02 §10.3 maths with `-If`.
+
+| Piece | ClickHouse | DuckDB | Doris |
+|---|---|---|---|
+| ISO weekday | `toDayOfWeek(ts, 0, tz)` | `isodow(timezone(tz, ts))` | `(dayofweek(convert_tz(ts, 'UTC', tz)) + 5) % 7 + 1` |
+| hour / day of month / date | `toHour(ts, tz)`, `toDayOfMonth(ts, tz)`, `toDate(ts, tz)` | `hour(…)`, `day(…)`, `CAST(timezone(tz, ts) AS DATE)` | `hour(…)`, `dayofmonth(…)`, `date(convert_tz(…))` |
+| grouping sets + marker | `GROUPING SETS`, `grouping()`, `group_by_use_nulls = 1` | `GROUPING SETS`, `GROUPING()` | `GROUPING SETS`, `GROUPING_ID()` |
+| conditional aggregates | `countIf`, `uniqIf`, `sumIf`, `quantileIf` | `FILTER (WHERE …)` | `CASE` forms (11 §4.3) |
+
+Planner: `event_hourly` (02 §7.5) serves `math: total` with only event filters, bots excluded and no segment filters, **when the zone's offset is a whole hour for the whole range** (the UTC hour buckets then map exactly to local hours; Asia/Kolkata, Asia/Kathmandu or Australia/Adelaide read raw events). DuckDB reads its exploded rollup and Doris its aggregate table the same way (11 §7.3, §7.4). Sampling follows 02 §10.4 (`meta.sampled`, values scaled). The cache key includes the zone and the week start is not part of it (display only).
+
+### 3.8 SQL insights and other sources
+
+A SQL insight (02 §10.9) gets `viz: {"type": "time_heatmap", "axes": "weekday_hour", "row": "dow", "col": "hour", "value": "n", "segment": "kind"?}` and returns those columns; KetQL gains `{tz}` (the viewer or project zone, bound like `{date_from}`) so `toDayOfWeek(timestamp, 0, {tz})` works on every dialect's translation. Marginals and the summary are then computed by Ket from the cells (sums; the builder says so for distinct counts). This covers `ai_requests`, `crashes`, `feedback`, `otel_*` and any table in `ket_sql`.
+
+### 3.9 Chart (`components/charts/time-heatmap.tsx`)
+
+Built in SVG (≤ 2 208 cells), inside `ChartFrame` like every chart.
+
+- **Layout** (the screenshot): title top-left, the segment `SegmentedControl` top-right (selection in `?seg.<tileId>=` on dashboards, in the AST's display state in the builder), the grid with day labels left, hour ticks below (0, 6, 12, 18), column-total bars above the grid aligned to the cells (zero → no bar), row totals right as numbers (zero → blank), the summary line in the frame's footer above the time-zone line. Square cells, 3 px gaps, radius 3, cell size `(width − labels − marginal) / columns` clamped to 10–28 px; `date_hour` scrolls vertically inside the tile with sticky hour ticks.
+- **Colour**: empty cells use `--muted`; non-zero cells mix `--chart-1` from 22 % to 100 % over the `scale` of value/max in OKLCH, so every theme triple (DESIGN.md "Theming") gets its own ramp; the peak step is ≥ 3:1 against empty cells in light and dark; a "Less ▢▢▢▢ More" legend with the min and max values; marginal bars use `--chart-1` at 45 %, the hovered row/column at 100 %.
+- **Hover and keyboard**: a tooltip on the popover surface (`Mon 16:00–17:00 · 4 events · 57 % of Monday · Europe/Rome`); the hovered cell's column bar and row total highlight. The grid is `role="grid"` with roving focus (arrows, Home/End, PageUp/PageDown), each cell's accessible name is its tooltip text, the summary is on `aria-describedby`, and "View as table" shows rows × hours with totals.
+- **Narrow**: below 480 px of tile width the grid transposes (hours as rows, days as columns) and the marginals swap; below 300 px marginals hide. Reduced motion changes nothing (no motion is used).
+- **Tiles**: an `insight`/`query` tile draws the chart at its size; a `stat` tile of this kind shows the summary line and the peak cell's value.
+
+### 3.10 Builder
+
+A "Time heatmap" kind tab: one series row (`Any event` first in the event picker, measure), axes, aggregate (Total / Average per occurrence), time zone (Project / Viewer / pick), week start (Locale / Monday / Sunday / Saturday), colour scale, segments (name + filters + bots, "Add bots segment" preset, ≤ 6, drag to reorder), marginals and summary switches. The AST stays in `?q=` as for every kind.
+
+## 4. Other chart types
+
+Added (viz only on results the queries already return, drawn by ECharts in the lazy chunk the sankey already loads, and by the same option builders on the server, §6.3):
+
+| `viz.type` | Kinds | Draws |
+|---|---|---|
+| `pie`, `donut` | trends with a breakdown, SQL (label + value) | each breakdown value's share of the range total (≤ 12 slices + "Other") |
+| `treemap` | trends with a breakdown, SQL (path columns + value) | the same shares as nested rectangles; SQL may give 2 levels |
+| `gauge` | trends `number`, SQL first number | the value against `viz.target` (and optional `viz.min`, `viz.bands`) |
+| `bar_list` | trends with a breakdown, SQL | the `BarList` of the dashboards and web pages as an insight viz |
+| `time_heatmap` | `time_heatmap`, SQL | §3.9 |
+
+Options not added (each needs a new query shape; a later row if the owner wants them): **box plot** (per-bucket min/p25/median/p75/max of a property; trends would gain a `box` math), **scatter** (two measures per breakdown value or per user, server-sampled ≤ 20k points, 08 §2.2), **world map** (`GeoMap` still lacks pinned world geometry, 08 §2.2), **small multiples** (one mini chart per breakdown value). The calendar heatmap is the `calendar` axes of §3; the retention heatmap (`RetentionGrid`), sankey (paths) and number-with-sparkline (`stat` tile, `number` viz) exist.
+
+## 5. Custom views
+
+### 5.1 Model: views are dashboards rows
+
+No second system: a view is a `dashboards` row with a `view_key`. Migration (both app-DB dialects, 01 §5):
+
+```sql
+ALTER TABLE dashboards ADD COLUMN view_key text;        -- overview | web | ai | ai_spend | revenue | reliability | releases | feedback | experiments | flags; NULL = a normal dashboard
+ALTER TABLE dashboards ADD COLUMN owner_id text;        -- mem_…: a member's personal variant of a view, or a private dashboard; NULL = shared
+ALTER TABLE dashboards ADD COLUMN base_version integer; -- the Ket default layout version a view row was copied from
+ALTER TABLE dashboards ADD COLUMN sidebar text;         -- JSON {"pinned": true, "position": 3, "icon": "chart-line"} on shared rows
+CREATE UNIQUE INDEX dashboards_view_key ON dashboards (project_id, view_key, coalesce(owner_id, ''))
+  WHERE view_key IS NOT NULL AND deleted_at IS NULL;
+```
+
+Views are project level like dashboards; their tiles run in the current env. Private dashboards (`owner_id` set, `view_key` NULL) are listed and readable only by their owner.
+
+Two tile types join `insight text stat view`:
+
+```jsonc
+{ "id": "t1", "type": "query", "title": "When traffic arrives", "w": 12, "h": 3,
+  "query": { "kind": "time_heatmap", "date_range": {"from": "-28d"}, "series": [{"event": "$any", "math": "total"}],
+             "time_heatmap": {"axes": "weekday_hour", "timezone": "viewer",
+                              "segments": [{"key": "all", "label": {"msg": "view.segment.all_traffic"}},
+                                           {"key": "bots", "label": {"msg": "view.segment.bots"}, "bots": "only"}]}},
+  "viz": {"type": "time_heatmap"}, "lock": {"range": "28d"} }
+{ "id": "t2", "type": "widget", "widget": "issues.top_unresolved", "config": {"limit": 5}, "w": 6, "h": 3 }
+```
+
+- `query`: an inline insight spec (any AST kind, or `{"sql": {...}}` with a viz) so defaults need no saved insights; its menu has "Save as insight" (turns it into an `insight` tile).
+- `widget`: a component from the closed **widget catalog** (`Ket.Insights.Widgets`); each entry names its Op(s), the permission, allowed sizes and a config schema. v1 catalog, from today's pages: `kpi` (metric key: `events`, `active_users`, `pageviews`, `visitors`, `sessions`, `bounce_rate`, `session_duration`, `ai_requests`, `ai_spend`, `ai_tokens`, `ai_cache_hit`, `ai_latency_p95`, `ai_error_rate`, `crash_free_users`, `crash_free_sessions`, `open_issues`, `new_issues`, `feedback_score`, `feedback_count`, `mrr`, `arr`, `churn`), `kpi_strip` (KPIs whose selected one drives one large chart, the overview pattern), `events.top`, `issues.top_unresolved`, `releases.health`, `audit.recent`, `onboarding.checklist`, `web.pages`, `web.entry_exit`, `web.sources` (referrers, channels, UTM), `web.devices`, `web.locations`, `web.vitals`, `web.goals`, `web.live`, `ai.spend_by`, `ai.spend_windows`, `ai.errors_by_provider`, `ai.latency`, `ai.top_models`, `feedback.sentiment`, `feedback.recent`, `experiments.running`, `flags.recent_changes`, `flags.stale`, `revenue.movements`.
+- Labels in shipped layouts are message keys (`{"msg": …}`) so they follow the viewer's language; a saved copy keeps them until someone edits the text.
+- `lock`: a tile may pin `range` and/or `interval` (live visitors: 5 min; the heatmap: 28 days); otherwise dashboard variables apply.
+
+### 5.2 Views and default layouts
+
+| `view_key` | Page | Shape | Default layout (v1) |
+|---|---|---|---|
+| `overview` | `/` | full page | KPI strip (events, active users, AI requests, AI spend, crash-free users) driving one chart; "When traffic arrives" (§5.1 example); top events; top unresolved issues; recent activity; onboarding checklist while incomplete |
+| `web` | `/web` | full page | KPI strip (visitors, pageviews, sessions, bounce, duration) and chart; live visitors; pages; entry/exit; sources; devices; locations; vitals; goals; `$pageview` time heatmap by visitors |
+| `ai` | `/ai` (new route) | full page | KPI strip (spend, requests, tokens, cache hit, p95 latency, error rate); spend by model; errors by provider; latency; top models; requests time heatmap (SQL over `ai_requests`, "All requests \| Errors and blocked") |
+| `ai_spend` | `/ai/spend` | full page | today's spend page split into widgets (windows, spend by alias/model/provider/key/user/app) |
+| `revenue` | `/revenue` | full page | MRR/ARR/churn KPIs and chart, movements |
+| `reliability` | `/issues` | band above the list | crash-free users and sessions, new issues, regressions |
+| `releases` | `/releases` | band | release health, adoption |
+| `feedback` | `/feedback` | band | volume, sentiment, score trend |
+| `experiments` | `/experiments` | band | running, significant, guardrail breaches |
+| `flags` | `/flags` | band | recent changes, stale flags |
+
+A **band** is a view of at most 2 rows of tiles above an area's list; it collapses (`ket:panel:view:<key>`) and keeps the list's URL state. Defaults live in `Ket.Insights.Views.Defaults` with a `version` per key; a test validates every default tile (AST check, widget config, permission known) on every build.
+
+### 5.3 Resolution and permissions
+
+- Effective layout for a member: their personal row ?? the project's shared row ?? Ket's default. `dashboards.view` returns it with `source` (`personal`, `project`, `default`), `default_version`, `update_available` (`base_version` < the shipped version) and `hidden_tiles`.
+- Who edits what: the shared row of a view, the sidebar pins and "Use as Overview" need **`insights:admin`** (owner, admin, project_admin; a new action on the registered `insights` resource); a personal variant and reset of one's own need `insights:read`; normal dashboards keep `insights:write`.
+- Hidden tiles: tiles whose Op permission the viewer lacks (widget catalog permission; `insights:read`; SQL tiles also `sql:read` and `pii:read`) are removed from every `dashboards.get`, `dashboards.view` and `dashboards.run` response and counted in `hidden_tiles`, never sent as empty frames. Saving a layout re-inserts the tiles the saver could not see at their previous positions (by tile id), so an editor never deletes what they cannot see.
+- Edits serialise as today (`expected_updated_at` → `conflict`). Each save, reset and pin is audited with the tile diff.
+- New default versions: `update_available` shows "Review new default" in the view's menu: a list of added/removed tiles with "Add new tiles" (appends them) or "Replace with default".
+
+### 5.4 Editing
+
+"Customize" in the page header (pencil icon, ≥ `md` only) switches the grid to edit mode: tiles get a drag handle (`@dnd-kit/sortable`; keyboard: Space lifts, arrows move, Space drops, Escape cancels, moves announced), width snaps to twelfths by dragging the right edge or S/M/L/Full in the tile menu, height by the bottom edge in rows, remove with Undo toast, "Add tile" (insight, new inline query through the builder in a sheet, widget from the catalog grouped by area, text). The save bar offers "Save for everyone" (with `insights:admin`), "Save for me" and Discard; the view menu has "Reset my layout", "Reset to Ket default" (`insights:admin`), "Save as dashboard" and the new-default review. A view shows a quiet "Personal" badge in the header meta when the personal row is in use.
+
+### 5.5 Variables and time range
+
+Views take the dashboard variables of 02 §10.9 (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`); the range stays in `?range=` with the view's default (overview 7d), filters are chips in the header and apply to every AST/SQL tile and to the widgets that take filters (the catalog says which). Tile `lock` wins over variables. "Save as default" stores variables on the row the member may edit (shared or personal).
+
+### 5.6 Narrow layout
+
+Below `lg` one column (as built), KPI tiles two per row; bands show their first 2 tiles below `md` with "Show all"; editing is unavailable below `md` (the Customize action is not rendered); the time heatmap transposes (§3.9).
+
+### 5.7 Sidebar and project home
+
+- Shared pins: `sidebar.pinned` on a shared dashboard (normal or view) lists it for everyone in a "Dashboards" nav group in `position` order (`insights:admin`; set from the dashboard's menu "Pin for everyone"). Personal pins stay as built (localStorage).
+- "Use as Overview" on a dashboard (`insights:admin`) copies its tiles and variables into the shared `overview` row (`dashboards.view_save` with `from_dashboard_id`); "Save as dashboard" on a view does the reverse.
+
+### 5.8 Performance
+
+- **Batched runs**: `dashboards.run` (`{id | view, tile_ids?, variables, wait_ms (default 1500, ≤ 10 000), refresh, swr}`) runs the visible tiles of a dashboard or view in one request: widgets sharing an Op call are grouped (all `web.*` tiles → one `insights.web` call with only the sections needed; KPIs of one source → one call), identical specs are deduplicated, groups run concurrently under the env's interactive limit (4, 02 §10.5) in tile order, results ready within `wait_ms` come back inline, the rest as `insights.query_result` handles the client polls (one batched call) or receives on `/socket` `query:<id>`.
+- **Viewport first**: the client sends the tiles in view first and the others when they come within 400 px (IntersectionObserver).
+- **Stale-while-revalidate**: with `swr` (default for views) an expired cached result is returned at once with `stale: true` and refreshed in the background; the tile shows its age.
+- **Warm-up**: `Ket.Insights.Jobs.RefreshDashboard` also refreshes the shared views of envs where a view was opened in the last 7 days, with their default variables, every 15 minutes, staggered. Widget results are cached per node for 60 s keyed by widget, config, variables, env and the caller's permission fingerprint.
+- Budget UP16 (08 §2.12): a warm view paints every above-the-fold tile ≤ 1.0 s p95 after navigation.
+
+## 6. Export
+
+### 6.1 Formats
+
+| Format | Content |
+|---|---|
+| CSV | the result table exactly as "View as table" shows it (one shaper, §6.3): RFC 4180, UTF-8, header row, ISO 8601 times in the export zone, numbers unformatted, text cells starting with `= + - @` tab or CR defused with a leading `'` (as `sql.download`); `shape: long` gives one row per (bucket, series[, breakdown]) instead |
+| XLSX | sheet **Data** (typed cells: numbers, dates as serials with a date style, text as inline strings so nothing is a formula; bold frozen header, autofilter, column widths); sheet **Chart** with the chart PNG anchored at A1 (`chart`, default on); sheet **Query** (name, id, kind, env, absolute range and zone, filters in words, segments, the AST or SQL text (SQL only with `sql:read`), sampled/cached facts, generated at and by, Ket version) |
+| PNG | the chart: on screen ("as shown", client) or rendered (server) with `theme` light/dark (the member's theme triple or the defaults), `scale` 1–3, `width` × `height` (default 960 × 540) |
+| PDF | page 1: title, description, a meta line (env · absolute range · zone · filters · segment), the chart (PNG at 2×), the summary line when the kind has one, then the table (repeated header, page numbers, "generated at … by …" footer); A4 or Letter (default from the locale), portrait or landscape |
+
+Dashboards and views: **PDF** (multi-page: a cover header with name, env, range, filters, generated at; tiles in grid order scaled to the page width, a tile never split across pages, text tiles as text, optional appendix with every tile's table), **PNG** (the whole grid as one image, ≤ 16 384 px tall, else `invalid_input` suggesting PDF) and **XLSX** (one Data sheet per tile, named by tile title, plus Query). Report runs: §6.8.
+
+### 6.2 Where rendering happens (decision)
+
+| Need | Where | Why |
+|---|---|---|
+| "Download PNG" / "Copy image" of what is on screen, current theme | **client**: `modern-screenshot` `domToPng` of the `ChartFrame` body (canvases included) at `scale` × devicePixelRatio, toolbar excluded | instant, exactly what the member sees, no server cost |
+| PNG in another theme/size, PDF, XLSX chart sheet, dashboard PDF/PNG, API, MCP, scripts, reports | **server**: the render worker (§6.3) | one renderer for every headless caller; no DOM needed; same output whoever asks |
+| CSV, XLSX bytes | **server** (Elixir encoders over the shaper's table) | audited, limits enforced, streams large results |
+
+Rejected: a headless Chromium (Gotenberg-style) sidecar, which would make PDFs identical to the screen but adds ~1 GB, breaks the one-container DuckDB install and the single-file binaries (R-25) and is one more process to secure; client-only PDF (`jspdf`), which cannot serve the API, reports or scripts; reusing a reports renderer, because none exists (reports have no images, R-20). Cost of the decision: server charts are drawn by ECharts, not uPlot, so they match the DESIGN.md chart rules and theme tokens but not the screen pixel for pixel; screenshot reviews compare both (§11).
+
+### 6.3 Render worker
+
+- **`packages/chart-render`** (TypeScript, no DOM): `table(spec, result)` → `{columns, rows}` (moved from `apps/web/src/components/charts/data.ts`; the UI's "View as table", the client CSV fallback and every export use it), `option(spec, result, tokens, size, locale, tz)` → an ECharts option per kind and viz (DESIGN.md chart rules: dashed gridlines, 11px axis labels, series colours from `--chart-1…10`, previous period dashed), `heatmap(…)` for `time_heatmap` with the marginals and summary of §3, and `derive(theme)` (the theme derivation moved from `apps/web/src/lib/theme-derive.ts`, so a member's custom theme renders the same on the server).
+- **`runtime/render`**: a Ket-owned worker bundled into the image beside the shim and loaded on the **sandbox pool** (`KET_SCRIPTS_SANDBOX_PROCS`) with zero capabilities, like transforms, so exports never slow production hooks. Pipeline: `chart-render` → `echarts.init(null, null, {renderer: "svg", ssr: true, width, height})` + `renderToSVGString()` → `@resvg/resvg-wasm` → PNG; PDF with `pdf-lib` + `@pdf-lib/fontkit` (embedded, subset fonts; vector text, PNG charts). Fonts: Inter (OFL, static TTF vendored in `runtime/render/fonts`) plus every `.ttf`/`.otf` in `KET_RENDER_FONTS_DIR` (e.g. Noto CJK; ≤ 64 MiB total), loaded once per process.
+- Input ≤ 16 MiB / 100 000 rows (the transform cap), output ≤ 64 MiB; 20 s CPU per render, 256 MiB memory; at most `KET_RENDER_MAX_CONCURRENCY` renders per node (default 2), the rest queue (`429 render_busy` after 10 s for sync calls).
+- Pins (verified on npm 2026-11-30, all ≥ 2 weeks old): `echarts` 6.1.0 (Apache-2.0, already in `apps/web`), `@resvg/resvg-wasm` 2.6.2 (MPL-2.0), `pdf-lib` 1.17.1 (MIT), `@pdf-lib/fontkit` 1.1.1 (MIT); client `modern-screenshot` 4.7.0 (MIT), `@dnd-kit/core` 6.3.1, `@dnd-kit/sortable` 10.0.0, `@dnd-kit/utilities` 3.2.2 (MIT, React ≥ 16.8 peers).
+
+### 6.4 XLSX writer (`Ket.Exports.Xlsx`)
+
+In-house over OTP `:zip`, no dependency: `elixlsx` 0.6.0 (the maintained Hex writer) cannot embed images. Parts: content types, workbook, styles (header bold, date and percent formats), one sheet XML per sheet written streaming to a temp file, a drawing + relationship for the Chart sheet's PNG, core properties. Strings are `inlineStr`, so no formula ever evaluates. ≤ 1 000 000 data rows per sheet (Excel's limit is 1 048 576); sheet names sanitized to 31 characters and unique. Tested by reading the files back with a fixture reader and by a schema check of every part.
+
+### 6.5 Limits
+
+| | Sync (default) | Async (`async: true` or above sync) |
+|---|---|---|
+| Rows / data | ≤ 100 000 rows, ≤ 16 MiB result data, ≤ 30 s | CSV ≤ 10M rows (the ad-hoc export limit, 02 §12.2); XLSX ≤ 1M rows per sheet |
+| PDF table | ≤ 2 000 rows, then "N more rows in CSV/XLSX" | same |
+| PNG | ≤ 4 096 × 4 096 px at scale 1, ≤ 40 MP after scale | same |
+| Dashboards | always async | ≤ 50 tiles (the dashboard limit), ≤ 60 pages |
+
+Async exports are ad-hoc export rows (`exr_`, `Ket.Pipelines.AdhocExport`, source `insight_file` or `dashboard_file`, formats `csv xlsx png pdf`), stored 7 days, fetched with `exports.get_adhoc` / `exports.download`, announced by the `export.succeeded` / `export.failed` webhook events and a toast; truncation is stated in the file (`truncated` in the Query sheet, the PDF note, an `x-ket-truncated: true` header on sync downloads).
+
+### 6.6 Permissions, PII and audit
+
+- `insights.export` needs `insights:read`; SQL sources also `sql:read` and `pii:read` (as `insights.run`); async exports above the sync row limit need `data:export` (bulk data, as `exports.create`). `dashboards.export` needs `insights:read` and leaves out the tiles the caller may not read (§5.3), listing them as "hidden" on the cover.
+- Exports run the query as the caller, so PII-tagged breakdown values are masked without `pii:read` (OD-26) in every format, including chart labels in PNG/PDF; share-link exports always mask; scripts mask unless they hold `pii: true`.
+- Every server export writes a sensitive-read audit row (06 §5.9) `read:insights.export` or `read:dashboards.export`: format, source (insight id, AST hash, SQL SHA-256, dashboard id), rows, bytes, truncated, outcome, surface; never the data or SQL text. The client "as shown" PNG and "Copy image" call no Op and write no row (they hold only pixels the member is already looking at); the `ChartFrame` CSV moves to `insights.export`, so every data file is audited.
+
+### 6.7 Ops
+
+`insights.export` input: `{insight_id | ast | sql: {dialect, query, params}, viz?, format, theme?: "light" | "dark" | {background, accent, contrast}, scale?, width?, height?, locale?, timezone?, variables?, segment?, title?, include?: {table, chart, metadata}, shape?: "wide" | "long", paper?, orientation?, async?, inline?}`. Output (sync): `{status: "done", name, content_type, bytes, rows, truncated, url}` where `url` is a signed object link (24 h, `<KET_PUBLIC_URL>/api/v1/objects/<token>`) and, with `inline: true` and ≤ 8 MiB, `content_base64`; async: `{status: "running", export_id}`. MCP tool `insights_export` returns the link and, for PNG ≤ 1 MiB, an MCP image content block so the agent can look at the chart. `dashboards.export` takes `{id | view, format: "pdf" | "png" | "xlsx", variables, theme, paper, orientation, appendix}` and is always async.
+
+### 6.8 Reports get chart images (R-20 changed)
+
+Report runs (#157) render from their frozen results, never re-querying: email gets the chart tiles as inline PNGs (CID, ≤ 20 per run) and an optional PDF/XLSX/CSV attachment (`reports.attachments`: `{"pdf": true, "xlsx": false, "csv": false, "inline_charts": true}`); Slack with a bot token uploads the PNGs/PDF through the external file upload API (R-13); incoming-webhook Slack and webhooks get signed links to the run's files; the run page gets "Download PDF". The #157 shortcut (PII frozen unmasked) ends here: frozen results are masked unless the report's creator holds `pii:read` and every recipient is a member with `pii:read`. Later #190 keeps only sandboxed iframe view components.
+
+### 6.9 Share links
+
+`share_links` gains `allow_export boolean NOT NULL DEFAULT false` and `export_formats` (default `["csv", "png"]`, any of `csv xlsx png pdf`). With it, the public `shares.export` Op (token as credential, stored definitions only as `shares.view`) exports the shared insight or dashboard, masked, rate limited to 10 per minute per token and 4 concurrent renders per token, audited with the `shl_` id as the actor.
+
+### 6.10 UX (DESIGN.md)
+
+- Insight page, builder and SQL insight: an "Export" header action (download icon, secondary, 32 high) opening a menu: Download CSV, Download XLSX, Download PNG, Download PDF, separator, Copy image, Export options… (shortcut from the action registry). Tile menu: an Export submenu with the same items. Dashboard and view overflow: Export PDF, Export PNG, Export XLSX.
+- Export options dialog: format `SegmentedControl`; theme Current / Light / Dark; scale 1× 2× 3×; size presets (Slide 1920 × 1080, Document 1200 × 675, Square 1080, Custom); for PDF/XLSX table, chart and query details checkboxes, paper and orientation; a live thumbnail; primary "Export". The dialog remembers the last choices in `ket:export`.
+- A sync export downloads at once; a long or async one shows a toast with progress and a Download action, and is listed on `/exports` for 7 days. Errors use `QueryError` copy with the limit that was hit.
+
+## 7. Visual query builder
+
+A no-code builder on the `/sql` page ("Builder | SQL" tabs) for people who cannot write SQL, covering every table the SQL editor exposes. It produces **KetQL**, so it runs through `sql.query` on ClickHouse, DuckDB and Doris with the editor's isolation (02 §10.7.4, 11 §4.3) and adds no access path.
+
+### 7.1 What it reuses
+
+`sql.schema` (views, columns, typed event/person/group properties, cohorts, group types), `sql.column_values` (value suggestions), `events.list_definitions` / `events.list_properties` (descriptions, verified and hidden flags, types), `sql.translate` (the dialect SQL shown beside the builder), `sql.estimate`, `sql.query` / `sql.query_result` / `sql.query_cancel` (async preview), `sql.history`, the insight builder's config-row components and `PropertyFilter` operators (`components/insights/filters.tsx`, `vocab.ts`), the date range picker, `components/sql/sql-chart.tsx` (viz picker, now with the §4 vizzes), the SQL save dialog, add-to-dashboard and the §6 export menu.
+
+### 7.2 Builder state (`Ket.Query.Builder`)
+
+```jsonc
+{
+  "source": "events",                                   // any ket_sql view: events, users, user_properties_latest, user_kv_latest, sessions, groups,
+                                                        // crashes, feedback, ai_requests, flag_exposures, cohort_members, heatmap_points, otel_*, request_traces
+  "joins": [ { "relation": "events.user" } ],           // known relations only (§7.3)
+  "columns": [ { "ref": "events.timestamp" }, { "ref": "events.properties.plan" },
+               { "ref": "user.properties.country", "as": "Country" },
+               { "formula": "round(properties.amount / 100, 2)", "as": "Amount", "type": "Float64" } ],
+  "filters": { "all": [ { "ref": "events.event", "op": "eq", "value": "purchase" },
+                         { "ref": "events.timestamp", "op": "in_last", "value": {"n": 30, "unit": "day"} },
+                         { "any": [ { "ref": "user", "op": "in_cohort", "value": "coh_01jdcpowerusers0000000000" },
+                                    { "ref": "user.properties.plan", "op": "in", "value": ["pro", "team"] } ] } ] },
+  "summarize": { "measures": [ { "fn": "count" }, { "fn": "uniq", "ref": "events.user_id", "as": "Buyers" },
+                               { "fn": "p95", "ref": "events.properties.amount" } ],
+                 "group_by": [ { "ref": "user.properties.country" } ],
+                 "bucket": { "ref": "events.timestamp", "unit": "day" },     // any WindowUnit, in {tz}
+                 "having": [] },
+  "sort": [ { "ref": "Buyers", "dir": "desc" } ], "limit": 100,
+  "viz": { "type": "bar", "x": "Country", "y": ["Buyers"] }
+}
+```
+
+- **Operators by type** (from the property's type in the definitions, else the column type): text `eq neq contains not_contains starts_with ends_with regex in nin is_set is_not_set`; number `eq neq gt gte lt lte between in is_set`; date/time `in_last` (n units), `between` (absolute), `before`, `after`, `on`, `this` (day/week/month/year in the project zone), `is_set`; boolean `is_true is_false`; arrays `has has_any`; ids `eq in` (prefixed ids decoded, 02 §10.7.2); `in_cohort` / `not_in_cohort` on any user reference. Nested `all`/`any` groups to depth 3.
+- **Measures**: `count`, `uniq` (distinct), `sum avg min max median p75 p90 p95 p99`, `count_if` (count with a filter); time `bucket` by minute … year; `having` on measures.
+- **Formula helper** (computed columns): a small expression editor with a function palette from one whitelist that prints on every dialect: arithmetic, comparison, `if`, `coalesce`, `round floor ceil abs`, `lower upper trim concat substring length`, `toDate` and date parts (`year month day weekday hour`), `dateDiff`, `extract` (regex group). Columns are inserted by name from a picker; anything outside the whitelist is an inline error.
+- Defaults (opinionated): source `events`, a "last 7 days" time filter already present, the first summarize is `count` per day, limit 100, sort by the first measure; joins, `having`, formulas and nested groups stay behind "+" until used.
+
+### 7.3 Relations
+
+`Ket.Query.Builder.Relations` lists the joins offered as plain choices; each prints the KetQL sugar or join the editor would use:
+
+| Choice | From → to | KetQL |
+|---|---|---|
+| "their user" | events, sessions, crashes, feedback, ai_requests, flag_exposures → users | `user.properties.*` sugar / `LEFT JOIN users USING (user_id)` |
+| "their session" | events → sessions | `session.*` sugar |
+| "their group (company, …)" | events → groups (per group type) | `groups.<type>.properties.*` sugar |
+| "their events" (aggregated) | users, sessions → events | a per-user/per-session subquery with the chosen measure (e.g. events in the last 30 days) |
+| "their crashes / feedback / AI requests" (aggregated) | users → crashes, feedback, ai_requests | the same aggregated subquery |
+| "the conversation" | ai_requests → ai requests of the same conversation (aggregated) | grouped subquery |
+
+No free join conditions: a question that needs one goes to the SQL tab (or the agent, §8).
+
+### 7.4 Two-way switch with the SQL editor
+
+- **Builder → SQL**: always. `sql.build` prints canonical KetQL from the state (stable formatting, one join or sugar per relation, bound `{date_from}`/`{date_to}`/`{filters}`/`{tz}` where dashboard variables apply) and returns the dialect SQL through the translator. The SQL tab opens on that text.
+- **SQL → builder**: `sql.unbuild` parses KetQL with the existing parser (`Ket.Query.KetQL`) and maps the AST onto the state when every node fits (one source view, known relations, whitelisted functions, filters/aggregates/sort/limit the model has). Otherwise it returns `{fits: false, reasons: [{line, column, message}]}` and the Builder tab shows the query read-only with the first reason ("Uses a window function"); raw dialect queries never fit. A round trip build → unbuild → build is byte-identical (property test on generated states).
+- A saved SQL insight made in the builder stores the `builder` state next to its query; the query text stays authoritative (an edit in the SQL tab re-derives the state or drops it when it no longer fits).
+
+### 7.5 Preview, chart, save
+
+Every change debounces (400 ms) a preview run of the generated KetQL with `LIMIT` ≤ 100 (async, cancelled on the next change; `sql.estimate` warns above 1 billion rows read before running); the result table and a chart (`sql-chart.tsx`, viz chosen automatically: a bucket → line, one group-by and one measure → bar list, one number → number) sit in the sticky result column. ⌘Enter runs the full query (editor cap 10 000 rows). Save as an SQL insight, add to a dashboard (tile `insight` or inline `query`), export (§6), open in the SQL tab, ask the agent (§8).
+
+### 7.6 Permissions and PII
+
+The builder is a client of the SQL Ops: `sql:read` to open it, results and value suggestions need `pii:read` as raw SQL does (02 §10.7.4, review 6), runs are audited `read:sql.query` and kept in `sql.history`. `sql.build` and `sql.unbuild` return text only and need `sql:read`.
+
+### 7.7 UX (DESIGN.md)
+
+`BuilderLayout`: the 360 config column with inline rows (`Source [Events ▾]`, `+ Join`, `Columns [timestamp] [plan] [+]`, `Filter [event = purchase] [last 30 days] [+]`, `Summarize [Count ▾] by [+] per [day ▾]`, `Sort`, `Limit`) and the sticky result. Keyboard-first: every row is reachable with Tab, comboboxes filter as you type and show each field's type icon and description, `+` opens the add menu of the focused section, Backspace on a focused chip removes it, ⌘Enter runs, ⌘K lists the builder actions; screen readers get the row labels and a live region with the row count after each preview. Builder / SQL `PageTabs` in the page header; the dialect switch stays on the SQL tab.
+
+## 8. Agent help with queries
+
+The dashboard agent (07 §5, the side panel) helps in the SQL editor and the visual builder. It never lives on its own page.
+
+### 8.1 Inline (fast path, `sql.assist`)
+
+One structured-output call to `ket.agent.fast` (like `insights.ask`, 07 §5.10) for quick tasks without a conversation:
+
+| `task` | Input | Output |
+|---|---|---|
+| `write` | a description (+ the current query or builder state) | KetQL, or a builder state in the builder |
+| `explain` | the query | a short explanation keyed to line ranges |
+| `fix` | the query and the error (`details.line/column`, message) | the fixed query |
+| `optimize` | the query, `sql.estimate` totals | a cheaper equivalent and why |
+| `convert` | the query, from/to dialect (KetQL, ClickHouse, DuckDB, Doris) | the converted query |
+
+Context: the editor text or builder state, dialect, selection, the last error, and the schema digest of `sql.schema` (views, columns, top properties with types, cohorts; cached per env `config_version`). Every returned query is validated with `sql.translate` (parse and names) and `sql.estimate` before it is shown, with one repair round trip on failure; `confidence < 0.6` offers "Continue in the agent panel" with the attempt. The result is shown as a diff to apply or dismiss; nothing runs: running it is a normal `sql.query` by the member. Permission `sql:read` and `agent:read`.
+
+Surfaces: a "Fix" action on the editor's error marker and on the builder's error row; "Explain", "Optimize" and "Convert to …" in the editor's overflow and on a selection; in the builder, an "Ask" bar above the config column ("purchases per country last month") that turns a sentence into builder state (`task: write`, `target: builder`, validated through `sql.build`).
+
+### 8.2 In the agent panel (helper)
+
+The SQL page and the builder get the agent helper of 08 §13 (`components/agent/helper.tsx`, ⌘J): every message carries a new `workspace` kind `{kind: "sql", query, dialect, selection, error, last_result_meta}` or `{kind: "query_builder", state, generated_query, error}`. The agent uses `sql_schema`, `sql_column_values`, `sql_translate`, `sql_estimate` and `sql_query` (read-only, as the member) and answers changes with a new agent-only tool **`workspace_propose`** (`{text}` or `{state}` plus a summary): the panel shows a proposal card with the diff against the current editor text (Monaco diff) or the builder state (added, removed and changed rows), **Accept into editor** / Reject, consistent with the 07 §5.7 cards; accepting changes only the page's buffer (nothing is saved or run), and the run continues with "accepted" or "rejected: reason". Saving as an insight, adding to a dashboard and scheduling stay ordinary write proposals (#156).
+
+### 8.3 Evals
+
+Recorded fixtures at $0 (OD-72), same runner as #113/#156: `bench/agent-evals/cases/sql_assist/*.json` (write, explain, fix with an error, optimize with estimate totals, convert KetQL → DuckDB and Doris, sentence → builder state), graded deterministically (parses, names valid, result equal to the fixture's ground truth via `tool_replay`), and `cases/sql_helper/*.json` (panel: propose a diff for the editor, accept, run, iterate on an error; builder: propose a state).
+
+## 9. Ops and permissions
+
+| Op | Permission | Scope | HTTP | Notes |
+|---|---|---|---|---|
+| `insights.query`, `insights.run` (changed) | as today | env | as today | kind `time_heatmap`, `$any` series, vizzes of §4 |
+| `insights.export` | `insights:read` (+ `sql:read`, `pii:read` for SQL; `data:export` above the sync rows) | env | `POST /api/v1/environments/:env_id/insights/export` | §6.7; MCP `insights_export` |
+| `dashboards.export` | `insights:read` | env | `POST /api/v1/environments/:env_id/dashboards/:id/export` | async, `exr_` |
+| `dashboards.run` | `insights:read` | env | `POST /api/v1/environments/:env_id/dashboards/:id/run`, `POST …/views/:view_key/run` | §5.8 |
+| `dashboards.views` | `insights:read` | project | `GET /api/v1/projects/:project_id/views` | every view key with the caller's source and `update_available` |
+| `dashboards.view` | `insights:read` | project | `GET /api/v1/projects/:project_id/views/:view_key` | effective layout, `include_default` |
+| `dashboards.view_save` | `insights:read` (personal), `insights:admin` (project) | project | `PUT /api/v1/projects/:project_id/views/:view_key` | `scope`, `tiles`, `variables`, `from_dashboard_id`, `expected_updated_at` |
+| `dashboards.view_reset` | same as save | project | `DELETE /api/v1/projects/:project_id/views/:view_key` | `scope` |
+| `dashboards.widgets` | `insights:read` | project | `GET /api/v1/projects/:project_id/widgets` | the catalog with permissions and config schemas |
+| `dashboards.update` (changed) | `insights:write`; `sidebar` needs `insights:admin` | project | as today | `owner_id` (private), `sidebar` |
+| `shares.create` (changed), `shares.export` (public) | as `shares.*` | env | `POST /api/v1/shares/export` | §6.9 |
+| `reports.create/update` (changed) | as today | env | as today | `attachments` (§6.8) |
+| `sql.build` | `sql:read` | env | `POST /api/v1/environments/:env_id/sql/build` | builder state → KetQL + dialect SQL (§7.4) |
+| `sql.unbuild` | `sql:read` | env | `POST /api/v1/environments/:env_id/sql/unbuild` | KetQL → state or `{fits: false, reasons}` |
+| `sql.assist` | `sql:read` + `agent:read` | env | `POST /api/v1/environments/:env_id/sql/assist` | §8.1; MCP `sql_assist`; never runs the query |
+| `agent.runs_create`, `agent.messages_send` (changed) | as today | | as today | `workspace` kinds `sql`, `query_builder`; agent-only tool `workspace_propose` (§8.2) |
+| `insights.create/update` (changed) | as today | project | as today | SQL insights store the optional `builder` state |
+| `exports.get_adhoc`, `exports.download` (changed) | `data:export`, or the creator with `insights:read` for `insight_file`/`dashboard_file` rows | env | as today | |
+
+`insights:admin` is added to the built-in owner, admin and project_admin roles (01 §4.5: a new action on the registered `insights` resource).
+
+## 10. Script API
+
+Scripts get capability `insights: "read"` (03 §7; `capabilities("all")` includes it, R-26) with `insights.run(id, opts)` (the saved insight's table and meta, as the script, masked unless `pii: true`) and `insights.export({insight} | {dashboard}, opts)` → a `KetFile` (≤ 8 MiB, the bridge file cap) to pass to `utils.discordWebhook` files or `utils.slackWebhook` attachments. Dashboard exports wait for the async job, so they belong in jobs and schedules (a sync hook hits its deadline). Both are bridge ops of the same-named Ops (`insights.run`, `insights.export`, `dashboards.export`).
+
+```ts
+// every Monday at 08:00: post the traffic punch card to Discord
+capabilities({ insights: "read" });
+schedules.cron("weekly-traffic", "0 8 * * 1").run = async () => {
+  const png = await insights.export({ insight: "ins_01jdcweeklytraffic00000000" }, { format: "png", theme: "dark", scale: 2, range: "28d" });
+  await utils.discordWebhook(secrets.ref("opsDiscord"), { content: "Traffic, last 4 weeks", files: [png] });
+};
+```
+
+## 11. Test strategy
+
+- Query: three-backend parity on the shared suite (CH, DuckDB real; Doris goldens) for every axes × measure × aggregate, segments in one scan, marginals of uniques equal to distinct counts, DST days in Europe/Rome and America/New_York, +05:30 and +05:45 zones forcing raw reads, `average` denominators with empty hours, summary facts on fixtures.
+- Charts and views: Vitest with the mocked API (time heatmap rendering, keyboard grid, transpose, segment toggle, edit mode, hidden-tile merge on save, personal/project/default resolution); screenshot reviews light and dark at 1280/1024/768 (DESIGN.md harness) for the heatmap, every view and the export dialog; server PNG goldens next to the client screenshots for the same fixtures.
+- Query builder: build → unbuild → build byte-identical on generated states; every operator × type and relation prints KetQL that translates and runs on CH and DuckDB and matches Doris goldens; non-fitting queries return reasons; PII masking and audit as `sql.query`; Vitest of the builder rows, keyboard paths and the two-way switch; screenshot reviews.
+- Agent: `sql.assist` validation and repair with the mock provider; the eval cases of §8.3 on recorded fixtures.
+- Export: CSV/XLSX round trips (formula-looking strings stay text, dates typed, image part present), PDF text extraction (title, range, table header), PNG decode and size, limits and truncation markers, masking without `pii:read`, audit rows for every server format, share-link rate limits.
+
+## 12. Docs (markdown, R-4)
+
+`docs/guides/time-heatmaps.md` (axes, measures, segments, zones, summary rules, SQL viz), `docs/guides/custom-views.md` (views, bands, defaults, permissions, pins, "Use as Overview"), `docs/guides/query-builder.md` (sources, relations, operators, formulas, switching to SQL, agent help and its tasks), `docs/guides/exporting.md` (formats, limits, PII, audit, API/MCP/script examples, report attachments, share-link exports, fonts via `KET_RENDER_FONTS_DIR`), and the generated REST/MCP/script references.
+
+## 13. Risks and open questions (defaults chosen)
+
+- **Server charts differ from screen charts** (ECharts vs uPlot). Default: accept, same tokens and rules, side-by-side screenshot review; the client "as shown" PNG covers exact copies.
+- **Fonts**: labels in scripts Inter lacks (CJK, Arabic, emoji) render as boxes in server PNG/PDF until the operator adds fonts to `KET_RENDER_FONTS_DIR`. Default: ship Inter only (image size); the exporting guide says how to add Noto.
+- **`pdf-lib` is unmaintained since 2021**. It is small, pure JS and runs inside the zero-capability sandbox on Ket-generated input only. Fallback: replace the PDF step with an SVG→PDF path if a bug blocks us.
+- **Owner intent of "custom dashboard view"**: the plan reads it as customizable area views. The narrower reading (only pin any dashboard as a sidebar page and pick one as the home) is a subset: §5.7 delivers it even if the view rows were dropped.
+- **Builder coverage**: tables the views expose change with plans 12/13 (`otel_*`, `request_traces`); the source list is read from `sql.schema`, so new views appear without builder code, but relations need a registry entry. Default: relations only for the tables listed in §7.3.
+- **Agent proposals for editor text** are not Ops (nothing on the server changes), so they do not create `action_proposals` rows; the run transcript records the card and the decision. Default: keep them client-side; audit stays on the runs the member makes.
+- Default view range 7d and heatmap range 28d; `insights:admin` for shared views; private dashboards included; report attachments off by default except `inline_charts`.
+- `getWeekInfo()` is missing in some browsers; the fallback is Monday (R-12) with the weekend Saturday/Sunday.
