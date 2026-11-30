@@ -107,7 +107,7 @@ function SurveyDetail() {
   const s = q.data;
   const here = s.states?.find((x) => x.env_id === env.id);
   return (
-    <Page width="reading">
+    <Page>
       <PageHeader
         breadcrumb={crumbs(s.name)}
         title={s.name}

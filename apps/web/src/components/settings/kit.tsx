@@ -4,7 +4,15 @@
 
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Trash2 } from "lucide-react";
-import { type ComponentProps, type FormEvent, type ReactNode, useId, useState } from "react";
+import {
+  type ComponentProps,
+  type FormEvent,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useId,
+  useState,
+} from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
@@ -43,12 +51,17 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { type OpInput, type OpName, useOpMutation } from "@/lib/api";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
+import type { SqlSchema } from "@/lib/sql";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
+// Monaco stays out of every settings chunk until a form has a SQL field
+const SqlEditor = lazy(() => import("@/components/sql/sql-editor"));
+
 /**
- * A settings page (DESIGN.md "Forms and settings"): one title, then sections in a single column. `wide` is for
- * pages whose sections hold tables (members, audit, findings); forms stay in the 640 column either way.
+ * A settings page (DESIGN.md "Forms and settings"): one title, then sections flowing in a responsive grid of cards
+ * (one column on narrow screens, two or more on wide ones); a section holding a table or list spans the full row.
+ * The page is never capped: readable widths live inside the cards (the field grid).
  */
 export function SettingsPage({
   title,
@@ -57,7 +70,6 @@ export function SettingsPage({
   meta,
   breadcrumb,
   tabs,
-  wide,
   agentChange,
   children,
 }: {
@@ -67,13 +79,12 @@ export function SettingsPage({
   meta?: ReactNode;
   breadcrumb?: Crumb[];
   tabs?: PageTab[];
-  wide?: boolean;
   /** the object (or settings singleton) whose latest agent change shows under the header; env pages only */
   agentChange?: ComponentProps<typeof AgentChangeLine>;
   children: ReactNode;
 }) {
   return (
-    <Page width={wide ? "reading" : "form"} className="gap-8">
+    <Page className="gap-8">
       <PageHeader
         title={title}
         description={description}
@@ -83,15 +94,28 @@ export function SettingsPage({
         tabs={tabs}
       />
       {agentChange && <AgentChangeLine {...agentChange} />}
-      {children}
+      <SettingsGrid>{children}</SettingsGrid>
     </Page>
+  );
+}
+
+/**
+ * The settings card grid (DESIGN.md "Forms and settings"): auto-fit columns of at least 28rem, so one card alone
+ * takes the whole row; a Section spans the row when it holds a table or is `wide`/`bare`, anything else always does.
+ */
+export function SettingsGrid({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] items-start gap-6 [&>*:not([data-slot=settings-section])]:col-span-full">
+      {children}
+    </div>
   );
 }
 
 /**
  * A titled settings group: the title and one-line description above, the content in one hairline panel.
  * `variant`: `panel` pads the content, `flush` leaves the padding to it (a SettingsForm with its save bar, a list),
- * `bare` draws no panel (a DataGrid frames itself; no card in card).
+ * `bare` draws no panel (a DataGrid frames itself; no card in card). In the page's card grid a section spans the
+ * full row when it is `bare`, `wide` or holds a table.
  */
 export function Section({
   title,
@@ -99,6 +123,7 @@ export function Section({
   actions,
   variant = "panel",
   tone,
+  wide,
   children,
 }: {
   /** omitted when the section is the page's one main block (never repeat the page title) */
@@ -108,15 +133,20 @@ export function Section({
   variant?: "panel" | "flush" | "bare";
   /** `danger` outlines the panel for irreversible actions */
   tone?: "danger";
+  /** spans the page's full row (lists, editors, wide content) */
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
     <PageSection
+      data-slot="settings-section"
       title={title}
       description={description}
       actions={actions}
-      // a form keeps a readable width on wide pages (DESIGN.md: forms ≤ 640 plus the panel padding)
-      className="has-[[data-slot=settings-form]]:max-w-3xl"
+      className={cn(
+        "min-w-0 has-[table]:col-span-full",
+        (variant === "bare" || wide) && "col-span-full",
+      )}
     >
       {variant === "bare" ? (
         children
@@ -278,7 +308,9 @@ export type FieldKind =
   | "select"
   | "lines"
   | "json"
-  | "textarea";
+  | "textarea"
+  /** the shared SQL editor (highlighting, completion from `schema`) */
+  | "sql";
 
 export interface FieldSpec {
   name: string;
@@ -296,6 +328,8 @@ export interface FieldSpec {
   placeholder?: string;
   /** textarea: monospaced (SQL, code) */
   mono?: boolean;
+  /** sql: views and columns for completion */
+  schema?: SqlSchema;
   /** rarely used: hidden behind a "+ <label>" chip until it has a value (DESIGN.md "Opinionated forms") */
   optional?: boolean;
 }
@@ -404,6 +438,8 @@ export function SettingsForm({
   const [initial] = useState<Draft>(() => toDraft(fields, value));
   const [draft, setDraft] = useState<Draft>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Reset remounts the fields: the SQL editor only takes its value when created
+  const [resets, setResets] = useState(0);
   const set = (name: string, v: string | boolean) => setDraft((d) => ({ ...d, [name]: v }));
   const dirty =
     JSON.stringify(draft) !== JSON.stringify(initial) || Object.keys(extra ?? {}).length > 0;
@@ -428,7 +464,7 @@ export function SettingsForm({
         .filter((f) => !f.optional)
         .map((f) => (
           <FieldInput
-            key={f.name}
+            key={`${f.name}-${resets}`}
             spec={f}
             value={draft[f.name]}
             error={errors[f.name]}
@@ -437,26 +473,28 @@ export function SettingsForm({
           />
         ))}
       {fields.some((f) => f.optional) && (
-        <OptionalFields>
-          {fields
-            .filter((f) => f.optional)
-            .map((f) => (
-              <OptionalField
-                key={f.name}
-                label={f.label}
-                set={(draft[f.name] !== "" && draft[f.name] !== false) || !!errors[f.name]}
-                onOpen={f.kind === "bool" ? () => set(f.name, true) : undefined}
-              >
-                <FieldInput
-                  spec={f}
-                  value={draft[f.name]}
-                  error={errors[f.name]}
-                  disabled={disabled}
-                  onChange={(v) => set(f.name, v)}
-                />
-              </OptionalField>
-            ))}
-        </OptionalFields>
+        <div className="col-span-full">
+          <OptionalFields>
+            {fields
+              .filter((f) => f.optional)
+              .map((f) => (
+                <OptionalField
+                  key={f.name}
+                  label={f.label}
+                  set={(draft[f.name] !== "" && draft[f.name] !== false) || !!errors[f.name]}
+                  onOpen={f.kind === "bool" ? () => set(f.name, true) : undefined}
+                >
+                  <FieldInput
+                    spec={f}
+                    value={draft[f.name]}
+                    error={errors[f.name]}
+                    disabled={disabled}
+                    onChange={(v) => set(f.name, v)}
+                  />
+                </OptionalField>
+              ))}
+          </OptionalFields>
+        </div>
       )}
     </>
   );
@@ -485,7 +523,10 @@ export function SettingsForm({
     );
   return (
     <form data-slot="settings-form" className="flex flex-col" onSubmit={submit}>
-      <div className="flex max-w-xl flex-col gap-5 p-4">{inputs}</div>
+      {/* the field grid: short fields side by side as the card widens, long ones (FieldInput) on a full row */}
+      <div className="@container p-4">
+        <div className="grid gap-x-6 gap-y-5 @2xl:grid-cols-2 @5xl:grid-cols-3">{inputs}</div>
+      </div>
       {(!disabled || hint) && (
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-b-xl border-t bg-muted/50 px-4 py-2.5">
           <p className="min-w-0 text-meta text-muted-foreground" aria-live="polite">
@@ -500,6 +541,7 @@ export function SettingsForm({
                   onClick={() => {
                     setDraft(initial);
                     setErrors({});
+                    setResets((n) => n + 1);
                   }}
                 >
                   {t("settings.reset")}
@@ -535,7 +577,7 @@ function FieldInput({
   );
   if (f.kind === "bool")
     return (
-      <Field className="flex-row items-start gap-3">
+      <Field className="col-span-full flex-row items-start gap-3">
         <Switch
           id={id}
           aria-label={f.label}
@@ -575,10 +617,31 @@ function FieldInput({
       </Field>
     );
   const text = typeof value === "string" ? value : "";
+  if (f.kind === "sql")
+    return (
+      <Field className="col-span-full">
+        <FieldLabel>{f.label}</FieldLabel>
+        <div className="h-40 w-full overflow-hidden rounded-lg border">
+          <Suspense fallback={<Skeleton className="h-full w-full rounded-none" />}>
+            <SqlEditor
+              value={text}
+              onChange={onChange}
+              onRun={() => {}}
+              schema={f.schema}
+              label={f.label}
+            />
+          </Suspense>
+        </div>
+        {f.help && <FieldDescription>{f.help}</FieldDescription>}
+        {err}
+      </Field>
+    );
+  const long = f.kind === "lines" || f.kind === "json" || f.kind === "textarea";
   return (
-    <Field>
+    // long fields take a full row of the field grid
+    <Field className={long ? "col-span-full" : undefined}>
       <FieldLabel>{f.label}</FieldLabel>
-      {f.kind === "lines" || f.kind === "json" || f.kind === "textarea" ? (
+      {long ? (
         <Textarea
           value={text}
           rows={f.kind === "json" ? 6 : 3}

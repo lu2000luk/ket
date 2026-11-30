@@ -54,7 +54,7 @@ function PiiPage() {
   });
   const rules = useOpQuery<Rules>("pii_rules.list", { env_id: env.id, limit: 200 });
   return (
-    <SettingsPage wide title={t("nav.pii")}>
+    <SettingsPage title={t("nav.pii")}>
       <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-2">
         <Section title={t("pii.privacy")} description={t("pii.privacy_body")}>
           <Loaded q={privacy}>

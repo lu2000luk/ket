@@ -89,7 +89,7 @@ function NewExperiment() {
 
   if (!can(project, "experiments:write"))
     return (
-      <Page width="reading">
+      <Page>
         <PageHeader
           title={t("exp.new")}
           breadcrumb={[{ label: t("exp.title"), href: base }, { label: t("exp.new") }]}
@@ -150,7 +150,7 @@ function NewExperiment() {
   };
 
   return (
-    <Page width="reading">
+    <Page>
       <PageHeader
         breadcrumb={[{ label: t("exp.title"), href: base }, { label: t("exp.new") }]}
         title={t("exp.new")}

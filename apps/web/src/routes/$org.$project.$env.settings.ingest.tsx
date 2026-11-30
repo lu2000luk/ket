@@ -3,16 +3,20 @@
 // (ingest.list_warnings).
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import {
   Ago,
+  Facts,
   type FieldSpec,
+  JsonView,
   Loaded,
   OpSettings,
   Section,
   SettingsPage,
 } from "@/components/settings/kit";
 import { EmptyState, QueryError } from "@/components/states";
+import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -23,10 +27,9 @@ export const Route = createFileRoute("/$org/$project/$env/settings/ingest")({
 
 type Warning = Schemas["IngestListWarningsOutput"]["warnings"][number];
 
-const GROUPS: { title: () => string; description: () => string; fields: () => FieldSpec[] }[] = [
+const GROUPS: { title: () => string; description?: () => string; fields: () => FieldSpec[] }[] = [
   {
     title: () => t("settings.ingest_collection"),
-    description: () => t("settings.ingest_collection_body"),
     fields: () => [
       {
         name: "store_ip",
@@ -107,6 +110,7 @@ function IngestSettings() {
     { env_id: env.id, limit: 100 },
     { staleTime: 0 },
   );
+  const [open, setOpen] = useState<Warning | null>(null);
   const columns: Column<Warning>[] = [
     {
       id: "code",
@@ -129,20 +133,19 @@ function IngestSettings() {
       id: "sample",
       header: t("settings.sample"),
       title: (x) => x.sample ?? undefined,
-      className: "max-w-72",
+      className: "max-w-96",
       cell: (x) => <span className="font-mono text-mono">{x.sample ?? "—"}</span>,
     },
   ];
   return (
     <SettingsPage
-      wide
       title={t("nav.ingest")}
       agentChange={{ type: "ingest", op: "ingest.update_settings" }}
     >
       <Section
         variant="bare"
         title={t("settings.ingest_warnings")}
-        description={t("settings.ingest_warnings_body")}
+        description={t("settings.last_24h")}
       >
         {w.isError && !w.data ? (
           <QueryError error={w.error} retry={() => w.refetch()} className="" />
@@ -155,13 +158,13 @@ function IngestSettings() {
             loading={w.isPending}
             rowKey={(x) => `${x.code}-${x.event}`}
             controls={false}
-            maxHeight="24rem"
+            onOpen={setOpen}
             empty={<EmptyState title={t("settings.no_warnings")} />}
           />
         )}
       </Section>
       {GROUPS.map((g) => (
-        <Section key={g.title()} title={g.title()} description={g.description()}>
+        <Section key={g.title()} title={g.title()} description={g.description?.()}>
           <Loaded q={q}>
             {(s) => (
               <OpSettings
@@ -175,6 +178,37 @@ function IngestSettings() {
           </Loaded>
         </Section>
       ))}
+      {open && <WarningSheet warning={open} onClose={() => setOpen(null)} />}
     </SettingsPage>
+  );
+}
+
+/** One warning with its sample payload, formatted. */
+// TODO(JsonInspector): show the sample in the shared JsonInspector (ui2/json) once it is on master
+function WarningSheet({ warning: w, onClose }: { warning: Warning; onClose: () => void }) {
+  let sample: unknown = w.sample;
+  try {
+    sample = w.sample ? JSON.parse(w.sample) : null;
+  } catch {
+    // not JSON (a truncated sample): shown as text
+  }
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetPopup side="right" className="[--sheet-w:36rem]">
+        <SheetHeader>
+          <SheetTitle className="font-mono">{w.code}</SheetTitle>
+        </SheetHeader>
+        <SheetBody className="flex flex-col gap-4">
+          <Facts
+            items={[
+              [t("settings.event"), w.event, true],
+              [t("settings.count"), formatNumber(w.count ?? 0)],
+              [t("settings.last_seen"), <Ago key="seen" at={w.last_seen} />],
+            ]}
+          />
+          {w.sample != null && <JsonView value={sample} label={t("settings.sample")} />}
+        </SheetBody>
+      </SheetPopup>
+    </Sheet>
   );
 }

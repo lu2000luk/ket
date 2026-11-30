@@ -74,7 +74,6 @@ function Environments() {
 
   return (
     <SettingsPage
-      wide
       title={t("nav.environments")}
       actions={
         admin && (

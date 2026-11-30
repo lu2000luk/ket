@@ -12,7 +12,7 @@ function Webhooks() {
   const base = `/${org.slug}/${project.slug}/${env.slug}/webhooks`;
   const write = can(project, "pipelines:write");
   return (
-    <SettingsPage wide title={t("nav.webhooks")}>
+    <SettingsPage title={t("nav.webhooks")}>
       <OutgoingWebhooks orgId={org.id} envId={env.id} base={base} canWrite={write} />
       <IncomingWebhooks envId={env.id} base={base} canWrite={write} />
     </SettingsPage>

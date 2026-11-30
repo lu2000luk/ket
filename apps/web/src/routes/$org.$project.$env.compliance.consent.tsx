@@ -43,7 +43,7 @@ function Consent() {
   const { project, env } = Route.useRouteContext();
   const q = useOpQuery<Schemas["ConsentConfig"]>("consent_configs.get", { env_id: env.id });
   return (
-    <SettingsPage wide title={t("nav.consent")}>
+    <SettingsPage title={t("nav.consent")}>
       <Loaded q={q}>
         {(c) => (
           <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

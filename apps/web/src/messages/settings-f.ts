@@ -89,14 +89,12 @@ export const settingsF = {
   "settings.created_ago": "Created {ago}",
   "exports.active": "Active",
   "exports.schedule": "Schedule",
-  "exports.none_body":
-    "A destination receives every new window of the chosen tables as files, on a schedule.",
+  "exports.none_body": "Sends new data as files on a schedule.",
   "exports.next_at": "Next window {at}",
   "exports.adhoc_hint": "Runs as a background job; the file stays downloadable for 7 days.",
   "settings.current_env": "Current",
   "settings.days_unit": "days",
   "settings.ingest_collection": "Collection",
-  "settings.ingest_collection_body": "What the edge keeps from each request.",
   "settings.ingest_filtering": "Filtering",
   "settings.ingest_filtering_body":
     "Which events and properties are accepted. Dropped events never reach storage.",

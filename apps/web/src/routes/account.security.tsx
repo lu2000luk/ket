@@ -21,7 +21,7 @@ export const Route = createFileRoute("/account/security")({ component: Security 
 
 function Security() {
   return (
-    <SettingsPage wide title={t("account.security")}>
+    <SettingsPage title={t("account.security")}>
       <PasswordSection />
       <SessionsSection />
     </SettingsPage>

@@ -126,7 +126,6 @@ function Detail({ r }: { r: Request }) {
 
   return (
     <SettingsPage
-      wide
       title={
         <span className="flex flex-wrap items-baseline gap-x-2">
           {t(`dsr.title.${r.type}` as MessageKey)}

@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { SaveError, TextField, ToggleRow } from "@/components/ai/parts";
 import { Page, PageHeader, Section } from "@/components/page";
+import { SettingsGrid } from "@/components/settings/kit";
 import { PageSkeleton, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,7 @@ function SettingsPage() {
   const s = useOpQuery<AiSettings>("ai_settings.get", { env_id: env.id });
   const sat = useOpQuery<Satisfaction>("ai_satisfaction.get_settings", { env_id: env.id });
   return (
-    <Page width="form">
+    <Page>
       <PageHeader title={t("ai.settings_title")} />
       {s.isError ? (
         <QueryError error={s.error} retry={() => s.refetch()} className="" />
@@ -162,210 +163,218 @@ function SettingsForm({
         if (valid && admin) void submit();
       }}
     >
-      <Section title={t("ai.logging")} description={t("ai.logging_body")} bordered>
-        <div className="flex flex-col gap-5 p-4">
-          <div className="flex flex-col gap-2">
-            <span className="font-medium text-sm" id="log-level">
-              {t("ai.log_level")}
-            </span>
-            <SegmentedControl role="group" aria-labelledby="log-level">
-              {LEVELS.map((l) => (
-                <SegmentedControlItem
-                  key={l}
-                  aria-pressed={level === l}
-                  data-pressed={level === l ? "" : undefined}
-                  disabled={!admin}
-                  onClick={() => d(setLevel, "log_level")(l)}
-                >
-                  {t(`ai.log_${l}`)}
-                </SegmentedControlItem>
-              ))}
-            </SegmentedControl>
-            <p className="text-muted-foreground text-xs">{t(`ai.log_${level}_hint`)}</p>
-          </div>
-          <TextField
-            label={t("ai.body_retention")}
-            value={retention}
-            type="number"
-            onChange={d(setRetention, "body_retention_days")}
-            invalid={errors.retention}
-            hint={t("ai.body_retention_hint")}
-            disabled={!admin}
-            className="max-w-80"
-          />
-          <div className="flex flex-col gap-2">
-            <span className="font-medium text-sm">{t("ai.redact_patterns")}</span>
-            <p className="text-muted-foreground text-xs">{t("ai.redact_patterns_hint")}</p>
-            {patterns.length > 0 && (
-              <ul className="flex flex-col gap-2">
-                {patterns.map((p, i) => (
-                  <li key={p.key} className="flex items-center gap-2">
-                    <Input
-                      aria-label={t("ai.pattern_name_of", { n: i + 1 })}
-                      className="w-36 font-mono"
-                      placeholder="CUSTOM"
-                      value={p.name}
-                      aria-invalid={(p.name !== "" && !PATTERN_NAME.test(p.name)) || undefined}
-                      disabled={!admin}
-                      onChange={(e) => {
-                        const name = e.target.value.toUpperCase();
-                        setPatterns((ps) => ps.map((x) => (x.key === p.key ? { ...x, name } : x)));
-                        touch("redact_patterns");
-                      }}
-                    />
-                    <Input
-                      aria-label={t("ai.pattern_of", { n: i + 1 })}
-                      className="min-w-0 flex-1 font-mono"
-                      placeholder="ORD-[0-9]{6}"
-                      value={p.pattern}
-                      aria-invalid={p.pattern.trim() === "" || undefined}
-                      disabled={!admin}
-                      onChange={(e) => {
-                        const pattern = e.target.value;
-                        setPatterns((ps) =>
-                          ps.map((x) => (x.key === p.key ? { ...x, pattern } : x)),
-                        );
-                        touch("redact_patterns");
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("ai.remove_pattern", { n: i + 1 })}
-                      disabled={!admin}
-                      onClick={() => {
-                        setPatterns((ps) => ps.filter((x) => x.key !== p.key));
-                        touch("redact_patterns");
-                      }}
-                    >
-                      <Trash2 aria-hidden />
-                    </Button>
-                  </li>
+      <SettingsGrid>
+        {/* holds the pattern list: a full row */}
+        <Section title={t("ai.logging")} description={t("ai.logging_body")} bordered>
+          <div className="flex flex-col gap-5 p-4">
+            <div className="flex flex-col gap-2">
+              <span className="font-medium text-sm" id="log-level">
+                {t("ai.log_level")}
+              </span>
+              <SegmentedControl role="group" aria-labelledby="log-level">
+                {LEVELS.map((l) => (
+                  <SegmentedControlItem
+                    key={l}
+                    aria-pressed={level === l}
+                    data-pressed={level === l ? "" : undefined}
+                    disabled={!admin}
+                    onClick={() => d(setLevel, "log_level")(l)}
+                  >
+                    {t(`ai.log_${l}`)}
+                  </SegmentedControlItem>
                 ))}
-              </ul>
-            )}
-            {admin && patterns.length < 20 && (
-              <div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setPatterns((ps) => [...ps, { key: ++patternKey, name: "", pattern: "" }]);
-                    touch("redact_patterns");
-                  }}
-                >
-                  <Plus aria-hidden />
-                  {t("ai.add_pattern")}
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      </Section>
-
-      <Section title={t("ai.client_abort")} description={t("ai.drain_body")} bordered>
-        <div className="p-4">
-          <TextField
-            label={t("ai.drain_max")}
-            value={drain}
-            type="number"
-            placeholder="300"
-            onChange={d(setDrain, "drain_max_ms")}
-            invalid={errors.drain}
-            hint={t("ai.drain_max_hint")}
-            disabled={!admin}
-            className="max-w-80"
-          />
-        </div>
-      </Section>
-
-      <Section title={t("ai.media_files")} bordered>
-        <div className="flex flex-col gap-5 p-4">
-          <ToggleRow
-            label={t("ai.store_media")}
-            description={t("ai.store_media_hint")}
-            checked={storeMedia}
-            onChange={d(setStoreMedia, "store_media")}
-            disabled={!admin}
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
+              </SegmentedControl>
+              <p className="text-muted-foreground text-xs">{t(`ai.log_${level}_hint`)}</p>
+            </div>
             <TextField
-              label={t("ai.media_retention")}
-              value={mediaDays}
+              label={t("ai.body_retention")}
+              value={retention}
               type="number"
-              onChange={d(setMediaDays, "media_retention_days")}
-              invalid={errors.mediaDays}
-              disabled={!admin || !storeMedia}
-            />
-            <TextField
-              label={t("ai.media_max")}
-              value={mediaMb}
-              type="number"
-              onChange={d(setMediaMb, "media_max_bytes")}
-              invalid={errors.mediaMb}
-              disabled={!admin || !storeMedia}
-            />
-            <TextField
-              label={t("ai.files_retention")}
-              value={filesDays}
-              type="number"
-              optional
-              placeholder={t("ai.keep_forever")}
-              onChange={d(setFilesDays, "files_retention_days")}
-              invalid={errors.filesDays}
-              hint={t("ai.files_retention_hint")}
+              onChange={d(setRetention, "body_retention_days")}
+              invalid={errors.retention}
+              hint={t("ai.body_retention_hint")}
               disabled={!admin}
+              className="max-w-64"
             />
+            <div className="flex flex-col gap-2">
+              <span className="font-medium text-sm">{t("ai.redact_patterns")}</span>
+              <p className="text-muted-foreground text-xs">{t("ai.redact_patterns_hint")}</p>
+              {patterns.length > 0 && (
+                <ul className="flex flex-col gap-2">
+                  {patterns.map((p, i) => (
+                    <li key={p.key} className="flex items-center gap-2">
+                      <Input
+                        aria-label={t("ai.pattern_name_of", { n: i + 1 })}
+                        className="w-36 font-mono"
+                        placeholder="CUSTOM"
+                        value={p.name}
+                        aria-invalid={(p.name !== "" && !PATTERN_NAME.test(p.name)) || undefined}
+                        disabled={!admin}
+                        onChange={(e) => {
+                          const name = e.target.value.toUpperCase();
+                          setPatterns((ps) =>
+                            ps.map((x) => (x.key === p.key ? { ...x, name } : x)),
+                          );
+                          touch("redact_patterns");
+                        }}
+                      />
+                      <Input
+                        aria-label={t("ai.pattern_of", { n: i + 1 })}
+                        className="min-w-0 flex-1 font-mono"
+                        placeholder="ORD-[0-9]{6}"
+                        value={p.pattern}
+                        aria-invalid={p.pattern.trim() === "" || undefined}
+                        disabled={!admin}
+                        onChange={(e) => {
+                          const pattern = e.target.value;
+                          setPatterns((ps) =>
+                            ps.map((x) => (x.key === p.key ? { ...x, pattern } : x)),
+                          );
+                          touch("redact_patterns");
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("ai.remove_pattern", { n: i + 1 })}
+                        disabled={!admin}
+                        onClick={() => {
+                          setPatterns((ps) => ps.filter((x) => x.key !== p.key));
+                          touch("redact_patterns");
+                        }}
+                      >
+                        <Trash2 aria-hidden />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {admin && patterns.length < 20 && (
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setPatterns((ps) => [...ps, { key: ++patternKey, name: "", pattern: "" }]);
+                      touch("redact_patterns");
+                    }}
+                  >
+                    <Plus aria-hidden />
+                    {t("ai.add_pattern")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        </Section>
+
+        <Section
+          data-slot="settings-section"
+          title={t("ai.client_abort")}
+          description={t("ai.drain_body")}
+          bordered
+        >
+          <div className="p-4">
             <TextField
-              label={t("ai.video_ttl")}
-              value={videoTtl}
+              label={t("ai.drain_max")}
+              value={drain}
               type="number"
-              onChange={d(setVideoTtl, "video_job_ttl_min")}
-              invalid={errors.videoTtl}
-              hint={t("ai.video_ttl_hint")}
+              placeholder={t("ai.drain_default")}
+              onChange={d(setDrain, "drain_max_ms")}
+              invalid={errors.drain}
               disabled={!admin}
+              className="max-w-48"
             />
           </div>
-        </div>
-      </Section>
+        </Section>
 
-      <Section title={t("ai.satisfaction")} bordered>
-        {satisfaction ? (
+        <Section data-slot="settings-section" title={t("ai.media_files")} bordered>
           <div className="flex flex-col gap-5 p-4">
             <ToggleRow
-              label={t("ai.satisfaction_enabled")}
-              description={t("ai.satisfaction_enabled_hint")}
-              checked={satOn}
-              onChange={d(setSatOn)}
+              label={t("ai.store_media")}
+              description={t("ai.store_media_hint")}
+              checked={storeMedia}
+              onChange={d(setStoreMedia, "store_media")}
               disabled={!admin}
             />
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
-                label={t("ai.judge_sample")}
-                value={sample}
-                onChange={d(setSample)}
-                invalid={errors.sample}
-                hint={t("ai.judge_sample_hint")}
+                label={t("ai.media_retention")}
+                value={mediaDays}
+                type="number"
+                onChange={d(setMediaDays, "media_retention_days")}
+                invalid={errors.mediaDays}
+                disabled={!admin || !storeMedia}
+              />
+              <TextField
+                label={t("ai.media_max")}
+                value={mediaMb}
+                type="number"
+                onChange={d(setMediaMb, "media_max_bytes")}
+                invalid={errors.mediaMb}
+                disabled={!admin || !storeMedia}
+              />
+              <TextField
+                label={t("ai.files_retention")}
+                value={filesDays}
+                type="number"
+                optional
+                placeholder={t("ai.keep_forever")}
+                onChange={d(setFilesDays, "files_retention_days")}
+                invalid={errors.filesDays}
                 disabled={!admin}
               />
               <TextField
-                label={t("ai.confidence_threshold")}
-                value={confidence}
-                onChange={d(setConfidence)}
-                invalid={errors.confidence}
-                hint={t("ai.confidence_threshold_hint")}
+                label={t("ai.video_ttl")}
+                value={videoTtl}
+                type="number"
+                onChange={d(setVideoTtl, "video_job_ttl_min")}
+                invalid={errors.videoTtl}
+                hint={t("ai.video_ttl_hint")}
                 disabled={!admin}
               />
             </div>
           </div>
-        ) : satError ? (
-          <QueryError error={satError} className="m-4" />
-        ) : (
-          <p className="p-4 text-muted-foreground text-sm">{t("ai.loading")}</p>
-        )}
-      </Section>
+        </Section>
+
+        <Section data-slot="settings-section" title={t("ai.satisfaction")} bordered>
+          {satisfaction ? (
+            <div className="flex flex-col gap-5 p-4">
+              <ToggleRow
+                label={t("ai.satisfaction_enabled")}
+                description={t("ai.satisfaction_enabled_hint")}
+                checked={satOn}
+                onChange={d(setSatOn)}
+                disabled={!admin}
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label={t("ai.judge_sample")}
+                  value={sample}
+                  onChange={d(setSample)}
+                  invalid={errors.sample}
+                  hint={t("ai.judge_sample_hint")}
+                  disabled={!admin}
+                />
+                <TextField
+                  label={t("ai.confidence_threshold")}
+                  value={confidence}
+                  onChange={d(setConfidence)}
+                  invalid={errors.confidence}
+                  hint={t("ai.confidence_threshold_hint")}
+                  disabled={!admin}
+                />
+              </div>
+            </div>
+          ) : satError ? (
+            <QueryError error={satError} className="m-4" />
+          ) : (
+            <p className="p-4 text-muted-foreground text-sm">{t("ai.loading")}</p>
+          )}
+        </Section>
+      </SettingsGrid>
 
       {admin && (
         <div className="sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t bg-background/95 py-3 backdrop-blur">

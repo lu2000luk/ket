@@ -1,11 +1,23 @@
 // Settings, compliance, webhook, export and instance admin pages (#104) against the mocked API client.
 import { waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { changedFields, type FieldSpec, shortensRetention } from "@/components/settings/kit";
+import type { SqlEditorProps } from "@/components/sql/sql-editor";
 import type { OpName } from "@/lib/api";
 import type { Me } from "@/lib/session";
 import { env, forbidden, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
+
+// Monaco needs a real browser: the SQL field's editor is a textarea speaking the same props
+vi.mock("@/components/sql/sql-editor", () => ({
+  default: (p: SqlEditorProps) => (
+    <textarea
+      aria-label={p.label}
+      defaultValue={p.value}
+      onChange={(e) => p.onChange(e.target.value)}
+    />
+  ),
+}));
 
 const ADMIN = [
   "projects:read",
@@ -160,6 +172,28 @@ describe("project and environment settings", () => {
     expect(await findByText("No warnings.")).toBeTruthy();
     expect(queryByRole("button", { name: "Save" })).toBeNull();
     expect((await findByText("Strict schema")).closest("div")).toBeTruthy();
+  });
+
+  it("opens an ingest warning's sample formatted in a sheet", async () => {
+    const a = api(adminMe(["projects:read", "events:read"]), {
+      "ingest.get_settings": () => ({ store_ip: "none", bot_policy: "tag", strict_schema: false }),
+      "ingest.list_warnings": () => ({
+        warnings: [
+          {
+            code: "unknown_event",
+            event: "signup",
+            count: 3,
+            last_seen: "2026-11-30T10:00:00Z",
+            sample: '{"uuid":"fc489eab","event":"signup"}',
+          },
+        ],
+      }),
+    });
+    const r = renderRoute("/acme/app/production/settings/ingest", { api: a });
+    expect(await r.findByText("Last 24 hours")).toBeTruthy();
+    await r.user.click(await r.findByText("unknown_event"));
+    const sheet = await r.findByRole("dialog");
+    expect(within(sheet).getByText(/"uuid": "fc489eab"/)).toBeTruthy();
   });
 
   it("lists environments and links each to its settings", async () => {

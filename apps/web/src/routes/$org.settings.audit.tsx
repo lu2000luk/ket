@@ -66,7 +66,7 @@ function AuditPage() {
   const [filters, setFilters] = useState<AuditFilters>({});
   if (!can(org, "audit:read")) return <NoAccess />;
   return (
-    <Page width="reading" className="gap-8">
+    <Page className="gap-8">
       <PageHeader
         title={t("audit.title")}
         actions={can(org, "data:export") && <Export filters={filters} />}

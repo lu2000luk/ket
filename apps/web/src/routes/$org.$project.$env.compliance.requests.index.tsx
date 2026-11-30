@@ -143,7 +143,6 @@ function RequestsPage() {
   ];
   return (
     <SettingsPage
-      wide
       title={t("nav.requests")}
       actions={
         can(project, "dsr:write") && (

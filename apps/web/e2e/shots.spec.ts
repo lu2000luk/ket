@@ -33,6 +33,8 @@ function overflowProblems(): string[] {
     out.push(`main scrolls sideways (${main.scrollWidth} > ${main.clientWidth})`);
   for (const el of document.querySelectorAll("#main *")) {
     if (!(el instanceof HTMLElement) || el.clientWidth <= 2) continue;
+    // Monaco's own scroll layers are huge clipped boxes by design
+    if (el.closest(".monaco-editor")) continue;
     if (el.scrollWidth <= el.clientWidth + 1) continue;
     const cs = getComputedStyle(el);
     if (cs.overflowX !== "hidden" && cs.overflowX !== "clip") continue;
