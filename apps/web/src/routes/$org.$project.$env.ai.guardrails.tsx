@@ -78,7 +78,6 @@ function GuardrailsPage() {
     <Page>
       <PageHeader
         title={t("ai.guardrails_title")}
-        description={t("ai.guardrails_subtitle")}
         actions={
           canWrite && (
             <Button onClick={() => setOpen("new")}>

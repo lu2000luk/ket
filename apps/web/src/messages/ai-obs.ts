@@ -25,8 +25,6 @@ export const aiObsEn = {
   "aio.add_subject": "Add subject",
   "aio.add_target": "Add target",
   "aio.add_to_dataset": "Add to dataset",
-  "aio.add_to_dataset_body":
-    "Store these messages as an eval item, with this output as the expected answer if you like.",
   "aio.added": "Added",
   "aio.added_to_dataset": "Added to the dataset",
   "aio.alias": "Alias",
@@ -72,8 +70,6 @@ export const aiObsEn = {
   "aio.close": "Close",
   "aio.compare": "Compare models",
   "aio.comparison": "Comparison",
-  "aio.comparison_body":
-    "Mean score and pass rate per subject and evaluator. The best subject per column is marked.",
   "aio.completed": "Completed",
   "aio.completed_at": "Finished",
   "aio.confidence": "Confidence {n}%",
@@ -82,8 +78,6 @@ export const aiObsEn = {
   "aio.context": "Context",
   "aio.conversation": "Conversation",
   "aio.conversation_totals": "Conversation totals",
-  "aio.conversations_body":
-    "Multi-turn chats grouped by the ket-conversation-id header, with their usage and overrides.",
   "aio.conversations_empty": "No conversations yet",
   "aio.conversations_empty_body":
     "Send a conversation id with each request and turns are grouped here.",
@@ -154,11 +148,7 @@ export const aiObsEn = {
   "aio.est_cost": "Estimated cost",
   "aio.estimated": "Estimated",
   "aio.estimates_n": "{n} estimates",
-  "aio.estimator_body":
-    "The model that predicts satisfaction from signals, trained per project on labels.",
   "aio.estimator_current": "Current estimator",
-  "aio.evals_body":
-    "Score models and prompts on datasets, and sample live traffic with online evals.",
   "aio.evals_title": "Evals",
   "aio.evaluate": "Evaluate now",
   "aio.evaluated": "Evaluation finished",
@@ -189,7 +179,6 @@ export const aiObsEn = {
   "aio.first_version_hint": "With a model, the prompt starts with a first version.",
   "aio.format": "Format",
   "aio.funnel": "Signals",
-  "aio.funnel_body": "How users reacted to answers.",
   "aio.gate": "Gate",
   "aio.group_alias": "Alias",
   "aio.group_app": "App",
@@ -215,8 +204,6 @@ export const aiObsEn = {
   "aio.items_empty": "No items yet",
   "aio.items_empty_body": "Import a CSV or JSONL file, or add items from the playground.",
   "aio.job_cancelled": "Job cancelled",
-  "aio.jobs_body":
-    "Long-running AI work: batches, the files they read and write, and video generation.",
   "aio.jobs_title": "Batches & jobs",
   "aio.jsonl_hint": "One object per line: input or messages, expected, variables, metadata.",
   "aio.judge_model": "Judge model",
@@ -307,8 +294,6 @@ export const aiObsEn = {
   "aio.new_online": "New online eval",
   "aio.new_online_body": "Scores a sample of live responses in the background.",
   "aio.new_prompt": "New prompt",
-  "aio.new_prompt_body":
-    "A managed prompt has immutable versions and per-env labels your code asks for.",
   "aio.new_run": "New run",
   "aio.new_run_body":
     "Runs every item of a dataset through up to 4 subjects and scores the outputs.",
@@ -369,23 +354,18 @@ export const aiObsEn = {
   "aio.pattern": "Pattern",
   "aio.pattern_needed": "Give a pattern.",
   "aio.pick_model": "Pick a model to see its endpoints",
-  "aio.playground_body":
-    "Send the same input to up to 4 models through the proxy and compare the answers.",
   "aio.playground_empty": "Results appear here",
   "aio.playground_empty_body":
     "Pick targets, write a message and run. Requests are billed like any other.",
   "aio.playground_title": "Playground",
   "aio.point_label": "Point a label at v{n}",
   "aio.preview": "Render preview",
-  "aio.preview_body": "Fill the variables to see the exact messages this version sends.",
   "aio.previous_period": "Previous period",
   "aio.price_in": "Input / 1M",
   "aio.price_out": "Output / 1M",
   "aio.progress": "Progress",
   "aio.prompt": "Prompt",
   "aio.prompt_created": "Prompt created",
-  "aio.prompts_body":
-    "Versioned prompt templates. Code asks for a label; you move labels per environment.",
   "aio.prompts_empty": "No prompts yet",
   "aio.prompts_empty_body":
     "Move a prompt out of your code to version, test and roll it back here.",
@@ -398,7 +378,6 @@ export const aiObsEn = {
   "aio.rate_bad": "Give a rate from 0 to 100.",
   "aio.rating": "Rating",
   "aio.rating_dist": "Predicted rating",
-  "aio.rating_dist_body": "How the estimator rates messages, 1 to 5.",
   "aio.reason": "Reason",
   "aio.redactions": "Redacted: {list}",
   "aio.regenerate_hint": "The user asked for another answer.",
@@ -414,7 +393,6 @@ export const aiObsEn = {
   "aio.rendered_messages": "Rendered messages",
   "aio.request_body": "Request",
   "aio.requests_30d": "Requests 30 d",
-  "aio.requests_body": "Every request through the AI proxy in this environment, newest first.",
   "aio.requests_empty": "No AI requests yet",
   "aio.requests_empty_body":
     "Point an OpenAI-compatible client at Ket's proxy with an environment key.",
@@ -426,7 +404,6 @@ export const aiObsEn = {
   "aio.response_body": "Response",
   "aio.result": "Result",
   "aio.results": "Results",
-  "aio.results_body": "One row per item, subject and evaluator.",
   "aio.results_empty": "No results yet",
   "aio.results_none_match": "No results match",
   "aio.retrain": "Retrain",
@@ -436,7 +413,6 @@ export const aiObsEn = {
   "aio.role": "Role",
   "aio.rollback_label": "Roll {label} back",
   "aio.route": "Route",
-  "aio.route_body": "What was asked for and where it went.",
   "aio.route_reason": "Route reason",
   "aio.rubric": "Rubric",
   "aio.rubric_needed": "Give a rubric.",
@@ -450,8 +426,6 @@ export const aiObsEn = {
   "aio.runs_empty_body": "Compare models or prompt versions on a dataset before you ship them.",
   "aio.sample_rate": "Sample",
   "aio.sample_rate_pct": "Sample rate (%)",
-  "aio.sat_body":
-    "How satisfied users are with AI answers, estimated from behavior and checked against feedback.",
   "aio.sat_breakdown": "Breakdown",
   "aio.sat_by_alias": "Alias",
   "aio.sat_by_model": "Model",
@@ -472,7 +446,6 @@ export const aiObsEn = {
   "aio.sat_overview": "Overview",
   "aio.sat_score": "{score}% satisfied",
   "aio.sat_settings": "Estimates",
-  "aio.sat_settings_body": "These apply to this environment.",
   "aio.sat_title": "Satisfaction",
   "aio.satisfaction": "Satisfaction",
   "aio.save": "Save",
@@ -502,8 +475,6 @@ export const aiObsEn = {
   "aio.source": "Source",
   "aio.source_messages": "Messages",
   "aio.source_prompt": "Managed prompt",
-  "aio.spend_body":
-    "What AI requests cost, live and over time, by alias, model, provider, key, user or app.",
   "aio.spend_chart": "{metric} over time",
   "aio.spend_chart_grouped": "Stacked by {group}: the top 5, the rest as other.",
   "aio.spend_chart_total": "The dashed line is the previous period.",
@@ -519,7 +490,6 @@ export const aiObsEn = {
   "aio.start_run": "Start run",
   "aio.started": "Started",
   "aio.status": "Status",
-  "aio.status_body": "Health of every provider and model endpoint behind the proxy.",
   "aio.status_title": "Endpoint status",
   "aio.stored": "Stored",
   "aio.streamed": "Streamed",

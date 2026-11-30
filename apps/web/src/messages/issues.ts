@@ -295,10 +295,8 @@ export const issuesEn = {
   "artifacts.uploads": "Uploads",
   "artifacts.version": "Version",
 
-  "artifacts.uploads_body": "Every file sent from here or from CI, with its processing state.",
   "artifacts.no_uploads_body":
     "Upload a source map bundle, dSYM or ProGuard mapping here, or from CI with the ket CLI.",
-  "artifacts.artifacts_body": "What the symbolizer matches stack frames against.",
   "artifacts.none_body": "Processed uploads add their artifacts here.",
   "artifacts.upload_filter": "Upload",
 

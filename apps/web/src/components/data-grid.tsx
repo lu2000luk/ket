@@ -367,7 +367,7 @@ export function Truncate({ children, title }: { children: ReactNode; title?: str
 /** A two-line cell (DataGrid `lines={2}`): 13/20 primary, 12/16 muted secondary, each truncated. */
 export function TwoLine({ primary, secondary }: { primary: ReactNode; secondary?: ReactNode }) {
   return (
-    <span className="flex min-w-0 flex-col">
+    <span className="flex min-w-0 flex-col gap-0.5">
       <Truncate>{primary}</Truncate>
       {secondary != null && (
         <span className="truncate font-normal text-meta text-muted-foreground">{secondary}</span>

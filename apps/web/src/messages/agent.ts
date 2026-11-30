@@ -72,7 +72,6 @@ export const agentEn = {
   "agent.placeholder_reply": "Reply to the agent…",
   "agent.placeholder_answer": "Answer the question…",
   "agent.send": "Send",
-  "agent.send_hint": "Enter to send, Shift+Enter for a new line",
   "agent.stop": "Stop",
   "agent.stopping": "Stopping…",
   "agent.mode": "Mode",

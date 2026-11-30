@@ -70,7 +70,6 @@ export const crashes = {
   "crashes.transaction": "Transaction",
   "crashes.type": "Type",
   "crashes.unhandled": "unhandled",
-  "crashes.unsymbolicated": "Stack traces are shown as sent; symbolication arrives later.",
   "crashes.user": "User",
   "crashes.verified": "verified",
   "crashes.ai_conversation": "AI conversation",

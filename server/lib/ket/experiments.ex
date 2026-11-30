@@ -344,7 +344,7 @@ defmodule Ket.Experiments do
           key: @policy_distance,
           name: "Policy target distance",
           description:
-            "Built in (05 §8.6.5): the weighted squared distance of a user's behavior vector to the policy's " <>
+            "Built in: the weighted squared distance of a user's behavior vector to the policy's " <>
               "targets, lower is better. Only a behavior policy's experiment computes it.",
           kind: :mean,
           direction: :decrease,

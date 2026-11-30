@@ -253,7 +253,7 @@ function Groups() {
               footer={<LoadMore q={q} />}
             />
           )}
-          <Section title={t("groups.property_keys")} description={t("groups.property_keys_body")}>
+          <Section title={t("groups.property_keys")}>
             {defs.isError ? (
               <QueryError error={defs.error} retry={() => defs.refetch()} className="" />
             ) : (

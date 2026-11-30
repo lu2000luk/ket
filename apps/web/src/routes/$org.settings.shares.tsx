@@ -269,7 +269,7 @@ function Shares() {
 
   return (
     <Page>
-      <PageHeader title={t("share.settings_title")} description={t("share.settings_body")} />
+      <PageHeader title={t("share.settings_title")} />
       {list.isError ? (
         <QueryError error={list.error} retry={() => list.refetch()} className="" />
       ) : (

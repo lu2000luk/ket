@@ -41,6 +41,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { Tip } from "@/components/ui/tooltip";
 import { type AiFile, type Batch, fmtBytes, unixIso, type VideoJob } from "@/lib/ai-obs";
 import { useOpMutation } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
@@ -86,7 +87,6 @@ function JobsPage() {
     <Page>
       <PageHeader
         title={t("aio.jobs_title")}
-        description={t("aio.jobs_body")}
         actions={
           view === "files" &&
           can(project, "ai:write") && (
@@ -195,9 +195,11 @@ function Batches() {
         b.ket?.cost_micros != null ? (
           <Cost micros={b.ket.cost_micros} />
         ) : (
-          <span className="text-muted-foreground" title={t("aio.estimated")}>
-            ≈ <Cost micros={b.ket?.est_cost_micros} />
-          </span>
+          <Tip label={t("aio.estimated")}>
+            <span className="text-muted-foreground">
+              ≈ <Cost micros={b.ket?.est_cost_micros} />
+            </span>
+          </Tip>
         ),
     },
     { id: "mode", header: t("aio.mode"), cell: (b) => b.ket?.mode ?? "—", defaultHidden: true },

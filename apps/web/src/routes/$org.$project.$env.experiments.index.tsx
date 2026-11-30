@@ -157,7 +157,6 @@ function ExperimentsPage() {
     <Page>
       <PageHeader
         title={t("exp.title")}
-        description={t("exp.subtitle")}
         actions={
           <>
             <Button variant="ghost" render={<Link to={`${base}/metrics` as "/"} />}>

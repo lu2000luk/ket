@@ -17,7 +17,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError, invalidateOp, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -176,9 +176,9 @@ export function DeployDialog({
                     onChange={(e) => setEvery(e.target.value)}
                   />
                 </Field>
-                <FieldDescription className="sm:col-span-3">
+                <p className="text-muted-foreground text-xs sm:col-span-3">
                   {t("deploy.canary_body")}
-                </FieldDescription>
+                </p>
               </div>
             )}
             <OptionalFields>

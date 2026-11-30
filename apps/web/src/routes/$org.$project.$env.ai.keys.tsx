@@ -195,7 +195,6 @@ function KeysPage() {
     <Page>
       <PageHeader
         title={t("ai.access_title")}
-        description={t("ai.keys_subtitle")}
         tabs={tabs}
         actions={
           canWrite && (

@@ -57,7 +57,7 @@ function PlaygroundPage() {
   const navigate = useNavigate();
   return (
     <Page>
-      <PageHeader title={t("aio.playground_title")} description={t("aio.playground_body")} />
+      <PageHeader title={t("aio.playground_title")} />
       <Tabs
         value={mode}
         onValueChange={(v) =>
@@ -534,7 +534,6 @@ function DatasetDialog({
       <DialogPopup className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("aio.add_to_dataset")}</DialogTitle>
-          <DialogDescription>{t("aio.add_to_dataset_body")}</DialogDescription>
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-4">
           {options.length === 0 ? (

@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -102,7 +101,6 @@ function PromptsPage() {
     <Page>
       <PageHeader
         title={t("aio.prompts_title")}
-        description={t("aio.prompts_body")}
         actions={
           canWrite && (
             <Button onClick={() => setCreate(true)}>
@@ -199,7 +197,6 @@ function CreatePrompt({
         <form onSubmit={submit} className="contents">
           <DialogHeader>
             <DialogTitle>{t("aio.new_prompt")}</DialogTitle>
-            <DialogDescription>{t("aio.new_prompt_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
             <Field>

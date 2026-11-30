@@ -204,7 +204,7 @@ function Body({ policy: p, canWrite }: { policy: Policy; canWrite: boolean }) {
           </KpiStrip>
           {r.readout && <VerdictCard readout={r.readout} />}
           {body ? (
-            <Section title={t("pol.evaluation")} description={t("pol.evaluation_help")}>
+            <Section title={t("pol.evaluation")}>
               <div className="flex flex-col gap-4">
                 {body.metrics.map((m) => (
                   <MetricTable
@@ -225,7 +225,7 @@ function Body({ policy: p, canWrite }: { policy: Policy; canWrite: boolean }) {
       )}
 
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-3">
-        <Section title={t("pol.candidates")} description={t("pol.candidates_help")}>
+        <Section title={t("pol.candidates")}>
           <Panel>
             <ul className="flex flex-col divide-y text-body">
               {p.definition.candidates.map((c) => (
@@ -245,7 +245,7 @@ function Body({ policy: p, canWrite }: { policy: Policy; canWrite: boolean }) {
             </ul>
           </Panel>
         </Section>
-        <Section title={t("pol.targets")} description={t("pol.targets_help")}>
+        <Section title={t("pol.targets")}>
           <Panel>
             <ul className="flex flex-col divide-y text-body">
               {p.definition.targets.map((g) => (
@@ -299,7 +299,7 @@ function Settings({ policy: p, canWrite }: { policy: Policy; canWrite: boolean }
     ["pol.refit", d.refit === "manual" ? t("pol.refit_manual") : t("pol.refit_daily")],
   ];
   return (
-    <Section title={t("pol.settings")} description={t("pol.settings_help")}>
+    <Section title={t("pol.settings")}>
       <Panel>
         <div className="flex items-center justify-between gap-4 border-b px-4 py-2.5 text-body">
           <span className="text-muted-foreground">{t("pol.preset")}</span>
@@ -389,7 +389,7 @@ function Models({ policy: p }: { policy: Policy }) {
   ];
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Section title={t("pol.models")} description={t("pol.models_help")}>
+      <Section title={t("pol.models")}>
         {models.isError ? (
           <QueryError error={models.error} retry={() => models.refetch()} className="" />
         ) : (

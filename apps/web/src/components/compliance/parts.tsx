@@ -1,14 +1,15 @@
 // Shared bits of the compliance pages (06 §5, 08 §2.5): the masked-value placeholder (OD-26), option lists and the
 // "all" filter choice.
 import { StatusBadge } from "@/components/status-badge";
+import { Tip } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n";
 
 /** A value the server masked (null without `pii:read`): shown as masked, never as empty (06 §5.4.3). */
 export function Masked() {
   return (
-    <span className="text-muted-foreground italic" title={t("compliance.masked_help")}>
-      {t("compliance.masked")}
-    </span>
+    <Tip label={t("compliance.masked_help")}>
+      <span className="text-muted-foreground italic">{t("compliance.masked")}</span>
+    </Tip>
   );
 }
 

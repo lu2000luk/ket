@@ -94,8 +94,6 @@ export const aiConfigEn = {
 
   // providers
   "ai.providers_title": "Providers",
-  "ai.providers_subtitle":
-    "Upstream model APIs this environment can call: the project's own and those inherited from the organization.",
   "ai.provider_new": "Add provider",
   "ai.provider_new_body":
     "Start from a preset or fill in an upstream; the key is stored as a secret and never shown again.",
@@ -197,8 +195,6 @@ export const aiConfigEn = {
 
   // models and aliases
   "ai.models_title": "Models",
-  "ai.models_subtitle":
-    "Aliases are the model names your apps call; each environment maps them to provider models.",
   "ai.alias": "Alias",
   "ai.alias_new": "New alias",
   "ai.alias_new_body":
@@ -257,7 +253,6 @@ export const aiConfigEn = {
   "ai.total_ms": "Total (ms)",
   "ai.retry_on": "Retry on",
   "ai.client_abort": "Client abort",
-  "ai.client_abort_body": "What happens upstream when the client disconnects mid-answer.",
   "ai.on_client_abort": "When the client leaves",
   "ai.abort_cancel": "Cancel the upstream request",
   "ai.abort_drain": "Drain: finish and bill it",
@@ -269,7 +264,6 @@ export const aiConfigEn = {
   "ai.blank_keeps": "Leave blank to keep the current value.",
   "ai.abort_needs_direct": "Turn direct access on first; the action is stored with it.",
   "ai.caching": "Caching",
-  "ai.caching_body": "Prompt-cache stickiness and the response cache for this alias.",
   "ai.sticky": "Sticky routing",
   "ai.sticky_hint": "Keep a conversation on one target so the provider's prompt cache stays warm.",
   "ai.response_cache": "Response cache",
@@ -286,8 +280,6 @@ export const aiConfigEn = {
   "ai.one_target": "1 target",
 
   // catalog
-  "ai.catalog_subtitle":
-    "Every model of this environment's providers, with prices and capabilities. Direct access lets clients call <provider>/<model>.",
   "ai.catalog_none": "No models in the catalog",
   "ai.catalog_none_body": "Add a provider, or sync the catalog to load OpenRouter's model list.",
   "ai.search_models": "Search models",
@@ -327,8 +319,6 @@ export const aiConfigEn = {
   "ai.override_reset": "Override for {model} removed",
 
   // presets
-  "ai.presets_subtitle":
-    "Saved request templates clients call as @preset/<name>, versioned and labelled per environment.",
   "ai.preset_new": "New preset",
   "ai.preset_new_body":
     "A template merged under requests that name it; every save makes a new version.",
@@ -387,7 +377,6 @@ export const aiConfigEn = {
   "ai.no_note": "No note",
   "ai.diff": "Compare",
   "ai.diff_title": "v{from} → v{to}",
-  "ai.diff_body": "Template fields that changed since this version.",
 
   // routing
   "ai.routing_title": "Routing rules",
@@ -423,8 +412,6 @@ export const aiConfigEn = {
 
   // guardrails
   "ai.guardrails_title": "Guardrails",
-  "ai.guardrails_subtitle":
-    "Checks on requests before the model and on answers after it: PII, patterns, size and cost caps, schemas, moderation.",
   "ai.guardrail_new": "New guardrail",
   "ai.guardrails_none": "No guardrails",
   "ai.guardrails_none_body":
@@ -502,8 +489,6 @@ export const aiConfigEn = {
 
   // keys
   "ai.access_title": "Keys & budgets",
-  "ai.keys_subtitle":
-    "Virtual keys for apps and browsers: which models they reach, from where, and how much.",
   "ai.vk_new": "New virtual key",
   "ai.vk_new_body": "A vk key for {env}. The token is shown once.",
   "ai.vks_none": "No virtual keys",
@@ -557,8 +542,6 @@ export const aiConfigEn = {
   "ai.concurrency": "Concurrency",
 
   // budgets and limits
-  "ai.budgets_subtitle":
-    "Spend budgets with live usage, and request rate limits for this environment.",
   "ai.budgets": "Budgets",
   "ai.budgets_body": "Usage in the current window, refreshed every 30 seconds.",
   "ai.budget_new": "New budget",
@@ -617,7 +600,6 @@ export const aiConfigEn = {
   "ai.budget_delete_title": "Delete budget {name}?",
   "ai.budget_delete_body": "Spend is no longer capped by it; keys that use it lose their budget.",
   "ai.rate_limits": "Rate limits",
-  "ai.rate_limits_body": "Requests, tokens per minute and concurrent requests.",
   "ai.rate_limit_new": "New rate limit",
   "ai.rate_limits_none": "No rate limits",
   "ai.rate_limits_none_body":
@@ -639,8 +621,6 @@ export const aiConfigEn = {
 
   // search providers
   "ai.search_title": "Search providers",
-  "ai.search_subtitle":
-    "Web search backends for the web plugin and :online variant, with their price per search.",
   "ai.search_new": "Add search provider",
   "ai.search_none": "No search providers",
   "ai.search_none_body":
@@ -666,7 +646,6 @@ export const aiConfigEn = {
 
   // settings
   "ai.settings_title": "AI settings",
-  "ai.settings_subtitle": "How the AI proxy logs, keeps and samples requests in {env}.",
   "ai.logging": "Logging",
   "ai.logging_body":
     "The default for every request; scripts and headers may lower it, an end user's opt-out caps it.",
@@ -683,7 +662,6 @@ export const aiConfigEn = {
   "ai.drain_max": "Drain limit (s)",
   "ai.drain_max_hint": "Blank uses the default of 300 s.",
   "ai.media_files": "Media and files",
-  "ai.media_files_body": "Generated images and audio, uploaded files and video jobs.",
   "ai.store_media": "Store generated media",
   "ai.store_media_hint": "Keep image and audio outputs so links and request details can show them.",
   "ai.media_retention": "Media retention (days)",
@@ -694,8 +672,6 @@ export const aiConfigEn = {
   "ai.video_ttl": "Video job timeout (min)",
   "ai.video_ttl_hint": "Jobs still running after this are cancelled at the provider.",
   "ai.satisfaction": "Satisfaction estimates",
-  "ai.satisfaction_body":
-    "Predicted ratings of AI conversations, trained on feedback and an LLM judge.",
   "ai.satisfaction_enabled": "Estimate satisfaction",
   "ai.satisfaction_enabled_hint": "Score finished conversations in the background.",
   "ai.judge_sample": "Judge sample (%)",

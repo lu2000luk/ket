@@ -1,6 +1,7 @@
 // The one status badge (DESIGN.md "Status"): a colored dot plus the label, so the color is never alone. Tones come
 // from the semantic tokens; unknown statuses are neutral.
 import type { ReactNode } from "react";
+import { Tip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export type Tone = "success" | "warning" | "error" | "info" | "neutral" | "brand";
@@ -110,11 +111,10 @@ export function StatusBadge({
 }) {
   if (!status && label === undefined) return <span className="text-muted-foreground">—</span>;
   const tn = tone ?? toneOf(status);
-  return (
+  const badge = (
     <span
       data-slot="status-badge"
       data-tone={tn}
-      title={title}
       className={cn(
         "inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 rounded-sm border px-1.5 font-medium text-micro text-foreground",
         className,
@@ -124,4 +124,5 @@ export function StatusBadge({
       <span className="truncate">{label ?? status?.replace(/_/g, " ")}</span>
     </span>
   );
+  return title ? <Tip label={title}>{badge}</Tip> : badge;
 }

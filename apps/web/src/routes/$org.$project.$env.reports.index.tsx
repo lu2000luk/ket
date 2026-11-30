@@ -264,7 +264,6 @@ function ReportsList() {
     <Page>
       <PageHeader
         title={t("nav.reports")}
-        description={t("reports.subtitle")}
         tabs={areaTabs(base)}
         actions={canWrite && newButton("default")}
       />

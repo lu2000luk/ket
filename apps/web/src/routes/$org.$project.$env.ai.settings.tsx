@@ -32,10 +32,7 @@ function SettingsPage() {
   const sat = useOpQuery<Satisfaction>("ai_satisfaction.get_settings", { env_id: env.id });
   return (
     <Page width="form">
-      <PageHeader
-        title={t("ai.settings_title")}
-        description={t("ai.settings_subtitle", { env: env.name })}
-      />
+      <PageHeader title={t("ai.settings_title")} />
       {s.isError ? (
         <QueryError error={s.error} retry={() => s.refetch()} className="" />
       ) : s.isPending || sat.isPending ? (
@@ -284,7 +281,7 @@ function SettingsForm({
         </div>
       </Section>
 
-      <Section title={t("ai.media_files")} description={t("ai.media_files_body")} bordered>
+      <Section title={t("ai.media_files")} bordered>
         <div className="flex flex-col gap-5 p-4">
           <ToggleRow
             label={t("ai.store_media")}
@@ -334,7 +331,7 @@ function SettingsForm({
         </div>
       </Section>
 
-      <Section title={t("ai.satisfaction")} description={t("ai.satisfaction_body")} bordered>
+      <Section title={t("ai.satisfaction")} bordered>
         {satisfaction ? (
           <div className="flex flex-col gap-5 p-4">
             <ToggleRow

@@ -14,9 +14,6 @@ export const flagsF = {
   "flags.view_scheduled": "Scheduled",
   "flags.none_match_title": "No matching flags",
   "flags.stale_none_body": "Every flag in this status is in use or permanent.",
-  "flags.env_states_help":
-    "This flag's targeting in every environment; open one to compare it with this one.",
-  "flags.revisions_help": "Every saved version, newest first. Open one to see what it changed.",
   "flags.revisions_none": "No revisions yet",
   "flags.history_pick": "Pick a version",
   "flags.history_pick_body": "Its changes against the version before, or against now, show here.",
@@ -215,11 +212,8 @@ export const flagsF = {
   "nav.experiments": "Experiments",
   // experiments
   "exp.title": "Experiments",
-  "exp.subtitle":
-    "A/B tests on flag rules: who gets which variant, and what it does to your metrics.",
   "exp.summary": "Experiments by status",
   "exp.new": "New experiment",
-  "exp.new_body": "An experiment measures a flag rule's split against a primary metric.",
   "exp.metrics": "Metrics",
   "exp.search": "Search experiments",
   "exp.experiment": "Experiment",
@@ -406,7 +400,6 @@ export const flagsF = {
   "exp.yes": "Yes",
   "exp.no": "No",
   // metrics
-  "exp.metrics_body": "What experiments and guarded rollouts measure, defined once per project.",
   "exp.metric": "Metric",
   "exp.metric_kind": "Kind",
   "exp.metric_source": "Source",
@@ -445,8 +438,6 @@ export const flagsF = {
   "exp.kind_funnel_help": "Share of units that completed 2 to 10 steps in order.",
   "nav.policies": "Policies",
   "pol.title": "Policies",
-  "pol.subtitle":
-    "Per-user behavior policies: Ket learns which variant moves each user toward your targets.",
   "pol.summary": "Policies by status",
   "pol.policy": "Policy",
   "pol.status": "Status",
@@ -456,7 +447,6 @@ export const flagsF = {
   "pol.status_paused": "Paused",
   "pol.status_halted": "Halted",
   "pol.candidates": "Candidates",
-  "pol.candidates_help": "The flags and variants the policy chooses between.",
   "pol.shares": "Explore and holdout",
   "pol.delta_source": "Delta source",
   "pol.delta_source_help":
@@ -524,14 +514,12 @@ export const flagsF = {
   "pol.arm_holdout": "Holdout",
   "pol.arm_control": "The comparison arm",
   "pol.evaluation": "Evaluation",
-  "pol.evaluation_help": "The policy's experiment: each arm against the comparison arm.",
   "pol.no_analysis": "No analysis yet",
   "pol.no_analysis_body": "The first analysis runs within the hour after the start.",
   "pol.draft_title": "Not started",
   "pol.draft_body":
     "Fit the deltas to see what it would learn, then start it: users are split into policy, explore and holdout arms.",
   "pol.targets": "Targets",
-  "pol.targets_help": "Where in the behavior space users should move, weighted.",
   "pol.target_conditioned": "Users who did {event}",
   "pol.target_cohort": "Cohort {cohort}",
   "pol.target_manual": "Hand-set point",
@@ -539,7 +527,6 @@ export const flagsF = {
   "pol.weight": "weight {w}",
   "pol.control_of": "{v} (control)",
   "pol.settings": "Settings",
-  "pol.settings_help": "How much it explores and how sure it must be.",
   "pol.distance": "Distance",
   "pol.min_margin": "Minimum margin (z)",
   "pol.dwell": "Minimum dwell",
@@ -550,7 +537,6 @@ export const flagsF = {
   "pol.days": "{n} days",
   "pol.saved": "Policy saved",
   "pol.models": "Models",
-  "pol.models_help": "Every fit, newest first; serving uses one.",
   "pol.models_none": "Not fitted yet",
   "pol.models_none_body": "Fit now estimates each variant's delta from the data so far.",
   "pol.deltas": "Variant deltas",

@@ -86,7 +86,6 @@ function EvalsPage() {
     <Page>
       <PageHeader
         title={t("aio.evals_title")}
-        description={t("aio.evals_body")}
         actions={
           canWrite && (
             <Button onClick={() => setCreate(true)}>
@@ -375,12 +374,12 @@ function NewRun({
                   {t("aio.add_subject")}
                 </Button>
               )}
-              <FieldDescription>{t("aio.subjects_hint")}</FieldDescription>
+              <p className="text-muted-foreground text-xs">{t("aio.subjects_hint")}</p>
             </fieldset>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 font-medium text-body">{t("aio.evaluators")}</legend>
               {lookups.evaluators.length === 0 && (
-                <FieldDescription>{t("aio.no_evaluators")}</FieldDescription>
+                <p className="text-muted-foreground text-xs">{t("aio.no_evaluators")}</p>
               )}
               {lookups.evaluators.map((e) => (
                 <Label key={e.id} className="flex font-normal items-center gap-2">

@@ -22,6 +22,8 @@ export const ACTIONS: Action[] = [
   { id: "sidebar", label: "shell.toggle_sidebar", keys: ["["] },
   { id: "rows", label: "shortcuts.rows", keys: ["J", "K"], local: true },
   { id: "run", label: "sql.run", keys: ["Mod", "Enter"], local: true },
+  // bound by the script editor
+  { id: "save", label: "editor.save_hint", keys: ["Mod", "S"], local: true },
   // bound by AgentProvider (components/agent/panel.tsx), which owns the panel state
   { id: "agent", label: "agent.toggle", keys: ["Mod", "J"], local: true },
   { id: "go:/", label: "nav.overview", keys: ["G", "H"] },

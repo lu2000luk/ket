@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { AliasSheet, kindFilter } from "@/components/ai/alias-sheet";
 import { Mono, useAiBase, useHubTabs, useProviders } from "@/components/ai/parts";
-import { type Column, DataGrid } from "@/components/data-grid";
+import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
@@ -57,10 +57,10 @@ function AliasesPage() {
           to={href(a) as "/"}
           className="flex min-w-0 flex-col outline-none hover:underline focus-visible:underline"
         >
-          <span className="truncate font-medium font-mono text-sm">{a.slug}</span>
-          {a.description && (
-            <span className="truncate text-muted-foreground text-xs">{a.description}</span>
-          )}
+          <TwoLine
+            primary={<span className="font-medium font-mono">{a.slug}</span>}
+            secondary={a.description}
+          />
         </Link>
       ),
     },
@@ -145,7 +145,6 @@ function AliasesPage() {
     <Page>
       <PageHeader
         title={t("ai.models_title")}
-        description={t("ai.models_subtitle")}
         tabs={tabs}
         actions={
           canWrite && (
@@ -162,6 +161,7 @@ function AliasesPage() {
         <DataGrid
           id="ai-aliases"
           label={t("ai.models_title")}
+          lines={2}
           columns={columns}
           rows={q.isPending ? undefined : rows}
           rowKey={(a) => a.slug}

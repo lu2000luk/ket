@@ -1061,7 +1061,7 @@ defmodule Ket.AI.Videos do
                 %{org_id: org_id, project_id: project_id},
                 %{
                   name: @secret,
-                  description: "signs AI video job callbacks (ket-signature, 04 §24.4)",
+                  description: "signs AI video job callbacks (ket-signature)",
                   values: %{env_id => v}
                 },
                 "system"

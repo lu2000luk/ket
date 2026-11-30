@@ -341,7 +341,7 @@ function Preview({
     onError: (e) => toast.error(e),
   });
   return (
-    <Section title={t("aio.preview")} description={t("aio.preview_body")} bordered>
+    <Section title={t("aio.preview")} bordered>
       <form
         className="flex flex-col gap-4 p-4"
         onSubmit={(e) => {

@@ -11,6 +11,7 @@ import {
   useEnvScope,
 } from "@/components/ai/parts";
 import type { FilterDef } from "@/components/filter-bar";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Textarea } from "@/components/ui/textarea";
 import { type Alias, CAPABILITIES, KINDS, type Kind, parseJson, pretty } from "@/lib/ai";
 import { useOpMutation } from "@/lib/api";
@@ -123,37 +124,43 @@ export function AliasSheet({ alias, onClose }: { alias: Alias | null; onClose: (
         onChange={setKind}
         hint={kind === "decision" ? t("ai.kind_decision_hint") : t("ai.kind_hint")}
       />
-      <TextField
-        label={t("ai.description")}
-        value={description}
-        optional
-        onChange={setDescription}
-      />
-      <div className="flex w-full flex-col gap-2">
-        <label htmlFor="alias-usage" className="font-medium text-sm">
-          {t("ai.usage_description")}{" "}
-          <span className="font-normal text-muted-foreground">{t("ai.optional")}</span>
-        </label>
-        <Textarea
-          id="alias-usage"
-          rows={3}
-          value={usage}
-          onChange={(e) => setUsage(e.target.value)}
-        />
-        <p className="text-muted-foreground text-xs">{t("ai.usage_description_hint")}</p>
-      </div>
-      <div className="flex flex-col gap-2">
-        <span className="font-medium text-sm">{t("ai.requires")}</span>
-        <CapabilityChips value={requires} onChange={setRequires} />
-        <p className="text-muted-foreground text-xs">{t("ai.requires_hint")}</p>
-      </div>
-      <ListField label={t("ai.tags")} value={tags} onChange={setTags} rows={2} />
-      <JsonField
-        label={t("ai.default_params")}
-        value={params}
-        onChange={setParams}
-        hint={t("ai.default_params_hint")}
-      />
+      <OptionalFields>
+        <OptionalField label={t("ai.description")} set={description !== ""}>
+          <TextField label={t("ai.description")} value={description} onChange={setDescription} />
+        </OptionalField>
+        <OptionalField label={t("ai.usage_description")} set={usage !== ""}>
+          <div className="flex w-full flex-col gap-2">
+            <label htmlFor="alias-usage" className="font-medium text-sm">
+              {t("ai.usage_description")}
+            </label>
+            <Textarea
+              id="alias-usage"
+              rows={3}
+              value={usage}
+              onChange={(e) => setUsage(e.target.value)}
+            />
+            <p className="text-muted-foreground text-xs">{t("ai.usage_description_hint")}</p>
+          </div>
+        </OptionalField>
+        <OptionalField label={t("ai.requires")} set={requires.length > 0}>
+          <div className="flex flex-col gap-2">
+            <span className="font-medium text-sm">{t("ai.requires")}</span>
+            <CapabilityChips value={requires} onChange={setRequires} />
+            <p className="text-muted-foreground text-xs">{t("ai.requires_hint")}</p>
+          </div>
+        </OptionalField>
+        <OptionalField label={t("ai.tags")} set={tags.trim() !== ""}>
+          <ListField label={t("ai.tags")} value={tags} onChange={setTags} rows={2} />
+        </OptionalField>
+        <OptionalField label={t("ai.default_params")} set={params.trim() !== ""}>
+          <JsonField
+            label={t("ai.default_params")}
+            value={params}
+            onChange={setParams}
+            hint={t("ai.default_params_hint")}
+          />
+        </OptionalField>
+      </OptionalFields>
     </SheetForm>
   );
 }

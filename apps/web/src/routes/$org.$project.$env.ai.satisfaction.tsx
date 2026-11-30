@@ -50,7 +50,6 @@ function SatisfactionPage() {
     <Page>
       <PageHeader
         title={t("aio.sat_title")}
-        description={t("aio.sat_body")}
         actions={view === "overview" ? <TimeRangePicker /> : undefined}
       />
       <Tabs
@@ -248,7 +247,7 @@ function Overview() {
             )}
           </Panel>
           <div className="grid min-w-0 gap-6 lg:grid-cols-2">
-            <Section title={t("aio.rating_dist")} description={t("aio.rating_dist_body")} bordered>
+            <Section title={t("aio.rating_dist")} bordered>
               <div className="p-4">
                 <ChartFrame
                   label={t("aio.rating_dist")}
@@ -273,7 +272,7 @@ function Overview() {
                 </ChartFrame>
               </div>
             </Section>
-            <Section title={t("aio.funnel")} description={t("aio.funnel_body")} bordered>
+            <Section title={t("aio.funnel")} bordered>
               <ul className="flex flex-col gap-4 p-4">
                 {(
                   [
@@ -438,7 +437,6 @@ function Estimator() {
     <>
       <Section
         title={t("aio.estimator_current")}
-        description={t("aio.estimator_body")}
         actions={
           canWrite && (
             <>
@@ -595,7 +593,7 @@ function SettingsForm({
   };
   return (
     <form onSubmit={submit} className="flex max-w-[640px] flex-col gap-6">
-      <Section title={t("aio.sat_settings")} description={t("aio.sat_settings_body")} bordered>
+      <Section title={t("aio.sat_settings")} bordered>
         <div className="flex flex-col gap-5 p-4">
           <Label className="flex font-normal items-start justify-between gap-4">
             <span className="flex flex-col gap-0.5">

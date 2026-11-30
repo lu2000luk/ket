@@ -52,6 +52,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { Tip } from "@/components/ui/tooltip";
 import {
   type AgentEvent,
   acceptedFiles,
@@ -527,14 +528,13 @@ function EditorPage() {
           </Button>
         )}
         {isEnvBranch(branch) && (
-          <span
-            className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground"
-            title={t("editor.env_branch_note", { branch })}
-          >
-            <Info aria-hidden className="size-3.5 shrink-0" />
-            <span className="min-w-0">{t("editor.env_branch_short", { env: env.name })}</span>
-            <span className="sr-only">{t("editor.env_branch_note", { branch })}</span>
-          </span>
+          <Tip label={t("editor.env_branch_note", { branch })}>
+            <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
+              <Info aria-hidden className="size-3.5 shrink-0" />
+              <span className="min-w-0">{t("editor.env_branch_short", { env: env.name })}</span>
+              <span className="sr-only">{t("editor.env_branch_note", { branch })}</span>
+            </span>
+          </Tip>
         )}
         {free && flags.isSuccess && (
           // basis-0: a long note truncates on the branch row instead of pushing Save and Deploy to a new line
@@ -600,7 +600,8 @@ function EditorPage() {
                 variant="outline"
                 disabled={!dirty}
                 loading={saving}
-                title={`${t("editor.save_hint")} (Ctrl+S)`}
+                tooltip={t("editor.save_hint")}
+                shortcut="save"
               >
                 <Save aria-hidden />
                 {t("editor.save", { count: pending })}
