@@ -81,7 +81,7 @@ this density).
 - **Accent budget:** the brand color appears only on the primary button (≤ 1 per view), focus rings, checked
   controls, the selected KPI, chart series 1, `brand-subtle` selection and links in prose. Tab indicators, the active
   nav item, default badges and in-table links stay neutral.
-- **Environment:** the env pill's dot carries the env color (production red, staging amber); no other env chrome (no
+- **Environment:** the env badge's dot carries the env color (production red, staging amber); no other env chrome (no
   top stripe).
 - **Borders and elevation:** 1px hairline borders on cards, tables, toolbars; no card in card; **no shadows**
   (the theme's shadow scales are removed, so `shadow-*` utilities generate nothing; `ring-*` focus and selection
@@ -139,9 +139,12 @@ this density).
 - **Sidebar** (Linear/PostHog-like; `components/shell/sidebar.tsx`, nav data in `lib/nav.ts`):
   - *Surface:* directly on the frame (`bg-sidebar` = `frame`), no border; the content panel's edge separates them. No
     dividers between items, header or footer; grouping comes from spacing on the 4px scale.
-  - *Top:* the org/project switcher (org initial tile, project name, org name as meta, chevron) opens a searchable
-    list of every org's projects; the env is a small pill with its colored dot; a Search button showing `⌘/Ctrl K`;
-    a `+` quick-create menu (new insight, SQL query, scratchpad, run an Op).
+  - *Top* (Linear's team row, then search + new): row 1 (32) is the project switcher (24 org tile, project name;
+    the org in its tooltip) opening a searchable list of every org's projects, and on the same row the env as a
+    compact badge (24: its colored dot and its name once, 12/500, no kind, no chevron; the kind in its tooltip and
+    menu). Row 2 (28, a nav row): a quiet Search button (no border; icon in the nav icon column, "Search", one
+    `⌘K`/`Ctrl K` keycap) and the `+` quick-create icon button (tooltip; new insight, SQL query, scratchpad, run an
+    Op). The rail stacks the same order: tile, env dot, search, `+`.
   - *Nav:* Overview, then **Pinned** (only when something is pinned), then the sections of `lib/nav.ts`. Section
     headers are sentence case, 12px medium, muted, with a small chevron; a click (or ArrowRight/ArrowLeft on the
     header) collapses/expands. The state is stored per member (`ket:nav:sections:<member>`, every storage access in
@@ -158,8 +161,9 @@ this density).
     longest matching path.
   - *Section headers:* 28 high, 12/500 `muted-foreground` (foreground on hover), text starting where the row icons'
     strokes start (8 inside the row), a 12px chevron 6 after the text; 16 between sections (a group's `pb-4`).
-  - *Other rows on the same grid:* the switcher (24 tile), env pill, the search box (border + 6) and the member row
-    (24 avatar) start their glyph at the same 7 inset; the rail keeps 32 squares centered in 56.
+  - *Other rows on the same grid:* the search row's icon and the nav icons share the 7 inset; the 24 org tile
+    sits 3 in, so its center lines up with the 16 icons; the rail keeps 32 squares centered in
+    56.
   - *Pins:* a hover pin button on every item and the top bar's pin button for any page (saved insight, flag, …);
     pins are stored per member and project as paths below the env (`ket:nav:pins:<member>:<project>`), so they follow
     an env switch.
