@@ -86,7 +86,8 @@ function Frame({
           // the dialog focuses itself; `inert` stops that, and where inert is missing focus goes back
           const prev = document.activeElement;
           void w.open(widget === "crash" ? { mode: "crash" } : {}).then(() => {
-            if (prev instanceof HTMLElement && document.activeElement !== prev) prev.focus();
+            // only take focus back from the preview: the user may have moved on meanwhile
+            if (prev instanceof HTMLElement && el.contains(document.activeElement)) prev.focus();
           });
         }
         cleanup = () => w.destroy();
