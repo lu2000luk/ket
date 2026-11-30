@@ -113,7 +113,7 @@ export function SidebarBody({
                 {create && !rail && <NewMenu create={create} />}
               </div>
             </div>
-            <ScrollArea className="min-h-0 flex-1" scrollFade>
+            <ScrollArea className="min-h-0 flex-1" scrollFade verticalOnly>
               <nav
                 aria-label={t("shell.nav")}
                 onKeyDown={onNavKeys}
