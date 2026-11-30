@@ -377,7 +377,7 @@ export const en = {
   "flags.toggle_in": "{key} in {env}",
   "flags.track_exposures": "Track exposures",
   "flags.track_exposures_help":
-    "SDK reads log $flag_exposure events (experiments, stale detection).",
+    "Each SDK read sends a $flag_exposure event (experiments, stale detection).",
   "flags.type": "Type",
   "flags.type_boolean": "Boolean",
   "flags.type_enum": "Enum",
