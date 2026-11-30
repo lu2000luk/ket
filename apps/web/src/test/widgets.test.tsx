@@ -92,7 +92,8 @@ describe("widget studio helpers", () => {
     });
     expect(s.script).toContain('import { init } from "https://esm.sh/@ket/js@');
     expect(s.npm).toContain('init("ket_pk_x", {');
-    expect(s.npm).toContain('"accent": "#047857"');
+    expect(s.npm).toContain('accent: "#047857"');
+    expect(s.npm).toContain("feedback: { widget: { trigger: true, look: {");
     expect(s.react).toContain('<KetProvider apiKey="ket_pk_x"');
     expect(s.next).toContain("@ket/next/client");
     const crash = snippets({ widget: "crash", host: "h", pk: "k" });
@@ -235,7 +236,7 @@ describe("widget studio (06 §3.6)", () => {
     await waitFor(() => expect(script.textContent).toContain('init("ket_pk_4fQ2…"'));
     expect(script.textContent).not.toContain("#047857");
     await user.click(within(dialog).getByRole("switch", { name: "Pin the look in code" }));
-    expect(script.textContent).toContain('"accent": "#047857"');
+    expect(script.textContent).toContain('accent: "#047857"');
     await user.click(within(dialog).getByRole("button", { name: "New public key" }));
     await waitFor(() => expect(script.textContent).toContain('init("ket_pk_9zzzFULLTOKEN"'));
     expect(callOf(a, "keys.create")).toEqual({

@@ -32,9 +32,7 @@ export function ChipList({
     if (value.length <= min) return;
     onChange(value.filter((_, j) => j !== i));
     requestAnimationFrame(() =>
-      root
-        ?.querySelectorAll<HTMLElement>("[data-reorder-handle]")
-        [Math.max(0, i - 1)]?.focus(),
+      root?.querySelectorAll<HTMLElement>("[data-reorder-handle]")[Math.max(0, i - 1)]?.focus(),
     );
   };
   return (
@@ -60,7 +58,7 @@ export function ChipList({
               }}
             >
               {labelOf(v)}
-              {labelOf(v) !== v && (
+              {labelOf(v).toLowerCase() !== v && (
                 <span className="ms-1.5 font-mono text-muted-foreground text-xs">{v}</span>
               )}
             </button>

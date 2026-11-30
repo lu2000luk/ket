@@ -129,7 +129,9 @@ function Body({
             </Select>
           </div>
         ) : (
-          !keys.isPending && <p className="text-body text-muted-foreground">{t("widgets.no_key")}</p>
+          !keys.isPending && (
+            <p className="text-body text-muted-foreground">{t("widgets.no_key")}</p>
+          )
         )}
         {!created && canCreateKey && (
           <Button

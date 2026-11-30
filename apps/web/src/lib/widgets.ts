@@ -122,14 +122,18 @@ export interface SnippetInput {
 }
 
 const indent = (s: string, n: number) => s.replace(/\n/g, `\n${" ".repeat(n)}`);
-const lit = (v: unknown) => JSON.stringify(v, null, 2);
+/** A JS object literal: JSON with identifier keys unquoted. */
+const lit = (v: unknown) =>
+  JSON.stringify(v, null, 2).replace(/^(\s*)"([A-Za-z_$][\w$]*)":/gm, "$1$2:");
 
 /** The `init` options of a widget, as source. */
 function options(i: SnippetInput, pad: number): string {
   const look = i.look && Object.keys(i.look).length ? i.look : undefined;
   const lines = [`host: ${lit(i.host)},`];
   if (i.widget === "feedback")
-    lines.push(`feedback: { widget: ${lit({ trigger: true, ...(look ? { look } : {}) })} },`);
+    lines.push(
+      `feedback: { widget: { trigger: true${look ? `, look: ${indent(lit(look), 2)}` : ""} } },`,
+    );
   if (i.widget === "crash")
     lines.push(
       "crashes: true,",

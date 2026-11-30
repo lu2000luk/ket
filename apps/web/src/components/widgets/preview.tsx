@@ -31,7 +31,14 @@ export function WidgetPreview(p: PreviewProps) {
   );
 }
 
-function Frame({ widget, fields, locale, open, banner, page }: PreviewProps & { page: "light" | "dark" }) {
+function Frame({
+  widget,
+  fields,
+  locale,
+  open,
+  banner,
+  page,
+}: PreviewProps & { page: "light" | "dark" }) {
   const ref = useRef<HTMLDivElement>(null);
   const look: Look = fields.look ?? {};
   // "auto" follows the page; light or dark is pinned
@@ -45,8 +52,9 @@ function Frame({ widget, fields, locale, open, banner, page }: PreviewProps & { 
     let gone = false;
     const timer = setTimeout(() => {
       if (widget === "banner") {
-        void import("@ket/ui/consent-banner").then(() => {
+        void import("@ket/ui/consent-banner").then((m) => {
           if (gone) return;
+          m.define(); // the package's side-effect registration is tree-shaken from this import
           const b = document.createElement("ket-consent-banner");
           b.setAttribute("force", "");
           b.setAttribute("locale", locale);
@@ -100,7 +108,7 @@ function Frame({ widget, fields, locale, open, banner, page }: PreviewProps & { 
         ref={ref}
         inert
         data-testid={`preview-${page}`}
-        className="relative h-[560px] overflow-hidden rounded-xl border [transform:translateZ(0)]"
+        className="relative h-[620px] overflow-hidden rounded-xl border [transform:translateZ(0)]"
         style={{ background: c.bg }}
       >
         {/* a sample page under the widget */}

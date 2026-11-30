@@ -581,13 +581,16 @@ function LookEditor({
           />
         </Row>
       )}
-      <Row label={t("widgets.branding")} id="lk-brand">
-        <Switch
-          id="lk-brand"
-          checked={look.branding !== false}
-          onCheckedChange={(on) => onChange({ branding: on ? undefined : false })}
-        />
-      </Row>
+      {/* the banner never shows the line: a consent dialog carries no branding */}
+      {defaultScheme === "light" && (
+        <Row label={t("widgets.branding")} id="lk-brand">
+          <Switch
+            id="lk-brand"
+            checked={look.branding !== false}
+            onCheckedChange={(on) => onChange({ branding: on ? undefined : false })}
+          />
+        </Row>
+      )}
       {more ? (
         <>
           <Row label={t("widgets.z")} id="lk-z">

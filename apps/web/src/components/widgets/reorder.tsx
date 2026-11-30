@@ -12,11 +12,7 @@ export function moveItem<T>(items: T[], from: number, to: number): T[] {
   return next;
 }
 
-export function useReorder<T>(
-  items: T[],
-  onChange: (next: T[]) => void,
-  axis: "y" | "x" = "y",
-) {
+export function useReorder<T>(items: T[], onChange: (next: T[]) => void, axis: "y" | "x" = "y") {
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const [said, setSaid] = useState("");
