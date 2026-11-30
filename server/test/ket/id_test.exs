@@ -51,6 +51,17 @@ defmodule Ket.IDTest do
     assert Enum.sort(bins) == bins
   end
 
+  test "ids from different microseconds of one millisecond sort by time" do
+    ids =
+      for _ <- 1..20 do
+        t = System.system_time(:microsecond)
+        wait_past(t)
+        ID.generate("evt")
+      end
+
+    assert Enum.sort(ids) == ids
+  end
+
   test "wrong or unregistered prefixes are rejected" do
     id = ID.generate("org")
     suffix = String.slice(id, 4..-1//1)
@@ -117,4 +128,6 @@ defmodule Ket.IDTest do
       assert_raise ArgumentError, fn -> ID.derive_issue("nope", "x") end
     end
   end
+
+  defp wait_past(t), do: if(System.system_time(:microsecond) > t, do: :ok, else: wait_past(t))
 end
