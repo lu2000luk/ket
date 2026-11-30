@@ -33,7 +33,8 @@ defmodule Ket.AI.Observe do
   Records one finished request. `r` holds the request facts (`request_id`, `ts_ms`, `env_id`, `org_id`, `key_id`,
   `key_kind`, `app_user_id`, `conversation_id`, `message_id`, `client`, `trace_id`, `properties`, `model`,
   `provider_id`, `provider_slug`, `api_type`, `upstream_model`, `ingress_format`, `egress_format`, `translated`,
-  `stream`, `attempts`, `status`, `abort_action`, `error`, `http_status`, `usage` (with `audio_seconds_in` /
+  `stream`, `attempts`, `status`, `abort_action`, `error`, `error_message` (the provider's own message, scrubbed),
+  `http_status`, `usage` (with `audio_seconds_in` /
   `audio_seconds_out` for realtime sessions), `usage_estimated`, `model_kind` (default `chat`),
   `finish_reason`, `prices` (`Ket.AI.Cost.prices/2`), `duration_us`, `ttft_us`, `overhead_us`, `upstream_us`,
   `app`, `origin` (`app` default, `ket_agent`, `ket_feature`) and `purpose` (04 §17.2); `charge` when the proxy already
@@ -173,10 +174,11 @@ defmodule Ket.AI.Observe do
       alias: default(r[:alias], ""),
       alias_id: r[:alias_id],
       upstream_model: default(r.upstream_model, ""),
-      route_reason: default(r[:route_reason], "direct"),
+      route_reason: opt_string(r[:route_reason] || "direct"),
       status: to_string(r.status),
       http_status: default(r[:http_status], 0),
       error: opt_string(r[:error]),
+      error_message: r[:error_message] |> opt_string() |> String.slice(0, 1000),
       stream: r[:stream] == true,
       input: default(u[:input], 0),
       output: default(u[:output], 0),

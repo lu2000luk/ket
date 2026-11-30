@@ -120,6 +120,7 @@ function RequestPage() {
                     <AlertTitle>{t("aio.error_code")}</AlertTitle>
                     <AlertDescription>
                       <Mono>{r.error_code}</Mono>
+                      {r.error_message && <p className="break-words">{r.error_message}</p>}
                     </AlertDescription>
                   </Alert>
                 )}

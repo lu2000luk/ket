@@ -1186,6 +1186,8 @@ export interface Schemas {
     cost_micros?: number;
     egress_format?: string;
     error_code?: string | null;
+    /** the provider's own error message (secrets scrubbed) */
+    error_message?: string | null;
     finish_reason?: string | null;
     has_body?: boolean;
     http_status?: number;

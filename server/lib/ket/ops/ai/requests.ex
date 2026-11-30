@@ -13,6 +13,11 @@ defmodule Ket.Ops.AI.Request do
       status: %Schema{type: :string, description: "ok | error | upstream_error | client_aborted"},
       http_status: %Schema{type: :integer},
       error_code: %Schema{type: :string, nullable: true},
+      error_message: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the provider's own error message (secrets scrubbed)"
+      },
       requested_model: %Schema{type: :string},
       upstream_model: %Schema{type: :string},
       provider_id: %Schema{type: :string, nullable: true},
@@ -103,6 +108,7 @@ defmodule Ket.Ops.AI.Request do
           status: "ok",
           http_status: 200,
           error_code: nil,
+          error_message: nil,
           requested_model: "ant/claude-sonnet-5-5",
           upstream_model: "claude-sonnet-5-5",
           provider_id: "prv_01h455vb4pex5vsknk084sn02q",

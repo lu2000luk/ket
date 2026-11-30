@@ -598,7 +598,11 @@ defmodule KetWeb.AI.Proxy do
       transforms_applied: [],
       pre_ir: nil,
       prices: Cost.prices(t.provider, t.upstream_model),
-      attempt: target_attempt(ctx, t, req, kind_egress)
+      attempt: %{
+        target_attempt(ctx, t, req, kind_egress)
+        | catalog: entry && entry.data,
+          strict_params: ctx.mode == :strict_params
+      }
     }
   end
 
@@ -1740,8 +1744,33 @@ defmodule KetWeb.AI.Proxy do
       end
 
     ctx = log_attempt(ctx, %{status: r.status})
-    verdict = ctx.adapter.classify_error(r.status, r.headers, body)
-    on_verdict(verdict, conn, ctx, {r, body}, n)
+
+    case heal(ctx, r.status, body) do
+      {:ok, ctx} ->
+        attempt(conn, ctx, n + 1)
+
+      :error ->
+        verdict = ctx.adapter.classify_error(r.status, r.headers, body)
+        on_verdict(verdict, conn, ctx, {r, body}, n)
+    end
+  end
+
+  # a param the model rejects (04 §5.3): one retry of the same target with it renamed or dropped, and a warning
+  defp heal(%{healed: true}, _status, _body), do: :error
+
+  defp heal(ctx, status, body) do
+    case Adapter.heal(ctx.target.provider, ctx.attempt, status, body) do
+      {:ok, a, warning} ->
+        {:ok,
+         Map.merge(ctx, %{
+           attempt: a,
+           healed: true,
+           warnings: Map.get(ctx, :warnings, []) ++ [warning]
+         })}
+
+      :error ->
+        :error
+    end
   end
 
   # the only target left: retry it after a short retry-after (§7.7)
@@ -1819,6 +1848,7 @@ defmodule KetWeb.AI.Proxy do
       %{
         status: :upstream_error,
         error: code,
+        error_message: Adapter.upstream_failure(ctx.target.provider, r.status, body, "").message,
         http_status: r.status,
         response: body,
         response_kind: :json,
@@ -1851,7 +1881,7 @@ defmodule KetWeb.AI.Proxy do
     fields =
       %{status: :error, usage: ctx[:spent]}
       |> Map.merge(extra)
-      |> Map.merge(%{error: e.code, http_status: e.status})
+      |> Map.merge(%{error: e.code, error_message: e.message, http_status: e.status})
 
     emit(ctx, n, fields, now_us(), 0)
     conn
@@ -3690,6 +3720,7 @@ defmodule KetWeb.AI.Proxy do
         status: fields[:status],
         abort_action: fields[:abort_action],
         error: fields[:error],
+        error_message: fields[:error_message],
         http_status: fields[:http_status],
         usage: fields[:usage],
         prices: ctx[:prices],

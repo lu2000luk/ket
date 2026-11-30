@@ -86,8 +86,8 @@ defmodule Ket.AI.Playground do
              op: :chat,
              stream: false
            },
-           {:ok, up} <- adapter.build(t.provider, attempt, Text.encode(body)),
-           {:ok, resp} <- Internal.call(up, timeout) do
+           {:ok, resp} <-
+             Internal.request(adapter, t.provider, attempt, Text.encode(body), timeout) do
         result(model, t, format, resp, t0)
       else
         {:error, %Error{} = e} -> failed(model, e)
@@ -169,7 +169,11 @@ defmodule Ket.AI.Playground do
         ok: false,
         text: nil,
         finish_reason: nil,
-        error: %{code: "upstream_error", message: "the provider answered #{s}"}
+        error: %{
+          code: "upstream_error",
+          message:
+            Adapter.upstream_failure(t.provider, s, body, "the provider answered #{s}").message
+        }
       })
     end
   end

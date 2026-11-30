@@ -5,8 +5,8 @@ defmodule Ket.Scripts.Observe.Redact do
     * `scrub/1`: secret-looking values in error messages, log lines and log attrs become `[redacted]`: `Bearer` /
       `Basic` credentials, `key=value` / `"key": "value"` pairs whose key names a secret (password, secret, token,
       api key, authorization, cookie, private key), JWTs, Ket keys (`ket_sk_`/`ket_pk_`...) and common vendor
-      tokens (`sk_live_`, `whsec_`, `ghp_`, `xoxb-`, `AKIA`...). Secret refs (`https://ket-secret.invalid/<name>`)
-      stay: they name a secret, never hold it.
+      tokens (`sk_live_`, `sk-`, `whsec_`, `ghp_`, `xoxb-`, `AKIA`...). Secret refs
+      (`https://ket-secret.invalid/<name>`) stay: they name a secret, never hold it.
     * `mask_pii/2`: every map value under a PII-tagged property key (`Ket.Events.pii_properties/1`) becomes
       `"[pii]"`, at any depth (event props, user props, data), for captures of scripts without the `pii` grant and
       for readers without `pii:read` (OD-26).
@@ -30,6 +30,8 @@ defmodule Ket.Scripts.Observe.Redact do
     # Ket API keys and common vendor tokens
     {~r/\bket_(?:sk|pk|pat|sat)_[A-Za-z0-9_\-]{8,}/, @mask},
     {~r/\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}/, @mask},
+    # AI provider keys (OpenAI `sk-` / `sk-proj-`, Anthropic `sk-ant-`, OpenRouter `sk-or-`)
+    {~r/\bsk-[A-Za-z0-9_\-]{16,}/, @mask},
     {~r/\b(?:whsec|ghp|gho|ghs|github_pat|glpat)_[A-Za-z0-9_\-]{8,}/, @mask},
     {~r/\bxox[abposr]-[A-Za-z0-9\-]{8,}/, @mask},
     {~r/\bAKIA[0-9A-Z]{16}\b/, @mask}

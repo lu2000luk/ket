@@ -28,8 +28,9 @@ defmodule Ket.AI.Adapter do
   speech to `openai`/`openrouter` is passthrough, to `google` the Interactions API (`Ket.AI.Adapter.Google`).
   """
   alias Ket.AI.Adapter.{Anthropic, Google, OpenAI, OpenRouter}
-  alias Ket.AI.{Attempt, Audio, Probe, Provider}
+  alias Ket.AI.{Attempt, Audio, Probe, Provider, Usage}
   alias Ket.Error
+  alias Ket.Scripts.Observe.Redact
 
   @type kind ::
           :chat | :embedding | :rerank | :image | :video | :tts | :stt | :decision | :realtime
@@ -396,6 +397,85 @@ defmodule Ket.AI.Adapter do
   ]
 
   defp context_length?(body), do: :binary.match(String.downcase(body), @context) != :nomatch
+
+  @type upstream_error :: %{
+          message: String.t() | nil,
+          code: String.t() | nil,
+          param: String.t() | nil,
+          type: String.t() | nil
+        }
+
+  @doc """
+  The provider's own error in an upstream error body: `message`, `code`, `param`, `type` from the OpenAI
+  (`error{message, type, param, code}`), Anthropic (`error{type, message}`), Gemini (`error{code, message, status}`)
+  or a bare `{message}` envelope, secret-looking values scrubbed, the message capped at 500 characters. nil when the
+  body names neither a message nor a code.
+  """
+  @spec upstream_error(binary() | nil) :: upstream_error() | nil
+  def upstream_error(body) when is_binary(body) do
+    case Usage.decode(body) do
+      %{"error" => %{} = e} -> error_detail(e)
+      %{"error" => m} when is_binary(m) -> error_detail(%{"message" => m})
+      %{"message" => _} = e -> error_detail(e)
+      _ -> nil
+    end
+  end
+
+  def upstream_error(_body), do: nil
+
+  defp error_detail(e) do
+    d = %{
+      message: err_text(e["message"], 500),
+      code: err_text(e["code"], 64) || err_text(e["status"], 64),
+      param: err_text(e["param"], 64),
+      type: err_text(e["type"], 64)
+    }
+
+    if d.message || d.code, do: d
+  end
+
+  defp err_text(v, max) when is_binary(v) and v != "",
+    do: v |> Redact.scrub() |> String.slice(0, max)
+
+  defp err_text(v, max) when is_integer(v), do: err_text(Integer.to_string(v), max)
+  defp err_text(_v, _max), do: nil
+
+  @doc """
+  The Ket error of an upstream answer with status `status` and body `body` from provider `p`: `upstream_error` (or
+  `rate_limited` for a 429) whose message is the provider's own (`OpenAI: Unsupported parameter: …`) and whose
+  details hold `upstream_status`, `provider` and the provider's `upstream_message` / `upstream_code` /
+  `upstream_param` / `upstream_type`; `fallback` is the message when the body names nothing.
+  """
+  @spec upstream_failure(map(), pos_integer(), binary() | nil, String.t()) :: Error.t()
+  def upstream_failure(p, status, body, fallback) do
+    code = if status == 429, do: :rate_limited, else: :upstream_error
+    base = %{upstream_status: status, provider: p.slug}
+
+    case upstream_error(body) do
+      %{} = d ->
+        msg = "#{p.name || p.slug}: #{d.message || d.code}"
+
+        details =
+          %{
+            upstream_message: d.message,
+            upstream_code: d.code,
+            upstream_param: d.param,
+            upstream_type: d.type
+          }
+          |> Map.reject(fn {_, v} -> is_nil(v) end)
+          |> Map.merge(base)
+
+        Error.new(code, msg, details)
+
+      nil ->
+        Error.new(code, fallback, base)
+    end
+  end
+
+  @doc "The one-shot param self-heal of 04 §5.3 (`Ket.AI.Adapter.OpenAI.heal/4`; other apiTypes never heal)."
+  @spec heal(map(), Attempt.t(), pos_integer(), binary()) ::
+          {:ok, Attempt.t(), String.t()} | :error
+  defdelegate heal(p, a, status, body), to: OpenAI
 
   @doc "The upstream's `retry-after-ms` / `retry-after` (seconds) in ms, capped at 60 s; nil when absent."
   @spec retry_after_ms(list()) :: non_neg_integer() | nil

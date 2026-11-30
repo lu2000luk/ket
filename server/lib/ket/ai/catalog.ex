@@ -58,6 +58,8 @@ defmodule Ket.AI.Catalog do
   @efforts ~w(minimal low medium high xhigh max)
   @fields Map.merge(Map.new(@ints, &{&1, :integer}), %{
             "kind" => {:enum, @kinds},
+            # the output-cap field of an OpenAI Chat body (04 §5.3): overrides the provider default
+            "max_tokens_param" => {:enum, ~w(max_tokens max_completion_tokens)},
             "name" => :string,
             "tokenizer" => :string,
             "cache_mode" => {:enum, @cache_modes},

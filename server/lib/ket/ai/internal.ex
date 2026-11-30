@@ -148,10 +148,31 @@ defmodule Ket.AI.Internal do
     }
 
   defp upstream(t, format, body, timeout) do
-    with {:ok, adapter} <- adapter(t.provider),
-         attempt = %Attempt{format: format, upstream_model: t.upstream_model, body: body},
-         {:ok, up} <- adapter.build(t.provider, attempt, Text.encode(body)),
-         do: call(up, timeout)
+    with {:ok, adapter} <- adapter(t.provider) do
+      attempt = %Attempt{format: format, upstream_model: t.upstream_model, body: body}
+      request(adapter, t.provider, attempt, Text.encode(body), timeout)
+    end
+  end
+
+  @doc false
+  # build and one non-streamed call, retried once when the adapter can heal a rejected param (04 §5.3,
+  # `Ket.AI.Adapter.heal/4`); shared with the agent, the decider, the judge and the playground
+  @spec request(module(), map(), Attempt.t(), iodata(), pos_integer()) ::
+          {:ok, %{status: pos_integer(), body: binary()}} | {:error, Error.t()}
+  def request(adapter, p, %Attempt{} = a, raw, timeout) do
+    with {:ok, up} <- adapter.build(p, a, raw),
+         {:ok, resp} <- call(up, timeout),
+         do: healed(adapter, p, a, raw, timeout, resp)
+  end
+
+  defp healed(adapter, p, a, raw, timeout, resp) do
+    case Adapter.heal(p, a, resp.status, resp.body) do
+      {:ok, healed, _warning} ->
+        with {:ok, up} <- adapter.build(p, healed, raw), do: call(up, timeout)
+
+      :error ->
+        {:ok, resp}
+    end
   end
 
   defp adapter(p) do

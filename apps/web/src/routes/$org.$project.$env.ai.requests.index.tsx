@@ -123,7 +123,9 @@ function RequestsPage() {
       cell: (r) => (
         <StatusBadge
           status={requestStatus(r)}
-          title={r.error_code ?? (r.http_status ? `HTTP ${r.http_status}` : undefined)}
+          title={
+            r.error_message ?? r.error_code ?? (r.http_status ? `HTTP ${r.http_status}` : undefined)
+          }
         />
       ),
     },

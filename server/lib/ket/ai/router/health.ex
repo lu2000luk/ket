@@ -22,6 +22,10 @@ defmodule Ket.AI.Router.Health do
   shortcut: incidents are node-local and lost on restart; move them to a table when a status history page needs
   more than the recent ones (the 30-day uptime comes from the request rows, `Ket.AI.Observe.Read`).
 
+  Param shapes (04 §5.3 self-heal, `param_shape/2`, `learn_param_shape/3`): what upstream 400s taught this node about
+  a `{provider_id, upstream_model}`'s request params (the max-tokens field, sampling params it rejects), in ETS
+  `:ket_ai_param_shapes`; node-local and lost on restart (the first request after it heals again).
+
   As built (Milestone D, #76): one tumbling 60 s window instead of six 10 s buckets; no background `health_probe`
   (probes are the admitted live requests of a half-open target, so an idle install sends nothing upstream).
   """
@@ -29,6 +33,7 @@ defmodule Ket.AI.Router.Health do
 
   @table :ket_ai_health
   @incidents :ket_ai_health_incidents
+  @shapes :ket_ai_param_shapes
   @max_incidents 20
   @topic "ai_health"
   @window_ms 60_000
@@ -74,6 +79,7 @@ defmodule Ket.AI.Router.Health do
     ])
 
     :ets.new(@incidents, [:named_table, :public, :set, write_concurrency: true])
+    :ets.new(@shapes, [:named_table, :public, :set, read_concurrency: true])
     Phoenix.PubSub.subscribe(Ket.PubSub, @topic)
     {:ok, nil}
   end
@@ -89,6 +95,26 @@ defmodule Ket.AI.Router.Health do
   end
 
   def handle_info(_, s), do: {:noreply, s}
+
+  @doc "What this node learned about the params of `model` on provider `provider_id`: `%{max: field, drop: [param]}`."
+  @spec param_shape(String.t(), String.t()) :: map()
+  def param_shape(provider_id, model) do
+    case :ets.lookup(@shapes, {provider_id, model}) do
+      [{_, shape}] -> shape
+      [] -> %{}
+    end
+  rescue
+    ArgumentError -> %{}
+  end
+
+  @doc "Updates the learned param shape of `model` on `provider_id` with `fun`."
+  @spec learn_param_shape(String.t(), String.t(), (map() -> map())) :: :ok
+  def learn_param_shape(provider_id, model, fun) do
+    :ets.insert(@shapes, {{provider_id, model}, fun.(param_shape(provider_id, model))})
+    :ok
+  rescue
+    ArgumentError -> :ok
+  end
 
   @doc "The health key of a target in an environment."
   @spec key(String.t(), map()) :: key()

@@ -10,7 +10,7 @@ defmodule Ket.AI.Satisfaction.Judge do
 
   The texts are passed in memory only (never stored or logged); the result is a number.
   """
-  alias Ket.AI.{Adapter, Attempt, Catalog, Relay, Snapshot, Usage}
+  alias Ket.AI.{Adapter, Attempt, Catalog, Internal, Snapshot, Usage}
   alias Ket.AI.Router.Health
 
   @timeout_ms 10_000
@@ -122,17 +122,11 @@ defmodule Ket.AI.Satisfaction.Judge do
     p = t.provider
     {format, body} = request(t, user, snap)
 
+    attempt = %Attempt{format: format, upstream_model: t.upstream_model, body: body}
+
     with {:ok, adapter} <- ok_or(Adapter.module(p)),
-         {:ok, upstream} <-
-           ok_or(
-             adapter.build(
-               p,
-               %Attempt{format: format, upstream_model: t.upstream_model, body: body},
-               ""
-             )
-           ),
-         {:ok, %{status: s} = r} when s in 200..299 <- Relay.open(upstream, ttfb_ms: left),
-         {:ok, bin} <- Relay.read_body(r, 1_048_576, max(left, 1)) do
+         {:ok, %{status: s, body: bin}} when s in 200..299 <-
+           Internal.request(adapter, p, attempt, "", max(left, 1)) do
       case parse(format, Usage.decode(bin)) do
         {:ok, answer} ->
           {u, _} = Usage.extract(format, bin)
@@ -142,11 +136,10 @@ defmodule Ket.AI.Satisfaction.Judge do
           {:error, :unparsable, format}
       end
     else
-      {:error, :timeout} ->
+      {:error, %Ket.Error{code: :upstream_timeout}} ->
         {:error, :timeout, format}
 
-      {:ok, %{} = r} ->
-        Relay.close(r)
+      {:ok, %{status: _}} ->
         {:error, :status, format}
 
       _ ->

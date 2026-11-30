@@ -11,8 +11,11 @@ defmodule Ket.AI.Observe.Writer do
     2. prepares the bodies on up to 4 tasks: media placeholders, redaction (`Ket.AI.Redact`, one state per
        request/response pair), zstd level 3; a side over 64 KB compressed goes to `Ket.Storage`
        (`org/prj/env/ai-bodies/yyyy/mm/air_…-req.zst`) and the row keeps its key;
-    3. inserts both tables as RowBinary. A failed insert keeps its rows for the next flush (at most `max_buffer`,
-       100,000, per table, oldest dropped).
+    3. encodes each row on its own (RowBinary): a row that does not encode (a field of the wrong type) is dropped and
+       logged with its column, telemetry `[:ket, :ai, :observe, :dropped]` reason `:invalid_row`, so one bad row
+       never costs the batch;
+    4. inserts both tables. A failed insert keeps its rows for the next flush (at most `max_buffer`, 100,000, per
+       table, oldest dropped).
 
   Pushes while the mailbox holds more than `max_queue` (10,000) messages are dropped, bodies first (more than a
   tenth): telemetry `[:ket, :ai, :observe, :dropped]` (`%{rows}`, `%{table, reason}`); the body drop is the
@@ -36,7 +39,8 @@ defmodule Ket.AI.Observe.Writer do
     ttft_ms upstream_ms body_key properties received_at retention_days key_id key_kind alias_id api_type
     ingress_format egress_format translated attempts abort_action finish_reason ket_overhead_us
     tokens_cache_write_5m tokens_cache_write_1h usage_estimated upstream_cost_micros client trace_id log_level
-    log_level_source model_kind units_audio_s_in units_audio_s_out app insured provider_cost_micros origin purpose)
+    log_level_source model_kind units_audio_s_in units_audio_s_out app insured provider_cost_micros origin purpose
+    error_message)
   @req_types [
     "UUID",
     "DateTime64(3, 'UTC')",
@@ -96,7 +100,8 @@ defmodule Ket.AI.Observe.Writer do
     "UInt8",
     "Int64",
     "LowCardinality(String)",
-    "LowCardinality(String)"
+    "LowCardinality(String)",
+    "String"
   ]
   @body_columns ~w(env_id ts request_id user_id request response request_ref response_ref response_kind redactions
     body_retention_days)
@@ -224,23 +229,34 @@ defmodule Ket.AI.Observe.Writer do
         {_, {row, _}} -> {row, nil}
       end)
 
-    reqs = Enum.reduce(prepared, st.reqs, fn {row, _}, acc -> [encode_req(row) | acc] end)
+    reqs =
+      Enum.reduce(prepared, st.reqs, fn {row, _}, acc ->
+        encoded(acc, "ai_requests", row[:request_id], @req_columns, @req_types, fn ->
+          encode_req(row)
+        end)
+      end)
 
     bodies =
       Enum.reduce(prepared, st.bodies, fn
-        {_, nil}, acc -> acc
-        {_, b}, acc -> [encode_body(b) | acc]
+        {_, nil}, acc ->
+          acc
+
+        {_, b}, acc ->
+          encoded(acc, "ai_bodies", b[:request_id], @body_columns, @body_types, fn ->
+            encode_body(b)
+          end)
       end)
 
-    {reqs, nr} = insert(st, "ai_requests", @req_columns, @req_types, reqs)
-    {bodies, nb} = insert(st, "ai_bodies", @body_columns, @body_types, bodies)
+    {reqs, nr} = insert(st, "ai_requests", @req_columns, reqs)
+    {bodies, nb} = insert(st, "ai_bodies", @body_columns, bodies)
     %{st | pending: [], n: 0, reqs: reqs, bodies: bodies, retry: nr + nb > 0}
   end
 
-  defp insert(_st, _table, _cols, _types, []), do: {[], 0}
+  defp insert(_st, _table, _cols, []), do: {[], 0}
 
-  defp insert(st, table, cols, types, rows) do
-    data = Ch.RowBinary.encode_rows(Enum.reverse(rows), types)
+  # rows are RowBinary iodata already (`encoded/6`)
+  defp insert(st, table, cols, rows) do
+    data = Enum.reverse(rows)
 
     settings =
       if table == "ai_requests", do: [input_format_binary_read_json_as_string: 1], else: []
@@ -271,6 +287,46 @@ defmodule Ket.AI.Observe.Writer do
       {kept, length(kept)}
     end
   end
+
+  # `acc` with the row of `fun` (its values) encoded, or without it when a value does not fit its column type
+  defp encoded(acc, table, id, cols, types, fun) do
+    [Ch.RowBinary.encode_row(fun.(), types) | acc]
+  rescue
+    e ->
+      Logger.error(
+        "#{table} row #{inspect(id)} dropped: #{bad_column(fun, cols, types)} does not encode " <>
+          "(#{e.__struct__ |> inspect()})"
+      )
+
+      dropped(1, table, :invalid_row)
+      acc
+  end
+
+  # the first column whose value does not encode, named with the value's kind (an atom by value): never data
+  defp bad_column(fun, cols, types) do
+    [cols, types, fun.()]
+    |> Enum.zip()
+    |> Enum.find_value("a field", fn {col, type, v} ->
+      if encodes?(v, type), do: nil, else: "column #{col} (#{type}) = #{kind(v)}"
+    end)
+  rescue
+    _ -> "a field"
+  end
+
+  defp encodes?(v, type) do
+    _ = Ch.RowBinary.encode_row([v], [type])
+    true
+  rescue
+    _ -> false
+  end
+
+  defp kind(v) when is_atom(v), do: inspect(v)
+  defp kind(v) when is_binary(v), do: "a string"
+  defp kind(v) when is_integer(v), do: "an integer"
+  defp kind(v) when is_float(v), do: "a float"
+  defp kind(v) when is_map(v), do: "a map"
+  defp kind(v) when is_list(v), do: "a list"
+  defp kind(_v), do: "a term"
 
   defp dropped(n, table, reason),
     do:
@@ -489,7 +545,8 @@ defmodule Ket.AI.Observe.Writer do
       if(Map.get(r, :insured, false), do: 1, else: 0),
       Map.get(r, :provider_cost_micros) || r.cost_micros,
       Map.get(r, :origin, "app"),
-      Map.get(r, :purpose, "")
+      Map.get(r, :purpose, ""),
+      Map.get(r, :error_message, "")
     ]
   end
 

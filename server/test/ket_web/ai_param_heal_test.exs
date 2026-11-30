@@ -1,0 +1,417 @@
+Code.require_file("../../../bench/mock-provider/lib/ket_mock_provider.ex", __DIR__)
+
+defmodule KetWeb.AIParamHealTest do
+  # Unsupported params (04 §5.3, as built): OpenAI's max_completion_tokens shape, the one-shot self-heal of a 400
+  # unsupported_parameter / unsupported_value and the learned shape, through the proxy and the agent's AgentCall;
+  # the provider's own error message in Ket errors and ai_requests.error_message; a row the ClickHouse writer cannot
+  # encode is dropped alone (the dev-server crash on route_reason :alias). Shares the AI snapshot, the health table
+  # and the spend counters: not async.
+  use Ket.RepoCase, async: false
+
+  import ExUnit.CaptureLog
+
+  alias Ket.{Actor, Keys, Ops, Tenancy}
+  alias Ket.AI.{Adapter, AgentCall, Attempt, Provider, Providers, Spend}
+  alias Ket.AI.Adapter.OpenAI
+  alias Ket.AI.Observe.Writer
+  alias Ket.QueryFixture, as: F
+  alias Ket.Tenancy.{Member, Membership}
+
+  @openai_400 ~s({"error":{"message":"Unsupported parameter: 'max_tokens' is not supported with this model. ) <>
+                ~s(Use 'max_completion_tokens' instead.","type":"invalid_request_error","param":"max_tokens",) <>
+                ~s("code":"unsupported_parameter"}})
+
+  setup_all do
+    fx = F.setup_db()
+    on_exit(fn -> F.drop(fx) end)
+    %{fx: fx}
+  end
+
+  setup %{fx: fx} do
+    previous = Application.get_env(:ket, Ket.AI)
+    Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"])
+    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    Application.put_env(:ket, Ket.AI.Spend, conn: ch)
+
+    on_exit(fn ->
+      Application.delete_env(:ket, Ket.AI.Spend)
+
+      if previous,
+        do: Application.put_env(:ket, Ket.AI, previous),
+        else: Application.delete_env(:ket, Ket.AI)
+    end)
+
+    if Process.whereis(Spend) == nil, do: start_supervised!(Spend)
+    :ok = Spend.reset()
+    start_supervised!({Writer, conn: ch, read_conn: ch, flush_ms: 3_600_000})
+
+    mock = start_supervised!({KetMock.Provider, notify: self()})
+    up = "http://127.0.0.1:#{KetMock.Provider.port(mock)}"
+
+    {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+    {:ok, env} =
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "dev",
+        name: "D",
+        kind: :development
+      })
+
+    {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
+
+    {:ok, %{row: p}} =
+      Providers.create(
+        %{org_id: org.id, project_id: prj.id},
+        %{slug: "oai", name: "OpenAI", api_type: :openai, base_url: up <> "/v1", api_key: "up"},
+        "t"
+      )
+
+    bandit =
+      start_supervised!(
+        {Bandit,
+         plug: KetWeb.PathDispatch,
+         port: 0,
+         ip: :loopback,
+         startup_log: false,
+         thousand_island_options: [shutdown_timeout: 100]}
+      )
+
+    {:ok, {_, port}} = ThousandIsland.listener_info(bandit)
+    owner = Repo.insert!(%Member{email: "o@b.c"})
+    Repo.insert!(%Membership{org_id: org.id, member_id: owner.id, role: "owner"})
+
+    %{
+      ch: ch,
+      org: org.id,
+      env: env.id,
+      provider: p.id,
+      port: port,
+      sk: sk,
+      owner: %Actor{kind: :member, id: owner.id, org_id: org.id, request_id: "r1"}
+    }
+  end
+
+  # --- the adapter --------------------------------------------------------------------------------------------------
+
+  defp provider(base_url),
+    do: %Provider{
+      id: Ket.ID.generate("prv"),
+      org_id: Ket.ID.generate("org"),
+      owner: :org,
+      slug: "openai",
+      api_type: :openai,
+      base_url: base_url
+    }
+
+  defp sent(p, body, opts \\ []) do
+    a = struct(%Attempt{format: :oa_chat, upstream_model: "gpt-6-luna", body: body}, opts)
+    {:ok, req} = OpenAI.build(p, a, "")
+    :json.decode(IO.iodata_to_binary(req.body))
+  end
+
+  test "api.openai.com gets max_completion_tokens; other servers keep the client's field unless the catalog says" do
+    official = provider("https://api.openai.com/v1")
+    assert %{"max_completion_tokens" => 50} = b = sent(official, %{"max_tokens" => 50})
+    refute Map.has_key?(b, "max_tokens")
+    assert sent(official, %{"max_completion_tokens" => 7})["max_completion_tokens"] == 7
+    refute Map.has_key?(sent(official, %{"messages" => []}), "max_completion_tokens")
+
+    generic = provider("http://vllm.local:8000/v1")
+    assert %{"max_tokens" => 50} = b = sent(generic, %{"max_tokens" => 50})
+    refute Map.has_key?(b, "max_completion_tokens")
+
+    flag = %{"max_tokens_param" => "max_completion_tokens"}
+    assert sent(generic, %{"max_tokens" => 50}, catalog: flag)["max_completion_tokens"] == 50
+
+    assert sent(official, %{"max_tokens" => 5}, catalog: %{"max_tokens_param" => "max_tokens"})[
+             "max_tokens"
+           ] == 5
+  end
+
+  test "heal/4 maps or drops a rejected param once and the shape is learned" do
+    p = provider("https://api.openai.com/v1")
+    a = %Attempt{format: :oa_chat, upstream_model: "m1", body: %{"max_completion_tokens" => 9}}
+    body = String.replace(@openai_400, "max_tokens", "max_completion_tokens")
+
+    assert {:ok, %{body: %{"max_tokens" => 9} = b},
+            "params: max_completion_tokens sent as max_tokens" <> _} =
+             Adapter.heal(p, a, 400, body)
+
+    refute Map.has_key?(b, "max_completion_tokens")
+    # learned: the next request goes out as max_tokens first
+    assert sent(p, %{"max_completion_tokens" => 3}, upstream_model: "m1")["max_tokens"] == 3
+
+    temp =
+      ~s({"error":{"message":"Unsupported value: 'temperature' does not support 0 with this model.",) <>
+        ~s("type":"invalid_request_error","param":"temperature","code":"unsupported_value"}})
+
+    a = %Attempt{
+      format: :oa_chat,
+      upstream_model: "m2",
+      body: %{"temperature" => 0, "messages" => []}
+    }
+
+    assert :error = Adapter.heal(p, %{a | strict_params: true}, 400, temp)
+    assert {:ok, %{body: b}, "params: temperature dropped" <> _} = Adapter.heal(p, a, 400, temp)
+    refute Map.has_key?(b, "temperature")
+    refute Map.has_key?(sent(p, %{"temperature" => 0}, upstream_model: "m2"), "temperature")
+
+    assert sent(p, %{"temperature" => 0}, upstream_model: "m2", strict_params: true)[
+             "temperature"
+           ] == 0
+
+    # anything else is not healed: another status, code or param, another apiType, a param the body lacks
+    assert :error = Adapter.heal(p, a, 422, temp)
+    assert :error = Adapter.heal(p, a, 400, String.replace(temp, "temperature", "seed"))
+    assert :error = Adapter.heal(%{p | api_type: :openrouter}, a, 400, temp)
+    assert :error = Adapter.heal(p, %{a | body: %{}}, 400, @openai_400)
+    assert :error = Adapter.heal(p, a, 400, "<html>bad gateway</html>")
+  end
+
+  test "upstream_failure/4 carries the provider's message, code and param, secrets scrubbed" do
+    p = %{provider("https://api.openai.com/v1") | name: "OpenAI"}
+    e = Adapter.upstream_failure(p, 400, @openai_400, "the model answered 400")
+    assert e.code == :upstream_error
+    assert e.message =~ "OpenAI: Unsupported parameter: 'max_tokens' is not supported"
+
+    assert %{
+             upstream_status: 400,
+             upstream_code: "unsupported_parameter",
+             upstream_param: "max_tokens"
+           } =
+             e.details
+
+    key =
+      ~s({"error":{"message":"bad key sk-proj-abcdefghijklmnop1234567890","code":"invalid_api_key"}})
+
+    refute Adapter.upstream_failure(p, 401, key, "x").message =~ "abcdefghijklmnop"
+    # Anthropic and Gemini envelopes; a body without one keeps the fallback
+    an =
+      ~s({"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too big"}})
+
+    assert Adapter.upstream_failure(p, 400, an, "x").details.upstream_type ==
+             "invalid_request_error"
+
+    gm = ~s({"error":{"code":400,"message":"Invalid value","status":"INVALID_ARGUMENT"}})
+    assert Adapter.upstream_failure(p, 400, gm, "x").details.upstream_code == "400"
+
+    assert Adapter.upstream_failure(p, 502, "<html/>", "the model answered 502").message ==
+             "the model answered 502"
+  end
+
+  # --- the proxy ----------------------------------------------------------------------------------------------------
+
+  defp post(c, body, headers) do
+    {:ok, conn} = Mint.HTTP.connect(:http, "127.0.0.1", c.port, mode: :passive)
+    hs = [{"content-type", "application/json"}, {"authorization", "Bearer " <> c.sk} | headers]
+
+    {:ok, conn, ref} =
+      Mint.HTTP.request(conn, "POST", "/ai/v1/chat/completions", hs, JSON.encode!(body))
+
+    collect(conn, ref, %{status: nil, headers: [], body: "", done: false})
+  end
+
+  defp collect(conn, ref, acc) do
+    {:ok, conn, responses} = Mint.HTTP.recv(conn, 0, 10_000)
+
+    acc =
+      Enum.reduce(responses, acc, fn
+        {:status, ^ref, s}, a -> %{a | status: s}
+        {:headers, ^ref, h}, a -> %{a | headers: a.headers ++ h}
+        {:data, ^ref, d}, a -> %{a | body: a.body <> d}
+        {:done, ^ref}, a -> %{a | done: true}
+        _, a -> a
+      end)
+
+    if acc.done do
+      Mint.HTTP.close(conn)
+      acc
+    else
+      collect(conn, ref, acc)
+    end
+  end
+
+  defp h(resp, name), do: for({^name, v} <- resp.headers, do: v)
+
+  defp upstream_bodies do
+    receive do
+      {:mock_request, %{body: b}} -> [:json.decode(b) | upstream_bodies()]
+    after
+      0 -> []
+    end
+  end
+
+  defp chat(c, model, extra, headers \\ []) do
+    {:ok, _} = Providers.set_direct(c.env, c.provider, model, true, :cancel)
+    body = Map.merge(%{model: "oai/" <> model, messages: [%{role: "user", content: "hi"}]}, extra)
+    post(c, body, headers)
+  end
+
+  test "the proxy heals max_tokens once with a warning, then sends the learned shape first", c do
+    r = chat(c, "gpt-6-luna;reject=max_tokens", %{max_tokens: 50})
+    assert r.status == 200, r.body
+    assert ["params: max_tokens sent as max_completion_tokens" <> _] = h(r, "ket-warning")
+    assert h(r, "ket-attempts") == ["2"]
+    assert [%{"max_tokens" => 50}, %{"max_completion_tokens" => 50} = healed] = upstream_bodies()
+    refute Map.has_key?(healed, "max_tokens")
+
+    r = chat(c, "gpt-6-luna;reject=max_tokens", %{max_tokens: 60})
+    assert r.status == 200 and h(r, "ket-warning") == []
+    assert [%{"max_completion_tokens" => 60}] = upstream_bodies()
+  end
+
+  test "strict-params keeps a rejected sampling param and the provider's 400 is logged with its message",
+       c do
+    test_pid = self()
+    handler = "param-heal-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      handler,
+      [:ket, :ai, :observe, :recorded],
+      fn _, _, meta, pid -> send(pid, {:recorded, meta}) end,
+      test_pid
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    r =
+      chat(c, "o9;reject=temperature", %{temperature: 0}, [{"ket-translation", "strict-params"}])
+
+    assert r.status == 400
+    assert r.body =~ "unsupported_value"
+    assert [%{"temperature" => 0}] = upstream_bodies()
+
+    rid = r |> h("ket-request-id") |> hd()
+    assert_receive {:recorded, %{request_id: ^rid}}, 10_000
+    :ok = Writer.flush()
+
+    {:ok, row} =
+      Ops.run("ai_requests.get", c.owner, %{"env_id" => c.env, "request_id" => rid}, conn: c.ch)
+
+    assert row.error_message =~ "OpenAI: Unsupported value: 'temperature' does not support 0"
+
+    # without strict-params the same request is healed by dropping it
+    r = chat(c, "o9;reject=temperature", %{temperature: 0})
+    assert r.status == 200
+    assert ["params: temperature dropped" <> _] = h(r, "ket-warning")
+  end
+
+  # --- the agent ----------------------------------------------------------------------------------------------------
+
+  test "the agent's model call heals, and an unhealable 400 names the provider's message", c do
+    model = "gpt-6-luna;reject=max_completion_tokens"
+    {:ok, _} = Providers.set_direct(c.env, c.provider, model, true, :cancel)
+    body = %{"messages" => [%{"role" => "user", "content" => "hi"}], "max_tokens" => 100}
+
+    assert {:ok, %{message: %{}}} =
+             AgentCall.chat(c.env, "oai/" <> model, body, %{purpose: "fast"})
+
+    assert [%{"max_completion_tokens" => 100}, %{"max_tokens" => 100}] = upstream_bodies()
+
+    model = "gpt-6-luna;reject=max_tokens,max_completion_tokens"
+    {:ok, _} = Providers.set_direct(c.env, c.provider, model, true, :cancel)
+
+    assert {:error, e} = AgentCall.chat(c.env, "oai/" <> model, body, %{purpose: "fast"})
+    assert e.code == :upstream_error
+    assert e.message =~ "OpenAI: Unsupported parameter: 'max_tokens' is not supported"
+
+    assert %{upstream_status: 400, upstream_code: "unsupported_parameter", provider: "oai"} =
+             e.details
+
+    assert length(upstream_bodies()) == 2
+  end
+
+  # --- the writer ---------------------------------------------------------------------------------------------------
+
+  defp row(c, fields) do
+    Map.merge(
+      %{
+        env_id: c.env,
+        ts: DateTime.utc_now(),
+        request_id: Ket.ID.generate("air"),
+        conversation_id: "",
+        message_id: "",
+        user_id: nil,
+        app_user_id: "",
+        key_id: nil,
+        key_kind: "",
+        provider_slug: "oai",
+        provider_id: c.provider,
+        model: "ket.agent.fast",
+        alias: "ket.agent.fast",
+        alias_id: nil,
+        upstream_model: "gpt-6-luna",
+        route_reason: "alias",
+        status: "error",
+        http_status: 400,
+        error: "upstream_error",
+        error_message: "OpenAI: Unsupported parameter: 'max_tokens'",
+        stream: false,
+        input: 0,
+        output: 0,
+        cache_read: 0,
+        cache_write_5m: 0,
+        cache_write_1h: 0,
+        reasoning: 0,
+        cost_micros: 0,
+        upstream_cost_micros: nil,
+        usage_estimated: true,
+        latency_ms: 120,
+        ttft_ms: 0,
+        upstream_ms: 0,
+        overhead_us: 0,
+        retention_days: 30,
+        api_type: "openai",
+        ingress_format: "oa_chat",
+        egress_format: "oa_chat",
+        translated: false,
+        attempts: 1,
+        abort_action: "",
+        finish_reason: "",
+        client: "",
+        trace_id: "",
+        properties: %{"agr_id" => ""},
+        log_level: "metadata",
+        log_level_source: "env",
+        body_key: "",
+        model_kind: "chat",
+        audio_s_in: 0.0,
+        audio_s_out: 0.0,
+        origin: "ket_agent",
+        purpose: "fast"
+      },
+      fields
+    )
+  end
+
+  test "a row that does not encode (route_reason :alias) is dropped alone, never the batch", c do
+    bad = row(c, %{route_reason: :alias})
+    good = row(c, %{})
+
+    log =
+      capture_log(fn ->
+        Writer.push(bad, nil)
+        Writer.push(good, nil)
+        assert :ok = Writer.flush()
+      end)
+
+    assert log =~ "ai_requests row \"#{bad.request_id}\" dropped: column route_reason"
+    assert log =~ ":alias"
+    assert Process.alive?(Process.whereis(Writer))
+
+    {:ok, env_bin} = Ket.ID.decode(c.env, "env")
+
+    ids =
+      Ch.query!(
+        c.ch,
+        "SELECT toString(uuid), route_reason, error_message FROM ai_requests WHERE env_id = {e:UUID}",
+        %{"e" => Ecto.UUID.cast!(env_bin)}
+      ).rows
+
+    {:ok, good_bin} = Ket.ID.decode(good.request_id, "air")
+    assert [[uuid, "alias", "OpenAI: Unsupported parameter: 'max_tokens'"]] = ids
+    assert {:ok, ^good_bin} = Ecto.UUID.dump(uuid)
+  end
+end

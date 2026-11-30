@@ -17,7 +17,8 @@ defmodule Ket.AI.Observe.Read do
   tokens_cache_write_1h, reasoning_tokens, cost_micros, upstream_cost_micros, usage_estimated, latency_ms, ttft_ms,
   ket_overhead_us, attempts, finish_reason, abort_action, ingress_format, egress_format, route_reason, client,
   trace_id, log_level, log_level_source, body_key, toJSONString(properties), model_kind, units_audio_s_in,
-  units_audio_s_out, app, insured, provider_cost_micros, toString(alias_id), model_alias, origin, purpose
+  units_audio_s_out, app, insured, provider_cost_micros, toString(alias_id), model_alias, origin, purpose,
+  error_message
   """
 
   @filters [
@@ -591,7 +592,8 @@ defmodule Ket.AI.Observe.Read do
            alias_id,
            alias,
            origin,
-           purpose
+           purpose,
+           error_message
          ],
          opts
        ) do
@@ -603,6 +605,7 @@ defmodule Ket.AI.Observe.Read do
       status: status,
       http_status: http,
       error_code: blank(error),
+      error_message: blank(error_message),
       requested_model: model,
       upstream_model: upstream,
       provider_id: enc("prv", prv),

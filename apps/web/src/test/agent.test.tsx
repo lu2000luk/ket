@@ -159,6 +159,22 @@ describe("agent thread", () => {
     expect(item.kind === "tool" && item.proposal?.status).toBe("expired");
   });
 
+  it("a model error keeps the provider's code and rejected param", () => {
+    const th = buildThread([
+      ev(1, "error", {
+        code: "upstream_error",
+        message: "OpenAI: Unsupported parameter: 'max_tokens' is not supported with this model.",
+        retryable: true,
+        upstream: { status: 400, code: "unsupported_parameter", param: "max_tokens" },
+      }),
+    ]);
+    const [item] = th.items;
+    expect(item.kind === "error" && item.upstream).toEqual({
+      code: "unsupported_parameter",
+      param: "max_tokens",
+    });
+  });
+
   it("page context names the entity below the env", () => {
     expect(pageContext("/acme/app/prod/insights/ins_1", "/acme/app/prod")).toEqual({
       route: "/insights/ins_1",

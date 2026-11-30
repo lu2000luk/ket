@@ -239,9 +239,9 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
                 <th className="w-9 px-3 text-start font-medium">#</th>
                 <th className="w-36 px-2 text-start font-medium">{t("ai.provider")}</th>
                 <th className="px-2 text-start font-medium">{t("ai.upstream_model")}</th>
-                <th className="w-14 px-2 text-end font-medium">{t("ai.priority")}</th>
-                <th className="w-14 px-2 text-end font-medium">{t("ai.weight")}</th>
-                <th className="w-24 px-2 text-start font-medium">{t("ai.health")}</th>
+                <th className="w-20 px-2 text-end font-medium">{t("ai.priority")}</th>
+                <th className="w-20 px-2 text-end font-medium">{t("ai.weight")}</th>
+                <th className="w-28 px-2 text-start font-medium">{t("ai.health")}</th>
                 <th className="w-10 px-2" />
               </tr>
             </thead>
@@ -312,6 +312,7 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
                                 : "warning"
                           }
                           label={t(`ai.breaker_${h.state}`)}
+                          title={t(`ai.breaker_tip_${h.state}`)}
                         />
                       ) : (
                         <span className="text-muted-foreground text-xs">{t("ai.no_traffic")}</span>
@@ -363,7 +364,7 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
         </Panel>
       </Section>
 
-      <Section title={t("ai.reliability")} description={t("ai.reliability_body")} bordered>
+      <Section title={t("ai.reliability")} bordered>
         <div className="flex flex-col gap-4 p-4">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <TextField
