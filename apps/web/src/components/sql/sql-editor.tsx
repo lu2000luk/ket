@@ -25,6 +25,8 @@ export interface SqlEditorProps {
   schema?: SqlSchema;
   error?: { line: number; column: number; message: string } | null;
   label: string;
+  /** id of the element that describes the editor (its keyboard hint), set as the textarea's aria-describedby */
+  describedBy?: string;
   onReady?(h: EditorHandle): void;
 }
 
@@ -139,6 +141,12 @@ export default function SqlEditor(props: SqlEditorProps) {
       fixedOverflowWidgets: true,
     });
     ed.current = editor;
+    // the input is a textarea, or an EditContext div where the browser supports it
+    if (props.describedBy)
+      editor
+        .getDomNode()
+        ?.querySelector("textarea, .native-edit-context")
+        ?.setAttribute("aria-describedby", props.describedBy);
     const subs: monaco.IDisposable[] = [
       editor.onDidChangeModelContent(() => {
         const model = editor.getModel();
