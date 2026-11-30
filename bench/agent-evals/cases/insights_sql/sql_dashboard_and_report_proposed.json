@@ -3,10 +3,7 @@
   "category": "prompt_to_insight",
   "op": "insights.ask",
   "agent": true,
-  "requires": [
-    "dashboards.add_tile",
-    "reports.create"
-  ],
+  "requires": ["dashboards.add_tile", "reports.create"],
   "input": {
     "question": "Put the median refund lag per signup week (custom SQL insight ins_01h455vb4pex5vsknk084sn02q) on the Growth dashboard and send it to me every Monday",
     "page_context": {
@@ -30,23 +27,7 @@
           "type": "UInt64"
         }
       ],
-      "rows": [
-        [
-          "2026-10-05",
-          4.5,
-          "12"
-        ],
-        [
-          "2026-10-12",
-          3.0,
-          "9"
-        ],
-        [
-          "2026-10-19",
-          6.0,
-          "7"
-        ]
-      ],
+      "rows": [["2026-10-05", 4.5, "12"], ["2026-10-12", 3.0, "9"], ["2026-10-19", 6.0, "7"]],
       "sql": "SELECT toStartOfWeek(s.first_signup) AS signup_week, ... FROM ket.events ...",
       "meta": {
         "query_id": "q-eval-1",
@@ -63,16 +44,8 @@
     "run": true,
     "mode": "propose",
     "run_status": "awaiting_approval",
-    "tools": [
-      "sql_query",
-      "ui_render",
-      "ops_call",
-      "ops_call"
-    ],
-    "proposals": [
-      "dashboards.add_tile",
-      "reports.create"
-    ],
+    "tools": ["sql_query", "ui_render", "ops_call", "ops_call"],
+    "proposals": ["dashboards.add_tile", "reports.create"],
     "proposal_inputs": [
       {
         "id": "dsh_01h455vb4pex5vsknk084sn02q",

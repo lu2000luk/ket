@@ -12,12 +12,7 @@
         "prop": "country"
       }
     },
-    "substitutions": [
-      [
-        "contry",
-        "country"
-      ]
-    ]
+    "substitutions": [["contry", "country"]]
   },
   "seed": {
     "events": [

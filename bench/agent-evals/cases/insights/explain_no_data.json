@@ -12,9 +12,7 @@
   "expect": {
     "fallback": true,
     "model_calls": 0,
-    "summary_contains": [
-      "No data"
-    ]
+    "summary_contains": ["No data"]
   },
   "seed": {
     "events": [

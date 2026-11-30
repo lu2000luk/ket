@@ -418,9 +418,7 @@ defmodule Ket.Agent.Run do
 
     payload =
       r
-      |> Map.take(
-        ~w(ok content summary ms result_ref stored code evidence blocks)
-      )
+      |> Map.take(~w(ok content summary ms result_ref stored code evidence blocks))
       |> Map.merge(%{"call_id" => id, "turn" => n})
 
     # 07 §5.11: a renderer's result and ui_render draw blocks under the tool card

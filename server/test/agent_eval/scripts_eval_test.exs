@@ -2,8 +2,8 @@ Code.require_file("../../../bench/mock-provider/lib/ket_mock_provider.ex", __DIR
 Code.require_file("scripts_runner.ex", __DIR__)
 
 defmodule Ket.AgentEval.ScriptsTest do
-  # The script-authoring agent evals in replay mode (07 §6, OD-72: $0, #112): one test per bench/agent-evals/cases/scripts case
-  # (the other categories run in agent_eval_test.exs, #114). The model's turns
+  # The script-authoring agent evals in replay mode (07 §6, OD-72: $0, #112): one test per
+  # bench/agent-evals/cases/scripts case (the other categories run in agent_eval_test.exs, #114). The model's turns
   # and the judge come from the case's cassette through bench/mock-provider; everything else is real: the run loop
   # through Ket's AI proxy, every tool call as the agent actor, the script build (esbuild, tsc, a local fake
   # esm.sh), tests on the sandbox workerd against events sampled from a real ClickHouse, deploys, and the held-out

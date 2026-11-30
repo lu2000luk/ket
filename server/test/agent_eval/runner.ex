@@ -53,7 +53,12 @@ defmodule Ket.AgentEval.Runner do
     [@root, "cases", "**", "*.yaml"]
     |> Path.join()
     |> Path.wildcard()
-    |> Enum.reject(&String.starts_with?(Path.relative_to(&1, Path.join(@root, "cases")), ["scripts/", "scratchpad/"]))
+    |> Enum.reject(
+      &String.starts_with?(Path.relative_to(&1, Path.join(@root, "cases")), [
+        "scripts/",
+        "scratchpad/"
+      ])
+    )
     |> Enum.sort()
     |> Enum.map(&load_case/1)
     |> Enum.filter(&EvalTask.selected?(&1["id"], only))

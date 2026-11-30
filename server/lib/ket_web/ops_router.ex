@@ -349,7 +349,8 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
-  defp sudo(conn, %{name: name}, %{"project_id" => pid} = input) when name in @sudo_env_branch_ops do
+  defp sudo(conn, %{name: name}, %{"project_id" => pid} = input)
+       when name in @sudo_env_branch_ops do
     if Enum.any?(env_branches(input), &production_slug?(pid, &1)),
       do: reauth(conn, "re-enter your password to change production"),
       else: :ok

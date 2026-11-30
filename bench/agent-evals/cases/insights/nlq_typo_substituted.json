@@ -14,12 +14,7 @@
         }
       ]
     },
-    "substitutions": [
-      [
-        "sign_up",
-        "signup"
-      ]
-    ],
+    "substitutions": [["sign_up", "signup"]],
     "repaired": false
   },
   "seed": {

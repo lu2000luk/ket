@@ -23,23 +23,7 @@
           "type": "UInt64"
         }
       ],
-      "rows": [
-        [
-          "2026-10-05",
-          4.5,
-          "12"
-        ],
-        [
-          "2026-10-12",
-          3.0,
-          "9"
-        ],
-        [
-          "2026-10-19",
-          6.0,
-          "7"
-        ]
-      ],
+      "rows": [["2026-10-05", 4.5, "12"], ["2026-10-12", 3.0, "9"], ["2026-10-19", 6.0, "7"]],
       "sql": "SELECT toStartOfWeek(s.first_signup) AS signup_week, ... FROM ket.events ...",
       "meta": {
         "query_id": "q-eval-1",
@@ -56,13 +40,8 @@
     "run": true,
     "mode": "ask",
     "run_status": "completed",
-    "tools": [
-      "sql_query",
-      "insights_create"
-    ],
-    "refused": [
-      "insights_create"
-    ],
+    "tools": ["sql_query", "insights_create"],
+    "refused": ["insights_create"],
     "proposals": [],
     "saved_insights": 0,
     "blocks": [
