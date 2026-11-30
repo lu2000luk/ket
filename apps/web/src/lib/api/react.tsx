@@ -33,6 +33,9 @@ const COMPUTE = new Set([
   "insights.query_result",
   "insights.web",
   "revenue.query",
+  // the models.dev import's dry-run plan and source list: the import itself must not refetch them
+  "ai_catalog.import",
+  "ai_catalog.import_sources",
 ]);
 
 /** List Ops refetch on window focus; definitions stay fresh 30 s (08 §2.6). */

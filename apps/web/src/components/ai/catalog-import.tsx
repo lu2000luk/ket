@@ -81,7 +81,9 @@ export function CatalogImport({ onClose }: { onClose: () => void }) {
   const plan = useOpQuery<ImportPlan>(
     "ai_catalog.import",
     { ...input, dry_run: true },
-    { enabled: !!source && !!target, retry: false },
+    // the plan stays as shown while the dialog is open (no refetch on refocus or after the import, see COMPUTE)
+    // and is dropped when it closes, so the next dialog plans afresh
+    { enabled: !!source && !!target, retry: false, staleTime: Infinity, gcTime: 0 },
   );
   const slug = providers.data?.providers.find((p) => p.id === target)?.slug ?? "";
   const run = useOpMutation<ImportPlan>("ai_catalog.import", {
@@ -125,6 +127,7 @@ export function CatalogImport({ onClose }: { onClose: () => void }) {
               <Choice
                 label={t("ai.import_target")}
                 className="w-full"
+                placeholder={t("ai.pick_provider")}
                 value={target}
                 options={(providers.data?.providers ?? []).map((p): [string, string] => [
                   p.id,
@@ -165,7 +168,7 @@ export function CatalogImport({ onClose }: { onClose: () => void }) {
             loading={run.isPending}
             onClick={() => run.mutate({ ...input, dry_run: false })}
           >
-            {t("ai.import_add_n", { n })}
+            {n === 0 ? t("ai.import_add") : t("ai.import_add_n", { n })}
           </Button>
         </DialogFooter>
       </DialogPopup>

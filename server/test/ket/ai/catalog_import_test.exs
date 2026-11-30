@@ -12,6 +12,7 @@ defmodule Ket.AI.CatalogImportTest do
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.AI.{Catalog, Providers}
   alias Ket.AI.Catalog.ModelsDev
+  alias Ket.Audit.Entry
   alias Ket.Tenancy.{Member, Membership}
 
   @fixture Path.expand("../../../../bench/fixtures/ai/models_dev.json", __DIR__)
@@ -180,12 +181,61 @@ defmodule Ket.AI.CatalogImportTest do
 
     assert length(audits()) == 2
 
+    # the audit row keeps the written ids and the replaced overrides' previous data
+    [%Entry{changes: ch}] =
+      Repo.all(
+        from(a in Entry, where: a.op == "ai_catalog.import", order_by: [desc: a.id], limit: 1)
+      )
+
+    assert ch["overwritten"] == [nil, 5]
+    assert "tencent/hy3" in Enum.at(ch["models"], 1)
+    assert %{"tencent/hy3" => %{"price_input" => 1}} = hd(ch["replaced"])
+
     # a shipped model of the anthropic provider is a conflict too
     assert {:ok, %{models: ms}} =
              run_import(c, "ant", %{"keep_prefix" => false, "dry_run" => true})
 
     assert %{status: "skip", existing: "shipped"} =
              Enum.find(ms, &(&1.upstream_model == "claude-haiku-4-5"))
+  end
+
+  test "the import needs ai:admin on the project, the sources a member of the org", c do
+    mem = Repo.insert!(%Member{email: "m#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%Membership{org_id: c.org.id, member_id: mem.id, role: "member"})
+    member = %{c.owner | id: mem.id}
+
+    assert {:error, %{code: code}} = run_import(%{c | owner: member}, "cm", %{"dry_run" => true})
+    assert code in [:forbidden, :not_found]
+
+    {:ok, other} = Tenancy.create_org(%{slug: "other", name: "Other"})
+    stranger = %{c.owner | org_id: other.id, id: "mem_nobody"}
+
+    assert {:error, %{code: code}} =
+             Ops.run("ai_catalog.import_sources", stranger, %{"org_id" => c.org.id})
+
+    assert code in [:forbidden, :not_found, :unauthorized]
+  end
+
+  test "merge: true keeps the override's other fields; long names are cut on a character boundary",
+       c do
+    {:ok, _} =
+      Catalog.override(c.prj.id, c.prv["cm"], "m1", %{"price_input" => 1, "kind" => "chat"})
+
+    assert {:ok, %{data: %{"price_input" => 1, "price_output" => 2, "kind" => "chat"}}} =
+             Ops.run("ai_catalog.override", c.owner, %{
+               "project_id" => c.prj.id,
+               "provider_id" => c.prv["cm"],
+               "upstream_model" => "m1",
+               "data" => %{"price_output" => 2},
+               "merge" => true
+             })
+
+    long = String.duplicate("é", 150)
+
+    d = ModelsDev.model(%{"name" => long})
+
+    assert byte_size(d["name"]) == 200 and String.valid?(d["name"])
+    assert {:ok, _} = Catalog.validate(d)
   end
 
   test "unknown sources, foreign providers and failures", c do

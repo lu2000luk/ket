@@ -4,12 +4,13 @@
 // Edit / Reset override (ai_catalog.override), "Add models to provider" (ai_catalog.import from models.dev) and
 // "Sync now" (ai_catalog.sync).
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, Ellipsis, Pencil, Plus, RefreshCw, RotateCcw } from "lucide-react";
+import { Download, Ellipsis, Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { kindFilter } from "@/components/ai/alias-sheet";
 import { CatalogImport } from "@/components/ai/catalog-import";
 import { ModelForm } from "@/components/ai/model-form";
 import {
+  ConfirmDelete,
   Facts,
   FieldGroup,
   KexField,
@@ -39,7 +40,11 @@ import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/catalog")({ component: CatalogPage });
 
-type Dialog = { kind: "add" } | { kind: "edit"; model: CatalogModel } | { kind: "import" };
+type Dialog =
+  | { kind: "add" }
+  | { kind: "edit"; model: CatalogModel }
+  | { kind: "remove"; model: CatalogModel }
+  | { kind: "import" };
 
 function CatalogPage() {
   const { org, project, env } = Route.useRouteContext();
@@ -205,20 +210,28 @@ function CatalogPage() {
                     <Pencil aria-hidden />
                     {t("ai.edit")}
                   </MenuItem>
-                  {m.overridden && (
-                    <MenuItem
-                      onClick={() =>
-                        reset.mutate({
-                          project_id: project.id,
-                          provider_id: m.provider_id,
-                          upstream_model: m.upstream_model,
-                          reset: true,
-                        })
-                      }
-                    >
-                      <RotateCcw aria-hidden />
-                      {t("ai.reset_override")}
+                  {m.origin === "override" ? (
+                    // declared only here: resetting deletes the model, so it asks first
+                    <MenuItem onClick={() => setDialog({ kind: "remove", model: m })}>
+                      <Trash2 aria-hidden />
+                      {t("ai.remove")}
                     </MenuItem>
+                  ) : (
+                    m.overridden && (
+                      <MenuItem
+                        onClick={() =>
+                          reset.mutate({
+                            project_id: project.id,
+                            provider_id: m.provider_id,
+                            upstream_model: m.upstream_model,
+                            reset: true,
+                          })
+                        }
+                      >
+                        <RotateCcw aria-hidden />
+                        {t("ai.reset_override")}
+                      </MenuItem>
+                    )
                   )}
                 </MenuPopup>
               </Menu>
@@ -339,6 +352,9 @@ function CatalogPage() {
         />
       )}
       {dialog?.kind === "import" && <CatalogImport onClose={() => setDialog(null)} />}
+      {dialog?.kind === "remove" && (
+        <RemoveModel model={dialog.model} onClose={() => setDialog(null)} />
+      )}
       {(dialog?.kind === "add" || dialog?.kind === "edit") && (
         <ModelForm
           key={dialog.kind === "edit" ? dialog.model.model : "add"}
@@ -347,6 +363,45 @@ function CatalogPage() {
         />
       )}
     </Page>
+  );
+}
+
+/** Removes a model declared only by the project's override (its reset deletes the whole row). */
+function RemoveModel({
+  model: m,
+  onClose,
+  onDone = onClose,
+}: {
+  model: CatalogModel;
+  onClose: () => void;
+  /** after the removal (default onClose) */
+  onDone?: () => void;
+}) {
+  const { project } = Route.useRouteContext();
+  const remove = useOpMutation("ai_catalog.override", {
+    onSuccess: () => {
+      toast.success(t("ai.override_reset", { model: m.model }));
+      onDone();
+    },
+  });
+  return (
+    <ConfirmDelete
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("ai.model_remove_title", { model: m.model })}
+      description={t("ai.model_remove_body")}
+      confirmLabel={t("ai.remove")}
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={() =>
+        remove.mutate({
+          project_id: project.id,
+          provider_id: m.provider_id,
+          upstream_model: m.upstream_model,
+          reset: true,
+        })
+      }
+    />
   );
 }
 
@@ -405,6 +460,7 @@ function ModelSheet({
     (x) => x.upstream_model === m.upstream_model,
   )?.on_client_abort;
   const [typedWhen, setWhen] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const when =
     typedWhen ?? (typeof storedPolicy === "object" && storedPolicy ? storedPolicy.when : "");
   const reset = useOpMutation("ai_catalog.override", {
@@ -434,22 +490,31 @@ function ModelSheet({
               <Pencil aria-hidden />
               {t("ai.edit")}
             </Button>
-            {m.overridden && (
-              <Button
-                type="button"
-                variant="destructive-outline"
-                loading={reset.isPending}
-                onClick={() =>
-                  reset.mutate({
-                    project_id: project.id,
-                    provider_id: m.provider_id,
-                    upstream_model: m.upstream_model,
-                    reset: true,
-                  })
-                }
-              >
-                {t("ai.reset_override")}
+            {m.origin === "override" ? (
+              <Button type="button" variant="destructive-outline" onClick={() => setRemoving(true)}>
+                {t("ai.remove")}
               </Button>
+            ) : (
+              m.overridden && (
+                <Button
+                  type="button"
+                  variant="destructive-outline"
+                  loading={reset.isPending}
+                  onClick={() =>
+                    reset.mutate({
+                      project_id: project.id,
+                      provider_id: m.provider_id,
+                      upstream_model: m.upstream_model,
+                      reset: true,
+                    })
+                  }
+                >
+                  {t("ai.reset_override")}
+                </Button>
+              )
+            )}
+            {removing && (
+              <RemoveModel model={m} onClose={() => setRemoving(false)} onDone={onClose} />
             )}
           </>
         )

@@ -14,6 +14,7 @@ export function Choice<T extends string>({
   onChange,
   disabled,
   className,
+  placeholder,
 }: {
   label: string;
   value: T | null;
@@ -21,6 +22,8 @@ export function Choice<T extends string>({
   onChange: (v: T) => void;
   disabled?: boolean;
   className?: string;
+  /** shown while nothing is picked */
+  placeholder?: string;
 }) {
   const items = options.map(([v, l]) => ({ value: v, label: l }));
   return (
@@ -31,7 +34,7 @@ export function Choice<T extends string>({
       disabled={disabled}
     >
       <SelectTrigger aria-label={label} className={className}>
-        <SelectValue />
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectPopup>
         {items.map((i) => (

@@ -492,12 +492,12 @@ defmodule Ket.AI.Catalog do
 
   @doc """
   Sets (replaces) the project's override of `(provider_id, model)` with `data` (catalog fields; `null` clears a base
-  field), or removes it with `data = nil`. The provider must be the project's or its org's. Returns
-  `{override_or_nil, previous_or_nil}`.
+  field), or removes it with `data = nil`. The provider must be the project's or its org's. `merge: true` merges
+  `data` into the existing override instead. Returns `{override_or_nil, previous_or_nil}`.
   """
-  @spec override(String.t(), String.t(), String.t(), map() | nil) ::
+  @spec override(String.t(), String.t(), String.t(), map() | nil, keyword()) ::
           {:ok, {CatalogOverride.t() | nil, CatalogOverride.t() | nil}} | {:error, Error.t()}
-  def override(project_id, provider_id, model, data) do
+  def override(project_id, provider_id, model, data, opts \\ []) do
     with {:ok, prj} <- project(project_id),
          {:ok, _} <- provider_of(prj, provider_id),
          :ok <- valid_model(model),
@@ -509,11 +509,19 @@ defmodule Ket.AI.Catalog do
           upstream_model: model
         )
 
-      result = put_override(project_id, provider_id, model, data, prev)
-      Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
-      {:ok, {result, prev}}
+      with {:ok, data} <- merged(data, prev, Keyword.get(opts, :merge, false)) do
+        result = put_override(project_id, provider_id, model, data, prev)
+        Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
+        {:ok, {result, prev}}
+      end
     end
   end
+
+  # the merged data is validated again: together the two may pass the size limit
+  defp merged(data, %CatalogOverride{data: old}, true) when is_map(data) and is_map(old),
+    do: validate(Map.merge(old, data))
+
+  defp merged(data, _prev, _merge?), do: {:ok, data}
 
   defp put_override(_project_id, _provider_id, _model, nil, prev) do
     if prev, do: Repo.delete!(prev)
@@ -561,8 +569,8 @@ defmodule Ket.AI.Catalog do
   from each id), `overwrite` (default false: a model the provider already has in the catalog is skipped),
   `dry_run` (default false: plan only). An id that repeats one already planned is skipped as `duplicate`, data that
   fails validation as `invalid`. Returns `%{added, overwritten, skipped, models: [%{upstream_model, source_model,
-  status, existing, data}]}` (`status` add | overwrite | skip | duplicate | invalid, `existing` the origin of the
-  current row or nil), sorted by id.
+  status, existing, data}], replaced}` (`status` add | overwrite | skip | duplicate | invalid, `existing` the origin
+  of the current row or nil; sorted by id; `replaced` the previous data of each override an overwrite replaced).
   """
   @spec import_models(String.t(), String.t(), map(), keyword()) ::
           {:ok, map()} | {:error, Error.t()}
@@ -577,7 +585,12 @@ defmodule Ket.AI.Catalog do
         |> Enum.map_reduce(MapSet.new(), &plan_import(&1, &2, existing, opts))
 
       planned = Enum.sort_by(planned, & &1.upstream_model)
-      unless Keyword.get(opts, :dry_run, false), do: write_import(prj, provider_id, planned)
+
+      replaced =
+        if Keyword.get(opts, :dry_run, false),
+          do: %{},
+          else: write_import(prj, provider_id, planned)
+
       count = &Enum.count(planned, fn m -> m.status in &1 end)
 
       {:ok,
@@ -585,7 +598,8 @@ defmodule Ket.AI.Catalog do
          added: count.(["add"]),
          overwritten: count.(["overwrite"]),
          skipped: count.(["skip", "duplicate", "invalid"]),
-         models: planned
+         models: planned,
+         replaced: replaced
        }}
     end
   end
@@ -624,8 +638,19 @@ defmodule Ket.AI.Catalog do
     end
   end
 
+  # returns the overrides it replaced: `%{upstream_model => previous data}` (for the audit row)
   defp write_import(prj, provider_id, planned) do
     now = DateTime.utc_now()
+    over = for %{status: "overwrite", upstream_model: m} <- planned, do: m
+
+    replaced =
+      from(o in CatalogOverride,
+        where:
+          o.project_id == ^prj.id and o.provider_id == ^provider_id and o.upstream_model in ^over,
+        select: {o.upstream_model, o.data}
+      )
+      |> Repo.all()
+      |> Map.new()
 
     rows =
       for %{status: s, upstream_model: m, data: d} <- planned, s in ["add", "overwrite"] do
@@ -648,6 +673,7 @@ defmodule Ket.AI.Catalog do
     )
 
     if rows != [], do: Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
+    replaced
   end
 
   @doc false

@@ -1,8 +1,8 @@
 // Add or edit one catalog model of a provider (04 §6.1) with ai_catalog.override: provider, upstream id, kind,
 // prices, context window and capabilities up front; the rarely set fields (name, max output, cache prices, per
-// request price, release date, any other catalog field as JSON) behind "+" chips. Editing pins the model's current
-// values plus the changes as the project's override; "Reset override" (row menu, detail sheet) returns it to its
-// source.
+// request price, release date, any other catalog field as JSON) behind "+" chips. Editing merges only the changed
+// fields into the project's override (merge: true), so the untouched ones keep following the catalog; "Reset
+// override" (row menu, detail sheet) returns it to its source.
 import { useState } from "react";
 import {
   JsonField,
@@ -26,9 +26,10 @@ import {
   microsToDollars,
   parseJson,
 } from "@/lib/ai";
-import { useOpMutation } from "@/lib/api";
+import { useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 
 // the fields this form edits; every other key of the row stays as it is (or comes from "Other fields")
 const MONEY = [
@@ -46,7 +47,7 @@ const DATE = /^\d{4}(-\d{2}){0,2}$/;
 /** Dollars typed by a person: blank is null, invalid is undefined, else micro-USD. */
 const money = (text: string) => (text.trim() === "" ? null : (dollarsToMicros(text) ?? undefined));
 
-/** The override `data` of the form: `base` (the row being edited) with the form's fields over it. */
+/** The override `data` of the form: every field for a new model; for an edit of `base` only what changed. */
 export function modelData(
   base: Record<string, unknown>,
   f: {
@@ -57,7 +58,12 @@ export function modelData(
   },
   edit: boolean,
 ): Record<string, unknown> | null {
-  const out: Record<string, unknown> = { ...base, kind: f.kind, capabilities: f.capabilities };
+  const out: Record<string, unknown> = {};
+  const put = (k: string, v: unknown) => {
+    if (!edit || JSON.stringify(v ?? null) !== JSON.stringify(base[k] ?? null)) out[k] = v;
+  };
+  put("kind", f.kind);
+  put("capabilities", f.capabilities);
   for (const k of [...MONEY, ...INTS, ...TEXTS]) {
     const text = f.values[k];
     const v = (MONEY as readonly string[]).includes(k)
@@ -70,14 +76,13 @@ export function modelData(
     if (v === undefined || (k === "release_date" && typeof v === "string" && !DATE.test(v)))
       return null;
     // a cleared field is null on an edit (clears the synced value), left out on a new model
-    if (v === null && !edit) delete out[k];
-    else out[k] = v;
+    if (v !== null || edit) put(k, v);
   }
   return { ...out, ...f.other };
 }
 
 export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: () => void }) {
-  const { project } = useEnvScope();
+  const { project, env } = useEnvScope();
   const providers = useProviders();
   const edit = !!model;
   const d = model?.data ?? {};
@@ -117,6 +122,14 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
         ? intOrNull(values[k]) === undefined
         : k === "release_date" && !DATE.test(values[k].trim()));
   const slug = providers.data?.providers.find((p) => p.id === provider)?.slug;
+  // a new model whose id already has an override: saving replaces that override
+  const typedId = useDebounced(id.trim(), 300);
+  const same = useOpQuery<{ models: CatalogModel[] }>(
+    "ai_catalog.list",
+    { env_id: env.id, provider_id: provider, q: typedId, limit: 50 },
+    { enabled: !edit && !!provider && typedId !== "", retry: false },
+  );
+  const replaces = same.data?.models.some((m) => m.upstream_model === typedId && m.overridden);
   const save = useOpMutation("ai_catalog.override", {
     onSuccess: () => {
       toast.success(t("ai.model_saved", { model: `${slug ?? ""}/${id.trim()}` }));
@@ -157,6 +170,7 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
           provider_id: provider,
           upstream_model: id.trim(),
           data,
+          ...(edit ? { merge: true } : {}),
         })
       }
     >
@@ -166,6 +180,7 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
           <Choice
             label={t("ai.provider")}
             className="w-full"
+            placeholder={t("ai.pick_provider")}
             value={provider}
             options={(providers.data?.providers ?? []).map((p): [string, string] => [p.id, p.slug])}
             onChange={setProvider}
@@ -178,6 +193,7 @@ export function ModelForm({ model, onClose }: { model?: CatalogModel; onClose: (
           onChange={setId}
           providerId={provider}
           disabled={edit}
+          hint={replaces ? t("ai.model_replaces") : undefined}
         />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

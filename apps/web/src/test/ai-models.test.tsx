@@ -137,9 +137,21 @@ describe("model helpers", () => {
       context_window: 1_048_576,
       release_date: "2026-11-16",
     });
-    expect(modelData({ price_output: 5, tokenizer: "GPT" }, f, true)).toMatchObject({
-      price_output: null,
+    // an edit sends only what changed (merged into the override), so the rest keeps following the catalog
+    const row = {
+      kind: "chat",
+      capabilities: ["tools"],
+      price_input: 80_000,
+      price_output: 5,
+      context_window: 1_048_576,
+      release_date: "2026-11-16",
       tokenizer: "GPT",
+    };
+    expect(modelData(row, f, true)).toEqual({ price_output: null });
+    expect(modelData(row, { ...f, kind: "embedding", capabilities: [] }, true)).toEqual({
+      kind: "embedding",
+      capabilities: [],
+      price_output: null,
     });
     expect(modelData({}, { ...f, values: { ...values, price_input: "abc" } }, false)).toBeNull();
     expect(modelData({}, { ...f, values: { ...values, release_date: "soon" } }, false)).toBeNull();
@@ -195,6 +207,8 @@ describe("alias targets", () => {
     expect(within(list).getByText("400K")).toBeTruthy();
     expect(within(list).queryByText("tencent/hy4-flash")).toBeNull();
     await user.keyboard("{Escape}");
+    // a field holding a model neither queries for it closed nor narrows its popup to it
+    expect(sent(a, "ai_catalog.list").some((i) => i.q === "gpt-6-luna")).toBe(false);
 
     await user.click(getByRole("button", { name: "Add target" }));
     const second = await findByLabelText("Model of target 2");
@@ -257,7 +271,7 @@ describe("/ai/catalog models", () => {
     });
   });
 
-  it("edits and resets a model from its row menu", async () => {
+  it("edits a model with only its changed fields; removing a model declared only here asks first", async () => {
     const a = api({
       "ai_providers.list": () => providers,
       "ai_catalog.list": catalog,
@@ -266,7 +280,10 @@ describe("/ai/catalog models", () => {
     const { findByRole, findByText, getByRole, user } = renderRoute(`${BASE}/catalog`, { api: a });
     await findByText("crossmodel/tencent/hy4-flash");
     await user.click(getByRole("button", { name: "Actions for crossmodel/tencent/hy4-flash" }));
-    await user.click(await findByRole("menuitem", { name: "Reset override" }));
+    await user.click(await findByRole("menuitem", { name: "Remove" }));
+    const confirm = await findByRole("alertdialog");
+    expect(sent(a, "ai_catalog.override")).toHaveLength(0);
+    await user.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(sent(a, "ai_catalog.override")[0]).toEqual({
         project_id: "prj_app",
@@ -285,11 +302,32 @@ describe("/ai/catalog models", () => {
     await user.type(output, "0.4");
     await user.click(within(sheet).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent(a, "ai_catalog.override")).toHaveLength(2));
-    expect(sent(a, "ai_catalog.override")[1]).toMatchObject({
+    expect(sent(a, "ai_catalog.override")[1]).toEqual({
+      project_id: "prj_app",
       provider_id: "prv_cm",
       upstream_model: "tencent/hy4-flash",
-      data: { kind: "chat", price_input: 80_000, price_output: 400_000, capabilities: ["tools"] },
+      data: { price_output: 400_000 },
+      merge: true,
     });
+  });
+
+  it("warns when a new model's id already has an override", async () => {
+    const a = api({
+      "ai_providers.list": () => providers,
+      "ai_catalog.list": catalog,
+    });
+    const { findByRole, findByText, getByLabelText, user } = renderRoute(`${BASE}/catalog`, {
+      api: a,
+    });
+    await user.click(await findByRole("button", { name: "Add model" }));
+    const sheet = await findByRole("dialog");
+    await user.click(within(sheet).getByRole("combobox", { name: "Provider" }));
+    await user.click(await findByRole("option", { name: "crossmodel" }));
+    await user.type(getByLabelText("Model id"), "tencent/hy4-flash");
+    await user.keyboard("{Escape}");
+    expect(
+      await findByText("Already overridden here; saving replaces that override."),
+    ).toBeTruthy();
   });
 
   it("imports a models.dev provider: dry-run preview, prefix and conflict choices, then Add", async () => {

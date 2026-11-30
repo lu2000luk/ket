@@ -264,23 +264,32 @@ defmodule Ket.Ops.AI.Catalog.Import do
              overwrite: input.on_conflict == "overwrite",
              dry_run: dry?
            ) do
+      {replaced, r} = Map.pop(r, :replaced, %{})
       out = Map.merge(r, %{source: input.source, provider_id: input.provider_id, dry_run: dry?})
-      {:ok, out, changes(input, r, dry?)}
+      {:ok, out, changes(input, r, replaced, dry?)}
     end
   end
 
   defp source(input, opts),
     do: if(opts[:source], do: {:ok, opts[:source]}, else: ModelsDev.provider(input.source))
 
-  # a dry run, or an import that wrote nothing, leaves no audit row
-  defp changes(_input, _r, true), do: :unchanged
-  defp changes(_input, %{added: 0, overwritten: 0}, _dry?), do: :unchanged
+  @audit_cap 100
 
-  defp changes(input, r, _dry?),
-    do: %{
+  # a dry run, or an import that wrote nothing, leaves no audit row
+  defp changes(_input, _r, _replaced, true), do: :unchanged
+  defp changes(_input, %{added: 0, overwritten: 0}, _replaced, _dry?), do: :unchanged
+
+  # the written ids and the overrides an overwrite replaced (their data is otherwise gone), capped
+  defp changes(input, r, replaced, _dry?) do
+    written = for %{status: s, upstream_model: m} <- r.models, s in ["add", "overwrite"], do: m
+
+    %{
       source: [nil, input.source],
       provider_id: [nil, input.provider_id],
       added: [nil, r.added],
-      overwritten: [nil, r.overwritten]
+      overwritten: [nil, r.overwritten],
+      models: [nil, Enum.take(written, @audit_cap)],
+      replaced: [replaced |> Enum.sort() |> Enum.take(@audit_cap) |> Map.new(), nil]
     }
+  end
 end

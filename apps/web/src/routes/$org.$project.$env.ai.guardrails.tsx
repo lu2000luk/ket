@@ -10,6 +10,7 @@ import {
   JsonField,
   ListField,
   ModelField,
+  ModelListField,
   ModelTextField,
   MoveButtons,
   SelectField,
@@ -327,7 +328,7 @@ function GuardrailSheet({
     startAction.startsWith("route:") ? startAction.slice(6) : "",
   );
   const [streamMode, setStreamMode] = useState<"flag" | "buffered">(g?.stream_mode ?? "flag");
-  const [models, setModels] = useState((g?.applies_to.models ?? []).join("\n"));
+  const [models, setModels] = useState<string[]>(g?.applies_to.models ?? []);
   const [keys, setKeys] = useState((g?.applies_to.keys ?? []).join("\n"));
   const [cfg, setCfg] = useState<Cfg>(() => cfgOf(g));
   const [del, setDel] = useState(false);
@@ -367,7 +368,7 @@ function GuardrailSheet({
     stage: effStage,
     action: effAction === "route" ? `route:${routeTo.trim()}` : effAction,
     config: { ...keptConfig(g, kind), ...buildConfig(kind, cfg) },
-    applies_to: clean({ models: parseIds(models), keys: parseIds(keys) }),
+    applies_to: clean({ models: parseIds(models.join("\n")), keys: parseIds(keys) }),
     ...(effStage === "post" ? { stream_mode: streamMode } : {}),
   };
 
@@ -455,7 +456,7 @@ function GuardrailSheet({
 
       <FieldGroup title={t("ai.applies_to")} description={t("ai.applies_to_body")}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <ListField
+          <ModelListField
             label={t("ai.applies_models")}
             value={models}
             onChange={setModels}

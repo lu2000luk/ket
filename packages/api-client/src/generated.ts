@@ -6657,6 +6657,8 @@ export interface Ops {
     input: {
       /** catalog fields to override (see ai_catalog.list data); null clears a field; replaces the previous override */
       data?: { [key: string]: unknown };
+      /** true merges data into the existing override (its other fields stay) instead of replacing it */
+      merge?: boolean;
       /** Project id (`prj_...`) */
       project_id: string;
       /** a provider of the project or its org (`prv_...`) */

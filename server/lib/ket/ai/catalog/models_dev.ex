@@ -71,7 +71,9 @@ defmodule Ket.AI.Catalog.ModelsDev do
         {:ok, doc}
 
       # sync off is a policy, not an outage: never serve the old copy past it
+      # an outage: the stale copy counts as fresh for another minute, so callers do not each wait on a retry
       {:error, %Error{code: :upstream_error}} when stale != nil ->
+        :persistent_term.put(@key, {now - @ttl_ms + 60_000, elem(stale, 1)})
         {:ok, elem(stale, 1)}
 
       error ->
@@ -223,7 +225,13 @@ defmodule Ket.AI.Catalog.ModelsDev do
 
   defp date(_), do: nil
 
-  defp text(v) when is_binary(v) and v != "", do: String.slice(v, 0, 200)
+  # 200 bytes (the catalog's string limit), cut on a character boundary
+  defp text(v) when is_binary(v) and v != "" do
+    if byte_size(v) <= 200,
+      do: v,
+      else: v |> binary_part(0, 200) |> String.chunk(:valid) |> hd()
+  end
+
   defp text(_), do: nil
 
   defp map(v) when is_map(v), do: v

@@ -839,6 +839,17 @@ export const AI_CONFIG_SHOTS: Shot[] = [
   },
   {
     area: "ai-config",
+    name: "catalog-remove-model",
+    route: `${base}/catalog`,
+    ops: { ...providers, "ai_catalog.list": catalog },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Actions for local-vllm/llama-3.3-70b" }).click();
+      await page.getByRole("menuitem", { name: "Remove" }).click();
+      await page.getByRole("alertdialog").waitFor();
+    },
+  },
+  {
+    area: "ai-config",
     name: "catalog-import",
     route: `${base}/catalog`,
     ops: {
@@ -886,6 +897,20 @@ export const AI_CONFIG_SHOTS: Shot[] = [
     name: "guardrails",
     route: `${base}/guardrails`,
     ops: { "ai_guardrails.list": page("guardrails", GUARDRAILS) },
+  },
+  {
+    area: "ai-config",
+    name: "guardrail-requested-models",
+    route: `${base}/guardrails`,
+    ops: { "ai_guardrails.list": page("guardrails", GUARDRAILS) },
+    play: async (page) => {
+      await page.getByRole("button", { name: "New guardrail" }).first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByLabel("Requested models 1").fill("support-chat");
+      await sheet.getByRole("button", { name: "Add model" }).click();
+      await sheet.getByLabel("Requested models 2").fill("openai/gpt-5-mini");
+      await sheet.getByLabel("Requested models 2").scrollIntoViewIfNeeded();
+    },
   },
   {
     area: "ai-config",

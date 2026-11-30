@@ -104649,7 +104649,7 @@
     "/api/v1/projects/{project_id}/ai/catalog/overrides": {
       "put": {
         "callbacks": {},
-        "description": "Sets the project's override of one provider model (04 §6.1): fields such as kind, prices, context window,\ncache_mode and capabilities, merged over the synced or shipped row (null clears a field). A model no source\nlists, e.g. on a self-hosted or custom provider, is declared this way; aliases then check its kind and\ncapabilities and the proxy prices it. reset: true removes the override.\n",
+        "description": "Sets the project's override of one provider model (04 §6.1): fields such as kind, prices, context window,\ncache_mode and capabilities, merged over the synced or shipped row (null clears a field). A model no source\nlists, e.g. on a self-hosted or custom provider, is declared this way; aliases then check its kind and\ncapabilities and the proxy prices it. reset: true removes the override; merge: true sets only the given fields\nand keeps the override's others.\n",
         "operationId": "ai_catalog.override",
         "parameters": [
           {
@@ -104675,6 +104675,13 @@
                     "additionalProperties": true,
                     "description": "catalog fields to override (see ai_catalog.list data); null clears a field; replaces the previous override",
                     "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "merge": {
+                    "default": false,
+                    "description": "true merges data into the existing override (its other fields stay) instead of replacing it",
+                    "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
                   },

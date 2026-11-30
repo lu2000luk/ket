@@ -369,6 +369,10 @@ describe("/ai/guardrails", () => {
     await user.click(await findByText("Pattern deny"));
     await user.type(within(sheet).getByLabelText(/^Patterns/), "sk-[[a-z]+");
     await user.click(within(sheet).getByRole("switch", { name: "Case insensitive" }));
+    // the requested models: one model field per name
+    await user.type(within(sheet).getByLabelText("Requested models 1"), "smart");
+    await user.click(within(sheet).getByRole("button", { name: "Add model" }));
+    await user.type(within(sheet).getByLabelText("Requested models 2"), "openai/gpt-4o");
     await user.click(within(sheet).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(sent(a, "ai_guardrails.create")).toHaveLength(1));
     expect(sent(a, "ai_guardrails.create")[0]).toEqual({
@@ -378,7 +382,7 @@ describe("/ai/guardrails", () => {
       stage: "pre",
       action: "block",
       config: { patterns: ["sk-[a-z]+"], case_insensitive: true },
-      applies_to: {},
+      applies_to: { models: ["smart", "openai/gpt-4o"] },
       enabled: true,
     });
   });

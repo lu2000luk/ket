@@ -69,6 +69,7 @@ export function ModelCombobox({
   providerId,
   placeholder,
   disabled,
+  onBlur,
   invalid,
   size,
   className,
@@ -82,14 +83,18 @@ export function ModelCombobox({
   /** an example; scoped to a provider it defaults to one of that provider's models */
   placeholder?: string;
   disabled?: boolean;
+  onBlur?: () => void;
   invalid?: boolean;
   size?: "sm" | "default";
   className?: string;
 }) {
   const { org, project, env } = useRouteContext({ from: "/$org/$project/$env" });
   const [open, setOpen] = useState(false);
+  // the value the popup opened on: until it is edited, suggest everything instead of matches of the current model
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
   const scoped = providerId !== undefined;
-  const typed = useDebounced(value.trim(), 200);
+  const debounced = useDebounced(value.trim(), 200);
+  const typed = open && debounced === openedOn ? "" : debounced;
   const providers = useOpQuery<{ providers: Provider[] }>(
     "ai_providers.list",
     { org_id: org.id, project_id: project.id, env_id: env.id, limit: 200 },
@@ -100,8 +105,8 @@ export function ModelCombobox({
     "ai_catalog.list",
     { env_id: env.id, limit: 50, ...filter },
     {
-      // scoped: also closed, so the placeholder can show one of the provider's models
-      enabled: scoped ? !!providerId : open,
+      // scoped and empty: also closed, so the placeholder can show one of the provider's models
+      enabled: scoped ? !!providerId && (open || !typed) : open,
       placeholderData: keepPreviousData,
       retry: false,
       staleTime: 60_000,
@@ -115,7 +120,7 @@ export function ModelCombobox({
   const items = suggestions(typed, scoped, catalog.data?.models ?? [], aliases.data?.aliases ?? []);
   const example =
     placeholder ??
-    (scoped && providerId && !typed ? catalog.data?.models[0]?.upstream_model : undefined);
+    (scoped && providerId && !value.trim() ? catalog.data?.models[0]?.upstream_model : undefined);
 
   return (
     <Autocomplete
@@ -126,7 +131,10 @@ export function ModelCombobox({
       onValueChange={(v) => onChange(v)}
       // nothing to suggest: no popup, the typed text stands
       open={open && items.length > 0}
-      onOpenChange={setOpen}
+      onOpenChange={(o) => {
+        setOpenedOn(o ? value.trim() : null);
+        setOpen(o);
+      }}
       openOnInputClick
       disabled={disabled}
     >
@@ -139,6 +147,7 @@ export function ModelCombobox({
         title={value || undefined}
         placeholder={example}
         autoComplete="off"
+        onBlur={onBlur}
         spellCheck={false}
       />
       <AutocompletePopup className="w-[min(32rem,var(--available-width))]">
