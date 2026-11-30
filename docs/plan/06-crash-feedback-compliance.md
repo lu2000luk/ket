@@ -57,7 +57,7 @@ Every server-side capability below (reads, workflow actions, settings, DSR, expo
 | | External tracker links (GitHub, Linear, Jira) **[added]** | v1 | |
 | | Releases, deploy markers, semver ordering | v1 | |
 | | Release health: crash-free sessions/users, adoption | v1 | |
-| | Suspect commits **[added]** | later | |
+| | Suspect commits **[added]** | v1 (R-32) | from release commits imported from a linked forge (14 §5) |
 | | Breadcrumbs (SDK ring buffer) + **last analytics events before the crash** **[added]** | v1 | Ket already has the events |
 | | **Flags active at crash time** (from flag exposures in the session) **[added]** | v1 | A differentiator |
 | | Attachments | v1 | Object storage |
@@ -368,6 +368,8 @@ As built (Milestone E, #86):
 - Lookup cache: ETS per jobs node (owned by `Ket.Crashes.Symbolizer`) instead of Cachex, same TTLs, cleared over PubSub on finalize and delete. `last_used_at` is set directly, at most hourly per artifact and node; `Ket.Crashes.Jobs.PruneArtifacts` (daily 04:13 UTC) applies the 180-day retention and removes uploads left without artifacts and uploads never finalized after a day.
 - shortcut: caches are read in place from the FS object store (`Ket.Storage.local_path/1`); `ensure_local/2` (download plus LRU in `KET_SYMCACHE_DIR`) arrives with `Ket.Storage.S3`. Reprocessing on upload (`Jobs.Reprocess`) belongs to the pipeline (#87): `Ket.Crashes.Artifacts.changed/1` broadcasts `{:art_changed, project_id}` on `ket:artifacts` for it.
 
+Forges (R-32, 14 §6): a `github`, `gitlab`, `bitbucket`, `gitea` or `forgejo` integration with `artifact_source` pulls debug files from release assets and CI artifacts by matching rules and feeds them to `artifacts.create_upload` / `ProcessArtifact` unchanged, deduped by SHA-256.
+
 Decided (formerly open)
 - Sentry CLI uploads (`sentry-cli sourcemaps upload` against Ket's URL) through an emulation of Sentry's chunk-upload API: v1, behind the Sentry compatibility flag (about 1 week). The native path stays `ket sourcemaps upload` / Op `artifacts.create_upload`, also callable from the app API.
 - Public symbol servers (Microsoft, Apple, Android NDK) for system frames: later. Until then system frames stay unsymbolicated and are excluded from grouping.
@@ -429,7 +431,7 @@ On an occurrence for a `resolved` issue:
 
 #### 2.7.3 Releases and deploys
 
-- `releases` (project-level: `version`, `first_seen_at`, `commits` later). Created implicitly on first crash or session, or explicitly by the CLI (`ket releases new`, `ket releases deploy --env production`).
+- `releases` (project-level: `version`, `first_seen_at`; commits, notes, URL and source when a forge is linked, 14 §5, R-32). Created implicitly on first crash or session, or explicitly by the CLI (`ket releases new`, `ket releases deploy --env production`).
 - `release_deploys` (env-level): deploy markers shown on charts. A release's "adoption" = share of sessions in the last 24 h.
 
 #### 2.7.4 Release health [v1]
@@ -500,6 +502,10 @@ As built (Milestone E, #88): the call site is `Ket.Crashes.Alerts`, after the is
 - Scripts can alert on their own (`utils.discordWebhook` in `crash.report`). `skipAlerts()` lets a script fully replace built-in alerts for an occurrence.
 
 As built (Milestone E, #88): `Ket.Crashes.AlertRules` validates and caches the rules (10 s per node, cleared on change); `Ket.Crashes.Alerts` evaluates them per occurrence after the `crash.report` hooks; `Ket.Crashes.Jobs.Notify` sends one action per job; `Ket.Alerts.Channels` (new context `Ket.Alerts`) holds the channel senders. Deviations: (1) frequency / users / escalation counts are one ClickHouse query per env and flush over `crash_occurrences` (`Ket.Crashes.Occurrences.alert_counts/5`: `countIf` / `uniqIf` per window, ≤ 7 days), not shard counters: exact across nodes without `Ket.Shard` non-user keys or a bootstrap, approximate only for rows still in the batcher; windows are 60..86400 s. `issue_escalating` uses the issue's average hour over the last 7 days as the baseline (≥ 5 events in the last hour and ≥ 3× the baseline). (2) Actions are inline per rule, not channel ids (no shared channel registry exists yet): `discord {url | url_secret, mention?, attach?}`, `slack {url | url_secret}` or `{token_secret, channel}` (`chat.postMessage`; no file upload), `email {to}` (SMTP via `KET_SMTP_URL`, `smtp[s]://[user:pass@]host[:port][?from=]`, STARTTLS when offered, `Ket.Alerts.SMTP`), `webhook {url | url_secret, secret?}` (Standard Webhooks signature with the named secret), `pagerduty {routing_key_secret, severity?}` (`dedup_key` = the issue id; `resolve` sent when the issue is resolved), `msteams {url | url_secret}` (Adaptive Card message); `*_secret` name project secrets, resolved when the job runs. (3) The throttle is a per-node cache in front of the Oban uniqueness, keyed per action (`[:rule_id, :issue_id, :action]`), so a failed action retries alone. (4) Digest: a rule's `digest` (`hour | day | week`) turns its email actions into one mail per window of the issues created in it (`Ket.Crashes.Jobs.Digest`, hourly cron); its other actions still fire per alert. Channels are tested against local fakes (Bandit on port 0, an in-test SMTP server), never real services.
+
+Channel registry and incidents (R-30, 12 §4): notification channels become integrations (`int_`), and a rule action may name one (`{"integration": "<name or int_ id>"}`) next to the inline actions above, which keep working. Crash rules and the new ops alert rules (`alert_rules`) share incidents (`inc_`, dedup key = the `iss_` id for crash rules), routing, quiet hours and the senders in `Ket.Alerts.Channels`, which gain ntfy, Gotify, Matrix, Mattermost, Telegram, Grafana IRM, Alertmanager, external workflows and `script_job`, plus native resolves on alert sinks. `action_interval_s` maps to the route's repeat interval and `notify_resolved` defaults to false for crash rules, so today's behaviour is unchanged.
+
+Imported crashes (R-30, 12 §10.2): a `sentry` or `glitchtip` integration pulls issues and events from sentry.io, self-hosted Sentry or GlitchTip (history, then webhooks or 2 min polling), converts each API event back to the ingest event shape and runs it through this pipeline (no symbolication: frames arrive symbolicated); one source issue = one Ket issue (fingerprint `["$import", <integration>, <issue id>]`, `external_ref` kept), occurrences dedupe on the client `event_id`, and resolve/ignore can sync back with `PUT /api/0/organizations/{org}/issues/{id}/`.
 
 ### 2.11 Clients registry
 
@@ -969,6 +975,8 @@ column (and CH `feedback.survey_id`). `$survey_response` carries `$survey_id`, `
 (`surveys:read|write`); `surveys.results` computes NPS (promoters 9-10, detractors 0-6), CSAT (% of 4-5), averages
 and choice counts in Elixir over at most 100,000 responses.
 
+Imported surveys (R-32, 14 Part B): a survey may be linked to a form on Google Forms, Typeform, Tally, Jotform, SurveyMonkey, Formbricks, LimeSurvey or Fillout (or any tool through the `form_webhook` kind); its questions map to the types above and its responses are imported as `source = 'survey'` feedback items with `metadata.import`, so results, the inbox, triage, cohorts and the `feedback.surveyResponse` hook treat them like native responses.
+
 ### 3.6 Configurable sentiment options [added, v1; owner ruling R-10]
 
 The set of sentiment/rating choices is data, not a hardcoded enum.
@@ -1334,6 +1342,8 @@ CREATE TABLE subject_suppressions (                 -- object/restrict + erasure
   PRIMARY KEY (env_id, subject_hash, kind)
 );
 ```
+
+Data request form (R-32, 14 Part C): admins publish a form (hosted page `/p/v1/dsr/…`, widget, Op `dsr_submissions.create`) whose verified submissions become requests of this pipeline; it adds the types `opt_out_sale`, `limit_sensitive`, `appeal` and `manual`, a `jurisdiction` per request with deadline defaults, and the store `app:dsr_submissions`.
 
 #### 5.6.2 The store registry
 

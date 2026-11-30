@@ -23,6 +23,9 @@ Ket is a self-hostable product-analytics and growth platform for teams that ship
 | [08-dashboard-docs-ops](08-dashboard-docs-ops.md) | TanStack Start SPA on coss ui, page map, charts, editor, public API, webhooks, docs site, self-hosting, upgrades, backups, observability, billing, SSO |
 | [09-roadmap](09-roadmap.md) | milestones M0 → v1 → v1 → later, exit criteria and perf gates, Linear epics and issues |
 | [10-decisions](10-decisions.md) | ADR log and the deduplicated list of owner decisions with recommended defaults |
+| [13-backups-and-request-analysis](13-backups-and-request-analysis.md) | Ket-made backups (scopes, the `.ketbak` format with its plaintext header, S3/R2/HF/download destinations, schedules, retention, restore, maintenance mode, `ket backup`) and request analysis (request ids, tail-sampled request traces, flamegraph views) (R-31) |
+| [12-connectors-and-integrations](12-connectors-and-integrations.md) | integrations with other tools (notifications, n8n-style script sources, OpenTelemetry, Grafana, analytics/crash imports, Cap, Uptime Kuma, Alertmanager), ops alert rules, reverse-proxy/CDN configuration (R-30) |
+| [14-forges-forms-and-data-requests](14-forges-forms-and-data-requests.md) | git forges (GitHub, GitLab, Bitbucket, Gitea, Forgejo) as release, debug-artifact and primary git sources with write-back and PR-based deploy approvals; form platforms (Google Forms, Typeform, Tally, Jotform, SurveyMonkey, Formbricks, LimeSurvey, Fillout) as survey sources; the data request form generator (R-32) |
 
 ## Feature matrix
 

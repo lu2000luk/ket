@@ -336,6 +336,7 @@ If `BEGIN WITH LABEL` + multi-table `INSERT … SELECT` is not available on the 
 | `ket admin create <email>` | today's `Ket.Release.create_admin/1` |
 | `ket analytics freeze` / `ket analytics unfreeze` / `ket analytics status` | the write freeze (§10.5) through the running node (`rpc`) |
 | `ket setup` | prints where the setup CLI is and how to run it (it needs the host's Docker, so it cannot run inside the container) |
+| `ket backup create\|list\|inspect\|verify\|restore` | Ket backups and restore, also on a stopped instance (13 §9, R-31) |
 | `ket help [command]` | usage |
 
 `Ket.CLI` starts only what a command needs (repo, analytics client, no listeners, no roles). Prompts use `Ket.CLI.Prompt` (line input, hidden input via `:io.get_password/0`, select by number or arrow keys when the terminal is a TTY, ANSI colors off when `NO_COLOR` is set or stdout is not a TTY).
@@ -418,7 +419,7 @@ Then: a plan screen (tables, source row counts, estimated size, batch size, targ
 
 ### 12.2 Commands
 
-`ket-setup` (= `install`), `ket-setup --bill <file>` (unattended install or upgrade), `ket-setup upgrade [--version X]`, `ket-setup status`, `ket-setup uninstall [--volumes]`, flags `--name <install>` (default `ket`), `--version <tag>` (default: the CLI's own version), `--dry-run` (print the docker commands), `--yes`, `--expert`.
+`ket-setup` (= `install`), `ket-setup --bill <file>` (unattended install or upgrade), `ket-setup upgrade [--version X]`, `ket-setup status`, `ket-setup uninstall [--volumes]`, `ket-setup restore [--from <url> | <file>] [--bill <file>]` (fresh install from a backup, 13 §9), flags `--name <install>` (default `ket`), `--version <tag>` (default: the CLI's own version), `--dry-run` (print the docker commands), `--yes`, `--expert`.
 
 ### 12.3 Install flow
 

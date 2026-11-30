@@ -221,6 +221,7 @@ Release adoption (Op `insights.release_adoption`): each canonical user counts on
 - DB (OD-35): bundled **DB-IP IP to City Lite** mmdb, CC BY 4.0 with attribution ([db-ip.com](https://db-ip.com/db/download/ip-to-city-lite)). Attribution goes in the repo `NOTICE`, the markdown docs (`docs/`) and the dashboard "About" page. MaxMind GeoLite2 or GeoIP2 is optional through `KET_GEOIP_DB` (the operator supplies a license key; we do not redistribute it). The docs state that DB-IP Lite is a reduced-accuracy subset at city level and point to MaxMind for operators who need better city accuracy.
 - Reader: `locus` (Erlang MMDB reader, loads into memory, auto-reload) **[verify current maintenance and lookup speed; fallback `geolix` + `geolix_adapter_mmdb2`]**. Target lookup ≤ 3 µs (§16). A measured candidate for `ket_native` (`maxminddb` crate, in-memory, no mmap) under the offload rule (R-17, 01 §11.4); it moves only if I5 misses on the reference runner.
 - Client IP comes from the socket peer. `x-forwarded-for` / `forwarded` are honored only from `KET_INGEST_TRUSTED_PROXIES` CIDRs (default: none). Cloudflare `cf-connecting-ip` is honored only if its CIDR list is configured.
+- Superseded by 12 §3 (R-30): one client-IP plug for the whole public listener, `KET_TRUSTED_PROXIES` with CDN presets (Cloudflare, Fastly, CloudFront ranges refreshed daily), per-preset dedicated headers (`CF-Connecting-IP`, `True-Client-IP`, `Fastly-Client-IP`, `CloudFront-Viewer-Address`), RFC 7239 `Forwarded`, and CDN geo headers (`cf-ipcountry`, `cf-ipcity`, `x-vercel-ip-*`, `CloudFront-Viewer-*`) taking precedence over the GeoIP file per field (`KET_GEO_SOURCE`).
 - `$ip` override is accepted only with `ket_sk_` (server SDK forwarding the end-user IP).
 - Output columns: `country_code` (ISO 3166-1 alpha-2), `region` (ISO 3166-2 subdivision name), `city`. The IP itself is **not stored** unless `env.settings.store_ip = "full" | "truncated"` (truncated = /24 IPv4, /48 IPv6).
 - DB updates: a monthly Oban job (`Ket.Ingest.Jobs.RefreshGeoIP`) downloads the DB if `KET_GEOIP_AUTO_UPDATE=true`. Air-gapped installs mount the file.
@@ -513,7 +514,7 @@ One public hostname serves ingest (`/i/v1`), computed data (`/c/v1`) and the AI 
 | `POST /i/v1/compat/posthog/{e,batch,capture,i/v0/e}` | `api_key` in body = pk | PostHog shapes (`distinct_id`, `$set`, `$anon_distinct_id`) | v1 |
 | `POST /i/v1/compat/segment/v1/{track,identify,page,screen,group,alias,batch}` | Basic auth with sk as write key | Segment spec | v1 |
 
-Crash, feedback, and survey endpoints share this edge pipeline (auth, rate limit, WAL, batchers) but are specified by their plans (§17).
+Crash, feedback, and survey endpoints share this edge pipeline (auth, rate limit, WAL, batchers) but are specified by their plans (§17). So do the OTLP endpoints `POST /otlp/v1/{traces,logs,metrics}` and the live imports from PostHog, Umami, Matomo and Plausible (12 §6.2, §9, R-30): imported events carry `source = 'import:<kind>'` and a UUIDv8 uuid from the source event id.
 
 ### 5.2 JSON batch shape
 
@@ -809,6 +810,7 @@ CREATE TABLE IF NOT EXISTS ket.events {on_cluster}
   identity_verified UInt8,                                 -- 01 §4.7; 1 for sk and verified pk traffic
   consent           UInt16,                                -- KPK consent bitmask after edge enforcement (§4.7, 06 §5.3)
   is_bot            UInt8,
+  source            LowCardinality(String) DEFAULT 'sdk',  -- 'sdk' or 'import:<kind>' for events received from another collector (12 §9.3, R-30)
   ip                IPv6 DEFAULT toIPv6('::'),             -- only if env.store_ip != 'none'
   ts_offset_ms      Int32 CODEC(T64, ZSTD(1)),
   received_at       DateTime64(3, 'UTC') CODEC(Delta(8), ZSTD(1)),

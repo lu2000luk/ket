@@ -585,6 +585,8 @@ Timeouts are default / max and apply to the sync variant.
 | `policies.target:<policy>` | `policies.policy(k).target` | each fit of the policy, for its targets of kind `script` (05 §8.6) | the fit uses the target (**always durable**) | 30 s / 15 min | retried; then the last target is kept | returns `{dims}` or `{cohort}` | v1 |
 | `policies.decide:<policy>` | `policies.policy(k).decide` | each assignment batch of ≤ 1000 users (05 §8.6) | the batch is written (**always durable**) | 30 s / 15 min | retried; then the model's choice stands | returns overrides `{userId: assignment \| null}`, validated against the candidates and caps | v1 |
 
+**External handlers (R-30, 12 §5).** A script with `runtime = 'external'` handles hooks with an n8n, Node-RED, Activepieces or Windmill workflow (or any HTTPS URL) instead of code: Ket POSTs a Standard-Webhooks-signed JSON payload with the ctx snapshot (PII masked by default) and records the call as an invocation. Only hooks no call site waits on are eligible: every `.background` variant, the always-durable families without a result (`schedules.cron:<name>`, `jobs.run:<name>`, `webhooks.receive:<name>`, `users.deleted`, `cohorts.entered:<k>`, `cohorts.left:<k>`), and `journeys.step:<jrn>:<node>` in reply mode (the JSON reply becomes `journeys.next` / `journeys.set_var`). Sync request-path and result hooks (`ai.onRequest.*`, `ai.provider.*`, `events.transform`, `crash.beforeGroup`, `flags.evaluate:<key>`, `computed.compute:<key>`, `http.route:<M> <path>`, `insights.transform:<name>`, `policies.*`, …) are refused at deploy (`invalid_input:hook_not_external`). The rule is computed from `hooks.json`; no hook family is added.
+
 Rules common to every hook:
 1. **Fan-out**: several scripts may register the same hook id in an env, at most `max_handlers` (request-path sync 3, everything else 20). Order is `priority` ascending, then script slug.
    - Sync "pick" hooks (`initialPickModel`, `onError`, `flags.evaluate`, `computed.compute`): the first defined result wins and later handlers are skipped. All handlers share one deadline.
@@ -1996,7 +1998,7 @@ CREATE TABLE scripts (
   slug          text NOT NULL,
   name          text NOT NULL,
   description   text,
-  runtime       text NOT NULL CHECK (runtime IN ('js','elixir')),
+  runtime       text NOT NULL CHECK (runtime IN ('js','elixir','external')),  -- external: a workflow URL handles eligible hooks (12 §5, R-30)
   origin        text NOT NULL CHECK (origin IN ('dashboard','cli','agent','template','git')),
   created_by    text NOT NULL,                    -- actor id
   inserted_at   timestamp(6) NOT NULL,
@@ -2306,7 +2308,7 @@ CREATE TABLE connectors (
   id            uuid PRIMARY KEY,                -- cnn_
   project_id    uuid NOT NULL REFERENCES projects(id),
   name          text NOT NULL,                   -- utils.app.db("<name>")
-  kind          text NOT NULL CHECK (kind IN ('postgres','mysql','redis','mongodb','sqlite','clickhouse','http')),
+  kind          text NOT NULL CHECK (kind IN ('postgres','mysql','redis','mongodb','sqlite','clickhouse','http','prometheus','loki','tempo')),  -- the last three are owned by integrations (12 §7.2, R-30)
   inserted_at   timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
   UNIQUE (project_id, name)
 );
@@ -2462,7 +2464,7 @@ CREATE TABLE ket.script_invocations
   deployment_id Nullable(UUID),
   hook          LowCardinality(String),
   hook_class    Enum8('sync' = 1, 'background' = 2, 'durable' = 3),
-  runtime       Enum8('js' = 1, 'elixir' = 2),
+  runtime       Enum8('js' = 1, 'elixir' = 2, 'external' = 3),   -- external: 12 §5.3 (also column external_ref String)
   trigger_id    String,                          -- evt_/air_/crs_/fbk_/job_/whk_ id or ''
   user_id       Nullable(UUID),
   status        Enum8('ok' = 1, 'error' = 2, 'timeout' = 3, 'rejected' = 4, 'shed' = 5,
@@ -2523,6 +2525,7 @@ Both are written through the standard batchers (01 §6.3), never synchronously. 
   - `ket_connectors_query_duration_seconds{kind}`
   - `ket_connectors_busy_total`
 - **Traces (v1)**: the shim records a span per bridge call `{op, start_offset_us, dur_us, status}` and returns it in the response. Elixir attaches the spans to the caller's OTel span when `KET_TELEMETRY_OTLP_ENDPOINT` is set, and stores the span summary in `script_logs` (`level=debug`, `attrs.spans`) for the dashboard waterfall. workerd's own `tracing.otlp` stays off by default (no retries, drop on full queue); operators may enable it for deep debugging.
+- **Request traces (R-31, 13 §15)**: when the invocation runs on a public request, its resolve/isolate/invoke/result/validate phases and the shim's bridge spans (connector checkout, query, decode) become spans of that request's trace, `script_invocations.request_id` records the request, and the requested `utils.trace` addition (13 §23) lets scripts add their own spans. `.background` and durable invocations link to the request instead (13 §15.4).
 - **Live tail**: PubSub `tail:<env_id>:scripts`, sampled to ≤ 200 msgs/s per viewer. Dashboard and `ket scripts logs --follow` read it via `/socket`.
 - **Script errors** are source-mapped in Elixir (stored source map; same parser as crash symbolication) before storage. Optional: also report script errors as crashes in a system project (`$script_error`).
 
@@ -2817,6 +2820,8 @@ Every **project** has one git repository served by Ket over smart HTTP: `git clo
 | `refs/heads/<other>` | free branches (features, experiments); built on push, routed to users only by `branch` flags (§21.7) | `scripts:write`; force-push allowed unless the name matches `git_repos.settings.protected` |
 | `refs/ket/deployed/<env-slug>` | read-only: the commit live in that env; equals the env branch head except while a deploy request is pending or after one was rejected | Ket only |
 
+**Forge primary (R-32, 14 §7).** A project may instead make a repository on GitHub, GitLab, Bitbucket, Gitea or Forgejo its primary: Ket keeps this same repo and these refs as a follower of the forge (every mapped branch imported through the §21.6 machinery), the branch → env mapping replaces the literal `env/<env>` names when the forge repo uses other names, and every Ket-side write (dashboard, agent, scratchpad promote, `git_commits.create`, deploys) is pushed to the forge first and lands here only when the forge accepted it. Pushes to Ket's own smart-HTTP endpoint are refused in that mode (`ng <ref> primary is <forge url>`).
+
 Branch names follow `git check-ref-format`, ≤ 100 bytes; the `env/` prefix is reserved. In the owner's wording "a script missing in that branch comes from main": here the fallback is the env's own branch, i.e. what is deployed in the env that evaluates the flag. Key grants may narrow pushes by `match.branch` (01 §4.5), e.g. `ci/*`.
 
 ### 21.2 Implementation decision
@@ -2828,7 +2833,7 @@ Branch names follow `git check-ref-format`, ≤ 100 bytes; the `env/` prefix is 
 | libgit2 / `git2-rs` NIF | GPL-2.0 with linking exception | libgit2 has no server transport | — | no |
 | gitoxide (`gix-*`, MIT/Apache-2.0) NIF | compatible | client-side protocol only | — | `gix-pack` only if pack handling misses R18 (R-17) |
 
-Why pure Elixir: repos are small (scripts ≤ 1 MB of source each), the protocol subset is small and stable (git ≥ 2.26 defaults to protocol v2 for fetch; push has no v2), and it keeps one source of truth. Fetch packs use **no deltas**: objects are stored zlib-deflated, so a pack entry is the stored bytes plus a header. The `git` binary is a CI-only dependency (`git-interop`, 01 §3.4). SSH transport and write-back to remotes are later.
+Why pure Elixir: repos are small (scripts ≤ 1 MB of source each), the protocol subset is small and stable (git ≥ 2.26 defaults to protocol v2 for fetch; push has no v2), and it keeps one source of truth. Fetch packs use **no deltas**: objects are stored zlib-deflated, so a pack entry is the stored bytes plus a header. The `git` binary is a CI-only dependency (`git-interop`, 01 §3.4). SSH transport is later (#189); write-back to a forge comes with the forge-primary mode (14 §7, R-32).
 
 ### 21.3 Data model
 
@@ -2960,7 +2965,7 @@ Promotion between envs: `git push origin env/staging:env/production` (fast-forwa
 - `Ket.Git.Client`: smart-HTTP v2 client (reuses the pack reader): `ls-refs` on the remote, then `fetch` with `deepen 1` of changed mapped branches, through `Ket.Egress` (SSRF guard; private networks allowed by default, OD-29). Auth: the token secret as Basic (`x-access-token:<t>` GitHub, `oauth2:<t>` GitLab, `<user>:<t>` Gitea; preset per host kind). HTTPS only in v1.
 - Sync (`Ket.Git.Jobs.SyncRemote`, Oban unique per remote): triggered by the remote's webhook through the incoming-webhook infrastructure `/i/v1/hooks/:whk_id` with verification presets GitHub `X-Hub-Signature-256`, GitLab `X-Gitlab-Token`, Gitea `X-Gitea-Signature`; the payload only triggers a sync, content is always fetched. Fallback polling every `poll_seconds`.
 - Import: the remote commit's subtree at `path_prefix` becomes a Ket commit on the mapped local branch (parent = local head, author from the remote commit, message `sync <url>@<sha12>: <subject>`, trailer `Ket-Remote-Sha:`), then §21.4 with actor `:system` on behalf of the link creator, whose permissions are re-checked on every sync (creator removed → link paused).
-- `auto_deploy` matters when the local branch is an env branch: `stable` deploys, `canary` deploys as a canary with auto-steps, `off` always creates a deploy request. A protected env always gets a deploy request. Mapped local branches reject direct pushes (`ng <ref> mirrored from <url>`), so they never diverge. Write-back to the remote is later.
+- `auto_deploy` matters when the local branch is an env branch: `stable` deploys, `canary` deploys as a canary with auto-steps, `off` always creates a deploy request. A protected env always gets a deploy request. Mapped local branches reject direct pushes (`ng <ref> mirrored from <url>`), so they never diverge. Write-back to the remote is the forge-primary mode of 14 §7 (R-32); a plain mirror link stays read-only.
 
 **As built (Milestone B, #161).** Migration `20261128161000_create_git_remotes`; git cannot depend on scripts, so the rows, client and import are in git (`Ket.Git.{Remote, Remotes, Client, Mirror}`) and the sync is `Ket.Scripts.GitRemotes` with the jobs `Ket.Scripts.Jobs.SyncRemote` (queue `default`, unique per link while waiting, no retries: failures go to `state`) and `Ket.Scripts.Jobs.PollRemotes` (cron `* * * * *`, queues every link whose `poll_seconds` passed since `last_sync_at`).
 - **Columns added**: `project_id`; `env_id` (the env whose value of the `auth_secret` project secret is the token and that holds the webhook endpoint; default production, since secrets and incoming webhooks are per env); `kind` (`github`/`gitlab`/`gitea`, guessed from the host: `github.com` → github, a host containing `gitlab` → gitlab, else gitea); `username` (the Basic user; presets `x-access-token`, `oauth2`, `ket` for Gitea, which should name the token owner); `canary_percent` (default 10, the `canary` percent); `enabled`; `last_sync_at`. `poll_seconds` is 0 (webhook only) or 60..86400.

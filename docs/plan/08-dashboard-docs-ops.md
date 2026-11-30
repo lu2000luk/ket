@@ -184,7 +184,7 @@ As built (Milestone B, #99): `insights.query` has no `resolution` input, so the 
 
 ### 2.5 Information architecture — page map
 
-URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segments (cannot be org slugs): `login signup logout forgot reset invite verify sso oauth device setup account admin api i f c ai mcp socket assets s docs llms.txt llms-full.txt _shell.html _health .well-known approve`. Environment switch keeps the sub-path when the resource is project-level (flags, scripts), and goes to the area index otherwise. `P` = project-level definition, `E` = environment state.
+URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segments (cannot be org slugs): `login signup logout forgot reset invite verify sso oauth device setup account admin api i f c p ai mcp socket assets s docs llms.txt llms-full.txt _shell.html _health .well-known approve`. Environment switch keeps the sub-path when the resource is project-level (flags, scripts), and goes to the area index otherwise. `P` = project-level definition, `E` = environment state.
 
 As built (Milestone B, #98): `Ket.Tenancy` rejects the reserved org slugs that are valid slugs (plus `ofrep`), the project slug `settings` (the `/:org/settings` area) and the env slug `agent` (the `/:org/:project/agent` area). The shell routes are `/login`, `/logout`, `/account/{profile,security,appearance}`, `/:org` (projects), `/:org/:project` (to the last-used env, else production, else the first; `ket:last-env`), `/:org/:project/:env` (overview from `events.volume`); nav areas whose page is not built yet resolve to a placeholder (`$org.$project.$env.$`, `$org.settings.$`), and an unknown org/project/env or one the member cannot see is the same 404. The sidebar lists only areas with Ops today and hides those the member's permissions do not cover; AI, reliability, feedback, compliance, experiments, policies, marketing and the agent join with their tracks. The env switch rule keeps the sub-path for `flags scripts configs computed behavior properties debug-artifacts settings events/definitions ai/models ai/prompts`, else goes to the area index (`events/*`, `ai/*`, `messaging/*`, `compliance/*` count two segments). The palette also lists every Op by name once the member types, opening an "Run an Op" dialog (JSON input, scope ids prefilled).
 
@@ -225,6 +225,7 @@ As built (Milestone B, #155): `/sql` is the SQL editor and the home of SQL insig
 | `/:org/settings/ai-providers` | org-level AI providers (create, edit, rotate key, delete; `ai:admin` at org scope; 04 §4.1), with the projects that override or disable each | v1 |
 | `/:org/settings/audit` | audit log explorer (filter by actor/op/resource; agent runs linked) | v1 |
 | `/:org/settings/mcp` | connected MCP clients, revoke | v1 |
+| `/:org/settings/integrations[/$integrationId]` | org-level integrations (notification channels, Grafana, OTLP sinks, automation tools): catalog, forms from each kind's schema, test, health, runs, inbound URL (12 §2.6, R-30) | v1 |
 
 As built (Milestone F, #109): `/oauth/consent` is a standalone card like `/login` (the app's name and host with how it is identified, a warning for self-registered apps, an org picker that blocks orgs whose client allowlist excludes the host, all projects or chosen environments, read-only, the scopes as sentences with the ones the member does not hold struck through) over `GET /api/v1/oauth/consent` and `POST /api/v1/oauth/decision`; `/approve/$proposalId?org=` shows the gated Op, where it runs, its arguments and dry run, the policy and expiry, with Approve/Reject and an optional note (`proposals.*`); `/:org/settings/mcp` lists connected apps (everyone's for `mcp:admin`) with revoke, the pending proposals, and the confirmation mode and client host allowlist (`mcp_settings.*`). `approve` joins the reserved first segments. The F screenshot harness (`e2e/shots.spec.ts`) is not on this branch, so these pages have Vitest coverage only.
 | `/:org/settings/webhooks` | org-level webhook endpoints (`member.*`, `project.*`, `environment.*`), delivery log, replay (OD-84) | v1 |
@@ -243,8 +244,9 @@ As built (Milestone F, #145 rest): self-service personal tokens. An Op may decla
 | `/settings/environments` | list, create, kind, retention, protection (approvals), opt-in read-only link to another env's users (OD-31) | P | v1 |
 | `/settings/clients` | clients (`server`, `web`, `ios`…) + SDK snippets | P | v1 |
 | `/settings/keys` | `pk`/`sk` keys, allowed origins, rotation, "last deprecated API call" per key (§3.2) | E | v1 |
-| `/settings/git` | repo clone URL `https://<host>/<org>/<project>.git`, branches (env branches marked protected, ahead/behind deployed), protected patterns, linked remotes (GitHub/Gitea/GitLab: URL, token secret, branch map, auto-deploy, sync status), credential help (login password unless 2FA/SSO is required, else an API key) (03 §21) | P | v1 |
+| `/settings/git` | repo clone URL `https://<host>/<org>/<project>.git`, branches (env branches marked protected, ahead/behind deployed), protected patterns, linked remotes (GitHub/Gitea/GitLab: URL, token secret, branch map, auto-deploy, sync status), credential help (login password unless 2FA/SSO is required, else an API key) (03 §21); **Source** (R-32, 14 §8): Ket-hosted or forge primary (forge integration, repository, branch → env map, write-back mode, protected-branch behaviour), migration both ways with progress | P | v1 |
 | `/deploy-requests`, `/deploy-requests/$requestId` | pending deploys from pushes, dashboard deploys, remotes and branch routing: commit, script diff, capability diff, approve/reject by a second member (03 §21.4) | E | v1 |
+| `/settings/integrations[/$integrationId]` | project/env integrations with per-env overrides: channels, n8n/Node-RED/Activepieces/Windmill, Prometheus/Loki/Tempo, analytics and crash imports (live status, cursors, backfills), Cap, Uptime Kuma, Sentry/GlitchTip; connectors listed under Databases (12 §2.6, R-30) | P | v1 |
 | `/settings/danger` | transfer, delete project/env | P | v1 |
 
 **Analytics**
@@ -271,7 +273,9 @@ As built (Milestone F, OXU-325/337): the insights area follows `apps/web/DESIGN.
 | `/groups`, `/groups/$groupId` | B2B group analytics | E | v1 |
 | `/web` | web analytics (pages, referrers, UTM, vitals) | E | v1 |
 | `/sql` | SQL editor over own data | E | v1 |
-| `/alerts`, `/alerts/$alertId` | insight alerts, digests | E | v1 |
+| `/alerts`, `/alerts/$alertId` | insight alerts, digests; tabs Rules (ops alert rules with live preview), Incidents (all sources, ack/resolve) and Settings (default routes, quiet hours) (12 §4.6, R-30) | E | v1 |
+| `/traces`, `/traces/$traceId`, `/logs` | OTLP traces list and waterfall, logs search with live mode; metrics are an insight source (12 §6.4, R-30) | E | v1 |
+| `/requests`, `/requests/$requestId` | last kept requests with filters and id lookup, Settings tab (percentage, KEX expression, TTL); flamegraph/waterfall with critical path, cached and post-response markers, links to the handlers' own records (13 §19, R-31) | E | v1 |
 | `/attribution` | UTM / attribution reports | E | v1 |
 | `/replay`, `/replay/$sessionId` | session replay | E | later |
 
@@ -286,7 +290,7 @@ As built (Milestone F, OXU-327): every page above is redesigned to `apps/web/DES
 | `/issues` | issue list (status, release, assignee, frequency sparkline) | E | v1 |
 | `/issues/$issueId` | stack trace, breadcrumbs, tags distribution, occurrences, releases, assign/resolve/ignore, linked feedback | E | v1 |
 | `/issues/$issueId/occurrences/$crashId` | single crash with full content, attachments | E | v1 |
-| `/releases`, `/releases/$releaseId` | release health, new issues, regressions | E | v1 |
+| `/releases`, `/releases/$releaseId` | release health, new issues, regressions; source badge, notes, commits and forge link for releases imported from a forge, suspect commits on new issues (14 §5, R-32) | E | v1 |
 | `/debug-artifacts` | source maps, dSYM, ProGuard uploads | P | v1 |
 | `/performance` | traces/web vitals | E | v1 |
 | `/monitors` | uptime/cron monitors | E | later |
@@ -297,7 +301,7 @@ As built (Milestone F, OXU-327): every page above is redesigned to `apps/web/DES
 | Route | Screen | Level | Tier |
 |---|---|---|---|
 | `/feedback`, `/feedback/$feedbackId` | inbox, triage, link to user/issue | E | v1 |
-| `/surveys`, `/surveys/$surveyId` | survey builder, targeting, results | E | v1 |
+| `/surveys`, `/surveys/$surveyId` | survey builder, targeting, results; Source tab: link a Google Forms/Typeform/Tally/Jotform/SurveyMonkey/Formbricks/LimeSurvey/Fillout form, question mapping, import runs, per-user link builder (14 §12, R-32) | E | v1 |
 | `/satisfaction` | satisfaction estimates vs actual feedback, by model/alias | E | v1 |
 | `/settings/registries` | platforms, device types and feedback sources: built-ins plus project entries (key, label, icon, category), unregistered values seen with one-click add (01 §4.8) | E | v1 |
 | `/settings/feedback` | widget kinds, AI triage toggle (env), and configurable sentiment options (value, label, icon, score; reorder; preview; validation per 06 §3.6) edited as the **project default**, with a per-env "override this list for <env>" toggle (whole list; clearing returns to the project default; the effective source is shown) | P+E | v1 |
@@ -371,7 +375,8 @@ As built (Milestone F, OXU-344 part 2, observability half): `/ai/requests` (ai_r
 | Route | Screen | Level | Tier |
 |---|---|---|---|
 | `/compliance/consent` | consent config, banner snippet | E | v1 |
-| `/compliance/requests` | DSR list, create delete/export, progress | E | v1 |
+| `/compliance/requests` | DSR list, create delete/export, progress; Inbox tab for data request form submissions (verify, accept, reject, ask for information) (14 §15, R-32) | E | v1 |
+| `/settings/compliance/requests` | data request forms: builder (request types, fields, verification, jurisdictions, content per locale, three-input theme, protection), server-rendered live preview, publish, Get code (14 §15, R-32) | P | v1 |
 | `/compliance/retention` | retention per data kind | E | v1 |
 | `/compliance/pii` | PII tags, hashing/dropping policy | E | v1 |
 
@@ -393,8 +398,11 @@ As built (Milestone E, OXU-229): `/compliance/consent` adds the consent proof le
 | `/admin/runtime` | workerd pool: processes (default 1, configurable, OD-74), restarts, cold loads, breaker states | v1 |
 | `/admin/clickhouse` | tables, parts, disk, slow queries (`system.query_log`), merges | v1 |
 | `/admin/storage` | object storage usage per org | v1 |
-| `/admin/backups` | last backup per component, age, restore instructions | v1 |
+| `/admin/backups` | backup plans, runs, restore wizard and maintenance mode (13 §11, R-31) | v1 |
+| `/admin/requests` | request traces of env-less requests and their settings (13 §19, R-31) | v1 |
 | `/admin/settings` | signup policy, auth providers, SMTP, default retention, feature toggles (locked rows show "set by env var") | v1 |
+| `/admin/alerts` | instance alert rules and incidents (ingest, jobs, disk, health, analytics backend) (12 §4, R-30) | v1 |
+| `/admin/network` | trusted proxies and presets, range refresh status, client IP / geo header settings, the admin's own `whoami` result (12 §3.5, R-30) | v1 |
 | `/admin/orgs` | org list, create, delete | v1 |
 | `/admin/upgrades` | current/available version, pending migrations | v1 |
 
@@ -623,7 +631,7 @@ As built (Milestone F, OXU-238): `Ket.Insights.Shares` (`share_links`, `shl_`) a
 
 - API: per actor 600 req/min burst 100 (default, instance-configurable; protects the server from runaway clients and scripts, not a quota); `ratelimit-*` headers (01 §9.4); `429 rate_limited` with `retry-after`.
   As built (Milestone B, #106): an ETS token bucket per credential (`Ket.Ingest.RateLimit.check_api/3`, 10/s refill, burst 100, split across `api` nodes), set by `config :ket, KetWeb.OpsRouter, rate: {per_second, burst}`; `ratelimit-limit` is the burst, `ratelimit-reset` the seconds until the bucket is full.
-- Errors: RFC 9457 problem+json, `type: "urn:ket:error:<code>"` (stable, no domain needed, OD-75), plus `code` and `request_id`; each code has an anchor in `docs/reference/errors.md#<code>`, generated from the `Ket.Error` code registry (§4.3).
+- Errors: RFC 9457 problem+json, `type: "urn:ket:error:<code>"` (stable, no domain needed, OD-75), plus `code` and `request_id` (the `req_` id also sent as `ket-request-id`, 13 §12); each code has an anchor in `docs/reference/errors.md#<code>`, generated from the `Ket.Error` code registry (§4.3).
 
 ### 3.5 API performance budgets
 
@@ -659,6 +667,7 @@ Why: an in-house tool (R-1) does not need a marketing-grade site; markdown has z
 docs/
 ├─ README.md                  index: one line per folder/file; source for llms.txt
 ├─ get-started/
+│  ├─ ket-as-non-collector.md keep Plausible/Umami/Matomo/PostHog/Sentry as the collector, Ket uses their data (12 §9)
 │  ├─ what-is-ket.md          concepts in one page: org → project → environment (OD-87), client, events, flags, scripts, AI proxy
 │  ├─ self-host-quickstart.md docker compose in 5 min
 │  └─ sdk/                    js.md, react.md, node.md, workers.md, python.md, go.md, kotlin-android.md, swift-ios.md
@@ -678,7 +687,10 @@ docs/
 │  ├─ compliance.md           consent, DSR, retention, PII
 │  └─ ai-native.md            MCP server, dashboard agent, permissions & audit
 ├─ guides/
-│  ├─ reverse-proxy.md        TLS and the single public hostname: path routing for /i, /f, /c, /ai (OD-86); nginx, Caddy
+│  ├─ reverse-proxy.md        TLS and the single public hostname: path routing for /i, /f, /c, /ai (OD-86); nginx, Caddy, Traefik, Cloudflare, CloudFront, Fastly, Vercel: trusted proxies, client IP and geo headers (12 §3.6)
+│  ├─ alerts.md               ops alert rules, metrics catalog, routing, quiet hours, incidents (12 §4)
+│  ├─ opentelemetry.md        sending OTLP to Ket, limits, user linking, exporting to Grafana Cloud/Tempo/Jaeger (12 §6)
+│  ├─ integrations/           one page per integration kind (12 §13)
 │  ├─ source-maps.md          CLI, Vite/webpack/esbuild plugins
 │  ├─ server-side-flags.md    local evaluation
 │  ├─ ai-sdk-base-url.md      putting Ket in front of OpenAI/Anthropic/Gemini/OpenRouter SDKs
@@ -883,6 +895,8 @@ Risks
 
 ## 7. Backups and restore
 
+R-31 (13 Part A) adds Ket-made backups: plans per scope, the `.ketbak` format, S3/R2/HF/download destinations, restore and the `ket backup` commands; the restore drill below runs on them (#124). The provider-native methods in this table stay documented for operators who want PITR or continuous replication.
+
 | Component | Method | Default schedule | RPO | RTO (10 GB app DB / 1 TB CH) | Owner of tooling |
 |---|---|---|---|---|---|
 | App DB: AlloyDB | provider automated backups + PITR | provider | ≤ 5 min | provider | operator |
@@ -919,7 +933,7 @@ Risks
 
 ### 8.2 Traces and logs
 
-- OpenTelemetry: `opentelemetry_api`, `opentelemetry`, `opentelemetry_exporter`, instrumentation for Phoenix, Bandit **[verify `opentelemetry_bandit`]**, Ecto, Oban, Finch **[verify]**. Off unless `KET_TELEMETRY_OTLP_ENDPOINT` is set.
+- OpenTelemetry: `opentelemetry_api`, `opentelemetry`, `opentelemetry_exporter`, instrumentation for Phoenix, Bandit **[verify `opentelemetry_bandit`]**, Ecto, Oban, Finch **[verify]**. Off unless `KET_TELEMETRY_OTLP_ENDPOINT` is set. Per-env OTLP export of script invocations, AI spans and script logs, and the OTLP receiver for customer telemetry, are 12 §6 (R-30, #235–#238), not this section.
 - Sampling: parent-based; default 1 % for `/api/v1`, 0.1 % for AI proxy; ingest and flag eval are **not** traced per request (batch-level spans only: batcher flush, CH insert). Errors always sampled (tail rule in collector config documented).
 - Propagation: `traceparent` into workerd `/invoke` (host worker attaches to bridge calls), outbound provider/webhook/connector calls, and CH `log_comment`.
 - Logs: JSON (01 §12) to stdout; docs show Loki/Vector/Fluent Bit configs.
