@@ -2962,14 +2962,17 @@ export interface Schemas {
     events?: Array<{
       app_version?: string | null;
       browser?: string | null;
+      browser_version?: string | null;
       city?: string | null;
       country?: string | null;
+      device_model?: string | null;
       device_type?: string | null;
       distinct_id?: string;
       event?: string;
       is_bot?: boolean;
       lib?: string | null;
       os?: string | null;
+      os_version?: string | null;
       pathname?: string | null;
       properties?: { [key: string]: unknown };
       screen_name?: string | null;
@@ -5854,14 +5857,17 @@ export interface Schemas {
     events?: Array<{
       app_version?: string | null;
       browser?: string | null;
+      browser_version?: string | null;
       city?: string | null;
       country?: string | null;
+      device_model?: string | null;
       device_type?: string | null;
       distinct_id?: string;
       event?: string;
       is_bot?: boolean;
       lib?: string | null;
       os?: string | null;
+      os_version?: string | null;
       pathname?: string | null;
       properties?: { [key: string]: unknown };
       screen_name?: string | null;

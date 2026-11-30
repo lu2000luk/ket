@@ -38,8 +38,11 @@ export interface EventRow {
   session_id: string | null;
   properties: Record<string, unknown>;
   os?: string | null;
+  os_version?: string | null;
   browser?: string | null;
+  browser_version?: string | null;
   device_type?: string | null;
+  device_model?: string | null;
   country?: string | null;
   city?: string | null;
   pathname?: string | null;

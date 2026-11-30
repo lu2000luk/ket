@@ -7,7 +7,7 @@
 import { Link } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { PanelRightOpen } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { Facts } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { StatusBadge } from "@/components/status-badge";
@@ -24,8 +24,9 @@ import {
 } from "@/components/ui/sheet";
 import { type EventRow, showValue } from "@/lib/data";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
+import { parseUa, UA_KEYS } from "@/lib/ua";
 import { cn } from "@/lib/utils";
-import { JsonView, PropList } from "./parts";
+import { CountryValue, JsonView, PropList } from "./parts";
 
 export const CONTEXT_COLUMNS = [
   "os",
@@ -287,13 +288,7 @@ export function EventSheet({
                     ),
                   ],
                   [t("events.col_session_id"), mono(e.session_id)],
-                  [t("events.col_os"), e.os],
-                  [t("events.col_browser"), e.browser],
-                  [t("events.col_device_type"), e.device_type],
-                  [t("events.col_country"), [e.city, e.country].filter(Boolean).join(", ") || null],
-                  [t("events.col_pathname"), mono(e.pathname ?? e.screen_name)],
-                  [t("events.col_app_version"), e.app_version],
-                  [t("events.col_lib"), e.lib],
+                  ...contextFacts(e),
                 ]}
               />
               <section className="flex flex-col gap-2">
@@ -326,6 +321,42 @@ export function EventSheet({
       </SheetPopup>
     </Sheet>
   );
+}
+
+const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" ") || null;
+
+/**
+ * The device, location and page facts of an event, from its stored columns, else from what its properties hold
+ * (a raw user agent parsed for display, `$geo_country`, `$lib`, ...); empty facts are left out.
+ */
+function contextFacts(e: EventRow): [string, ReactNode][] {
+  const p = e.properties ?? {};
+  const str = (k: string) => (typeof p[k] === "string" ? (p[k] as string) : null);
+  const rawUa = [...UA_KEYS].map(str).find(Boolean);
+  const ua = !e.os && !e.browser && rawUa ? parseUa(rawUa) : {};
+  const country = e.country ?? str("$geo_country") ?? str("$country");
+  const rows: [string, ReactNode][] = [
+    [t("events.col_os"), join(e.os ?? ua.os, e.os_version ?? ua.osVersion)],
+    [
+      t("events.col_browser"),
+      join(e.browser ?? ua.browser, e.browser_version ?? ua.browserVersion),
+    ],
+    [
+      t("events.col_device_type"),
+      join(
+        e.device_type ?? ua.type,
+        (e.device_model ?? ua.device) && `· ${e.device_model ?? ua.device}`,
+      ),
+    ],
+    [
+      t("events.col_country"),
+      country ? <CountryValue key="c" code={country} city={e.city} /> : null,
+    ],
+    [t("events.col_pathname"), mono(e.pathname ?? e.screen_name ?? str("$pathname"))],
+    [t("events.col_app_version"), e.app_version ?? str("$app_version")],
+    [t("events.col_lib"), e.lib ?? str("$lib") ?? str("lib")],
+  ];
+  return rows.filter(([, v]) => v != null && v !== "");
 }
 
 const mono = (v: string | null | undefined) =>

@@ -27,6 +27,36 @@ describe("/events/explore (events.list)", () => {
     );
   });
 
+  it("derives the device facts from a raw user agent, flags the country and hides empty facts", async () => {
+    const seeded = {
+      ...checkout,
+      os: null,
+      country: null,
+      properties: {
+        ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+        $geo_country: "BR",
+        device: { type: "mobile", language: "en-US" },
+        lib: "ket-js",
+      },
+    };
+    const api = dataApi({
+      "events.list": () => ({ events: [seeded], next: null }),
+      "cohorts.list": () => ({ cohorts: [], next: null }),
+    });
+    const { findByRole, user } = renderRoute(`${base}/events/explore`, { api });
+    const table = await findByRole("table", { name: "Event explorer" });
+    await user.click(within(table).getByRole("button", { name: /Details of checkout/ }));
+    const sheet = await findByRole("dialog");
+    const text = sheet.textContent ?? "";
+    expect(text).toContain("iOS 18.0");
+    expect(text).toContain("Safari 18");
+    expect(text).toContain("mobile · iPhone");
+    expect(text).toContain("Brazil");
+    expect(text).toContain("Safari 18 · iOS 18.0 · iPhone (mobile)");
+    expect(text).toContain("language: en-US");
+    expect(text).not.toContain("App version");
+  });
+
   it("shows a chosen context column and remembers it", async () => {
     const api = dataApi({
       "events.list": () => ({ events: [checkout], next: null }),

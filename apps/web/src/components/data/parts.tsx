@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { showValue } from "@/lib/data";
 import { t } from "@/lib/i18n";
+import { countryLabel, parseUa, UA_KEYS, uaLine, uaTokens } from "@/lib/ua";
 import { cn } from "@/lib/utils";
 
 export { PageHeader } from "@/components/page";
@@ -103,7 +104,7 @@ export function PropList({ props, label }: { props: Record<string, unknown>; lab
             {k}
           </dt>
           <dd className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]">
-            {showValue(props[k])}
+            <PropValue name={k} value={props[k]} />
           </dd>
         </div>
       ))}
@@ -146,5 +147,62 @@ export function Confirm({
         </AlertDialogFooter>
       </AlertDialogPopup>
     </AlertDialog>
+  );
+}
+
+/** A property value: a user agent highlighted with its parsed summary, a country code with its flag, an object
+ * as compact `key: value` lines; anything else as text. */
+// TODO(JsonInspector): objects in the shared JsonInspector (ui2/json) once it is on master
+export function PropValue({ name, value }: { name: string; value: unknown }) {
+  if (typeof value === "string" && UA_KEYS.has(name)) return <UaValue ua={value} />;
+  if (typeof value === "string" && /country/i.test(name) && /^[A-Za-z]{2}$/.test(value))
+    return <CountryValue code={value} />;
+  if (value && typeof value === "object" && !Array.isArray(value))
+    return (
+      <span className="flex flex-col">
+        {Object.entries(value).map(([k, v]) => (
+          <span key={k}>
+            <span className="text-muted-foreground">{k}: </span>
+            {showValue(v)}
+          </span>
+        ))}
+      </span>
+    );
+  return <>{showValue(value)}</>;
+}
+
+/** A user-agent string: product names, versions and the platform part in token colours, the parse under it. */
+export function UaValue({ ua }: { ua: string }) {
+  const line = uaLine(parseUa(ua));
+  return (
+    <span className="flex flex-col gap-1">
+      <span>
+        {uaTokens(ua).map((tok, i) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: tokens are positional
+            key={i}
+            className={cn(
+              tok.kind === "product" && "text-foreground",
+              tok.kind === "version" && "text-info-foreground",
+              (tok.kind === "platform" || tok.kind === "text") && "text-muted-foreground",
+            )}
+          >
+            {tok.text}
+          </span>
+        ))}
+      </span>
+      {line && <span className="font-sans text-meta text-foreground">{line}</span>}
+    </span>
+  );
+}
+
+/** A country code as flag and name, the code in the title. */
+export function CountryValue({ code, city }: { code: string; city?: string | null }) {
+  const c = countryLabel(code);
+  return (
+    <span title={code.toUpperCase()} className="font-sans">
+      {c.flag && <span aria-hidden>{c.flag} </span>}
+      {[city, c.name].filter(Boolean).join(", ")}
+    </span>
   );
 }

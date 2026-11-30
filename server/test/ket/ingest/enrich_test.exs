@@ -123,6 +123,34 @@ defmodule Ket.Ingest.EnrichTest do
       refute Map.has_key?(props, "$user_agent")
     end
 
+    test "an @ket/js-shaped event (the dev seed's) gets os, browser and device type from $user_agent" do
+      iphone =
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) " <>
+          "Version/18.0 Mobile/15E148 Safari/604.1"
+
+      ctx = %{
+        "$lib" => "web",
+        "$lib_version" => "1.0.0",
+        "$user_agent" => iphone,
+        "$locale" => "en-US"
+      }
+
+      {props, cols, _} = one(ctx, meta: [key_kind: :sk])
+
+      assert %{
+               os: "iOS",
+               os_version: "18.0",
+               browser: "Mobile Safari",
+               browser_version: "18.0",
+               device_type: "mobile",
+               lib: "web",
+               lib_version: "1.0.0",
+               locale: "en-US"
+             } = cols
+
+      assert props == %{}
+    end
+
     test "is_bot through Ket.Ingest.Bots: known bot, automation (UA or SDK flags), human" do
       assert {_, %{is_bot: 1}, _} = one(%{"$user_agent" => @googlebot})
       assert {_, %{is_bot: 1}, _} = one(%{"$user_agent" => @googlebot, "$webdriver" => true})
