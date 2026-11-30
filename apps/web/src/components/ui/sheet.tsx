@@ -1,8 +1,11 @@
-// Sheet / drawer (DESIGN.md "Lists → detail", motion rules): a Base UI dialog pinned to one edge. It slides in
-// 180 ms with --ease-out from its own edge (transform + opacity only), Esc and the backdrop close it.
+// Sheet / drawer (DESIGN.md "Lists → detail", "Drawers", motion rules): a Base UI dialog pinned to one edge. It slides
+// in 180 ms with --ease-out from its own edge (transform + opacity only), Esc and the backdrop close it. Right
+// drawers are 480 (quick look), 560 (entity edit) or 720 (JSON, diff) wide, never closer than 48 to the left edge;
+// the header is sticky and can carry prev/next (j/k) for stepping through the list it was opened from.
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { XIcon } from "lucide-react";
+import { ChevronDown, ChevronUp, XIcon } from "lucide-react";
 import type React from "react";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogBackdrop } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -13,7 +16,7 @@ export const SheetClose: typeof DialogPrimitive.Close = DialogPrimitive.Close;
 
 const SIDE = {
   right:
-    "inset-y-0 end-0 h-dvh w-[min(100vw,var(--sheet-w,28rem))] border-s data-starting-style:translate-x-8 data-ending-style:translate-x-8 rtl:data-starting-style:-translate-x-8 rtl:data-ending-style:-translate-x-8",
+    "inset-y-0 end-0 h-dvh w-[min(calc(100vw-48px),var(--sheet-w,480px))] border-s data-starting-style:translate-x-8 data-ending-style:translate-x-8 rtl:data-starting-style:-translate-x-8 rtl:data-ending-style:-translate-x-8",
   left: "inset-y-0 start-0 h-dvh w-[min(100vw,var(--sheet-w,var(--sidebar-w)))] border-e data-starting-style:-translate-x-8 data-ending-style:-translate-x-8 rtl:data-starting-style:translate-x-8 rtl:data-ending-style:translate-x-8",
   bottom:
     "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-3xl border-t data-starting-style:translate-y-8 data-ending-style:translate-y-8",
@@ -24,9 +27,12 @@ export function SheetPopup({
   className,
   children,
   showCloseButton = true,
+  size,
   ...props
 }: DialogPrimitive.Popup.Props & {
   side?: keyof typeof SIDE;
+  /** right/left drawers: sm 480, md 560, lg 720 (a `--sheet-w` style still wins) */
+  size?: "sm" | "md" | "lg";
   showCloseButton?: boolean;
 }): React.ReactElement {
   return (
@@ -36,9 +42,10 @@ export function SheetPopup({
         data-slot="sheet-popup"
         data-side={side}
         className={cn(
-          "fixed z-50 flex flex-col bg-popover text-popover-foreground shadow-dialog outline-none",
+          "fixed z-50 flex flex-col border-popover-border bg-popover text-popover-foreground outline-none",
           "transition-[translate,opacity] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-opacity",
           SIDE[side],
+          size && { sm: "[--sheet-w:480px]", md: "[--sheet-w:560px]", lg: "[--sheet-w:720px]" }[size],
           className,
         )}
         {...props}
@@ -47,8 +54,8 @@ export function SheetPopup({
         {showCloseButton && (
           <DialogPrimitive.Close
             aria-label="Close"
-            className="absolute end-3 top-3"
-            render={<Button size="icon-sm" variant="ghost" />}
+            className="absolute end-3 top-2.5 z-20"
+            render={<Button size="icon-sm" variant="ghost" shortcut="Esc" />}
           >
             <XIcon />
           </DialogPrimitive.Close>
@@ -58,13 +65,64 @@ export function SheetPopup({
   );
 }
 
-export function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
+/** Sticky 48+ header. `onPrev`/`onNext` add up/down buttons and the j/k keys (ignored while typing). */
+export function SheetHeader({
+  className,
+  children,
+  onPrev,
+  onNext,
+  ...props
+}: React.ComponentProps<"div"> & { onPrev?: () => void; onNext?: () => void }) {
+  useEffect(() => {
+    if (!onPrev && !onNext) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || el?.closest("input, textarea, select, [contenteditable]"))
+        return;
+      if (e.key === "j") onNext?.();
+      else if (e.key === "k") onPrev?.();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onPrev, onNext]);
+  const nav = onPrev || onNext;
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex flex-col gap-1 border-b px-4 py-3 pe-12", className)}
+      className={cn(
+        "sticky top-0 z-10 flex min-h-12 items-center gap-2 border-b bg-popover px-4 py-2.5 pe-12",
+        className,
+      )}
       {...props}
-    />
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">{children}</div>
+      {nav && (
+        <div className="flex shrink-0 items-center">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Previous"
+            shortcut="K"
+            aria-keyshortcuts="k"
+            disabled={!onPrev}
+            onClick={onPrev}
+          >
+            <ChevronUp aria-hidden />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Next"
+            shortcut="J"
+            aria-keyshortcuts="j"
+            disabled={!onNext}
+            onClick={onNext}
+          >
+            <ChevronDown aria-hidden />
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -78,7 +78,7 @@ export function CodeView({
                 // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
                 key={i}
                 id={`L${n}`}
-                className={cn(on && "bg-warning/15", gutter && g !== null && n > 1 && "border-t")}
+                className={cn(on && "bg-warning/16", gutter && g !== null && n > 1 && "border-t")}
               >
                 {gutter && (
                   <td className="border-r px-2 align-top font-sans text-muted-foreground">

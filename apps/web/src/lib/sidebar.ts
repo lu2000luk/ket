@@ -1,6 +1,7 @@
 // Sidebar choices kept per member in localStorage (DESIGN.md "Sidebar"): which sections are collapsed
-// (`ket:nav:sections:<member>`) and the pinned pages of a project (`ket:nav:pins:<member>:<project>`). Every
-// access is wrapped: with storage blocked the choices live in memory for this page.
+// (`ket:nav:sections:<member>`), the pinned pages of a project (`ket:nav:pins:<member>:<project>`), and the
+// dismissed agent change lines (`ket:agent:dismissed:<member>`). Every access is wrapped: with storage blocked the choices live in
+// memory for this page.
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 const memory = new Map<string, string>();
@@ -128,4 +129,37 @@ export function usePins(member: string, project: string | undefined): Pins {
     [key],
   );
   return { pins, isPinned, toggle };
+}
+
+// --- dismissed agent change lines ---------------------------------------------------------------------------------
+
+// the newest ids kept; an older dismissed change is long hidden by later edits
+const DISMISSED_MAX = 200;
+const NO_IDS: string[] = [];
+const isIds = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((x) => typeof x === "string");
+
+/**
+ * The agent change lines a member dismissed (`ket:agent:dismissed:<member>`, by the change's newest audit id, so a
+ * later agent change to the same object shows again).
+ */
+export function useDismissed(
+  member: string,
+): [isDismissed: (id: string) => boolean, dismiss: (id: string) => void] {
+  const key = `ket:agent:dismissed:${member}`;
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => get(key),
+    () => null,
+  );
+  const ids = useMemo(() => parse(raw, isIds, NO_IDS), [raw]);
+  const isDismissed = useCallback((id: string) => ids.includes(id), [ids]);
+  const dismiss = useCallback(
+    (id: string) => {
+      const now = parse(get(key), isIds, NO_IDS).filter((x) => x !== id);
+      set(key, JSON.stringify([...now, id].slice(-DISMISSED_MAX)));
+    },
+    [key],
+  );
+  return [isDismissed, dismiss];
 }

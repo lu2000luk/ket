@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { MemberAvatar } from "@/components/member-avatar";
 import { capDiff, Page, PageHeader, StatusBadge, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/$org/$project/$env/deploy-requests/$reque
 });
 
 function RequestPage() {
-  const { project, me } = Route.useRouteContext();
+  const { org, project, me } = Route.useRouteContext();
   const { requestId } = Route.useParams();
   const qc = useQueryClient();
   const q = useOpQuery<DeployRequest>("deploy_requests.get", {
@@ -82,7 +83,10 @@ function RequestPage() {
         </div>
         <div className="rounded-md border p-3">
           <dt className="text-muted-foreground text-xs">{t("requests.by")}</dt>
-          <dd className="truncate">{r.created_by}</dd>
+          <dd className="flex min-w-0 items-center gap-1.5">
+            <MemberAvatar org={org} id={r.created_by} />
+            <span className="truncate">{r.created_by}</span>
+          </dd>
         </div>
         <div className="rounded-md border p-3">
           <dt className="text-muted-foreground text-xs">{t("requests.created")}</dt>

@@ -231,7 +231,7 @@ describe("project and environment settings", () => {
       await findByRole("checkbox", { name: "Script deploys need a second member's approval" }),
     );
     const protection = (
-      await findByText("Changes that wait for a second member before they apply.")
+      await findByRole("checkbox", { name: "Script deploys need a second member's approval" })
     ).closest("section") as HTMLElement;
     await user.click(within(protection).getByRole("button", { name: "Save" }));
     await waitFor(() =>
@@ -311,7 +311,9 @@ describe("webhooks", () => {
 
     await user.click(await findByRole("button", { name: "Add endpoint" }));
     const dialog = await findByRole("dialog");
-    await user.click(within(dialog).getByRole("checkbox", { name: /flag\.updated/ }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Events" }));
+    await user.click(await findByRole("option", { name: /flag\.updated/ }));
+    await user.keyboard("{Escape}");
     await user.type(within(dialog).getByLabelText("URL"), "https://new.example.com");
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(await findByText("whsec_once")).toBeTruthy();

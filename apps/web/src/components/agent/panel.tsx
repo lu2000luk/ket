@@ -16,11 +16,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { isMac } from "@/components/shell/hotkeys";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { shortcutText } from "@/lib/actions";
 import { type AgentRun, formatMicros, pageContext, prefs } from "@/lib/agent";
 import { opQuery, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -239,21 +239,13 @@ function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
         size="icon-sm"
         variant="ghost"
         aria-label={t("agent.new")}
-        title={t("agent.new")}
         onClick={() => agent.setRunId(null)}
       >
         <Plus aria-hidden className="size-4" />
       </Button>
       <Menu>
         <MenuTrigger
-          render={
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t("agent.history")}
-              title={t("agent.history")}
-            />
-          }
+          render={<Button size="icon-sm" variant="ghost" aria-label={t("agent.history")} />}
         >
           <History aria-hidden className="size-4" />
         </MenuTrigger>
@@ -283,7 +275,6 @@ function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
           size="icon-sm"
           variant="ghost"
           aria-label={t("agent.open_page")}
-          title={t("agent.open_page")}
           render={<Link to={`${base}/agent/${agent.runId}` as "/"} />}
         >
           <Maximize2 aria-hidden className="size-4" />
@@ -293,7 +284,7 @@ function PanelHeader({ base, env }: { base: string; env: MeEnv }) {
         size="icon-sm"
         variant="ghost"
         aria-label={t("agent.close")}
-        title={`${t("agent.close")} (${isMac() ? "⌘" : "Ctrl+"}J)`}
+        shortcut="agent"
         onClick={() => agent.setOpen(false)}
       >
         <X aria-hidden className="size-4" />
@@ -341,14 +332,14 @@ export function AgentTopBar({ scope }: { scope: AgentScope }) {
         size="sm"
         variant={agent.open && !agent.embedded ? "secondary" : "outline"}
         aria-pressed={agent.open && !agent.embedded}
-        aria-keyshortcuts="Meta+J Control+J"
-        title={`${t("agent.toggle")} (${isMac() ? "⌘" : "Ctrl+"}J)`}
+        tooltip={t("agent.toggle")}
+        shortcut="agent"
         className={cn("shrink-0", (!agent.open || agent.embedded) && "text-muted-foreground")}
         onClick={() => agent.toggle(!agent.open)}
       >
         <Sparkles aria-hidden className="size-4" />
         <span className="hidden lg:inline">{t("agent.open")}</span>
-        <Kbd className="hidden lg:inline-flex">{isMac() ? "⌘J" : "Ctrl J"}</Kbd>
+        <Kbd className="hidden lg:inline-flex">{shortcutText("agent")}</Kbd>
       </Button>
     </>
   );

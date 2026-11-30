@@ -3,6 +3,7 @@
 import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal, Pause, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { Page, PageHeader } from "@/components/page";
 import { AllCapsBadge, Mono, useBase } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
@@ -164,6 +165,7 @@ function ScriptLayout() {
           { label: t("scripts.tab_invocations"), href: `${href}/invocations` },
         ]}
       />
+      {s && <AgentChangeLine type="scripts" id={s.id} />}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Outlet />
       </div>

@@ -2,8 +2,10 @@
 // (the PNG folder and the `--grep @<area>` tag) and the mocked Ops it needs, keyed by Op name like @ket/api's mock
 // server (a value or a function of the input). Unmocked Ops answer 501, so a missing fixture shows as an error
 // state in the PNG. Area agents add their routes here.
+import type { Page } from "@playwright/test";
 import { PERMISSIONS } from "../src/lib/api/ops.gen";
-import { AGENT_SHOTS } from "./agent-fixtures";
+import { cssText, PRESETS, type Triple } from "../src/lib/theme-derive";
+import { AGENT_CHANGE_SHOTS, AGENT_SHOTS } from "./agent-fixtures";
 import { AI_OBS_SHOTS } from "./ai-obs.fixtures";
 import { FLAG_SHOTS } from "./flags.fixtures";
 import { liveStream, peopleOps } from "./people.fixtures";
@@ -18,6 +20,14 @@ import { SETTINGS_SHOTS, SETTINGS_SHOTS_2, SETTINGS_SHOTS_3 } from "./shots.sett
 import { shareShots } from "./shots.shares";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
+
+/** storage for a light and a dark personal theme, as lib/theme.ts setTriple writes it */
+const themes = (light: Triple, dark: Triple): Record<string, string> => ({
+  "ket:theme:light": JSON.stringify(light),
+  "ket:theme:light:css": cssText(light),
+  "ket:theme:dark": JSON.stringify(dark),
+  "ket:theme:dark:css": cssText(dark),
+});
 
 export interface Shot {
   /** the PNG name inside the area folder */
@@ -39,6 +49,10 @@ export interface Shot {
   click?: string;
   /** then, inside that dialog: click a control by role and name, or fill a textbox by its label */
   steps?: ({ click: string; role?: "button" | "switch" } | { fill: string; value: string })[];
+  /** steps after the page settled, before the shot: open a menu, hover for a tooltip, toggle a picker */
+  play?: (page: Page) => Promise<void>;
+  /** buttons (accessible names) clicked in order once the page is loaded: open a chip, a menu */
+  clicks?: string[];
 }
 
 const env = (slug: string, kind: string) => ({
@@ -266,12 +280,78 @@ export const SHOTS: Shot[] = [
     storage: { "ket:panel:sidebar": "rail" },
     ops: { "flags.list": { flags: [], next: null } },
   },
+  {
+    // personal themes (DESIGN.md "Color" -> "Derivation"): tinted backgrounds with their own accents
+    area: "shell",
+    name: "overview-paper-midnight",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: themes(PRESETS.paper, PRESETS.midnight),
+  },
+  {
+    // the contrast input at 80
+    area: "shell",
+    name: "overview-high-contrast",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: themes(PRESETS["light-contrast"], PRESETS["dark-contrast"]),
+  },
   { area: "shell", name: "org", route: "/acme" },
+  {
+    // generated glass avatars (DESIGN.md "Avatars and entity icons")
+    area: "shell",
+    name: "org-members",
+    route: "/acme/settings/members",
+    ops: {
+      "members.list": {
+        members: [
+          {
+            id: "mem_1",
+            email: "ada@example.com",
+            name: "Ada Lovelace",
+            role: "owner",
+            grants: [],
+            disabled: false,
+            created_at: "2026-01-04T10:00:00Z",
+          },
+          {
+            id: "mem_2",
+            email: "grace@example.com",
+            name: "Grace Hopper",
+            role: "admin",
+            grants: [],
+            disabled: false,
+            created_at: "2026-03-12T10:00:00Z",
+          },
+          {
+            id: "mem_3",
+            email: "linus@example.com",
+            name: null,
+            role: "member",
+            grants: [],
+            disabled: true,
+            created_at: "2026-06-01T10:00:00Z",
+          },
+        ],
+      },
+    },
+  },
   { area: "shell", name: "account-profile", route: "/account/profile" },
   { area: "shell", name: "account-appearance", route: "/account/appearance" },
+  {
+    // a personal theme that is no preset: teal on a warm light background, amber on a green-tinted dark one
+    area: "shell",
+    name: "account-appearance-custom",
+    route: "/account/appearance",
+    storage: themes(
+      { background: [0.97, 0.012, 80], accent: [0.55, 0.12, 190], contrast: 45 },
+      { background: [0.22, 0.02, 150], accent: [0.75, 0.16, 70], contrast: 20 },
+    ),
+  },
   { area: "shell", name: "not-found", route: "/acme/nope", waitFor: "Page not found" },
   ...peopleShots(),
   ...FLAG_SHOTS,
+  ...AGENT_CHANGE_SHOTS,
   { area: "gallery", name: "components", route: "/spike/gallery" },
   ...insightShots(ME),
   ...SCRIPT_SHOTS,
@@ -286,6 +366,125 @@ export const SHOTS: Shot[] = [
   ...AGENT_SHOTS,
   ...HELPER_SHOTS,
   ...GIT_SHOTS,
+  // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
+  ...[
+    ["new-flag", ["New flag"]],
+    ["new-flag-description", ["New flag", "Add Description"]],
+    ["new-flag-permanent", ["New flag", "Add Permanent (never stale)"]],
+  ].map(([name, click]) => ({
+    area: "forms",
+    name: name as string,
+    route: "/acme/app/production/flags",
+    ops: { "flags.list": { flags: [], next: null } },
+    clicks: click as string[],
+  })),
+  {
+    area: "forms",
+    name: "new-environment",
+    route: "/acme/app/production/settings/environments",
+    ops: { "environments.list": { environments: [], next: null } },
+    clicks: ["Create environment"],
+  },
+  // --- interaction states (DESIGN.md "Product philosophy" 3): open layers grow from their trigger ----------------
+  {
+    area: "interact",
+    name: "menu-open",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Create new" }).click();
+      await page.getByRole("menu").waitFor();
+    },
+  },
+  {
+    area: "interact",
+    name: "submenu-open",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      await page.getByRole("button", { name: /^Account menu/ }).click();
+      await page.getByRole("menuitem", { name: "Presets" }).hover();
+      await page.getByRole("menuitemradio", { name: "Midnight" }).waitFor();
+    },
+  },
+  {
+    area: "interact",
+    name: "tooltip",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Collapse sidebar" }).hover();
+      await page.locator("[data-slot=tooltip-popup]").waitFor();
+    },
+  },
+  {
+    area: "interact",
+    name: "sidebar-edge-hover",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      const edge = page.getByRole("separator", { name: "Resize sidebar" });
+      const box = await edge.boundingBox();
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + 160);
+      await page.locator("[data-slot=tooltip-popup]").waitFor();
+    },
+  },
+  {
+    area: "interact",
+    name: "autocomplete-open",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      await page.keyboard.press("Control+K");
+      await page.getByText("Run an Op…").click();
+      await page.getByRole("combobox", { name: "Op" }).fill("flags.");
+      await page.locator("[data-slot=autocomplete-popup]").waitFor();
+    },
+  },
+  ...(["before", "after", "reopened"] as const).map(
+    (step): Shot => ({
+      area: "interact",
+      name: `picker-${step}`,
+      route: "/acme/app/production/webhooks",
+      waitFor: "Add endpoint",
+      ops: {
+        "webhooks.list": empty("endpoints"),
+        "incoming_webhooks.list": empty("endpoints"),
+        "webhooks.event_types": {
+          event_types: [
+            ["flag.created", "A flag was created."],
+            ["flag.updated", "A flag changed."],
+            ["flag.deleted", "A flag was deleted."],
+            ["script.deployed", "A script version went live."],
+            ["issue.created", "A new crash issue."],
+            [
+              "issue.regressed",
+              "A resolved issue came back: a new event matched its fingerprint after it was resolved, so it reopened and its alert rules ran again with the regression flag set.",
+            ],
+          ].map(([type, description]) => ({ type, description, subscribable: true })),
+        },
+      },
+      play: async (page) => {
+        await page.getByRole("button", { name: "Add endpoint" }).click();
+        const picker = page.getByRole("combobox", { name: "Events" });
+        await picker.click();
+        if (step === "before") return;
+        // toggle two rows low in the list: they keep their place while the picker is open
+        await page.getByRole("option", { name: /script\.deployed/ }).click();
+        await page.getByRole("option", { name: /issue\.regressed/ }).click();
+        if (step === "after") return;
+        await page.keyboard.press("Escape");
+        await page.getByRole("listbox").waitFor({ state: "detached" });
+        await picker.click();
+        await page.getByRole("listbox").waitFor();
+      },
+    }),
+  ),
 ];
 
 /** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */

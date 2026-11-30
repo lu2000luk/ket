@@ -99,11 +99,7 @@ function Overview() {
 
   return (
     <Page>
-      <PageHeader
-        title={t("overview.title", { env: env.name })}
-        description={project.name}
-        actions={<TimeRangePicker />}
-      />
+      <PageHeader title={t("overview.title", { env: env.name })} actions={<TimeRangePicker />} />
       {events || ai ? (
         <Metrics
           envId={env.id}
@@ -296,7 +292,6 @@ function Metrics({
           <EmptyState
             variant="first-run"
             title={t("overview.no_data")}
-            description={t("overview.no_data_body")}
             action={
               selected.id === "events" ? (
                 <Button
@@ -313,7 +308,6 @@ function Metrics({
           <ChartFrame
             label={t("overview.chart", { metric: selected.label })}
             title={selected.label}
-            description={t("overview.chart_body")}
             timeZone={timeZone}
             summary={t("overview.chart_summary", {
               metric: selected.label,
@@ -414,13 +408,7 @@ function TopEvents({
           rows={q.data ? (q.data.rows ?? []).slice(0, 10) : undefined}
           rowKey={(r) => r.event}
           loading={q.isPending}
-          empty={
-            <EmptyState
-              variant="first-run"
-              title={t("overview.no_events")}
-              description={t("overview.no_events_body")}
-            />
-          }
+          empty={<EmptyState variant="first-run" title={t("overview.no_events")} />}
         />
       )}
     </Section>
@@ -498,7 +486,7 @@ function RecentActivity({ orgId, projectId }: { orgId: string; projectId: string
     limit: 8,
   });
   return (
-    <Section title={t("overview.activity")} description={t("overview.activity_body")}>
+    <Section title={t("overview.activity")}>
       <Panel>
         {q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="m-3" />

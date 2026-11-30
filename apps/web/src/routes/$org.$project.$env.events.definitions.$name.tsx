@@ -6,6 +6,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { EventTable } from "@/components/data/event-table";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import {
   Delayed,
@@ -194,11 +195,6 @@ function DefinitionForm({
             </FieldLabel>
             <Textarea name="description" rows={3} defaultValue={def.description ?? ""} />
           </Field>
-          <Field>
-            <FieldLabel>{t("defs.tags")}</FieldLabel>
-            <Input name="tags" defaultValue={(def.tags ?? []).join(", ")} />
-            <FieldDescription>{t("def.tags_help")}</FieldDescription>
-          </Field>
           <Label className="flex items-start gap-2 font-normal text-body">
             <Switch
               checked={verified}
@@ -207,10 +203,29 @@ function DefinitionForm({
             />
             <span className="text-muted-foreground">{t("def.verified_help")}</span>
           </Label>
-          <Label className="flex items-start gap-2 font-normal text-body">
-            <Switch checked={hidden} onCheckedChange={setHidden} aria-label={t("defs.hidden")} />
-            <span className="text-muted-foreground">{t("def.hidden_help")}</span>
-          </Label>
+          <OptionalFields>
+            <OptionalField label={t("defs.tags")} set={(def.tags ?? []).length > 0}>
+              <Field>
+                <FieldLabel>{t("defs.tags")}</FieldLabel>
+                <Input name="tags" defaultValue={(def.tags ?? []).join(", ")} />
+                <FieldDescription>{t("def.tags_help")}</FieldDescription>
+              </Field>
+            </OptionalField>
+            <OptionalField
+              label={t("def.hidden")}
+              set={!!def.hidden}
+              onOpen={() => setHidden(true)}
+            >
+              <Label className="flex items-start gap-2 font-normal text-body">
+                <Switch
+                  checked={hidden}
+                  onCheckedChange={setHidden}
+                  aria-label={t("defs.hidden")}
+                />
+                <span className="text-muted-foreground">{t("def.hidden_help")}</span>
+              </Label>
+            </OptionalField>
+          </OptionalFields>
         </fieldset>
         {error && (
           <p role="alert" className="text-body text-destructive-foreground">

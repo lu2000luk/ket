@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { ariaKeys, shortcutText } from "@/lib/actions";
 import type { AgentEvent } from "@/lib/agent";
 import { ApiError, useApi } from "@/lib/api";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
@@ -420,8 +421,8 @@ export function Scratchpad({
               size="sm"
               onClick={() => void run()}
               disabled={!allowed || timeoutBad || !parsedArgs.ok || !source.trim()}
-              aria-keyshortcuts="Meta+Enter Control+Enter"
-              title={`${isMac() ? "⌘" : "Ctrl"}+Enter`}
+              aria-keyshortcuts={ariaKeys("run")}
+              title={shortcutText("run")}
             >
               <Play aria-hidden />
               {t("scratch.run")}

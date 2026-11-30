@@ -91,7 +91,6 @@ function ArtifactsPage() {
     <Page>
       <PageHeader
         title={t("artifacts.title")}
-        description={t("artifacts.subtitle")}
         actions={
           can(project, "artifacts:write") && (
             <Button onClick={() => setUploading(true)}>
@@ -620,7 +619,7 @@ function Symbolizer({ orgId }: { orgId: string }) {
     { staleTime: 0 },
   );
   return (
-    <Section title={t("artifacts.symbolizer")} description={t("artifacts.symbolizer_body")}>
+    <Section title={t("artifacts.symbolizer")}>
       {q.isPending ? (
         <ListSkeleton rows={2} />
       ) : q.isError ? (

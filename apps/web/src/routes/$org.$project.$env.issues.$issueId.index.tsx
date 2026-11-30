@@ -30,6 +30,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, AsideSection, DetailLayout, Facts, Mono } from "@/components/detail";
 import { OptionMenu } from "@/components/filter-bar";
 import { KpiCard, KpiStrip } from "@/components/kpi";
+import { MemberAvatar } from "@/components/member-avatar";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { EmptyState, ListSkeleton, NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -52,7 +53,7 @@ import {
   title,
 } from "@/lib/crashes";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
-import { can } from "@/lib/session";
+import { can, type MeOrg } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/issues/$issueId/")({
@@ -241,7 +242,7 @@ function IssueView() {
             <Events />
           </TabsPanel>
           <TabsPanel value="activity">
-            <ActivityLog writable={writable} names={names} meId={me.member.id} />
+            <ActivityLog writable={writable} names={names} meId={me.member.id} org={org} />
           </TabsPanel>
         </Tabs>
       </DetailLayout>
@@ -557,10 +558,12 @@ function ActivityLog({
   writable,
   names,
   meId,
+  org,
 }: {
   writable: boolean;
   names: Map<string, string>;
   meId: string;
+  org: MeOrg;
 }) {
   const api = useApi();
   const { env } = Route.useRouteContext();
@@ -632,7 +635,10 @@ function ActivityLog({
                 )}
               </span>
               <div className="flex min-w-0 flex-col gap-1">
-                <span className="text-meta text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
+                  {a.actor_kind === "member" && a.actor_id && (
+                    <MemberAvatar org={org} id={a.actor_id} />
+                  )}
                   <span className="font-medium text-foreground">{who(a)}</span> ·{" "}
                   <time dateTime={a.inserted_at} title={formatDateTime(a.inserted_at)}>
                     {formatDateTime(a.inserted_at)}

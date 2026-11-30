@@ -278,7 +278,7 @@ export function Queues({ orgId }: { orgId: string }) {
               <KpiCard delta={false} label={t("admin.state.retryable")} value={sum("retryable")} />
               <KpiCard delta={false} label={t("admin.state.discarded")} value={sum("discarded")} />
             </KpiStrip>
-            <Section variant="bare" title={t("admin.queues")} description={t("admin.queues_body")}>
+            <Section variant="bare" title={t("admin.queues")}>
               <DataGrid
                 id="admin-queues"
                 label={t("admin.queues")}
@@ -374,7 +374,6 @@ export function Vault({ orgId }: { orgId: string }) {
   return (
     <Section
       title={t("admin.vault")}
-      description={t("admin.vault_body")}
       actions={
         <ConfirmButton
           variant="outline"

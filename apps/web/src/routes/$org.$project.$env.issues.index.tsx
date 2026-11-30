@@ -91,7 +91,6 @@ function IssuesPage() {
     <Page>
       <PageHeader
         title={t("issues.title")}
-        description={t("issues.subtitle")}
         actions={
           can(project, "crashes:read") && (
             <Button

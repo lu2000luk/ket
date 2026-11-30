@@ -47,7 +47,7 @@ function EnvironmentSettings() {
   return (
     <SettingsPage
       title={target.name}
-      description={t("settings.env_body")}
+      agentChange={{ type: "environments", id: target.id }}
       breadcrumb={[
         {
           label: t("nav.environments"),
@@ -185,11 +185,7 @@ function Protection({ env, admin }: { env: Schemas["EnvironmentDetail"]; admin: 
   const [gates, setGates] = useState<string[]>(env.require_approval ?? []);
   const save = useSave("environments.protection_update");
   return (
-    <Section
-      title={t("settings.protection")}
-      description={t("settings.protection_body")}
-      variant="flush"
-    >
+    <Section title={t("settings.protection")} variant="flush">
       <fieldset className="flex flex-col divide-y">
         <legend className="sr-only">{t("settings.protection")}</legend>
         {GATES.map((g) => (
@@ -245,7 +241,6 @@ function IdentitySecrets({ envId, project }: { envId: string; project: MeProject
   return (
     <Section
       title={t("settings.identity")}
-      description={t("settings.identity_body")}
       actions={
         can(project, "secrets:reveal") && (
           <ConfirmButton

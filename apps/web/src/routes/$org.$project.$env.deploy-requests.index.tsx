@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { DataGrid } from "@/components/data-grid";
+import { MemberAvatar } from "@/components/member-avatar";
 import { EnvLink, Page, PageHeader, StatusBadge, When } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
 import { useOpQuery } from "@/lib/api";
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/$org/$project/$env/deploy-requests/")({
 const STATUSES = ["pending", "applied", "rejected", "superseded", "failed"] as const;
 
 function DeployRequests() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const [status, setStatus] = useState("pending");
   const q = useOpQuery<Out<"deploy_requests.list">>(
     "deploy_requests.list",
@@ -31,10 +32,7 @@ function DeployRequests() {
   );
   return (
     <Page>
-      <PageHeader
-        title={t("requests.title")}
-        description={t("requests.description", { env: env.name })}
-      />
+      <PageHeader title={t("requests.title")} />
       <DataGrid
         id="deploy-requests"
         label={t("requests.title")}
@@ -91,7 +89,16 @@ function DeployRequests() {
             title: (r) => (r.changes ?? []).map((c) => c.slug ?? c.script).join(", "),
             cell: (r) => (r.changes ?? []).map((c) => c.slug ?? c.script).join(", "),
           },
-          { id: "by", header: t("requests.by"), cell: (r) => r.created_by },
+          {
+            id: "by",
+            header: t("requests.by"),
+            cell: (r) => (
+              <span className="flex items-center gap-1.5">
+                <MemberAvatar org={org} id={r.created_by} />
+                {r.created_by}
+              </span>
+            ),
+          },
           {
             id: "created",
             header: t("requests.created"),

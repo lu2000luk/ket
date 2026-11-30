@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
-import { t } from "@/lib/i18n";
+import { locale, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { canvasSupported, DataTable } from "./chart-frame";
 import { type Columns, downsample, pointsBudget, stack } from "./data";
@@ -42,6 +42,12 @@ const xIncrs = (interval?: string | null) => {
   const min = interval ? MIN_DAYS[interval] : undefined;
   return min ? DAY_STEPS.filter((d) => d >= min).map((d) => d * DAY_S) : undefined;
 };
+/** One-row x tick labels (DESIGN.md "Charts"): hours within two days, days within a year, else months. */
+export function axisDateFormat(spanSeconds: number): Intl.DateTimeFormatOptions {
+  if (spanSeconds <= 2 * 86_400) return { hour: "numeric" };
+  if (spanSeconds <= 400 * 86_400) return { month: "short", day: "numeric" };
+  return { month: "short", year: "numeric" };
+}
 
 const withAlpha = (c: string, a: number) =>
   `color-mix(in srgb, ${c} ${Math.round(a * 100)}%, transparent)`;
@@ -112,7 +118,18 @@ export function TimeSeries({
     // stacked: cumulative sums of the visible current-period series; compare series are not stacked
     const cur = shown.ys.slice(0, nCurrent).map((ys, k) => (visible[k] ? ys : ys.map(() => 0)));
     const ys = stacked ? [...stack(cur), ...shown.ys.slice(nCurrent)] : shown.ys;
-    const bars = mode === "bar" ? uPlot.paths.bars?.({ size: [0.7, 48] }) : undefined;
+    // bars at most 46 wide; lines and areas use a monotone spline (no overshoot below the data)
+    const bars =
+      mode === "bar" ? uPlot.paths.bars?.({ size: [0.7, 46], radius: [0.08, 0] }) : undefined;
+    const curve = mode === "bar" ? undefined : uPlot.paths.spline?.();
+    const axisFont = '11px "Inter Variable", ui-sans-serif, system-ui, sans-serif';
+    // an area fades from 30% at the top of the plot to 0 at the baseline
+    const fade = (c: string) => (u: uPlot) => {
+      const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height);
+      g.addColorStop(0, withAlpha(c, 0.3));
+      g.addColorStop(1, withAlpha(c, 0));
+      return g;
+    };
     // canvas cannot resolve `currentColor`: the axis ink is the muted text color of the theme in use
     const ink = getComputedStyle(el).color || "#62626b";
     const opts: uPlot.Options = {
@@ -120,30 +137,52 @@ export function TimeSeries({
       height,
       legend: { show: false },
       cursor: { drag: { x: true, y: false }, points: { size: 6 } },
-      // filled shapes (area, stacked, bars) read as amounts: their y axis starts at zero
+      // filled shapes (area, stacked, bars) read as amounts: their y axis starts at zero; lines may fit the data
       scales: {
         x: { time },
         ...(yMin != null && yMax != null
           ? { y: { range: (): uPlot.Range.MinMax => [yMin, yMax] } }
           : mode === "line"
             ? {}
-            : { y: { range: (_u, min, max) => uPlot.rangeNum(Math.min(0, min), max, 0.1, true) } }),
+            : {
+                y: {
+                  range: (_u: uPlot, min: number, max: number): uPlot.Range.MinMax => {
+                    const lo = Math.min(0, min);
+                    const hi = max > lo ? max : lo + 1;
+                    return [lo, hi + (hi - lo) * 0.05];
+                  },
+                },
+              }),
       },
       ...(time && timeZone
         ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), timeZone) }
         : {}),
       axes: [
-        // horizontal gridlines only (DESIGN.md "Charts"); the x axis keeps its tick labels
+        // horizontal gridlines only (DESIGN.md "Charts"); at most 7 x labels on one row, 3-5 y ticks
         {
           stroke: ink,
+          font: axisFont,
           grid: { show: false },
           ticks: { show: false },
+          space: (_u, _i, _min, _max, dim) => Math.max(56, dim / 7),
           ...(time && xIncrs(interval) ? { incrs: xIncrs(interval) } : {}),
+          ...(time
+            ? {
+                values: (u: uPlot, splits: number[]) => {
+                  const span = (u.scales.x.max ?? 0) - (u.scales.x.min ?? 0);
+                  const f = new Intl.DateTimeFormat(locale, { ...axisDateFormat(span), timeZone });
+                  return splits.map((v) => f.format(new Date(v * 1000)));
+                },
+              }
+            : {}),
         },
         {
           stroke: ink,
-          grid: { stroke: withAlpha(ink, 0.18), width: 1 },
+          font: axisFont,
+          // dashed 1px gridlines at ~7% ink
+          grid: { stroke: withAlpha(ink, 0.18), width: 1, dash: [3, 3] },
           ticks: { show: false },
+          space: (_u, _i, _min, _max, dim) => Math.max(32, dim / 4),
           values: (_u, vals) => vals.map((v) => fmtRef.current(v)),
           size: 56,
         },
@@ -157,16 +196,18 @@ export function TimeSeries({
             label: l,
             show: visible[k],
             stroke: c,
-            width: 1.5,
+            width: isCompare ? 1.5 : 2,
             spanGaps: false,
             dash: isCompare ? [4, 4] : undefined,
             fill:
-              !isCompare && (mode === "area" || stacked)
-                ? withAlpha(c, stacked ? 0.55 : 0.15)
-                : mode === "bar" && !isCompare
-                  ? withAlpha(c, 0.8)
-                  : undefined,
-            paths: isCompare ? undefined : bars,
+              !isCompare && stacked
+                ? withAlpha(c, 0.8)
+                : !isCompare && mode === "area"
+                  ? fade(c)
+                  : mode === "bar" && !isCompare
+                    ? withAlpha(c, 0.8)
+                    : undefined,
+            paths: isCompare ? curve : (bars ?? curve),
             points: { show: false },
           } satisfies uPlot.Series;
         }),
@@ -240,6 +281,19 @@ export function TimeSeries({
 
   return (
     <div className="flex flex-col gap-2">
+      <Legend
+        labels={shown.labels}
+        colors={colors}
+        nCurrent={nCurrent}
+        hidden={hidden}
+        onToggle={(k) =>
+          setHidden((h) => {
+            const n = new Set(h);
+            n.has(k) ? n.delete(k) : n.add(k);
+            return n;
+          })
+        }
+      />
       <div
         className="relative rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         role="application"
@@ -262,7 +316,7 @@ export function TimeSeries({
         <div ref={box} />
         {idx !== null && shown.xs[idx] !== undefined && (
           <div
-            className="pointer-events-none absolute top-2 z-10 min-w-40 max-w-72 rounded-md border bg-popover p-2 text-popover-foreground text-xs shadow-md"
+            className="pointer-events-none absolute top-2 z-10 min-w-40 max-w-72 rounded-xl border border-popover-border bg-popover px-2.5 py-2 text-popover-foreground text-xs"
             style={{ left: Math.max(0, Math.min(tipLeft + 64, width - 288)) }}
           >
             <div className="mb-1 font-medium">{fmtX(shown.xs[idx])}</div>
@@ -289,19 +343,6 @@ export function TimeSeries({
           </div>
         )}
       </div>
-      <Legend
-        labels={shown.labels}
-        colors={colors}
-        nCurrent={nCurrent}
-        hidden={hidden}
-        onToggle={(k) =>
-          setHidden((h) => {
-            const n = new Set(h);
-            n.has(k) ? n.delete(k) : n.add(k);
-            return n;
-          })
-        }
-      />
       <span className="sr-only" aria-live="polite">
         {idx !== null && shown.xs[idx] !== undefined
           ? [
@@ -339,7 +380,7 @@ export function Legend({
     <span
       aria-hidden
       className={cn(
-        "inline-block h-2 w-3 shrink-0 rounded-sm",
+        "inline-block size-2 shrink-0 rounded-[2.5px]",
         k >= nCurrent && "border border-dashed bg-transparent!",
       )}
       style={{
@@ -349,7 +390,7 @@ export function Legend({
     />
   );
   return (
-    <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-sm">
+    <ul className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-meta">
       {labels.map((raw, k) => {
         const l = raw || t("insights.none_value");
         return (

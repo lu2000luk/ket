@@ -35,7 +35,6 @@ function GitPage() {
             <span className="truncate">{project.slug}</span>
           </span>
         }
-        description={t("repo.description")}
         actions={
           <>
             {can(project, "scripts:admin") && (

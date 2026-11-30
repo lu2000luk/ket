@@ -92,6 +92,8 @@ export interface NavItem {
   children?: NavItem[];
   /** other paths below the env that belong to this item (tabs of one area): breadcrumb and active state */
   also?: string[];
+  /** the page is not built yet: the item stays out of the nav until it lands (no "coming later" pages) */
+  unbuilt?: true;
 }
 
 /** The item's own path and its `also` paths. */
@@ -108,7 +110,7 @@ export interface NavSection {
   items: NavItem[];
 }
 
-export const NAV: NavSection[] = [
+const ALL_NAV: NavSection[] = [
   {
     id: "analytics",
     label: "nav.analytics",
@@ -148,7 +150,7 @@ export const NAV: NavSection[] = [
       { to: "/events/definitions", label: "nav.definitions", icon: BookOpen, perm: "events:read" },
       { to: "/properties", label: "nav.properties", icon: Tags, perm: "events:read" },
       { to: "/events/warnings", label: "nav.warnings", icon: TriangleAlert, perm: "events:read" },
-      { to: "/computed", label: "nav.computed", icon: Sigma, perm: "computed:read" },
+      { to: "/computed", label: "nav.computed", icon: Sigma, perm: "computed:read", unbuilt: true },
       { to: "/user-store", label: "nav.user_store", icon: Database, perm: "users:read" },
     ],
   },
@@ -166,7 +168,13 @@ export const NAV: NavSection[] = [
         perm: "experiments:read",
       },
       { to: "/policies", label: "nav.policies", icon: Route, perm: "experiments:read" },
-      { to: "/behavior", label: "nav.behavior", icon: Brain, perm: "experiments:read" },
+      {
+        to: "/behavior",
+        label: "nav.behavior",
+        icon: Brain,
+        perm: "experiments:read",
+        unbuilt: true,
+      },
     ],
   },
   {
@@ -324,6 +332,7 @@ export const NAV: NavSection[] = [
         label: "nav.registries",
         icon: ListChecks,
         perm: "projects:read",
+        unbuilt: true,
       },
       { to: "/settings/ingest", label: "nav.ingest", icon: Table2, perm: "events:read" },
       { to: "/settings/crashes", label: "nav.crash_settings", icon: Bug, perm: "crashes:read" },
@@ -354,6 +363,14 @@ export const NAV: NavSection[] = [
     ],
   },
 ];
+
+/** The nav without unbuilt pages (they return with their page). */
+export const NAV: NavSection[] = ALL_NAV.map((s) => ({
+  ...s,
+  items: s.items
+    .filter((i) => !i.unbuilt)
+    .map((i) => (i.children ? { ...i, children: i.children.filter((c) => !c.unbuilt) } : i)),
+}));
 
 const withChildren = (i: NavItem) => [i, ...(i.children ?? [])];
 

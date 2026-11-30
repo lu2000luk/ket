@@ -105,7 +105,7 @@ function Definitions() {
 
   return (
     <Page>
-      <PageHeader title={t("defs.title")} description={t("defs.body")} />
+      <PageHeader title={t("defs.title")} />
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (

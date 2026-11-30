@@ -9,6 +9,7 @@ import { LoadMore } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader, Section } from "@/components/page";
 import { EmptyState, NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { Ago } from "@/components/time";
@@ -169,7 +170,6 @@ function Groups() {
     <Page>
       <PageHeader
         title={t("groups.title")}
-        description={t("groups.body")}
         actions={
           type &&
           can(project, "users:write") && (
@@ -322,14 +322,21 @@ function RenameDialog({
                 placeholder="Company"
               />
             </Field>
-            <Field>
-              <FieldLabel>{t("groups.display_name_plural")}</FieldLabel>
-              <Input
-                name="display_name_plural"
-                defaultValue={type.display_name_plural ?? ""}
-                placeholder="Companies"
-              />
-            </Field>
+            <OptionalFields>
+              <OptionalField
+                label={t("groups.display_name_plural")}
+                set={!!type.display_name_plural}
+              >
+                <Field>
+                  <FieldLabel>{t("groups.display_name_plural")}</FieldLabel>
+                  <Input
+                    name="display_name_plural"
+                    defaultValue={type.display_name_plural ?? ""}
+                    placeholder="Companies"
+                  />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-body text-destructive-foreground">
                 {error}

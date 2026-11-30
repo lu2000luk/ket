@@ -116,7 +116,6 @@ function Users() {
     <Page>
       <PageHeader
         title={t("users.title")}
-        description={t("users.body", { env: env.name })}
         actions={
           can(project, "cohorts:write") && (
             <Button

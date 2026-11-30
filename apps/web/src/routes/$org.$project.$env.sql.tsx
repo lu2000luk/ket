@@ -5,6 +5,7 @@
 // (sql.query async → sql.query_result / sql.query_cancel), translated SQL, history, CSV/JSON download, typed
 // `{name:Type}` params and KetQL variables, table or chart, and saved SQL insights / views (insights.*).
 // `?insight=ins_…` opens a saved one, so the insights list can link here.
+
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
@@ -23,6 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { FilterList } from "@/components/insights/filters";
 import { KindLabel } from "@/components/insights/kinds";
@@ -48,12 +50,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
-import { Label } from "@/components/ui/label";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Picker } from "@/components/ui/picker";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -65,6 +66,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { shortcutText } from "@/lib/actions";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 import type { SavedInsight } from "@/lib/insights/types";
@@ -549,6 +551,7 @@ function SqlWorkspace() {
           <AlertTitle>{t("sql.not_sql")}</AlertTitle>
         </Alert>
       )}
+      {loaded && search.insight === loaded.id && <AgentChangeLine type="insights" id={loaded.id} />}
 
       <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <aside aria-label={t("sql.side")} className="min-w-0 lg:sticky lg:top-0">
@@ -660,7 +663,7 @@ function SqlWorkspace() {
                   <Button size="sm" onClick={() => void runQuery()} disabled={!query.trim()}>
                     <Play aria-hidden />
                     {t("sql.run")}
-                    <Kbd className="ms-1">{isMac() ? "⌘ ↵" : "Ctrl ↵"}</Kbd>
+                    <Kbd className="ms-1">{shortcutText("run")}</Kbd>
                   </Button>
                 )}
                 <Menu>
@@ -1060,21 +1063,17 @@ function ChartPanel({
             </SelectPopup>
           </Select>
         </Field>
-        <fieldset className="flex flex-wrap items-center gap-3">
-          <legend className="mb-1 font-medium text-sm">{t("sql.chart_y")}</legend>
-          {numeric.map((n) => (
-            <Label key={n} className="flex items-center gap-1.5 font-mono text-sm">
-              <Checkbox
-                checked={active?.y?.includes(n) ?? false}
-                onCheckedChange={(on) => {
-                  const y = active?.y ?? [];
-                  pick({ y: on ? [...y.filter((v) => v !== n), n] : y.filter((v) => v !== n) });
-                }}
-              />
-              {n}
-            </Label>
-          ))}
-        </fieldset>
+        <Field className="w-56">
+          <FieldLabel>{t("sql.chart_y")}</FieldLabel>
+          <Picker
+            multiple
+            label={t("sql.chart_y")}
+            placeholder={t("sql.chart_y")}
+            options={numeric.map((n) => ({ value: n, label: n }))}
+            value={active?.y ?? []}
+            onChange={(y) => pick({ y })}
+          />
+        </Field>
         {viz.type !== "table" && (
           <Button variant="ghost" size="sm" onClick={() => setViz({ type: "table" })}>
             {t("sql.chart_reset")}

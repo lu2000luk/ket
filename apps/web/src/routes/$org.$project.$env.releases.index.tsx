@@ -88,7 +88,6 @@ function ReleasesPage() {
     <Page>
       <PageHeader
         title={t("releases.title")}
-        description={t("releases.subtitle")}
         actions={
           can(project, "releases:write") && (
             <Button onClick={() => setCreating(true)}>

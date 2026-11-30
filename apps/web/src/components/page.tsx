@@ -1,11 +1,25 @@
 // The page contract (DESIGN.md "Layout"): every route renders <Page> with one <PageHeader> (title, description,
-// actions, tabs, breadcrumb) and then <Section>s. Widths: reading pages 1200, forms and settings 640, data pages
-// (tables, charts, editors) the full width. Padding 24 (16 below `lg`).
+// actions, overflow menu, tabs, breadcrumb) and then <Section>s. Widths: reading pages 1200, forms and settings 640,
+// data pages (tables, charts, editors) the full width. Padding 24 (16 below `lg`). Also the detail-page layout
+// (`DetailLayout` + `FactsList`) and the builder layout (`BuilderLayout`).
 import { Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
-import { type ComponentProps, type ReactNode, useId } from "react";
+import { ChevronRight, Ellipsis } from "lucide-react";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
+import { Button } from "@/components/ui/button";
+import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+
+/** Set by the app shell: a page's breadcrumb goes to the top bar, so the path shows once (DESIGN.md "Page header"). */
+export const PageCrumbs = createContext<((crumbs: Crumb[] | null) => void) | null>(null);
 
 const WIDTH = {
   full: "",
@@ -49,6 +63,7 @@ export function PageHeader({
   title,
   description,
   actions,
+  overflow,
   tabs,
   breadcrumb,
   meta,
@@ -56,19 +71,34 @@ export function PageHeader({
   className,
 }: {
   title: ReactNode;
+  /** live facts only (counts, status, the env/branch/currency shown, an id); never what the page is (DESIGN.md) */
   description?: ReactNode;
-  /** at most one primary action (DESIGN.md checklist 1); the rest secondary or ghost */
+  /** at most one primary action (DESIGN.md checklist 1); the rest secondary or ghost; 32 high */
   actions?: ReactNode;
+  /** `MenuItem`s of the trailing `⋯` menu: destructive and rare actions go here, never as loose red text */
+  overflow?: ReactNode;
   tabs?: PageTab[];
+  /** the parents of this page below the env (e.g. Flags › checkout-v2); shown in the top bar inside the shell */
   breadcrumb?: Crumb[];
   /** a line of facts under the description (status, owner, times) */
   meta?: ReactNode;
   children?: ReactNode;
   className?: string;
 }) {
+  const setCrumbs = useContext(PageCrumbs);
+  const latest = useRef(breadcrumb);
+  latest.current = breadcrumb;
+  const crumbKey = breadcrumb
+    ?.map((c) => `${typeof c.label === "string" ? c.label : ""}|${c.href ?? ""}`)
+    .join("/");
+  useEffect(() => {
+    if (!setCrumbs || crumbKey === undefined) return;
+    setCrumbs(latest.current ?? null);
+    return () => setCrumbs(null);
+  }, [setCrumbs, crumbKey]);
   return (
-    <header className={cn("flex min-w-0 flex-col gap-3", tabs && "border-b", className)}>
-      {breadcrumb && breadcrumb.length > 0 && <Breadcrumb items={breadcrumb} />}
+    <header className={cn("flex min-w-0 flex-col gap-4", className)}>
+      {!setCrumbs && breadcrumb && breadcrumb.length > 0 && <Breadcrumb items={breadcrumb} />}
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
         {/* basis: below ~20rem beside the actions the title block wraps the actions under it instead of squeezing */}
         <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1">
@@ -83,25 +113,59 @@ export function PageHeader({
           )}
           {children}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        {(actions || overflow) && (
+          // centered on the title's 28px line box
+          <div className="flex min-h-7 shrink-0 flex-wrap items-center gap-2">
+            {actions}
+            {overflow && <OverflowMenu>{overflow}</OverflowMenu>}
+          </div>
+        )}
       </div>
       {tabs && <PageTabs tabs={tabs} />}
     </header>
   );
 }
 
-/** Link tabs under a page title: the URL is the selected tab, so they survive reloads and share links. */
+/** The trailing `⋯` menu of a header or row (destructive items last, after a separator). */
+export function OverflowMenu({
+  children,
+  label = t("page.more_actions"),
+  size = "icon",
+}: {
+  children: ReactNode;
+  label?: string;
+  size?: "icon" | "icon-sm" | "icon-xs";
+}) {
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="outline" size={size} aria-label={label} />}>
+        <Ellipsis aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="end">{children}</MenuPopup>
+    </Menu>
+  );
+}
+
+/**
+ * Link tabs under a page title: the URL is the selected tab, so they survive reloads and share links. Underline only
+ * (36 row, 13/500, gap 20, neutral 2px indicator), one row that scrolls sideways, never wraps.
+ */
 export function PageTabs({ tabs, className }: { tabs: PageTab[]; className?: string }) {
   return (
-    <nav className={cn("-mb-px flex min-w-0 gap-4 overflow-x-auto", className)}>
+    <nav
+      className={cn(
+        "flex min-w-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]",
+        className,
+      )}
+    >
       {tabs.map((tab) => (
         <Link
           key={tab.href}
           to={tab.href as "/"}
           activeOptions={{ exact: !!tab.exact, includeSearch: false }}
           className={cn(
-            "flex h-9 shrink-0 items-center gap-1.5 border-transparent border-b-2 font-medium text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-            "data-[status=active]:border-brand data-[status=active]:text-foreground",
+            "-mb-px flex h-9 shrink-0 items-center gap-1.5 border-transparent border-b-2 font-medium text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            "data-[status=active]:border-foreground data-[status=active]:text-foreground",
           )}
         >
           {tab.label}
@@ -119,12 +183,12 @@ export function PageTabs({ tabs, className }: { tabs: PageTab[]; className?: str
 export function Breadcrumb({ items, className }: { items: Crumb[]; className?: string }) {
   return (
     <nav aria-label={t("shell.breadcrumb")} className={cn("min-w-0", className)}>
-      <ol className="flex min-w-0 items-center gap-1 text-meta text-muted-foreground">
+      <ol className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
         {items.map((c, i) => {
           const last = i === items.length - 1;
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: crumbs are positional
-            <li key={i} className={cn("flex min-w-0 items-center gap-1", last && "shrink")}>
+            <li key={i} className={cn("flex min-w-0 items-center gap-1.5", last && "shrink")}>
               {c.href && !last ? (
                 <Link
                   to={c.href as "/"}
@@ -141,7 +205,9 @@ export function Breadcrumb({ items, className }: { items: Crumb[]; className?: s
                   {c.label}
                 </span>
               )}
-              {!last && <ChevronRight aria-hidden className="size-3.5 shrink-0 opacity-60" />}
+              {!last && (
+                <ChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+              )}
             </li>
           );
         })}
@@ -286,8 +352,124 @@ export function SidePanel({
 /** The one card surface: a hairline border on the content background, radius 8, no shadow. */
 export function Panel({ children, className, ...props }: ComponentProps<"div">) {
   return (
-    <div className={cn("min-w-0 rounded-xl border bg-card", className)} {...props}>
+    <div
+      data-slot="panel"
+      className={cn("min-w-0 rounded-xl border bg-card", className)}
+      {...props}
+    >
       {children}
+    </div>
+  );
+}
+
+export interface Fact {
+  label: ReactNode;
+  value: ReactNode;
+  /** ids, keys, hashes: 12px mono */
+  mono?: boolean;
+}
+
+/**
+ * Label/value rows of a detail page (DESIGN.md "Facts list"): label 12 muted, value 13 regular, 28 rows, no divider
+ * on every row; `title` is a 12/600 group heading.
+ */
+export function FactsList({
+  facts,
+  title,
+  className,
+}: {
+  facts: Fact[];
+  title?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      {title && <h3 className="font-semibold text-meta">{title}</h3>}
+      <dl className="grid min-w-0 grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4">
+        {facts.map((f, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: facts are positional
+          <div key={i} className="col-span-2 grid min-h-7 grid-cols-subgrid items-center">
+            <dt className="truncate text-meta text-muted-foreground">{f.label}</dt>
+            <dd
+              className={cn(
+                "min-w-0 truncate text-end",
+                f.mono ? "font-mono text-mono" : "text-body",
+              )}
+            >
+              {f.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/**
+ * A builder (insight, SQL, script test): a 360 config column that scrolls on its own and a sticky result; below
+ * 1024 the result goes first. No cards inside cards: nested groups use a gray-200 fill or a hairline divider.
+ */
+export function BuilderLayout({
+  config,
+  result,
+  className,
+}: {
+  config: ReactNode;
+  result: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-6 lg:grid lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start",
+        className,
+      )}
+    >
+      <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6 lg:order-2">{result}</div>
+      <div className="flex min-w-0 flex-col gap-3 lg:order-1 lg:max-h-[calc(100dvh-var(--topbar-h)-3rem)] lg:overflow-y-auto">
+        {config}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A row of an activity list (not a data grid): min 48 high, radius 8, an instant hover fill, a one-line title that
+ * truncates, optional secondary line, leading icon and trailing meta (badge, time). Data tables keep the grid rules.
+ */
+export function ListRow({
+  title,
+  secondary,
+  icon,
+  meta,
+  className,
+  ...props
+}: Omit<ComponentProps<"div">, "title"> & {
+  title: ReactNode;
+  secondary?: ReactNode;
+  icon?: ReactNode;
+  meta?: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-h-12 min-w-0 items-center gap-3 rounded-xl px-3 py-2 hover:bg-muted [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+        className,
+      )}
+      {...props}
+    >
+      {icon}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body">{title}</span>
+        {secondary != null && (
+          <span className="truncate text-meta text-muted-foreground">{secondary}</span>
+        )}
+      </div>
+      {meta != null && (
+        <div className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground">
+          {meta}
+        </div>
+      )}
     </div>
   );
 }

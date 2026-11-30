@@ -6,6 +6,7 @@ import { Copy, KeyRound, MoreHorizontal, Plus, TriangleAlert } from "lucide-reac
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Panel } from "@/components/page";
 import { Ago } from "@/components/settings/kit";
 import { Delayed, EmptyState, KpiStripSkeleton, QueryError } from "@/components/states";
@@ -21,7 +22,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogDescription,
@@ -35,14 +35,8 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Picker } from "@/components/ui/picker";
 import { Radio, RadioGroup } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -166,24 +160,18 @@ function SurfacePicker({
   disabled?: boolean;
 }) {
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 font-medium text-body">{t("keys.surfaces")}</legend>
-      <div className="flex flex-wrap gap-4">
-        {SURFACES.map((s) => (
-          <Label key={s} className="flex items-center gap-2">
-            <Checkbox
-              checked={value.includes(s)}
-              disabled={disabled}
-              onCheckedChange={(c) =>
-                onChange(c === true ? [...new Set([...value, s])] : value.filter((x) => x !== s))
-              }
-            />
-            {surfaceLabel(s)}
-          </Label>
-        ))}
-      </div>
+    <Field>
+      <FieldLabel>{t("keys.surfaces")}</FieldLabel>
+      <Picker
+        multiple
+        label={t("keys.surfaces")}
+        options={SURFACES.map((s) => ({ value: s, label: surfaceLabel(s) }))}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+      />
       <p className="text-meta text-muted-foreground">{t("keys.surfaces_help")}</p>
-    </fieldset>
+    </Field>
   );
 }
 
@@ -605,18 +593,13 @@ function EnvPicker({
   return (
     <Field>
       <FieldLabel>{label}</FieldLabel>
-      <Select items={items} value={value} onValueChange={(v) => onChange(String(v ?? ""))}>
-        <SelectTrigger aria-label={label}>
-          <SelectValue placeholder={t("keys.choose_env")} />
-        </SelectTrigger>
-        <SelectPopup>
-          {items.map((i) => (
-            <SelectItem key={i.value} value={i.value}>
-              {i.label}
-            </SelectItem>
-          ))}
-        </SelectPopup>
-      </Select>
+      <Picker
+        label={label}
+        placeholder={t("keys.choose_env")}
+        options={items}
+        value={value || (optional ? "" : null)}
+        onChange={(v) => onChange(v ?? "")}
+      />
     </Field>
   );
 }
@@ -698,16 +681,10 @@ function CreateDialog({
                 ])}
               />
             )}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel>{t("keys.name")}</FieldLabel>
-                <Input name="name" required maxLength={200} autoFocus />
-              </Field>
-              <Field>
-                <FieldLabel>{t("keys.description")}</FieldLabel>
-                <Input name="description" maxLength={2000} />
-              </Field>
-            </div>
+            <Field>
+              <FieldLabel>{t("keys.name")}</FieldLabel>
+              <Input name="name" required maxLength={200} autoFocus />
+            </Field>
             {envKey && (
               <EnvPicker org={scope.org} value={envId} onChange={setEnvId} label={t("keys.env")} />
             )}
@@ -722,16 +699,6 @@ function CreateDialog({
                       : t("keys.grants_help_sk")}
                 </p>
                 <GrantEditor org={scope.org} rows={rows} onChange={setRows} />
-              </div>
-            )}
-            {restricted && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
-                  <Textarea name="ip_allow" rows={3} placeholder="203.0.113.0/24" />
-                  <FieldDescription>{t("keys.ip_allow_help")}</FieldDescription>
-                </Field>
-                <SurfacePicker value={surfaces} onChange={setSurfaces} />
               </div>
             )}
             <div className="flex flex-col gap-2">
@@ -762,6 +729,28 @@ function CreateDialog({
                 <p className="text-meta text-muted-foreground">{t("keys.never_help")}</p>
               )}
             </div>
+            <OptionalFields>
+              <OptionalField label={t("keys.description")}>
+                <Field>
+                  <FieldLabel>{t("keys.description")}</FieldLabel>
+                  <Input name="description" maxLength={2000} />
+                </Field>
+              </OptionalField>
+              {restricted && (
+                <OptionalField label={t("keys.ip_allow")}>
+                  <Field>
+                    <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
+                    <Textarea name="ip_allow" rows={3} placeholder="203.0.113.0/24" />
+                    <FieldDescription>{t("keys.ip_allow_help")}</FieldDescription>
+                  </Field>
+                </OptionalField>
+              )}
+              {restricted && (
+                <OptionalField label={t("keys.surfaces")}>
+                  <SurfacePicker value={surfaces} onChange={setSurfaces} />
+                </OptionalField>
+              )}
+            </OptionalFields>
             {localError && (
               <p role="alert" className="text-body text-destructive-foreground">
                 {localError}
@@ -1082,21 +1071,10 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
   return (
     <form onSubmit={save} className="flex flex-col gap-5">
       <fieldset disabled={!editable} className="contents">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel>{t("keys.name")}</FieldLabel>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={200}
-            />
-          </Field>
-          <Field>
-            <FieldLabel>{t("keys.description")}</FieldLabel>
-            <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-          </Field>
-        </div>
+        <Field>
+          <FieldLabel>{t("keys.name")}</FieldLabel>
+          <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} />
+        </Field>
         {restricted && (
           <div className="flex flex-col gap-2">
             <h3 className="text-section">{t("keys.grants")}</h3>
@@ -1118,16 +1096,28 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
             />
           </div>
         )}
-        {restricted && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <OptionalFields>
+          <OptionalField label={t("keys.description")} set={!!k.description}>
             <Field>
-              <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
-              <Textarea value={ips} onChange={(e) => setIps(e.target.value)} rows={3} />
-              <FieldDescription>{t("keys.ip_allow_help")}</FieldDescription>
+              <FieldLabel>{t("keys.description")}</FieldLabel>
+              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
             </Field>
-            <SurfacePicker value={surfaces} onChange={setSurfaces} disabled={!editable} />
-          </div>
-        )}
+          </OptionalField>
+          {restricted && (
+            <OptionalField label={t("keys.ip_allow")} set={k.ip_allow.length > 0}>
+              <Field>
+                <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
+                <Textarea value={ips} onChange={(e) => setIps(e.target.value)} rows={3} />
+                <FieldDescription>{t("keys.ip_allow_help")}</FieldDescription>
+              </Field>
+            </OptionalField>
+          )}
+          {restricted && (
+            <OptionalField label={t("keys.surfaces")} set={k.surfaces.length < SURFACES.length}>
+              <SurfacePicker value={surfaces} onChange={setSurfaces} disabled={!editable} />
+            </OptionalField>
+          )}
+        </OptionalFields>
       </fieldset>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 rounded-xl border bg-muted/30 p-3 text-body">
         <dt className="text-muted-foreground">{t("keys.id")}</dt>

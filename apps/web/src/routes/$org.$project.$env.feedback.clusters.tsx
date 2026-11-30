@@ -52,7 +52,7 @@ function ClustersPage() {
   const triageOff = settings.data?.effective.ai_triage === false;
   return (
     <Page>
-      <PageHeader title={t("fb.clusters")} description={t("fb.clusters_body")} />
+      <PageHeader title={t("fb.clusters")} />
       {triageOff && (
         <Alert variant="info">
           <AlertDescription>

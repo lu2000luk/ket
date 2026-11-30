@@ -46,15 +46,18 @@ function FeedbackSettingsPage() {
   if (!can(project, "feedback:read")) return <NoAccess />;
   const writable = can(project, "feedback:write");
   return (
-    <SettingsPage title={t("fb.settings")} description={t("fb.settings_body")}>
-      <Section title={t("fb.sentiment_options")} description={t("fb.sentiment_options_body")}>
+    <SettingsPage
+      title={t("fb.settings")}
+      agentChange={{ type: "feedback_settings", op: "feedback_settings.*" }}
+    >
+      <Section title={t("fb.sentiment_options")}>
         <Loaded q={projectQ}>
           {(p) => (
             <Loaded q={envQ}>{(e) => <SentimentSection p={p} e={e} writable={writable} />}</Loaded>
           )}
         </Loaded>
       </Section>
-      <Section title={t("fb.widget")} description={t("fb.widget_body")}>
+      <Section title={t("fb.widget")}>
         <Loaded q={projectQ}>
           {(p) => (
             <OpSettings
@@ -127,7 +130,7 @@ function FeedbackSettingsPage() {
           )}
         </Loaded>
       </Section>
-      <Section title={t("fb.setup")} description={t("fb.setup_body")}>
+      <Section title={t("fb.setup")}>
         <Setup />
       </Section>
     </SettingsPage>

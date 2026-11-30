@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { ChoiceField, Json, Page, PageHeader } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,6 @@ function Configs() {
     <Page>
       <PageHeader
         title={t("configs.title")}
-        description={t("configs.description", { env: env.name })}
         actions={write && <Button onClick={() => setEditing("new")}>{t("configs.new")}</Button>}
       />
       {q.isError ? (
@@ -274,10 +274,14 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
               <FieldLabel>{t("configs.default")}</FieldLabel>
               <Input value={def} onChange={(e) => setDef(e.target.value)} className="font-mono" />
             </Field>
-            <Field>
-              <FieldLabel>{t("scripts.description_label")}</FieldLabel>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("scripts.description_label")} set={!!v?.description}>
+                <Field>
+                  <FieldLabel>{t("scripts.description_label")}</FieldLabel>
+                  <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}

@@ -117,7 +117,7 @@ function AgentHome() {
 
   return (
     <Page>
-      <PageHeader title={t("agent.title")} description={t("agent.subtitle")} />
+      <PageHeader title={t("agent.title")} />
       <Panel className="flex flex-col">
         <Conversation
           env={env}
@@ -130,7 +130,7 @@ function AgentHome() {
           intro={false}
         />
       </Panel>
-      <Section title={t("agent.recent")} description={t("agent.recent_body")}>
+      <Section title={t("agent.recent")}>
         {runs.isError ? (
           <QueryError error={runs.error} retry={() => runs.refetch()} className="" />
         ) : (
@@ -165,7 +165,6 @@ function AgentHome() {
                   level={2}
                   icon={<MessagesSquare aria-hidden />}
                   title={t("agent.empty_title")}
-                  description={t("agent.empty_body")}
                 />
               )
             }

@@ -441,7 +441,6 @@ function Activity({ envId, userId, base }: { envId: string; userId: string; base
             <ChartFrame
               label={t("user.activity_chart")}
               title={t("user.activity")}
-              description={t("user.activity_body")}
               actions={windowChoice}
               summary={t("user.activity_summary", { n: formatNumber(total), days })}
               timeZone="UTC"
@@ -696,7 +695,7 @@ function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
   ];
   return (
     <div className="flex flex-col gap-8">
-      <Section title={t("user.distinct_ids")} description={t("user.distinct_ids_body")}>
+      <Section title={t("user.distinct_ids")}>
         <DataGrid
           id="user-distinct-ids"
           controls={false}
@@ -709,7 +708,6 @@ function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
       </Section>
       <Section
         title={t("user.merged_ids")}
-        description={t("user.merged_ids_body")}
         actions={
           write && (
             <Button size="sm" variant="outline" onClick={() => setMerging(true)}>

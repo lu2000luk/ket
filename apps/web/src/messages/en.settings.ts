@@ -7,7 +7,6 @@ export const enSettings = {
   "admin.check": "Check",
   "admin.checks": "Readiness checks",
   "admin.cluster": "Cluster",
-  "admin.cluster_body": "Which nodes run each role.",
   "admin.cluster_nodes": "Connected nodes: {nodes}",
   "admin.config": "Boot configuration",
   "admin.config_body":
@@ -17,7 +16,6 @@ export const enSettings = {
   "admin.health": "Health",
   "admin.health_body":
     "The readiness checks of the node that answered, refreshed every 10 seconds.",
-  "admin.health_page_body": "Readiness per check and the internal probes.",
   "admin.hooks": "Hooks",
   "admin.kids": "Keys (values)",
   "admin.kms": "KMS",
@@ -25,7 +23,6 @@ export const enSettings = {
   "admin.metrics_help":
     "The admin port is internal: scrape /metrics with Prometheus from inside your network. It is never exposed publicly.",
   "admin.nodes": "Nodes",
-  "admin.nodes_body": "This node and the cluster.",
   "admin.not_ready": "Not ready",
   "admin.plugins": "Elixir plugins",
   "admin.plugins_body": "OTP applications loaded from KET_PLUGINS_DIR.",
@@ -35,8 +32,6 @@ export const enSettings = {
   "admin.processes": "Processes",
   "admin.queue": "Queue",
   "admin.queues": "Job queues",
-  "admin.queues_body": "Background jobs per queue and state.",
-  "admin.queues_page_body": "Background job backlog, refreshed every 10 seconds.",
   "admin.ready": "Ready",
   "admin.reload": "Reload",
   "admin.rewrap": "Re-encrypt with the active key",
@@ -49,7 +44,6 @@ export const enSettings = {
   "admin.runtime": "Runtime",
   "admin.schedulers": "Schedulers",
   "admin.settings": "Instance settings",
-  "admin.settings_body": "Configuration, the secrets vault and plugins.",
   "admin.state.available": "Available",
   "admin.state.discarded": "Discarded",
   "admin.state.executing": "Executing",
@@ -60,7 +54,6 @@ export const enSettings = {
   "admin.unreadable": "Unreadable values",
   "admin.uptime": "Uptime",
   "admin.vault": "Secrets vault",
-  "admin.vault_body": "Envelope encryption of stored secrets (keyring or KMS).",
   "admin.version": "Version",
   "exports.access_key_id": "Access key id",
   "exports.add_body": "Ket writes one file per table and window to the destination.",
@@ -74,7 +67,6 @@ export const enSettings = {
   "exports.backfill_confirm_title": "Queue this backfill?",
   "exports.backfill_result":
     "{created} windows queued, {requeued} queued again, {skipped} skipped.",
-  "exports.body": "Scheduled exports to your warehouse or bucket, and one-off query exports.",
   "exports.cancel_label": "Cancel {id}",
   "exports.columns": "Columns",
   "exports.columns_help":
@@ -84,7 +76,6 @@ export const enSettings = {
   "exports.delete_title": "Delete this destination?",
   "exports.destination": "Export destination",
   "exports.destinations": "Destinations",
-  "exports.destinations_body": "S3 (also R2 and MinIO), GCS, Azure Blob or an HTTP endpoint.",
   "exports.download": "Download",
   "exports.download_label": "Download {name}",
   "exports.filename": "File name",
@@ -116,7 +107,6 @@ export const enSettings = {
   "exports.rows": "Rows",
   "exports.run_export": "Run export",
   "exports.runs": "Runs",
-  "exports.runs_body": "One run per window.",
   "exports.secret_access_key": "Secret key",
   "exports.sql": "SQL",
   "exports.start_at": "Start at",
@@ -147,7 +137,6 @@ export const enSettings = {
   "settings.api_key": "API key",
   "settings.app_user_id": "App user id",
   "settings.attachment_max": "Max attachment size (bytes)",
-  "settings.automation_body": "Script logging, outbound network rules and connector access.",
   "settings.backfill": "Backfill",
   "settings.backfill_body":
     "Imports this source's history from the provider. It runs in the background.",
@@ -155,7 +144,6 @@ export const enSettings = {
   "settings.backfill_title": "Start a backfill?",
   "settings.bad_json": "Not valid JSON.",
   "settings.banner_snippet": "Banner snippet",
-  "settings.banner_snippet_body": "Wire your consent banner to the JavaScript SDK.",
   "settings.block_private": "Block private network addresses",
   "settings.blocked_events": "Blocked events",
   "settings.bot_drop": "Drop bot traffic",
@@ -171,7 +159,6 @@ export const enSettings = {
   "settings.code": "Code",
   "settings.config": "Provider config (JSON)",
   "settings.connectors_body": "Whether models (agent, MCP) may query your app databases.",
-  "settings.consent_body": "How tracking consent works for this environment's visitors.",
   "settings.consent_config": "Configuration",
   "settings.consent_mode": "Mode",
   "settings.consent_mode_help":
@@ -184,10 +171,8 @@ export const enSettings = {
   "settings.created": "Created",
   "settings.credentials": "Service account key",
   "settings.currency": "Currency",
-  "settings.currency_body": "Revenue is reported in one currency.",
   "settings.customer_id": "Customer id",
   "settings.customers": "Customers",
-  "settings.customers_body": "Provider customers and the app users they belong to.",
   "settings.days": "{n} days",
   "settings.default_branch": "Default branch",
   "settings.default_rates": "Built-in exchange rates",
@@ -211,12 +196,8 @@ export const enSettings = {
   "settings.enforcement": "Enforcement",
   "settings.enforcement_help":
     "strict drops events without consent at ingest; trust_sdk accepts what the SDK sends.",
-  "settings.env_body": "Environment settings. Data never crosses environments.",
   "settings.env_branches": "Environment branches",
   "settings.env_create": "Create environment",
-  "settings.env_create_body": "A new, empty environment with its own keys and data.",
-  "settings.environments_body":
-    "Each environment has its own data, keys, flags state and deployments.",
   "settings.event": "Event",
   "settings.event_allowlist": "Event allowlist",
   "settings.fx_rates": "Exchange rates",
@@ -232,15 +213,11 @@ export const enSettings = {
   "settings.hosts_help":
     "One per line: api.example.com, *.example.com, an IP or a CIDR such as 10.0.0.0/8.",
   "settings.identity": "Identity tokens",
-  "settings.identity_body":
-    "Your backend signs user tokens with these secrets so the SDK can prove who the user is.",
   "settings.identity_keys": "Signing keys",
   "settings.identity_link": "Read-only user link",
   "settings.identity_link_body":
     "Let this environment read another environment's end users (profiles, properties, User Store) without writing to them.",
   "settings.identity_link_target": "Read users from",
-  "settings.ingest_body":
-    "How the edge treats this environment's events. Changes apply within seconds.",
   "settings.ingest_rules": "Ingest rules",
   "settings.ingest_warnings": "Ingest warnings",
   "settings.ingest_warnings_body": "Problems seen in incoming events in the last 24 hours.",
@@ -259,8 +236,6 @@ export const enSettings = {
   "settings.max_branches": "Max branches",
   "settings.member": "Member",
   "settings.members": "Members",
-  "settings.members_body":
-    "Who belongs to this organization, their org role and their project roles.",
   "settings.minidump_max": "Max minidump size (bytes)",
   "settings.model_queries": "Allow model queries",
   "settings.model_queries_help":
@@ -281,8 +256,6 @@ export const enSettings = {
   "settings.pii_props": "PII properties",
   "settings.pii_props_help":
     'Property key to hash or drop, e.g. {"email": "hash"}. Replaces the map; project PII tags still apply.',
-  "settings.project": "Project",
-  "settings.project_body": "Display name and the timezone of day and week boundaries in insights.",
   "settings.project_general": "Project settings",
   "settings.project_roles": "Project roles",
   "settings.property_allowlist": "Property allowlist",
@@ -291,11 +264,9 @@ export const enSettings = {
     "Branch globs (only *) that refuse force pushes and deletes. One per line.",
   "settings.protected_patterns": "Protected branches",
   "settings.protection": "Protection",
-  "settings.protection_body": "Changes that wait for a second member before they apply.",
   "settings.provider": "Provider",
   "settings.queued": "Queued",
   "settings.region_map": "Built-in region defaults",
-  "settings.region_map_body": "The mode auto applies per region unless overridden.",
   "settings.region_overrides": "Region overrides",
   "settings.region_overrides_help":
     'Region (GB, US-CA or *) to opt_in, opt_out or cookieless, e.g. {"US-CA": "opt_in"}. Replaces the overrides.',
@@ -315,7 +286,6 @@ export const enSettings = {
     "Stripe: user_metadata_key. App Store: bundle_id, environment, products. Play: package_name, audience, plans.",
   "settings.rev_credentials_help": "Google Play: the service account JSON key.",
   "settings.rev_secret_help": "Stripe: the webhook endpoint's whsec_ signing secret.",
-  "settings.revenue_body": "Where purchases come from and how revenue is converted.",
   "settings.revenue_sources": "Sources",
   "settings.revenue_sources_body": "Point the provider's webhook at the URL shown for each source.",
   "settings.rotate": "Rotate secret",
@@ -325,7 +295,6 @@ export const enSettings = {
   "settings.sample": "Sample",
   "settings.saved": "Saved",
   "settings.script_logging": "Script logging",
-  "settings.script_logging_body": "How many successful invocations keep their logs.",
   "settings.secret_once": "Copy this secret now. It is not shown again.",
   "settings.secret_unchanged": "Leave empty to keep the current value",
   "settings.sent": "Sent",
@@ -349,8 +318,6 @@ export const enSettings = {
   "webhooks.add_body": "Ket POSTs signed events (Standard Webhooks) to this URL.",
   "webhooks.add_endpoint": "Add endpoint",
   "webhooks.add_incoming": "Add incoming endpoint",
-  "webhooks.add_incoming_body":
-    "A URL that third parties call; your scripts' webhooks.receive handlers process the requests.",
   "webhooks.all": "All",
   "webhooks.all_events": "Every event type (*)",
   "webhooks.allowed_cidrs": "Allowed source addresses",
@@ -361,21 +328,18 @@ export const enSettings = {
   "webhooks.delete_body": "{url} stops receiving events. This cannot be undone.",
   "webhooks.delete_title": "Delete this endpoint?",
   "webhooks.deliveries": "Delivery log",
-  "webhooks.deliveries_body": "The newest deliveries, with the response of the last attempt.",
   "webhooks.delivery": "Delivery",
   "webhooks.details": "Details",
   "webhooks.details_label": "Details of {id}",
   "webhooks.endpoint": "Webhook endpoint",
-  "webhooks.env_body":
-    "Events this environment sends out, and endpoints that receive calls from other services.",
   "webhooks.event_type": "Event type",
   "webhooks.events": "Events",
+  "webhooks.events_none": "Choose events",
   "webhooks.events_unsaved": "Event changes are saved with the form.",
   "webhooks.handlers": "Handlers",
   "webhooks.handlers_help":
     "Script slugs whose handlers run for this endpoint, one per line. Empty: all.",
   "webhooks.incoming": "Incoming",
-  "webhooks.incoming_body": "Endpoints that third parties (Stripe, GitHub, Slack, …) call.",
   "webhooks.incoming_deliveries_body":
     "Requests of the last 30 days. Replay runs a received request again.",
   "webhooks.incoming_endpoint": "Incoming endpoint",
@@ -387,7 +351,6 @@ export const enSettings = {
   "webhooks.no_incoming_deliveries": "No deliveries match.",
   "webhooks.none": "No endpoints yet.",
   "webhooks.none_incoming": "No incoming endpoints yet.",
-  "webhooks.org_body": "Organization events: members, projects and environments.",
   "webhooks.org_title": "Organization webhooks",
   "webhooks.outgoing": "Outgoing",
   "webhooks.outgoing_env_body": "Endpoints that receive this environment's events.",

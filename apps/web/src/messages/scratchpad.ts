@@ -17,8 +17,6 @@ export const scratchpad = {
   "scratch.context_remove": "Remove the context",
   "scratch.copied": "Copied",
   "scratch.copy": "Copy JSON",
-  "scratch.description":
-    "Run a script once with your own permissions. Nothing is saved but an audit row; recent scratches stay in this browser.",
   "scratch.editor": "Scratch",
   "scratch.filters": "Show events",
   "scratch.json_item": "1 item",

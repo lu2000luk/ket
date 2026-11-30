@@ -8,6 +8,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Download, MoreHorizontal, Plus, ShieldCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { MemberAvatar } from "@/components/member-avatar";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import {
   Ago,
@@ -21,14 +22,7 @@ import {
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import {
@@ -75,7 +69,6 @@ function AuditPage() {
     <Page width="reading" className="gap-8">
       <PageHeader
         title={t("audit.title")}
-        description={t("audit.body")}
         actions={can(org, "data:export") && <Export filters={filters} />}
       />
       <Section title={t("audit.log")}>
@@ -191,11 +184,14 @@ function Log({
       title: (e) => e.actor_id,
       className: "max-w-56",
       cell: (e) => (
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-mono text-mono">{e.actor_id}</span>
-          <span className="truncate text-meta text-muted-foreground">
-            {e.actor_kind}
-            {e.on_behalf_of && ` · ${t("audit.on_behalf_of", { id: e.on_behalf_of })}`}
+        <span className="flex min-w-0 items-center gap-2">
+          {e.actor_kind === "member" && e.actor_id && <MemberAvatar org={org} id={e.actor_id} />}
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-mono text-mono">{e.actor_id}</span>
+            <span className="truncate text-meta text-muted-foreground">
+              {e.actor_kind}
+              {e.on_behalf_of && ` · ${t("audit.on_behalf_of", { id: e.on_behalf_of })}`}
+            </span>
           </span>
         </span>
       ),
@@ -641,58 +637,56 @@ function Sinks() {
           loading={q.isPending}
           rowKey={(s) => s.id ?? ""}
           controls={false}
-          empty={<EmptyState title={t("audit.no_sinks")} description={t("audit.add_sink_body")} />}
+          empty={<EmptyState title={t("audit.no_sinks")} />}
         />
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup className="max-w-xl">
           <DialogHeader>
             <DialogTitle>{t("audit.add_sink")}</DialogTitle>
-            <DialogDescription>{t("audit.add_sink_body")}</DialogDescription>
           </DialogHeader>
-          <DialogPanel>
-            <SettingsForm
-              layout="plain"
-              value={{ kind: "webhook", publish_checkpoints: false, backfill: false }}
-              saveLabel={t("settings.create")}
-              pending={create.isPending}
-              fields={[
-                { name: "name", label: t("kit.name"), kind: "text", required: true },
-                {
-                  name: "kind",
-                  label: t("audit.kind"),
-                  kind: "select",
-                  options: [
-                    { value: "webhook", label: "webhook" },
-                    { value: "syslog", label: "syslog" },
-                    { value: "s3", label: "s3" },
-                  ],
-                },
-                {
-                  name: "config",
-                  label: t("audit.config"),
-                  kind: "json",
-                  required: true,
-                  help: t("audit.config_help"),
-                  placeholder: '{"url": "https://siem.example.com/ket"}',
-                },
-                {
-                  name: "secret",
-                  label: t("audit.secret"),
-                  kind: "secret",
-                  help: t("audit.secret_help"),
-                },
-                {
-                  name: "publish_checkpoints",
-                  label: t("audit.publish_checkpoints"),
-                  kind: "bool",
-                },
-                { name: "backfill", label: t("audit.backfill"), kind: "bool" },
-              ]}
-              // the form diff leaves out unchanged defaults: kind is required by the Op
-              onSave={(c) => create.mutate({ org_id: org.id, kind: "webhook", ...c })}
-            />
-          </DialogPanel>
+          <SettingsForm
+            dialog
+            value={{ kind: "webhook", publish_checkpoints: false, backfill: false }}
+            saveLabel={t("settings.create")}
+            pending={create.isPending}
+            fields={[
+              { name: "name", label: t("kit.name"), kind: "text", required: true },
+              {
+                name: "kind",
+                label: t("audit.kind"),
+                kind: "select",
+                options: [
+                  { value: "webhook", label: "webhook" },
+                  { value: "syslog", label: "syslog" },
+                  { value: "s3", label: "s3" },
+                ],
+              },
+              {
+                name: "config",
+                label: t("audit.config"),
+                kind: "json",
+                required: true,
+                help: t("audit.config_help"),
+                placeholder: '{"url": "https://siem.example.com/ket"}',
+              },
+              {
+                name: "secret",
+                label: t("audit.secret"),
+                kind: "secret",
+                help: t("audit.secret_help"),
+              },
+              {
+                name: "publish_checkpoints",
+                label: t("audit.publish_checkpoints"),
+                kind: "bool",
+                optional: true,
+              },
+              { name: "backfill", label: t("audit.backfill"), kind: "bool", optional: true },
+            ]}
+            // the form diff leaves out unchanged defaults: kind is required by the Op
+            onSave={(c) => create.mutate({ org_id: org.id, kind: "webhook", ...c })}
+          />
         </DialogPopup>
       </Dialog>
     </Section>

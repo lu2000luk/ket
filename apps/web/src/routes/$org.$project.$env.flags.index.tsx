@@ -12,6 +12,7 @@ import { Choice } from "@/components/flags/choice";
 import { type RolloutPlan, RolloutProgress } from "@/components/flags/rollouts";
 import { describePatch, type ScheduledChange } from "@/components/flags/scheduled";
 import { useToggle } from "@/components/flags/use-flag";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge, toneFromVariant } from "@/components/status-badge";
@@ -103,7 +104,6 @@ function FlagsPage() {
     <Page>
       <PageHeader
         title={t("flags.title")}
-        description={t("flags.subtitle")}
         actions={
           can(project, "flags:write") && (
             <Button onClick={() => setCreate(true)}>
@@ -377,7 +377,6 @@ function FlagList({ configOnly, onCreate }: { configOnly: boolean; onCreate: () 
                 ? t("flags.none_match_title")
                 : t("flags.none")
           }
-          description={filtered ? t("flags.none_match") : t("flags.none_body")}
           action={
             !filtered && canWrite ? (
               <Button variant="outline" onClick={onCreate}>
@@ -814,6 +813,8 @@ function CreateDialog({
   });
   const enumValues = parseIds(members);
   const effectiveKey = keyEdited ? key : slug(name);
+  // A name that derives no valid key (e.g. "日本語") opens the Key field so the disabled Create has a visible cause.
+  const keyInvalid = name.trim() !== "" && !FLAG_KEY.test(effectiveKey);
   const ok =
     name.trim() !== "" && FLAG_KEY.test(effectiveKey) && (type !== "enum" || enumValues.length > 0);
 
@@ -849,21 +850,9 @@ function CreateDialog({
             <Field>
               <FieldLabel>{t("flags.name")}</FieldLabel>
               <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-            </Field>
-            <Field>
-              <FieldLabel>{t("flags.key")}</FieldLabel>
-              <Input
-                className="font-mono"
-                value={effectiveKey}
-                aria-invalid={
-                  effectiveKey !== "" && !FLAG_KEY.test(effectiveKey) ? true : undefined
-                }
-                onChange={(e) => {
-                  setKeyEdited(true);
-                  setKey(e.target.value);
-                }}
-              />
-              <FieldDescription>{t("flags.key_help")}</FieldDescription>
+              {!keyEdited && effectiveKey !== "" && (
+                <FieldDescription className="font-mono">{effectiveKey}</FieldDescription>
+              )}
             </Field>
             <Field>
               <FieldLabel>{t("flags.type")}</FieldLabel>
@@ -873,7 +862,8 @@ function CreateDialog({
                 options={VALUE_TYPES.map((v) => [v, t(`flags.type_${v}` as MessageKey)])}
                 onChange={setType}
               />
-              <FieldDescription>{t(`flags.type_${type}_help` as MessageKey)}</FieldDescription>
+              {/* the other types say it in their name */}
+              {type === "json" && <FieldDescription>{t("flags.type_json_help")}</FieldDescription>}
             </Field>
             {type === "enum" && (
               <Field>
@@ -887,22 +877,45 @@ function CreateDialog({
                 <FieldDescription>{t("flags.enum_members_help")}</FieldDescription>
               </Field>
             )}
-            <Field>
-              <FieldLabel>{t("flags.description")}</FieldLabel>
-              <Textarea
-                rows={2}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </Field>
-            <Label className="flex items-center gap-2">
-              <Switch checked={permanent} onCheckedChange={setPermanent} />
-              {t("flags.permanent_flag")}
-            </Label>
-            <Label className="flex items-center gap-2">
-              <Switch checked={clientVisible} onCheckedChange={setClientVisible} />
-              {t("flags.client_visible")}
-            </Label>
+            <OptionalFields>
+              <OptionalField label={t("flags.key")} set={keyInvalid}>
+                <Field>
+                  <FieldLabel>{t("flags.key")}</FieldLabel>
+                  <Input
+                    className="font-mono"
+                    value={effectiveKey}
+                    aria-invalid={keyInvalid || undefined}
+                    onChange={(e) => {
+                      setKeyEdited(true);
+                      setKey(e.target.value);
+                    }}
+                  />
+                  <FieldDescription>{t("flags.key_help")}</FieldDescription>
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("flags.description")}>
+                <Field>
+                  <FieldLabel>{t("flags.description")}</FieldLabel>
+                  <Textarea
+                    rows={2}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("flags.permanent_flag")} onOpen={() => setPermanent(true)}>
+                <Label className="flex items-center gap-2">
+                  <Switch checked={permanent} onCheckedChange={setPermanent} />
+                  {t("flags.permanent_flag")}
+                </Label>
+              </OptionalField>
+              <OptionalField label={t("flags.server_only")} onOpen={() => setClientVisible(false)}>
+                <Label className="flex items-center gap-2">
+                  <Switch checked={clientVisible} onCheckedChange={setClientVisible} />
+                  {t("flags.client_visible")}
+                </Label>
+              </OptionalField>
+            </OptionalFields>
             {create.isError && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {errorMessage(create.error)}

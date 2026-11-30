@@ -16,6 +16,7 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ChromeTips } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -104,6 +105,7 @@ export function DataGrid<T>({
   footer,
   maxHeight,
   controls = true,
+  lines = 1,
   className,
 }: {
   /** persists column visibility and density in `ket:grid:<id>` */
@@ -126,6 +128,8 @@ export function DataGrid<T>({
   maxHeight?: string;
   /** false hides the density and column controls (small widgets); with no toolbar the row goes too */
   controls?: boolean;
+  /** 2 for rows with a secondary line (48 high, see `TwoLine`); never 3 */
+  lines?: 1 | 2;
   className?: string;
 }) {
   const [saved, setSaved] = useState<Saved>(() => load(id));
@@ -178,60 +182,63 @@ export function DataGrid<T>({
       )}
     >
       {(controls || toolbar) && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{toolbar}</div>
-          {controls && (
-            <>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
-                title={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
-                onClick={() =>
-                  update({ density: density === "compact" ? "comfortable" : "compact" })
-                }
-              >
-                {density === "compact" ? <Rows3 aria-hidden /> : <Rows4 aria-hidden />}
-              </Button>
-              {hideable.length > 0 && (
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("grid.columns")}
-                        title={t("grid.columns")}
-                      />
-                    }
-                  >
-                    <Columns3 aria-hidden />
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    <MenuGroup>
-                      <MenuGroupLabel>{t("grid.columns")}</MenuGroupLabel>
-                      {hideable.map((c) => (
-                        <MenuCheckboxItem
-                          key={c.id}
-                          checked={!hidden.has(c.id)}
-                          onCheckedChange={(on) => {
-                            const h = new Set(hidden);
-                            on ? h.delete(c.id) : h.add(c.id);
-                            update({ hidden: [...h] });
-                          }}
-                        >
-                          {c.label ?? (typeof c.header === "string" ? c.header : c.id)}
-                        </MenuCheckboxItem>
-                      ))}
-                    </MenuGroup>
-                  </MenuPopup>
-                </Menu>
-              )}
-            </>
-          )}
-        </div>
+        <ChromeTips>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{toolbar}</div>
+            {controls && (
+              <>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
+                  title={density === "compact" ? t("grid.comfortable") : t("grid.compact")}
+                  onClick={() =>
+                    update({ density: density === "compact" ? "comfortable" : "compact" })
+                  }
+                >
+                  {density === "compact" ? <Rows3 aria-hidden /> : <Rows4 aria-hidden />}
+                </Button>
+                {hideable.length > 0 && (
+                  <Menu>
+                    <MenuTrigger
+                      render={
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t("grid.columns")}
+                          title={t("grid.columns")}
+                        />
+                      }
+                    >
+                      <Columns3 aria-hidden />
+                    </MenuTrigger>
+                    <MenuPopup align="end">
+                      <MenuGroup>
+                        <MenuGroupLabel>{t("grid.columns")}</MenuGroupLabel>
+                        {hideable.map((c) => (
+                          <MenuCheckboxItem
+                            key={c.id}
+                            checked={!hidden.has(c.id)}
+                            onCheckedChange={(on) => {
+                              const h = new Set(hidden);
+                              on ? h.delete(c.id) : h.add(c.id);
+                              update({ hidden: [...h] });
+                            }}
+                          >
+                            {c.label ?? (typeof c.header === "string" ? c.header : c.id)}
+                          </MenuCheckboxItem>
+                        ))}
+                      </MenuGroup>
+                    </MenuPopup>
+                  </Menu>
+                )}
+              </>
+            )}
+          </div>
+        </ChromeTips>
       )}
       <div
+        data-slot="grid-scroll"
         className="min-w-0 overflow-auto rounded-xl border bg-card"
         style={maxHeight ? { maxHeight } : undefined}
       >
@@ -243,7 +250,7 @@ export function DataGrid<T>({
                   key={c.id}
                   scope="col"
                   className={cn(
-                    "sticky top-0 z-10 h-8 whitespace-nowrap border-b bg-muted px-3 font-medium text-micro text-muted-foreground",
+                    "sticky top-0 z-10 h-8 whitespace-nowrap border-b bg-muted px-3 font-medium text-meta text-muted-foreground first:ps-4 last:pe-4",
                     c.numeric ? "text-end" : "text-start",
                     c === shown[0] && "min-w-48",
                     c.sticky && "end-0 z-20",
@@ -304,7 +311,8 @@ export function DataGrid<T>({
                     onOpen?.(row);
                   }}
                   className={cn(
-                    "border-b outline-none last:border-0 hover:bg-muted focus-visible:bg-muted focus-visible:shadow-[inset_2px_0_0_var(--color-brand)]",
+                    // instant hover (no transition); the focus ring is inset
+                    "border-b outline-none last:border-0 hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
                     onOpen && "cursor-pointer",
                   )}
                 >
@@ -314,8 +322,10 @@ export function DataGrid<T>({
                       <td
                         key={c.id}
                         title={title}
+                        data-numeric={c.numeric || undefined}
                         className={cn(
-                          "h-(--row-h) px-3",
+                          "px-3 first:ps-4 last:pe-4",
+                          lines === 2 ? "h-12" : "h-(--row-h)",
                           c.numeric
                             ? "whitespace-nowrap text-end tabular-nums"
                             : j === 0
@@ -339,5 +349,29 @@ export function DataGrid<T>({
       </div>
       {footer}
     </div>
+  );
+}
+
+/** A cell value that truncates with the full text on hover (never for numbers). */
+export function Truncate({ children, title }: { children: ReactNode; title?: string }) {
+  return (
+    <span
+      className="block min-w-0 truncate"
+      title={title ?? (typeof children === "string" ? children : undefined)}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** A two-line cell (DataGrid `lines={2}`): 13/20 primary, 12/16 muted secondary, each truncated. */
+export function TwoLine({ primary, secondary }: { primary: ReactNode; secondary?: ReactNode }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <Truncate>{primary}</Truncate>
+      {secondary != null && (
+        <span className="truncate font-normal text-meta text-muted-foreground">{secondary}</span>
+      )}
+    </span>
   );
 }

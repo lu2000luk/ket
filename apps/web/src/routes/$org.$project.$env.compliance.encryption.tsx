@@ -59,7 +59,6 @@ function EncryptionPage() {
     <SettingsPage
       wide
       title={t("nav.encryption")}
-      description={t("encryption.body")}
       actions={
         can(project, "compliance:admin") && (
           <ConfirmButton
@@ -159,7 +158,6 @@ function Vault() {
     <Section
       variant="bare"
       title={t("encryption.vault")}
-      description={t("encryption.vault_body")}
       actions={
         <ConfirmButton
           label={t("encryption.rewrap")}

@@ -26,8 +26,6 @@ export const scripts = {
   "configs.bad_default": "The default is not a valid {type}.",
   "configs.default": "Default",
   "configs.delete": "Delete var",
-  "configs.description":
-    "Values scripts read as ctx.config.<key>. Definitions are project-wide; values are per environment ({env} shown).",
   "configs.edit": "Edit",
   "configs.edit_title": "Edit {key}",
   "configs.empty": "No config vars yet.",
@@ -48,11 +46,9 @@ export const scripts = {
   "connectors.configure_body":
     "Credentials are write-only: leave them empty to keep the stored ones. A URL is split into settings and credentials.",
   "connectors.console": "Query console",
-  "connectors.console_body": "Runs one operation through the connector pool, as a script would.",
   "connectors.create": "Create connector",
   "connectors.credentials": "Credentials",
   "connectors.delete": "Delete connector",
-  "connectors.description": "App databases and HTTP APIs scripts reach with utils.app.db(name).",
   "connectors.empty": "No connectors yet.",
   "connectors.enabled": "Enabled",
   "connectors.in_env": "Status in {env}",
@@ -210,8 +206,6 @@ export const scripts = {
   "git.delete": "Delete",
   "git.delete_branch": "Delete branch {name}",
   "git.deployed": "Deployed",
-  "git.description":
-    "Every project is a git repository; env/<env> branches are what each environment runs.",
   "git.edit_remote": "Edit linked remote",
   "git.env_branches": "Environment branches",
   "git.env_branches_body":
@@ -239,8 +233,6 @@ export const scripts = {
   "git.protection": "Protection",
   "git.remote_enabled": "Sync {url}",
   "git.remotes": "Linked remotes",
-  "git.remotes_body":
-    "Mirror a GitHub, Gitea or GitLab repository into this project on webhook or poll.",
   "git.saved": "Git settings saved",
   "git.settings": "Repository settings",
   "git.sync": "Sync now",
@@ -260,8 +252,6 @@ export const scripts = {
   "hooks.breakers": "Circuit breakers",
   "hooks.counts": "Invocations (window)",
   "hooks.deployment": "Deployment",
-  "hooks.description":
-    "Which hooks have active code in this environment, their metrics and breakers.",
   "hooks.elixir": "Elixir hook modules",
   "hooks.failures": "{n} consecutive failures",
   "hooks.handlers": "Handlers",
@@ -305,7 +295,6 @@ export const scripts = {
   "jobs.dead_letters": "Dead letters",
   "jobs.dead_letters_body":
     "Durable invocations that used up their retries; the payload is never shown.",
-  "jobs.description": "Script cron schedules and durable jobs of this environment.",
   "jobs.discard": "Delete",
   "jobs.discard_named": "Delete dead letter {id}",
   "jobs.discarded": "Dead letter deleted",
@@ -341,7 +330,6 @@ export const scripts = {
   "requests.created": "Created",
   "requests.decide": "Decision",
   "requests.decided_by": "Decided by {who}",
-  "requests.description": "Deploys to {env} waiting for a second member, and the decided ones.",
   "requests.diff": "Script diff",
   "requests.empty": "No deploy requests.",
   "requests.from_to": "Live → requested",
@@ -375,21 +363,17 @@ export const scripts = {
   "scripts.delete_title": "Delete {name}?",
   "scripts.deleted": "Script deleted",
   "scripts.deny_hosts": "Denied hosts",
-  "scripts.description":
-    "Code that runs on hooks, schedules and durable jobs. Live state is for {env}.",
   "scripts.description_label": "Description",
   "scripts.editor_loading": "Loading the editor",
   "scripts.empty":
     "Scripts run your code on hooks, schedules and jobs. Create one here, or push scripts/<slug>/ to the project's git repository.",
   "scripts.hooks": "Hooks with code",
-  "scripts.hooks_body": "Hooks registered in this environment and the scripts that handle them.",
   "scripts.hosts_body": "One per line: api.example.com, *.example.com, an IP or a CIDR.",
   "scripts.live_in": "Live in {env}",
   "scripts.list_truncated":
     "This project has more than 200 scripts or deployments; only the first 200 are listed and counted.",
   "scripts.name": "Name",
   "scripts.new": "New script",
-  "scripts.new_body": "The script starts with a template you can edit, test and deploy.",
   "scripts.no_hooks": "No hooks have code here yet.",
   "scripts.not_deployed": "not deployed",
   "scripts.not_deployed_in": "not deployed in {env}",
@@ -401,8 +385,6 @@ export const scripts = {
   "scripts.runtime": "Runtime",
   "scripts.sections": "Script sections",
   "scripts.settings": "Script settings",
-  "scripts.settings_body":
-    "Replay capture for this environment and network egress for the project.",
   "scripts.settings_saved": "Settings saved",
   "scripts.slug": "Slug",
   "scripts.slug_body": "Lowercase letters, digits, - and _; also the git directory scripts/<slug>.",
@@ -414,8 +396,6 @@ export const scripts = {
   "scripts.updated": "Updated",
   "secrets.delete": "Delete",
   "secrets.delete_named": "Delete secret {name}",
-  "secrets.description":
-    "Write-only values scripts use through secrets.ref(name); a fingerprint shows when {env}'s value changed.",
   "secrets.empty": "No secrets yet.",
   "secrets.in_env": "In {env}",
   "secrets.name": "Name",

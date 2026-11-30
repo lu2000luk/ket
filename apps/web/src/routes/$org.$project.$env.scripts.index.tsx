@@ -14,6 +14,7 @@ import {
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader, Section } from "@/components/page";
 import { Ago, AllCapsBadge, EnvLink, Mono, useBase } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
@@ -24,7 +25,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -33,14 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Sheet,
-  SheetBody,
-  SheetDescription,
-  SheetHeader,
-  SheetPopup,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
@@ -224,7 +217,6 @@ function ScriptsPage() {
     <Page>
       <PageHeader
         title={t("scripts.title")}
-        description={t("scripts.description", { env: env.name })}
         meta={
           all &&
           all.length > 0 && (
@@ -388,7 +380,7 @@ function Hooks({ envId }: { envId: string }) {
     },
   ];
   return (
-    <Section title={t("scripts.hooks")} description={t("scripts.hooks_body")}>
+    <Section title={t("scripts.hooks")}>
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
@@ -454,7 +446,6 @@ function SettingsSheet({
       <SheetPopup className="[--sheet-w:32rem]">
         <SheetHeader>
           <SheetTitle>{t("scripts.settings")}</SheetTitle>
-          <SheetDescription>{t("scripts.settings_body")}</SheetDescription>
         </SheetHeader>
         <SheetBody className="flex flex-col gap-8">
           {(settings.isError || egress.isError) && (
@@ -583,34 +574,36 @@ function NewScript({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{t("scripts.new")}</DialogTitle>
-            <DialogDescription>{t("scripts.new_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
             <Field>
               <FieldLabel>{t("scripts.name")}</FieldLabel>
               <Input value={name} onChange={(e) => setName(e.target.value)} required />
+              {slug === "" && autoSlug !== "" && (
+                <FieldDescription className="font-mono">{autoSlug}</FieldDescription>
+              )}
             </Field>
-            <Field>
-              <FieldLabel>
-                {t("scripts.slug")}{" "}
-                <span className="font-normal text-muted-foreground">{t("scripts.optional")}</span>
-              </FieldLabel>
-              <Input
-                value={slug}
-                placeholder={autoSlug}
-                onChange={(e) => setSlug(e.target.value)}
-                pattern="[a-z0-9_-]+"
-                className="font-mono"
-              />
-              <FieldDescription>{t("scripts.slug_body")}</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel>
-                {t("scripts.description_label")}{" "}
-                <span className="font-normal text-muted-foreground">{t("scripts.optional")}</span>
-              </FieldLabel>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("scripts.slug")}>
+                <Field>
+                  <FieldLabel>{t("scripts.slug")}</FieldLabel>
+                  <Input
+                    value={slug}
+                    placeholder={autoSlug}
+                    onChange={(e) => setSlug(e.target.value)}
+                    pattern="[a-z0-9_-]+"
+                    className="font-mono"
+                  />
+                  <FieldDescription>{t("scripts.slug_body")}</FieldDescription>
+                </Field>
+              </OptionalField>
+              <OptionalField label={t("scripts.description_label")}>
+                <Field>
+                  <FieldLabel>{t("scripts.description_label")}</FieldLabel>
+                  <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

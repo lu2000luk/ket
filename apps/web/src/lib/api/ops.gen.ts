@@ -2,6 +2,7 @@
 export const OPS = {
   "admin.config": ["GET", "/orgs/{org_id}/admin/config", "The instance's boot config, secrets redacted"],
   "admin.health": ["GET", "/orgs/{org_id}/admin/health", "Instance health: node, cluster, readiness, job queues"],
+  "agent.changes_get": ["GET", "/environments/{env_id}/agent/changes", "Get the agent's latest change to an object"],
   "agent.events_list": ["GET", "/environments/{env_id}/agent/runs/{run_id}/events", "Read an agent run's events"],
   "agent.messages_send": ["POST", "/environments/{env_id}/agent/runs/{run_id}/messages", "Send a message to an agent run"],
   "agent.proposals_decide": ["POST", "/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/decide", "Approve or reject an agent's proposed change"],

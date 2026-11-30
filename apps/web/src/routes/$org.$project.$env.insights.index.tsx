@@ -158,7 +158,6 @@ function InsightsList() {
     <Page>
       <PageHeader
         title={t("insights.title")}
-        description={t("insights.subtitle")}
         tabs={areaTabs(base)}
         actions={canWrite && <NewInsightMenu base={base} canSql={can(project, "sql:read")} />}
       />

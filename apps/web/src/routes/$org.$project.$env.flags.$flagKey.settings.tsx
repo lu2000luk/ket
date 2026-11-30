@@ -5,6 +5,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Choice } from "@/components/flags/choice";
 import { useFlag } from "@/components/flags/use-flag";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Section } from "@/components/page";
 import {
   AlertDialog,
@@ -106,14 +107,6 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
               <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
             </Field>
             <Field>
-              <FieldLabel>{t("flags.description")}</FieldLabel>
-              <Textarea
-                rows={3}
-                value={form.description}
-                onChange={(e) => set("description", e.target.value)}
-              />
-            </Field>
-            <Field>
               <FieldLabel>{t("flags.lifecycle")}</FieldLabel>
               <Choice
                 label={t("flags.lifecycle")}
@@ -127,17 +120,6 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
               />
               <FieldDescription>{t("flags.lifecycle_help")}</FieldDescription>
             </Field>
-            {form.lifecycle === "temporary" && (
-              <Field>
-                <FieldLabel>{t("flags.expires_on")}</FieldLabel>
-                <Input
-                  type="date"
-                  className="max-w-xs"
-                  value={form.expires_on}
-                  onChange={(e) => set("expires_on", e.target.value)}
-                />
-              </Field>
-            )}
             <Field>
               <FieldLabel>{t("flags.owner")}</FieldLabel>
               <div className="flex flex-wrap gap-2">
@@ -152,11 +134,6 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
                 </Button>
               </div>
             </Field>
-            <Field>
-              <FieldLabel>{t("flags.tags")}</FieldLabel>
-              <Input value={form.tags} onChange={(e) => set("tags", e.target.value)} />
-              <FieldDescription>{t("flags.tags_help")}</FieldDescription>
-            </Field>
             <Label className="flex items-start gap-3">
               <Switch
                 checked={form.client_visible}
@@ -169,6 +146,38 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
                 </span>
               </span>
             </Label>
+            <OptionalFields>
+              <OptionalField label={t("flags.description")} set={!!f.description}>
+                <Field>
+                  <FieldLabel>{t("flags.description")}</FieldLabel>
+                  <Textarea
+                    rows={2}
+                    value={form.description}
+                    onChange={(e) => set("description", e.target.value)}
+                  />
+                </Field>
+              </OptionalField>
+              {form.lifecycle === "temporary" && (
+                <OptionalField label={t("flags.expires_on")} set={!!f.expires_on}>
+                  <Field>
+                    <FieldLabel>{t("flags.expires_on")}</FieldLabel>
+                    <Input
+                      type="date"
+                      className="max-w-xs"
+                      value={form.expires_on}
+                      onChange={(e) => set("expires_on", e.target.value)}
+                    />
+                  </Field>
+                </OptionalField>
+              )}
+              <OptionalField label={t("flags.tags")} set={(f.tags ?? []).length > 0}>
+                <Field>
+                  <FieldLabel>{t("flags.tags")}</FieldLabel>
+                  <Input value={form.tags} onChange={(e) => set("tags", e.target.value)} />
+                  <FieldDescription>{t("flags.tags_help")}</FieldDescription>
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {problems.length > 0 && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {problems.join(" · ")}

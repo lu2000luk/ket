@@ -4,7 +4,7 @@ import { type FormEvent, useState } from "react";
 import { Section, SettingsPage } from "@/components/settings/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/lib/api";
 import { roleLabel, t } from "@/lib/i18n";
@@ -35,7 +35,7 @@ function Profile() {
   }
 
   return (
-    <SettingsPage title={t("account.profile")} description={t("account.profile_body")}>
+    <SettingsPage title={t("account.profile")}>
       <Section title={t("account.details")} variant="flush">
         <form className="flex flex-col" onSubmit={submit}>
           <div className="flex max-w-md flex-col gap-5 p-4">
@@ -51,7 +51,6 @@ function Profile() {
             <Field>
               <FieldLabel>{t("login.email")}</FieldLabel>
               <Input value={me.member.email} readOnly />
-              <FieldDescription>{t("account.email_help")}</FieldDescription>
             </Field>
           </div>
           <div className="flex min-h-12 items-center justify-between gap-4 rounded-b-xl border-t bg-muted/50 px-4 py-2.5">
@@ -64,11 +63,7 @@ function Profile() {
           </div>
         </form>
       </Section>
-      <Section
-        title={t("account.memberships")}
-        description={t("account.memberships_body")}
-        variant="flush"
-      >
+      <Section title={t("account.memberships")} variant="flush">
         <ul className="divide-y">
           {me.orgs.map((o) => (
             <li key={o.id} className="flex items-center justify-between gap-3 px-4 py-3">

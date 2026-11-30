@@ -1,7 +1,9 @@
 // Flag page chrome (08 §2.5 `/flags/$flagKey`, DESIGN.md "Lists → detail"): breadcrumb back to the list, the name
 // with its key, type, locality and version as meta, the kill switch for this env (no dialog, also in production:
 // incident speed, 05 §16) as the one primary control, and the sections as link tabs (sub-routes).
+
 import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { LocalityBadge } from "@/components/flags/kex-input";
 import { useFlag, useToggle } from "@/components/flags/use-flag";
 import { Page, PageHeader, type PageTab } from "@/components/page";
@@ -120,6 +122,7 @@ function FlagLayout() {
         }
         tabs={tabs}
       />
+      {f && <AgentChangeLine type="flags" id={f.id} />}
       {f ? <Outlet /> : <Skeleton className="h-64 w-full" />}
     </Page>
   );

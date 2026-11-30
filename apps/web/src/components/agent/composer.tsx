@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Tip } from "@/components/ui/tooltip";
 import {
   type AgentSettings,
   type ModelMode,
@@ -127,13 +128,12 @@ export function Composer({
       {((context && withContext) || attachment) && (
         <div className="flex min-w-0 flex-wrap gap-1.5 px-1">
           {attachment && (
-            <span
-              className="inline-flex h-6 max-w-full items-center gap-1 rounded-md border bg-muted px-1.5 text-meta"
-              title={t("agent.attachment_hint")}
-            >
-              <FileCode2 aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 truncate">{attachment}</span>
-            </span>
+            <Tip label={t("agent.attachment_hint")}>
+              <span className="inline-flex h-6 max-w-full items-center gap-1 rounded-md border bg-muted px-1.5 text-meta">
+                <FileCode2 aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 truncate">{attachment}</span>
+              </span>
+            </Tip>
           )}
           {context && withContext && (
             <span className="inline-flex h-6 max-w-full items-center gap-1 rounded-md border bg-muted ps-1.5 text-meta">
@@ -141,14 +141,16 @@ export function Composer({
               <span className="min-w-0 truncate">
                 {t("agent.context", { route: context.route })}
               </span>
-              <button
-                type="button"
-                aria-label={t("agent.context_remove")}
-                className="flex h-full items-center rounded-e-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => setWithContext(false)}
-              >
-                <X aria-hidden className="size-3" />
-              </button>
+              <Tip label={t("agent.context_remove")}>
+                <button
+                  type="button"
+                  aria-label={t("agent.context_remove")}
+                  className="flex h-full items-center rounded-e-md px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => setWithContext(false)}
+                >
+                  <X aria-hidden className="size-3" />
+                </button>
+              </Tip>
             </span>
           )}
         </div>
@@ -208,7 +210,11 @@ export function Composer({
                 variant="ghost"
                 aria-pressed={planFirst}
                 aria-label={compact ? t("agent.plan_first") : undefined}
-                title={`${t("agent.plan_first")}: ${t("agent.plan_first_hint")}`}
+                tooltip={
+                  compact
+                    ? `${t("agent.plan_first")}: ${t("agent.plan_first_hint")}`
+                    : t("agent.plan_first_hint")
+                }
                 className={cn("text-muted-foreground", planFirst && "bg-accent text-foreground")}
                 onClick={() => setPlanFirst((v) => !v)}
               >
@@ -220,28 +226,30 @@ export function Composer({
               {(["fast", "smart"] as const).map((m) => {
                 const s = settings?.[m];
                 return (
-                  <SegmentedControlItem
+                  <Tip
                     key={m}
-                    aria-pressed={effectiveModel === m}
-                    data-pressed={effectiveModel === m ? "" : undefined}
-                    disabled={!modelOk(m)}
-                    title={
-                      s
-                        ? s.available
-                          ? t("agent.model_hint", {
-                              mode: t(`agent.model.${m}`),
-                              model: s.upstream_model ?? s.alias,
-                            })
-                          : t("agent.model_unavailable", {
-                              mode: t(`agent.model.${m}`),
-                              error: s.error ?? "",
-                            })
-                        : undefined
+                    disabled={!s}
+                    label={
+                      s?.available
+                        ? t("agent.model_hint", {
+                            mode: t(`agent.model.${m}`),
+                            model: s.upstream_model ?? s.alias,
+                          })
+                        : t("agent.model_unavailable", {
+                            mode: t(`agent.model.${m}`),
+                            error: s?.error ?? "",
+                          })
                     }
-                    onClick={() => pickModel(m)}
                   >
-                    {t(`agent.model.${m}` as MessageKey)}
-                  </SegmentedControlItem>
+                    <SegmentedControlItem
+                      aria-pressed={effectiveModel === m}
+                      data-pressed={effectiveModel === m ? "" : undefined}
+                      disabled={!modelOk(m)}
+                      onClick={() => pickModel(m)}
+                    >
+                      {t(`agent.model.${m}` as MessageKey)}
+                    </SegmentedControlItem>
+                  </Tip>
                 );
               })}
             </SegmentedControl>

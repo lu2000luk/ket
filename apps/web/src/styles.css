@@ -1,8 +1,13 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
+/* the opsz build: optical sizing gives the 20px title and the KPI value Display shapes */
+@import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/geist-mono";
 
 @custom-variant dark (&:is(.dark *));
+/* inside a widget (panel, card, table cell): empty states and other blocks go compact (DESIGN.md "States") */
+@custom-variant widget (
+  &:where([data-slot="panel"] *, [data-slot="card"] *, td *, [data-slot="widget"] *)
+);
 
 /*
  * Design tokens (apps/web/DESIGN.md "Tokens"). Defined once here; pages use the utilities they produce
@@ -10,14 +15,26 @@
  * values. The coss role variables (`--background`, `--border`, `--muted-foreground`…) are mapped onto the ramp
  * below, so every house component follows the tokens.
  */
+/* no shadows anywhere (owner, 2026-11-25): layers float by surface tone and a 1px border. Removing the theme's
+ * shadow scales makes `shadow-sm`, `shadow-lg`… generate nothing; focus rings are rings, not shadows. */
+@theme {
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+}
+
 @theme inline {
   /* type scale: size / line height / weight (weights 400, 500, 600 only). Not `text-code`: `--color-code` owns it */
   --text-title: 1.25rem;
   --text-title--line-height: 1.75rem;
   --text-title--font-weight: 600;
+  /* tracking from Inter's dynamic metrics: -0.33px at 20, -0.1px at 14, +0.05px at 11 */
+  --text-title--letter-spacing: -0.33px;
   --text-section: 0.875rem;
   --text-section--line-height: 1.25rem;
   --text-section--font-weight: 600;
+  --text-section--letter-spacing: -0.1px;
   --text-body: 0.8125rem;
   --text-body--line-height: 1.25rem;
   --text-meta: 0.75rem;
@@ -25,9 +42,12 @@
   --text-micro: 0.6875rem;
   --text-micro--line-height: 0.875rem;
   --text-micro--font-weight: 500;
-  --text-kpi: 1.75rem;
+  --text-micro--letter-spacing: 0.05px;
+  /* KPI value 24/32 500, tracking -0.015em (Round 3: obsidianui analytics) */
+  --text-kpi: 1.5rem;
   --text-kpi--line-height: 2rem;
-  --text-kpi--font-weight: 600;
+  --text-kpi--font-weight: 500;
+  --text-kpi--letter-spacing: -0.015em;
   --text-mono: 0.75rem;
   --text-mono--line-height: 1.125rem;
   /* the house `text-sm` is the body size (13/20): coss controls and older pages use it */
@@ -45,6 +65,9 @@
   --color-gray-800: var(--gray-800);
   --color-gray-900: var(--gray-900);
   --color-gray-1000: var(--gray-1000);
+  /* the app frame (dimmest surface) and the floating-layer border */
+  --color-frame: var(--frame);
+  --color-popover-border: var(--popover-border);
   /* the one accent */
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
@@ -66,10 +89,6 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --default-transition-duration: 120ms;
   --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
-
-  /* shadows: floating layers only (popover, menu, dialog, toast); cards and tables use borders */
-  --shadow-float: 0 8px 24px -6px rgb(0 0 0 / 0.12), 0 2px 6px -2px rgb(0 0 0 / 0.06);
-  --shadow-dialog: 0 24px 48px -12px rgb(0 0 0 / 0.22), 0 4px 12px -4px rgb(0 0 0 / 0.08);
 
   --animate-skeleton: skeleton 2s -1s infinite linear;
   --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
@@ -208,31 +227,62 @@
 }
 
 /*
- * Light. Contrast (WCAG 2.x relative luminance against gray-100/200/300): text 1000 ≥ 15:1, secondary text 900
- * ≥ 5.3:1, control borders 600 ≥ 3.2:1, brand ≥ 4.7:1 (white on brand 5.4:1), semantic text ≥ 4.3:1, status dots
- * and chart marks ≥ 3:1.
+ * Themes (DESIGN.md "Color" -> "Derivation"): every color token comes from three inputs, a background, an accent and
+ * a contrast, through src/lib/theme-derive.ts (OKLCH math with contrast held by a search on L, so it is TS, not CSS
+ * relative colors). The blocks between the `derived` markers are derive(DEFAULT_LIGHT) and derive(DEFAULT_DARK)
+ * for the first paint; theme-derive.test.ts fails when they drift. A personal theme writes the same variables
+ * inline on <html> (lib/theme.ts; public/assets/theme.js before first paint). Everything below the markers maps
+ * roles onto those tokens and is the same for every theme.
+ * Surfaces: `--frame` (app background, the sidebar sits on it) is the dimmest; the content panel and cards are
+ * gray-100 (the background input); popovers, menus and dialogs float one step brighter with a border, no shadow.
+ * Held for every input: text (900, 1000, brand text, status text) >= 4.5:1 and control borders, solids, rings,
+ * status fills and chart marks >= 3:1 on frame, 100, 200, 300, 400 and popover; status text also on its 16 % tint and
+ * brand text on --brand-subtle over each of them; the accent's label >= 4.5:1 on its fill.
  */
 :root {
-  --gray-100: #fcfcfd;
-  --gray-200: #f6f6f7;
-  --gray-300: #f0f0f2;
-  --gray-400: #e6e6e9;
-  --gray-500: #d6d6db;
-  --gray-600: #85858e;
-  --gray-700: #52525b;
-  --gray-800: #27272a;
-  --gray-900: #62626b;
-  --gray-1000: #18181b;
-  --brand: #5b5bd6;
-  --brand-foreground: #ffffff;
-  --brand-text: #4f4fc4;
-  --brand-subtle: color-mix(in srgb, #5b5bd6 10%, transparent);
+  /* derived:light */
+  --gray-100: oklch(0.991 0.001 286.376);
+  --frame: oklch(0.962 0.003 286.376);
+  --popover: oklch(1 0 0);
+  --gray-200: oklch(0.973 0.001 286.376);
+  --gray-300: oklch(0.956 0.003 286.376);
+  --gray-400: oklch(0.926 0.004 286.376);
+  --gray-500: oklch(0.878 0.007 286.376);
+  --gray-600: oklch(0.61 0.013 286.376);
+  --gray-700: oklch(0.442 0.015 286.376);
+  --gray-800: oklch(0.274 0.005 286.376);
+  --gray-900: oklch(0.499 0.014 286.376);
+  --gray-1000: oklch(0.21 0.006 286.376);
+  --brand: oklch(0.54 0.184 278.285);
+  --brand-foreground: oklch(1 0 0);
+  --brand-ring: oklch(0.54 0.184 278.285);
+  --brand-text: oklch(0.497 0.178 278.285);
+  --success: oklch(0.592 0.166 149.214);
+  --success-foreground: oklch(0.457 0.126 150.069);
+  --warning: oklch(0.621 0.148 58.318);
+  --warning-foreground: oklch(0.479 0.106 66.442);
+  --destructive: oklch(0.577 0.215 27.325);
+  --destructive-foreground: oklch(0.483 0.189 26.399);
+  --info: oklch(0.594 0.179 257.9);
+  --info-foreground: oklch(0.477 0.173 258.766);
+  --chart-1: oklch(0.54 0.184 278.285);
+  --chart-2: oklch(0.6 0.104 184.704);
+  --chart-3: oklch(0.621 0.148 58.318);
+  --chart-4: oklch(0.592 0.218 0.584);
+  --chart-5: oklch(0.592 0.166 149.214);
+  --chart-6: oklch(0.604 0.111 221.723);
+  --chart-7: oklch(0.631 0.194 41.116);
+  --chart-8: oklch(0.558 0.252 302.321);
+  --chart-9: oklch(0.598 0.165 131.684);
+  --chart-10: oklch(0.554 0.041 257.417);
+  /* end derived */
+  --popover-border: var(--gray-400);
+  --brand-subtle: color-mix(in srgb, var(--brand) 10%, transparent);
 
   --background: var(--gray-100);
   --foreground: var(--gray-1000);
   --card: var(--gray-100);
   --card-foreground: var(--gray-1000);
-  --popover: #ffffff;
   --popover-foreground: var(--gray-1000);
   --muted: var(--gray-200);
   --muted-foreground: var(--gray-900);
@@ -241,47 +291,25 @@
   --secondary: var(--gray-300);
   --secondary-foreground: var(--gray-1000);
   --border: var(--gray-400);
-  /* control borders: ≥ 3:1 against every background step */
+  /* control borders: >= 3:1 against every background step */
   --input: var(--gray-600);
   --primary: var(--brand);
   --primary-foreground: var(--brand-foreground);
-  --ring: var(--brand);
-
-  --success: #16a34a;
-  --success-foreground: #15803d;
-  --warning: #d97706;
-  --warning-foreground: #a16207;
-  --destructive: #dc2626;
-  --destructive-foreground: #c42b2b;
-  --info: #2f7be6;
-  --info-foreground: #1d63c9;
-
-  /* chart palette: the same order in light and dark, every mark ≥ 3:1 on the content background */
-  --chart-1: #6366f1;
-  --chart-2: #0d9488;
-  --chart-3: #d97706;
-  --chart-4: #db2777;
-  --chart-5: #16a34a;
-  --chart-6: #0891b2;
-  --chart-7: #ea580c;
-  --chart-8: #9333ea;
-  --chart-9: #65a30d;
-  --chart-10: #64748b;
+  --ring: var(--brand-ring);
 
   --code: var(--gray-100);
   --code-foreground: var(--foreground);
   --code-highlight: var(--gray-300);
   --radius: 0.375rem;
-  /* chrome is one step dimmer than content */
-  --sidebar: var(--gray-200);
+  /* the sidebar sits directly on the frame */
+  --sidebar: var(--frame);
   --sidebar-accent: var(--gray-400);
   --sidebar-accent-foreground: var(--gray-1000);
   --sidebar-border: var(--gray-400);
   --sidebar-foreground: var(--gray-900);
   --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: var(--brand-foreground);
-  --sidebar-ring: var(--brand);
-  --shadow-ring: 0 0 0 0 transparent;
+  --sidebar-ring: var(--ring);
 
   /* control heights (24 / 28 / 32 / 36), chrome sizes, durations */
   --control-xs: 24px;
@@ -293,43 +321,53 @@
   --sidebar-rail: 56px;
   --duration-fast: 120ms;
   --duration-popover: 180ms;
+  /* menus, selects, popovers and tooltips open in 140 and close in 100 (exits are faster than entrances) */
+  --duration-menu: 140ms;
+  --duration-exit: 100ms;
   --duration-dialog: 220ms;
 }
 
-/* Dark: the same hierarchy (sidebar dimmer than content), borders ≈ white 10–14 %. Text 1000 ≥ 15:1, 900 ≥ 6.7:1,
- * control borders ≥ 3.3:1, brand fill ≥ 3.7:1 (white on brand 5.1:1), brand text ≥ 7.9:1. */
+/* dark: the frame is the dimmest, content one step up, borders ~ white 10-14 % */
 .dark {
-  --gray-100: #111113;
-  --gray-200: #18181b;
-  --gray-300: #222226;
-  --gray-400: #2c2c31;
-  --gray-500: #3a3a41;
-  --gray-600: #6b6b75;
-  --gray-700: #8b8b94;
-  --gray-800: #c4c4cb;
-  --gray-900: #a0a0a9;
-  --gray-1000: #ededef;
-  --brand: #615fd6;
-  --brand-foreground: #ffffff;
-  --brand-text: #a4a6ff;
-  --brand-subtle: color-mix(in srgb, #7c7ff2 16%, transparent);
-
-  --popover: var(--gray-200);
-  --ring: #8b8cf5;
-
-  --success: #22c55e;
-  --success-foreground: #4ade80;
-  --warning: #f59e0b;
-  --warning-foreground: #fbbf24;
-  --destructive: #ef4444;
-  --destructive-foreground: #f87171;
-  --info: #3b82f6;
-  --info-foreground: #60a5fa;
-
-  --sidebar: #0b0b0c;
+  /* derived:dark */
+  --gray-100: oklch(0.178 0.005 52.3);
+  --frame: oklch(0.147 0.004 52.3);
+  --popover: oklch(0.216 0.006 52.3);
+  --gray-200: oklch(0.216 0.006 52.3);
+  --gray-300: oklch(0.242 0.007 52.3);
+  --gray-400: oklch(0.268 0.007 52.3);
+  --gray-500: oklch(0.321 0.009 52.3);
+  --gray-600: oklch(0.545 0.014 52.3);
+  --gray-700: oklch(0.553 0.014 52.3);
+  --gray-800: oklch(0.869 0.005 52.3);
+  --gray-900: oklch(0.709 0.011 52.3);
+  --gray-1000: oklch(0.985 0.001 52.3);
+  --brand: oklch(0.552 0.178 279.59);
+  --brand-foreground: oklch(1 0 0);
+  --brand-ring: oklch(0.686 0.151 279.59);
+  --brand-text: oklch(0.759 0.125 279.59);
+  --success: oklch(0.723 0.192 149.579);
+  --success-foreground: oklch(0.8 0.182 151.711);
+  --warning: oklch(0.769 0.165 70.08);
+  --warning-foreground: oklch(0.837 0.164 84.429);
+  --destructive: oklch(0.637 0.208 25.331);
+  --destructive-foreground: oklch(0.711 0.166 22.216);
+  --info: oklch(0.623 0.188 259.815);
+  --info-foreground: oklch(0.714 0.143 254.624);
+  --chart-1: oklch(0.557 0.178 279.59);
+  --chart-2: oklch(0.6 0.104 184.704);
+  --chart-3: oklch(0.666 0.157 58.318);
+  --chart-4: oklch(0.592 0.218 0.584);
+  --chart-5: oklch(0.627 0.17 149.214);
+  --chart-6: oklch(0.609 0.111 221.723);
+  --chart-7: oklch(0.646 0.194 41.116);
+  --chart-8: oklch(0.573 0.252 302.321);
+  --chart-9: oklch(0.648 0.175 131.684);
+  --chart-10: oklch(0.554 0.041 257.417);
+  /* end derived */
+  --popover-border: var(--gray-500);
+  --brand-subtle: color-mix(in srgb, var(--brand-ring) 16%, transparent);
   --sidebar-accent: var(--gray-300);
-  --sidebar-ring: #8b8cf5;
-  --shadow-ring: 0 0 0 1px rgb(255 255 255 / 0.1);
 }
 
 @layer base {
@@ -338,6 +376,10 @@
   }
   html {
     @apply font-sans;
+    font-optical-sizing: auto;
+    /* thin scrollbars everywhere, thumb gray-500 */
+    scrollbar-width: thin;
+    scrollbar-color: var(--gray-500) transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -350,22 +392,41 @@
   pre {
     font-family: var(--font-mono);
   }
-  /* every number in a table, time or output lines up */
-  :where(td, th, time, data, output, [data-numeric]) {
+  /* tabular figures on numeric content only (`tnum` widens hyphens in ids): numeric cells carry `data-numeric`
+   * or `tabular-nums` */
+  :where(time, data, output, [data-numeric]) {
     font-variant-numeric: tabular-nums;
   }
+  ::selection {
+    background: color-mix(in srgb, var(--brand) 28%, transparent);
+  }
 }
-/* floating layers carry a 1px ring in dark mode (their shadow alone does not separate them from the page) */
-.dark
-  :where(
-    [data-slot="popover-popup"],
-    [data-slot="menu-popup"],
-    [data-slot="dialog-popup"],
-    [data-slot="alert-dialog-popup"],
-    [data-slot="select-popup"],
-    [data-slot="sheet-popup"]
-  ) {
-  box-shadow: var(--shadow-ring), var(--shadow-float);
+/* Unlayered, so they win over utilities. Mono is always weight 400 (never the heaviest text on a page). */
+.font-mono,
+code,
+samp {
+  font-weight: 400;
+}
+/* scrolling past the end of a menu, dialog or drawer never scrolls the page behind it */
+:where([data-slot$="-popup"], [data-slot$="-popup"] *) {
+  overscroll-behavior: contain;
+}
+/* focus rings sit inside rows flush with a container edge: tables, lists, menus, the sidebar */
+:is(
+    table,
+    [role="grid"],
+    [role="listbox"],
+    [role="menu"],
+    [data-slot="sidebar"],
+    [data-slot="list"]
+  )
+  :focus-visible {
+  --tw-ring-inset: inset;
+  --tw-ring-offset-width: 0px;
+}
+/* scroll panes whose content changes keep their gutter (no layout shift when a scrollbar appears) */
+:is(#main, [data-slot="list"]) {
+  scrollbar-gutter: stable;
 }
 /* Replaces the inline <style> Base UI would inject (CSPProvider disableStyleElements, strict CSP). */
 .base-ui-disable-scrollbar {
@@ -375,7 +436,7 @@
   display: none;
 }
 
-/* 08 §2.11: env-colored chrome (production red, staging amber, others neutral) and density */
+/* 08 §2.11: env colors (production red, staging amber, others neutral) on the env pill only, and density */
 :root {
   --env-accent: var(--color-neutral-300);
   --row-h: 36px;

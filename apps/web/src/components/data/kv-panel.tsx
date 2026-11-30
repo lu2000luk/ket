@@ -3,6 +3,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { EmptyState, QueryError } from "@/components/states";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
@@ -257,11 +258,15 @@ function KvDialog({
                 defaultValue={existing ? JSON.stringify(existing.value, null, 2) : '""'}
               />
             </Field>
-            <Field>
-              <FieldLabel>{t("kv.ttl")}</FieldLabel>
-              <Input name="ttl" type="number" min={0} />
-              <FieldDescription>{t("kv.ttl_help")}</FieldDescription>
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("kv.ttl")}>
+                <Field>
+                  <FieldLabel>{t("kv.ttl")}</FieldLabel>
+                  <Input name="ttl" type="number" min={0} />
+                  <FieldDescription>{t("kv.ttl_help")}</FieldDescription>
+                </Field>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}

@@ -23,7 +23,6 @@ function ScratchpadPage() {
     <Page>
       <PageHeader
         title={t("scratch.title")}
-        description={t("scratch.description")}
         meta={
           <>
             <StatusBadge

@@ -455,6 +455,7 @@ Live tail design (P22 target, tightened in §10):
 - As built (Milestone B, #104): `/api/v1` Ops accept the `ket_session` cookie when no `authorization` header is sent (`KetWeb.OpsRouter`): the member acts in the org of each call's target (from `org_id`, `project_id` or `env_id`; `Ket.Authz` still checks the member's roles there), and every non-GET call needs `x-ket-csrf` (`403` otherwise). The SPA's `api.op` now goes through the generated `@ket/api` `Client` (cookie, CSRF, request ids, query encoding), wrapped so callers keep `ApiError`; `@ket/api` resolves to `packages/api-client/src` by tsconfig paths, so the web build needs no package build step. Sudo (`403 reauth_required`) for sensitive Ops is not enforced on `/api/v1` yet.
 - Multi-tab: `BroadcastChannel("ket")` propagates logout and env switch.
 - No tokens in `localStorage`. Allowed `localStorage` keys: `ket:theme`, `ket:locale`, `ket:grid:*`, `ket:last-env`, `ket:panel:*`.
+  As built (Milestone F): also `ket:theme:light`, `ket:theme:dark` (the light and dark theme triples) and their `:css` caches (the derived variables `theme.js` applies before first paint), `ket:density`, `ket:nav:*`.
 
 ### 2.9 Agent panel (UI only)
 

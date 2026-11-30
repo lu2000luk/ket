@@ -54,7 +54,6 @@ export const agentEn = {
   "agent.plan_steps": "{n} steps",
   "agent.panel_title": "Agent",
   "agent.recent": "Recent conversations",
-  "agent.recent_body": "Your runs in this environment, and the ones teammates shared.",
   "agent.col_title": "Conversation",
   "agent.col_status": "Status",
   "agent.col_mode": "Mode",
@@ -67,8 +66,6 @@ export const agentEn = {
   "agent.load_more": "Load more",
   "agent.filter_status": "Status",
   "agent.empty_title": "Start your first conversation",
-  "agent.empty_body":
-    "The agent reads events, flags, issues and scripts through the same operations you use, and proposes changes for you to approve.",
   "agent.no_results": "No conversations match this filter.",
   "agent.composer_label": "Message the agent",
   "agent.placeholder": "Ask a question or describe a change…",
@@ -208,8 +205,6 @@ export const agentEn = {
   "agent.copy_id": "Copy run id",
   "agent.copied": "Copied",
   "agent.timeline_title": "Run timeline",
-  "agent.timeline_body":
-    "Every step of the run in order, with timing. Times are relative to the first message.",
   "agent.tl_time": "Time",
   "agent.tl_event": "Step",
   "agent.tl_detail": "Detail",
@@ -237,5 +232,11 @@ export const agentEn = {
   "agent.audit_actor_agent": "Agent",
   "agent.audit_actor_member": "Member",
   "agent.audit_empty": "Nothing on this run is in the audit log yet.",
+  "agent.change_label": "Agent change",
+  "agent.change_by": "by the agent",
+  "agent.change_show": "Show changes",
+  "agent.change_hide": "Hide changes",
+  "agent.change_run": "View run",
+  "agent.change_dismiss": "Dismiss",
   "agent.not_found": "This conversation does not exist or is not shared with you.",
 } as const;

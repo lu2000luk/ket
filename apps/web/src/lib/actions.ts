@@ -1,0 +1,70 @@
+// The one action registry (DESIGN.md "Keyboard"): every app-wide action with its shortcut. The global key handler
+// (`components/shell/hotkeys.ts`), the command palette, the shortcut sheet, menus and tooltips all read it, so an
+// action shows the same shortcut wherever it appears.
+import type { MessageKey } from "@/lib/i18n";
+import { NAV_ITEMS } from "@/lib/nav";
+
+export interface Action {
+  id: string;
+  label: MessageKey;
+  /** "Mod" is ⌘ on macOS and Ctrl elsewhere; two letters after "G" are a chord (G, then the letter) */
+  keys: string[];
+  /** listed, but handled by the focused widget (tables), not the global handler */
+  local?: boolean;
+}
+
+export const isMac = () =>
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+export const ACTIONS: Action[] = [
+  { id: "palette", label: "palette.title", keys: ["Mod", "K"] },
+  { id: "shortcuts", label: "shortcuts.title", keys: ["?"] },
+  { id: "sidebar", label: "shell.toggle_sidebar", keys: ["["] },
+  { id: "rows", label: "shortcuts.rows", keys: ["J", "K"], local: true },
+  { id: "run", label: "sql.run", keys: ["Mod", "Enter"], local: true },
+  // bound by AgentProvider (components/agent/panel.tsx), which owns the panel state
+  { id: "agent", label: "agent.toggle", keys: ["Mod", "J"], local: true },
+  { id: "go:/", label: "nav.overview", keys: ["G", "H"] },
+  ...NAV_ITEMS.filter((i) => i.key).map((i) => ({
+    id: `go:${i.to}`,
+    label: i.label,
+    keys: ["G", (i.key ?? "").toUpperCase()],
+  })),
+];
+
+const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
+
+export const actionOf = (id: string): Action | undefined => BY_ID.get(id);
+
+/** The keys to show for an action ("⌘", "K"), empty when it has none. */
+export const keysOf = (id: string): string[] =>
+  (BY_ID.get(id)?.keys ?? []).map((k) =>
+    k === "Mod" ? (isMac() ? "⌘" : "Ctrl") : k === "Enter" ? "↵" : k,
+  );
+
+/** "⌘ K" / "G F" for tooltips, menus and the palette; undefined without a shortcut. */
+export const shortcutText = (id: string): string | undefined => keysOf(id).join(" ") || undefined;
+
+/** `aria-keyshortcuts` for a modifier or single-key action (chords have no ARIA syntax). */
+export function ariaKeys(id: string): string | undefined {
+  const keys = BY_ID.get(id)?.keys ?? [];
+  if (keys[0] === "Mod") return `Meta+${keys[1]} Control+${keys[1]}`;
+  return keys.length === 1 ? keys[0] : undefined;
+}
+
+type KeyLike = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey">;
+
+/** The action a key press triggers: a Mod combo or a single key; `chord` = a `g` was pressed just before. */
+export function actionForKey(e: KeyLike, chord: boolean): Action | undefined {
+  const key = e.key.toLowerCase();
+  if (e.metaKey || e.ctrlKey)
+    return ACTIONS.find((a) => !a.local && a.keys[0] === "Mod" && a.keys[1]?.toLowerCase() === key);
+  if (e.altKey) return undefined;
+  const go =
+    chord &&
+    ACTIONS.find(
+      (a) =>
+        !a.local && a.keys.length === 2 && a.keys[0] === "G" && a.keys[1]?.toLowerCase() === key,
+    );
+  return go || ACTIONS.find((a) => !a.local && a.keys.length === 1 && a.keys[0] === e.key);
+}

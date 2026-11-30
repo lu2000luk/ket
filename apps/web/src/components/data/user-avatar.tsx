@@ -1,21 +1,6 @@
-// An end user's initials in a neutral circle (DESIGN.md: radius full for avatars, no colored tiles).
+// An end user's generated glass icon (DESIGN.md: radius full for avatars), seeded by name, else label, else id.
+import { PersonAvatar } from "@/components/ui/avatar";
 import { type UserSummary, userLabel } from "@/lib/data";
-import { cn } from "@/lib/utils";
-
-/** Up to two letters of the label (email local part or name); `?` for an id-only user. */
-export function initials(label: string): string {
-  if (/^usr_/.test(label)) return "?";
-  const words = label
-    .split("@")[0]
-    .split(/[\s._-]+/)
-    .filter((w) => /\p{L}|\p{N}/u.test(w));
-  const letters = words.length > 1 ? [words[0], words[1]] : [words[0] ?? "?"];
-  return letters
-    .map((w) => [...w][0] ?? "")
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-}
 
 export function UserAvatar({
   user,
@@ -25,14 +10,11 @@ export function UserAvatar({
   size?: "sm" | "lg";
 }) {
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-flex shrink-0 select-none items-center justify-center rounded-full border bg-gray-200 font-medium text-gray-900",
-        size === "sm" ? "size-6 text-micro" : "size-10 text-body",
-      )}
-    >
-      {initials(typeof user.properties?.name === "string" ? user.properties.name : userLabel(user))}
-    </span>
+    <PersonAvatar
+      name={typeof user.properties?.name === "string" ? user.properties.name : userLabel(user)}
+      id={user.user_id}
+      size={size === "sm" ? 24 : 32}
+      className={size === "lg" ? "size-10" : undefined}
+    />
   );
 }

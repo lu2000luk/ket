@@ -189,6 +189,7 @@ defmodule Ket.Ops do
     Ket.Ops.AI.RateLimits.Update,
     Ket.Ops.Admin.Config,
     Ket.Ops.Admin.Health,
+    Ket.Ops.Agent.ChangesGet,
     Ket.Ops.Agent.EventsList,
     Ket.Ops.Agent.MessagesSend,
     Ket.Ops.Agent.ProposalsDecide,

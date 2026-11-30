@@ -9,7 +9,7 @@ export const Route = createFileRoute("/admin/health")({ component: AdminHealth }
 function AdminHealth() {
   const { org } = Route.useRouteContext();
   return (
-    <SettingsPage wide title={t("admin.health")} description={t("admin.health_page_body")}>
+    <SettingsPage wide title={t("admin.health")}>
       <Health orgId={org.id} />
     </SettingsPage>
   );

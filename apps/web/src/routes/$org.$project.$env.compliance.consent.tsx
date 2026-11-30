@@ -43,7 +43,7 @@ function Consent() {
   const { project, env } = Route.useRouteContext();
   const q = useOpQuery<Schemas["ConsentConfig"]>("consent_configs.get", { env_id: env.id });
   return (
-    <SettingsPage wide title={t("nav.consent")} description={t("settings.consent_body")}>
+    <SettingsPage wide title={t("nav.consent")}>
       <Loaded q={q}>
         {(c) => (
           <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -77,13 +77,13 @@ function Consent() {
                 ]}
               />
             </Section>
-            <Section title={t("settings.region_map")} description={t("settings.region_map_body")}>
+            <Section title={t("settings.region_map")}>
               <JsonView label={t("settings.region_map")} value={c.region_map ?? {}} />
             </Section>
           </div>
         )}
       </Loaded>
-      <Section title={t("settings.banner_snippet")} description={t("settings.banner_snippet_body")}>
+      <Section title={t("settings.banner_snippet")}>
         <CodeBlock label={t("settings.banner_snippet")} text={SNIPPET} />
       </Section>
       <Records />
@@ -165,7 +165,7 @@ function Records() {
   ];
 
   return (
-    <Section variant="bare" title={t("consent.records")} description={t("consent.records_body")}>
+    <Section variant="bare" title={t("consent.records")}>
       {q.isError && !q.data ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (

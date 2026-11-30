@@ -122,7 +122,6 @@ function Live() {
     <Page>
       <PageHeader
         title={t("live.title")}
-        description={t("live.body")}
         actions={
           <>
             <span aria-live="polite">

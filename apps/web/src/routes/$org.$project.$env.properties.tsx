@@ -8,6 +8,7 @@ import { type FormEvent, useDeferredValue, useState } from "react";
 import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -16,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -155,7 +155,7 @@ function Properties() {
 
   return (
     <Page>
-      <PageHeader title={t("props.title")} description={t("props.body")} />
+      <PageHeader title={t("props.title")} />
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
@@ -261,21 +261,34 @@ function PropertyDialog({
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle className="font-mono">{prop.key}</DialogTitle>
-            <DialogDescription>{t("props.edit_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
             <Field>
               <FieldLabel>{t("defs.description")}</FieldLabel>
-              <Textarea name="description" rows={3} defaultValue={prop.description ?? ""} />
+              <Textarea name="description" rows={2} defaultValue={prop.description ?? ""} />
             </Field>
-            <Field>
-              <FieldLabel>{t("defs.tags")}</FieldLabel>
-              <Input name="tags" defaultValue={(prop.tags ?? []).join(", ")} />
-            </Field>
-            <Label className="flex items-start gap-2 font-normal text-body">
-              <Switch checked={hidden} onCheckedChange={setHidden} aria-label={t("defs.hidden")} />
-              {t("def.hidden_help")}
-            </Label>
+            <OptionalFields>
+              <OptionalField label={t("defs.tags")} set={(prop.tags ?? []).length > 0}>
+                <Field>
+                  <FieldLabel>{t("defs.tags")}</FieldLabel>
+                  <Input name="tags" defaultValue={(prop.tags ?? []).join(", ")} />
+                </Field>
+              </OptionalField>
+              <OptionalField
+                label={t("def.hidden")}
+                set={!!prop.hidden}
+                onOpen={() => setHidden(true)}
+              >
+                <Label className="flex items-start gap-2 font-normal text-body">
+                  <Switch
+                    checked={hidden}
+                    onCheckedChange={setHidden}
+                    aria-label={t("defs.hidden")}
+                  />
+                  {t("def.hidden_help")}
+                </Label>
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-body text-destructive-foreground">
                 {error}

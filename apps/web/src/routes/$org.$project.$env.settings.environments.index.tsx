@@ -8,14 +8,7 @@ import { EnvKind, envKinds, SettingsForm, SettingsPage, useSave } from "@/compon
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetBody,
-  SheetDescription,
-  SheetHeader,
-  SheetPopup,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -83,7 +76,6 @@ function Environments() {
     <SettingsPage
       wide
       title={t("nav.environments")}
-      description={t("settings.environments_body")}
       actions={
         admin && (
           <Button onClick={() => setOpen(true)}>
@@ -111,7 +103,6 @@ function Environments() {
         <SheetPopup className="[--sheet-w:32rem]">
           <SheetHeader>
             <SheetTitle>{t("settings.env_create")}</SheetTitle>
-            <SheetDescription>{t("settings.env_create_body")}</SheetDescription>
           </SheetHeader>
           <SheetBody>
             <SettingsForm
@@ -125,8 +116,8 @@ function Environments() {
                   name: "slug",
                   label: t("settings.slug"),
                   kind: "text",
-                  required: true,
                   help: t("settings.slug_help"),
+                  optional: true,
                 },
                 { name: "kind", label: t("settings.kind"), kind: "select", options: envKinds() },
                 {
@@ -135,9 +126,18 @@ function Environments() {
                   kind: "number",
                   min: 1,
                   placeholder: "365",
+                  optional: true,
                 },
               ]}
-              onSave={(c) => create.mutate({ project_id: project.id, kind: "development", ...c })}
+              onSave={(c) =>
+                create.mutate({
+                  project_id: project.id,
+                  kind: "development",
+                  ...c,
+                  // the slug derives from the name unless set; an underivable one comes back as the server's error
+                  slug: c.slug ?? envSlug(String(c.name ?? "")),
+                })
+              }
             />
           </SheetBody>
         </SheetPopup>
@@ -145,3 +145,10 @@ function Environments() {
     </SettingsPage>
   );
 }
+
+const envSlug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63);

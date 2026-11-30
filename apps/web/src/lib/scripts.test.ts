@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import {
   buildVersion,
+  gitKindFromUrl,
   jsonProblems,
   manifestHooks,
   parseValue,
@@ -10,6 +11,16 @@ import {
 } from "./scripts";
 
 describe("lib/scripts", () => {
+  it("names the git provider from the remote host only", () => {
+    expect(gitKindFromUrl("https://github.com/acme/gitlab-mirror.git")).toBe("github");
+    expect(gitKindFromUrl("https://gitlab.com/acme/app.git")).toBe("gitlab");
+    expect(gitKindFromUrl("https://gitlab.acme.io/app.git")).toBe("gitlab");
+    expect(gitKindFromUrl("https://codeberg.org/acme/app.git")).toBe("gitea");
+    expect(gitKindFromUrl("ssh://git@gitea.acme.io/app.git")).toBe("gitea");
+    expect(gitKindFromUrl("https://git.company.com/acme/github-tools.git")).toBeNull();
+    expect(gitKindFromUrl("not a url")).toBeNull();
+  });
+
   it("splits editor files into a version build input", () => {
     expect(
       versionInput({

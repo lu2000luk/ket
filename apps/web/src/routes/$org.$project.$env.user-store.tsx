@@ -76,7 +76,7 @@ function UserStore() {
 
   return (
     <Page>
-      <PageHeader title={t("store.title")} description={t("store.body")} />
+      <PageHeader title={t("store.title")} />
       <form className="flex max-w-xl items-center gap-2" onSubmit={find}>
         <Input
           name="q"

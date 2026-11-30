@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { Page, PageHeader, Panel } from "@/components/page";
@@ -260,6 +261,7 @@ export function InsightEditor({
           </>
         }
       />
+      {saved && <AgentChangeLine type="insights" id={saved.id} />}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
         <aside aria-label={t("insights.builder")} className="min-w-0 lg:sticky lg:top-0">

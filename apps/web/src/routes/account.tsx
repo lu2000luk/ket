@@ -17,7 +17,7 @@ function AccountLayout() {
     <AppShell
       scope={{ me }}
       sidebar={
-        <NavGroup label={t("account.title")}>
+        <NavGroup label={t("account.title")} own>
           <NavLink href="/account/profile" icon={<UserRound aria-hidden />}>
             {t("account.profile")}
           </NavLink>

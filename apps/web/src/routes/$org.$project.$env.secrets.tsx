@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,6 @@ function Secrets() {
     <Page>
       <PageHeader
         title={t("secrets.title")}
-        description={t("secrets.description", { env: env.name })}
         actions={
           write && <Button onClick={() => setDialog({ kind: "new" })}>{t("secrets.new")}</Button>
         }
@@ -229,21 +229,15 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
             {!secret && (
-              <>
-                <Field>
-                  <FieldLabel>{t("secrets.name")}</FieldLabel>
-                  <Input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    pattern="[A-Za-z_][A-Za-z0-9_\-]{0,63}"
-                    required
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>{t("scripts.description_label")}</FieldLabel>
-                  <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-                </Field>
-              </>
+              <Field>
+                <FieldLabel>{t("secrets.name")}</FieldLabel>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  pattern="[A-Za-z_][A-Za-z0-9_\-]{0,63}"
+                  required
+                />
+              </Field>
             )}
             <Field>
               <FieldLabel>{t("secrets.value_in", { env: env.name })}</FieldLabel>
@@ -255,6 +249,16 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
                 autoComplete="new-password"
               />
             </Field>
+            {!secret && (
+              <OptionalFields>
+                <OptionalField label={t("scripts.description_label")}>
+                  <Field>
+                    <FieldLabel>{t("scripts.description_label")}</FieldLabel>
+                    <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+                  </Field>
+                </OptionalField>
+              </OptionalFields>
+            )}
             {secret && (
               <div className="flex items-center gap-2 text-sm">
                 <Checkbox

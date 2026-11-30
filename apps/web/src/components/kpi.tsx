@@ -1,5 +1,6 @@
-// KPI tiles (DESIGN.md "Overview pages"): label, value, delta vs the previous period and a sparkline. In a
-// <KpiStrip> the tiles share hairlines; a tile with `onSelect` is a toggle button that drives the page's one chart.
+// KPI cards (DESIGN.md "KPI card"): label (optional 16px icon), value 24/500 tabular, a delta pill vs the previous
+// period and a full-width 32px sparkline with a fading area. Cards sit on the surface tone with a border and radius
+// 12, no shadow; hover fills 3% ink. A card with `onSelect` is a toggle button that drives the page's one chart.
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Sparkline } from "@/components/charts/sparkline";
@@ -36,15 +37,15 @@ export function Delta({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-0.5 font-medium text-meta tabular-nums",
+        "inline-flex h-5 items-center gap-1 rounded-md px-1.5 font-medium text-meta tabular-nums",
         good === null
-          ? "text-muted-foreground"
+          ? "bg-muted text-muted-foreground"
           : good
-            ? "text-success-foreground"
-            : "text-destructive-foreground",
+            ? "bg-success/10 text-success-foreground dark:bg-success/16"
+            : "bg-destructive/10 text-destructive-foreground dark:bg-destructive/16",
       )}
     >
-      <Icon aria-hidden className="size-3.5" />
+      <Icon aria-hidden className="size-3 shrink-0" />
       {/* the sign is spelled out: never color alone */}
       {flat ? "0%" : `${delta > 0 ? "+" : "−"}${pct.format(Math.abs(delta))}`}
       <span className="sr-only">{t("kpi.vs_previous")}</span>
@@ -54,6 +55,7 @@ export function Delta({
 
 export function KpiCard({
   label,
+  icon,
   value,
   previous,
   series,
@@ -71,6 +73,8 @@ export function KpiCard({
   /** false: a count with no period to compare (settings summaries); the delta line is left out */
   delta?: boolean;
   label: string;
+  /** a 16px Lucide icon before the label */
+  icon?: ReactNode;
   value: number | null | undefined;
   previous?: number | null;
   series?: (number | null)[];
@@ -89,7 +93,10 @@ export function KpiCard({
 }) {
   const body = (
     <>
-      <span className="truncate text-meta text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 items-center gap-2 font-medium text-meta text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0">
+        {icon}
+        <span className="truncate">{label}</span>
+      </span>
       {loading ? (
         <Skeleton className="h-8 w-24" />
       ) : (
@@ -101,30 +108,29 @@ export function KpiCard({
           {value == null ? "–" : format(value)}
         </span>
       )}
-      {(delta || loading || error || (series && series.length > 1)) && (
-        <span className="flex min-h-6 items-center justify-between gap-2">
+      {(delta || loading || error) && (
+        <span className="flex min-h-5 items-center gap-2">
           {loading ? (
             <Skeleton className="h-3 w-16" />
           ) : error ? (
             <span className="text-destructive-foreground text-meta">{t("kpi.error")}</span>
           ) : delta && compare && previous !== undefined ? (
             <Delta delta={deltaOf(value, previous)} higherIsBetter={higherIsBetter} />
-          ) : (
-            // no comparison on this page: a "No previous period" on every tile is noise
-            <span />
-          )}
-          {!loading && series && series.length > 1 && (
-            <Sparkline values={series} label={t("kpi.trend", { label })} width={88} height={24} />
-          )}
+          ) : null}
+        </span>
+      )}
+      {!loading && series && series.length > 1 && (
+        <span className="mt-2 block">
+          <Sparkline values={series} label={t("kpi.trend", { label })} height={32} fill fluid />
         </span>
       )}
       {footer}
     </>
   );
   const cls = cn(
-    "relative flex min-w-0 flex-col gap-1 bg-card p-4 text-start outline-none",
-    "after:absolute after:inset-x-0 after:top-0 after:h-0.5 after:bg-transparent",
-    selected && "after:bg-brand",
+    // instant hover: a 3% ink fill
+    "relative flex min-w-0 flex-col gap-1 rounded-3xl border bg-card p-4 text-start outline-none",
+    selected && "border-brand",
   );
   if (!onSelect) return <div className={cls}>{body}</div>;
   return (
@@ -134,7 +140,7 @@ export function KpiCard({
       onClick={onSelect}
       className={cn(
         cls,
-        "cursor-pointer hover:bg-muted focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        "cursor-pointer hover:bg-[color-mix(in_oklch,var(--card),var(--foreground)_3%)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       )}
     >
       {body}
@@ -142,7 +148,7 @@ export function KpiCard({
   );
 }
 
-/** KPI tiles side by side, sharing hairline borders (no card in card). */
+/** KPI cards side by side: 4 per row from 1024, 2 from 640, 1 below; one height. */
 export function KpiStrip({
   children,
   label,
@@ -158,12 +164,7 @@ export function KpiStrip({
     <div
       role="group"
       aria-label={label}
-      className={
-        className
-          ? cn("grid gap-px overflow-hidden rounded-xl border bg-border", className)
-          : // flex-wrap, not an auto-fit grid: tiles of a short last row grow to fill it instead of leaving a gap
-            "flex flex-wrap gap-px overflow-hidden rounded-xl border bg-border *:min-w-0 *:flex-[1_1_13rem]"
-      }
+      className={cn("grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3", className)}
     >
       {children}
     </div>

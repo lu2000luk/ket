@@ -7,11 +7,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Download, Ellipsis, RefreshCw, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { TimeSeries } from "@/components/charts/time-series";
 import { CsvImportDialog } from "@/components/data/csv-import";
 import { Choice, Confirm, LoadMore } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import {
@@ -152,6 +154,7 @@ function CohortPage() {
           </>
         }
       />
+      <AgentChangeLine type="cohorts" id={c.id} />
       {mat?.last_error && (
         <Alert variant="error">
           <AlertTitle>{t("cohort.refresh_failed")}</AlertTitle>
@@ -275,13 +278,14 @@ function Editor({ ctx, cohort, write }: { ctx: Ctx; cohort: Cohort; write: boole
               <FieldLabel>{t("cohorts.name")}</FieldLabel>
               <Input name="name" required maxLength={200} defaultValue={cohort.name} />
             </Field>
-            <Field>
-              <FieldLabel>
-                {t("cohorts.description")}{" "}
-                <span className="font-normal text-muted-foreground">{t("form.optional")}</span>
-              </FieldLabel>
-              <Textarea name="description" rows={1} defaultValue={cohort.description ?? ""} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("cohorts.description")} set={!!cohort.description}>
+                <Field>
+                  <FieldLabel>{t("cohorts.description")}</FieldLabel>
+                  <Textarea name="description" rows={1} defaultValue={cohort.description ?? ""} />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
           </div>
           {cohort.kind === "dynamic" && (
             <div className="flex flex-col gap-2 border-t pt-4">
@@ -390,7 +394,7 @@ function Members({ ctx, cohort }: { ctx: Ctx; cohort: Cohort }) {
   });
   const members = q.data?.pages.flatMap((p) => p.members) ?? [];
   return (
-    <Section title={t("cohort.members")} description={t("cohort.members_body")}>
+    <Section title={t("cohort.members")}>
       {q.isPending ? (
         <ListSkeleton rows={4} />
       ) : q.isError ? (

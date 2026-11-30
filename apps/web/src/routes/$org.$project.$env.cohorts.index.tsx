@@ -163,7 +163,6 @@ function Cohorts() {
     <Page>
       <PageHeader
         title={t("cohorts.title")}
-        description={t("cohorts.body")}
         actions={
           write && (
             <>
@@ -183,7 +182,6 @@ function Cohorts() {
         <Panel className="flex flex-col gap-4 p-4">
           <SectionHeader
             title={t("cohorts.new")}
-            description={t("cohorts.new_body")}
             actions={
               <Button
                 size="icon-sm"

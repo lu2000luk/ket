@@ -184,7 +184,7 @@ function Detail({ r }: { r: Request }) {
       )}
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-8">
-          <Section title={t("dsr.progress")} description={t("dsr.progress_body")} variant="bare">
+          <Section title={t("dsr.progress")} variant="bare">
             <Panel className="p-4">
               <Progress value={pct}>
                 <div className="flex justify-between">

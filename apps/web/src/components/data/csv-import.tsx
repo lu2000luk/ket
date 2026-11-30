@@ -2,6 +2,7 @@
 // delimiter, id type, and for an existing cohort replace or append. Shows accepted / duplicate / rejected lines.
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -50,7 +51,8 @@ export function CsvImportDialog({
   const navigate = useNavigate();
   const [csv, setCsv] = useState("");
   const [idType, setIdType] = useState("app_user_id");
-  const [delimiter, setDelimiter] = useState(",");
+  const [chosenDelimiter, setDelimiter] = useState<string | null>(null);
+  const delimiter = chosenDelimiter ?? guessDelimiter(csv);
   const [mode, setMode] = useState("replace");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -111,16 +113,10 @@ export function CsvImportDialog({
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
             {!cohort && (
-              <>
-                <Field>
-                  <FieldLabel>{t("cohorts.name")}</FieldLabel>
-                  <Input name="name" required maxLength={200} />
-                </Field>
-                <Field>
-                  <FieldLabel>{t("cohorts.description")}</FieldLabel>
-                  <Input name="description" />
-                </Field>
-              </>
+              <Field>
+                <FieldLabel>{t("cohorts.name")}</FieldLabel>
+                <Input name="name" required maxLength={200} />
+              </Field>
             )}
             <Field>
               <FieldLabel>{t("csv.file")}</FieldLabel>
@@ -142,11 +138,6 @@ export function CsvImportDialog({
               />
             </Field>
             <div className="flex flex-wrap items-end gap-4">
-              <Field className="w-40">
-                <FieldLabel>{t("csv.column")}</FieldLabel>
-                <Input name="column" placeholder="0" />
-                <FieldDescription>{t("csv.column_help")}</FieldDescription>
-              </Field>
               <Choice
                 label={t("csv.id_type")}
                 value={idType}
@@ -155,16 +146,6 @@ export function CsvImportDialog({
                   value: v,
                   label: t(`csv.id_${v}` as MessageKey),
                 }))}
-              />
-              <Choice
-                label={t("csv.delimiter")}
-                value={delimiter}
-                onChange={setDelimiter}
-                options={[
-                  { value: ",", label: t("csv.comma") },
-                  { value: ";", label: t("csv.semicolon") },
-                  { value: "\t", label: t("csv.tab") },
-                ]}
               />
               {cohort && (
                 <Choice
@@ -178,6 +159,38 @@ export function CsvImportDialog({
                 />
               )}
             </div>
+            <OptionalFields>
+              {!cohort && (
+                <OptionalField label={t("cohorts.description")}>
+                  <Field>
+                    <FieldLabel>{t("cohorts.description")}</FieldLabel>
+                    <Input name="description" />
+                  </Field>
+                </OptionalField>
+              )}
+              <OptionalField label={t("csv.column")}>
+                <Field className="w-40">
+                  <FieldLabel>{t("csv.column")}</FieldLabel>
+                  <Input name="column" placeholder="0" />
+                  <FieldDescription>{t("csv.column_help")}</FieldDescription>
+                </Field>
+              </OptionalField>
+              {/* the chip names the guessed delimiter, so a wrong guess is visible before importing */}
+              <OptionalField
+                label={`${t("csv.delimiter")}: ${t(delimiter === ";" ? "csv.semicolon" : delimiter === "	" ? "csv.tab" : "csv.comma")}`}
+              >
+                <Choice
+                  label={t("csv.delimiter")}
+                  value={delimiter}
+                  onChange={setDelimiter}
+                  options={[
+                    { value: ",", label: t("csv.comma") },
+                    { value: ";", label: t("csv.semicolon") },
+                    { value: "\t", label: t("csv.tab") },
+                  ]}
+                />
+              </OptionalField>
+            </OptionalFields>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}
@@ -227,4 +240,11 @@ export function CsvImportDialog({
       </DialogPopup>
     </Dialog>
   );
+}
+
+/** The delimiter of the header line: the most frequent of tab, semicolon and comma (comma on a tie or none). */
+export function guessDelimiter(csv: string): string {
+  const line = csv.split("\n", 1)[0];
+  const n = (c: string) => line.split(c).length - 1;
+  return [",", ";", "\t"].reduce((best, c) => (n(c) > n(best) ? c : best), ",");
 }

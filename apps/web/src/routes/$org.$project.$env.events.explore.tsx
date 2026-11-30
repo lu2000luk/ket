@@ -104,11 +104,7 @@ function Explorer() {
 
   return (
     <Page>
-      <PageHeader
-        title={t("explore.title")}
-        description={t("explore.body")}
-        actions={<TimeRangePicker fallback="24h" />}
-      />
+      <PageHeader title={t("explore.title")} actions={<TimeRangePicker fallback="24h" />} />
       <div className="flex flex-col gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Input

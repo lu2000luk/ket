@@ -1,16 +1,58 @@
 // Screenshot harness (DESIGN.md "Process"): every route of shots.manifest.ts, rendered against the built SPA with
 // the mocked API (@ket/api's mock server answering /api/v1 in the browser), in light and dark at 1280, 1024 and 768 px.
-// PNGs land in e2e/shots/<area>/<name>-<theme>-<width>.png (gitignored) to be looked at, not compared.
+// PNGs land in e2e/shots/<area>/<name>-<theme>-<width>.png (gitignored) to be looked at, not compared. A shot fails
+// (after its PNG is written) when the page scrolls sideways or a box clips its content (DESIGN.md "Screenshot harness").
 //   pnpm --filter web build && pnpm --filter web shots                 every area
 //   pnpm --filter web shots --grep @shell                              one area
 import { join } from "node:path";
 import { createMockServer, type MockHandlers } from "@ket/api/mock";
-import { type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { ME, SHOTS, type Shot } from "./shots.manifest";
 
 const OUT = join(import.meta.dirname, "shots");
 const THEMES = ["light", "dark"] as const;
 const WIDTHS = [1280, 1024, 768] as const;
+
+/**
+ * Horizontal overflow and clipping in the content: the page or <main> scrolling sideways, or a box with
+ * `overflow: hidden | clip` whose content is wider than it (not an ellipsis, not a scroll pane, not sr-only).
+ */
+function overflowProblems(): string[] {
+  const out: string[] = [];
+  const name = (el: Element) => {
+    const id = el.id ? `#${el.id}` : "";
+    const slot = el.getAttribute("data-slot");
+    const text = (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+    return `<${el.tagName.toLowerCase()}${id}${slot ? ` data-slot=${slot}` : ""}> "${text}"`;
+  };
+  const doc = document.documentElement;
+  if (doc.scrollWidth > doc.clientWidth + 1)
+    out.push(`page scrolls sideways (${doc.scrollWidth} > ${doc.clientWidth})`);
+  const main = document.querySelector("#main");
+  if (main && main.scrollWidth > main.clientWidth + 1)
+    out.push(`main scrolls sideways (${main.scrollWidth} > ${main.clientWidth})`);
+  for (const el of document.querySelectorAll("#main *")) {
+    if (!(el instanceof HTMLElement) || el.clientWidth <= 2) continue;
+    if (el.scrollWidth <= el.clientWidth + 1) continue;
+    const cs = getComputedStyle(el);
+    if (cs.overflowX !== "hidden" && cs.overflowX !== "clip") continue;
+    if (cs.textOverflow === "ellipsis") continue;
+    // visually hidden (Base UI's slider input, sr-only text): nothing on screen to clip
+    if (cs.clipPath === "inset(50%)" || el.matches(".sr-only")) continue;
+    // a clipped child that itself truncates or scrolls is fine
+    const kids = [...el.children].filter((k) => k instanceof HTMLElement) as HTMLElement[];
+    if (
+      kids.length > 0 &&
+      kids.every((k) => {
+        const kcs = getComputedStyle(k);
+        return kcs.textOverflow === "ellipsis" || ["auto", "scroll"].includes(kcs.overflowX);
+      })
+    )
+      continue;
+    out.push(`${name(el)} clips ${el.scrollWidth - el.clientWidth}px`);
+  }
+  return out;
+}
 
 async function mock(page: Page, shot: Shot) {
   const server = createMockServer((shot.ops ?? {}) as MockHandlers);
@@ -55,7 +97,7 @@ for (const shot of SHOTS) {
       test(`${shot.area} ${shot.name} ${theme} ${width}`, { tag: `@${shot.area}` }, async ({
         page,
       }) => {
-        await page.setViewportSize({ width, height: width >= 1280 ? 800 : 1024 });
+        await page.setViewportSize({ width, height: width >= 1024 ? 800 : 1024 });
         // reduced motion: no enter animations caught half-way; the theme follows the OS setting ("system")
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         await mock(page, shot);
@@ -91,6 +133,8 @@ for (const shot of SHOTS) {
             timeout: 5_000,
           })
           .catch(() => {});
+        for (const name of shot.clicks ?? [])
+          await page.getByRole("button", { name, exact: true }).first().click();
         await page.evaluate(() => document.fonts.ready);
         // the page scrolls inside <main>: grow the viewport to its content so the PNG shows the whole page; a few
         // rounds, since a panel sized to the viewport (dvh) grows with it and pushes the content below further down
@@ -102,11 +146,31 @@ for (const shot of SHOTS) {
           });
           if (h <= (page.viewportSize()?.height ?? 0)) break;
           await page.setViewportSize({ width, height: Math.min(h, 6000) });
+          // the resize lays out asynchronously: shoot once <main> holds its content without scrolling
+          await page
+            .waitForFunction(
+              () => {
+                const main = document.querySelector("#main");
+                return !main || main.scrollHeight <= main.clientHeight + 1;
+              },
+              undefined,
+              { timeout: 3_000 },
+            )
+            .catch(() => {});
+        }
+        if (shot.play) {
+          await shot.play(page);
+          // let the hover rest and positioning settle (reduced motion: no transitions to wait for)
+          await page.waitForTimeout(150);
         }
         await page.screenshot({
           path: join(OUT, shot.area, `${shot.name}-${theme}-${width}.png`),
           fullPage: !shot.click,
         });
+        expect(
+          await page.evaluate(overflowProblems),
+          "horizontal overflow or clipped content",
+        ).toEqual([]);
       });
     }
   }

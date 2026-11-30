@@ -21,6 +21,7 @@ import { StatusBadge as Badge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Tip } from "@/components/ui/tooltip";
 import { ApiError, opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { type FeedbackItem, memberName, STATUSES } from "@/lib/feedback";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
@@ -488,14 +489,16 @@ function TagsField({ tags, onSave }: { tags: string[]; onSave: (tags: string[]) 
             <li key={tag}>
               <span className="inline-flex h-6 items-center gap-1 rounded-md border bg-muted ps-2 pe-0.5 text-body">
                 {tag}
-                <button
-                  type="button"
-                  className="rounded-sm p-1 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label={t("fb.remove_tag", { tag })}
-                  onClick={() => onSave(tags.filter((x) => x !== tag))}
-                >
-                  <X className="size-3" aria-hidden />
-                </button>
+                <Tip label={t("fb.remove_tag", { tag })}>
+                  <button
+                    type="button"
+                    className="rounded-sm p-1 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label={t("fb.remove_tag", { tag })}
+                    onClick={() => onSave(tags.filter((x) => x !== tag))}
+                  >
+                    <X className="size-3" aria-hidden />
+                  </button>
+                </Tip>
               </span>
             </li>
           ))}

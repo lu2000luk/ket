@@ -25,8 +25,8 @@ function OrgGeneral() {
   });
   const admin = can(org, "projects:admin");
   return (
-    <SettingsPage title={t("settings.org_general")} description={t("settings.org_body")}>
-      <Section title={t("settings.org")}>
+    <SettingsPage title={t("settings.org_general")}>
+      <Section title={t("settings.org")} description={t("settings.org_body")}>
         <Loaded q={q}>
           {(o) => (
             <SettingsForm

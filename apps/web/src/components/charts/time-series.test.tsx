@@ -25,7 +25,7 @@ vi.mock("uplot", () => {
 });
 vi.mock("uplot/dist/uPlot.min.css", () => ({}));
 
-import { Legend, TimeSeries } from "./time-series";
+import { axisDateFormat, Legend, TimeSeries } from "./time-series";
 
 beforeEach(() => {
   made.length = 0;
@@ -107,5 +107,24 @@ describe("<TimeSeries>", () => {
     render(<Legend labels={["", "pro"]} colors={["red", "blue"]} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("(none)")).toBeTruthy();
+  });
+});
+
+describe("chart axes (DESIGN.md Charts)", () => {
+  it("formats x ticks on one row: hours, days, then months", () => {
+    expect(axisDateFormat(86_400)).toEqual({ hour: "numeric" });
+    expect(axisDateFormat(7 * 86_400)).toEqual({ month: "short", day: "numeric" });
+    expect(axisDateFormat(800 * 86_400)).toEqual({ month: "short", year: "numeric" });
+  });
+
+  it("starts area charts at zero and lets line charts fit", () => {
+    const cols = { xs: [1, 2, 3], ys: [[5000, 5500, 6000]], labels: ["a"] };
+    render(<TimeSeries cols={cols} mode="area" label="area" />);
+    const area = made[made.length - 1].opts.scales as {
+      y?: { range: (u: unknown, a: number, b: number) => number[] };
+    };
+    expect(area.y?.range(null, 5000, 6000)[0]).toBe(0);
+    render(<TimeSeries cols={cols} mode="line" label="line" />);
+    expect((made[made.length - 1].opts.scales as { y?: unknown }).y).toBeUndefined();
   });
 });

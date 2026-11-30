@@ -62,7 +62,7 @@ function TestFlag() {
 
   return (
     <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <Section title={t("flags.explain")} description={t("flags.explain_help")} bordered>
+      <Section title={t("flags.explain")} bordered>
         <form
           className="flex flex-col gap-4 p-4"
           onSubmit={(e) => {

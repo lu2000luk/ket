@@ -126,11 +126,7 @@ function Warnings() {
 
   return (
     <Page>
-      <PageHeader
-        title={t("warnings.title")}
-        description={t("warnings.body")}
-        actions={<TimeRangePicker fallback="24h" />}
-      />
+      <PageHeader title={t("warnings.title")} actions={<TimeRangePicker fallback="24h" />} />
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (

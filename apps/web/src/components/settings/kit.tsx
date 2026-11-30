@@ -1,9 +1,12 @@
 // Building blocks of the settings, compliance and admin pages (#104, 08 §2.5): page/section chrome, a query
 // boundary, a field-spec form that sends only the changed fields (so each save is one tidy audit row), and a
 // confirm button for destructive or egress Ops.
+
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Trash2 } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type ComponentProps, type FormEvent, type ReactNode, useId, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   type Crumb,
   Page,
@@ -24,6 +27,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { DialogClose, DialogFooter, DialogPanel } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
@@ -54,6 +58,7 @@ export function SettingsPage({
   breadcrumb,
   tabs,
   wide,
+  agentChange,
   children,
 }: {
   title: ReactNode;
@@ -63,6 +68,8 @@ export function SettingsPage({
   breadcrumb?: Crumb[];
   tabs?: PageTab[];
   wide?: boolean;
+  /** the object (or settings singleton) whose latest agent change shows under the header; env pages only */
+  agentChange?: ComponentProps<typeof AgentChangeLine>;
   children: ReactNode;
 }) {
   return (
@@ -75,6 +82,7 @@ export function SettingsPage({
         breadcrumb={breadcrumb}
         tabs={tabs}
       />
+      {agentChange && <AgentChangeLine {...agentChange} />}
       {children}
     </Page>
   );
@@ -93,7 +101,8 @@ export function Section({
   tone,
   children,
 }: {
-  title: ReactNode;
+  /** omitted when the section is the page's one main block (never repeat the page title) */
+  title?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
   variant?: "panel" | "flush" | "bare";
@@ -287,6 +296,8 @@ export interface FieldSpec {
   placeholder?: string;
   /** textarea: monospaced (SQL, code) */
   mono?: boolean;
+  /** rarely used: hidden behind a "+ <label>" chip until it has a value (DESIGN.md "Opinionated forms") */
+  optional?: boolean;
 }
 
 type Draft = Record<string, string | boolean>;
@@ -370,6 +381,8 @@ export function SettingsForm({
   extra,
   layout = "panel",
   hint,
+  dialog,
+  children,
 }: {
   fields: FieldSpec[];
   value: Record<string, unknown>;
@@ -383,6 +396,10 @@ export function SettingsForm({
   layout?: "panel" | "plain";
   /** a line in the save bar (where the setting applies, who can change it) */
   hint?: ReactNode;
+  /** inside a `DialogPopup`: the fields in its panel, Cancel and the save button in its footer (DESIGN.md "Dialogs") */
+  dialog?: boolean;
+  /** content above the fields (dialog mode), e.g. a picker whose value goes in `extra` */
+  children?: ReactNode;
 }) {
   const [initial] = useState<Draft>(() => toDraft(fields, value));
   const [draft, setDraft] = useState<Draft>(initial);
@@ -404,22 +421,61 @@ export function SettingsForm({
     onSave(changes);
   }
 
-  const inputs = fields.map((f) => (
-    <FieldInput
-      key={f.name}
-      spec={f}
-      value={draft[f.name]}
-      error={errors[f.name]}
-      disabled={disabled}
-      onChange={(v) => set(f.name, v)}
-    />
-  ));
+  const inputs = (
+    <>
+      {children}
+      {fields
+        .filter((f) => !f.optional)
+        .map((f) => (
+          <FieldInput
+            key={f.name}
+            spec={f}
+            value={draft[f.name]}
+            error={errors[f.name]}
+            disabled={disabled}
+            onChange={(v) => set(f.name, v)}
+          />
+        ))}
+      {fields.some((f) => f.optional) && (
+        <OptionalFields>
+          {fields
+            .filter((f) => f.optional)
+            .map((f) => (
+              <OptionalField
+                key={f.name}
+                label={f.label}
+                set={(draft[f.name] !== "" && draft[f.name] !== false) || !!errors[f.name]}
+                onOpen={f.kind === "bool" ? () => set(f.name, true) : undefined}
+              >
+                <FieldInput
+                  spec={f}
+                  value={draft[f.name]}
+                  error={errors[f.name]}
+                  disabled={disabled}
+                  onChange={(v) => set(f.name, v)}
+                />
+              </OptionalField>
+            ))}
+        </OptionalFields>
+      )}
+    </>
+  );
   const save = (
     <Button type="submit" loading={pending}>
       {saveLabel ?? t("common.save")}
     </Button>
   );
 
+  if (dialog)
+    return (
+      <form onSubmit={submit}>
+        <DialogPanel className="flex flex-col gap-4">{inputs}</DialogPanel>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
+          {!disabled && save}
+        </DialogFooter>
+      </form>
+    );
   if (layout === "plain")
     return (
       <form className="flex flex-col gap-5" onSubmit={submit}>

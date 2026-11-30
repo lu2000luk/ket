@@ -7,7 +7,6 @@ export const feedbackEn = {
   "nav.feedback_settings": "Feedback",
 
   "fb.title": "Feedback",
-  "fb.subtitle": "What users told you through the widget, the crash dialog, surveys and the API.",
   "fb.inbox": "Feedback inbox",
   "fb.clusters": "Clusters",
   "fb.surveys": "Surveys",
@@ -131,9 +130,6 @@ export const feedbackEn = {
   "fb.saved": "Saved",
   "fb.crash_feedback": "Feedback on this crash",
   "fb.user_feedback": "Feedback from this user",
-
-  "fb.clusters_body":
-    "AI triage groups feedback whose text is alike. Open a cluster to see its feedback in the inbox.",
   "fb.clusters_off": "AI triage is off for this environment, so no new clusters form.",
   "fb.cluster_status": "Cluster status",
   "fb.cluster_open": "Open",
@@ -162,9 +158,6 @@ export const feedbackEn = {
   "fb.link_issue_help": "Links are set by people or scripts only; triage never links on its own.",
   "fb.link": "Link",
   "fb.unlink": "Unlink",
-
-  "fb.surveys_body":
-    "NPS, CSAT, CES, rating, choice and open questions. Each environment runs a survey with its own targeting.",
   "fb.surveys_current": "Surveys",
   "fb.surveys_archived": "Archived",
   "fb.surveys_empty": "No surveys",
@@ -286,12 +279,7 @@ export const feedbackEn = {
   "fb.all_envs": "All environments",
   "fb.environment": "Environment",
   "fb.everyone": "everyone",
-
-  "fb.settings_body":
-    "The sentiment options users pick from, the widget fields, AI triage and how to add the widget to your app.",
   "fb.sentiment_options": "Sentiment options",
-  "fb.sentiment_options_body":
-    "The choices of the widget and survey rating questions. Set once for the project; an environment may override the whole list.",
   "fb.effective_in": "In {env} the widget uses:",
   "fb.source_env": "this environment's override",
   "fb.source_project": "the project default",
@@ -340,7 +328,6 @@ export const feedbackEn = {
   "fb.opt_err_score": "The score is a number from 0 (worst) to 1 (best).",
   "fb.opt_err_score_dup": "Another option has this score; scores order the options.",
   "fb.widget": "Widget",
-  "fb.widget_body": "Project default fields of the feedback widget and survey delivery.",
   "fb.kinds": "Kinds",
   "fb.kinds_help": "One per line, e.g. bug, idea, praise, question, other.",
   "fb.email_field": "Show an email field",
@@ -361,7 +348,6 @@ export const feedbackEn = {
   "fb.cluster_threshold_help":
     "How alike feedback must be to join a cluster; higher makes more, tighter clusters.",
   "fb.setup": "Widget setup",
-  "fb.setup_body": "Add the feedback widget to a web app with @ket/js or @ket/react.",
   "fb.setup_key": "Use a public key (ket_pk_) of this environment, from",
   "fb.api_keys": "API keys",
   "fb.snippet_js": "@ket/js",

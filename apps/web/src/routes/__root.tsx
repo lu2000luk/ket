@@ -7,11 +7,12 @@ import {
   Scripts,
   useRouter,
 } from "@tanstack/react-router";
+import { LucideProvider } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { ReauthDialog } from "@/components/shell/reauth-dialog";
 import { NotFound, RouteError } from "@/components/states";
 import { ToastProvider } from "@/components/ui/toast";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { TIP_DELAY, TooltipProvider } from "@/components/ui/tooltip";
 import type { Api } from "@/lib/api";
 import { onTabMessage, signedOut } from "@/lib/session";
 import { apply, watchSystemTheme } from "@/lib/theme";
@@ -74,11 +75,16 @@ function RootComponent() {
   }, [api, queryClient, router]);
 
   return (
-    <ToastProvider>
-      <TooltipProvider>
-        <Outlet />
-        <ReauthDialog />
-      </TooltipProvider>
-    </ToastProvider>
+    // DESIGN.md "Icons": a 1.5 CSS px stroke at every icon size (Lucide scales its stroke with the size otherwise)
+    <LucideProvider strokeWidth={1.5} nonScalingStroke>
+      <ToastProvider>
+        {/* 500 ms before the first tooltip in content (200 on chrome, `ChromeTips`), then neighbours open
+            instantly while one is open or for 300 ms after it closes */}
+        <TooltipProvider delay={TIP_DELAY.content} timeout={TIP_DELAY.group}>
+          <Outlet />
+          <ReauthDialog />
+        </TooltipProvider>
+      </ToastProvider>
+    </LucideProvider>
   );
 }

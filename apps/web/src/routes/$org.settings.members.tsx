@@ -9,7 +9,7 @@ import { FilterBar, useUrlSearch } from "@/components/filter-bar";
 import { Ago, ConfirmDialog, SettingsPage, useSave } from "@/components/settings/kit";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -80,9 +80,7 @@ function Members() {
       title: (m) => `${m.name ?? ""} ${m.email ?? ""}`.trim(),
       cell: (m) => (
         <span className="flex min-w-0 items-center gap-2.5">
-          <Avatar className="size-6 shrink-0 text-micro">
-            <AvatarFallback>{initials(m.name || m.email || "?")}</AvatarFallback>
-          </Avatar>
+          <PersonAvatar name={m.name} email={m.email} id={m.id} size={24} />
           <span className="flex min-w-0 flex-col">
             <span className="truncate">
               {m.name || m.email}
@@ -194,7 +192,6 @@ function Members() {
     <SettingsPage
       wide
       title={t("settings.members")}
-      description={t("settings.members_body")}
       meta={
         q.data && (
           <span className="tabular-nums">

@@ -35,7 +35,7 @@ function RetentionPage() {
   });
   const admin = can(project, "compliance:admin");
   return (
-    <SettingsPage wide title={t("nav.retention")} description={t("retention.body")}>
+    <SettingsPage wide title={t("nav.retention")}>
       <Section
         title={t("retention.policies")}
         description={t("retention.policies_body")}

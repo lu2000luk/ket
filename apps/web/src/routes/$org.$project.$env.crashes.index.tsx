@@ -81,7 +81,6 @@ function CrashesPage() {
     <Page>
       <PageHeader
         title={t("crashes.title")}
-        description={t("crashes.subtitle")}
         actions={
           <>
             <Button

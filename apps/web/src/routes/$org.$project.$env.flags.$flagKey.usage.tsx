@@ -169,7 +169,7 @@ function Usage() {
       </Panel>
 
       <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Section title={t("flags.code_refs")} description={t("flags.code_refs_help")}>
+        <Section title={t("flags.code_refs")}>
           {refs.isError ? (
             <QueryError error={refs.error} retry={() => refs.refetch()} className="" />
           ) : (

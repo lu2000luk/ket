@@ -218,7 +218,6 @@ function Alerts() {
     <Page width="reading">
       <PageHeader
         title={t("alerts.title")}
-        description={t("alerts.subtitle")}
         actions={
           writable && (
             <Button onClick={() => open("new")}>

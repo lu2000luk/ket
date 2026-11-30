@@ -4,6 +4,7 @@
 import { Plus, X } from "lucide-react";
 import { type ComponentProps, type FormEvent, type ReactNode, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -430,24 +431,28 @@ function RuleForm({
             />
             <FieldDescription>{t("alerts.interval_help")}</FieldDescription>
           </Field>
-          <Field>
-            <FieldLabel>{t("alerts.digest")}</FieldLabel>
-            <Choice
-              label={t("alerts.digest")}
-              value={d.digest ?? "off"}
-              options={["off", "hour", "day", "week"].map((x) => ({
-                value: x,
-                label: t(`alerts.digest_${x}` as MessageKey),
-              }))}
-              onChange={(v) => set("digest", v === "off" ? null : (v as "hour" | "day" | "week"))}
-            />
-            <FieldDescription>{t("alerts.digest_help")}</FieldDescription>
-          </Field>
           <Label className="flex items-center gap-2">
             <Switch checked={d.enabled} onCheckedChange={(v) => set("enabled", v)} />
             {t("alerts.enabled")}
           </Label>
         </div>
+        <OptionalFields>
+          <OptionalField label={t("alerts.digest")} set={!!d.digest}>
+            <Field>
+              <FieldLabel>{t("alerts.digest")}</FieldLabel>
+              <Choice
+                label={t("alerts.digest")}
+                value={d.digest ?? "off"}
+                options={["off", "hour", "day", "week"].map((x) => ({
+                  value: x,
+                  label: t(`alerts.digest_${x}` as MessageKey),
+                }))}
+                onChange={(v) => set("digest", v === "off" ? null : (v as "hour" | "day" | "week"))}
+              />
+              <FieldDescription>{t("alerts.digest_help")}</FieldDescription>
+            </Field>
+          </OptionalField>
+        </OptionalFields>
         {error != null && (
           <p role="alert" className="text-destructive-foreground text-sm">
             {errorMessage(error)}

@@ -1,8 +1,11 @@
 // /connectors/$connectorId (08 §2.5, 03 §12): one connector: this env's config (URL or settings, write-only
 // credentials, mode, pool, timeouts, private network), test connection, a query console, rename, delete.
+
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { AgentChangeLine } from "@/components/agent/change-line";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
   ChoiceField,
   Json,
@@ -70,6 +73,7 @@ function ConnectorPage() {
           )
         }
       />
+      <AgentChangeLine type="connectors" id={c.id} />
       <Status connector={c} />
       {write && <ConfigForm connector={c} key={`${env.id}-${cfg?.version ?? 0}`} />}
       {cfg && <Console connector={c} />}
@@ -250,28 +254,6 @@ function ConfigForm({ connector }: { connector: Connector }) {
               { value: "read_write", label: t("connectors.read_write") },
             ]}
           />
-          <Field>
-            <FieldLabel>{t("connectors.pool_size")}</FieldLabel>
-            <Input type="number" min={1} value={pool} onChange={(e) => setPool(e.target.value)} />
-          </Field>
-          <Field>
-            <FieldLabel>{t("connectors.statement_timeout")}</FieldLabel>
-            <Input
-              type="number"
-              min={1}
-              value={timeout}
-              onChange={(e) => setTimeoutMs(e.target.value)}
-            />
-          </Field>
-          <Field>
-            <FieldLabel>{t("connectors.max_concurrency")}</FieldLabel>
-            <Input
-              type="number"
-              min={1}
-              value={concurrency}
-              onChange={(e) => setConcurrency(e.target.value)}
-            />
-          </Field>
           <div className="flex items-center gap-2 text-sm">
             <Switch
               checked={privateNet}
@@ -288,6 +270,47 @@ function ConfigForm({ connector }: { connector: Connector }) {
             />
             {t("connectors.enabled")}
           </div>
+          <OptionalFields className="col-span-2">
+            <OptionalField label={t("connectors.pool_size")} set={cfg?.pool_size != null}>
+              <Field>
+                <FieldLabel>{t("connectors.pool_size")}</FieldLabel>
+                <Input
+                  type="number"
+                  min={1}
+                  value={pool}
+                  onChange={(e) => setPool(e.target.value)}
+                />
+              </Field>
+            </OptionalField>
+            <OptionalField
+              label={t("connectors.statement_timeout")}
+              set={cfg?.statement_timeout_ms != null}
+            >
+              <Field>
+                <FieldLabel>{t("connectors.statement_timeout")}</FieldLabel>
+                <Input
+                  type="number"
+                  min={1}
+                  value={timeout}
+                  onChange={(e) => setTimeoutMs(e.target.value)}
+                />
+              </Field>
+            </OptionalField>
+            <OptionalField
+              label={t("connectors.max_concurrency")}
+              set={cfg?.max_concurrency != null}
+            >
+              <Field>
+                <FieldLabel>{t("connectors.max_concurrency")}</FieldLabel>
+                <Input
+                  type="number"
+                  min={1}
+                  value={concurrency}
+                  onChange={(e) => setConcurrency(e.target.value)}
+                />
+              </Field>
+            </OptionalField>
+          </OptionalFields>
           {error && (
             <p role="alert" className="col-span-2 text-destructive-foreground text-sm">
               {error}
@@ -331,7 +354,6 @@ function Console({ connector }: { connector: Connector }) {
     <Card>
       <CardHeader>
         <CardTitle>{t("connectors.console")}</CardTitle>
-        <CardDescription>{t("connectors.console_body")}</CardDescription>
       </CardHeader>
       <CardPanel className="flex flex-col gap-3">
         <div className="flex items-end gap-3">

@@ -1,7 +1,8 @@
 // The dashboard agent's client side (07 §5.12, §5.13, #111): run and event shapes of the agent.* Ops, the thread
 // built from a run's events, the page context sent with a message and the member's remembered choices.
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Api, ApiError, useOpQuery } from "@/lib/api";
+import { type Api, ApiError, invalidateOp, useOpQuery } from "@/lib/api";
 
 export type RunStatus =
   | "running"
@@ -362,6 +363,21 @@ export const prefs = {
   setPanelRun: (envId: string, id: string | null) => put(`ket:agent:run:${envId}`, id),
 };
 
+/** The Ops of `events`' successful write tool calls; `starts` keeps call ids → Op across polls. */
+export function appliedWrites(events: AgentEvent[], starts: Map<string, string>): string[] {
+  const ops: string[] = [];
+  for (const e of events) {
+    const p = e.payload ?? {};
+    if (e.type === "tool.start" && str(p.risk, "read") !== "read")
+      starts.set(str(p.call_id), opOf(str(p.tool), obj(p.input)));
+    if (e.type === "tool.result" && p.ok === true) {
+      const op = starts.get(str(p.call_id));
+      if (op) ops.push(op);
+    }
+  }
+  return ops;
+}
+
 // --- live events ------------------------------------------------------------------------------------------------
 
 const PAGE = 500;
@@ -377,6 +393,8 @@ export function useRunEvents(api: Api, envId: string, runId: string | null) {
   const [tick, setTick] = useState(0);
   const seq = useRef(0);
   const current = useRef(runId);
+  const qc = useQueryClient();
+  const writes = useRef(new Map<string, string>());
 
   if (current.current !== runId) {
     current.current = runId;
@@ -394,6 +412,7 @@ export function useRunEvents(api: Api, envId: string, runId: string | null) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
     const poll = async () => {
+      const fromStart = seq.current === 0;
       try {
         let out: EventsPage;
         // every page first, then one update: listeners treat the first update as the run's history (review M4)
@@ -411,6 +430,14 @@ export function useRunEvents(api: Api, envId: string, runId: string | null) {
           after = Math.max(after, out.last_seq);
         } while (out.events.length === PAGE);
         seq.current = after;
+        // a write the agent ran while this page is open refreshes its object and the "Changed by the agent"
+        // lines (a child Op such as script_versions.create changes its script's); the history read on first load
+        // changed nothing new
+        const applied = appliedWrites(fresh, writes.current);
+        if (!fromStart && applied.length) {
+          for (const op of applied) void invalidateOp(qc, op);
+          void qc.invalidateQueries({ queryKey: ["agent.changes_get"] });
+        }
         const run = out.run;
         setState((s) => ({
           run,
@@ -433,7 +460,7 @@ export function useRunEvents(api: Api, envId: string, runId: string | null) {
       live = false;
       clearTimeout(timer);
     };
-  }, [api, envId, runId, tick]);
+  }, [api, envId, runId, tick, qc]);
 
   const refresh = useCallback(() => setTick((n) => n + 1), []);
   return { ...state, refresh };

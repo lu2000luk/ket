@@ -134,7 +134,11 @@ function IngestSettings() {
     },
   ];
   return (
-    <SettingsPage wide title={t("nav.ingest")} description={t("settings.ingest_body")}>
+    <SettingsPage
+      wide
+      title={t("nav.ingest")}
+      agentChange={{ type: "ingest", op: "ingest.update_settings" }}
+    >
       <Section
         variant="bare"
         title={t("settings.ingest_warnings")}

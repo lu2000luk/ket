@@ -11,8 +11,8 @@ import { Panel } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge as Status } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Picker, type PickerOption } from "@/components/ui/picker";
 import {
   Select,
   SelectItem,
@@ -66,7 +66,7 @@ function useEventTypes(scope: Scope) {
   return q.data?.event_types ?? [];
 }
 
-/** Checkboxes over the subscribable event types; `*` subscribes to every type. */
+/** The subscribable event types in the shared picker; `*` subscribes to every type. */
 function EventPicker({
   types,
   value,
@@ -81,48 +81,30 @@ function EventPicker({
   /** under a section that already says "Events": the legend is for screen readers only */
   bare?: boolean;
 }) {
-  const all = value.includes("*");
-  // `*` replaces the list (it already means every type), so the saved list is never ["a", "*"]
-  const toggle = (type: string, on: boolean) =>
-    type === "*"
-      ? onChange(on ? ["*"] : [])
-      : onChange(on ? [...value.filter((v) => v !== type), type] : value.filter((v) => v !== type));
-  const subscribable = types.filter((x) => x.subscribable !== false);
+  const options: PickerOption[] = [
+    { value: "*", label: t("webhooks.all_events") },
+    ...types
+      .filter((x) => x.subscribable !== false)
+      .map((x) => ({ value: x.type, label: x.type, hint: x.description ?? undefined })),
+  ];
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className={bare ? "sr-only" : "mb-1 font-medium text-body"}>
-        {t("webhooks.events")}
-      </legend>
-      <div className="overflow-hidden rounded-xl border">
-        <Label className="flex items-center gap-2.5 border-b bg-muted/40 px-3 py-2.5 font-medium">
-          <Checkbox checked={all} disabled={disabled} onCheckedChange={(c) => toggle("*", !!c)} />
-          {t("webhooks.all_events")}
-        </Label>
-        {!all && (
-          <div className="max-h-96 overflow-auto">
-            {subscribable.map((x) => (
-              <Label
-                key={x.type}
-                className="flex items-start gap-2.5 border-b px-3 py-2 font-normal last:border-0 hover:bg-muted/40"
-              >
-                <Checkbox
-                  className="mt-0.5"
-                  checked={value.includes(x.type)}
-                  disabled={disabled}
-                  onCheckedChange={(c) => toggle(x.type, !!c)}
-                />
-                <span className="min-w-0">
-                  <span className="font-mono text-mono">{x.type}</span>
-                  {x.description && (
-                    <span className="block text-meta text-muted-foreground">{x.description}</span>
-                  )}
-                </span>
-              </Label>
-            ))}
-          </div>
-        )}
-      </div>
-    </fieldset>
+    <Field>
+      <FieldLabel className={bare ? "sr-only" : undefined}>{t("webhooks.events")}</FieldLabel>
+      <Picker
+        multiple
+        label={t("webhooks.events")}
+        placeholder={t("webhooks.events_none")}
+        options={options}
+        value={value}
+        disabled={disabled}
+        // `*` replaces the list (it already means every type), so the saved list is never ["a", "*"]
+        onChange={(next) =>
+          onChange(
+            next.includes("*") && !value.includes("*") ? ["*"] : next.filter((v) => v !== "*"),
+          )
+        }
+      />
+    </Field>
   );
 }
 
@@ -282,7 +264,12 @@ export function OutgoingWebhooks({
                   required: true,
                   placeholder: "https://",
                 },
-                { name: "description", label: t("settings.description"), kind: "text" },
+                {
+                  name: "description",
+                  label: t("settings.description"),
+                  kind: "text",
+                  optional: true,
+                },
                 {
                   name: "secret",
                   label: t("webhooks.secret"),
@@ -291,8 +278,9 @@ export function OutgoingWebhooks({
                 },
               ]}
               onSave={(c) => create.mutate({ ...scope, events, ...c })}
-            />
-            <EventPicker types={types} value={events} onChange={setEvents} />
+            >
+              <EventPicker types={types} value={events} onChange={setEvents} />
+            </SettingsForm>
           </SheetBody>
         </SheetPopup>
       </Sheet>
@@ -336,6 +324,7 @@ export function OutgoingWebhookDetail({
       title={<span className="break-all font-mono">{w.url}</span>}
       description={w.description ?? undefined}
       breadcrumb={[{ label: t("nav.webhooks"), href: back }, { label: t("webhooks.endpoint") }]}
+      agentChange={envId ? { type: "webhooks", id } : undefined}
       meta={
         <>
           <EnabledBadge enabled={w.enabled} reason={w.disabled_reason} />
@@ -431,7 +420,7 @@ function EndpointForm({
   const [events, setEvents] = useState<string[]>(w.events ?? []);
   const fields: FieldSpec[] = [
     { name: "url", label: t("webhooks.url"), kind: "text", required: true },
-    { name: "description", label: t("settings.description"), kind: "text" },
+    { name: "description", label: t("settings.description"), kind: "text", optional: true },
     {
       name: "enabled",
       label: t("settings.enabled"),
@@ -567,11 +556,7 @@ function Deliveries({ input, canWrite }: { input: OpInput; canWrite: boolean }) 
     },
   ];
   return (
-    <Section
-      variant="bare"
-      title={t("webhooks.deliveries")}
-      description={t("webhooks.deliveries_body")}
-    >
+    <Section variant="bare" title={t("webhooks.deliveries")}>
       {q.isError && !q.data ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
@@ -647,14 +632,14 @@ const incomingFields = (create: boolean): FieldSpec[] => [
         },
       ]
     : [{ name: "enabled", label: t("settings.enabled"), kind: "bool" as const }]),
-  { name: "description", label: t("settings.description"), kind: "text" },
+  { name: "description", label: t("settings.description"), kind: "text", optional: true },
   {
     name: "secret",
     label: t("webhooks.secret"),
     kind: "secret",
     help: t(create ? "webhooks.incoming_secret_help" : "webhooks.incoming_rotate_help"),
   },
-  { name: "signature_header", label: t("webhooks.signature_header"), kind: "text" },
+  { name: "signature_header", label: t("webhooks.signature_header"), kind: "text", optional: true },
   {
     name: "handlers",
     label: t("webhooks.handlers"),
@@ -663,6 +648,7 @@ const incomingFields = (create: boolean): FieldSpec[] => [
   },
   {
     name: "allowed_cidrs",
+    optional: true,
     label: t("webhooks.allowed_cidrs"),
     kind: "lines",
     help: t("webhooks.allowed_cidrs_help"),
@@ -726,7 +712,6 @@ export function IncomingWebhooks({
     <Section
       variant="bare"
       title={t("webhooks.incoming")}
-      description={t("webhooks.incoming_body")}
       actions={
         canWrite && (
           <Button variant="outline" onClick={() => setOpen(true)}>
@@ -759,19 +744,13 @@ export function IncomingWebhooks({
           rowKey={(w) => w.id ?? ""}
           controls={false}
           onOpen={(w) => void navigate({ href: `${base}/incoming/${w.id}` })}
-          empty={
-            <EmptyState
-              title={t("webhooks.none_incoming")}
-              description={t("webhooks.incoming_body")}
-            />
-          }
+          empty={<EmptyState title={t("webhooks.none_incoming")} />}
         />
       )}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetPopup className="[--sheet-w:36rem]">
           <SheetHeader>
             <SheetTitle>{t("webhooks.add_incoming")}</SheetTitle>
-            <SheetDescription>{t("webhooks.add_incoming_body")}</SheetDescription>
           </SheetHeader>
           <SheetBody>
             <SettingsForm

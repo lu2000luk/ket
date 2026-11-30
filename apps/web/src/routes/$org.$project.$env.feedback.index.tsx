@@ -17,6 +17,7 @@ import {
   useMembers,
 } from "@/components/feedback/parts";
 import { FilterBar, type FilterDef } from "@/components/filter-bar";
+import { MemberAvatar } from "@/components/member-avatar";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge as Badge } from "@/components/status-badge";
@@ -104,7 +105,6 @@ function FeedbackInbox() {
     <Page>
       <PageHeader
         title={t("fb.title")}
-        description={t("fb.subtitle")}
         actions={
           <>
             <Button
@@ -350,7 +350,10 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
       className: "max-lg:hidden",
       cell: (r) =>
         r.assignee_member_id ? (
-          memberName(members.get(r.assignee_member_id), r.assignee_member_id)
+          <span className="flex min-w-0 items-center gap-1.5">
+            <MemberAvatar org={org} id={r.assignee_member_id} />
+            {memberName(members.get(r.assignee_member_id), r.assignee_member_id)}
+          </span>
         ) : (
           <span className="text-muted-foreground">—</span>
         ),

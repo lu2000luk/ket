@@ -2,10 +2,11 @@
 // Lists (`in`, `nin`, `between`) are typed comma-separated; numbers stay numbers so `gt 5` compares numerically.
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Picker } from "@/components/ui/picker";
 import { type MessageKey, t } from "@/lib/i18n";
 import { LIST_OPS, NO_VALUE_OPS, OPS, SCOPES } from "@/lib/insights/ast";
 import type { InsightFilter } from "@/lib/insights/types";
-import { ChoiceField, SuggestField, TextField } from "./fields";
+import { ChoiceField, Labelled, SuggestField, TextField } from "./fields";
 import type { Vocab } from "./vocab";
 
 /** A number only when it round-trips ("007", "1." and ids above 2^53 stay strings). */
@@ -73,13 +74,15 @@ function FilterRow({
             className="w-36"
           />
           {vocab.cohorts.length ? (
-            <ChoiceField
-              label={t("filter.cohort")}
-              value={String(filter.value ?? "")}
-              options={vocab.cohorts.map((c) => ({ value: c.id, label: c.name }))}
-              onChange={(value) => onChange({ ...filter, value })}
-              className="w-48"
-            />
+            <Labelled label={t("filter.cohort")} className="w-48">
+              <Picker
+                label={t("filter.cohort")}
+                size="sm"
+                value={filter.value == null || filter.value === "" ? null : String(filter.value)}
+                options={vocab.cohorts.map((c) => ({ value: c.id, label: c.name }))}
+                onChange={(value) => value != null && onChange({ ...filter, value })}
+              />
+            </Labelled>
           ) : (
             <TextField
               label={t("filter.cohort")}

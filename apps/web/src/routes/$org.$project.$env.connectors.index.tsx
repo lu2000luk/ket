@@ -2,6 +2,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { ChoiceField, EnvLink, Page, PageHeader, useBase, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,6 @@ function Connectors() {
     <Page>
       <PageHeader
         title={t("connectors.title")}
-        description={t("connectors.description")}
         actions={
           can(project, "connectors:write") && (
             <Button onClick={() => setCreating(true)}>{t("connectors.new")}</Button>
@@ -145,10 +145,14 @@ function NewConnector({
               onChange={setKind}
               choices={KINDS.map((k) => ({ value: k, label: k }))}
             />
-            <Field>
-              <FieldLabel>{t("scripts.description_label")}</FieldLabel>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
-            </Field>
+            <OptionalFields>
+              <OptionalField label={t("scripts.description_label")}>
+                <Field>
+                  <FieldLabel>{t("scripts.description_label")}</FieldLabel>
+                  <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+                </Field>
+              </OptionalField>
+            </OptionalFields>
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

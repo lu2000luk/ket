@@ -13,7 +13,7 @@ function Tokens() {
   const { me } = Route.useRouteContext();
   return (
     <Page width="reading" className="gap-8">
-      <PageHeader title={t("keys.tokens_title")} description={t("keys.tokens_intro")} />
+      <PageHeader title={t("keys.tokens_title")} />
       {me.orgs.length === 0 && <EmptyState title={t("keys.no_orgs")} />}
       {me.orgs.map((org) => (
         <Section key={org.id} title={org.name}>
