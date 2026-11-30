@@ -140,7 +140,9 @@ function Item({ item, env, actions }: { item: ThreadItem; env: MeEnv; actions: T
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" />
           <div className="min-w-0">
             <p className="break-words">{item.message}</p>
-            <p className="font-mono text-mono text-muted-foreground">{item.code}</p>
+            <p className="font-mono text-mono text-muted-foreground">
+              {[item.code, item.upstream?.code, item.upstream?.param].filter(Boolean).join(" · ")}
+            </p>
           </div>
         </div>
       );

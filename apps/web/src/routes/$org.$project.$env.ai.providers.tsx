@@ -768,6 +768,7 @@ function TargetHealth({ status }: { status: ProviderStatus }) {
                 <StatusBadge
                   tone={x.state === "closed" ? "success" : x.state === "open" ? "error" : "warning"}
                   label={t(`ai.breaker_${x.state}`)}
+                  title={t(`ai.breaker_tip_${x.state}`)}
                 />
               </td>
               <td className="px-3 text-end tabular-nums">{fmtUptime(x.uptime_last_30m)}</td>

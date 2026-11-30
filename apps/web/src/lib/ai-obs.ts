@@ -21,6 +21,8 @@ export interface AiRequest {
   status?: string;
   http_status?: number;
   error_code?: string | null;
+  /** The provider's own error message (secrets scrubbed). */
+  error_message?: string | null;
   requested_model?: string;
   upstream_model?: string;
   alias?: string | null;

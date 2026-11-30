@@ -129,7 +129,16 @@ export type ThreadItem =
       ask?: { text: string; choices: string[]; allowFreeText: boolean };
     }
   | { kind: "status"; key: string; status: RunStatus; reason?: string; at: number }
-  | { kind: "error"; key: string; code: string; message: string; retryable: boolean; at: number };
+  | {
+      kind: "error";
+      key: string;
+      code: string;
+      message: string;
+      retryable: boolean;
+      /** The provider's own error code and rejected param, when the model call failed upstream. */
+      upstream?: { code: string; param: string };
+      at: number;
+    };
 
 export interface PlanItem {
   id: string;
@@ -267,6 +276,9 @@ export function buildThread(events: AgentEvent[], now = Date.now()): Thread {
           code: str(p.code),
           message: str(p.message),
           retryable: p.retryable === true,
+          upstream: p.upstream
+            ? { code: str(obj(p.upstream).code), param: str(obj(p.upstream).param) }
+            : undefined,
           at: e.at,
         });
         break;

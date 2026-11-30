@@ -87,10 +87,13 @@ export const aiConfigEn = {
   "ai.status_operational": "Operational",
   "ai.status_degraded": "Degraded",
   "ai.status_down": "Down",
-  "ai.breaker": "Breaker",
-  "ai.breaker_closed": "Closed",
-  "ai.breaker_open": "Open",
-  "ai.breaker_half_open": "Half open",
+  "ai.breaker": "Health",
+  "ai.breaker_closed": "Healthy",
+  "ai.breaker_open": "Failing",
+  "ai.breaker_half_open": "Recovering",
+  "ai.breaker_tip_closed": "Circuit breaker closed: requests flow",
+  "ai.breaker_tip_open": "Circuit breaker open: requests skip this target",
+  "ai.breaker_tip_half_open": "Circuit breaker half-open: probe requests test the target",
 
   // providers
   "ai.providers_title": "Providers",
@@ -246,7 +249,6 @@ export const aiConfigEn = {
   "ai.decision_chat_warning":
     "Chat targets of a decision alias report their own confidence; it is not calibrated like a decision model's.",
   "ai.reliability": "Retries and timeouts",
-  "ai.reliability_body": "Blank fields use the defaults.",
   "ai.max_attempts": "Max attempts",
   "ai.per_attempt_ms": "Per attempt (ms)",
   "ai.ttfb_ms": "First byte (ms)",
