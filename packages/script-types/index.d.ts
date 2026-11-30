@@ -95,6 +95,7 @@ declare global {
       pii?: boolean;                                          // receive raw PII-tagged props (else masked)
       experiments?: "read" | "write";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude
       policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
+      insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -952,9 +953,35 @@ declare global {
       readonly params: Readonly<Record<string, JsonValue>>;
       readonly meta: { readonly insight: string | null; readonly truncated: boolean };
     }
-    /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9). */
+    type InsightExportFormat = "csv" | "xlsx" | "png" | "pdf";
+    /** Overrides of the insight's or dashboard's own variables (15 §5.5). */
+    interface InsightRunOptions {
+      /** "1h" … "90d", or dateFrom/dateTo (ISO dates or times) */
+      range?: string; dateFrom?: string; dateTo?: string;
+      interval?: WindowUnit;
+      filters?: ReadonlyArray<JsonObject>;
+      /** SQL insight params by name */
+      params?: JsonObject;
+      /** IANA zone; default the project's */
+      timezone?: string;
+    }
+    interface InsightExportOptions extends InsightRunOptions {
+      format: InsightExportFormat;
+      theme?: "light" | "dark"; scale?: 1 | 2 | 3;
+      /** px of the chart at scale 1 (default 960 × 540) */
+      width?: number; height?: number;
+      /** BCP 47 tag for labels, numbers, day names and the week start (default the project's) */
+      locale?: string;
+      /** pdf/xlsx: the data table (default true) and the chart image (default true) */
+      table?: boolean; chart?: boolean;
+    }
     interface InsightsApi {
+      /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9). */
       transform(name: string): { get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) };
+      /** Runs a saved insight in this env as the script (capability insights: "read"; SQL insights too; PII-tagged values masked unless pii). */
+      run(id: string, opts?: InsightRunOptions): Promise<InsightTable & { readonly meta: JsonObject }>;
+      /** A saved insight or a dashboard as a file (R-33, 15 §6), ≤ 8 MiB; pass it as Discord files or Slack attachments. */
+      export(target: { insight: string } | { dashboard: string }, opts: InsightExportOptions): Promise<KetFile>;
     }
 
     // ───────── Connectors (utils.app.db) ─────────

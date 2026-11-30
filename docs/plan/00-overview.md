@@ -26,6 +26,7 @@ Ket is a self-hostable product-analytics and growth platform for teams that ship
 | [13-backups-and-request-analysis](13-backups-and-request-analysis.md) | Ket-made backups (scopes, the `.ketbak` format with its plaintext header, S3/R2/HF/download destinations, schedules, retention, restore, maintenance mode, `ket backup`) and request analysis (request ids, tail-sampled request traces, flamegraph views) (R-31) |
 | [12-connectors-and-integrations](12-connectors-and-integrations.md) | integrations with other tools (notifications, n8n-style script sources, OpenTelemetry, Grafana, analytics/crash imports, Cap, Uptime Kuma, Alertmanager), ops alert rules, reverse-proxy/CDN configuration (R-30) |
 | [14-forges-forms-and-data-requests](14-forges-forms-and-data-requests.md) | git forges (GitHub, GitLab, Bitbucket, Gitea, Forgejo) as release, debug-artifact and primary git sources with write-back and PR-based deploy approvals; form platforms (Google Forms, Typeform, Tally, Jotform, SurveyMonkey, Formbricks, LimeSurvey, Fillout) as survey sources; the data request form generator (R-32) |
+| [15-insight-charts-views-and-export](15-insight-charts-views-and-export.md) | the time heatmap insight (punch card, calendar) and share/target vizzes; customizable area views built on dashboards; CSV/XLSX/PNG/PDF export of insights, dashboards and report runs; the visual query builder and agent help in the SQL editor (R-33) |
 
 ## Feature matrix
 
