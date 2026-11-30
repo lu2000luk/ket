@@ -376,6 +376,7 @@ Boundary-enforced top-level contexts. A context exposes only its top module plus
 | `Ket.Integrations` | Integrations with other tools: kinds catalog, installs, inbound endpoints, imports, health (12 §2, R-30) |
 | `Ket.Proxy` | Trusted proxies, CDN presets and range refresh, client IP and CDN geo resolution for the public listener (12 §3, R-30) |
 | `Ket.Otel` | OTLP receiver, storage and per-env OTLP export (12 §6, R-30) |
+| `Ket.Forges` | REST clients, auth (GitHub App tokens, forge tokens), webhook verification and rate limits for GitHub, GitLab, Bitbucket, Gitea and Forgejo; used by integrations, git and crashes (14 §4, R-32) |
 | `Ket.Compliance` | Consent, DSR (delete/export), retention policies |
 | `Ket.Agent` | Dashboard agent runs |
 | `Ket.Behavior` | Behavior spaces and user behavior vectors (02 §9.6) |
@@ -535,7 +536,8 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `int` | integration install (12 §2.2, R-30) | `isr` | integration run: sync, backfill, health or test (12 §2.2) |
 | `inc` | alert incident: ops rules, crash rules and external alert sources (12 §4.2) | `req` | request: the id of every public request, returned as `ket-request-id` (13 §12, R-31) |
 | `bkp` | backup: one backup file and its catalog row (13 §7.1) | `bpl` | backup plan: scope, destination, schedule, retention (13 §7.1) |
-| `rst` | restore run (13 §7.1) | | |
+| `rst` | restore run (13 §7.1) | `fpr` | forge pull/merge request opened or tracked by Ket for a project repo (14 §7.5, R-32) |
+| `dsf` | data request form (14 §14, R-32) | `dss` | data request form submission (14 §14) |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 
@@ -1236,6 +1238,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_BACKUP_ACCESS_KEY_ID` / `KET_BACKUP_SECRET_ACCESS_KEY` / `KET_BACKUP_PASSPHRASE` | — | credentials and passphrase for the `ket backup` commands on a stopped instance (env or `KET_SECRETS_DIR`, never argv; 13 §9) |
 | `KET_MAINTENANCE` | `0` | `1` boots the node in instance maintenance mode (13 §8.6) |
 | `KET_TRACES` / `KET_TRACES_MAX_PER_S` | `on` / 200 | request recording kill switch; kept request traces per second per node (13 §13, §20.3) |
+| `KET_MEMORY_PROFILE` | `default` | Later (#279): `small` selects lazy role start, smaller pools and buffers for single-node installs |
 | `KET_OTLP_GRPC_PORT` | — (off) | OTLP gRPC listener (Cowboy, `grpc_server`); OTLP/HTTP is always on the public port under `/otlp/v1/*` (12 §6.2) |
 | `KET_INGEST_SYNC_HOOK_MAX_MS` | 1000 | how long ingest waits for sync event hooks before the 200 (02 §6.9, 03 §6.3) |
 | `KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` | — | consent region from a trusted proxy's geo header, e.g. `cf-ipcountry` / `cf-region-code` (02 §6.5) |

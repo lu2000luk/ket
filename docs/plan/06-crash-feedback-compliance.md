@@ -57,7 +57,7 @@ Every server-side capability below (reads, workflow actions, settings, DSR, expo
 | | External tracker links (GitHub, Linear, Jira) **[added]** | v1 | |
 | | Releases, deploy markers, semver ordering | v1 | |
 | | Release health: crash-free sessions/users, adoption | v1 | |
-| | Suspect commits **[added]** | later | |
+| | Suspect commits **[added]** | v1 (R-32) | from release commits imported from a linked forge (14 §5) |
 | | Breadcrumbs (SDK ring buffer) + **last analytics events before the crash** **[added]** | v1 | Ket already has the events |
 | | **Flags active at crash time** (from flag exposures in the session) **[added]** | v1 | A differentiator |
 | | Attachments | v1 | Object storage |
@@ -368,6 +368,8 @@ As built (Milestone E, #86):
 - Lookup cache: ETS per jobs node (owned by `Ket.Crashes.Symbolizer`) instead of Cachex, same TTLs, cleared over PubSub on finalize and delete. `last_used_at` is set directly, at most hourly per artifact and node; `Ket.Crashes.Jobs.PruneArtifacts` (daily 04:13 UTC) applies the 180-day retention and removes uploads left without artifacts and uploads never finalized after a day.
 - shortcut: caches are read in place from the FS object store (`Ket.Storage.local_path/1`); `ensure_local/2` (download plus LRU in `KET_SYMCACHE_DIR`) arrives with `Ket.Storage.S3`. Reprocessing on upload (`Jobs.Reprocess`) belongs to the pipeline (#87): `Ket.Crashes.Artifacts.changed/1` broadcasts `{:art_changed, project_id}` on `ket:artifacts` for it.
 
+Forges (R-32, 14 §6): a `github`, `gitlab`, `bitbucket`, `gitea` or `forgejo` integration with `artifact_source` pulls debug files from release assets and CI artifacts by matching rules and feeds them to `artifacts.create_upload` / `ProcessArtifact` unchanged, deduped by SHA-256.
+
 Decided (formerly open)
 - Sentry CLI uploads (`sentry-cli sourcemaps upload` against Ket's URL) through an emulation of Sentry's chunk-upload API: v1, behind the Sentry compatibility flag (about 1 week). The native path stays `ket sourcemaps upload` / Op `artifacts.create_upload`, also callable from the app API.
 - Public symbol servers (Microsoft, Apple, Android NDK) for system frames: later. Until then system frames stay unsymbolicated and are excluded from grouping.
@@ -429,7 +431,7 @@ On an occurrence for a `resolved` issue:
 
 #### 2.7.3 Releases and deploys
 
-- `releases` (project-level: `version`, `first_seen_at`, `commits` later). Created implicitly on first crash or session, or explicitly by the CLI (`ket releases new`, `ket releases deploy --env production`).
+- `releases` (project-level: `version`, `first_seen_at`; commits, notes, URL and source when a forge is linked, 14 §5, R-32). Created implicitly on first crash or session, or explicitly by the CLI (`ket releases new`, `ket releases deploy --env production`).
 - `release_deploys` (env-level): deploy markers shown on charts. A release's "adoption" = share of sessions in the last 24 h.
 
 #### 2.7.4 Release health [v1]
@@ -973,6 +975,8 @@ column (and CH `feedback.survey_id`). `$survey_response` carries `$survey_id`, `
 (`surveys:read|write`); `surveys.results` computes NPS (promoters 9-10, detractors 0-6), CSAT (% of 4-5), averages
 and choice counts in Elixir over at most 100,000 responses.
 
+Imported surveys (R-32, 14 Part B): a survey may be linked to a form on Google Forms, Typeform, Tally, Jotform, SurveyMonkey, Formbricks, LimeSurvey or Fillout (or any tool through the `form_webhook` kind); its questions map to the types above and its responses are imported as `source = 'survey'` feedback items with `metadata.import`, so results, the inbox, triage, cohorts and the `feedback.surveyResponse` hook treat them like native responses.
+
 ### 3.6 Configurable sentiment options [added, v1; owner ruling R-10]
 
 The set of sentiment/rating choices is data, not a hardcoded enum.
@@ -1338,6 +1342,8 @@ CREATE TABLE subject_suppressions (                 -- object/restrict + erasure
   PRIMARY KEY (env_id, subject_hash, kind)
 );
 ```
+
+Data request form (R-32, 14 Part C): admins publish a form (hosted page `/p/v1/dsr/…`, widget, Op `dsr_submissions.create`) whose verified submissions become requests of this pipeline; it adds the types `opt_out_sale`, `limit_sensitive`, `appeal` and `manual`, a `jurisdiction` per request with deadline defaults, and the store `app:dsr_submissions`.
 
 #### 5.6.2 The store registry
 

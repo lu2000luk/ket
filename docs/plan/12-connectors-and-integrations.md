@@ -1,6 +1,6 @@
 # 12 — Connectors, integrations and running behind a proxy
 
-Status: v1 plan · 2026-11-30. Owner ruling R-30 (10-decisions Part 2). Roadmap track **H** (09, #230–#248). This file is binding for integrations with other open-source tools (notification channels, external script sources, OpenTelemetry in and out, Grafana, analytics imports, Cap, ops tools, Sentry/GlitchTip pulls), the ops alert rules and the reverse-proxy/CDN configuration. Where it disagrees with 01 §10.4, 02 §3.4 / §6.5, 03 §6, 06 §2.10 or 08 §8, this file wins.
+Status: v1 plan · 2026-11-30. Owner ruling R-30 (10-decisions Part 2). Roadmap track **H** (09, #230–#248). This file is binding for integrations with other open-source tools (notification channels, external script sources, OpenTelemetry in and out, Grafana, analytics imports, Cap, ops tools, Sentry/GlitchTip pulls), the ops alert rules and the reverse-proxy/CDN configuration. Where it disagrees with 01 §10.4, 02 §3.4 / §6.5, 03 §6, 06 §2.10 or 08 §8, this file wins. Forges, form platforms and the data request form (R-32) are in 14, built on §2.
 
 Every API fact below was checked against the vendor's docs or source on 2026-11-30; the sources are linked inline. Where a tool's API cannot do what the owner asked, the section says so.
 
@@ -98,6 +98,8 @@ Each kind is a module implementing `Ket.Integrations.Kind` (`config_schema/0`, `
 | `telemetry_sink` | out | OTLP export target (§6.3) |
 | `status_target` | out | receives Ket's health as a push heartbeat (§10.1) |
 | `backup_target` | out | destination of Ket backups (13 §6, R-31) |
+| `release_source`, `artifact_source`, `git_source` | in (git: in + out) | forge releases, debug artifacts and the primary git repository (14 Part A, R-32) |
+| `survey_source` | in | form platform definitions and responses as Ket surveys (14 Part B, R-32) |
 
 Catalog (v1):
 
@@ -115,6 +117,8 @@ Catalog (v1):
 | `uptime_kuma` | `event_source` (heartbeats), `status_target` | §10.1 |
 | `sentry`, `glitchtip` | `event_source` (crashes), issue-state write-back, `notification_channel` (forward) | §10.2 |
 | `s3`, `r2`, `hf_bucket` | `backup_target` | 13 §6 |
+| `github`, `gitlab`, `bitbucket`, `bitbucket_dc`, `gitea`, `forgejo` | `release_source`, `artifact_source`, `git_source` | 14 §4 |
+| `google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | `survey_source` | 14 §10–§11 |
 
 ### 2.4 Ops, permissions and health
 
