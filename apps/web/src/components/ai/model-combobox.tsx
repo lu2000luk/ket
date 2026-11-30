@@ -134,7 +134,8 @@ export function ModelCombobox({
         size={size}
         aria-label={label}
         aria-invalid={invalid || undefined}
-        className={cn("font-mono", className)}
+        // a long id ends in an ellipsis while the field is narrow (alias target table)
+        className={cn("font-mono [&_input]:text-ellipsis", className)}
         title={value || undefined}
         placeholder={example}
         autoComplete="off"

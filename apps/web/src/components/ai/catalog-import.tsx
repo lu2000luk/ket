@@ -48,10 +48,12 @@ export interface ImportPlan {
   }[];
 }
 
-/** The vendor prefix of the first id that has one (`tencent/`), for the "keep prefix" label; null when none has. */
+/** The vendor prefix the ids share (`tencent/`), `vendor/` when they differ; null when no id has one. */
 export function vendorPrefix(ids: string[]): string | null {
-  const id = ids.find((x) => x.indexOf("/") > 0);
-  return id ? id.slice(0, id.indexOf("/") + 1) : null;
+  const prefixes = new Set(
+    ids.filter((x) => x.indexOf("/") > 0).map((x) => x.slice(0, x.indexOf("/") + 1)),
+  );
+  return prefixes.size === 0 ? null : prefixes.size === 1 ? [...prefixes][0] : "vendor/";
 }
 
 export function CatalogImport({ onClose }: { onClose: () => void }) {

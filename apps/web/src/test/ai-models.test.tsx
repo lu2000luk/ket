@@ -114,6 +114,7 @@ describe("model helpers", () => {
     expect(microsToDollars(3_750_000)).toBe("3.75");
     expect(vendorPrefix(["a", "tencent/hy4"])).toBe("tencent/");
     expect(vendorPrefix(["a"])).toBeNull();
+    expect(vendorPrefix(["openai/gpt-5", "tencent/hy4"])).toBe("vendor/");
   });
 
   it("builds override data: cleared fields are null on an edit, left out on a new model", () => {
