@@ -245,17 +245,18 @@ describe("sidebar (DESIGN.md Sidebar)", () => {
     expect(link.getAttribute("aria-current")).toBe("page");
   });
 
-  it("a nested item is current without its parent", async () => {
+  it("no nested rows: a sub-page marks its parent current and is a tab of its page", async () => {
     const { findByRole } = renderRoute("/acme/app/staging/deploy-requests", {
       api: signedInApi(),
     });
     const nav = await navOf(findByRole);
-    expect(
-      within(nav).getByRole("link", { name: "Deploy requests" }).getAttribute("aria-current"),
-    ).toBe("page");
-    expect(
-      within(nav).getByRole("link", { name: "Repository" }).getAttribute("aria-current"),
-    ).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "Deploy requests" })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Repository" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    // the page's tabs (outside the nav)
+    expect(within(document.body).getByRole("link", { name: "Deploy requests" })).toBeTruthy();
+    expect(within(document.body).getByRole("link", { name: "Code" })).toBeTruthy();
   });
 
   it("arrow keys move between rows; ArrowRight/ArrowLeft open and close a section", async () => {

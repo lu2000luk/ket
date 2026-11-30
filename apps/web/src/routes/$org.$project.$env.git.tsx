@@ -4,7 +4,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown, Copy, Settings2, Terminal } from "lucide-react";
 import { parseGitSearch, RepoBrowser } from "@/components/git/browser";
-import { copy, useRepo } from "@/components/git/shared";
+import { copy, RepoTitle, repoTabs, useRepo } from "@/components/git/shared";
 import { Page, PageHeader, useBase } from "@/components/scripts/parts";
 import { NoAccess } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -19,22 +19,15 @@ export const Route = createFileRoute("/$org/$project/$env/git")({
 });
 
 function GitPage() {
-  const { org, project } = Route.useRouteContext();
+  const { project } = Route.useRouteContext();
   const search = Route.useSearch();
   const base = useBase();
   if (!can(project, "scripts:read")) return <NoAccess />;
   return (
     <Page>
       <PageHeader
-        title={
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="text-muted-foreground">{org.slug}</span>
-            <span aria-hidden className="text-muted-foreground">
-              /
-            </span>
-            <span className="truncate">{project.slug}</span>
-          </span>
-        }
+        title={<RepoTitle />}
+        tabs={repoTabs(base)}
         actions={
           <>
             {can(project, "scripts:admin") && (

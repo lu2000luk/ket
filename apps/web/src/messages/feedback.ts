@@ -9,6 +9,7 @@ export const feedbackEn = {
   "fb.title": "Feedback",
   "fb.inbox": "Feedback inbox",
   "fb.clusters": "Clusters",
+  "fb.tab_inbox": "Inbox",
   "fb.surveys": "Surveys",
   "fb.settings": "Feedback settings",
   "fb.back": "Inbox",

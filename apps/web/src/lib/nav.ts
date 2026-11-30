@@ -1,5 +1,5 @@
 // Sidebar / palette navigation (08 §2.5, DESIGN.md "Sidebar"): the ONE config of the env sidebar. Each section is a
-// collapsible group (its icon is the rail flyout); items may nest one level (`children`). Area pages add their item
+// collapsible group (its icon is the rail flyout); items never nest (a sub-page is a tab of its parent). Area pages add their item
 // here and the layout, rail, palette, shortcut sheet and breadcrumb follow. Only areas whose server side exists
 // today are listed; experiments, policies, marketing and join when their pages land. Pages not
 // built yet render the shell placeholder (`$org.$project.$env.$`).
@@ -31,13 +31,11 @@ import {
   FolderGit2,
   Gauge,
   GitBranch,
-  GitPullRequest,
   Globe,
   HeartPulse,
   Hourglass,
   KeyRound,
   KeySquare,
-  Layers,
   LayoutDashboard,
   ListChecks,
   ListFilter,
@@ -88,8 +86,6 @@ export interface NavItem {
   perm: string;
   /** `g` + key jumps here (shortcut sheet) */
   key?: string;
-  /** one nested level, indented under this item */
-  children?: NavItem[];
   /** other paths below the env that belong to this item (tabs of one area): breadcrumb and active state */
   also?: string[];
   /** the page is not built yet: the item stays out of the nav until it lands (no "coming later" pages) */
@@ -239,14 +235,8 @@ const ALL_NAV: NavSection[] = [
         icon: MessageSquare,
         perm: "feedback:read",
         key: "b",
-        children: [
-          {
-            to: "/feedback/clusters",
-            label: "nav.feedback_clusters",
-            icon: Layers,
-            perm: "feedback:read",
-          },
-        ],
+        // Clusters is a tab of the Inbox page (no nested rows)
+        also: ["/feedback/clusters"],
       },
       { to: "/surveys", label: "nav.surveys", icon: ClipboardList, perm: "surveys:read" },
     ],
@@ -265,14 +255,8 @@ const ALL_NAV: NavSection[] = [
         label: "nav.repository",
         icon: FolderGit2,
         perm: "scripts:read",
-        children: [
-          {
-            to: "/deploy-requests",
-            label: "nav.deploy_requests",
-            icon: GitPullRequest,
-            perm: "scripts:read",
-          },
-        ],
+        // Deploy requests is a tab of the Repository page (no nested rows)
+        also: ["/deploy-requests"],
       },
       { to: "/configs", label: "nav.configs", icon: Braces, perm: "config:read" },
       { to: "/secrets", label: "nav.secrets", icon: KeyRound, perm: "secrets:read" },
@@ -367,22 +351,18 @@ const ALL_NAV: NavSection[] = [
 /** The nav without unbuilt pages (they return with their page). */
 export const NAV: NavSection[] = ALL_NAV.map((s) => ({
   ...s,
-  items: s.items
-    .filter((i) => !i.unbuilt)
-    .map((i) => (i.children ? { ...i, children: i.children.filter((c) => !c.unbuilt) } : i)),
+  items: s.items.filter((i) => !i.unbuilt),
 }));
 
-const withChildren = (i: NavItem) => [i, ...(i.children ?? [])];
-
-/** Every item, nested ones included (palette, shortcut sheet, breadcrumb, placeholder page). */
-export const NAV_ITEMS: NavItem[] = NAV.flatMap((s) => s.items.flatMap(withChildren));
+/** Every item (palette, shortcut sheet, breadcrumb, placeholder page). */
+export const NAV_ITEMS: NavItem[] = NAV.flatMap((s) => s.items);
 
 /** The item (longest prefix) and section a path below the env belongs to. */
 export function findNav(rest: string): { item: NavItem; section: NavSection } | undefined {
   let best: { item: NavItem; section: NavSection } | undefined;
   let bestLen = 0;
   for (const section of NAV)
-    for (const item of section.items.flatMap(withChildren))
+    for (const item of section.items)
       for (const to of navPaths(item))
         if ((rest === to || rest.startsWith(`${to}/`)) && (!best || to.length > bestLen)) {
           best = { item, section };

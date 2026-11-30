@@ -8,7 +8,7 @@ import { Layers } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, SearchTabs } from "@/components/detail";
-import { useFeedbackSettings } from "@/components/feedback/parts";
+import { feedbackTabs, useFeedbackSettings } from "@/components/feedback/parts";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -52,7 +52,10 @@ function ClustersPage() {
   const triageOff = settings.data?.effective.ai_triage === false;
   return (
     <Page>
-      <PageHeader title={t("fb.clusters")} />
+      <PageHeader
+        title={t("fb.title")}
+        tabs={feedbackTabs(`/${params.org}/${params.project}/${params.env}`)}
+      />
       {triageOff && (
         <Alert variant="info">
           <AlertDescription>
