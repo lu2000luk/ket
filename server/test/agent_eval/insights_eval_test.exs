@@ -314,15 +314,19 @@ defmodule Ket.AgentEval.InsightsTest do
         do: refute(text =~ tool)
   end
 
-  test "an escalated run gets the page context cut like the Fast prompt", c do
+  test "an escalated run gets the page context under the agent's rule: known keys, none when oversized",
+       c do
     kase = Jason.decode!(File.read!(Path.join(@cases, "nlq_outside_insightspec_escalates.json")))
     setup_case(c, kase)
-    big = %{"note" => String.duplicate("x", 10_000)}
-    input = kase["input"] |> Map.put("env_id", c.env.id) |> Map.put("page_context", big)
+    ctx = %{"route" => "/insights", "note" => String.duplicate("x", 10_000)}
+    input = kase["input"] |> Map.put("env_id", c.env.id) |> Map.put("page_context", ctx)
 
     {:ok, %{run_id: run_id}} = Ops.run("insights.ask", c.admin, input)
-    [%{payload: %{"page_context" => %{"cut" => cut}}} | _] = Store.events(run_id, 0, 10)
-    assert byte_size(cut) < 5_000
+
+    assert [%{payload: %{"page_context" => %{"route" => "/insights"} = stored}} | _] =
+             Store.events(run_id, 0, 10)
+
+    assert map_size(stored) == 1
   end
 
   test "number validator: a huge numeric string does not crash" do

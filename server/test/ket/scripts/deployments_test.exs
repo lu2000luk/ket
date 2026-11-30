@@ -637,8 +637,8 @@ z"
     assert {:ok, %{origin: :cli}} =
              Ops.run("scripts.create", sk, %{project_id: c.prj.id, slug: "by-agent", name: "A"})
 
-    # project Ops count as production for agents
-    assert {:error, %{code: :confirmation_required}} =
+    # scripts.create is inert (nothing runs until a gated deploy), so an agent needs no confirmation (#112)
+    assert {:ok, %{origin: :agent}} =
              Ops.run("scripts.create", c.agent, %{project_id: c.prj.id, slug: "x", name: "x"})
 
     assert {:error, %{code: code}} =
@@ -657,7 +657,7 @@ z"
                name: "x"
              })
 
-    assert {:ok, %{scripts: [%{slug: "by-agent"}, %{slug: "welcome"}], next: nil}} =
+    assert {:ok, %{scripts: [%{slug: "by-agent"}, %{slug: "welcome"}, %{slug: "x"}], next: nil}} =
              Ops.run("scripts.list", c.viewer, %{project_id: c.prj.id})
 
     {:ok, _} = deploy(c, c.admin, c.env, version(c, 1))

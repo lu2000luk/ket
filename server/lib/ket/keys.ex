@@ -204,7 +204,8 @@ defmodule Ket.Keys do
   """
   @spec socket_token(map()) :: {String.t(), DateTime.t()}
   def socket_token(claims) when is_map(claims) do
-    now = System.system_time(:second)
+    # Plug.Crypto checks the age against os_time; Erlang system time can run ahead of it, making the token "future"
+    now = System.os_time(:second)
 
     {Plug.Crypto.sign(socket_secret(), @socket_salt, claims, signed_at: now),
      DateTime.from_unix!(now + @socket_ttl_s)}

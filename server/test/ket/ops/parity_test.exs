@@ -34,7 +34,7 @@ defmodule Ket.Ops.ParityTest do
   # buffer and the scratchpad loader are the runtime's own (the scratchpad reads through each kind's read Op)
   @plumbing ~w(net.fetch secrets.get log.flush scratchpad.load)
 
-  # the KetWeb.Session routes the SPA may call besides Ops (`api.request`)
+  # the KetWeb.Session and KetWeb.OAuth consent routes the SPA may call besides Ops (`api.request`)
   @session_routes [
     {"GET", "/me"},
     {"PATCH", "/me"},
@@ -44,7 +44,9 @@ defmodule Ket.Ops.ParityTest do
     {"POST", "/me/password"},
     {"POST", "/session"},
     {"DELETE", "/session"},
-    {"POST", "/session/reauth"}
+    {"POST", "/session/reauth"},
+    {"GET", "/oauth/consent"},
+    {"POST", "/oauth/decision"}
   ]
 
   @web Path.expand("../../../../apps/web/src", __DIR__)
@@ -112,13 +114,14 @@ defmodule Ket.Ops.ParityTest do
   end
 
   # `api.op("flags.list"`, `useOpQuery<T>(\n "flags.list"`, `opQuery(api, "flags.get"`, `useOpMutation("x.y"`
-  @op_call ~r/(?:\.op|useOpQuery|useOpMutation|opQuery|opInfiniteQuery)\b[^"();]{0,300}?\(\s*(?:[a-z]+,\s*)?"([a-z_]+\.[a-z_]+)"/s
+  # (no `=` in between, so `p.op === X ? t("a.b")` is not read as a call)
+  @op_call ~r/(?:\.op|useOpQuery|useOpMutation|opQuery|opInfiniteQuery)\b[^"();=]{0,300}?\(\s*(?:[a-z]+,\s*)?"([a-z_]+\.[a-z_]+)"/s
 
   defp op_calls(text),
     do: for([_, name] <- Regex.scan(@op_call, text), do: name)
 
-  # `api.request<T>("GET", "/me"` or a template literal with one interpolated id
-  @request ~r/\.request\b[^"();]{0,200}?\(\s*"([A-Z]+)",\s*["`]([^"`]+)["`]/s
+  # `api.request<T>("GET", "/me"` or a template literal with one interpolated id; the query string is dropped
+  @request ~r/\.request\b[^"();]{0,200}?\(\s*"([A-Z]+)",\s*["`]([^"`?]+)/s
 
   defp requests(text) do
     for [_, method, path] <- Regex.scan(@request, text),

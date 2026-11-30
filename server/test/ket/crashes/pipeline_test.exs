@@ -276,18 +276,14 @@ defmodule Ket.Crashes.PipelineTest do
                "SELECT release, toUInt64(count()) FROM release_sessions WHERE env_id = '#{c.env_uuid}' GROUP BY release"
              )
 
+    # the fixtures' sessions start on 2026-11-21; exact allows at most 7 days
     for exact <- [false, true] do
       assert {:ok, %{approximate: approx, releases: [r]}} =
-               op(
-                 c,
-                 "release_health.get",
-                 %{
-                   "exact" => exact,
-                   "from" => "2026-11-01",
-                   "to" => Date.to_iso8601(Date.utc_today())
-                 }
-                 |> drop_range(exact)
-               )
+               op(c, "release_health.get", %{
+                 "exact" => exact,
+                 "from" => "2026-11-21",
+                 "to" => "2026-11-27"
+               })
 
       assert approx == not exact
       assert %{release: "app@1.2.3", sessions: 3, errored_sessions: 1, crashed_sessions: 0} = r
@@ -297,8 +293,4 @@ defmodule Ket.Crashes.PipelineTest do
     IssueWriter.flush()
     assert Repo.get_by(Release, version: "app@1.2.3")
   end
-
-  # exact reads are limited to 7 days: use the default range
-  defp drop_range(params, true), do: Map.drop(params, ["from", "to"])
-  defp drop_range(params, false), do: params
 end
