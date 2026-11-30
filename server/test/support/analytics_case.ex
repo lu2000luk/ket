@@ -16,8 +16,9 @@ defmodule Ket.AnalyticsCase do
   The selection is read from the ExUnit configuration when the test file compiles.
 
   Result parity: `parity(result, key)` records a normalized result (insight `meta` dropped, integral floats to
-  integers (`1.0` equals `1`), other floats to 9 significant digits, errors to their code) per test and call; the second backend to record the same call
-  must equal the first. With one backend it only records.
+  integers (`1.0` equals `1`), errors to their code) per test and call; the second backend to record the same call
+  must equal the first, other floats within 1e-9 relative (as built #194: not a fixed number of digits, which
+  flips at a rounding boundary). With one backend it only records.
   """
   use Boundary, check: [in: false, out: false]
   import ExUnit.Assertions
@@ -115,6 +116,10 @@ defmodule Ket.AnalyticsCase do
       nil ->
         result
 
+      # a sampled read picks its users by a per-backend hash (11 §4.1): no parity by design
+      _ when is_map(key) and is_map_key(key, "sampling") ->
+        result
+
       {mod, test} ->
         n = Process.get({@test_key, key}, 0)
         Process.put({@test_key, key}, n + 1)
@@ -140,11 +145,26 @@ defmodule Ket.AnalyticsCase do
       end)
 
     with {first, expected} <- seen do
-      assert value == expected,
+      assert same?(value, expected),
              "#{backend} result differs from #{first} for #{inspect(elem(id, 2))} (call #{elem(id, 3)})" <>
                "\n#{first}: #{show(expected)}\n#{backend}: #{show(value)}"
     end
   end
+
+  # equal, floats within 1e-9 relative (two engines' libm differ in the last bits; a fixed number of digits flips
+  # at a rounding boundary)
+  defp same?(a, b) when is_float(a) and is_float(b), do: abs(a - b) <= 1.0e-9 * max(abs(a), abs(b))
+  defp same?(a, b) when is_list(a) and is_list(b), do: length(a) == length(b) and Enum.all?(Enum.zip(a, b), fn {x, y} -> same?(x, y) end)
+
+  defp same?(a, b) when is_tuple(a) and is_tuple(b),
+    do: same?(Tuple.to_list(a), Tuple.to_list(b))
+
+  defp same?(%_{} = a, b), do: a == b
+
+  defp same?(a, b) when is_map(a) and is_map(b),
+    do: Map.keys(a) == Map.keys(b) and Enum.all?(a, fn {k, v} -> same?(v, Map.fetch!(b, k)) end)
+
+  defp same?(a, b), do: a == b
 
   defp show(v), do: v |> inspect(limit: 60, printable_limit: 200) |> String.slice(0, 3000)
 
@@ -153,7 +173,6 @@ defmodule Ket.AnalyticsCase do
   def normalize({:error, %{code: code}}), do: {:error, code}
   # one backend's UInt is another's DOUBLE; integral floats below 2^53 are exact as integers
   def normalize(f) when is_float(f) and f == trunc(f) and abs(f) < 9.0e15, do: trunc(f)
-  def normalize(f) when is_float(f), do: :erlang.float_to_binary(f, [{:scientific, 8}])
   def normalize(%_{} = s), do: s
   def normalize(m) when is_map(m), do: Map.new(m, fn {k, v} -> {k, normalize(v)} end)
   def normalize(l) when is_list(l), do: Enum.map(l, &normalize/1)

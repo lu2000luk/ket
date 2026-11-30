@@ -144,8 +144,8 @@ CREATE OR REPLACE MACRO {database}.formatDateTime(x, f, tz) AS
     strftime(_ket_local(t, tz), replace(replace(f, '%i', '%M'), '%z', ''))
     || CASE WHEN f LIKE '%\%z%' ESCAPE '\' THEN
          (CASE WHEN epoch(_ket_local(t, tz)) < epoch(t) THEN '-' ELSE '+' END)
-         || lpad(CAST(CAST(abs(epoch(_ket_local(t, tz)) - epoch(t)) // 3600 AS BIGINT) AS VARCHAR), 2, '0')
-         || lpad(CAST(CAST((abs(epoch(_ket_local(t, tz)) - epoch(t)) % 3600) // 60 AS BIGINT) AS VARCHAR), 2, '0')
+         || lpad(CAST(CAST(floor(abs(epoch(_ket_local(t, tz)) - epoch(t)) / 3600) AS BIGINT) AS VARCHAR), 2, '0')
+         || lpad(CAST(CAST(floor((abs(epoch(_ket_local(t, tz)) - epoch(t)) % 3600) / 60) AS BIGINT) AS VARCHAR), 2, '0')
        ELSE '' END)[1];
 
 -- ---- aggregates ----

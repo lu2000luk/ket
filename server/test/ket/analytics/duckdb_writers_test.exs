@@ -359,13 +359,14 @@ defmodule Ket.Analytics.DuckDBWritersTest do
         types: Schema.types(:ingest_warnings)
       )
 
-    q(
-      ctx.duck,
-      "UPDATE ket_insert_tokens SET inserted_at = {t:DateTime64(3)} WHERE token = 'old'",
-      %{
-        "t" => DateTime.add(now, -8 * 86_400, :second)
-      }
-    )
+    # a write goes through the writer (a read connection runs SELECTs only)
+    :ok =
+      Ket.Analytics.update(
+        "ket_insert_tokens",
+        "inserted_at = {t:DateTime64(3)}",
+        {"token = 'old'", %{"t" => DateTime.add(now, -8 * 86_400, :second)}},
+        conn: ctx.duck
+      )
 
     assert {:ok, tables} = Janitor.run(now)
     assert "events" in tables and "heatmap_points" in tables

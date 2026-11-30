@@ -37,7 +37,7 @@ defmodule Ket.AnalyticsTest do
       assert msg =~ "KET_ANALYTICS_DB: expected clickhouse"
       assert "KET_ANALYTICS_DB" in Ket.Config.env_vars()
       # the names Ket.Config accepts are exactly the backends Ket.Analytics has
-      assert Analytics.names() == [:clickhouse]
+      assert Enum.sort(Analytics.names()) == [:clickhouse, :duckdb]
     end
 
     test "KET_CH_URL is required in production only with the clickhouse backend" do
