@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { Tip } from "@/components/ui/tooltip";
 import { shortcutText } from "@/lib/actions";
 import { type AgentRun, formatMicros, pageContext, prefs } from "@/lib/agent";
 import { opQuery, useApi } from "@/lib/api";
@@ -211,9 +212,9 @@ function RunLine({ run }: { run: AgentRun }) {
   return (
     <div className="mb-4 flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
       <RunStatusBadge status={run.status} />
-      <span className="tabular-nums" title={t("agent.fact_cost")}>
-        {formatMicros(run.cost_micros)}
-      </span>
+      <Tip label={t("agent.fact_cost")}>
+        <span className="tabular-nums">{formatMicros(run.cost_micros)}</span>
+      </Tip>
       <span aria-hidden>·</span>
       <Ago iso={run.updated_at} />
     </div>

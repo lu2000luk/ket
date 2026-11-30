@@ -340,7 +340,7 @@ function SizeHistory({ envId, id }: { envId: string; id: string }) {
   const pts = [...(q.data?.points ?? [])].reverse();
   const rows = pts.map((p) => [formatDateTime(p.materialized_at), p.size]);
   return (
-    <Section title={t("cohort.history")} description={t("cohort.history_body")}>
+    <Section title={t("cohort.history")}>
       <div className="rounded-xl border bg-card p-4">
         {q.isPending ? (
           <ChartSkeleton height={180} />

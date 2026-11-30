@@ -300,7 +300,7 @@ defmodule Ket.AI.Snapshot do
       {:error,
        Error.new(
          :unsupported_feature,
-         "ket.auto is chosen per request by smartDecide (04 §7.5); it has no fixed targets"
+         "ket.auto is chosen per request by smartDecide; it has no fixed targets"
        )}
 
   def resolve(snap, model, key_kind) do

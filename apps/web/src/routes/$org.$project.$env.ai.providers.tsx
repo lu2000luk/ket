@@ -143,7 +143,6 @@ function ProvidersPage() {
     <Page>
       <PageHeader
         title={t("ai.providers_title")}
-        description={t("ai.providers_subtitle")}
         actions={
           admin && (
             <Button onClick={() => setOpen("new")}>

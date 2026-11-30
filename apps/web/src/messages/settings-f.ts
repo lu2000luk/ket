@@ -81,7 +81,6 @@ export const settingsF = {
   "webhooks.delivered_24h": "Delivered (24 h)",
   "webhooks.failed_24h": "Failed (24 h)",
   "webhooks.failing_since": "Failing since {at}",
-  "webhooks.events_body": "Only these event types are sent to the endpoint.",
   "webhooks.pick_type": "Pick an event type first",
   "webhooks.last_attempt": "Last attempt",
   "webhooks.error": "Error",

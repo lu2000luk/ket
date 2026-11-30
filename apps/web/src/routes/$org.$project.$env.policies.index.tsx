@@ -154,7 +154,6 @@ function PoliciesPage() {
     <Page>
       <PageHeader
         title={t("pol.title")}
-        description={t("pol.subtitle")}
         actions={
           canWrite && (
             <Button onClick={() => setCreating(true)}>

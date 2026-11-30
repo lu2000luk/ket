@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Tip } from "@/components/ui/tooltip";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { pretty } from "@/lib/scripts";
 import { cn } from "@/lib/utils";
@@ -70,9 +71,9 @@ export const allCaps = (caps: unknown): boolean =>
 export function AllCapsBadge({ caps }: { caps: unknown }) {
   if (!allCaps(caps)) return null;
   return (
-    <Badge variant="warning" title={t("scripts.all_caps_title")}>
-      {t("scripts.all_caps")}
-    </Badge>
+    <Tip label={t("scripts.all_caps_title")}>
+      <Badge variant="warning">{t("scripts.all_caps")}</Badge>
+    </Tip>
   );
 }
 

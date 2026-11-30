@@ -86,7 +86,6 @@ function EvalsPage() {
     <Page>
       <PageHeader
         title={t("aio.evals_title")}
-        description={t("aio.evals_body")}
         actions={
           canWrite && (
             <Button onClick={() => setCreate(true)}>

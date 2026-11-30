@@ -1,8 +1,6 @@
 // English UI strings of scheduled reports and their frozen runs (08 §2.11); spread into `en`.
 export const reportsEn = {
   "nav.reports": "Reports",
-  "reports.subtitle":
-    "Dashboards and insights frozen on a schedule and sent by email, Slack or webhook.",
   "reports.new": "New report",
   "reports.empty": "No reports yet",
   "reports.empty_body":
@@ -144,7 +142,6 @@ export const reportsEn = {
   // editor
   "reports.editor_new": "New report",
   "reports.editor_edit": "Edit report",
-  "reports.editor_body": "Freeze a dashboard or insights on a schedule and send the numbers.",
   "reports.f_name": "Name",
   "reports.f_description": "Description",
   "reports.f_optional": "(optional)",

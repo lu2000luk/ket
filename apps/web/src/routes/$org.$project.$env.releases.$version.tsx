@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { Tip } from "@/components/ui/tooltip";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import {
   formatRate,
@@ -90,7 +91,9 @@ function ReleaseView() {
                 {t("releases.first_seen_at", { at: formatDateTime(release.first_seen_at) })}
               </span>
               {!release.semver && (
-                <span title={t("releases.not_semver_help")}>{t("releases.not_semver")}</span>
+                <Tip label={t("releases.not_semver_help")}>
+                  <span>{t("releases.not_semver")}</span>
+                </Tip>
               )}
             </>
           )

@@ -332,7 +332,6 @@ function Uploads() {
   return (
     <Section
       title={t("artifacts.uploads")}
-      description={t("artifacts.uploads_body")}
       actions={
         <>
           <OptionMenu
@@ -546,7 +545,7 @@ function Artifacts() {
   ];
 
   return (
-    <Section title={t("artifacts.artifacts")} description={t("artifacts.artifacts_body")}>
+    <Section title={t("artifacts.artifacts")}>
       {q.isError && !q.data ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (

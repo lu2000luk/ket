@@ -145,7 +145,6 @@ function AliasesPage() {
     <Page>
       <PageHeader
         title={t("ai.models_title")}
-        description={t("ai.models_subtitle")}
         tabs={tabs}
         actions={
           canWrite && (

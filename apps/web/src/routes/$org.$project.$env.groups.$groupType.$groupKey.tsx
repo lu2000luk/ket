@@ -132,7 +132,7 @@ function GroupPage() {
           </>
         }
       >
-        <Section title={t("groups.users")} description={t("group.users_body")}>
+        <Section title={t("groups.users")}>
           {users.isError ? (
             <QueryError error={users.error} retry={() => users.refetch()} className="" />
           ) : (

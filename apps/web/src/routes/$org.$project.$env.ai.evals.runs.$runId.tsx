@@ -152,7 +152,7 @@ function RunPage() {
           ]}
         />
       </Panel>
-      <Section title={t("aio.comparison")} description={t("aio.comparison_body")}>
+      <Section title={t("aio.comparison")}>
         <div className="overflow-x-auto rounded-xl border bg-card">
           <table className="w-full border-collapse text-body" aria-label={t("aio.comparison")}>
             <thead>
@@ -299,7 +299,7 @@ function Results({
     },
   ];
   return (
-    <Section title={t("aio.results")} description={t("aio.results_body")}>
+    <Section title={t("aio.results")}>
       {q.isError && !all ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (

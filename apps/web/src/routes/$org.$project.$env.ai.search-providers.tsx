@@ -92,7 +92,6 @@ function SearchProvidersPage() {
     <Page>
       <PageHeader
         title={t("ai.search_title")}
-        description={t("ai.search_subtitle")}
         actions={
           admin && (
             <Button onClick={() => setOpen("new")}>

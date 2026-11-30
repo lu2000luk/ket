@@ -455,7 +455,7 @@ export const reportShots: Shot[] = [
     area: "reports",
     name: "editor",
     route: `${BASE}/reports?new=1`,
-    waitFor: "Freeze a dashboard or insights on a schedule and send the numbers.",
+    waitFor: "New report",
     ops: reportsOps,
   },
   { area: "reports", name: "report", route: `${BASE}/reports/rpt_weekly`, ops: reportsOps },

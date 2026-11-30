@@ -19,7 +19,6 @@ import {
 import {
   Sheet,
   SheetBody,
-  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetPopup,
@@ -254,7 +253,6 @@ export function ReportEditor({
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" noValidate>
           <SheetHeader>
             <SheetTitle>{report ? t("reports.editor_edit") : t("reports.editor_new")}</SheetTitle>
-            <SheetDescription>{t("reports.editor_body")}</SheetDescription>
           </SheetHeader>
           <SheetBody className="flex flex-col gap-6">
             {failure && (

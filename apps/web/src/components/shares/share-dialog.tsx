@@ -431,7 +431,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       type="button"
       variant="outline"
       aria-label={label}
-      title={label}
+      tooltip={label}
       onClick={() => {
         void navigator.clipboard
           ?.writeText(text)

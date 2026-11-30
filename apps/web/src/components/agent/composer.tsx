@@ -272,7 +272,7 @@ export function Composer({
               type="submit"
               size="icon-sm"
               aria-label={t("agent.send")}
-              title={t("agent.send_hint")}
+              shortcut="Enter"
               disabled={disabled}
               loading={sending}
             >

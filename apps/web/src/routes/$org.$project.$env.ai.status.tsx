@@ -54,7 +54,6 @@ function StatusPage() {
     <Page>
       <PageHeader
         title={t("aio.status_title")}
-        description={t("aio.status_body")}
         meta={
           q.data?.status && (
             <StatusBadge

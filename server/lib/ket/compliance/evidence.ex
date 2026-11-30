@@ -128,7 +128,7 @@ defmodule Ket.Compliance.Evidence do
       otp: to_string(:erlang.system_info(:otp_release)),
       elixir: System.version(),
       support:
-        "No support or security-patch window (OD-80): track releases of the Ket repository and record your " <>
+        "No support or security-patch window: track releases of the Ket repository and record your " <>
           "own patch decisions."
     }
   end

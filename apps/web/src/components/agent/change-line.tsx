@@ -97,7 +97,7 @@ export function AgentChangeLine({
         )}
         {/* null: the caller cannot see the run, the link would land on "not shared" */}
         {c.run_title !== null && (
-          <Button variant="ghost" size="xs" title={c.run_title} render={<Link to={run as "/"} />}>
+          <Button variant="ghost" size="xs" tooltip={c.run_title} render={<Link to={run as "/"} />}>
             {t("agent.change_run")}
           </Button>
         )}

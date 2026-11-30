@@ -44,7 +44,7 @@ function BudgetsPage() {
   const tabs = useHubTabs("access");
   return (
     <Page>
-      <PageHeader title={t("ai.access_title")} description={t("ai.budgets_subtitle")} tabs={tabs} />
+      <PageHeader title={t("ai.access_title")} tabs={tabs} />
       <Budgets />
       <RateLimits />
     </Page>
@@ -476,7 +476,6 @@ function RateLimits() {
   return (
     <Section
       title={t("ai.rate_limits")}
-      description={t("ai.rate_limits_body")}
       actions={
         canWrite && (
           <Button variant="outline" onClick={() => setOpen("new")}>

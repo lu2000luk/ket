@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { Maximize2, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/ui/tooltip";
 import { type AgentEvent, type AgentRun, formatMicros, type PageContext } from "@/lib/agent";
 import { t } from "@/lib/i18n";
 import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
@@ -110,12 +111,11 @@ export function AgentHelper({
               <span className="min-w-0 flex-1 truncate" title={run.title ?? undefined}>
                 {run.title || t("agent.untitled")}
               </span>
-              <span
-                className="shrink-0 text-muted-foreground tabular-nums"
-                title={t("agent.fact_cost")}
-              >
-                {formatMicros(run.cost_micros)}
-              </span>
+              <Tip label={t("agent.fact_cost")}>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {formatMicros(run.cost_micros)}
+                </span>
+              </Tip>
               <span className="hidden shrink-0 text-muted-foreground sm:inline">
                 <Ago iso={run.updated_at} />
               </span>

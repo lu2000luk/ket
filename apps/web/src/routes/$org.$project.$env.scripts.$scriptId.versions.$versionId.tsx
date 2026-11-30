@@ -189,7 +189,7 @@ function VersionPage() {
               <EmptyState title={t("versions.first")} description={t("versions.first_body")} />
             </Section>
           )}
-          <Section title={t("versions.hooks")} description={t("versions.hooks_body")}>
+          <Section title={t("versions.hooks")}>
             {hooks.length === 0 ? (
               <p className="text-body text-muted-foreground">{t("versions.no_hooks")}</p>
             ) : (

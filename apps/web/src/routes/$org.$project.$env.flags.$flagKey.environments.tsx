@@ -148,7 +148,7 @@ function Environments() {
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Section title={t("flags.env_states")} description={t("flags.env_states_help")}>
+      <Section title={t("flags.env_states")}>
         <DataGrid
           id="flag-envs"
           label={t("flags.env_states")}

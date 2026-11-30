@@ -174,7 +174,7 @@ function UserPage() {
           )}
         </TabsPanel>
         <TabsPanel value="kv" className="pt-6">
-          <Section title={t("kv.title")} description={t("kv.section_body")}>
+          <Section title={t("kv.title")}>
             <KvPanel envId={env.id} userId={id} canWrite={can(project, "users:write")} />
           </Section>
         </TabsPanel>
@@ -539,7 +539,7 @@ function Devices({ envId, userId }: { envId: string; userId: string }) {
     },
   ];
   return (
-    <Section title={t("user.devices")} description={t("user.devices_body")}>
+    <Section title={t("user.devices")}>
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
@@ -581,7 +581,7 @@ function Timeline({ ctx, userId }: { ctx: Ctx; userId: string }) {
   const rows = q.data?.pages.flatMap((p) => p.events) ?? [];
   const base = `/${ctx.org.slug}/${ctx.project.slug}/${ctx.env.slug}`;
   return (
-    <Section title={t("user.timeline")} description={t("user.timeline_body")}>
+    <Section title={t("user.timeline")}>
       <div className="flex flex-wrap items-center gap-3">
         <Input
           size="sm"
@@ -1154,7 +1154,7 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
 
   return (
     <div className="flex flex-col gap-8">
-      <Section title={t("user.overrides")} description={t("user.overrides_body")}>
+      <Section title={t("user.overrides")}>
         {q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="" />
         ) : (

@@ -399,6 +399,17 @@ export const SHOTS: Shot[] = [
   },
   {
     area: "interact",
+    name: "switcher-open",
+    route: "/acme/app/production",
+    ops: overviewOps,
+    storage: { "ket:panel:sidebar": "open" },
+    play: async (page) => {
+      await page.getByRole("button", { name: /^Project: / }).click();
+      await page.getByRole("dialog").waitFor();
+    },
+  },
+  {
+    area: "interact",
     name: "submenu-open",
     route: "/acme/app/production",
     ops: overviewOps,

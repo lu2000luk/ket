@@ -31,6 +31,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { Tip } from "@/components/ui/tooltip";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { formatDateTime, t } from "@/lib/i18n";
 import { formatUs, type Out } from "@/lib/scripts";
@@ -158,13 +159,12 @@ function InvocationList() {
         <span className="flex items-center gap-1.5">
           <StatusBadge status={r.status} />
           {r.ctx_ref && (
-            <span
-              className="inline-flex items-center gap-1 text-micro text-muted-foreground"
-              title={t("invocations.replayable")}
-            >
-              <History aria-hidden className="size-3" />
-              <span className="sr-only sm:not-sr-only">{t("invocations.replayable")}</span>
-            </span>
+            <Tip label={t("invocations.replayable")}>
+              <span className="inline-flex items-center gap-1 text-micro text-muted-foreground">
+                <History aria-hidden className="size-3" />
+                <span className="sr-only sm:not-sr-only">{t("invocations.replayable")}</span>
+              </span>
+            </Tip>
           )}
         </span>
       ),

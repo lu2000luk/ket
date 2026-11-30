@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Tip } from "@/components/ui/tooltip";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatRate, type Release, type ReleaseHealth, type ReleaseHealthRow } from "@/lib/crashes";
 import { formatNumber, t } from "@/lib/i18n";
@@ -188,12 +189,11 @@ function ReleaseTable({ search }: { search: ReleaseSearch }) {
             {r.version}
           </Link>
           {!r.semver && (
-            <span
-              className="shrink-0 font-normal text-meta text-muted-foreground"
-              title={t("releases.not_semver_help")}
-            >
-              {t("releases.not_semver")}
-            </span>
+            <Tip label={t("releases.not_semver_help")}>
+              <span className="shrink-0 font-normal text-meta text-muted-foreground">
+                {t("releases.not_semver")}
+              </span>
+            </Tip>
           )}
         </span>
       ),

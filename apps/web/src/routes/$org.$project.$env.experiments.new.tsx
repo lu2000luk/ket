@@ -154,7 +154,6 @@ function NewExperiment() {
       <PageHeader
         breadcrumb={[{ label: t("exp.title"), href: base }, { label: t("exp.new") }]}
         title={t("exp.new")}
-        description={t("exp.new_body")}
       />
       <div className="grid min-w-0 items-start gap-6 md:grid-cols-[200px_minmax(0,640px)]">
         <nav aria-label={t("exp.steps")}>

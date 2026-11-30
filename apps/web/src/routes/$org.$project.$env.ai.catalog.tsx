@@ -183,7 +183,6 @@ function CatalogPage() {
     <Page>
       <PageHeader
         title={t("ai.models_title")}
-        description={t("ai.catalog_subtitle")}
         tabs={tabs}
         actions={
           admin && (

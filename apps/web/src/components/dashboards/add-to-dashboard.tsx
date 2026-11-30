@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -75,9 +74,6 @@ export function AddToDashboardDialog({
         <form onSubmit={(e) => void submit(e).catch(() => {})}>
           <DialogHeader>
             <DialogTitle>{t("dash.add_to")}</DialogTitle>
-            <DialogDescription>
-              {t("dash.add_to_body", { name: insight?.name ?? "" })}
-            </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
             <ChoiceField

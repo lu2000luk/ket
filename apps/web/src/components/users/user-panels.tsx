@@ -113,7 +113,7 @@ export function UserAiConversations({ ctx, userId }: { ctx: Ctx; userId: string 
     { id: "last", header: t("users.last_seen"), cell: (c) => <Ago iso={c.last_seen_at} /> },
   ];
   return (
-    <Section title={t("user.tab_ai")} description={t("user.ai_body")}>
+    <Section title={t("user.tab_ai")}>
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
@@ -213,7 +213,7 @@ export function UserCrashes({ ctx, userId }: { ctx: Ctx; userId: string }) {
     { id: "ts", header: t("events.time"), cell: (c) => <Ago iso={c.ts} /> },
   ];
   return (
-    <Section title={t("user.tab_crashes")} description={t("user.crashes_body")}>
+    <Section title={t("user.tab_crashes")}>
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
@@ -327,7 +327,7 @@ export function UserPrivacy({
   return (
     <div className="flex flex-col gap-8">
       {consentOk && (
-        <Section title={t("user.consent")} description={t("user.consent_body")}>
+        <Section title={t("user.consent")}>
           {!appId ? (
             <EmptyState
               title={t("user.consent_no_id")}
@@ -364,7 +364,6 @@ export function UserPrivacy({
       {can(ctx.project, "dsr:read") && (
         <Section
           title={t("user.dsr")}
-          description={t("user.dsr_body")}
           actions={
             write && (
               <>
@@ -672,7 +671,7 @@ export function UserBehavior({
   });
   return (
     <div className="flex flex-col gap-8">
-      <Section title={t("user.behavior_vectors")} description={t("user.behavior_body")}>
+      <Section title={t("user.behavior_vectors")}>
         {q.isPending ? (
           <ListSkeleton rows={4} />
         ) : q.isError ? (
@@ -815,7 +814,7 @@ function PolicyAssignments({ ctx, userId }: { ctx: Ctx; userId: string }) {
     },
   ];
   return (
-    <Section title={t("user.policies")} description={t("user.policies_body")}>
+    <Section title={t("user.policies")}>
       {list.isError ? (
         <QueryError error={list.error} retry={() => list.refetch()} className="" />
       ) : (

@@ -188,7 +188,6 @@ function RequestsPage() {
     <Page>
       <PageHeader
         title={t("aio.requests_title")}
-        description={t("aio.requests_body")}
         actions={
           <Button
             variant={live ? "secondary" : "outline"}

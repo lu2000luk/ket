@@ -76,8 +76,6 @@ export const sharesEn = {
   "share.no_tiles_body": "This dashboard has no tiles.",
   "share.tile_unavailable": "Not available in shared views",
   "share.settings_title": "Public links",
-  "share.settings_body":
-    "Every public link and embed of dashboards and insights in this organization. Revoking one stops it at once.",
   "share.col_target": "Shared",
   "share.col_mode": "Mode",
   "share.col_status": "Status",

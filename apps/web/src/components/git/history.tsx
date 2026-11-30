@@ -127,7 +127,7 @@ export function CommitList({
                     variant="outline"
                     className="font-mono font-normal"
                     aria-label={t("repo.copy_sha", { sha: c.sha ?? "" })}
-                    title={t("repo.copy_sha", { sha: c.sha ?? "" })}
+                    tooltip={t("repo.copy_sha", { sha: c.sha ?? "" })}
                     onClick={() => copy(c.sha ?? "")}
                   >
                     {shortSha(c.sha)}

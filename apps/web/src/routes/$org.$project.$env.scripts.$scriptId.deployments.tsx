@@ -114,10 +114,7 @@ function Deployments() {
         <QueryError error={canary.error} retry={() => canary.refetch()} className="" />
       )}
       {(liveStable || liveCanary) && (
-        <Section
-          title={t("deployments.serving", { env: env.name })}
-          description={t("deployments.serving_body")}
-        >
+        <Section title={t("deployments.serving", { env: env.name })}>
           <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             {liveStable && (
               <StablePanel scriptId={scriptId} deployment={liveStable} deploy={deploy} />
@@ -126,7 +123,7 @@ function Deployments() {
           </div>
         </Section>
       )}
-      <Section title={t("deployments.history")} description={t("deployments.history_body")}>
+      <Section title={t("deployments.history")}>
         {stable.isError ? (
           <QueryError error={stable.error} retry={() => stable.refetch()} className="" />
         ) : rows && rows.length === 0 ? (

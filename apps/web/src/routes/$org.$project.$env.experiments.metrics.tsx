@@ -115,7 +115,6 @@ function Metrics() {
           { label: t("exp.metrics") },
         ]}
         title={t("exp.metrics")}
-        description={t("exp.metrics_body")}
         actions={
           canWrite && (
             <Button onClick={() => setOpen("new")}>

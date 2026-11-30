@@ -122,7 +122,7 @@ defmodule Ket.Compliance.Controls do
       iso: ["A.5.19", "A.5.21", "A.8.8"],
       area: "Vendor and patch management",
       control:
-        "no support or patch SLA from the Ket project (OD-80): the self-hoster tracks releases; the generated " <>
+        "no support or patch SLA from the Ket project: the self-hoster tracks releases; the generated " <>
           "subprocessor list names every configured third party",
       status: :built,
       evidence: ["version.json", "subprocessors.json", "subprocessors.md"]

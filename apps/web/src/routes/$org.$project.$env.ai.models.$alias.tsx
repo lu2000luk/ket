@@ -424,7 +424,7 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
         </div>
       </Section>
 
-      <Section title={t("ai.client_abort")} description={t("ai.client_abort_body")} bordered>
+      <Section title={t("ai.client_abort")} bordered>
         <div className="flex flex-col gap-4 p-4">
           <SelectField
             label={t("ai.on_client_abort")}
@@ -450,7 +450,7 @@ function MappingEditor({ alias: a }: { alias: Alias }) {
         </div>
       </Section>
 
-      <Section title={t("ai.caching")} description={t("ai.caching_body")} bordered>
+      <Section title={t("ai.caching")} bordered>
         <div className="flex flex-col gap-4 p-4">
           <ToggleRow
             label={t("ai.sticky")}

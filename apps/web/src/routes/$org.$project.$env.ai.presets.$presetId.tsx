@@ -22,7 +22,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogDescription,
   DialogHeader,
   DialogPanel,
   DialogPopup,
@@ -472,7 +471,6 @@ function Versions({ preset: p }: { preset: Preset }) {
             <DialogTitle>
               {t("ai.diff_title", { from: diff?.version ?? 0, to: p.latest_version })}
             </DialogTitle>
-            <DialogDescription>{t("ai.diff_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <DiffView

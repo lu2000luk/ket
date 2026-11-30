@@ -179,7 +179,6 @@ function DashboardsList() {
     <Page>
       <PageHeader
         title={t("nav.dashboards")}
-        description={t("dash.subtitle")}
         tabs={areaTabs(base)}
         actions={canWrite && newButton("default")}
       />

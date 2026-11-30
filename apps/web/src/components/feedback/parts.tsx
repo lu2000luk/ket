@@ -12,6 +12,7 @@ import { QueryError } from "@/components/states";
 import { StatusBadge as SharedStatusBadge, toneFromVariant } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tip } from "@/components/ui/tooltip";
 import { type OpInput, useApi, useOpQuery } from "@/lib/api";
 import {
   type FeedbackItem,
@@ -54,15 +55,19 @@ export function SentimentBadge({ f }: { f: FeedbackItem }) {
     );
   if (f.estimated_score != null)
     return (
-      <span className="text-meta text-muted-foreground" title={t("fb.estimated_help")}>
-        {t("fb.estimated", { score: f.estimated_score.toFixed(2) })}
-      </span>
+      <Tip label={t("fb.estimated_help")}>
+        <span className="text-meta text-muted-foreground">
+          {t("fb.estimated", { score: f.estimated_score.toFixed(2) })}
+        </span>
+      </Tip>
     );
   if (f.ai?.sentiment_value)
     return (
-      <span className="text-meta text-muted-foreground" title={t("fb.ai_sentiment_help")}>
-        {t("fb.ai_value", { value: f.ai.sentiment_value })}
-      </span>
+      <Tip label={t("fb.ai_sentiment_help")}>
+        <span className="text-meta text-muted-foreground">
+          {t("fb.ai_value", { value: f.ai.sentiment_value })}
+        </span>
+      </Tip>
     );
   return <span className="text-muted-foreground">—</span>;
 }

@@ -2,14 +2,12 @@
 export const dashboardsEn = {
   "dash.add": "Add",
   "dash.add_insight": "Add insight",
-  "dash.add_insight_body":
-    "Pick a saved insight. It runs with this dashboard's time range and interval.",
+  "dash.add_insight_body": "It runs with this dashboard's time range and interval.",
   "dash.add_insight_ellipsis": "Insight…",
   "dash.add_text": "Add text",
   "dash.add_text_ellipsis": "Text…",
   "dash.add_tile": "Add tile",
   "dash.add_to": "Add to dashboard",
-  "dash.add_to_body": "Show {name} on a dashboard, as a chart or as one number.",
   "dash.add_to_ellipsis": "Add to dashboard…",
   "dash.added_to": "Added to {name}",
   "dash.as_insight": "Chart",
@@ -61,7 +59,6 @@ export const dashboardsEn = {
   "dash.size_s": "Small",
   "dash.stat_no_number": "The result has no numeric column.",
   "dash.stat_unsupported": "Numbers come from trends, funnels and SQL insights.",
-  "dash.subtitle": "Saved insights, key numbers and notes on one page with a shared time range.",
   "dash.text": "Text",
   "dash.text_empty": "Empty text tile",
   "dash.text_help": "Markdown: headings, lists, links, **bold** and `code`.",

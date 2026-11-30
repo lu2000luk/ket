@@ -98,7 +98,7 @@ function ConversationsPage() {
 
   return (
     <Page>
-      <PageHeader title={t("aio.conversations_title")} description={t("aio.conversations_body")} />
+      <PageHeader title={t("aio.conversations_title")} />
       {q.isError && !rows ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (

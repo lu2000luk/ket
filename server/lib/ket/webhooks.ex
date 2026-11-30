@@ -157,7 +157,7 @@ defmodule Ket.Webhooks do
   @catalog %{
     "ai.budget.threshold" => %{
       description:
-        "An AI budget (04 §10.2) crossed one of its alert thresholds (percent of its cost or token limit) in the " <>
+        "An AI budget crossed one of its alert thresholds (percent of its cost or token limit) in the " <>
           "current window; once per budget, measured id (the env, a key, a user or an alias), window and threshold.",
       example: %{
         budget_id: "bdg_01h455vb4pex5vsknk084sn02q",
@@ -178,7 +178,7 @@ defmodule Ket.Webhooks do
     },
     "computed.updated" => %{
       description:
-        "A computed value of a webhook-enabled key was set, deleted or expired early (02 §11.3); at most one per " <>
+        "A computed value of a webhook-enabled key was set, deleted or expired early; at most one per " <>
           "(environment, key, subject) and second, carrying the latest version. `value` is left out above 16 KiB.",
       example: %{
         key: "pricing",
@@ -194,7 +194,7 @@ defmodule Ket.Webhooks do
     },
     "dsr.logically_complete" => %{
       description:
-        "A data subject erasure (06 §5.6.3) is logically complete: every store verified that none of the person's " <>
+        "A data subject erasure is logically complete: every store verified that none of the person's " <>
           "data is visible any more. Physical removal follows within the weekly purge (dsr.completed).",
       example: %{
         id: "dsr_01h455vb4pex5vsknk084sn02q",
@@ -213,7 +213,7 @@ defmodule Ket.Webhooks do
     },
     "dsr.completed" => %{
       description:
-        "A data subject request finished (06 §5.6): erasure physically applied, export built, objection or " <>
+        "A data subject request finished: erasure physically applied, export built, objection or " <>
           "restriction in force, or rectification applied. Propagate it to your own copies of the person's data.",
       example: %{
         id: "dsr_01h455vb4pex5vsknk084sn02q",
@@ -232,7 +232,7 @@ defmodule Ket.Webhooks do
     },
     "dsr.failed" => %{
       description:
-        "A data subject request failed (06 §5.6): `error` says which stores could not be erased or why the subject " <>
+        "A data subject request failed: `error` says which stores could not be erased or why the subject " <>
           "could not be resolved. dsr.get shows the per-store tasks.",
       example: %{
         id: "dsr_01h455vb4pex5vsknk084sn02q",
@@ -251,7 +251,7 @@ defmodule Ket.Webhooks do
     },
     "dsr.export_ready" => %{
       description:
-        "An access request's export is ready (06 §5.6.4): `download_url` is a link to the zip valid until " <>
+        "An access request's export is ready: `download_url` is a link to the zip valid until " <>
           "`download_expires_at` (7 days, then the export is deleted), for your backend to hand to the person.",
       example:
         Map.merge(
@@ -279,7 +279,7 @@ defmodule Ket.Webhooks do
     },
     "feedback.created" => %{
       description:
-        "Feedback was submitted (06 §3.2): the stored row after the feedback.submitted hook's effects, without " <>
+        "Feedback was submitted: the stored row after the feedback.submitted hook's effects, without " <>
           "the contact email and the app's user ids (feedback.get with pii:read has them). Estimates are not sent.",
       example: %{
         id: "fbk_01h455vb4pex5vsknk084sn02q",
@@ -301,7 +301,7 @@ defmodule Ket.Webhooks do
     "export.succeeded" => %{
       description:
         "A batch export run (`kind: batch`) or an ad-hoc export (`kind: adhoc`, with a 24 h `download_url`) " <>
-          "succeeded (02 §12).",
+          "succeeded.",
       example: %{
         kind: "batch",
         id: "exr_01h455vb4pex5vsknk084sn02q",
@@ -316,7 +316,7 @@ defmodule Ket.Webhooks do
     },
     "export.failed" => %{
       description:
-        "A batch export run failed after its last attempt, or an ad-hoc export failed (02 §12); `error` says why.",
+        "A batch export run failed after its last attempt, or an ad-hoc export failed; `error` says why.",
       example: %{
         kind: "adhoc",
         id: "exr_01h455vb4pex5vsknk084sn02r",
@@ -330,7 +330,7 @@ defmodule Ket.Webhooks do
     },
     "connector.failing" => %{
       description:
-        "An app-DB connector failed 5 times in a row on a node and its circuit opened (03 §12.2); `error` is the " <>
+        "An app-DB connector failed 5 times in a row on a node and its circuit opened; `error` is the " <>
           "last connection error. Scripts and connectors.query get `unavailable` for 30 s, then one call retries.",
       example: %{
         connector_id: "cnn_01h455vb4pex5vsknk084sn02q",
@@ -342,7 +342,7 @@ defmodule Ket.Webhooks do
     },
     "git_remote.failing" => %{
       description:
-        "A linked git remote failed 3 syncs in a row (03 §21.8); `error` is the last failure (unreachable remote, " <>
+        "A linked git remote failed 3 syncs in a row; `error` is the last failure (unreachable remote, " <>
           "refused credentials, a failed build). Deploys are unaffected; polling and webhooks keep retrying.",
       example: %{
         remote_id: "rmt_01h455vb4pex5vsknk084sn02q",
@@ -353,7 +353,7 @@ defmodule Ket.Webhooks do
       }
     },
     "git_remote.recovered" => %{
-      description: "A failing linked git remote synced again (03 §21.8).",
+      description: "A failing linked git remote synced again.",
       example: %{
         remote_id: "rmt_01h455vb4pex5vsknk084sn02q",
         url: "https://github.com/acme/app.git",
@@ -363,7 +363,7 @@ defmodule Ket.Webhooks do
       }
     },
     "connector.recovered" => %{
-      description: "A failing app-DB connector answered again and its circuit closed (03 §12.2).",
+      description: "A failing app-DB connector answered again and its circuit closed.",
       example: %{
         connector_id: "cnn_01h455vb4pex5vsknk084sn02q",
         name: "main",
@@ -374,7 +374,7 @@ defmodule Ket.Webhooks do
     },
     "script.canary_rolled_back" => %{
       description:
-        "The canary monitor rolled a script's canary back (03 §9.5): its error rate or p99 crossed the policy " <>
+        "The canary monitor rolled a script's canary back: its error rate or p99 crossed the policy " <>
           "limit against stable. `reason` says which. Stable, when one is active, serves every invocation; a canary " <>
           "without an active stable leaves the script unserved.",
       example: %{
@@ -388,7 +388,7 @@ defmodule Ket.Webhooks do
     },
     "script.canary_stepped" => %{
       description:
-        "The canary monitor moved a healthy canary to its next rollout step (03 §9.5); `rollout_bp` is the new " <>
+        "The canary monitor moved a healthy canary to its next rollout step; `rollout_bp` is the new " <>
           "share in basis points.",
       example: %{
         deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
@@ -401,7 +401,7 @@ defmodule Ket.Webhooks do
     },
     "script.canary_promoted" => %{
       description:
-        "The canary monitor promoted a healthy canary at its last step: it is now the stable deployment (03 §9.5).",
+        "The canary monitor promoted a healthy canary at its last step: it is now the stable deployment.",
       example: %{
         deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
         script_id: "scr_01h455vb4pex5vsknk084sn02q",
@@ -413,7 +413,7 @@ defmodule Ket.Webhooks do
     },
     "script.quarantined" => %{
       description:
-        "A script version was quarantined after repeated watchdog kills (03 §3.4): its active deployments in the " <>
+        "A script version was quarantined after repeated watchdog kills: its active deployments in the " <>
           "environment are `quarantined` until `scripts.resume`; a canary or stable fallback serves meanwhile.",
       example: %{
         deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
@@ -426,7 +426,7 @@ defmodule Ket.Webhooks do
     },
     "experiment.guardrail_breached" => %{
       description:
-        "An experiment analysis found a guardrail metric harmed (05 §8.4: one-sided test at guardrail_alpha, " <>
+        "An experiment analysis found a guardrail metric harmed (one-sided test at guardrail_alpha, " <>
           "sequential when the experiment is). Sent when a metric x variant pair is newly breached in the " <>
           "current window (`new`; `breached` lists all); `stopped` is true when stop_on_guardrail stopped it.",
       example: %{
@@ -441,7 +441,7 @@ defmodule Ket.Webhooks do
     },
     "experiment.started" => %{
       description:
-        "An experiment started (or restarted, `restart` true: its analysis window starts over) (05 §8.5).",
+        "An experiment started (or restarted, `restart` true: its analysis window starts over).",
       example: %{
         experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
         key: "checkout-v2",
@@ -453,7 +453,7 @@ defmodule Ket.Webhooks do
     },
     "experiment.stopped" => %{
       description:
-        "An experiment stopped (05 §8.5): `reason` `manual` (experiments.stop) or `guardrail` (a breach " <>
+        "An experiment stopped: `reason` `manual` (experiments.stop) or `guardrail` (a breach " <>
           "with stop_on_guardrail; `breached` lists the harmed metrics and variants).",
       example: %{
         experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
@@ -466,7 +466,7 @@ defmodule Ket.Webhooks do
     },
     "experiment.concluded" => %{
       description:
-        "An experiment was concluded (05 §8.5): `decision` holds the shipped variant, who, when and the comment.",
+        "An experiment was concluded: `decision` holds the shipped variant, who, when and the comment.",
       example: %{
         experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
         key: "checkout-v2",
@@ -482,7 +482,7 @@ defmodule Ket.Webhooks do
     },
     "experiment.srm_mismatch" => %{
       description:
-        "An experiment analysis found a sample ratio mismatch (05 §8.4: chi-squared of exposed units against " <>
+        "An experiment analysis found a sample ratio mismatch (chi-squared of exposed units against " <>
           "the split weights below srm_alpha): its results are untrustworthy until the cause is fixed.",
       example: %{
         experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
@@ -493,7 +493,7 @@ defmodule Ket.Webhooks do
     },
     "policy.halted" => %{
       description:
-        "A behavior policy halted (05 §8.6.5): its guardrails found harm in the policy arm of its experiment " <>
+        "A behavior policy halted: its guardrails found harm in the policy arm of its experiment " <>
           "(`reason` srm, guardrail or primary_metric, with the breached metrics) or a member halted it " <>
           "(`manual`). Every user of its flags' policy rules gets the fallback until policies.resume.",
       example: %{
@@ -512,7 +512,7 @@ defmodule Ket.Webhooks do
     },
     "flag.rollout_halted" => %{
       description:
-        "A guarded rollout plan found a regression (05 §5.2: the sequential test on treatment vs fall-through " <>
+        "A guarded rollout plan found a regression (the sequential test on treatment vs fall-through " <>
           "control, or an absolute cap) and halted: `pause` stops advancing, `rollback` also set the rule's " <>
           "rollout to 0. `guards` carries the evidence of each breached guard. Resume is manual.",
       example: %{
@@ -536,7 +536,7 @@ defmodule Ket.Webhooks do
     },
     "flag.scheduled_change_failed" => %{
       description:
-        "A scheduled flag change could not apply at its time (05 §5.3: re-validated against the current state, " <>
+        "A scheduled flag change could not apply at its time (re-validated against the current state, " <>
           "e.g. a rule or variant it names is gone, or the flag was archived); it is `failed` and nothing changed.",
       example: %{
         scheduled_change_id: "fsc_01h455vb4pex5vsknk084sn02q",
@@ -548,7 +548,7 @@ defmodule Ket.Webhooks do
     },
     "approval.requested" => %{
       description:
-        "A change in a protected environment waits for a second member (01 §4.5 `require_approval`): `op` and " <>
+        "A change in a protected environment waits for a second member (`require_approval`): `op` and " <>
           "`subject` say what, `url` where to decide it (approval_requests.approve / reject).",
       example: %{
         approval_request_id: "apr_01h455vb4pex5vsknk084sn02q",
@@ -574,7 +574,7 @@ defmodule Ket.Webhooks do
     },
     "flag.stale" => %{
       description:
-        "The daily flag lifecycle check (05 §7.2) found a temporary flag newly stale: launched (one variant served " <>
+        "The daily flag lifecycle check found a temporary flag newly stale: launched (one variant served " <>
           "for 14 days, no change), inactive (no evaluation or exposure for 30 days), expired or its code " <>
           "references gone. Sent once per flag until it stops being stale. Goes to the project's production env.",
       example: %{
@@ -595,7 +595,7 @@ defmodule Ket.Webhooks do
     "flag.code_refs_removed" => %{
       description:
         "The last code reference of a live flag disappeared from the uploads of `ket flags scan` " <>
-          "(flags.upload_code_refs); sent by the next lifecycle check, once per removal (05 §7.2).",
+          "(flags.upload_code_refs); sent by the next lifecycle check, once per removal.",
       example: %{
         project_id: "prj_01h455vb4pex5vsknk084sn02q",
         flag_id: "flg_01h455vb4pex5vsknk084sn02q",
@@ -606,7 +606,7 @@ defmodule Ket.Webhooks do
     },
     "flag.archive_ended" => %{
       description:
-        "An archived flag's 30 days of serving its frozen state ended (OD-49): it left every SDK payload, so " <>
+        "An archived flag's 30 days of serving its frozen state ended: it left every SDK payload, so " <>
           "callers now get their own default (FLAG_NOT_FOUND). flags.restore still brings it back.",
       example: %{
         project_id: "prj_01h455vb4pex5vsknk084sn02q",
@@ -617,7 +617,7 @@ defmodule Ket.Webhooks do
     },
     "flag.stale_digest" => %{
       description:
-        "Weekly digest (Mondays) of a project's stale flags grouped by owner (05 §7.2); `owners` lists each " <>
+        "Weekly digest (Mondays) of a project's stale flags grouped by owner; `owners` lists each " <>
           "owner (null = no owner) with their stale flags. Not sent when the project has none.",
       example: %{
         project_id: "prj_01h455vb4pex5vsknk084sn02q",
@@ -639,7 +639,7 @@ defmodule Ket.Webhooks do
     },
     "flags.rules_changed" => %{
       description:
-        "The flag rules of an environment changed (05 §6.5, at most one per environment and second, carrying the " <>
+        "The flag rules of an environment changed (at most one per environment and second, carrying the " <>
           "newest rules): `payload` is the SDK rule payload `GET /f/v1/rules` serves, `etag` its ETag, so an edge " <>
           "deployment can store it in its KV (`@ket/js/edge` handleRulesWebhook). Above 256 KiB `payload` is null " <>
           "and `payload_omitted` true: fetch /f/v1/rules.",

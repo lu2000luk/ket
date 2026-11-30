@@ -168,7 +168,7 @@ function History() {
 
   return (
     <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-      <Section title={t("flags.revisions")} description={t("flags.revisions_help")}>
+      <Section title={t("flags.revisions")}>
         {q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="" />
         ) : (

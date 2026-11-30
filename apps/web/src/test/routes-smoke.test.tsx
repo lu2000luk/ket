@@ -55,7 +55,8 @@ describe("every manifest route renders without the error boundary", () => {
       await waitFor(() => expect(!!crashed() || !!screen.queryByRole("dialog")).toBe(true));
       for (const step of shot.steps ?? []) {
         const dlg = within(screen.getByRole("dialog"));
-        if ("fill" in step) await user.type(dlg.getByRole("textbox", { name: step.fill }), step.value);
+        if ("fill" in step)
+          await user.type(dlg.getByRole("textbox", { name: step.fill }), step.value);
         else await user.click(dlg.getAllByRole(step.role ?? "button", { name: step.click })[0]);
       }
     }
@@ -75,7 +76,8 @@ it("uses Field parts only inside a <Field>", () => {
   for (const file of walk(src)) {
     if (file.endsWith(join("ui", "field.tsx"))) continue;
     const s = readFileSync(file, "utf8");
-    const tag = /<(\/?)(Field|FieldLabel|FieldDescription|FieldError|FieldItem|FieldValidity)\b[^>]*?(\/?)>/g;
+    const tag =
+      /<(\/?)(Field|FieldLabel|FieldDescription|FieldError|FieldItem|FieldValidity)\b[^>]*?(\/?)>/g;
     let depth = 0;
     for (const m of s.matchAll(tag)) {
       const [, close, name, self] = m;

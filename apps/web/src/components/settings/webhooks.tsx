@@ -446,7 +446,7 @@ function EndpointForm({
           onSave={onSave}
         />
       </Section>
-      <Section title={t("webhooks.events")} description={t("webhooks.events_body")} variant="bare">
+      <Section title={t("webhooks.events")} variant="bare">
         <EventPicker bare types={types} value={events} onChange={setEvents} disabled={!canWrite} />
       </Section>
     </div>

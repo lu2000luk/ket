@@ -162,11 +162,7 @@ function SpendPage() {
 
   return (
     <Page>
-      <PageHeader
-        title={t("aio.spend_title")}
-        description={t("aio.spend_body")}
-        actions={<TimeRangePicker />}
-      />
+      <PageHeader title={t("aio.spend_title")} actions={<TimeRangePicker />} />
       <Section>
         {current.isError ? (
           <QueryError error={current.error} retry={() => current.refetch()} className="" />

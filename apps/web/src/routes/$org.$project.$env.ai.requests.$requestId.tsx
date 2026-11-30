@@ -91,7 +91,7 @@ function RequestPage() {
       <DetailLayout
         main={
           <>
-            <Section title={t("aio.route")} description={t("aio.route_body")} bordered>
+            <Section title={t("aio.route")} bordered>
               <div className="flex flex-col gap-4 p-4">
                 <RouteLine r={r} />
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">

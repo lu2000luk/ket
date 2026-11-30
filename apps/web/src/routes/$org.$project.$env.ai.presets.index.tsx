@@ -13,6 +13,7 @@ import {
   useHubTabs,
 } from "@/components/ai/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -120,7 +121,6 @@ function PresetsPage() {
     <Page>
       <PageHeader
         title={t("ai.models_title")}
-        description={t("ai.presets_subtitle")}
         tabs={tabs}
         actions={
           canWrite && (
@@ -223,12 +223,6 @@ function CreatePreset({ onClose }: { onClose: () => void }) {
         hint={t("ai.preset_name_hint", { name: name || "support-bot" })}
         onChange={setName}
       />
-      <TextField
-        label={t("ai.description")}
-        value={description}
-        optional
-        onChange={setDescription}
-      />
       <ModelField
         label={t("ai.model")}
         value={model}
@@ -254,6 +248,11 @@ function CreatePreset({ onClose }: { onClose: () => void }) {
         onChange={setParams}
         hint={t("ai.params_hint")}
       />
+      <OptionalFields>
+        <OptionalField label={t("ai.description")} set={description !== ""}>
+          <TextField label={t("ai.description")} value={description} onChange={setDescription} />
+        </OptionalField>
+      </OptionalFields>
     </SheetForm>
   );
 }

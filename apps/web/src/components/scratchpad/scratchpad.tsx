@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
-import { ariaKeys, shortcutText } from "@/lib/actions";
+import { Tip } from "@/components/ui/tooltip";
 import type { AgentEvent } from "@/lib/agent";
 import { ApiError, useApi } from "@/lib/api";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
@@ -421,8 +421,8 @@ export function Scratchpad({
               size="sm"
               onClick={() => void run()}
               disabled={!allowed || timeoutBad || !parsedArgs.ok || !source.trim()}
-              aria-keyshortcuts={ariaKeys("run")}
-              title={shortcutText("run")}
+              tooltip={t("scratch.run")}
+              shortcut="run"
             >
               <Play aria-hidden />
               {t("scratch.run")}
@@ -444,25 +444,24 @@ export function Scratchpad({
               <SelectItem value="js">JavaScript</SelectItem>
             </SelectPopup>
           </Select>
-          {/* biome-ignore lint/a11y/noLabelWithoutControl: the Input renders the control inside the label */}
-          <label
-            className="flex items-center gap-1.5 text-meta text-muted-foreground"
-            title={t("scratch.timeout")}
-          >
-            <Timer aria-hidden className="size-3.5" />
-            <span className="sr-only">{t("scratch.timeout")}</span>
-            <Input
-              size="sm"
-              type="number"
-              min={0.1}
-              max={MAX_TIMEOUT_MS / 1000}
-              step={1}
-              value={timeoutS}
-              aria-invalid={timeoutBad || undefined}
-              onChange={(e) => setTimeoutS(e.target.value)}
-              className="w-16"
-            />
-          </label>
+          <Tip label={t("scratch.timeout")}>
+            {/* biome-ignore lint/a11y/noLabelWithoutControl: the Input renders the control inside the label */}
+            <label className="flex items-center gap-1.5 text-meta text-muted-foreground">
+              <Timer aria-hidden className="size-3.5" />
+              <span className="sr-only">{t("scratch.timeout")}</span>
+              <Input
+                size="sm"
+                type="number"
+                min={0.1}
+                max={MAX_TIMEOUT_MS / 1000}
+                step={1}
+                value={timeoutS}
+                aria-invalid={timeoutBad || undefined}
+                onChange={(e) => setTimeoutS(e.target.value)}
+                className="w-16"
+              />
+            </label>
+          </Tip>
           {/* biome-ignore lint/a11y/noLabelWithoutControl: the Switch renders the control inside the label */}
           <label className="flex cursor-pointer items-center gap-2 text-body">
             <Switch
