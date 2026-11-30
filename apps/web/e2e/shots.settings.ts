@@ -233,6 +233,86 @@ export const SETTINGS_SHOTS: Shot[] = [
   },
   {
     area: "settings",
+    name: "account-tokens-new",
+    route: "/account/tokens",
+    ops: { "keys.list": { keys: [], next: null } },
+    click: "New token",
+  },
+  {
+    area: "settings",
+    name: "account-tokens-created",
+    route: "/account/tokens",
+    ops: {
+      "keys.list": { keys: [], next: null },
+      "keys.create": key({
+        id: "pat_9",
+        kind: "pat",
+        name: "laptop",
+        display_prefix: "ket_pat_Zx91",
+        member_id: "mem_1",
+        expires_at: ahead(90),
+        token: "ket_pat_Zx91mQ8vT2kL0pN4rS6uW8yA1cE3gI5",
+      }),
+    },
+    click: "New token",
+    steps: [{ fill: "Name", value: "laptop" }, { click: "Create" }],
+  },
+  {
+    area: "settings",
+    name: "api-keys-new",
+    route: "/acme/settings/api-keys",
+    ops: { "keys.list": { keys: KEYS, next: null } },
+    click: "New API key",
+  },
+  {
+    area: "settings",
+    name: "api-keys-new-filled",
+    route: "/acme/settings/api-keys",
+    ops: { "keys.list": { keys: KEYS, next: null } },
+    click: "New API key",
+    steps: [{ click: "Deploy scripts" }, { click: "Add a grant" }, { click: "Date" }],
+  },
+  {
+    area: "settings",
+    name: "api-keys-new-picker",
+    route: "/acme/settings/api-keys",
+    ops: { "keys.list": { keys: KEYS, next: null } },
+    click: "New API key",
+    play: async (page) => {
+      await page.getByRole("combobox", { name: /^Permission or role of row 1/ }).click();
+      await page.getByPlaceholder("Search permissions").fill("flag");
+    },
+  },
+  {
+    area: "settings",
+    name: "api-keys-new-where",
+    route: "/acme/settings/api-keys",
+    ops: { "keys.list": { keys: KEYS, next: null } },
+    click: "New API key",
+    play: async (page) => {
+      const where = page.getByRole("combobox", { name: /^Where row 1 applies/ });
+      await where.click();
+      await page
+        .getByRole("option", { name: /Production$/ })
+        .first()
+        .click();
+      await page
+        .getByRole("option", { name: /Staging$/ })
+        .first()
+        .click();
+      await page.getByRole("option", { name: /Dev$/ }).first().click();
+      await page.keyboard.press("Escape");
+      await page.getByRole("combobox", { name: "Name kind of row 1" }).click();
+      await page.getByRole("option", { name: "Flag key" }).click();
+      await page.getByLabel("Name patterns of row 1").fill("checkout-*");
+      await page.keyboard.press("Enter");
+      await page.getByLabel("Name patterns of row 1").fill("pricing-experiment-long-name-*");
+      await page.keyboard.press("Enter");
+      await page.getByRole("combobox", { name: /^Where row 1 applies/ }).click();
+    },
+  },
+  {
+    area: "settings",
     name: "account-security",
     route: "/account/security",
     requests: { "GET /me/sessions": sessions },

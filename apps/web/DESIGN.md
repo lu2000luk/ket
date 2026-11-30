@@ -218,7 +218,7 @@ this density).
 - **Tabs (navigation):** underline only: a 36 row with a full-width bottom border, items 13/500 muted, gap 20, active
   = foreground + a 2px neutral indicator, one row that scrolls sideways (never wraps). `TabsList` and `PageTabs` do
   this by default; no pill tabs.
-- **Segmented control (view modes only):** 2–5 options; a gray-200 track with 2px padding, items 24 (28 total),
+- **Segmented control (view modes, and short fixed choices such as a key's expiry):** 2–5 options; a gray-200 track with 2px padding, items 24 (28 total),
   padding-x 10, 12/500, radius 4; the active thumb is the page background with a gray-400 ring (gray-400 fill in dark)
   and slides ≤ 200ms `cubic-bezier(0.22,1,0.36,1)`. `<TabsList variant="segmented">` gives the same look.
 - **Badges:** 20 high, padding-x 6, 12/500, radius 4; default is neutral (gray-200 fill), tones are semantic fills
@@ -243,7 +243,9 @@ this density).
   options are grouped on top when it opens (`pickerOrder`) and never move while it is open; `max` disables the rest.
   Free-text inputs with suggestions stay `Autocomplete`; two or three fixed settings stay checkboxes. Cut-off: a list
   whose length grows with the user's data (flags, cohorts, members, events) is a `Picker`; a fixed list of up to about
-  8 options stays a `Select`. Grouped lists (git refs) and the scope switcher keep their own grouped menus.
+  8 options stays a `Select`. A long fixed list that needs search (permissions) is a `Picker` too: `group` on its
+  options lists them under area headings, and `chips` shows a multi-select's choices as chips in the trigger (the
+  key grant editor's permission and scope pickers). Git refs and the scope switcher keep their own grouped menus.
 - **Keyboard:** `lib/actions.ts` is the one action registry (id, label, keys). `useHotkeys` binds from it, the
   command palette, the shortcut sheet, menus (`MenuShortcut`) and tooltips (`shortcut`) show its keys; add an action
   there, never a key handler or a hard-coded hint elsewhere.

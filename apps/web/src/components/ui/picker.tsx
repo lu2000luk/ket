@@ -18,6 +18,10 @@ export interface PickerOption {
   /** a muted second text on the right (an email, a key) */
   hint?: string;
   disabled?: boolean;
+  /** a group heading: options sharing it are listed under it, groups in the order they first appear */
+  group?: string;
+  /** the trigger's text for this option once selected (default: `label`) */
+  short?: string;
 }
 
 /** The values in display order: the selected options first, each part in option order. */
@@ -56,6 +60,8 @@ interface PickerCommon {
   size?: "sm" | "default" | "lg";
   className?: string;
   id?: string;
+  /** the trigger shows the selected labels as chips */
+  chips?: boolean;
 }
 
 export type PickerProps = PickerCommon &
@@ -65,13 +71,24 @@ export type PickerProps = PickerCommon &
   );
 
 export function Picker(props: PickerProps): React.ReactElement {
-  const { options, label, placeholder, searchPlaceholder, empty, disabled, size, className, id } =
-    props;
+  const {
+    options,
+    label,
+    placeholder,
+    searchPlaceholder,
+    empty,
+    disabled,
+    size,
+    className,
+    id,
+    chips,
+  } = props;
   const selected = props.multiple ? props.value : props.value == null ? [] : [props.value];
   const [order, setOrder] = useState<string[]>(() => pickerOrder(options, selected));
   const shown = applyOrder(options, order);
+  const groups = options.some((o) => o.group) ? groupOf(shown) : null;
   const by = new Map(options.map((o) => [o.value, o]));
-  const labelOf = (v: string) => by.get(v)?.label ?? v;
+  const labelOf = (v: string) => by.get(v)?.short ?? by.get(v)?.label ?? v;
   const atMax = props.multiple && props.max != null && selected.length >= props.max;
   const summary =
     selected.length === 0
@@ -80,9 +97,35 @@ export function Picker(props: PickerProps): React.ReactElement {
         ? selected.map(labelOf).join(", ")
         : `${selected.slice(0, 2).map(labelOf).join(", ")} +${selected.length - 2}`;
 
+  const item = (v: string) => {
+    const o = by.get(v);
+    const on = selected.includes(v);
+    return (
+      <Combobox.Item
+        key={v}
+        value={v}
+        disabled={o?.disabled || (atMax && !on)}
+        data-slot="picker-item"
+        className="grid min-h-7 cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-sm px-2 py-1 text-sm outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64"
+      >
+        <Combobox.ItemIndicator className="col-start-1 flex">
+          <CheckIcon aria-hidden className="size-4" />
+        </Combobox.ItemIndicator>
+        <span className="col-start-2 flex min-w-0 items-center gap-2">
+          <span className="max-w-full shrink-0 truncate">{o?.label ?? v}</span>
+          {o?.hint && (
+            <span className="ms-auto min-w-0 truncate text-meta text-muted-foreground">
+              {o.hint}
+            </span>
+          )}
+        </span>
+      </Combobox.Item>
+    );
+  };
+
   return (
     <Combobox.Root
-      items={shown.map((o) => o.value)}
+      items={groups ?? shown.map((o) => o.value)}
       multiple={props.multiple}
       value={props.value}
       onValueChange={(v: unknown) => {
@@ -93,7 +136,7 @@ export function Picker(props: PickerProps): React.ReactElement {
         // regroup only here: rows never move under the pointer while the picker is open
         if (open) setOrder(pickerOrder(options, selected));
       }}
-      itemToStringLabel={(v: string) => labelOf(v)}
+      itemToStringLabel={(v: string) => by.get(v)?.label ?? v}
       filter={(v: string, query: string) => {
         const q = query.trim().toLowerCase();
         if (!q) return true;
@@ -109,9 +152,22 @@ export function Picker(props: PickerProps): React.ReactElement {
         data-slot="picker-trigger"
         className={cn(selectTriggerVariants({ size }), "min-w-0", className)}
       >
-        <span className={cn("flex-1 truncate", selected.length === 0 && "text-gray-600")}>
-          {summary}
-        </span>
+        {chips && selected.length > 0 ? (
+          <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+            {selected.slice(0, 2).map((v) => (
+              <span key={v} className="truncate rounded-sm bg-muted px-1.5 text-xs leading-5">
+                {labelOf(v)}
+              </span>
+            ))}
+            {selected.length > 2 && (
+              <span className="shrink-0 text-muted-foreground text-xs">+{selected.length - 2}</span>
+            )}
+          </span>
+        ) : (
+          <span className={cn("flex-1 truncate", selected.length === 0 && "text-gray-600")}>
+            {summary}
+          </span>
+        )}
         <ChevronsUpDownIcon className={selectTriggerIconClassName} />
       </Combobox.Trigger>
       <Combobox.Portal>
@@ -137,35 +193,30 @@ export function Picker(props: PickerProps): React.ReactElement {
               {empty ?? t("picker.empty")}
             </Combobox.Empty>
             <Combobox.List className="min-h-0 overflow-y-auto overscroll-contain p-1 empty:hidden">
-              {(v: string) => {
-                const o = by.get(v);
-                const on = selected.includes(v);
-                return (
-                  <Combobox.Item
-                    key={v}
-                    value={v}
-                    disabled={o?.disabled || (atMax && !on)}
-                    data-slot="picker-item"
-                    className="grid min-h-7 cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-sm px-2 py-1 text-sm outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64"
-                  >
-                    <Combobox.ItemIndicator className="col-start-1 flex">
-                      <CheckIcon aria-hidden className="size-4" />
-                    </Combobox.ItemIndicator>
-                    <span className="col-start-2 flex min-w-0 items-center gap-2">
-                      <span className="max-w-full shrink-0 truncate">{o?.label ?? v}</span>
-                      {o?.hint && (
-                        <span className="ms-auto min-w-0 truncate text-meta text-muted-foreground">
-                          {o.hint}
-                        </span>
-                      )}
-                    </span>
-                  </Combobox.Item>
-                );
-              }}
+              {groups
+                ? (g: { value: string; items: string[] }) => (
+                    <Combobox.Group key={g.value} items={g.items}>
+                      <Combobox.GroupLabel className="px-2 pt-2 pb-1 font-medium text-muted-foreground text-xs">
+                        {g.value}
+                      </Combobox.GroupLabel>
+                      <Combobox.Collection>{item}</Combobox.Collection>
+                    </Combobox.Group>
+                  )
+                : item}
             </Combobox.List>
           </Combobox.Popup>
         </Combobox.Positioner>
       </Combobox.Portal>
     </Combobox.Root>
   );
+}
+
+/** Options grouped by `group` in first-appearance order (Base UI's grouped `items`). */
+function groupOf(options: readonly PickerOption[]): { value: string; items: string[] }[] {
+  const by = new Map<string, string[]>();
+  for (const o of options) {
+    const g = o.group ?? "";
+    by.set(g, [...(by.get(g) ?? []), o.value]);
+  }
+  return [...by].map(([value, items]) => ({ value, items }));
 }
