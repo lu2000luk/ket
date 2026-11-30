@@ -294,6 +294,11 @@ this density).
   copies the focused value, `P` its path (`a.b[0]["x-y"]`), both also in the right-click menu. `framed` (default) is
   the bordered block with a copy button (bodies, payloads, settings JSON); `framed={false}` is the bare tree for a log
   line, table cell or diff side. Log lines go through `JsonText`, which turns the JSON inside the text into trees.
+- **Run consoles** (the scratchpad, owner 2026-11-30): one toolbar on the editor (file tabs left; mode switch, `⋯`
+  for rare settings, then Run right), one output surface with a single filter (`All · Logs · Calls · Errors`). Rows
+  are Chrome-style: the offset from the run's start, a 12 icon, the content; warnings and errors tint the row, the
+  returned value is the last row, and the outcome and times appear once, in the output header. No level column, no
+  run id, no banner repeating what a control already shows.
 - **Disclosure** (`components/ui/disclosure.tsx`): the one show/hide block, never a native `<details>`. A button with
   a 14 chevron (12 on triggers under 28) that turns 90°, the focus-visible ring (2px, offset 2), and a panel that
   opens by height (grid rows + opacity, 180ms ease-out; instant on keyboard toggles and with reduced motion). The
