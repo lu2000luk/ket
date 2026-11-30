@@ -231,6 +231,7 @@ The process is started as `workerd serve /run/ket/wd-<pool>-<n>.capnp --experime
 - **Prewarm**:
   - On `deploy:<env_id>`: for each new `version_key`, POST `/prewarm` to its top-2 processes. Deploy is "ready" when all are warm (bounded at 5 s).
   - On process ready: prewarm the 32 hottest versions previously routed to it (rates tracked in ETS).
+  - With request script grouping (R-36, 17 §7–§8) a request's chain is picked by chain id instead of version key, and prewarm works per learned chain: at request arrival (headers time), on deploy (learned chains remapped to the new versions) and on process ready (the 32 hottest chains), within `KET_SCRIPTS_PREWARM_MAX_ISOLATES`.
 
 ### 3.4 Watchdog and kill/restart
 
@@ -520,6 +521,8 @@ Risks
 
 `Ket.Scripts.HookCatalog` (compile-time module) is the single source of truth. Each family entry has `id`, `index`, `request_path?`, `always_durable?`, `sync: {default_timeout_ms, max_timeout_ms, fail_mode, waits_before, result_schema, effects_allowed}`, `background: {effects_allowed}`, `ctx_schema`, `ops_allowed` (per variant), `max_handlers`, `tier` and the `call_site` subsystem. The `.background` entry of every family is derived, not hand-written. It is exported to `packages/script-types/hooks.json`. CI fails if that file is stale; docs and dts tests read it.
 
+R-36 (17 §3) adds the fields `role` (trigger, manipulator, provider), `stage`, `compose` (replacing `fanout`, adding `deny_wins` and `merge`), `background_only`, `request_chain`, `writes`, `cacheable`, `groupable` and `example`, and plans 82 more families across every subsystem (17 §5); a planned family joins this catalog and the §6.2 table when its row is built.
+
 Hook-id grammar: `<family>[.background][:<key>]`. Keyed families: `ai.provider.convertRequest:<slug>` (and `convertResponse`, `convertStream`, `convertError`), `events.trigger:<event>`, `flags.evaluate:<flag>`, `schedules.cron:<name>`, `jobs.run:<name>`, `computed.compute:<key>`, `http.route:<METHOD> <path>`, `webhooks.receive:<name>`, `cohorts.entered:<key>`, `cohorts.left:<key>`, `journeys.step:<journey>:<node>`, `insights.transform:<name>`, `policies.target:<policy>`, `policies.decide:<policy>`. Hook ids are always the dotted script-API path (01 §15): e.g. `feedback.surveyResponse`, `ai.conversation.newMessage.background`. For keyed families the suffix goes before the key (`events.event("signup").trigger.background` → `events.trigger.background:signup`), so a key that contains dots stays unambiguous. Every hook uses assignment-style registration (`x.y = fn`, `x.y.background = fn`, or either with `hook(opts, fn)`); there are no `onX(fn)` registration functions. The 01 entry `flags.evaluate` is the family name.
 
 ### 6.2 Catalog
@@ -597,6 +600,7 @@ Rules common to every hook:
    - Sync "effect" hooks (`beforeSend`, `beforeGroup`, `transform`, `newMessage`): handlers run sequentially, each seeing the previous handler's applied view. Effects are concatenated, and the later write wins on conflict.
    - Other sync hooks: handlers run concurrently and the call site waits for all of them (one shared deadline).
    - `.background` and durable hooks: independent invocations run concurrently.
+   - R-36 (17 §4): composition follows the family's role (`deny_wins` validators, `merge` providers), an env may pin the handler order of a hook id (Op `script_handlers.set_order`), and one budget bounds all sync script work of a request.
 2. **Prefilter**: `hook({when: "<expr>"})` is a KEX expression (OD-45) compiled with the flags expression engine and evaluated in Elixir on the ctx snapshot. If false, there is no invocation and nothing is recorded except a counter.
 3. **Sampling**: `hook({sample: 0.1})` is a deterministic hash on the trigger id.
 4. **Loops**: `events.trigger` from a script carries `depth+1`. At depth > 3 → `forbidden_capability:depth`. A script's event never re-enters the same `(script, hook)` in its own chain.
@@ -617,7 +621,8 @@ call site ──► Dispatch.run(env_id, hook_id, ctx_fun, opts)        # ctx_fu
   2. for each env-set handler: canary pick (bucket(user||trigger_id) < canary_bp ? canary : stable); branch handlers have no canary
   3. prefilter / sample / breaker
   4. variant dispatch:
-       sync, request path → Runtime.invoke(proc, req, deadline) in the caller's process (no extra hop)
+       sync, request path → Runtime.invoke(proc, req, deadline) in the caller's process (no extra hop);
+                            a step of the request's group when it has one (R-36, 17 §7)
        sync, post-ack     → Task under the call site's supervisor; the call site awaits it before its next step
                             (event and user-lifecycle hooks: through the user's lane, below)
        .background        → Task.Supervisor (bounded: 2 × procs × max_inflight); queue full → status shed. Shed first under load

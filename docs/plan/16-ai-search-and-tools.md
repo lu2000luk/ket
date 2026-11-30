@@ -249,7 +249,7 @@ None of them runs for script-origin requests (§4.4).
 
 ### 6.1 Roles
 
-The role is declared by the registration path; one tool name pattern keys each registration (`*` glob, exact names win over globs, then the longest literal prefix).
+R-36 (17 §3.4) maps these onto the catalog roles: trigger = trigger, processor = manipulator (`pre`/`post`), handler = manipulator (`adapter`); the search hooks of §5.6 are manipulators (beforeQuery, afterResults, script engines) and providers (pickEngine, format). The role is declared by the registration path; one tool name pattern keys each registration (`*` glob, exact names win over globs, then the longest literal prefix).
 
 | Role | Script API | Hook id | Runs | Timeout | Failure | Result |
 |---|---|---|---|---|---|---|
