@@ -195,7 +195,11 @@ export function Composer({
                 variant="ghost"
                 aria-pressed={planFirst}
                 aria-label={compact ? t("agent.plan_first") : undefined}
-                title={`${t("agent.plan_first")}: ${t("agent.plan_first_hint")}`}
+                tooltip={
+                  compact
+                    ? `${t("agent.plan_first")}: ${t("agent.plan_first_hint")}`
+                    : t("agent.plan_first_hint")
+                }
                 className={cn("text-muted-foreground", planFirst && "bg-accent text-foreground")}
                 onClick={() => setPlanFirst((v) => !v)}
               >
@@ -207,28 +211,30 @@ export function Composer({
               {(["fast", "smart"] as const).map((m) => {
                 const s = settings?.[m];
                 return (
-                  <SegmentedControlItem
+                  <Tip
                     key={m}
-                    aria-pressed={effectiveModel === m}
-                    data-pressed={effectiveModel === m ? "" : undefined}
-                    disabled={!modelOk(m)}
-                    title={
-                      s
-                        ? s.available
-                          ? t("agent.model_hint", {
-                              mode: t(`agent.model.${m}`),
-                              model: s.upstream_model ?? s.alias,
-                            })
-                          : t("agent.model_unavailable", {
-                              mode: t(`agent.model.${m}`),
-                              error: s.error ?? "",
-                            })
-                        : undefined
+                    disabled={!s}
+                    label={
+                      s?.available
+                        ? t("agent.model_hint", {
+                            mode: t(`agent.model.${m}`),
+                            model: s.upstream_model ?? s.alias,
+                          })
+                        : t("agent.model_unavailable", {
+                            mode: t(`agent.model.${m}`),
+                            error: s?.error ?? "",
+                          })
                     }
-                    onClick={() => pickModel(m)}
                   >
-                    {t(`agent.model.${m}` as MessageKey)}
-                  </SegmentedControlItem>
+                    <SegmentedControlItem
+                      aria-pressed={effectiveModel === m}
+                      data-pressed={effectiveModel === m ? "" : undefined}
+                      disabled={!modelOk(m)}
+                      onClick={() => pickModel(m)}
+                    >
+                      {t(`agent.model.${m}` as MessageKey)}
+                    </SegmentedControlItem>
+                  </Tip>
                 );
               })}
             </SegmentedControl>
