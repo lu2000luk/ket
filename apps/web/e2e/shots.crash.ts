@@ -497,8 +497,9 @@ const alertRules = {
       conditions: [{ type: "users", count: 100, window_s: 86400 }],
       filters: [],
       actions: [
-        { type: "webhook", url: "https://hooks.acme.com/ket" },
-        { type: "discord", url: "https://discord.example/hook" },
+        { type: "webhook", url_secret: "ketHook", secret: "ketHookSigning" },
+        { type: "discord", url: "https://discord.example/hook", mention: "here" },
+        { type: "script", script: "pager", job: "crash-alert" },
       ],
       action_interval_s: 1800,
       digest: null,
@@ -679,6 +680,63 @@ const crashOps: Record<string, Fixture> = {
     next: "cur_2",
   },
   "crash_alert_rules.list": alertRules,
+  "crash_alert_rules.deliveries": {
+    deliveries: [
+      ["sent", 0, null, "2026-11-21T09:58:00Z"],
+      [
+        "retrying",
+        2,
+        "script pager has no live jobs.run:crash-alert handler in this environment",
+        "2026-11-21T09:58:00Z",
+      ],
+      ["sent", 1, null, "2026-11-21T09:58:00Z"],
+      ["failed", 0, "alert delivery failed: http 410", "2026-11-20T17:12:00Z"],
+      ["cancelled", 1, "the rule, its action or the environment is gone", "2026-11-19T08:40:00Z"],
+    ].map(([state, action, error, at], i) => ({
+      id: String(1042 - i),
+      action,
+      event: "trigger",
+      issue_id: `iss_${i + 1}`,
+      short_id: `APP-${120 - i}`,
+      title:
+        i === 1
+          ? "ANR: main thread blocked for 5.2 s in CheckoutActivity.onResume"
+          : "TypeError: Cannot read properties of undefined (reading 'total')",
+      state,
+      attempt: state === "failed" ? 5 : 1,
+      max_attempts: 5,
+      error,
+      inserted_at: at,
+      finished_at: state === "retrying" ? null : at,
+    })),
+    next: null,
+  },
+  "secrets.list": {
+    secrets: ["ketHook", "ketHookSigning", "pagerdutyKey", "slackBotToken"].map((name) => ({
+      name,
+    })),
+    next: null,
+  },
+  "scripts.hooks_catalog": {
+    grammar: "<family>[.background][:<key>]",
+    hooks: [],
+    registered: [
+      ["pager", "Pager", "crash-alert"],
+      ["pager", "Pager", "escalate"],
+      ["ops-bot", "Ops bot", "crash-alert"],
+    ].map(([script, name, key]) => ({
+      hook: `jobs.run:${key}`,
+      family: "jobs.run",
+      variant: "sync",
+      key,
+      env_id: "env_production",
+      script,
+      script_name: name,
+      script_id: `scr_${script}`,
+      version: 3,
+      track: "stable",
+    })),
+  },
   "feedback.list": { feedback: [], next: null },
   "releases.list": (input: Record<string, unknown>) => ({
     ...releases,
@@ -1097,6 +1155,43 @@ export const CRASH_SHOTS: Shot[] = [
     name: "crash-alerts",
     route: "/acme/app/production/settings/crash-alerts",
     ops: crashOps,
+  },
+  {
+    area: "crash",
+    name: "crash-alert-new",
+    route: "/acme/app/production/settings/crash-alerts",
+    ops: crashOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "New alert rule" }).first().click();
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Add filter" }).click();
+      await dialog.getByRole("button", { name: "Add action" }).click();
+      const card = dialog.getByRole("group", { name: "Action 2" });
+      await card.getByRole("combobox", { name: "Channel" }).click();
+      await page.getByRole("option", { name: "Run a script" }).click();
+    },
+  },
+  {
+    area: "crash",
+    name: "crash-alert-edit",
+    route: "/acme/app/production/settings/crash-alerts",
+    ops: crashOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Edit Users hit by ANRs" }).click();
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("group", { name: "Action 3" }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    area: "crash",
+    name: "crash-alert-deliveries",
+    route: "/acme/app/production/settings/crash-alerts",
+    ops: crashOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Delivery history of Users hit by ANRs" }).click();
+      await page.getByRole("table", { name: "Delivery history" }).waitFor();
+    },
   },
   {
     area: "crash",

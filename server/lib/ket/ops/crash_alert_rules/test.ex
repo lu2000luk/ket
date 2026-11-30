@@ -55,7 +55,7 @@ defmodule Ket.Ops.CrashAlertRules.Test do
     description: """
     Sends a sample alert (Test alert from Ket) through every action of the rule now, ignoring its conditions,
     interval and digest mode, and reports per action whether the channel accepted it (HTTP 2xx, SMTP 250) or why
-    not. Use it after adding a Discord, Slack, email, webhook, PagerDuty or Teams action.
+    not; a script action runs its handler with a sample alert. Use it after adding or changing an action.
     """,
     permission: "alerts:write",
     scope: :environment,

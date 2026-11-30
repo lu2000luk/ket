@@ -859,6 +859,121 @@ describe("crash alert rules (/settings/crash-alerts)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByRole("alert")).toBeTruthy();
   });
+
+  const scripted = () =>
+    api({
+      "crash_alert_rules.create": () => rule,
+      "secrets.list": () => ({ secrets: [{ name: "pdKey" }, { name: "hook" }], next: null }),
+      "scripts.hooks_catalog": () => ({
+        grammar: "<family>[.background][:<key>]",
+        hooks: [],
+        registered: [
+          {
+            hook: "jobs.run:crash-alert",
+            family: "jobs.run",
+            variant: "sync",
+            key: "crash-alert",
+            env_id: "env_production",
+            script: "pager",
+            script_name: "Pager",
+            script_id: "scr_1",
+            version: 3,
+            track: "stable",
+          },
+          // another env's handler is not offered
+          {
+            hook: "jobs.run:other",
+            family: "jobs.run",
+            variant: "sync",
+            key: "other",
+            env_id: "env_staging",
+            script: "pager",
+            script_name: "Pager",
+            script_id: "scr_1",
+            version: 3,
+            track: "stable",
+          },
+        ],
+      }),
+    });
+
+  it("runs a script and picks secrets from the project", async () => {
+    const a = scripted();
+    const { findByRole, queryByRole, user } = renderRoute(`${BASE}/settings/crash-alerts`, {
+      api: a,
+    });
+    await user.click(await findByRole("button", { name: "New alert rule" }));
+    const dialog = await findByRole("dialog");
+    // no jargon header about *_secret fields
+    expect(within(dialog).queryByText(/_secret/)).toBeNull();
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Page on-call");
+    const card = within(dialog).getByRole("group", { name: "Action 1" });
+    await user.click(within(card).getByRole("combobox", { name: "Channel" }));
+    await user.click(await findByRole("option", { name: "Run a script" }));
+    await user.click(within(card).getByRole("combobox", { name: "Script job" }));
+    expect(queryByRole("option", { name: /other/ })).toBeNull();
+    await user.click(await findByRole("option", { name: /crash-alert/ }));
+
+    await user.click(within(dialog).getByRole("button", { name: "Add action" }));
+    const second = within(dialog).getByRole("group", { name: "Action 2" });
+    await user.click(within(second).getByRole("combobox", { name: "Channel" }));
+    await user.click(await findByRole("option", { name: "PagerDuty" }));
+    await user.click(within(second).getByRole("combobox", { name: "Routing key secret" }));
+    await user.click(await findByRole("option", { name: "pdKey" }));
+
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls(a, "crash_alert_rules.create")[0]).toMatchObject({
+        name: "Page on-call",
+        actions: [
+          { type: "script", script: "pager", job: "crash-alert" },
+          { type: "pagerduty", routing_key_secret: "pdKey" },
+        ],
+      }),
+    );
+  });
+
+  it("shows a rule's delivery history with the failure", async () => {
+    const a = api({
+      "crash_alert_rules.list": () => ({
+        rules: [{ ...rule, actions: [{ type: "script", script: "pager", job: "crash-alert" }] }],
+        next: null,
+      }),
+      "crash_alert_rules.deliveries": () => ({
+        deliveries: [
+          {
+            id: "7",
+            action: 0,
+            event: "trigger",
+            issue_id: "iss_1",
+            short_id: "APP-1",
+            title: "TypeError: boom",
+            state: "retrying",
+            attempt: 1,
+            max_attempts: 5,
+            error: "script pager failed: error",
+            inserted_at: "2026-11-21T10:00:00Z",
+            finished_at: null,
+          },
+        ],
+        next: null,
+      }),
+    });
+    const { findByRole, user } = renderRoute(`${BASE}/settings/crash-alerts`, { api: a });
+    const table = await findByRole("table", { name: "Crash alerts" });
+    await user.click(
+      await within(table).findByRole("button", { name: "Delivery history of Server crashes" }),
+    );
+    const sheet = await findByRole("dialog");
+    const grid = await within(sheet).findByRole("table", { name: "Delivery history" });
+    expect(await within(grid).findByText("script pager failed: error")).toBeTruthy();
+    expect(within(grid).getByText("Retrying")).toBeTruthy();
+    expect(within(grid).getByText("Run a script")).toBeTruthy();
+    expect(calls(a, "crash_alert_rules.deliveries")[0]).toMatchObject({
+      env_id: "env_production",
+      id: "alr_1",
+    });
+  });
 });
 
 describe("crash settings additions", () => {

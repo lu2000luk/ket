@@ -139,12 +139,32 @@ export function parseHookId(id: string) {
 export const hookSignature = (family: HookFamily, background: boolean) =>
   `(ctx: ${family.ctx_type ?? "unknown"}) => Promise<${(!background && family.result_type) || "void"}>`;
 
+/** The job a crash alert rule's "Run a script" action calls by default (`jobs.run:crash-alert`). */
+export const ALERT_JOB = "crash-alert";
+
 /** A starter handler for one hook id, in the assignment style of the script API (03 §8). */
 export function hookExample(
   family: HookFamily,
   key: string | null | undefined,
   background: boolean,
 ) {
+  if (family.id === "jobs.run" && key === ALERT_JOB && !background)
+    return [
+      '// runs when a crash alert rule fires its "Run a script" action; ctx.job.args is the alert',
+      `jobs.job(${JSON.stringify(ALERT_JOB)}).run = async (ctx) => {`,
+      "  const alert = ctx.job.args as {",
+      "    rule: { id: string; name: string };",
+      "    issue: { id: string; short_id: string; title: string; level: string; priority: number };",
+      "    crash: { id: string | null; release: string | null; client: string | null };",
+      "    reasons: string[];",
+      "    occurrences_24h: number;",
+      "    users_24h: number;",
+      "    link: string | null;",
+      "  };",
+      '  ctx.log.info("crash alert", { issue: alert.issue.short_id, reasons: alert.reasons });',
+      "};",
+      "",
+    ].join("\n");
   const result = !background && family.result_type;
   return [
     `// ${family.fires ?? family.id}`,

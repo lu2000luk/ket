@@ -246,6 +246,7 @@ export const OPS = {
   "consent_records.list": ["GET", "/environments/{env_id}/consent-records", "List consent decisions (proof of consent)"],
   "crash_alert_rules.create": ["POST", "/environments/{env_id}/crash-alert-rules", "Create a crash alert rule"],
   "crash_alert_rules.delete": ["DELETE", "/environments/{env_id}/crash-alert-rules/{id}", "Delete a crash alert rule"],
+  "crash_alert_rules.deliveries": ["GET", "/environments/{env_id}/crash-alert-rules/{id}/deliveries", "List a crash alert rule's deliveries"],
   "crash_alert_rules.get": ["GET", "/environments/{env_id}/crash-alert-rules/{id}", "Read a crash alert rule"],
   "crash_alert_rules.list": ["GET", "/environments/{env_id}/crash-alert-rules", "List crash alert rules"],
   "crash_alert_rules.test": ["POST", "/environments/{env_id}/crash-alert-rules/{id}/test", "Send a test notification through a crash alert rule"],

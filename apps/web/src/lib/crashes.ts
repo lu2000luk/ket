@@ -445,6 +445,7 @@ export const ACTION_TYPES = [
   "webhook",
   "pagerduty",
   "msteams",
+  "script",
 ] as const;
 
 export interface ReportFilter {

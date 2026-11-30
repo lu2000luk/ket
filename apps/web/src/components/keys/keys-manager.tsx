@@ -37,6 +37,7 @@ import { Label } from "@/components/ui/label";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Picker } from "@/components/ui/picker";
 import { Radio, RadioGroup } from "@/components/ui/radio-group";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
   Sheet,
   SheetBody,
@@ -653,7 +654,7 @@ function CreateDialog({
 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()} disablePointerDismissal>
-      <SheetPopup className="[--sheet-w:44rem]">
+      <SheetPopup className="[--sheet-w:56rem]">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <SheetHeader>
             <SheetTitle>{pat ? t("keys.new_token") : t("keys.new_key")}</SheetTitle>
@@ -662,9 +663,7 @@ function CreateDialog({
             </SheetDescription>
           </SheetHeader>
           <SheetBody className="flex flex-col gap-6">
-            {pat ? (
-              <p className="text-body text-muted-foreground">{t("keys.kind_help.pat")}</p>
-            ) : (
+            {!pat && (
               <Choice
                 label={t("keys.kind_col")}
                 value={kind}
@@ -689,46 +688,22 @@ function CreateDialog({
               <EnvPicker org={scope.org} value={envId} onChange={setEnvId} label={t("keys.env")} />
             )}
             {restricted && (
-              <div className="flex flex-col gap-2">
-                <h3 className="text-section">{t("keys.grants")}</h3>
-                <p className="text-meta text-muted-foreground">
-                  {kind === "sat"
-                    ? t("keys.grants_help_sat")
-                    : kind === "pat"
-                      ? t("keys.grants_help_pat")
-                      : t("keys.grants_help_sk")}
-                </p>
-                <GrantEditor org={scope.org} rows={rows} onChange={setRows} />
-              </div>
-            )}
-            <div className="flex flex-col gap-2">
-              <Choice
-                label={t("keys.expiry")}
-                value={expiry}
-                onChange={setExpiry}
-                options={[
-                  ["30", t("keys.days", { n: 30 })],
-                  ["90", t("keys.days_suggested", { n: 90 })],
-                  ["365", t("keys.one_year")],
-                  ["custom", t("keys.custom_date")],
-                  ["never", t("keys.never"), pat],
-                ]}
+              <GrantEditor
+                org={scope.org}
+                rows={rows}
+                onChange={setRows}
+                presets={grantPresets(kind)}
+                empty={t(`keys.can_none.${kind}` as MessageKey)}
+                capped={pat}
               />
-              {expiry === "custom" && (
-                <Field>
-                  <FieldLabel>{t("keys.expiry_date")}</FieldLabel>
-                  <Input
-                    type="date"
-                    value={custom}
-                    onChange={(e) => setCustom(e.target.value)}
-                    min={new Date().toISOString().slice(0, 10)}
-                  />
-                </Field>
-              )}
-              {expiry === "never" && (
-                <p className="text-meta text-muted-foreground">{t("keys.never_help")}</p>
-              )}
-            </div>
+            )}
+            <ExpiryPicker
+              value={expiry}
+              onChange={setExpiry}
+              custom={custom}
+              onCustom={setCustom}
+              mustExpire={pat}
+            />
             <OptionalFields>
               <OptionalField label={t("keys.description")}>
                 <Field>
@@ -772,6 +747,84 @@ function CreateDialog({
   );
 }
 
+const preset = (subject: string): GrantRow => ({ ...emptyRow(), subject, all: true });
+
+/** The create sheet's grant presets; "full access" is no grant at all where the kind allows that. */
+function grantPresets(kind: KeyKind) {
+  return [
+    { label: t("keys.preset_read"), rows: [preset("role:viewer")] },
+    { label: t("keys.preset_deploy"), rows: [preset("perm:scripts:deploy")] },
+    {
+      label: kind === "pat" ? t("keys.preset_full_me") : t("keys.preset_full"),
+      rows: kind === "sat" ? [preset("role:admin")] : [],
+    },
+  ];
+}
+
+/** `YYYY-MM-DD` of `now` plus `days`, UTC. */
+const dayAfter = (days: number, now = Date.now()) =>
+  new Date(now + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Expires: a segmented control plus a date input for "Date". A kind that must expire (a personal token, 1 year
+ * at most: keys.create, R-19) offers no "Never" and no date past the limit.
+ */
+function ExpiryPicker({
+  value,
+  onChange,
+  custom,
+  onCustom,
+  mustExpire,
+}: {
+  value: ExpiryChoice;
+  onChange: (v: ExpiryChoice) => void;
+  custom: string;
+  onCustom: (v: string) => void;
+  mustExpire: boolean;
+}) {
+  const options: [ExpiryChoice, string][] = [
+    ["30", t("keys.days", { n: 30 })],
+    ["90", t("keys.days", { n: 90 })],
+    ["365", t("keys.one_year")],
+    ["custom", t("keys.custom_date")],
+    ...(mustExpire ? [] : [["never", t("keys.never")] as [ExpiryChoice, string]]),
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="font-medium text-body">{t("keys.expiry")}</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <SegmentedControl aria-label={t("keys.expiry")} size="lg">
+          {options.map(([v, label]) => (
+            <SegmentedControlItem
+              key={v}
+              aria-pressed={value === v}
+              data-pressed={value === v ? "" : undefined}
+              onClick={() => onChange(v)}
+            >
+              {label}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+        {value === "custom" && (
+          <Input
+            type="date"
+            aria-label={t("keys.expiry_date")}
+            className="w-40"
+            value={custom}
+            onChange={(e) => onCustom(e.target.value)}
+            min={dayAfter(1)}
+            // the date ends 23:59:59 UTC: one day short of the limit keeps it within a year
+            max={mustExpire ? dayAfter(364) : undefined}
+          />
+        )}
+      </div>
+      {value === "never" && (
+        <p className="text-meta text-muted-foreground">{t("keys.never_help")}</p>
+      )}
+    </div>
+  );
+}
+
 // --- token, rotate, revoke --------------------------------------------------------------------------------------
 
 function TokenDialog({
@@ -800,7 +853,13 @@ function TokenDialog({
     <Dialog open disablePointerDismissal>
       <DialogPopup className="max-w-2xl" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{rotated ? t("keys.rotated_title") : t("keys.created_title")}</DialogTitle>
+          <DialogTitle>
+            {rotated
+              ? t("keys.rotated_title")
+              : k.kind === "pat"
+                ? t("keys.created_title_pat")
+                : t("keys.created_title")}
+          </DialogTitle>
           <DialogDescription>{t("keys.token_once")}</DialogDescription>
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-4">
@@ -1077,14 +1136,6 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
         </Field>
         {restricted && (
           <div className="flex flex-col gap-2">
-            <h3 className="text-section">{t("keys.grants")}</h3>
-            <p className="text-meta text-muted-foreground">
-              {grantsLock
-                ? t(grantsLock)
-                : k.grants
-                  ? t("keys.grants_shrink")
-                  : t("keys.grants_none")}
-            </p>
             <GrantEditor
               org={scope.org}
               rows={rows}
@@ -1093,7 +1144,18 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
                 setGrantsDirty(true);
               }}
               disabled={!editable || grantsLock !== null}
+              empty={
+                k.grants === null && k.kind !== "pat"
+                  ? t("keys.grants_none")
+                  : t(`keys.can_none.${k.kind}` as MessageKey)
+              }
+              capped={k.kind === "pat"}
             />
+            {(grantsLock || k.grants) && (
+              <p className="text-meta text-muted-foreground">
+                {grantsLock ? t(grantsLock) : t("keys.grants_shrink")}
+              </p>
+            )}
           </div>
         )}
         <OptionalFields>

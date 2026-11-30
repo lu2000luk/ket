@@ -17674,7 +17674,7 @@
             "x-validate": null
           },
           "actions": {
-            "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}",
+            "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)",
             "items": {
               "additionalProperties": true,
               "type": "object",
@@ -28114,6 +28114,114 @@
         "x-struct": "Elixir.Ket.Ops.AI.Catalog.Import.Output",
         "x-validate": null
       },
+      "CrashAlertRulesDeliveriesOutput": {
+        "properties": {
+          "deliveries": {
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "index into the rule's actions",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "attempt": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "description": "the last failure",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "event": {
+                  "enum": [
+                    "trigger",
+                    "resolve"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "finished_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "the delivery job's id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inserted_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "issue_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "max_attempts": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "short_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "description": "pending (queued or scheduled), sending, retrying (an attempt failed, another follows), sent, failed (attempts used up), cancelled (the rule or action is gone)",
+                  "enum": [
+                    "pending",
+                    "sending",
+                    "retrying",
+                    "sent",
+                    "failed",
+                    "cancelled"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashAlertRulesDeliveriesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrashAlertRules.Deliveries.Output",
+        "x-validate": null
+      },
       "AiRoutingRulesListOutput": {
         "properties": {
           "next": {
@@ -36015,6 +36123,140 @@
         "x-ket-permission": "instance:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/crash-alert-rules/{id}/deliveries": {
+      "get": {
+        "callbacks": {},
+        "description": "The delivery history of a crash alert rule, newest first: one row per action and alert (a Discord post, an\nemail, a script run...) with its state (pending, sending, retrying, sent, failed, cancelled), attempts and the\nlast error. Rows are kept as long as the job queue keeps finished jobs. Test sends are not listed.\n",
+        "operationId": "crash_alert_rules.deliveries",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the previous page's `next`",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "the previous page's `next`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "default 50",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a script action whose script is not deployed",
+                    "value": {
+                      "deliveries": [
+                        {
+                          "action": 1,
+                          "attempt": 1,
+                          "error": "script crash-alert has no live jobs.run:crash-alert handler in this environment",
+                          "event": "trigger",
+                          "finished_at": null,
+                          "id": "1042",
+                          "inserted_at": "2026-11-30T10:00:00Z",
+                          "issue_id": "iss_01h455vb4pex5vsknk084sn02q",
+                          "max_attempts": 5,
+                          "short_id": "API-12",
+                          "state": "retrying",
+                          "title": "TypeError: x is undefined"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRulesDeliveriesOutput"
+                }
+              }
+            },
+            "description": "List a crash alert rule's deliveries"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a crash alert rule's deliveries",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "alr_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a script action whose script is not deployed"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "deliveries"
+        },
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/dashboards/{id}/variables": {
@@ -79386,7 +79628,7 @@
     "/api/v1/environments/{env_id}/crash-alert-rules/{id}/test": {
       "post": {
         "callbacks": {},
-        "description": "Sends a sample alert (Test alert from Ket) through every action of the rule now, ignoring its conditions,\ninterval and digest mode, and reports per action whether the channel accepted it (HTTP 2xx, SMTP 250) or why\nnot. Use it after adding a Discord, Slack, email, webhook, PagerDuty or Teams action.\n",
+        "description": "Sends a sample alert (Test alert from Ket) through every action of the rule now, ignoring its conditions,\ninterval and digest mode, and reports per action whether the channel accepted it (HTTP 2xx, SMTP 250) or why\nnot; a script action runs its handler with a sample alert. Use it after adding or changing an action.\n",
         "operationId": "crash_alert_rules.test",
         "parameters": [
           {
@@ -103177,7 +103419,7 @@
                     "x-validate": null
                   },
                   "actions": {
-                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}",
+                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)",
                     "items": {
                       "additionalProperties": true,
                       "type": "object",
@@ -109119,7 +109361,7 @@
                     "x-validate": null
                   },
                   "actions": {
-                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}",
+                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}, script {script (slug), job} (runs the script's jobs.run:<job> handler with the alert as the job args)",
                     "items": {
                       "additionalProperties": true,
                       "type": "object",

@@ -1,6 +1,7 @@
 // #146: /:org/settings/api-keys and /account/tokens against a mocked keys.* API.
 import { waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { pickWhere } from "@/components/keys/grant-editor";
 import type { ApiKey } from "@/lib/keys";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
@@ -101,10 +102,9 @@ describe("/:org/settings/api-keys", () => {
         },
       },
     });
-    const { findByRole, getByRole, findByLabelText, findByText, user } = renderRoute(
-      "/acme/settings/api-keys",
-      { api },
-    );
+    const { findByRole, getByRole, findByText, user } = renderRoute("/acme/settings/api-keys", {
+      api,
+    });
     await user.click(await findByRole("button", { name: "New API key" }));
     const dialog = await findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Name"), "ci");
@@ -116,9 +116,14 @@ describe("/:org/settings/api-keys", () => {
     ).toBeTruthy();
     expect(sent).toEqual([]);
 
-    await user.click(within(dialog).getByRole("combobox", { name: "Permission or role of row 1" }));
-    await user.click(await findByRole("option", { name: "flags:write" }));
-    await user.click(await findByLabelText("flags:write on APP · Staging"));
+    await user.click(
+      within(dialog).getByRole("combobox", { name: /^Permission or role of row 1/ }),
+    );
+    await user.click(await findByRole("option", { name: /^flags:write/ }));
+    await user.click(within(dialog).getByRole("combobox", { name: /^Where row 1 applies/ }));
+    await user.click(await findByRole("option", { name: "APP · Staging" }));
+    await user.keyboard("{Escape}");
+    expect(within(dialog).getByText("Read and write flags in APP/Staging")).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Add IP allowlist" }));
     await user.type(within(dialog).getByLabelText("IP allowlist"), "203.0.113.0/24");
     await user.click(within(dialog).getByRole("button", { name: "Add Works on" }));
@@ -164,7 +169,7 @@ describe("/:org/settings/api-keys", () => {
     await user.type(within(dialog).getByLabelText("Name"), "backend");
     await user.click(within(dialog).getByRole("combobox", { name: "Environment" }));
     await user.click(await findByRole("option", { name: "APP · Staging" }));
-    await user.click(within(dialog).getByRole("radio", { name: "Never" }));
+    await user.click(within(dialog).getByRole("button", { name: "Never" }));
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0]).toMatchObject({ kind: "sk", env_id: "env_staging", name: "backend" });
@@ -316,6 +321,48 @@ describe("/:org/settings/api-keys", () => {
     );
   });
 
+  it("fills grants from a preset, narrows them by name chips and summarises what the key can do", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const api = mockApi({
+      requests: signedIn(owner),
+      ops: {
+        "keys.list": () => ({ keys: [], next: null }),
+        "keys.create": (input) => {
+          sent.push(input);
+          return key({ token: TOKEN });
+        },
+      },
+    });
+    const { findByRole, user } = renderRoute("/acme/settings/api-keys", { api });
+    await user.click(await findByRole("button", { name: "New API key" }));
+    const dialog = await findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Name"), "deployer");
+    await user.click(within(dialog).getByRole("button", { name: "Deploy scripts" }));
+    // the preset row is collapsed to its summary; open it and narrow it to script slugs
+    await user.click(
+      within(dialog).getByRole("button", { name: "Edit row 1: scripts:deploy · Everywhere" }),
+    );
+    await user.click(within(dialog).getByRole("combobox", { name: "Name kind of row 1" }));
+    await user.click(await findByRole("option", { name: "Script slug" }));
+    const names = within(dialog).getByLabelText("Name patterns of row 1");
+    await user.type(names, "checkout-*{Enter}api-*,");
+    await user.click(within(dialog).getByRole("button", { name: "Remove api-*" }));
+    expect(
+      within(dialog).getByText("Deploy scripts everywhere, only script slug checkout-*"),
+    ).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Done with row 1" }));
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Edit row 1: scripts:deploy · Everywhere · checkout-*",
+      }),
+    ).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].grants).toEqual([
+      { perm: "scripts:deploy", projects: "*", match: { script: "checkout-*" } },
+    ]);
+  });
+
   it("refuses a half-filled grant row instead of creating an unrestricted key", async () => {
     const sent: unknown[] = [];
     const api = mockApi({
@@ -335,8 +382,10 @@ describe("/:org/settings/api-keys", () => {
     await user.type(within(dialog).getByLabelText("Name"), "backend");
     await user.click(within(dialog).getByRole("combobox", { name: "Environment" }));
     await user.click(await findByRole("option", { name: "APP · Staging" }));
-    await user.click(within(dialog).getByRole("combobox", { name: "Permission or role of row 1" }));
-    await user.click(await findByRole("option", { name: "flags:read" }));
+    await user.click(
+      within(dialog).getByRole("combobox", { name: /^Permission or role of row 1/ }),
+    );
+    await user.click(await findByRole("option", { name: /^flags:read/ }));
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(
       await within(dialog).findByText(
@@ -434,11 +483,12 @@ describe("/account/tokens", () => {
     await user.click(await findByRole("button", { name: "New token" }));
     const dialog = await findByRole("dialog");
     expect(within(dialog).queryByRole("radio", { name: "Service account" })).toBeNull();
-    expect(within(dialog).getByRole("radio", { name: "Never" }).getAttribute("aria-disabled")).toBe(
-      "true",
-    );
+    // a personal token must expire within a year: no "Never", no intro text beyond "Shown once."
+    expect(within(dialog).queryByRole("button", { name: "Never" })).toBeNull();
+    expect(within(dialog).getByText("Shown once.")).toBeTruthy();
+    expect(within(dialog).getByText("Everything your roles allow.")).toBeTruthy();
     await user.type(within(dialog).getByLabelText("Name"), "laptop 2");
-    await user.click(within(dialog).getByRole("radio", { name: "1 year" }));
+    await user.click(within(dialog).getByRole("button", { name: "1 year" }));
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0]).toMatchObject({ org_id: "org_acme", kind: "pat", name: "laptop 2" });
@@ -456,5 +506,33 @@ describe("/account/tokens", () => {
     const { findByRole } = renderRoute("/account/tokens", { api });
     expect(await findByRole("button", { name: "New token" })).toBeTruthy();
     expect(api.calls.find((c) => c.name === "keys.list")?.input).toMatchObject({ kind: "pat" });
+  });
+});
+
+describe("pickWhere", () => {
+  const o = owner.orgs[0];
+  const [prod, staging] = o.projects[0].environments.map((e) => e.id);
+  const app = o.projects[0].id;
+  it("lets the newest pick win over what it overlaps", () => {
+    expect(pickWhere(o, [`e:${prod}`], [`e:${prod}`, "*"])).toEqual({
+      all: true,
+      projects: [],
+      envs: [],
+    });
+    expect(pickWhere(o, ["*"], ["*", `e:${staging}`])).toEqual({
+      all: false,
+      projects: [],
+      envs: [staging],
+    });
+    expect(pickWhere(o, [`e:${prod}`], [`e:${prod}`, `p:${app}`])).toEqual({
+      all: false,
+      projects: [app],
+      envs: [],
+    });
+    expect(pickWhere(o, [`p:${app}`], [`p:${app}`, `e:${prod}`])).toEqual({
+      all: false,
+      projects: [],
+      envs: [prod],
+    });
   });
 });

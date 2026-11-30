@@ -312,6 +312,7 @@ defmodule Ket.Ops do
     Ket.Ops.CrashSettings.Update,
     Ket.Ops.CrashAlertRules.Create,
     Ket.Ops.CrashAlertRules.Delete,
+    Ket.Ops.CrashAlertRules.Deliveries,
     Ket.Ops.CrashAlertRules.Get,
     Ket.Ops.CrashAlertRules.List,
     Ket.Ops.CrashAlertRules.Test,

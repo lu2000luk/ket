@@ -1,9 +1,11 @@
 // Crash alert rules (06 §2.10, §2.13): `crash_alert_rules.list` with optimistic enable toggles, create / edit in
-// the <RuleDialog> sheet, a test send through every action (`crash_alert_rules.test`, per-action result) and delete.
+// the <RuleDialog> sheet, a test send through every action (`crash_alert_rules.test`, per-action result), each rule's
+// delivery history (`crash_alert_rules.deliveries`) and delete.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { BellRing, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { BellRing, History, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { DeliveriesSheet } from "@/components/crashes/alert-deliveries";
 import {
   draftOf,
   emptyRule,
@@ -57,6 +59,7 @@ function Alerts() {
   const writable = can(project, "alerts:write");
   const [editing, setEditing] = useState<AlertRule | "new" | null>(null);
   const [deleting, setDeleting] = useState<AlertRule | null>(null);
+  const [history, setHistory] = useState<AlertRule | null>(null);
   const [results, setResults] = useState<Record<string, TestResult[]>>({});
   const [testing, setTesting] = useState<string | null>(null);
   const input = { env_id: env.id, limit: 100 };
@@ -150,7 +153,7 @@ function Alerts() {
     {
       id: "actions",
       header: t("alerts.actions"),
-      className: "max-w-72 whitespace-normal",
+      className: "min-w-56 max-w-72 whitespace-normal",
       cell: (r) => <ActionBadges rule={r} results={results[r.id]} />,
     },
     {
@@ -170,48 +173,60 @@ function Alerts() {
         );
       },
     },
-    ...(writable
-      ? [
-          {
-            id: "row_actions",
-            header: <span className="sr-only">{t("alerts.row_actions")}</span>,
-            label: t("alerts.row_actions"),
-            hideable: false,
-            cell: (r: AlertRule) => (
-              <span className="flex justify-end gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  loading={testing === r.id}
-                  onClick={() => void test(r)}
-                  aria-label={t("alerts.test_named", { name: r.name })}
-                >
-                  <Send aria-hidden />
-                  {t("alerts.test")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("alerts.edit_named", { name: r.name })}
-                  title={t("alerts.edit")}
-                  onClick={() => open(r)}
-                >
-                  <Pencil aria-hidden />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("alerts.delete_named", { name: r.name })}
-                  title={t("alerts.delete")}
-                  onClick={() => setDeleting(r)}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              </span>
-            ),
-          },
-        ]
-      : []),
+    {
+      id: "row_actions",
+      header: <span className="sr-only">{t("alerts.row_actions")}</span>,
+      label: t("alerts.row_actions"),
+      hideable: false,
+      sticky: true,
+      cell: (r: AlertRule) => (
+        <span className="flex justify-end gap-1">
+          {writable && (
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={testing === r.id}
+              onClick={() => void test(r)}
+              aria-label={t("alerts.test_named", { name: r.name })}
+            >
+              <Send aria-hidden />
+              {t("alerts.test")}
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("alerts.deliveries_named", { name: r.name })}
+            title={t("alerts.deliveries")}
+            onClick={() => setHistory(r)}
+          >
+            <History aria-hidden />
+          </Button>
+          {writable && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("alerts.edit_named", { name: r.name })}
+                title={t("alerts.edit")}
+                onClick={() => open(r)}
+              >
+                <Pencil aria-hidden />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("alerts.delete_named", { name: r.name })}
+                title={t("alerts.delete")}
+                onClick={() => setDeleting(r)}
+              >
+                <Trash2 aria-hidden />
+              </Button>
+            </>
+          )}
+        </span>
+      ),
+    },
   ];
 
   return (
@@ -267,6 +282,7 @@ function Alerts() {
         pending={save.isPending}
         error={save.error}
       />
+      <DeliveriesSheet rule={history} envId={env.id} onOpenChange={(o) => !o && setHistory(null)} />
       <Confirm
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -298,7 +314,7 @@ function ActionBadges({ rule, results }: { rule: AlertRule; results?: TestResult
             <span
               // biome-ignore lint/suspicious/noArrayIndexKey: actions are positional
               key={i}
-              className="inline-flex h-5 items-center rounded-sm border px-1.5 font-medium text-micro"
+              className="inline-flex h-5 items-center whitespace-nowrap rounded-sm border px-1.5 font-medium text-micro"
             >
               {label}
             </span>

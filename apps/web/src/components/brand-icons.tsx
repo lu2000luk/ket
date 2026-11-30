@@ -203,6 +203,7 @@ export function kindIcon(value: string): ReactNode {
     email: Mail,
     openai: Bot,
     custom: Code,
+    script: Code,
     ketql: Code,
     string: Type,
     number: Hash,
