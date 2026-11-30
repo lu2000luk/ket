@@ -20,8 +20,10 @@ import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 import { settingsF } from "./settings-f";
 import { sharesEn } from "./shares";
+import { widgetsEn } from "./widgets";
 
 export const en = {
+  ...widgetsEn,
   ...aiConfigEn,
   ...aiObsEn,
   ...agentEn,

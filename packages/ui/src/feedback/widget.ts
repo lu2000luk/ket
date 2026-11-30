@@ -159,13 +159,22 @@ export function createFeedbackWidget(
     root.append(trigger);
     apply();
     const show = (c?: FeedbackConfig) => {
-      if (c) apply((lastCfg = c).look);
+      if (c) {
+        lastCfg = c;
+        apply(c.look);
+      }
       if (trigger) trigger.hidden = false;
     };
     void client.config().then(show, () => show());
   }
 
-  const active = () => (root.activeElement ?? document.activeElement) as HTMLElement | null;
+  const active = () => {
+    try {
+      return (root.activeElement ?? document.activeElement) as HTMLElement | null;
+    } catch {
+      return null; // some DOM shims throw while nothing is focused
+    }
+  };
 
   const focusables = (panel: HTMLElement) =>
     Array.from(

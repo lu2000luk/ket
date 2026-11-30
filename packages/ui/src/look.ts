@@ -184,7 +184,14 @@ const safe = (v: unknown) => String(v).replace(/[;{}<>\\]/g, "");
  */
 export function lookCss(
   look: Look,
-  o: { sel: string; p: string; scheme: string; accent?: string; colors?: boolean; map?: Record<string, string> },
+  o: {
+    sel: string;
+    p: string;
+    scheme: string;
+    accent?: string;
+    colors?: boolean;
+    map?: Record<string, string>;
+  },
 ): string {
   const vars = (t: Tokens) =>
     Object.keys(t)

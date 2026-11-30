@@ -50,6 +50,7 @@ import {
   NotebookPen,
   Package,
   PackageOpen,
+  PanelBottom,
   Plug,
   Route,
   ScrollText,
@@ -348,6 +349,7 @@ const ALL_NAV: NavSection[] = [
         icon: MessageSquareText,
         perm: "feedback:read",
       },
+      { to: "/settings/widgets", label: "nav.widgets", icon: PanelBottom, perm: "feedback:read" },
       {
         to: "/settings/automation",
         label: "nav.automation_settings",

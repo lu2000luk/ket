@@ -1,10 +1,10 @@
 // Building blocks of the feedback pages (06 §3, 08 §2.5 Feedback): sentiment and status badges, the member and
 // sentiment-option lookups, a compact feedback list (crash and user pages) and the sentiment option editor shared
-// by /settings/feedback and the survey builder's per-question override.
+// by the widget studio and the survey builder's per-question override.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, ImageIcon, Plus, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
-import { useId } from "react";
+import { GripVertical, ImageIcon, Plus, X } from "lucide-react";
+import { useState } from "react";
 import { LoadMore } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
@@ -12,7 +12,10 @@ import { QueryError } from "@/components/states";
 import { StatusBadge as SharedStatusBadge, toneFromVariant } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
 import { Tip } from "@/components/ui/tooltip";
+import { IconPicker } from "@/components/widgets/icon-picker";
+import { useReorder } from "@/components/widgets/reorder";
 import { type OpInput, useApi, useOpQuery } from "@/lib/api";
 import {
   type FeedbackItem,
@@ -23,10 +26,11 @@ import {
   type SentimentOption,
   scoreVariant,
   statusVariant,
-  thumbs,
   validateOptions,
 } from "@/lib/feedback";
-import { formatNumber, type MessageKey, t } from "@/lib/i18n";
+import { type MessageKey, t } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { valueFromLabel } from "@/lib/widgets";
 
 export function StatusBadge({ status }: { status: string }) {
   return (
@@ -197,6 +201,11 @@ function blankOption(opts: SentimentOption[]): SentimentOption {
   return { value: `option_${n}`, label: "", icon: null, score: best };
 }
 
+/**
+ * The sentiment option list (06 §3.6): one row per option, a drag handle (arrow keys move it), an icon picker, the
+ * label, its value in mono under it and a 0–1 score slider. A new option's value follows its label until edited
+ * (opinionated forms: derive instead of asking); a stored option keeps its value, so stored feedback keeps meaning.
+ */
 export function OptionsEditor({
   value,
   onChange,
@@ -208,164 +217,153 @@ export function OptionsEditor({
   disabled?: boolean;
   label: string;
 }) {
-  const id = useId();
+  // values present when the editor opened: stored somewhere, so they are never re-derived
+  const [saved] = useState(() => new Set(value.map((o) => o.value)));
+  const [editing, setEditing] = useState<Set<number>>(() => new Set());
+  const reorder = useReorder(value, onChange);
   const problems = validateOptions(value);
   const rowErrors = (row: number) => problems.filter((p) => p.row === row);
   const set = (i: number, patch: Partial<SentimentOption>) =>
     onChange(value.map((o, j) => (j === i ? { ...o, ...patch } : o)));
-  const move = (i: number, by: number) => {
-    const next = [...value];
-    const [o] = next.splice(i, 1);
-    next.splice(i + by, 0, o);
-    onChange(next);
-  };
+  const derived = (o: SentimentOption) =>
+    !saved.has(o.value) && (/^option_\d+$/.test(o.value) || o.value === valueFromLabel(o.label));
   const listError = rowErrors(-1)[0];
+  const removedSaved = [...saved].some((v) => !value.some((o) => o.value === v));
   return (
-    <div className="flex flex-col gap-3">
-      <fieldset aria-label={label} className="flex flex-col gap-2" disabled={disabled}>
-        <div className="hidden grid-cols-[1fr_1.4fr_6rem_6rem_auto] gap-2 px-1 text-muted-foreground text-xs sm:grid">
-          <span id={`${id}-v`}>{t("fb.opt_value")}</span>
-          <span id={`${id}-l`}>{t("fb.opt_label")}</span>
-          <span id={`${id}-i`}>{t("fb.opt_icon")}</span>
-          <span id={`${id}-s`}>{t("fb.opt_score")}</span>
-          <span className="sr-only">{t("fb.opt_actions")}</span>
-        </div>
+    <fieldset aria-label={label} className="flex min-w-0 flex-col gap-2" disabled={disabled}>
+      <ol className="flex flex-col" data-reorder="">
         {value.map((o, i) => {
           const errs = rowErrors(i);
           const n = i + 1;
+          const valueBad = errs.some((e) => e.error.startsWith("value"));
+          const showValueInput = editing.has(i) || valueBad;
           return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional; a value edit must keep focus
-            <div key={i} className="flex flex-col gap-1">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1.4fr_6rem_6rem_auto]">
-                <Input
-                  aria-label={t("fb.opt_value_n", { n })}
-                  className="font-mono"
-                  value={o.value}
-                  maxLength={32}
-                  spellCheck={false}
-                  aria-invalid={errs.some((e) => e.error.startsWith("value")) || undefined}
-                  onChange={(e) => set(i, { value: e.target.value })}
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional; a label edit must keep focus
+              key={i}
+              {...reorder.item(i)}
+              className="group flex flex-col gap-1.5 rounded-lg border-transparent border-t-2 py-2 data-dragging:opacity-50 data-over:border-t-brand"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                {!disabled && (
+                  <button
+                    type="button"
+                    {...reorder.handle(i)}
+                    aria-label={t("widgets.move_option", { n })}
+                    className="-ms-1 flex h-8 w-5 shrink-0 cursor-grab items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+                  >
+                    <GripVertical className="size-4" aria-hidden />
+                  </button>
+                )}
+                <IconPicker
+                  label={t("fb.opt_icon_n", { n })}
+                  value={o.icon}
+                  disabled={disabled}
+                  onChange={(icon) => set(i, { icon })}
                 />
                 <Input
                   aria-label={t("fb.opt_label_n", { n })}
+                  className="min-w-0 flex-1"
                   value={o.label}
                   maxLength={40}
+                  placeholder={t("widgets.option_label")}
                   aria-invalid={errs.some((e) => e.error === "label") || undefined}
-                  onChange={(e) => set(i, { label: e.target.value })}
+                  onChange={(e) => {
+                    const l = e.target.value;
+                    set(
+                      i,
+                      derived(o) ? { label: l, value: valueFromLabel(l) || o.value } : { label: l },
+                    );
+                  }}
                 />
-                <Input
-                  aria-label={t("fb.opt_icon_n", { n })}
-                  value={o.icon ?? ""}
-                  maxLength={16}
-                  placeholder="👍"
-                  onChange={(e) => set(i, { icon: e.target.value || null })}
-                />
-                <Input
-                  aria-label={t("fb.opt_score_n", { n })}
-                  type="number"
-                  min={0}
-                  max={1}
-                  step="any"
-                  className="tabular-nums"
-                  value={Number.isFinite(o.score) ? String(o.score) : ""}
-                  aria-invalid={errs.some((e) => e.error.startsWith("score")) || undefined}
-                  onChange={(e) =>
-                    set(i, { score: e.target.value === "" ? Number.NaN : Number(e.target.value) })
-                  }
-                />
-                <div className="col-span-2 flex gap-1 sm:col-span-1">
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("fb.opt_up", { n })}
-                    disabled={disabled || i === 0}
-                    onClick={() => move(i, -1)}
-                  >
-                    <ArrowUp aria-hidden />
-                  </Button>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("fb.opt_down", { n })}
-                    disabled={disabled || i === value.length - 1}
-                    onClick={() => move(i, 1)}
-                  >
-                    <ArrowDown aria-hidden />
-                  </Button>
+                {!disabled && (
                   <Button
                     size="icon-sm"
                     variant="ghost"
                     aria-label={t("fb.opt_remove", { n })}
-                    disabled={disabled || value.length <= 2}
+                    disabled={value.length <= 2}
+                    className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 disabled:hidden"
                     onClick={() => onChange(value.filter((_, j) => j !== i))}
                   >
-                    <Trash2 aria-hidden />
+                    <X aria-hidden />
                   </Button>
+                )}
+              </div>
+              <div className={cn("flex min-w-0 items-center gap-3", !disabled && "ps-7")}>
+                <div className="flex min-w-0 flex-1 items-center">
+                  {showValueInput ? (
+                    <Input
+                      aria-label={t("fb.opt_value_n", { n })}
+                      size="sm"
+                      className="h-7 font-mono"
+                      value={o.value}
+                      maxLength={32}
+                      spellCheck={false}
+                      aria-invalid={valueBad || undefined}
+                      onChange={(e) => set(i, { value: e.target.value })}
+                    />
+                  ) : (
+                    <Tip label={t("widgets.value_tip")}>
+                      <button
+                        type="button"
+                        className="max-w-full truncate rounded-sm font-mono text-muted-foreground text-xs outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                        aria-label={t("widgets.edit_value", { n, value: o.value })}
+                        onClick={() => setEditing((s) => new Set(s).add(i))}
+                      >
+                        {o.value}
+                      </button>
+                    </Tip>
+                  )}
+                </div>
+                <div className="flex w-40 shrink-0 items-center gap-2">
+                  {/* in hundredths: a float step would fail the form's native step check */}
+                  <Slider
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Number.isFinite(o.score) ? Math.round(o.score * 100) : 0}
+                    disabled={disabled}
+                    getAriaLabel={() => t("fb.opt_score_n", { n })}
+                    onValueChange={(v) => set(i, { score: (Array.isArray(v) ? v[0] : v) / 100 })}
+                    className="min-w-0 flex-1 [&_[data-slot=slider-control]]:min-w-0"
+                  />
+                  <span className="w-8 text-end text-meta text-muted-foreground tabular-nums">
+                    {Number.isFinite(o.score) ? o.score.toFixed(2) : "?"}
+                  </span>
                 </div>
               </div>
               {errs.map((e) => (
-                <p key={e.error} role="alert" className="text-destructive-foreground text-xs">
+                <p
+                  key={e.error}
+                  role="alert"
+                  className={cn("text-destructive-foreground text-xs", !disabled && "ps-7")}
+                >
                   {t(ERRORS[e.error])}
                 </p>
               ))}
-            </div>
+            </li>
           );
         })}
-        {listError && (
-          <p role="alert" className="text-destructive-foreground text-xs">
-            {t(ERRORS[listError.error])}
-          </p>
-        )}
-        {!disabled && (
-          <div>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={value.length >= 10}
-              onClick={() => onChange([...value, blankOption(value)])}
-            >
-              <Plus aria-hidden />
-              {t("fb.opt_add")}
-            </Button>
-          </div>
-        )}
-      </fieldset>
-      <OptionsPreview options={value} />
-    </div>
-  );
-}
-
-/** What the widget shows: the options in order, and the thumbs pair (lowest and highest score). */
-export function OptionsPreview({ options }: { options: SentimentOption[] }) {
-  const pair = thumbs(options.filter((o) => Number.isFinite(o.score)));
-  return (
-    <section
-      aria-label={t("fb.opt_preview")}
-      className="flex flex-col gap-2 rounded-lg border border-dashed p-3"
-    >
-      <h3 className="font-medium text-muted-foreground text-xs">{t("fb.opt_preview")}</h3>
-      <div className="flex flex-wrap gap-2">
-        {options.map((o, i) => (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: a preview of positional rows
-            key={i}
-            className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-sm"
-          >
-            {o.icon && !/^[a-z-]+$/.test(o.icon) && <span aria-hidden>{o.icon}</span>}
-            {o.label || <span className="text-muted-foreground">{o.value}</span>}
-            <span className="text-muted-foreground text-xs tabular-nums">
-              {Number.isFinite(o.score) ? formatNumber(o.score) : "?"}
-            </span>
-          </span>
-        ))}
-      </div>
-      {pair && (
-        <p className="flex items-center gap-2 text-muted-foreground text-xs">
-          {t("fb.opt_thumbs")}
-          <ThumbsDown className="size-3.5" aria-hidden /> {pair[0].label || pair[0].value}
-          <ThumbsUp className="size-3.5" aria-hidden /> {pair[1].label || pair[1].value}
+      </ol>
+      {reorder.status}
+      {listError && (
+        <p role="alert" className="text-destructive-foreground text-xs">
+          {t(ERRORS[listError.error])}
         </p>
       )}
-    </section>
+      {removedSaved && <p className="text-meta text-muted-foreground">{t("fb.history_note")}</p>}
+      {!disabled && value.length < 10 && (
+        <div>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onChange([...value, blankOption(value)])}
+          >
+            <Plus aria-hidden />
+            {t("fb.opt_add")}
+          </Button>
+        </div>
+      )}
+    </fieldset>
   );
 }

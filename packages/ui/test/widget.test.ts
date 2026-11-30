@@ -2,12 +2,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   createFeedbackWidget,
   DEFAULT_CONFIG,
+  derive,
   type FeedbackClient,
   type FeedbackConfig,
   FeedbackError,
   type FeedbackInput,
   type FeedbackWidget,
-  derive,
   type WidgetOptions,
 } from "../src/feedback/index.ts";
 import { iconOf } from "../src/feedback/widget.ts";

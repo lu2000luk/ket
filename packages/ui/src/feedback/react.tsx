@@ -12,8 +12,8 @@ import { strings } from "./i18n.ts";
 import type { FeedbackClient } from "./types.ts";
 import type { FeedbackWidget, OpenOptions, WidgetOptions } from "./widget.ts";
 
-export type { FeedbackClient, FeedbackInput, FeedbackResult, SentimentOption } from "./types.ts";
 export type { Look } from "../look.ts";
+export type { FeedbackClient, FeedbackInput, FeedbackResult, SentimentOption } from "./types.ts";
 export type { OpenOptions, WidgetOptions } from "./widget.ts";
 
 export interface UseFeedbackWidget {
@@ -93,7 +93,10 @@ export function FeedbackButton({
   onClick,
   ...rest
 }: FeedbackButtonProps) {
-  const w = useFeedbackWidget(client, look ? { ...options, look: { ...look, ...options?.look } } : options);
+  const w = useFeedbackWidget(
+    client,
+    look ? { ...options, look: { ...look, ...options?.look } } : options,
+  );
   return (
     <button
       type="button"
