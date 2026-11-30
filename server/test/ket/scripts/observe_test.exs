@@ -305,6 +305,33 @@ defmodule Ket.Scripts.ObserveTest do
     assert {:ok, %{invocations: []}} = list(c, c.owner, c.prod)
   end
 
+  test "q searches the hook, error and trigger id; min_wall_us keeps the slow ones", c do
+    sid = Ket.ID.generate("scr")
+    :ok = Observe.record(inv(c, c.env, %{script_id: sid, duration_us: 900}))
+
+    :ok =
+      Observe.record(
+        inv(c, c.env, %{
+          script_id: sid,
+          hook: "events.trigger:signup",
+          status: :error,
+          resp: failing(),
+          trigger_id: "evt_42",
+          duration_us: 2_000_000
+        })
+      )
+
+    :ok = Writer.flush()
+    q = &list(c, c.owner, c.env, Map.put(&1, "script_id", sid))
+
+    assert {:ok, %{invocations: [%{hook: "events.trigger:signup"}]}} = q.(%{"q" => "SIGNUP"})
+    assert {:ok, %{invocations: [%{status: "error"}]}} = q.(%{"q" => "typeerror"})
+    assert {:ok, %{invocations: [%{trigger_id: "evt_42"}]}} = q.(%{"q" => "evt_42"})
+    assert {:ok, %{invocations: [_, _]}} = q.(%{"q" => ""})
+    assert {:ok, %{invocations: [%{wall_us: 2_000_000}]}} = q.(%{"min_wall_us" => 1_000_000})
+    assert {:ok, %{invocations: []}} = q.(%{"q" => "crash", "min_wall_us" => 1_000_000})
+  end
+
   test "the live tail: invocation rows on `invocations`, log lines on `scripts`", c do
     :ok = Tail.admit(c.env.id, {:member, "tail-1"}, "invocations")
     :ok = Observe.record(inv(c, c.env, %{status: :error, resp: failing()}))

@@ -166,6 +166,55 @@ export function FilterBar({
   );
 }
 
+/** An on/off filter in the bar ("Replayable", "All logs"): pressed looks like an active chip. */
+export function ToggleChip({
+  pressed,
+  onPressedChange,
+  children,
+}: {
+  pressed: boolean;
+  onPressedChange: (pressed: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      size="sm"
+      variant={pressed ? "outline" : "ghost"}
+      aria-pressed={pressed}
+      className={cn(pressed && "border-brand/40 bg-brand-subtle hover:bg-brand-subtle")}
+      onClick={() => onPressedChange(!pressed)}
+    >
+      {children}
+    </Button>
+  );
+}
+
+/** Streams new rows while pressed; the dot pulses while it streams (not with reduced motion). */
+export function LiveButton({
+  live,
+  onChange,
+}: {
+  live: boolean;
+  onChange: (live: boolean) => void;
+}) {
+  return (
+    <Button size="sm" variant="outline" aria-pressed={live} onClick={() => onChange(!live)}>
+      <span aria-hidden className="relative flex size-2">
+        {live && (
+          <span className="absolute inline-flex size-full rounded-full bg-success opacity-75 motion-safe:animate-ping" />
+        )}
+        <span
+          className={cn(
+            "relative inline-flex size-2 rounded-full",
+            live ? "bg-success" : "bg-muted-foreground/50",
+          )}
+        />
+      </span>
+      {t("filter.live")}
+    </Button>
+  );
+}
+
 // --- time range ------------------------------------------------------------------------------------------------
 
 export const RANGES = ["1h", "24h", "7d", "30d", "90d"] as const;

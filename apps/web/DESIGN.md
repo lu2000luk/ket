@@ -414,7 +414,8 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
   details; pass `className=""` inside a widget), `NoAccess`, `NotFound`.
 - `components/kpi.tsx`: `KpiStrip`, `KpiCard` (icon, value, delta pill vs previous period, fluid sparkline,
   selectable), `Delta`; `charts/sparkline.tsx` `Sparkline` (`fill`, `fluid`).
-- `components/filter-bar.tsx`: `FilterBar` (URL chips, Add filter, Clear all), `useUrlFilter`, `useUrlSearch`,
+- `components/filter-bar.tsx`: `FilterBar` (URL chips, Add filter, Clear all; the search box goes first), `ToggleChip`
+  (an on/off filter such as Replayable or All logs, `aria-pressed`), `LiveButton` (streaming, pulse dot), `useUrlFilter`, `useUrlSearch`,
   `TimeRangePicker` / `useRange` / `rangeBounds` (window, previous window, bucket interval).
 - `components/charts/chart-frame.tsx`: `ChartFrame` (title, view as table, CSV, timezone, summary); `TimeSeries`
   draws horizontal gridlines only and the previous period dashed (`compare`); `palette.ts` is the fixed order.

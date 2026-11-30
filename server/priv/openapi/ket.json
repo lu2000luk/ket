@@ -75627,7 +75627,7 @@
     "/api/v1/environments/{env_id}/scripts/invocations": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's script handler invocations, newest first (default 50, at most 200 per page; pass `next`\nas `after`). Filters: script_id, version_id, deployment_id, hook, status (ok, error, timeout, rejected, shed,\ncircuit_open, killed, filtered, effect_rejected), trigger_id, user_id, captured (only replayable ones), from/to.\nEach row has the timing (wall_us, cpu_us, bridge_us), bridge call and effect counts, the error name, message\nand top frame, whether it was a cold load, the node and process, and ctx_ref when its ctx was captured for\nreplay with scripts.test. Filtered (prefilter false) invocations are one row per minute with the count in\neffects. Rows are kept 30 days.\n",
+        "description": "Lists the environment's script handler invocations, newest first (default 50, at most 200 per page; pass `next`\nas `after`). Filters: script_id, version_id, deployment_id, hook, status (ok, error, timeout, rejected, shed,\ncircuit_open, killed, filtered, effect_rejected), trigger_id, user_id, captured (only replayable ones), q (text\nin the hook or error, or the exact trigger id), min_wall_us (slow ones), from/to.\nEach row has the timing (wall_us, cpu_us, bridge_us), bridge call and effect counts, the error name, message\nand top frame, whether it was a cold load, the node and process, and ctx_ref when its ctx was captured for\nreplay with scripts.test. Filtered (prefilter false) invocations are one row per minute with the count in\neffects. Rows are kept 30 days.\n",
         "operationId": "script_invocations.list",
         "parameters": [
           {
@@ -75716,6 +75716,32 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only invocations that took at least this long (wall time, µs)",
+            "in": "query",
+            "name": "min_wall_us",
+            "required": false,
+            "schema": {
+              "description": "only invocations that took at least this long (wall time, µs)",
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "text in the hook, error name or message (any case), or the exact trigger id",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "text in the hook, error name or message (any case), or the exact trigger id",
+              "maxLength": 200,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }

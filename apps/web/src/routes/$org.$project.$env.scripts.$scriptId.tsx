@@ -1,9 +1,10 @@
 // /scripts/$scriptId layout (08 §2.5): one header for every sub-page (breadcrumb, name, what runs in this env,
 // pause / resume and delete) and the link tabs (editor, versions, deployments, invocations).
 import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
-import { MoreHorizontal, Pause, Play, Trash2 } from "lucide-react";
+import { Copy, MoreHorizontal, Pause, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { copy } from "@/components/git/shared";
 import { Page, PageHeader } from "@/components/page";
 import { AllCapsBadge, Mono, useBase } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
@@ -79,7 +80,9 @@ function ScriptLayout() {
         meta={
           s && (
             <>
-              <Mono className="text-muted-foreground">{s.slug}</Mono>
+              {s.slug !== slugOf(s.name ?? "") && (
+                <Mono className="text-muted-foreground">{s.slug}</Mono>
+              )}
               <Badge variant="outline">{s.runtime === "elixir" ? "Elixir" : "JS"}</Badge>
               {live ? (
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -92,7 +95,6 @@ function ScriptLayout() {
                     }
                   />
                   <AllCapsBadge caps={live.granted_caps} />
-                  <Mono>{live.version_id}</Mono>
                 </span>
               ) : (
                 <StatusBadge
@@ -106,6 +108,13 @@ function ScriptLayout() {
                   label={t("scripts.canary_at", { percent: bpToPercent(canary.rollout_bp) })}
                 />
               )}
+              <CopyIds
+                ids={[
+                  [t("scripts.script_id"), s.id],
+                  [t("scripts.live_version_id"), live?.version_id],
+                  [t("scripts.canary_version_id"), canary?.version_id],
+                ]}
+              />
             </>
           )
         }
@@ -192,5 +201,42 @@ function ScriptLayout() {
         </AlertDialogPopup>
       </AlertDialog>
     </Page>
+  );
+}
+
+/** The slug a name would get: the slug is only shown when it says something the name does not. */
+const slugOf = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** Ids stay out of the header: one copy button lists them, each item copies its id. */
+function CopyIds({ ids }: { ids: [string, string | undefined][] }) {
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="text-muted-foreground"
+            aria-label={t("scripts.copy_id")}
+          />
+        }
+      >
+        <Copy aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="start">
+        {ids.map(([label, id]) =>
+          id ? (
+            <MenuItem key={id} onClick={() => void copy(id)}>
+              {label}
+              <span className="ms-auto ps-4 font-mono text-mono text-muted-foreground">{id}</span>
+            </MenuItem>
+          ) : null,
+        )}
+      </MenuPopup>
+    </Menu>
   );
 }

@@ -83,6 +83,17 @@ defmodule Ket.Ops.ScriptInvocations.List do
         version_id: %Schema{type: :string, maxLength: 64, description: "`scv_` id"},
         deployment_id: %Schema{type: :string, maxLength: 64, description: "`dpl_` id"},
         hook: %Schema{type: :string, maxLength: 300, description: "exact hook id"},
+        q: %Schema{
+          type: :string,
+          maxLength: 200,
+          description:
+            "text in the hook, error name or message (any case), or the exact trigger id"
+        },
+        min_wall_us: %Schema{
+          type: :integer,
+          minimum: 0,
+          description: "only invocations that took at least this long (wall time, µs)"
+        },
         status: %Schema{
           type: :array,
           items: %Schema{type: :string, enum: Schemas.statuses()},
@@ -130,7 +141,8 @@ defmodule Ket.Ops.ScriptInvocations.List do
     description: """
     Lists the environment's script handler invocations, newest first (default 50, at most 200 per page; pass `next`
     as `after`). Filters: script_id, version_id, deployment_id, hook, status (ok, error, timeout, rejected, shed,
-    circuit_open, killed, filtered, effect_rejected), trigger_id, user_id, captured (only replayable ones), from/to.
+    circuit_open, killed, filtered, effect_rejected), trigger_id, user_id, captured (only replayable ones), q (text
+    in the hook or error, or the exact trigger id), min_wall_us (slow ones), from/to.
     Each row has the timing (wall_us, cpu_us, bridge_us), bridge call and effect counts, the error name, message
     and top frame, whether it was a cold load, the node and process, and ctx_ref when its ctx was captured for
     replay with scripts.test. Filtered (prefilter false) invocations are one row per minute with the count in
@@ -177,7 +189,7 @@ defmodule Ket.Ops.ScriptInvocations.List do
     filters =
       Map.take(
         Ket.Op.params(input),
-        ~w(script_id version_id deployment_id hook status trigger_id user_id captured from to limit after)a
+        ~w(script_id version_id deployment_id hook q min_wall_us status trigger_id user_id captured from to limit after)a
       )
 
     Read.invocations(opts[:target].env_id, filters, Schemas.opts(opts))

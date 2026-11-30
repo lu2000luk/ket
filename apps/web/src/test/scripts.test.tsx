@@ -401,6 +401,125 @@ describe("invocations", () => {
   });
 });
 
+describe("invocations: one view", () => {
+  const inv = (i: number) => ({
+    inv_id: `inv_${i}`,
+    ts: "2026-11-22T10:00:00Z",
+    hook: "crash.report",
+    status: "ok",
+    wall_us: 1500,
+  });
+
+  it("search, hook and duration chips filter the runs; All logs shows lines that open their run", async () => {
+    const calls: OpInput[] = [];
+    const logCalls: OpInput[] = [];
+    const a = api({
+      "script_handlers.list": () => ({
+        hooks: [
+          { hook: "crash.report", handlers: [{ script: "hello" }] },
+          { hook: "jobs.run:nightly", handlers: [{ script: "other" }] },
+        ],
+      }),
+      "script_invocations.list": (i) => {
+        calls.push(i);
+        return { invocations: [inv(1)], next: null };
+      },
+      "script_logs.query": (i) => {
+        logCalls.push(i);
+        return {
+          logs: [
+            { inv_id: "inv_1", seq: 1, level: "info", message: "sent", ts: "2026-11-22T10:00:00Z" },
+          ],
+          next: null,
+        };
+      },
+      "script_invocations.get": () => ({
+        invocation: inv(1),
+        logs: [{ seq: 1, level: "info", message: "sent" }],
+        spans: [],
+        capture: { ctx: { user: "u_ctx" }, output: { result: { delivered: "yes_result" } } },
+      }),
+    });
+    const { findByRole, findByText, getByRole, queryByRole, user } = renderRoute(
+      "/acme/app/production/scripts/hello/invocations?slow=1s&hook=crash.report",
+      { api: a },
+    );
+    await waitFor(() =>
+      expect(calls.at(-1)).toMatchObject({ min_wall_us: 1_000_000, hook: "crash.report" }),
+    );
+    expect(await findByText("Duration:")).toBeTruthy();
+    expect(await findByText("Over 1 s")).toBeTruthy();
+    await user.type(getByRole("searchbox", { name: "Search" }), "TypeErr");
+    await waitFor(() => expect(calls.at(-1)).toMatchObject({ q: "TypeErr" }));
+    expect(await findByRole("button", { name: /Open invocation inv_1/ })).toBeTruthy();
+
+    // All logs is a toggle in the same bar: run-only chips go, log lines come with their run
+    await user.click(getByRole("button", { name: "All logs" }));
+    await waitFor(() =>
+      expect(logCalls.at(-1)).toMatchObject({ script_id: "scr_1", q: "TypeErr" }),
+    );
+    expect(queryByRole("button", { name: "Replayable" })).toBeNull();
+    expect(await findByText("sent")).toBeTruthy();
+    // a line opens its run's drawer: ctx and result of the capture
+    await user.click(getByRole("button", { name: "inv_1" }));
+    expect(await findByText(/u_ctx/)).toBeTruthy();
+    expect(await findByText(/yes_result/)).toBeTruthy();
+  });
+
+  it("Live is a pressed streaming button", async () => {
+    const a = api({
+      "script_handlers.list": () => ({ hooks: [] }),
+      "script_invocations.list": () => ({ invocations: [inv(1)], next: null }),
+    });
+    const { findByRole, user } = renderRoute("/acme/app/production/scripts/hello/invocations", {
+      api: a,
+    });
+    const live = await findByRole("button", { name: "Live" });
+    expect(live.getAttribute("aria-pressed")).toBe("false");
+    await user.click(live);
+    expect(live.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("the empty list offers what fits: a test run when live, a deploy when not", async () => {
+    const ops = {
+      "script_handlers.list": () => ({ hooks: [] }),
+      "script_invocations.list": () => ({ invocations: [], next: null }),
+    };
+    const live = renderRoute("/acme/app/production/scripts/hello/invocations", { api: api(ops) });
+    expect(await live.findByText("No runs yet")).toBeTruthy();
+    expect(live.getByRole("link", { name: "Run a test" }).getAttribute("href")).toBe(
+      "/acme/app/production/scripts/hello",
+    );
+    expect(live.getByRole("link", { name: "Open scratchpad" })).toBeTruthy();
+    live.unmount();
+
+    const idle = renderRoute("/acme/app/staging/scripts/hello/invocations", { api: api(ops) });
+    expect(await idle.findByText("Not deployed in Staging")).toBeTruthy();
+    expect((await idle.findByRole("link", { name: "Deploy" })).getAttribute("href")).toContain(
+      "deploy=true",
+    );
+    expect(idle.queryByText("No runs yet")).toBeNull();
+  });
+
+  it("the header shows the slug only when it differs from the name, ids behind Copy ID", async () => {
+    const a = api({
+      "script_handlers.list": () => ({ hooks: [] }),
+      "script_invocations.list": () => ({ invocations: [], next: null }),
+    });
+    const { findByRole, findByText, queryByText, user } = renderRoute(
+      "/acme/app/production/scripts/hello/invocations",
+      { api: a },
+    );
+    expect(await findByText("No runs yet")).toBeTruthy();
+    // name "Hello", slug "hello": nothing new to say; the version id is not in the header either
+    expect(queryByText("hello")).toBeNull();
+    expect(queryByText("scv_1")).toBeNull();
+    await user.click(await findByRole("button", { name: "Copy ID" }));
+    expect(await findByRole("menuitem", { name: /Live version ID\s*scv_1/ })).toBeTruthy();
+    expect(await findByRole("menuitem", { name: /Script ID\s*scr_1/ })).toBeTruthy();
+  });
+});
+
 describe('capabilities("all") (R-26)', () => {
   const ALL = { all: true };
   const LABEL = "all capabilities (current and future)";
@@ -737,7 +856,7 @@ describe("review fixes (#101)", () => {
     expect(getByRole("button", { name: "Roll back canary" })).toBeTruthy();
   });
 
-  it("flipping 'Replayable only' starts again from the first page", async () => {
+  it("flipping 'Replayable' starts again from the first page", async () => {
     const calls: OpInput[] = [];
     const a = api({
       "script_invocations.list": (i) => {
@@ -754,7 +873,7 @@ describe("review fixes (#101)", () => {
     );
     await user.click(await findByRole("button", { name: "Next" }));
     await waitFor(() => expect(calls.some((c) => c.after === "cur_2")).toBe(true));
-    await user.click(getByRole("switch", { name: "Replayable only" }));
+    await user.click(getByRole("button", { name: "Replayable" }));
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ captured: true }));
     expect(calls.at(-1)?.after).toBeUndefined();
   });
