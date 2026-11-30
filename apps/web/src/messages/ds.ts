@@ -1,5 +1,8 @@
 // Strings of the design system building blocks and the shell (DESIGN.md, Milestone F).
 export const dsEn = {
+  "copy.copy": "Copy",
+  "copy.copy_what": "Copy {what}",
+  "copy.copied": "Copied",
   "json.copied": "Copied",
   "json.copy_all": "Copy {what}",
   "json.copy_failed": "Couldn't copy to the clipboard",

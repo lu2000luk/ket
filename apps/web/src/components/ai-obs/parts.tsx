@@ -8,6 +8,7 @@ import { type Range, rangeBounds, useRange } from "@/components/filter-bar";
 import { Panel } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import { JsonInspector, parseJsonish } from "@/components/ui/json-inspector";
 import {
   Sheet,
@@ -80,8 +81,18 @@ export function Ago({ iso, className }: { iso: string | null | undefined; classN
   );
 }
 
-/** A mono id that truncates, with the full value on hover. */
-export function Mono({ children, className }: { children: ReactNode; className?: string }) {
+/** A mono id that truncates, with the full value on hover and a copy button (`copy={false}` for display-only text). */
+export function Mono({
+  children,
+  className,
+  copy = true,
+}: {
+  children: ReactNode;
+  className?: string;
+  copy?: boolean;
+}) {
+  if (copy && typeof children === "string")
+    return <CopyValue value={children} className={className} />;
   return (
     <span
       className={cn("truncate font-mono text-mono", className)}
@@ -99,7 +110,11 @@ export function Facts({ items, className }: { items: Fact[]; className?: string 
   return (
     <dl className={cn("flex flex-col divide-y", className)}>
       {items.map(([label, value]) => (
-        <div key={label} className="flex min-w-0 items-center justify-between gap-4 py-2">
+        <div
+          key={label}
+          className="flex min-w-0 items-center justify-between gap-4 py-2"
+          data-copy-row
+        >
           <dt className="shrink-0 text-meta text-muted-foreground">{label}</dt>
           <dd className="flex min-w-0 items-center justify-end gap-1 text-end text-body tabular-nums">
             {value ?? <span className="text-muted-foreground">—</span>}

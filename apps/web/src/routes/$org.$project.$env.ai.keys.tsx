@@ -83,7 +83,7 @@ function KeysPage() {
       cell: (k) => (
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{k.name}</span>
-          <Mono className="text-muted-foreground">{`${k.display_prefix}…`}</Mono>
+          <Mono className="text-muted-foreground" copy={false}>{`${k.display_prefix}…`}</Mono>
         </div>
       ),
     },

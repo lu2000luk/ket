@@ -15,6 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CopyValue } from "@/components/ui/copy-value";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { JsonInspector, JsonText } from "@/components/ui/json-inspector";
 import {
@@ -111,10 +112,27 @@ export const Ago = ({ at, className }: { at?: string | null; className?: string 
     <span className="text-muted-foreground">—</span>
   );
 
-/** An id, key or hash in mono 12, truncated with the full value on hover. */
-export function Mono({ children, className }: { children?: ReactNode; className?: string }) {
+/**
+ * An id, key or hash in mono 12, truncated with the full value on hover, plus a copy button (`copy`: false for
+ * display-only text, or the full value when the text is shortened, e.g. a short SHA).
+ */
+export function Mono({
+  children,
+  className,
+  copy = true,
+}: {
+  children?: ReactNode;
+  className?: string;
+  copy?: boolean | string;
+}) {
   if (children === undefined || children === null || children === "")
     return <span className="text-muted-foreground">—</span>;
+  if (copy !== false && typeof children === "string")
+    return (
+      <CopyValue value={typeof copy === "string" ? copy : children} className={className}>
+        {children}
+      </CopyValue>
+    );
   return (
     <code
       title={typeof children === "string" ? children : undefined}
@@ -132,7 +150,7 @@ export function Facts({ children, className }: { children: ReactNode; className?
 
 export function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 px-4 py-3">
+    <div className="flex min-w-0 flex-col gap-1 px-4 py-3" data-copy-row>
       <dt className="text-meta text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words text-body">{children}</dd>
     </div>

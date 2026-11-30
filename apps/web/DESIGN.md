@@ -198,6 +198,11 @@ this density).
 - **Lists → detail:** row click opens a right-hand drawer for quick look; entities also have a full page
   (`DetailLayout`: main column + a sticky 320 facts sidebar that moves above the content below 1024; facts as
   `FactsList` label/value rows, label 12 muted, value 13 regular, 28 high, no divider per row, mono only for ids).
+- **Copyable values:** every value people paste elsewhere (ids, slugs, keys, URLs, SHAs, request/trace ids) is a
+  `CopyValue` (components/ui/copy-value.tsx): the copy icon shows on hover of the value, its facts row
+  (`data-copy-row`) or its table cell, and on keyboard focus; tooltip "Copy", then a check and "Copied" (announced).
+  Every `Mono` copies by default; pass `copy={false}` for display-only mono text or inside a link/button, and
+  `copy={fullValue}` when the text is shortened (a short SHA).
 - **Builders** (insight, SQL, script test): `BuilderLayout`, a 360 config column that scrolls on its own and a sticky
   result; below 1024 the result goes first. Config rows are inline (`A [event ▾] [Total count ▾] [+ filter] [⋯]`, 32
   high); nested groups use a gray-200 fill or a hairline divider, never another bordered card. Inline edit for single values, a sheet for entities with > 3 fields, a modal

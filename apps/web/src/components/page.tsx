@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -338,7 +339,7 @@ export function Facts({
     >
       {items.map(([k, v], i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: facts are positional
-        <div key={i} className="contents">
+        <div key={i} className="contents" data-copy-row>
           <dt className="truncate py-1.5 text-muted-foreground">{k}</dt>
           <dd className="min-w-0 break-words py-1.5 text-end">{v ?? "—"}</dd>
         </div>
@@ -411,8 +412,12 @@ export function FactsList({
       {title && <h3 className="font-semibold text-meta">{title}</h3>}
       <dl className="grid min-w-0 grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4">
         {facts.map((f, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: facts are positional
-          <div key={i} className="col-span-2 grid min-h-7 grid-cols-subgrid items-center">
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: facts are positional
+            key={i}
+            className="col-span-2 grid min-h-7 grid-cols-subgrid items-center"
+            data-copy-row
+          >
             <dt className="truncate text-meta text-muted-foreground">{f.label}</dt>
             <dd
               className={cn(
@@ -420,7 +425,14 @@ export function FactsList({
                 f.mono ? "font-mono text-mono" : "text-body",
               )}
             >
-              {f.value}
+              {f.mono && typeof f.value === "string" && f.value !== "" ? (
+                <CopyValue
+                  value={f.value}
+                  label={typeof f.label === "string" ? f.label : undefined}
+                />
+              ) : (
+                f.value
+              )}
             </dd>
           </div>
         ))}

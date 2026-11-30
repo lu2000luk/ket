@@ -624,7 +624,7 @@ function Evaluators({ create, setCreate }: CreateProps) {
     {
       id: "config",
       header: t("aio.config"),
-      cell: (e) => <Mono>{configSummary(e)}</Mono>,
+      cell: (e) => <Mono copy={false}>{configSummary(e)}</Mono>,
       title: configSummary,
     },
     {

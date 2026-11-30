@@ -32,6 +32,7 @@ export function Tip({
   sideOffset,
   align,
   disabled,
+  closeOnClick,
   children,
 }: {
   label: ReactNode;
@@ -40,13 +41,20 @@ export function Tip({
   sideOffset?: number;
   align?: TooltipPrimitive.Positioner.Props["align"];
   disabled?: boolean;
+  /** false keeps it open on click, e.g. to show "Copied" */
+  closeOnClick?: boolean;
   children: ReactElement;
 }): React.ReactElement {
   const delay = useContext(TipDelay);
   const keys = shortcut && (actionOf(shortcut) ? shortcutText(shortcut) : shortcut);
   return (
     <TooltipPrimitive.Root disabled={disabled}>
-      <TooltipPrimitive.Trigger data-slot="tooltip-trigger" delay={delay} render={children} />
+      <TooltipPrimitive.Trigger
+        data-slot="tooltip-trigger"
+        delay={delay}
+        closeOnClick={closeOnClick}
+        render={children}
+      />
       <TooltipPopup side={side} sideOffset={sideOffset} align={align}>
         <span className="flex items-center gap-2">
           {label}

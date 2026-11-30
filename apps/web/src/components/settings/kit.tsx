@@ -35,6 +35,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import { DialogClose, DialogFooter, DialogPanel } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -184,9 +185,15 @@ export function Facts({
     >
       {items.map(([k, v, mono], i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: positional facts
-        <div key={i} className="contents">
+        <div key={i} className="contents" data-copy-row>
           <dt className="text-muted-foreground">{k}</dt>
-          <dd className={cn("min-w-0 break-words", mono && "font-mono text-mono")}>{v ?? "—"}</dd>
+          <dd className={cn("min-w-0 break-words", mono && "font-mono text-mono")}>
+            {mono && (typeof v === "string" || typeof v === "number") && v !== "" ? (
+              <CopyValue value={String(v)} label={typeof k === "string" ? k : undefined} />
+            ) : (
+              (v ?? "—")
+            )}
+          </dd>
         </div>
       ))}
     </dl>

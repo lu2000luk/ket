@@ -11,6 +11,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
   DialogClose,
@@ -51,7 +52,7 @@ function PromptsPage() {
       header: t("aio.prompt"),
       cell: (p) => (
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate font-mono text-mono">{p.slug}</span>
+          <CopyValue value={p.slug} />
           {p.description && (
             <span className="truncate font-normal text-meta text-muted-foreground">
               {p.description}

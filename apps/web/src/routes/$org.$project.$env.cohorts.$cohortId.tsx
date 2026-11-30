@@ -28,6 +28,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Ago } from "@/components/time";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
@@ -188,12 +189,7 @@ function CohortPage() {
                       ] as [string, string][])
                     : []),
                   [t("cohorts.updated"), c.updated_at && <Ago iso={c.updated_at} />],
-                  [
-                    t("cohort.id"),
-                    <span key="id" className="font-mono text-mono">
-                      {c.id}
-                    </span>,
-                  ],
+                  [t("cohort.id"), <CopyValue key="id" value={c.id} label={t("cohort.id")} />],
                 ]}
               />
             </SidePanel>

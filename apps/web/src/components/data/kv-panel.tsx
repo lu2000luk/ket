@@ -7,6 +7,7 @@ import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { EmptyState, QueryError } from "@/components/states";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
   DialogClose,
@@ -56,7 +57,7 @@ export function KvPanel({
     {
       id: "key",
       header: t("kv.key"),
-      cell: (e) => <span className="font-mono text-mono">{e.key}</span>,
+      cell: (e) => <CopyValue value={e.key} />,
       title: (e) => e.key,
       className: "w-auto max-w-64",
     },

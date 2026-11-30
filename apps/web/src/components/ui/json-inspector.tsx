@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { writeClipboard } from "@/components/ui/copy-value";
 import { MenuItem, MenuShortcut } from "@/components/ui/menu";
 import { shortcutText } from "@/lib/actions";
 import { t } from "@/lib/i18n";
@@ -65,10 +66,6 @@ export function parseJsonish(v: unknown): unknown {
   }
 }
 
-/** Writes to the clipboard; fails (toasts) where there is none, e.g. a self-host served over plain http. */
-function writeClipboard(text: string): Promise<void> {
-  return navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard"));
-}
 
 function copy(text: string) {
   void writeClipboard(text).then(

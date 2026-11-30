@@ -20,6 +20,7 @@ import {
 import { PageSkeleton, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import {
   Progress,
   ProgressIndicator,
@@ -129,7 +130,12 @@ function Detail({ r }: { r: Request }) {
       title={
         <span className="flex flex-wrap items-baseline gap-x-2">
           {t(`dsr.title.${r.type}` as MessageKey)}
-          <span className="font-mono font-normal text-body text-muted-foreground">{r.id}</span>
+          {r.id && (
+            <CopyValue
+              value={r.id}
+              textClassName="font-mono font-normal text-body text-muted-foreground"
+            />
+          )}
         </span>
       }
       breadcrumb={[

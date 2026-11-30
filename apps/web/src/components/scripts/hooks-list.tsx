@@ -10,6 +10,7 @@ import { Section } from "@/components/page";
 import { EnvLink, useBase, useScope } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
   DialogClose,
@@ -205,7 +206,7 @@ export function HooksList() {
       id: "hook",
       header: t("hooks.hook"),
       title: (r) => r.id,
-      cell: (r) => <span className="font-mono text-mono">{r.id}</span>,
+      cell: (r) => <CopyValue value={r.id} />,
     },
     {
       id: "type",

@@ -22,6 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
   DialogDescription,
@@ -1183,11 +1184,15 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
       </fieldset>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 rounded-xl border bg-muted/30 p-3 text-body">
         <dt className="text-muted-foreground">{t("keys.id")}</dt>
-        <dd className="font-mono">{k.id}</dd>
+        <dd className="min-w-0">
+          <CopyValue value={k.id} label={t("keys.id")} />
+        </dd>
         {k.family_id && (
           <>
             <dt className="text-muted-foreground">{t("keys.family")}</dt>
-            <dd className="font-mono">{k.family_id}</dd>
+            <dd className="min-w-0">
+              <CopyValue value={k.family_id} label={t("keys.family")} />
+            </dd>
           </>
         )}
         {k.rotated_from && (
@@ -1395,9 +1400,10 @@ function AuditPanel({ k }: { k: ApiKey }) {
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-mono font-normal">{e.op}</span>
           {e.resource_id && (
-            <span className="truncate font-mono font-normal text-meta text-muted-foreground">
-              {e.resource_id}
-            </span>
+            <CopyValue
+              value={e.resource_id}
+              textClassName="font-mono font-normal text-meta text-muted-foreground"
+            />
           )}
         </span>
       ),
@@ -1409,7 +1415,7 @@ function AuditPanel({ k }: { k: ApiKey }) {
       cell: (e) => (
         <span className="flex min-w-0 flex-col">
           <span>{e.actor_kind}</span>
-          <span className="truncate font-mono text-meta text-muted-foreground">{e.actor_id}</span>
+          <CopyValue value={e.actor_id} textClassName="font-mono text-meta text-muted-foreground" />
         </span>
       ),
     },
@@ -1422,7 +1428,8 @@ function AuditPanel({ k }: { k: ApiKey }) {
     {
       id: "request",
       header: t("keys.request"),
-      cell: (e) => <span className="font-mono">{e.request_id ?? "—"}</span>,
+      cell: (e) =>
+        e.request_id ? <CopyValue value={e.request_id} textClassName="font-mono" /> : "—",
     },
   ];
   return (
