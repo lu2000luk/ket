@@ -48,6 +48,12 @@ function Frame({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // the dialog focuses itself; `inert` stops that, and where inert is missing focus goes back to
+    // whatever had it at that moment (not what had it when the preview started: the user moves on)
+    const bounce = (ev: FocusEvent) => {
+      if (ev.relatedTarget instanceof HTMLElement) ev.relatedTarget.focus();
+    };
+    el.addEventListener("focusin", bounce);
     let cleanup = () => {};
     let gone = false;
     const timer = setTimeout(() => {
@@ -82,19 +88,19 @@ function Frame({
           { config: async () => cfg, send: async () => ({ id: null, duplicate: false }) },
           { container: el, trigger: true, look, colorScheme: scheme, locale },
         );
-        if (open) {
-          // the dialog focuses itself; `inert` stops that, and where inert is missing focus goes back
-          const prev = document.activeElement;
-          void w.open(widget === "crash" ? { mode: "crash" } : {}).then(() => {
-            if (prev instanceof HTMLElement && document.activeElement !== prev) prev.focus();
-          });
-        }
-        cleanup = () => w.destroy();
+        if (open) void w.open(widget === "crash" ? { mode: "crash" } : {});
+        cleanup = () => {
+          // closing gives focus back to what had it at open(): keep it where the user is now
+          const now = document.activeElement;
+          w.destroy();
+          if (now instanceof HTMLElement && document.activeElement !== now) now.focus();
+        };
       });
     }, 80);
     return () => {
       gone = true;
       clearTimeout(timer);
+      el.removeEventListener("focusin", bounce);
       cleanup();
     };
   }, [key]);

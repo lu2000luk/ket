@@ -47,7 +47,7 @@ export function IconPicker({
       </PopoverTrigger>
       <PopoverPopup className="w-72" align="start">
         <div className="flex flex-col gap-3">
-          <div role="group" aria-label={label} className="grid grid-cols-8 gap-1">
+          <fieldset aria-label={label} className="grid grid-cols-8 gap-1">
             {ICONS.map((e) => (
               <button
                 key={e}
@@ -60,7 +60,7 @@ export function IconPicker({
                 {e}
               </button>
             ))}
-          </div>
+          </fieldset>
           <form
             className="flex gap-2"
             onSubmit={(e) => {
