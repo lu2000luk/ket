@@ -350,7 +350,7 @@ function RailSection({
               className={cn(nested && "ps-[29px]", current === item.to && "font-medium")}
               aria-current={current === item.to ? "page" : undefined}
             >
-              {!nested && <item.icon aria-hidden />}
+              <item.icon aria-hidden />
               {t(item.label)}
               {item.key && <MenuShortcut>{shortcutText(`go:${item.to}`)}</MenuShortcut>}
             </MenuLinkItem>
@@ -501,7 +501,7 @@ export function NavLink({
         rail && "size-8 flex-none justify-center px-0",
       )}
     >
-      {!nested && icon}
+      {icon}
       <span className={cn("min-w-0 flex-1 truncate", rail && "sr-only")}>{children}</span>
       {count != null && !rail && (
         <span className="shrink-0 text-micro text-muted-foreground tabular-nums group-hover/row:invisible">

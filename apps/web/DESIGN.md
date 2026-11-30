@@ -152,8 +152,8 @@ this density).
     stroke). Labels 13/500 on every row: inactive `sidebar-foreground` (muted), active and hover `foreground` on
     `sidebar-accent`; the icon always takes its label's color. Sidebar icons draw 1.75px (a `LucideProvider` around
     the sidebar; menus opened from it reset to the global 1.5). No accent bar, no colored icons; an optional
-    right-aligned count (`NavLink count`). One nested level at most (`children`), indented to the parent's label (29),
-    no icon, no guide lines. The current item is the longest matching path, so a nested item is current without its
+    right-aligned count (`NavLink count`). One nested level at most (`children`), indented so its icon sits under the parent's label (29),
+    with its own icon (owner 2026-11-30: a nested row without one reads as broken), no guide lines. The current item is the longest matching path, so a nested item is current without its
     parent.
   - *Section headers:* 28 high, 12/500 `muted-foreground` (foreground on hover), text starting where the row icons'
     strokes start (8 inside the row), a 12px chevron 6 after the text; 16 between sections (a group's `pb-4`).
