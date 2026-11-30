@@ -1,24 +1,24 @@
-// /scripts/$scriptId/invocations (08 §2.5, 03 §14): the invocation log (status, durations, CPU, errors) with URL-synced
-// status filter, hook search, replayable-only and a live tail; one invocation in a drawer (facts, logs, bridge-span
-// trace, captured ctx, replay); and the log search across invocations.
-import { createFileRoute } from "@tanstack/react-router";
-import { History, Radio, Search } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+// /scripts/$scriptId/invocations (08 §2.5, 03 §14): one view of the script's runs, after Vercel/Cloudflare/Axiom
+// log explorers. One filter bar (search, hook/status/duration chips, Replayable and All logs toggles, a Live
+// stream), the run list, and a drawer per run with its facts, error, logs, bridge calls, ctx, result and replay.
+// "All logs" swaps the list for the log lines across runs; each line opens its run.
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { History, Play, Rocket, Search, SquareTerminal } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { FilterBar, type FilterDef, useUrlFilter } from "@/components/filter-bar";
-import { Ago, Json, LogLines, Mono, StatusBadge } from "@/components/scripts/parts";
+import {
+  FilterBar,
+  type FilterDef,
+  LiveButton,
+  ToggleChip,
+  useUrlFilter,
+} from "@/components/filter-bar";
+import { Ago, Json, LogLines, Mono, StatusBadge, useBase } from "@/components/scripts/parts";
 import { Spans, TestResult } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -29,8 +29,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Tip } from "@/components/ui/tooltip";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { formatDateTime, t } from "@/lib/i18n";
@@ -53,50 +51,57 @@ const STATUSES = [
   "effect_rejected",
 ] as const;
 
+/** Duration chip values → `min_wall_us` and the label's duration. */
+const SLOW: Record<string, [number, string]> = {
+  "100ms": [100_000, "100 ms"],
+  "1s": [1_000_000, "1 s"],
+  "5s": [5_000_000, "5 s"],
+};
+const LEVELS = ["debug", "info", "warn", "error"];
+
 type Row = Out<"script_invocations.list">["invocations"][number] & Record<string, unknown>;
 const errorText = (r: Row) =>
   r.error ? String((r.error as { message?: string }).message ?? "") : "";
 
-function Invocations() {
-  return (
-    <Tabs defaultValue="invocations" className="flex flex-col gap-4">
-      <TabsList className="w-fit">
-        <TabsTab value="invocations">{t("invocations.title")}</TabsTab>
-        <TabsTab value="logs">{t("invocations.logs")}</TabsTab>
-      </TabsList>
-      <TabsPanel value="invocations">
-        <InvocationList />
-      </TabsPanel>
-      <TabsPanel value="logs">
-        <LogSearch />
-      </TabsPanel>
-    </Tabs>
-  );
+/** The search box's text, applied 300 ms after typing stops (600 req/min budget, 08 §3). */
+function useDebounced(text: string) {
+  const [value, setValue] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setValue(text.trim()), 300);
+    return () => clearTimeout(id);
+  }, [text]);
+  return value;
 }
 
-function InvocationList() {
+function Invocations() {
   const { env } = Route.useRouteContext();
   const script = useScript();
+  const [show, setShow] = useUrlFilter("show");
+  const [replayable, setReplayable] = useUrlFilter("replayable");
   const [status] = useUrlFilter("status");
-  const [hookText, setHookText] = useState("");
-  const [hook, setHook] = useState("");
-  const [captured, setCaptured] = useState(false);
+  const [hook] = useUrlFilter("hook");
+  const [slow] = useUrlFilter("slow");
+  const [level] = useUrlFilter("level");
+  const logsView = show === "logs";
+  const [text, setText] = useState("");
+  const q = useDebounced(text);
   const [live, setLive] = useState(false);
   const [cursors, setCursors] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const after = cursors.at(-1);
-  // the hook filter queries 300 ms after typing stops, not per keystroke (600 req/min budget, 08 §3)
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setHook(hookText.trim());
-      setCursors([]);
-    }, 300);
-    return () => clearTimeout(id);
-  }, [hookText]);
-  // a new status filter starts again from the first page
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the filter only
-  useEffect(() => setCursors([]), [status]);
-  const q = useOpQuery<Out<"script_invocations.list">>(
+  const filterKey = [show, replayable, status, hook, slow, level, q].join("|");
+  // any filter change starts again from the first page
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the filters only
+  useEffect(() => setCursors([]), [filterKey]);
+
+  // the hooks this script handles here, for the Hook chip (rows add any older hook still in the log)
+  const handlers = useOpQuery<{ hooks?: { hook: string; handlers?: { script?: string }[] }[] }>(
+    "script_handlers.list",
+    { env_id: env.id },
+    { enabled: !logsView },
+  );
+
+  const runs = useOpQuery<Out<"script_invocations.list">>(
     "script_invocations.list",
     {
       env_id: env.id,
@@ -104,40 +109,222 @@ function InvocationList() {
       limit: 50,
       ...(status ? { status: [status] } : {}),
       ...(hook ? { hook } : {}),
-      ...(captured ? { captured: true } : {}),
+      ...(slow && SLOW[slow] ? { min_wall_us: SLOW[slow][0] } : {}),
+      ...(q ? { q } : {}),
+      ...(replayable ? { captured: true } : {}),
       ...(after ? { after } : {}),
     },
     {
-      enabled: !!script.data?.id,
+      enabled: !!script.data?.id && !logsView,
       staleTime: 0,
-      // shortcut: the live tail polls the list every 2 s; switch to the `tail:<env>:invocations` channel (08 §2.7)
+      // shortcut: the live stream polls every 2 s; switch to the `tail:<env>:invocations` channel (08 §2.7)
       // once /socket exists
       refetchInterval: live && !after ? 2000 : false,
     },
   );
-
-  const filters: FilterDef[] = [
+  const logs = useOpQuery<Out<"script_logs.query">>(
+    "script_logs.query",
     {
-      key: "status",
-      label: t("invocations.status"),
-      options: STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, " ") })),
+      env_id: env.id,
+      script_id: script.data?.id,
+      spans: false,
+      limit: 200,
+      ...(level ? { level } : {}),
+      ...(q ? { q } : {}),
+      ...(after ? { after } : {}),
     },
-  ];
-  const rows = q.data?.invocations as Row[] | undefined;
-  const filtered = !!(status || hook || captured);
+    {
+      enabled: !!script.data?.id && logsView,
+      staleTime: 0,
+      refetchInterval: live && !after ? 2000 : false,
+    },
+  );
 
-  const columns: Column<Row>[] = [
+  const rows = runs.data?.invocations as Row[] | undefined;
+  const slug = script.data?.slug;
+  const hooks = [
+    ...new Set([
+      ...(handlers.data?.hooks ?? [])
+        .filter((h) => h.handlers?.some((x) => x.script === slug))
+        .map((h) => h.hook),
+      ...(rows ?? []).map((r) => r.hook ?? ""),
+      ...(hook ? [hook] : []),
+    ]),
+  ]
+    .filter(Boolean)
+    .sort();
+
+  const filters: FilterDef[] = logsView
+    ? [{ key: "level", label: t("invocations.level"), options: LEVELS.map(opt) }]
+    : [
+        ...(hooks.length > 0
+          ? [{ key: "hook", label: t("invocations.hook"), options: hooks.map(opt) }]
+          : []),
+        {
+          key: "status",
+          label: t("invocations.status"),
+          options: STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, " ") })),
+        },
+        {
+          key: "slow",
+          label: t("invocations.wall"),
+          options: Object.entries(SLOW).map(([k, [, d]]) => ({
+            value: k,
+            label: t("invocations.slower_than", { d }),
+          })),
+        },
+      ];
+  const filtered = logsView ? !!(level || q) : !!(status || hook || slow || replayable || q);
+  const next = logsView ? logs.data?.next : runs.data?.next;
+
+  const toolbar = (
+    <FilterBar filters={filters} end={<LiveButton live={live} onChange={setLive} />}>
+      <div className="relative order-first w-full sm:w-64">
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute start-2.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground"
+        />
+        <Input
+          size="sm"
+          type="search"
+          aria-label={t("invocations.search")}
+          className="ps-7"
+          value={text}
+          maxLength={200}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t(logsView ? "invocations.search_logs" : "invocations.search_runs")}
+        />
+      </div>
+      {!logsView && (
+        <ToggleChip
+          pressed={!!replayable}
+          onPressedChange={(v) => setReplayable(v ? "1" : undefined)}
+        >
+          <History aria-hidden />
+          {t("invocations.replayable_chip")}
+        </ToggleChip>
+      )}
+      <ToggleChip pressed={logsView} onPressedChange={(v) => setShow(v ? "logs" : undefined)}>
+        {t("invocations.all_logs")}
+      </ToggleChip>
+    </FilterBar>
+  );
+
+  const pager = (cursors.length > 0 || next) && (
+    <div className="flex justify-end gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={cursors.length === 0}
+        onClick={() => setCursors((c) => c.slice(0, -1))}
+      >
+        {t("common.previous")}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={!next}
+        onClick={() => next && setCursors((c) => [...c, next])}
+      >
+        {t(logsView ? "invocations.older_logs" : "common.next")}
+      </Button>
+    </div>
+  );
+
+  const at = rows?.findIndex((r) => r.inv_id === open) ?? -1;
+  const step = (d: number) => {
+    const r = rows?.[at + d];
+    if (r?.inv_id) setOpen(r.inv_id);
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {logsView ? (
+        <div className="flex flex-col gap-2">
+          {toolbar}
+          {logs.isError ? (
+            <QueryError error={logs.error} retry={() => logs.refetch()} className="" />
+          ) : !logs.data ? (
+            <Skeleton className="h-64 w-full" />
+          ) : logs.data.logs.length === 0 ? (
+            <div className="rounded-xl border bg-card">
+              <EmptyState
+                variant={filtered ? "no-results" : "first-run"}
+                title={t(filtered ? "invocations.no_logs_match" : "invocations.no_logs")}
+              />
+            </div>
+          ) : (
+            <LogLines
+              label={t("invocations.logs")}
+              className="max-h-[65vh]"
+              lines={logs.data.logs.map((l) => ({
+                key: `${l.inv_id}-${l.seq}-${l.ts}`,
+                ts: l.ts,
+                level: l.level,
+                message: l.message,
+                meta: l.inv_id && (
+                  <button
+                    type="button"
+                    className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => setOpen(l.inv_id ?? null)}
+                  >
+                    {l.inv_id}
+                  </button>
+                ),
+              }))}
+            />
+          )}
+          {pager}
+        </div>
+      ) : runs.isError ? (
+        <>
+          {toolbar}
+          <QueryError error={runs.error} retry={() => runs.refetch()} className="" />
+        </>
+      ) : (
+        <DataGrid
+          id="script-invocations"
+          label={t("invocations.title")}
+          columns={columns(setOpen)}
+          rows={rows}
+          loading={!runs.data}
+          rowKey={(r) => r.inv_id ?? `${r.ts}`}
+          onOpen={(r) => setOpen(r.inv_id ?? null)}
+          toolbar={toolbar}
+          empty={filtered ? <NoMatch /> : <NoRuns />}
+          footer={pager}
+        />
+      )}
+      <Sheet open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
+        <SheetPopup size="lg">
+          {open && (
+            <InvocationDetail
+              invId={open}
+              onPrev={at > 0 ? () => step(-1) : undefined}
+              onNext={at >= 0 && rows && at < rows.length - 1 ? () => step(1) : undefined}
+            />
+          )}
+        </SheetPopup>
+      </Sheet>
+    </div>
+  );
+}
+
+const opt = (v: string) => ({ value: v, label: v });
+
+function columns(open: (id: string | null) => void): Column<Row>[] {
+  return [
     {
       id: "time",
       header: t("invocations.time"),
       // not the grid's flexible first column: the error column takes the free width instead
-      className: "w-36 min-w-28 max-w-none",
+      className: "w-36 min-w-32 max-w-none",
       cell: (r) => (
         <button
           type="button"
           className="whitespace-nowrap rounded-sm text-start underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           title={r.ts ? formatDateTime(r.ts) : undefined}
-          onClick={() => setOpen(r.inv_id ?? null)}
+          onClick={() => open(r.inv_id ?? null)}
         >
           {r.ts ? <Ago at={r.ts} /> : r.inv_id}
           <span className="sr-only"> {t("invocations.open", { id: r.inv_id ?? "" })}</span>
@@ -147,23 +334,24 @@ function InvocationList() {
     {
       id: "hook",
       header: t("invocations.hook"),
-      className: "w-48",
+      className: "w-56 min-w-44",
       title: (r) => r.hook ?? undefined,
       cell: (r) => <span className="font-mono text-mono">{r.hook}</span>,
     },
     {
       id: "status",
       header: t("invocations.status"),
-      className: "w-40",
+      className: "w-32 min-w-28",
       cell: (r) => (
         <span className="flex items-center gap-1.5">
           <StatusBadge status={r.status} />
           {r.ctx_ref && (
-            <Tip label={t("invocations.replayable")}>
-              <span className="inline-flex items-center gap-1 text-micro text-muted-foreground">
-                <History aria-hidden className="size-3" />
-                <span className="sr-only sm:not-sr-only">{t("invocations.replayable")}</span>
-              </span>
+            <Tip label={t("invocations.replayable_chip")}>
+              <History
+                role="img"
+                aria-label={t("invocations.replayable_chip")}
+                className="size-3.5 text-muted-foreground"
+              />
             </Tip>
           )}
         </span>
@@ -173,20 +361,20 @@ function InvocationList() {
       id: "wall",
       header: t("invocations.wall"),
       numeric: true,
-      className: "w-28",
+      className: "w-24 min-w-24",
       cell: (r) => formatUs(r.wall_us),
     },
     {
       id: "cpu",
       header: t("invocations.cpu"),
       numeric: true,
-      className: "w-24",
+      className: "w-24 min-w-20",
       cell: (r) => (typeof r.cpu_us === "number" ? formatUs(r.cpu_us) : "—"),
     },
     {
       id: "error",
       header: t("invocations.error"),
-      className: "w-full max-w-0",
+      className: "w-full min-w-48 max-w-0",
       title: (r) => errorText(r) || undefined,
       cell: (r) =>
         errorText(r) ? (
@@ -196,111 +384,74 @@ function InvocationList() {
         ),
     },
   ];
+}
 
+function NoMatch() {
+  return <EmptyState variant="no-results" title={t("invocations.empty")} />;
+}
+
+/** The unfiltered empty list: what to do next depends on whether the script runs in this env. */
+function NoRuns() {
+  const { project, env } = Route.useRouteContext();
+  const base = useBase();
+  const script = useScript();
+  const href = `${base}/scripts/${script.data?.slug ?? ""}`;
+  const deployed = script.data?.live?.some((d) => d.env_id === env.id);
+  if (!deployed)
+    return (
+      <EmptyState
+        title={t("invocations.not_deployed", { env: env.name })}
+        action={
+          can(project, "scripts:deploy") && (
+            <Button size="sm" render={<Link to={href as "/"} search={{ deploy: true } as never} />}>
+              <Rocket aria-hidden />
+              {t("editor.deploy")}
+            </Button>
+          )
+        }
+      />
+    );
   return (
-    <div className="flex flex-col gap-3">
-      {q.isError ? (
-        <QueryError error={q.error} retry={() => q.refetch()} className="" />
-      ) : (
-        <DataGrid
-          id="script-invocations"
-          label={t("invocations.title")}
-          columns={columns}
-          rows={rows}
-          loading={!q.data}
-          rowKey={(r) => r.inv_id ?? `${r.ts}`}
-          onOpen={(r) => setOpen(r.inv_id ?? null)}
-          toolbar={
-            <FilterBar
-              filters={filters}
-              end={
-                // biome-ignore lint/a11y/noLabelWithoutControl: the Switch renders the control inside the label
-                <label className="flex cursor-pointer items-center gap-2 text-body">
-                  <Switch checked={live} onCheckedChange={setLive} />
-                  <span className="flex items-center gap-1.5">
-                    <Radio
-                      aria-hidden
-                      className={live ? "size-3.5 text-success-foreground" : "size-3.5 opacity-60"}
-                    />
-                    {t("invocations.live")}
-                  </span>
-                </label>
-              }
-            >
-              <div className="relative w-full sm:w-56">
-                <Search
-                  aria-hidden
-                  className="pointer-events-none absolute start-2.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  size="sm"
-                  aria-label={t("invocations.hook")}
-                  className="ps-7 font-mono"
-                  value={hookText}
-                  onChange={(e) => setHookText(e.target.value)}
-                  placeholder="crash.report"
-                />
-              </div>
-              {/* biome-ignore lint/a11y/noLabelWithoutControl: the Switch renders the control inside the label */}
-              <label className="flex cursor-pointer items-center gap-2 text-body">
-                <Switch
-                  checked={captured}
-                  onCheckedChange={(v) => {
-                    setCaptured(v);
-                    setCursors([]);
-                  }}
-                />
-                {t("invocations.captured")}
-              </label>
-            </FilterBar>
-          }
-          empty={
-            <EmptyState
-              variant={filtered ? "no-results" : "first-run"}
-              title={t(filtered ? "invocations.empty" : "invocations.none_yet")}
-              description={t(filtered ? "invocations.empty_body" : "invocations.none_yet_body")}
-            />
-          }
-          footer={
-            (cursors.length > 0 || q.data?.next) && (
-              <div className="flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={cursors.length === 0}
-                  onClick={() => setCursors((c) => c.slice(0, -1))}
-                >
-                  {t("common.previous")}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!q.data?.next}
-                  onClick={() => q.data?.next && setCursors((c) => [...c, q.data.next as string])}
-                >
-                  {t("common.next")}
-                </Button>
-              </div>
-            )
-          }
-        />
-      )}
-      <InvocationSheet invId={open} onClose={() => setOpen(null)} />
-    </div>
+    <EmptyState
+      title={t("invocations.none_yet")}
+      action={
+        can(project, "scripts:write") && (
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant="outline" render={<Link to={href as "/"} />}>
+              <Play aria-hidden />
+              {t("invocations.run_test")}
+            </Button>
+            <Button size="sm" variant="ghost" render={<Link to={`${base}/scratchpad` as "/"} />}>
+              <SquareTerminal aria-hidden />
+              {t("invocations.open_scratchpad")}
+            </Button>
+          </div>
+        )
+      }
+    />
   );
 }
 
-function InvocationSheet({ invId, onClose }: { invId: string | null; onClose: () => void }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Sheet open={invId !== null} onOpenChange={(o) => !o && onClose()}>
-      <SheetPopup className="[--sheet-w:44rem]">
-        {invId && <InvocationDetail invId={invId} />}
-      </SheetPopup>
-    </Sheet>
+    <section aria-label={title} className="flex min-w-0 flex-col gap-2">
+      <h3 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
+        {title}
+      </h3>
+      {children}
+    </section>
   );
 }
 
-function InvocationDetail({ invId }: { invId: string }) {
+function InvocationDetail({
+  invId,
+  onPrev,
+  onNext,
+}: {
+  invId: string;
+  onPrev?: () => void;
+  onNext?: () => void;
+}) {
   const { project, env } = Route.useRouteContext();
   const q = useOpQuery<Out<"script_invocations.get">>("script_invocations.get", {
     env_id: env.id,
@@ -308,6 +459,10 @@ function InvocationDetail({ invId }: { invId: string }) {
   });
   const replay = useOpMutation<Out<"scripts.test">>("scripts.test");
   const inv = q.data?.invocation as (Row & Record<string, unknown>) | undefined;
+  const capture = q.data?.capture as
+    | { ctx?: unknown; output?: { result?: unknown } | null }
+    | null
+    | undefined;
   const facts: [string, ReactNode][] = inv
     ? [
         [t("invocations.time"), inv.ts ? formatDateTime(inv.ts) : "—"],
@@ -327,15 +482,15 @@ function InvocationDetail({ invId }: { invId: string }) {
 
   return (
     <>
-      <SheetHeader>
+      <SheetHeader onPrev={onPrev} onNext={onNext}>
         <SheetTitle className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="sr-only">{t("invocations.detail", { id: invId })}</span>
           <span aria-hidden className="truncate font-mono">
-            {invId}
+            {inv?.hook ?? invId}
           </span>
           {inv && <StatusBadge status={inv.status} />}
         </SheetTitle>
-        <SheetDescription className="font-mono">{inv?.hook ?? " "}</SheetDescription>
+        <SheetDescription className="truncate font-mono">{invId}</SheetDescription>
       </SheetHeader>
       <SheetBody className="flex flex-col gap-6">
         {q.isError ? (
@@ -355,9 +510,12 @@ function InvocationDetail({ invId }: { invId: string }) {
                 </div>
               ))}
             </dl>
-            {inv.error && <Json value={inv.error} className="border-destructive/40" />}
-            <section aria-label={t("invocations.logs")} className="flex flex-col gap-2">
-              <h3 className="text-section">{t("invocations.logs")}</h3>
+            {inv.error && (
+              <Section title={t("invocations.error")}>
+                <Json value={inv.error} className="border-destructive/40" />
+              </Section>
+            )}
+            <Section title={t("invocations.logs")}>
               {q.data.logs.length === 0 ? (
                 <p className="text-body text-muted-foreground">{t("invocations.no_logs")}</p>
               ) : (
@@ -372,15 +530,17 @@ function InvocationDetail({ invId }: { invId: string }) {
                   }))}
                 />
               )}
-            </section>
+            </Section>
             {q.data.spans.length > 0 && <Spans spans={q.data.spans} />}
-            {q.data.capture && (
-              <details className="text-body">
-                <summary className="w-fit cursor-pointer rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  {t("invocations.capture")}
-                </summary>
-                <Json value={q.data.capture} className="mt-2" />
-              </details>
+            {capture?.ctx !== undefined && (
+              <Section title={t("invocations.ctx")}>
+                <Json value={capture.ctx} />
+              </Section>
+            )}
+            {capture?.output?.result !== undefined && (
+              <Section title={t("invocations.result")}>
+                <Json value={capture.output.result} />
+              </Section>
             )}
             {replay.isError && (
               <p role="alert" className="text-body text-destructive-foreground">
@@ -388,10 +548,9 @@ function InvocationDetail({ invId }: { invId: string }) {
               </p>
             )}
             {replay.data && (
-              <section className="flex flex-col gap-2">
-                <h3 className="text-section">{t("invocations.replay_result")}</h3>
+              <Section title={t("invocations.replay_result")}>
                 <TestResult result={replay.data} />
-              </section>
+              </Section>
             )}
           </>
         )}
@@ -407,128 +566,5 @@ function InvocationDetail({ invId }: { invId: string }) {
         </SheetFooter>
       )}
     </>
-  );
-}
-
-const LEVELS = ["debug", "info", "warn", "error"];
-
-function LogSearch() {
-  const { env } = Route.useRouteContext();
-  const script = useScript();
-  const [level, setLevel] = useState("info");
-  const [text, setText] = useState("");
-  const [q, setQ] = useState("");
-  const [cursors, setCursors] = useState<string[]>([]);
-  const after = cursors.at(-1);
-  const logs = useOpQuery<Out<"script_logs.query">>(
-    "script_logs.query",
-    {
-      env_id: env.id,
-      script_id: script.data?.id,
-      level,
-      spans: false,
-      limit: 200,
-      ...(q ? { q } : {}),
-      ...(after ? { after } : {}),
-    },
-    { enabled: !!script.data?.id, staleTime: 0 },
-  );
-  return (
-    <div className="flex flex-col gap-3">
-      <form
-        className="flex flex-wrap items-center gap-2"
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          setQ(text.trim());
-          setCursors([]);
-        }}
-      >
-        <Select
-          items={LEVELS.map((l) => ({ value: l, label: l }))}
-          value={level}
-          onValueChange={(v) => {
-            setLevel(String(v ?? "info"));
-            setCursors([]);
-          }}
-        >
-          <SelectTrigger size="sm" aria-label={t("invocations.level")} className="w-36">
-            <span className="text-muted-foreground">{t("invocations.level_short")}</span>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectPopup>
-            {LEVELS.map((l) => (
-              <SelectItem key={l} value={l}>
-                {l}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-        <div className="relative w-full sm:w-80">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute start-2.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            size="sm"
-            type="search"
-            aria-label={t("invocations.search")}
-            placeholder={t("invocations.search_placeholder")}
-            className="ps-7"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={200}
-          />
-        </div>
-        <Button type="submit" size="sm" variant="outline">
-          {t("invocations.search")}
-        </Button>
-      </form>
-      {logs.isError ? (
-        <QueryError error={logs.error} retry={() => logs.refetch()} className="" />
-      ) : !logs.data ? (
-        <Skeleton className="h-64 w-full" />
-      ) : logs.data.logs.length === 0 ? (
-        <EmptyState
-          variant={q ? "no-results" : "first-run"}
-          title={t("invocations.no_logs")}
-          description={t(q ? "invocations.no_logs_match" : "invocations.no_logs_body")}
-        />
-      ) : (
-        <LogLines
-          label={t("invocations.logs")}
-          className="max-h-[65vh]"
-          lines={logs.data.logs.map((l) => ({
-            key: `${l.inv_id}-${l.seq}-${l.ts}`,
-            ts: l.ts,
-            level: l.level,
-            message: l.message,
-            meta: l.inv_id,
-          }))}
-        />
-      )}
-      {(cursors.length > 0 || logs.data?.next) && (
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={cursors.length === 0}
-            onClick={() => setCursors((c) => c.slice(0, -1))}
-          >
-            {t("common.previous")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!logs.data?.next}
-            onClick={() => {
-              const next = logs.data?.next;
-              if (next) setCursors((c) => [...c, next]);
-            }}
-          >
-            {t("invocations.older_logs")}
-          </Button>
-        </div>
-      )}
-    </div>
   );
 }

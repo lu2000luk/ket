@@ -81,8 +81,11 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/$org/$project/$env/scripts/$scriptId/")({
-  validateSearch: (s: Record<string, unknown>): { branch?: string } =>
-    typeof s.branch === "string" && s.branch ? { branch: s.branch } : {},
+  // `deploy` opens the deploy dialog (the invocations page's "Deploy" empty-state action)
+  validateSearch: (s: Record<string, unknown>): { branch?: string; deploy?: true } => ({
+    ...(typeof s.branch === "string" && s.branch ? { branch: s.branch } : {}),
+    ...(s.deploy === true || s.deploy === "true" ? { deploy: true as const } : {}),
+  }),
   component: EditorPage,
 });
 
@@ -274,7 +277,12 @@ function EditorPage() {
   const [active, setActive] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [saving, setSaving] = useState(false);
-  const [deploying, setDeploying] = useState(false);
+  const [deploying, setDeployingState] = useState(!!search.deploy);
+  const setDeploying = (open: boolean) => {
+    setDeployingState(open);
+    if (!open && search.deploy)
+      void navigate({ to: ".", replace: true, search: { ...search, deploy: undefined } as never });
+  };
   const [newFile, setNewFile] = useState<string | null>(null);
   const [newBranch, setNewBranch] = useState<string | null>(null);
   const [message, setMessage] = useState("");

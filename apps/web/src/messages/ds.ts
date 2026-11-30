@@ -4,6 +4,7 @@ export const dsEn = {
   "chart.timezone": "Times in {tz}",
   "filter.add": "Filter",
   "filter.clear_all": "Clear all",
+  "filter.live": "Live",
   "filter.remove_chip": "Remove filter {label}",
   "grid.columns": "Columns",
   "grid.comfortable": "Comfortable rows",

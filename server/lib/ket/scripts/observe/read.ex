@@ -27,7 +27,8 @@ defmodule Ket.Scripts.Observe.Read do
 
   @doc """
   Invocations of `env_id`, newest first. `filters`: `script_id`, `version_id`, `deployment_id`, `hook`, `status`
-  (list), `trigger_id`, `user_id`, `inv_id`, `captured` (only rows with a ctx snapshot), `from` / `to` (DateTime,
+  (list), `trigger_id`, `user_id`, `inv_id`, `captured` (only rows with a ctx snapshot), `q` (case-insensitive text
+  in the hook, error name or message, or the exact trigger id), `min_wall_us`, `from` / `to` (DateTime,
   `[from, to)`), `limit` (1..200, default 50), `after`. `{:ok, %{invocations, next}}`.
   """
   @spec invocations(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -296,6 +297,10 @@ defmodule Ket.Scripts.Observe.Read do
 
   # --- filters --------------------------------------------------------------------------------------------------
 
+  @q_clause "(positionCaseInsensitiveUTF8(hook, {q:String}) > 0 OR " <>
+              "positionCaseInsensitiveUTF8(error_name, {q:String}) > 0 OR " <>
+              "positionCaseInsensitiveUTF8(error_message, {q:String}) > 0 OR trigger_id = {q:String})"
+
   defp inv_filters(f) do
     [
       {:script_id, "script_id = {script:UUID}", "script", "scr"},
@@ -310,6 +315,8 @@ defmodule Ket.Scripts.Observe.Read do
         [
           {f[:hook], "hook = {hook:String}", "hook"},
           {f[:trigger_id], "trigger_id = {trigger:String}", "trigger"},
+          {blank(f[:q]), @q_clause, "q"},
+          {f[:min_wall_us], "wall_us >= {min_wall:UInt64}", "min_wall"},
           {f[:from] && ms(f[:from]), "ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')",
            "from"},
           {f[:to] && ms(f[:to]), "ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')", "to"}

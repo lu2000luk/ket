@@ -341,6 +341,63 @@ const invocationOps: Record<string, Fixture> = {
   },
 };
 
+const LOG_LINES = [
+  ["info", "sending welcome mail"],
+  ["debug", "template welcome rendered in 3 ms"],
+  ["warn", "connectors.mailer: retrying after 429"],
+  ["error", "TypeError: Cannot read properties of undefined (reading 'email')"],
+  ["info", "queued digest for 1,204 users"],
+];
+const invocationDetailOps: Record<string, Fixture> = {
+  ...invocationOps,
+  "script_logs.query": {
+    logs: Array.from({ length: 12 }, (_, i) => ({
+      inv_id: `inv_01hw4${String(i).padStart(2, "0")}k3m`,
+      seq: i,
+      ts: ago(i * 7 + 1),
+      level: LOG_LINES[i % 5][0],
+      message: LOG_LINES[i % 5][1],
+    })),
+    next: null,
+  },
+  "script_invocations.get": {
+    invocation: {
+      inv_id: "inv_01hw400k3m",
+      ts: ago(1),
+      hook: "events.trigger:signup",
+      status: "error",
+      wall_us: 17_020,
+      cpu_us: 7_900,
+      bridge_calls: 2,
+      bridge_us: 9_100,
+      version_id: "scv_01hw3k9x7d2",
+      node: "ket@app-1",
+      cold: true,
+      ctx_ref: "cap/inv_0.json",
+      error: {
+        name: "TypeError",
+        message: "Cannot read properties of undefined (reading 'email')",
+        frame: "at handler (index.ts:4:21)",
+      },
+    },
+    logs: [
+      { seq: 1, ts: ago(1), level: "info", message: "sending welcome mail" },
+      { seq: 2, ts: ago(1), level: "error", message: "user has no email" },
+    ],
+    spans: [
+      { op: "kv.get", start_offset_us: 200, dur_us: 1_100, status: "ok" },
+      { op: "connectors.mailer", start_offset_us: 1_500, dur_us: 8_000, status: "error" },
+    ],
+    capture: {
+      ctx: {
+        event: { name: "signup", user_id: "usr_42" },
+        user: { id: "usr_42", props: { plan: "pro" } },
+      },
+      output: { status: "error", result: null },
+    },
+  },
+};
+
 const gitOps: Record<string, Fixture> = {
   "git_repos.get": {
     default_branch: "main",
@@ -454,6 +511,50 @@ export const SCRIPT_SHOTS: Shot[] = [
     name: "invocations",
     route: route("/scripts/welcome-email/invocations"),
     ops: invocationOps,
+  },
+  {
+    area: "scripts",
+    name: "invocations-copy-id",
+    route: route("/scripts/welcome-email/invocations"),
+    ops: invocationOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Copy ID" }).click();
+      await page.getByRole("menu").waitFor();
+    },
+  },
+  {
+    area: "scripts",
+    name: "invocations-filtered",
+    route: route("/scripts/welcome-email/invocations?slow=1s&status=error&replayable=1"),
+    ops: invocationOps,
+  },
+  {
+    area: "scripts",
+    name: "invocations-logs",
+    route: route("/scripts/welcome-email/invocations?show=logs&level=info"),
+    ops: invocationDetailOps,
+  },
+  {
+    area: "scripts",
+    name: "invocations-detail",
+    route: route("/scripts/welcome-email/invocations"),
+    ops: invocationDetailOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: /Open invocation inv_01hw400k3m/ }).click();
+      await page.getByText("user has no email").waitFor();
+    },
+  },
+  {
+    area: "scripts",
+    name: "invocations-empty",
+    route: route("/scripts/welcome-email/invocations"),
+    ops: { ...invocationOps, "script_invocations.list": { invocations: [], next: null } },
+  },
+  {
+    area: "scripts",
+    name: "invocations-not-deployed",
+    route: "/acme/app/staging/scripts/welcome-email/invocations",
+    ops: { ...invocationOps, "script_invocations.list": { invocations: [], next: null } },
   },
   { area: "scripts", name: "scratchpad", route: "/acme/app/staging/scratchpad" },
   { area: "scripts", name: "git", route: route("/git"), ops: gitOps },
