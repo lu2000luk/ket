@@ -1247,6 +1247,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_GEOIP_AUTO_UPDATE` | `true` | monthly DB-IP Lite refresh (`Ket.Ingest.Jobs.RefreshGeoIP`, jobs node) of the files at the default paths; a custom path is never overwritten |
 | `KET_SCRIPTS_MAX_INFLIGHT` / `KET_SCRIPTS_MAX_ISOLATES_PER_PROC` / `KET_SCRIPTS_SANDBOX_PROCS` | 256 / 128 / 1 | 03 §3 |
 | `KET_SCRIPTS_ALLOW_HTTP` | `false` | allow plain `http://` egress from scripts (03 §5.5) |
+| `KET_SCRIPTS_GROUPING` / `KET_SCRIPTS_PREWARM` / `KET_SCRIPTS_PREWARM_MAX_ISOLATES` | `on` / `auto` / 64 | request script grouping kill switch (`off` wins over every setting); prewarming `on`, `off` or `auto` (on except with `KET_MEMORY_PROFILE=small`); isolates per workerd process that prewarming may load (17 §7.7, §8.5, R-36) |
 | `KET_SCRIPTS_WAL_HOOK_MAX_BYTES` / `KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` | 2 GiB / 3600 | hook WAL consumer budget (D16) |
 | `KET_PLUGINS_ENABLED` / `KET_PLUGINS_DIR` | `true` / — | Elixir hook modules loaded dynamically by admins (OD-08, 03 §13); `false` turns the feature off |
 | `KET_TSC_BIN` / `KET_ESBUILD_BIN` | bundled (`/opt/tsc/lib/tsc`, `esbuild` on `PATH`; elsewhere `tsc` / `esbuild` on `PATH`) | script build (03 §9.2); without tsc the advisory type-check is skipped with an info diagnostic |

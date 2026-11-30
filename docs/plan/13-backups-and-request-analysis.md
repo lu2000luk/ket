@@ -621,6 +621,7 @@ Stored in env settings under `request_traces` (instance settings for the instanc
 | `ai.attempts`, `ai.input_tokens`, `ai.output_tokens`, `ai.cost_micros`, `ai.ttft_ms` | number | |
 | `scripts.ids`, `scripts.hooks` | list | `scr_` ids and hook ids that ran on the request path |
 | `scripts.count`, `scripts.errors`, `scripts.max_ms` | number | |
+| `scripts.chain_id`, `scripts.grouped` | string, bool | the request's script chain id and whether it ran grouped (17 §7.5, R-36) |
 | `cache.hits` | list | names of caches that answered (`flags_snapshot`, `kex`, `vault`, `bundle`, `ai_response`, `shard_profile`) |
 | `trace.span_count`, `trace.error_count` | number | |
 
