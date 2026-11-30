@@ -311,6 +311,12 @@ this density).
 
 The form decides how the work is done (owner, Linear pass). Rules for every create/edit form and dialog:
 
+- **Create in place.** A picker that offers "New …" opens that form in a sheet or dialog over the current one and
+  selects the result where it was asked (`MetricSheet`, `CreateFlagDialog`, `AliasSheet` take `onCreated`); it never
+  navigates away, so the half-built form survives.
+- **Errors with an obvious fix carry the fix.** The server tags the error with `details.reason`; `components/error-fix.tsx`
+  maps the reason to a fix button and the screen passes the handler (`ErrorFix error fixes`). Messages are in user
+  words ("Rule 2 must split traffic…").
 - **Rare fields are hidden until set.** A field most people leave empty sits behind a `+ <label>` chip
   (`components/optional-field.tsx`: `OptionalFields` around `OptionalField label set`); the chip row comes last,
   opened fields stack above it, focused. `set` is true when the field has a value, and also when it is invalid, so

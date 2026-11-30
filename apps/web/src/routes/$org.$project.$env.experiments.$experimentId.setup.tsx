@@ -53,12 +53,19 @@ function EditDraft({ experiment: e }: { experiment: Experiment }) {
     [
       "exp.step_assignment",
       "exp.step_assignment_help",
-      <AssignmentFields key="a" draft={draft} set={set} envId={env.id} flagLocked />,
+      <AssignmentFields
+        key="a"
+        draft={draft}
+        set={set}
+        envId={env.id}
+        flagLocked
+        canWriteFlags={can(project, "flags:write")}
+      />,
     ],
     [
       "exp.step_metrics",
       "exp.step_metrics_help",
-      <MetricsFields key="m" draft={draft} set={set} projectId={project.id} />,
+      <MetricsFields key="m" draft={draft} set={set} projectId={project.id} canCreate />,
     ],
     [
       "exp.step_analysis",

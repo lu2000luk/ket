@@ -4,6 +4,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { GripVertical, Plus } from "lucide-react";
 import { useState } from "react";
+import { AliasSheet } from "@/components/ai/alias-sheet";
 import {
   ConfirmDelete,
   JsonField,
@@ -236,6 +237,7 @@ function RuleSheet({ rule, onClose }: { rule: RoutingRule | null; onClose: () =>
   const [message, setMessage] = useState(rule?.then.message ?? "");
   const [params, setParams] = useState(pretty(rule?.then.params));
   const [del, setDel] = useState(false);
+  const [newAlias, setNewAlias] = useState(false);
   const p = parseJson(params);
   const done = (msg: string) => {
     toast.success(msg);
@@ -264,103 +266,119 @@ function RuleSheet({ rule, onClose }: { rule: RoutingRule | null; onClose: () =>
   const error = create.error ?? update.error;
 
   return (
-    <SheetForm
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={rule ? rule.name : t("ai.rule_new")}
-      description={t("ai.rule_body", { env: env.name })}
-      submitLabel={rule ? t("ai.save") : t("ai.create")}
-      disabled={!ok || !canWrite}
-      pending={create.isPending || update.isPending}
-      error={error}
-      onSubmit={() =>
-        rule
-          ? update.mutate({
-              env_id: env.id,
-              rule: rule.id,
-              name: name.trim(),
-              when: when.trim(),
-              then,
-            })
-          : create.mutate({
-              env_id: env.id,
-              name: name.trim(),
-              when: when.trim(),
-              then,
-              enabled: true,
-            })
-      }
-      extra={
-        rule &&
-        canWrite && (
-          <Button type="button" variant="destructive-outline" onClick={() => setDel(true)}>
-            {t("ai.delete")}
-          </Button>
-        )
-      }
-    >
-      <TextField
-        label={t("ai.name")}
-        value={name}
-        onChange={setName}
-        autoFocus={!rule}
-        placeholder="Big prompts to long-context"
-      />
-      <KexField
-        label={t("ai.condition")}
-        value={when}
-        onChange={setWhen}
+    <>
+      <SheetForm
+        open
+        onOpenChange={(o) => !o && onClose()}
+        title={rule ? rule.name : t("ai.rule_new")}
+        description={t("ai.rule_body", { env: env.name })}
+        submitLabel={rule ? t("ai.save") : t("ai.create")}
+        disabled={!ok || !canWrite}
+        pending={create.isPending || update.isPending}
         error={error}
-        hint={t("ai.condition_hint")}
-        vars={VARS}
-      />
-      <SelectField
-        label={t("ai.action")}
-        value={kind}
-        options={[
-          ["route", t("ai.action_route")],
-          ["deny", t("ai.action_deny")],
-          ["params", t("ai.action_params_only")],
-        ]}
-        onChange={setKind}
-      />
-      {kind === "route" && (
-        <ModelField
-          label={t("ai.route_to")}
-          value={route}
-          onChange={setRoute}
-          hint={t("ai.route_to_hint")}
+        onSubmit={() =>
+          rule
+            ? update.mutate({
+                env_id: env.id,
+                rule: rule.id,
+                name: name.trim(),
+                when: when.trim(),
+                then,
+              })
+            : create.mutate({
+                env_id: env.id,
+                name: name.trim(),
+                when: when.trim(),
+                then,
+                enabled: true,
+              })
+        }
+        extra={
+          rule &&
+          canWrite && (
+            <Button type="button" variant="destructive-outline" onClick={() => setDel(true)}>
+              {t("ai.delete")}
+            </Button>
+          )
+        }
+      >
+        <TextField
+          label={t("ai.name")}
+          value={name}
+          onChange={setName}
+          autoFocus={!rule}
+          placeholder="Big prompts to long-context"
         />
-      )}
-      {kind === "deny" && (
-        <>
-          <SelectField
-            label={t("ai.deny_code")}
-            value={deny}
-            options={DENY_CODES.map((c): [string, string] => [c, c])}
-            onChange={setDeny}
+        <KexField
+          label={t("ai.condition")}
+          value={when}
+          onChange={setWhen}
+          error={error}
+          hint={t("ai.condition_hint")}
+          vars={VARS}
+        />
+        <SelectField
+          label={t("ai.action")}
+          value={kind}
+          options={[
+            ["route", t("ai.action_route")],
+            ["deny", t("ai.action_deny")],
+            ["params", t("ai.action_params_only")],
+          ]}
+          onChange={setKind}
+        />
+        {kind === "route" && (
+          <ModelField
+            label={t("ai.route_to")}
+            value={route}
+            onChange={setRoute}
+            hint={t("ai.route_to_hint")}
+            onNewAlias={canWrite ? () => setNewAlias(true) : undefined}
           />
-          <TextField label={t("ai.deny_message")} value={message} onChange={setMessage} optional />
-        </>
-      )}
-      <JsonField
-        label={t("ai.rule_params")}
-        value={params}
-        onChange={setParams}
-        optional={kind !== "params"}
-        hint={t("ai.rule_params_hint")}
-      />
-      {rule && (
-        <ConfirmDelete
-          open={del}
-          onOpenChange={setDel}
-          title={t("ai.rule_delete_title", { name: rule.name })}
-          description={t("ai.rule_delete_body")}
-          pending={remove.isPending}
-          error={remove.error}
-          onConfirm={() => remove.mutate({ env_id: env.id, rule: rule.id })}
+        )}
+        {kind === "deny" && (
+          <>
+            <SelectField
+              label={t("ai.deny_code")}
+              value={deny}
+              options={DENY_CODES.map((c): [string, string] => [c, c])}
+              onChange={setDeny}
+            />
+            <TextField
+              label={t("ai.deny_message")}
+              value={message}
+              onChange={setMessage}
+              optional
+            />
+          </>
+        )}
+        <JsonField
+          label={t("ai.rule_params")}
+          value={params}
+          onChange={setParams}
+          optional={kind !== "params"}
+          hint={t("ai.rule_params_hint")}
+        />
+        {rule && (
+          <ConfirmDelete
+            open={del}
+            onOpenChange={setDel}
+            title={t("ai.rule_delete_title", { name: rule.name })}
+            description={t("ai.rule_delete_body")}
+            pending={remove.isPending}
+            error={remove.error}
+            onConfirm={() => remove.mutate({ env_id: env.id, rule: rule.id })}
+          />
+        )}
+      </SheetForm>
+      {/* a sibling, not a child: the alias sheet's submit must not bubble into this form */}
+      {newAlias && (
+        <AliasSheet
+          alias={null}
+          onClose={() => setNewAlias(false)}
+          onCreated={(a) => setRoute(a.slug)}
         />
       )}
-    </SheetForm>
+    </>
   );
 }

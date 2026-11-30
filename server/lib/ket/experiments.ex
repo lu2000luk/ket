@@ -415,13 +415,31 @@ defmodule Ket.Experiments do
   defp split_rule(%{bucket_by: "attr:" <> _}, _rule_id),
     do: bad("experiments need a flag bucketed by user, usr or anonymous, not an attr: unit")
 
+  # `details.reason` lets clients offer a fix (the dashboard's "Create splitting rule")
   defp split_rule(flag, rule_id) do
-    case Enum.find(flag.rules || [], &(&1["id"] == rule_id)) do
-      %{"split" => [_, _ | _]} = r -> {:ok, r}
-      %{} -> bad("rule #{inspect(rule_id)} must split traffic between at least two variants")
-      nil -> bad("flag #{flag.key} has no rule #{inspect(rule_id)} in this environment")
+    rules = flag.rules || []
+    fix = %{flag: flag.key, rule_id: rule_id}
+
+    case Enum.find_index(rules, &(&1["id"] == rule_id)) do
+      nil ->
+        bad(
+          "Flag #{flag.key} has no rule #{inspect(rule_id)} in this environment",
+          Map.put(fix, :reason, "rule_missing")
+        )
+
+      i ->
+        splitting(Enum.at(rules, i), i + 1, fix)
     end
   end
+
+  defp splitting(%{"split" => [_, _ | _]} = r, _n, _fix), do: {:ok, r}
+
+  defp splitting(_rule, n, fix),
+    do:
+      bad(
+        "Rule #{n} must split traffic between at least two variants",
+        Map.merge(fix, %{reason: "rule_not_split", rule_number: n})
+      )
 
   defp metric_fields(project_id, attrs, e) do
     with {:ok, primary} <-
@@ -1406,7 +1424,7 @@ defmodule Ket.Experiments do
   defp check(true, _msg), do: :ok
   defp check(false, msg), do: bad(msg)
 
-  defp bad(msg), do: {:error, Error.new(:invalid_input, msg)}
+  defp bad(msg, details \\ %{}), do: {:error, Error.new(:invalid_input, msg, details)}
   defp conflict(msg), do: {:error, Error.new(:conflict, msg)}
 
   defp result({:ok, _} = ok), do: ok
