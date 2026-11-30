@@ -147,7 +147,7 @@ describe("AI pages", () => {
     const { screen, api: a } = renderRoute(`${BASE}/requests/${r.id}`, { api: api() });
     expect(await screen.findByRole("heading", { level: 1, name: r.requested_model })).toBeTruthy();
     await waitFor(() => expect(a.calls.some((c) => c.name === "ai_requests.get_body")).toBe(true));
-    expect(await screen.findByLabelText(/Request/, { selector: "section" })).toBeTruthy();
+    expect(await screen.findByRole("tree", { name: /Request/ })).toBeTruthy();
   });
 
   it("shows live spend windows", async () => {
@@ -161,6 +161,8 @@ describe("AI pages", () => {
     const { screen, user, api: a } = renderRoute(`${BASE}/conversations/cnv_3`, { api: api() });
     const model = await screen.findByPlaceholderText(t("aio.model_placeholder"));
     await user.type(model, "gpt-4.1");
+    // leave the field: its catalog suggestions close
+    await user.tab();
     await user.click(screen.getByRole("button", { name: t("aio.save") }));
     await waitFor(() =>
       expect(a.calls.find((c) => c.name === "ai_conversations.set_override")?.input).toMatchObject({

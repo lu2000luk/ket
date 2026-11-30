@@ -7,6 +7,7 @@ import { Json, Page, PageHeader, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -205,12 +206,12 @@ function DeadLetters() {
                     {d.attempts}/{d.max_attempts}
                   </TableCell>
                   <TableCell className="max-w-96">
-                    <details>
-                      <summary className="cursor-pointer text-xs">
-                        {t("jobs.errors_n", { n: (d.errors ?? []).length })}
-                      </summary>
+                    <Disclosure
+                      triggerClassName="min-h-6 w-fit gap-1 rounded-sm text-meta text-muted-foreground hover:text-foreground [&>svg]:size-3"
+                      title={t("jobs.errors_n", { n: (d.errors ?? []).length })}
+                    >
                       <Json value={d.errors ?? []} />
-                    </details>
+                    </Disclosure>
                   </TableCell>
                   <TableCell>
                     <When at={d.discarded_at ?? d.inserted_at} />

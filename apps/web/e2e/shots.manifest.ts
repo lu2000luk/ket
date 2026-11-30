@@ -18,6 +18,7 @@ import { reportShots } from "./shots.reports";
 import { SCRIPT_SHOTS } from "./shots.scripts";
 import { SETTINGS_SHOTS, SETTINGS_SHOTS_2, SETTINGS_SHOTS_3 } from "./shots.settings";
 import { shareShots } from "./shots.shares";
+import { WIDGET_SHOTS } from "./shots.widgets";
 
 export type Fixture = unknown | ((input: Record<string, unknown>) => unknown);
 
@@ -361,6 +362,7 @@ export const SHOTS: Shot[] = [
   ...SETTINGS_SHOTS,
   ...SETTINGS_SHOTS_2,
   ...SETTINGS_SHOTS_3,
+  ...WIDGET_SHOTS,
   ...shareShots,
   ...reportShots,
   ...AGENT_SHOTS,

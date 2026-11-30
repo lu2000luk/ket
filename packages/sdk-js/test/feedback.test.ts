@@ -130,6 +130,7 @@ describe("ket.feedback.config", () => {
               email_field: false,
               screenshots: true,
               consent_text: "I agree",
+              look: { accent: "#047857", trigger: { position: "bottom-left" } },
             },
           }
         : undefined,
@@ -142,6 +143,7 @@ describe("ket.feedback.config", () => {
       emailField: false,
       screenshots: true,
       consentText: "I agree",
+      look: { accent: "#047857", trigger: { position: "bottom-left" } },
     });
     expect(
       edge.reqs.find((r) => r.path === "/i/v1/feedback/config")?.headers.authorization,

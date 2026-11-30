@@ -27,6 +27,10 @@ const TEXT = [
   "warning-foreground",
   "destructive-foreground",
   "info-foreground",
+  "syntax-key",
+  "syntax-string",
+  "syntax-number",
+  "syntax-boolean",
 ];
 const UI = [
   "gray-600",

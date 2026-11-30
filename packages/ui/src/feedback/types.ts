@@ -7,6 +7,8 @@ export interface SentimentOption {
   score: number;
 }
 
+import type { Look } from "../look.ts";
+
 /** What `GET /i/v1/feedback/config` returns, in JS casing (06 §3.6 SDK delivery). */
 export interface FeedbackConfig {
   /** The config hash (the endpoint's ETag); "" for the built-in fallback. */
@@ -17,6 +19,8 @@ export interface FeedbackConfig {
   screenshots: boolean;
   /** A consent text the user must tick before sending, or null. */
   consentText: string | null;
+  /** The env's widget look from the dashboard's widget studio (options in code win), or none. */
+  look?: Look | null;
 }
 
 /** Links of one feedback item (06 §3.2): a crash (`crs_…` or its event uuid), an event, an AI message. */

@@ -54,8 +54,7 @@ const VAR: Record<ContextKind, string> = {
 
 /** The prefilled first lines, e.g. `const u = await utils.scratchpad.user("usr_…")`. */
 export function prefill(ctx?: Partial<ScratchContext>): string {
-  if (!ctx?.kind || !ctx.id)
-    return '// Runs once as you, read-only unless "Allow writes" is on.\nconsole.log("hello");\nreturn { ok: true };\n';
+  if (!ctx?.kind || !ctx.id) return 'console.log("hello");\nreturn { ok: true };\n';
   const v = VAR[ctx.kind];
   return `const ${v} = await utils.scratchpad.${ctx.kind}(${JSON.stringify(ctx.id)});\nconsole.log(${v});\nreturn ${v};\n`;
 }
@@ -94,6 +93,8 @@ export interface Entry {
   data: Record<string, unknown>;
 }
 
+const num = (v: unknown) => (typeof v === "number" ? v : undefined);
+
 const obj = (d: unknown): Record<string, unknown> =>
   d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : { value: d };
 
@@ -105,12 +106,41 @@ export function toEntry(
   now = Date.now(),
 ): Entry | null {
   if (!["log", "call", "result", "error", "done"].includes(event)) return null;
-  const d = obj(data);
-  const t = typeof d.t_us === "number" ? d.t_us : Math.max(0, (now - startedAt) * 1000);
-  return { seq, kind: event as EntryKind, t, at: now, data: d };
+  // the stream sends the run's event envelope `{id, event, ts, t_us, data}`: the payload is its `data`, `t_us` the
+  // µs since the run started (a log line's from when the script logged it)
+  const raw = obj(data);
+  const wrapped = raw.event === event && "data" in raw;
+  const d = wrapped ? obj(raw.data) : raw;
+  const at = wrapped && typeof raw.ts === "number" ? raw.ts : now;
+  const t =
+    (wrapped ? num(raw.t_us) : undefined) ?? num(d.t_us) ?? Math.max(0, (at - startedAt) * 1000);
+  return { seq, kind: event as EntryKind, t, at, data: d };
 }
 
-/** One console line's text. */
+/** An offset from the run's start in µs, as the console's time column shows it: `0 ms`, `1.8 ms`, `197 ms`, `2.40 s`. */
+export function formatOffset(us: number): string {
+  const ms = us / 1000;
+  if (ms < 0.05) return "0 ms";
+  if (ms < 10) return `${ms.toFixed(1)} ms`;
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  return `${(ms / 1000).toFixed(2)} s`;
+}
+
+/** A duration in ms as people read it: `197 ms`, `2.40 s`. */
+export const formatMs = (ms: number) =>
+  ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
+
+/** A finished run's outcome (`status`: ok, error, timeout, killed, cancelled, build_failed). */
+export const doneStatus = (d: Record<string, unknown>) => String(d.status ?? d.outcome ?? "ok");
+
+/** A finished run's wall and CPU time in µs (`wall_ms`/`cpu_ms`, or `wall_us`/`cpu_us`). */
+export function doneTimes(d: Record<string, unknown>): { wall?: number; cpu?: number } {
+  const us = (ms: unknown, micros: unknown) =>
+    num(micros) ?? (num(ms) === undefined ? undefined : (ms as number) * 1000);
+  return { wall: us(d.wall_ms, d.wall_us), cpu: us(d.cpu_ms, d.cpu_us) };
+}
+
+/** One console line's text (the timeline's milestones; the console draws log values, results and done itself). */
 export function entryText(e: Entry): string {
   const d = e.data;
   switch (e.kind) {
@@ -121,38 +151,17 @@ export function entryText(e: Entry): string {
     case "result":
       return d.truncated ? "result (truncated)" : "result";
     case "error":
-      return `${String(d.code ?? "error")}: ${String(d.message ?? "")}`;
-    case "done":
-      return String(d.outcome ?? "done");
+      return `${String(d.name ?? d.code ?? "error")}: ${String(d.message ?? "")}`;
+    case "done": {
+      const { wall } = doneTimes(d);
+      return wall === undefined ? doneStatus(d) : `${doneStatus(d)} · ${formatMs(wall / 1000)}`;
+    }
   }
 }
 
-/** A call's duration in µs (`dur_us`, or `duration_ms`). */
+/** A call's duration in µs (`us`, `dur_us`, or `duration_ms`). */
 export const callDur = (d: Record<string, unknown>) =>
-  typeof d.dur_us === "number"
-    ? d.dur_us
-    : typeof d.duration_ms === "number"
-      ? d.duration_ms * 1000
-      : 0;
-
-/** Calls as `Spans` rows: started at the event time minus the duration unless the event says. */
-export function callSpans(entries: Entry[]) {
-  return entries
-    .filter((e) => e.kind === "call")
-    .map((e) => {
-      const dur = callDur(e.data);
-      const start =
-        typeof e.data.start_offset_us === "number"
-          ? e.data.start_offset_us
-          : Math.max(0, e.t - dur);
-      return {
-        op: String(e.data.op ?? "?"),
-        start_offset_us: start,
-        dur_us: dur,
-        status: String(e.data.outcome ?? e.data.status ?? "ok"),
-      };
-    });
-}
+  num(d.us) ?? num(d.dur_us) ?? (typeof d.duration_ms === "number" ? d.duration_ms * 1000 : 0);
 
 // ---- recent scratches (browser only, per env) -------------------------------------------------------------------
 

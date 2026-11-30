@@ -62,6 +62,8 @@ defmodule Ket.AI.Catalog do
             "max_tokens_param" => {:enum, ~w(max_tokens max_completion_tokens)},
             "name" => :string,
             "tokenizer" => :string,
+            # ISO date (`2025-09-29`, or year / year-month) the vendor released the model
+            "release_date" => :string,
             "cache_mode" => {:enum, @cache_modes},
             "billing" => {:enum, ~w(tokens chars seconds)},
             "capabilities" => {:list, @capabilities},
@@ -490,14 +492,14 @@ defmodule Ket.AI.Catalog do
 
   @doc """
   Sets (replaces) the project's override of `(provider_id, model)` with `data` (catalog fields; `null` clears a base
-  field), or removes it with `data = nil`. The provider must be the project's or its org's. Returns
-  `{override_or_nil, previous_or_nil}`.
+  field), or removes it with `data = nil`. The provider must be the project's or its org's. `merge: true` merges
+  `data` into the existing override instead. Returns `{override_or_nil, previous_or_nil}`.
   """
-  @spec override(String.t(), String.t(), String.t(), map() | nil) ::
+  @spec override(String.t(), String.t(), String.t(), map() | nil, keyword()) ::
           {:ok, {CatalogOverride.t() | nil, CatalogOverride.t() | nil}} | {:error, Error.t()}
-  def override(project_id, provider_id, model, data) do
+  def override(project_id, provider_id, model, data, opts \\ []) do
     with {:ok, prj} <- project(project_id),
-         :ok <- provider_of(prj, provider_id),
+         {:ok, _} <- provider_of(prj, provider_id),
          :ok <- valid_model(model),
          {:ok, data} <- validate(data) do
       prev =
@@ -507,11 +509,19 @@ defmodule Ket.AI.Catalog do
           upstream_model: model
         )
 
-      result = put_override(project_id, provider_id, model, data, prev)
-      Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
-      {:ok, {result, prev}}
+      with {:ok, data} <- merged(data, prev, Keyword.get(opts, :merge, false)) do
+        result = put_override(project_id, provider_id, model, data, prev)
+        Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
+        {:ok, {result, prev}}
+      end
     end
   end
+
+  # the merged data is validated again: together the two may pass the size limit
+  defp merged(data, %CatalogOverride{data: old}, true) when is_map(data) and is_map(old),
+    do: validate(Map.merge(old, data))
+
+  defp merged(data, _prev, _merge?), do: {:ok, data}
 
   defp put_override(_project_id, _provider_id, _model, nil, prev) do
     if prev, do: Repo.delete!(prev)
@@ -544,13 +554,126 @@ defmodule Ket.AI.Catalog do
 
   defp provider_of(prj, provider_id) do
     case Ket.ID.decode(provider_id, "prv") != :error and Repo.get(ProviderRow, provider_id) do
-      %ProviderRow{deleted_at: nil, org_id: org, project_id: pid}
+      %ProviderRow{deleted_at: nil, org_id: org, project_id: pid} = row
       when org == prj.org_id and pid in [nil, prj.id] ->
-        :ok
+        {:ok, row}
 
       _ ->
         {:error, Error.new(:not_found, "no provider #{inspect(provider_id)} in this project")}
     end
+  end
+
+  @doc """
+  Imports `models` (`%{source_model => data}`, e.g. a models.dev provider's) as overrides of `provider_id` in the
+  project, with `override/4`'s rules. Options: `keep_prefix` (default true; false drops a `vendor/` first segment
+  from each id), `overwrite` (default false: a model the provider already has in the catalog is skipped),
+  `dry_run` (default false: plan only). An id that repeats one already planned is skipped as `duplicate`, data that
+  fails validation as `invalid`. Returns `%{added, overwritten, skipped, models: [%{upstream_model, source_model,
+  status, existing, data}], replaced}` (`status` add | overwrite | skip | duplicate | invalid, `existing` the origin
+  of the current row or nil; sorted by id; `replaced` the previous data of each override an overwrite replaced).
+  """
+  @spec import_models(String.t(), String.t(), map(), keyword()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def import_models(project_id, provider_id, models, opts \\ []) do
+    with {:ok, prj} <- project(project_id),
+         {:ok, row} <- provider_of(prj, provider_id) do
+      existing = models(row, overrides(project_id))
+
+      {planned, _} =
+        models
+        |> Enum.sort()
+        |> Enum.map_reduce(MapSet.new(), &plan_import(&1, &2, existing, opts))
+
+      planned = Enum.sort_by(planned, & &1.upstream_model)
+
+      replaced =
+        if Keyword.get(opts, :dry_run, false),
+          do: %{},
+          else: write_import(prj, provider_id, planned)
+
+      count = &Enum.count(planned, fn m -> m.status in &1 end)
+
+      {:ok,
+       %{
+         added: count.(["add"]),
+         overwritten: count.(["overwrite"]),
+         skipped: count.(["skip", "duplicate", "invalid"]),
+         models: planned,
+         replaced: replaced
+       }}
+    end
+  end
+
+  defp plan_import({src, data}, seen, existing, opts) do
+    id = if Keyword.get(opts, :keep_prefix, true), do: src, else: unprefixed(src)
+    status = import_status(id, data, seen, existing, Keyword.get(opts, :overwrite, false))
+
+    {%{
+       upstream_model: id,
+       source_model: src,
+       status: status,
+       existing: origin_of(existing[id]),
+       data: data
+     }, MapSet.put(seen, id)}
+  end
+
+  defp origin_of(nil), do: nil
+  defp origin_of(%{overridden: true}), do: "override"
+  defp origin_of(%{origin: o}), do: o
+
+  defp unprefixed(id) do
+    case String.split(id, "/", parts: 2) do
+      [_vendor, rest] when rest != "" -> rest
+      _ -> id
+    end
+  end
+
+  defp import_status(id, data, seen, existing, overwrite?) do
+    cond do
+      MapSet.member?(seen, id) -> "duplicate"
+      valid_model(id) != :ok or not match?({:ok, %{}}, validate(data)) -> "invalid"
+      not Map.has_key?(existing, id) -> "add"
+      overwrite? -> "overwrite"
+      true -> "skip"
+    end
+  end
+
+  # returns the overrides it replaced: `%{upstream_model => previous data}` (for the audit row)
+  defp write_import(prj, provider_id, planned) do
+    now = DateTime.utc_now()
+    over = for %{status: "overwrite", upstream_model: m} <- planned, do: m
+
+    replaced =
+      from(o in CatalogOverride,
+        where:
+          o.project_id == ^prj.id and o.provider_id == ^provider_id and o.upstream_model in ^over,
+        select: {o.upstream_model, o.data}
+      )
+      |> Repo.all()
+      |> Map.new()
+
+    rows =
+      for %{status: s, upstream_model: m, data: d} <- planned, s in ["add", "overwrite"] do
+        %{
+          project_id: prj.id,
+          provider_id: provider_id,
+          upstream_model: m,
+          data: d,
+          updated_at: now
+        }
+      end
+
+    rows
+    |> Enum.chunk_every(200)
+    |> Enum.each(
+      &Repo.insert_all(CatalogOverride, &1,
+        on_conflict: {:replace, [:data, :updated_at]},
+        conflict_target: [:project_id, :provider_id, :upstream_model]
+      )
+    )
+
+    if rows != [], do: Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
+    replaced
   end
 
   @doc false

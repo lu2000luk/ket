@@ -277,7 +277,7 @@ export const aiObsEn = {
   "aio.model_placeholder": "alias or provider/model",
   "aio.model_switch": "Model switch",
   "aio.models": "Models",
-  "aio.models_hint": "Comma separated; empty samples every model.",
+  "aio.models_hint": "None samples every model.",
   "aio.n_failed": "{n} failed",
   "aio.n_items": "{n} items",
   "aio.n_messages": "{n} messages",

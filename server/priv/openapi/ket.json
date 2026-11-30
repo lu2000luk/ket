@@ -7867,6 +7867,150 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "look": {
+                "additionalProperties": false,
+                "description": "the widgets' look (widget studio): colors derived from accent, background and contrast; code options win",
+                "nullable": true,
+                "properties": {
+                  "accent": {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "background": {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branding": {
+                    "description": "the \"Powered by Ket\" line",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "contrast": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "font": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "radius": {
+                    "maximum": 32,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scheme": {
+                    "enum": [
+                      "light",
+                      "dark",
+                      "auto"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "strings": {
+                    "additionalProperties": {
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "widget texts by locale: locale → text key → text",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trigger": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "icon": {
+                        "maxLength": 16,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "label": {
+                        "description": "\"\" = icon only",
+                        "maxLength": 40,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "enum": [
+                          "bottom-right",
+                          "bottom-left",
+                          "top-right",
+                          "top-left"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "size": {
+                        "enum": [
+                          "sm",
+                          "md",
+                          "lg"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "x": {
+                        "maximum": 400,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "y": {
+                        "maximum": 400,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": {
+                      "maxLength": 200,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "CSS custom properties (--name: value)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "z": {
+                    "maximum": 2147483647,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
               "screenshots": {
                 "nullable": true,
                 "type": "boolean",
@@ -8018,6 +8162,150 @@
                 },
                 "nullable": true,
                 "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "look": {
+                "additionalProperties": false,
+                "description": "the widgets' look (widget studio): colors derived from accent, background and contrast; code options win",
+                "nullable": true,
+                "properties": {
+                  "accent": {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "background": {
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branding": {
+                    "description": "the \"Powered by Ket\" line",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "contrast": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "font": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "radius": {
+                    "maximum": 32,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scheme": {
+                    "enum": [
+                      "light",
+                      "dark",
+                      "auto"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "strings": {
+                    "additionalProperties": {
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "widget texts by locale: locale → text key → text",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trigger": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "icon": {
+                        "maxLength": 16,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "label": {
+                        "description": "\"\" = icon only",
+                        "maxLength": 40,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "position": {
+                        "enum": [
+                          "bottom-right",
+                          "bottom-left",
+                          "top-right",
+                          "top-left"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "size": {
+                        "enum": [
+                          "sm",
+                          "md",
+                          "lg"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "x": {
+                        "maximum": 400,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "y": {
+                        "maximum": 400,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": {
+                      "maxLength": 200,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "CSS custom properties (--name: value)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "z": {
+                    "maximum": 2147483647,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -22022,6 +22310,12 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "t_us": {
+                  "description": "µs since the run started (a log line: when the script logged it)",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "ts": {
                   "description": "Unix ms",
                   "type": "integer",
@@ -27215,6 +27509,63 @@
         "x-struct": "Elixir.Ket.Ops.AI.Prompts.Get.Output",
         "x-validate": null
       },
+      "AiCatalogImportSourcesOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "providers": {
+            "items": {
+              "properties": {
+                "api": {
+                  "description": "its API base URL",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "doc": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "the models.dev provider id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "models": {
+                  "description": "how many models it lists",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCatalogImportSourcesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Catalog.ImportSources.Output",
+        "x-validate": null
+      },
       "FlagsListUserOverridesOutput": {
         "properties": {
           "available_flags": {
@@ -27669,6 +28020,98 @@
         "title": "ExportsListAdhocOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Exports.ListAdhoc.Output",
+        "x-validate": null
+      },
+      "AiCatalogImportOutput": {
+        "properties": {
+          "added": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "models": {
+            "items": {
+              "properties": {
+                "data": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "existing": {
+                  "description": "where the provider's current row of this id comes from (a conflict)",
+                  "enum": [
+                    "shipped",
+                    "sync",
+                    "override"
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source_model": {
+                  "description": "the models.dev id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "add",
+                    "overwrite",
+                    "skip",
+                    "duplicate",
+                    "invalid"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_model": {
+                  "description": "the id declared on the provider",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overwritten": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "skipped": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCatalogImportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Catalog.Import.Output",
         "x-validate": null
       },
       "AiRoutingRulesListOutput": {
@@ -44513,6 +44956,7 @@
                           },
                           "event": "call",
                           "id": 1,
+                          "t_us": 1240,
                           "ts": 1763632800123
                         },
                         {
@@ -44522,6 +44966,7 @@
                           },
                           "event": "log",
                           "id": 2,
+                          "t_us": 1900,
                           "ts": 1763632800124
                         },
                         {
@@ -44532,6 +44977,7 @@
                           },
                           "event": "result",
                           "id": 3,
+                          "t_us": 2310,
                           "ts": 1763632800125
                         },
                         {
@@ -44544,6 +44990,7 @@
                           },
                           "event": "done",
                           "id": 4,
+                          "t_us": 41000,
                           "ts": 1763632800126
                         }
                       ],
@@ -44721,7 +45168,7 @@
     "/api/v1/environments/{env_id}/scripts/test_input": {
       "post": {
         "callbacks": {},
-        "description": "Drafts test inputs for a script: the ctx fixture and/or the mocks scripts.test takes (target ctx, mocks or\r\nboth), or the args of a scratchpad run (target args). One Fast model call (ket.agent.fast through Ket's AI proxy,\r\norigin ket_agent) gets the hook's ctx type from @ket/script-types, the code (source, or the files of\r\nversion_id), the current values and the optional instruction. The answer is validated: ctx an object, mocks\r\nonly kv {key: value}, connectors {name: rows}, fetch [{url, method?, status?, body?}], ops {op: data} and\r\nsecrets {name: string}. Values are synthetic. Provider errors come back with the provider's message. Nothing is\r\nrun or saved; every call is audited (it spends model money).\r\n",
+        "description": "Drafts test inputs for a script: the ctx fixture and/or the mocks scripts.test takes (target ctx, mocks or\nboth), or the args of a scratchpad run (target args). One Fast model call (ket.agent.fast through Ket's AI proxy,\norigin ket_agent) gets the hook's ctx type from @ket/script-types, the code (source, or the files of\nversion_id), the current values and the optional instruction. The answer is validated: ctx an object, mocks\nonly kv {key: value}, connectors {name: rows}, fetch [{url, method?, status?, body?}], ops {op: data} and\nsecrets {name: string}. Values are synthetic. Provider errors come back with the provider's message. Nothing is\nrun or saved; every call is audited (it spends model money).\n",
         "operationId": "scripts.generate_test_input",
         "parameters": [
           {
@@ -72312,7 +72759,7 @@
     "/api/v1/projects/{project_id}/feedback-settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads the feedback settings of a project (the project default) or, with env_id, of one of its environments\n(the override): `stored` is what that scope sets, `effective` the resolved values (env override ?? project\ndefault ?? built-in) that the widget config and the edge use, `source` where the effective sentiment options\ncome from (env, project or builtin). Keys: sentiment_options (the configurable sentiment/rating choices\n{value, label, icon, score 0..1}), kinds, email_field, screenshots, consent_text, ai_triage.\n",
+        "description": "Reads the feedback settings of a project (the project default) or, with env_id, of one of its environments\n(the override): `stored` is what that scope sets, `effective` the resolved values (env override ?? project\ndefault ?? built-in) that the widget config and the edge use, `source` where the effective sentiment options\ncome from (env, project or builtin). Keys: sentiment_options (the configurable sentiment/rating choices\n{value, label, icon, score 0..1}), kinds, email_field, screenshots, consent_text, ai_triage, look (the\nwidgets' look from the widget studio).\n",
         "operationId": "feedback_settings.get",
         "parameters": [
           {
@@ -72438,7 +72885,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets feedback settings for a project (the default) or, with env_id, an environment override; omitted keys are\nkept, null clears a key at this scope (the env then falls back to the project, the project to the built-in).\nsentiment_options: 2..10 options {value ^[a-z][a-z0-9_]{0,31}$ unique, label 1..40 chars, icon <= 16 chars,\nscore 0..1 unique}, list order = display order; an env list replaces the project's whole. Stored feedback keeps\nits value, label and score; a removed value is still accepted from widgets for 24 h. Also kinds (1..20 keys),\nemail_field, screenshots, consent_text (<= 500 chars), ai_triage (sends feedback text to your AI provider\nthrough the feedback_triage and embeddings model aliases), ai_triage_daily_cap, cluster_threshold and\nsurvey_cooldown_days.\n",
+        "description": "Sets feedback settings for a project (the default) or, with env_id, an environment override; omitted keys are\nkept, null clears a key at this scope (the env then falls back to the project, the project to the built-in).\nsentiment_options: 2..10 options {value ^[a-z][a-z0-9_]{0,31}$ unique, label 1..40 chars, icon <= 16 chars,\nscore 0..1 unique}, list order = display order; an env list replaces the project's whole. Stored feedback keeps\nits value, label and score; a removed value is still accepted from widgets for 24 h. Also kinds (1..20 keys),\nemail_field, screenshots, consent_text (<= 500 chars), ai_triage (sends feedback text to your AI provider\nthrough the feedback_triage and embeddings model aliases), ai_triage_daily_cap, cluster_threshold,\nsurvey_cooldown_days and look (the widgets' look: scheme, accent/background/contrast, radius, font, z,\nbranding, vars, trigger, strings by locale; served to the SDK, code options win).\n",
         "operationId": "feedback_settings.update",
         "parameters": [
           {
@@ -72508,6 +72955,150 @@
                     },
                     "nullable": true,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "look": {
+                    "additionalProperties": false,
+                    "description": "the widgets' look (widget studio): colors derived from accent, background and contrast; code options win",
+                    "nullable": true,
+                    "properties": {
+                      "accent": {
+                        "pattern": "^#[0-9a-fA-F]{6}$",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "background": {
+                        "pattern": "^#[0-9a-fA-F]{6}$",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "branding": {
+                        "description": "the \"Powered by Ket\" line",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "contrast": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "font": {
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "radius": {
+                        "maximum": 32,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "scheme": {
+                        "enum": [
+                          "light",
+                          "dark",
+                          "auto"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "strings": {
+                        "additionalProperties": {
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "widget texts by locale: locale → text key → text",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "trigger": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "icon": {
+                            "maxLength": 16,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "label": {
+                            "description": "\"\" = icon only",
+                            "maxLength": 40,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "position": {
+                            "enum": [
+                              "bottom-right",
+                              "bottom-left",
+                              "top-right",
+                              "top-left"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "size": {
+                            "enum": [
+                              "sm",
+                              "md",
+                              "lg"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "x": {
+                            "maximum": 400,
+                            "minimum": 0,
+                            "type": "number",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "y": {
+                            "maximum": 400,
+                            "minimum": 0,
+                            "type": "number",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "vars": {
+                        "additionalProperties": {
+                          "maxLength": 200,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "CSS custom properties (--name: value)",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "z": {
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -73763,6 +74354,174 @@
         "x-ket-permission": "issues:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/catalog/import": {
+      "post": {
+        "callbacks": {},
+        "description": "Declares every model of one models.dev provider (source, from ai_catalog.import_sources) on a Ket provider of\nthe project, as ai_catalog.override does: prices, context and output limits, kind, capabilities (tools,\nreasoning, json_schema, vision, pdf, audio, video) and release date. keep_prefix: false drops a `vendor/` first\nsegment of each id. A model the provider already has (shipped, synced or overridden) is skipped, or replaced\nwith on_conflict: overwrite; an id that repeats once the prefix is dropped is skipped as duplicate. dry_run:\ntrue returns the plan without writing. ai_catalog.override with reset: true removes one model again.\n",
+        "operationId": "ai_catalog.import",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "true plans only: each model's id and status, nothing is written",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "keep_prefix": {
+                    "default": true,
+                    "description": "false drops a `vendor/` first segment: tencent/hy4-flash becomes hy4-flash",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "on_conflict": {
+                    "default": "skip",
+                    "description": "a model the provider already has in the catalog: keep it, or replace its override",
+                    "enum": [
+                      "skip",
+                      "overwrite"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "provider_id": {
+                    "description": "the Ket provider the models are declared on (`prv_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "the models.dev provider id (ai_catalog.import_sources)",
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "provider_id",
+                  "source"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Catalog.Import.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "preview a provider's models without the vendor prefix",
+                    "value": {
+                      "added": 1,
+                      "dry_run": true,
+                      "models": [
+                        {
+                          "data": {
+                            "capabilities": [
+                              "json_schema",
+                              "reasoning",
+                              "tools",
+                              "vision"
+                            ],
+                            "context_window": 1048576,
+                            "kind": "chat",
+                            "max_output": 65536,
+                            "price_input": 80000,
+                            "price_output": 320000,
+                            "release_date": "2026-11-16"
+                          },
+                          "existing": null,
+                          "source_model": "tencent/hy4-flash",
+                          "status": "add",
+                          "upstream_model": "hy4-flash"
+                        }
+                      ],
+                      "overwritten": 0,
+                      "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+                      "skipped": 0,
+                      "source": "crossmodel"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiCatalogImportOutput"
+                }
+              }
+            },
+            "description": "Import a models.dev provider's models"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Import a models.dev provider's models",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "dry_run": true,
+              "keep_prefix": false,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "provider_id": "prv_01h455vb4pex5vsknk084sn02q",
+              "source": "crossmodel"
+            },
+            "note": "preview a provider's models without the vendor prefix"
+          }
+        ],
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/sql": {
@@ -78720,6 +79479,134 @@
         "x-ket-permission": "alerts:write",
         "x-ket-risk": "egress",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/ai/catalog/import/sources": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the providers of the public models.dev catalog (https://models.dev/api.json, fetched by the server and\nkept for an hour) that ai_catalog.import can copy models from: id, name, API base URL, docs link and model\ncount. Filter q (id or name). Paged by id, `limit` (default 50) and `after`. invalid_input when the install\ndisables catalog sync (KET_AI_CATALOG_SYNC=false); upstream_error when models.dev cannot be read.\n",
+        "operationId": "ai_catalog.import_sources",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "substring of the provider id or name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "substring of the provider id or name",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "find a provider",
+                    "value": {
+                      "next": null,
+                      "providers": [
+                        {
+                          "api": "https://api.crossmodel.ai/v1",
+                          "doc": "https://www.crossmodel.ai/docs",
+                          "id": "crossmodel",
+                          "models": 76,
+                          "name": "CrossModel"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AiCatalogImportSourcesOutput"
+                }
+              }
+            },
+            "description": "List the providers models.dev knows"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the providers models.dev knows",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "q": "cross"
+            },
+            "note": "find a provider"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "providers"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/events/search": {
@@ -104319,7 +105206,7 @@
     "/api/v1/projects/{project_id}/ai/catalog/overrides": {
       "put": {
         "callbacks": {},
-        "description": "Sets the project's override of one provider model (04 §6.1): fields such as kind, prices, context window,\ncache_mode and capabilities, merged over the synced or shipped row (null clears a field). A model no source\nlists, e.g. on a self-hosted or custom provider, is declared this way; aliases then check its kind and\ncapabilities and the proxy prices it. reset: true removes the override.\n",
+        "description": "Sets the project's override of one provider model (04 §6.1): fields such as kind, prices, context window,\ncache_mode and capabilities, merged over the synced or shipped row (null clears a field). A model no source\nlists, e.g. on a self-hosted or custom provider, is declared this way; aliases then check its kind and\ncapabilities and the proxy prices it. reset: true removes the override; merge: true sets only the given fields\nand keeps the override's others.\n",
         "operationId": "ai_catalog.override",
         "parameters": [
           {
@@ -104345,6 +105232,13 @@
                     "additionalProperties": true,
                     "description": "catalog fields to override (see ai_catalog.list data); null clears a field; replaces the previous override",
                     "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "merge": {
+                    "default": false,
+                    "description": "true merges data into the existing override (its other fields stay) instead of replacing it",
+                    "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
                   },

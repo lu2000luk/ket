@@ -11,6 +11,8 @@ defmodule Ket.Feedback.Settings do
       untriaged (visible)
     * `cluster_threshold` (default 0.82, 0.5..0.99): the cosine similarity for joining a cluster
     * `survey_cooldown_days` (default 14, 0..365): at most one survey per user in this many days
+    * `look` (default nil: the SDK's built-in look): the widgets' look from the widget studio (`Ket.Feedback.Look`),
+      served with the widget config and the consent bootstrap
 
   Every key resolves the same way: **env override ?? project default ?? built-in**, whole values (an env list
   replaces the project's, never item by item); a nil at env scope falls back. `effective/2` also says where
@@ -20,7 +22,7 @@ defmodule Ket.Feedback.Settings do
   `"sentiment_removed"` at that scope, kept 24 h, so a widget holding the old config can still submit them.
   """
   alias Ket.Error
-  alias Ket.Feedback.Sentiment
+  alias Ket.Feedback.{Look, Sentiment}
   alias Ket.Tenancy
 
   @key "feedback"
@@ -34,7 +36,8 @@ defmodule Ket.Feedback.Settings do
     "ai_triage" => false,
     "ai_triage_daily_cap" => 2_000,
     "cluster_threshold" => 0.82,
-    "survey_cooldown_days" => 14
+    "survey_cooldown_days" => 14,
+    "look" => nil
   }
   @kind ~r/\A[a-z][a-z0-9_]{0,31}\z/
 
@@ -177,6 +180,7 @@ defmodule Ket.Feedback.Settings do
 
   defp check(_k, nil), do: {:ok, nil}
   defp check("sentiment_options", v), do: Sentiment.validate(v)
+  defp check("look", v), do: Look.validate(v)
 
   defp check(k, v) do
     if valid?(k, v),
@@ -186,6 +190,7 @@ defmodule Ket.Feedback.Settings do
 
   defp valid?(_k, nil), do: false
   defp valid?("sentiment_options", v), do: match?({:ok, _}, Sentiment.validate(v))
+  defp valid?("look", v), do: Look.valid?(v)
 
   defp valid?("kinds", v),
     do:

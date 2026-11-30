@@ -5,6 +5,41 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Fixture, Shot } from "./shots.manifest";
 
+// a scratch run's stream as KetWeb.ScratchStream sends it: each `data` is the whole event `{id, event, ts, t_us, data}`
+const scratchEvent = (id: number, event: string, t_us: number, data: unknown) =>
+  `id: ${id}
+event: ${event}
+data: ${JSON.stringify({ id, event, ts: 1_796_060_215_455 + Math.round(t_us / 1000), t_us, data })}
+
+`;
+const SCRATCH_STREAM = [
+  scratchEvent(1, "log", 2_400, { level: "info", message: "hello", at: 1_796_060_215_455 }),
+  scratchEvent(2, "log", 2_400, {
+    level: "info",
+    message: `user ${JSON.stringify({ id: "usr_8f2k", plan: "pro", seats: 12, tags: ["beta", "eu"], trial: false, owner: null })}`,
+  }),
+  scratchEvent(3, "call", 4_900, { op: "users.get", status: "ok", us: 1840 }),
+  scratchEvent(4, "log", 5_300, { level: "warn", message: "3 users without an email" }),
+  scratchEvent(5, "result", 186_000, {
+    value: {
+      ok: true,
+      count: 3,
+      users: [
+        { id: "usr_8f2k", email: "ada@example.com", plan: "pro" },
+        { id: "usr_91ma", email: null, plan: "free" },
+        { id: "usr_0x7q", email: "lin@example.com", plan: "team" },
+      ],
+    },
+  }),
+  scratchEvent(6, "done", 197_000, {
+    status: "ok",
+    wall_ms: 197,
+    cpu_ms: 12,
+    build_ms: 41,
+    bridge_calls: 1,
+  }),
+].join("");
+
 const ago = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString();
 const sha = (c: string) => c.repeat(40);
 const HEAD = sha("a");
@@ -708,6 +743,30 @@ export const SCRIPT_SHOTS: Shot[] = [
     ops: { ...invocationOps, "script_invocations.list": { invocations: [], next: null } },
   },
   { area: "scripts", name: "scratchpad", route: "/acme/app/staging/scratchpad" },
+  {
+    area: "scripts",
+    name: "scratchpad-console",
+    route: "/acme/app/staging/scratchpad",
+    ops: { "scripts.scratch_run": { run_id: "scr_run_1" } },
+    sse: { "/scratch_runs/scr_run_1/stream": SCRATCH_STREAM },
+    play: async (page) => {
+      await page.getByRole("button", { name: "Run" }).click();
+      const log = page.getByRole("log", { name: "Console" });
+      await log.getByText("hello").waitFor();
+      await log.getByRole("treeitem").first().focus();
+      await page.keyboard.press("Enter");
+    },
+  },
+  {
+    area: "scripts",
+    name: "scratchpad-writes",
+    route: "/acme/app/staging/scratchpad",
+    play: async (page) => {
+      await page.getByRole("button", { name: "Writes" }).click();
+      await page.getByRole("button", { name: "More" }).click();
+      await page.getByRole("menu").waitFor();
+    },
+  },
   { area: "scripts", name: "git", route: route("/git"), ops: gitOps },
   { area: "scripts", name: "hooks-registry", route: route("/hooks"), ops: hooksOps },
   { area: "scripts", name: "hooks-list", route: route("/hooks?tab=list"), ops: hooksOps },

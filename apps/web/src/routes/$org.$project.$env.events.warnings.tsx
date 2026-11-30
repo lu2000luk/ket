@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { JsonInspector, parseJsonish } from "@/components/ui/json-inspector";
 import {
   Sheet,
   SheetBody,
@@ -36,15 +37,6 @@ interface Warning {
   first_seen: string;
   last_seen: string;
   sample: string;
-}
-
-/** The sample pretty-printed when it is JSON. */
-function pretty(sample: string): string {
-  try {
-    return JSON.stringify(JSON.parse(sample), null, 2);
-  } catch {
-    return sample;
-  }
 }
 
 function Warnings() {
@@ -203,9 +195,21 @@ function Warnings() {
                     [t("users.last_seen"), formatDateTime(open.last_seen)],
                   ]}
                 />
-                <pre className="max-h-[60vh] overflow-auto rounded-lg border bg-muted p-3 font-mono text-mono">
-                  {pretty(open.sample)}
-                </pre>
+                {(() => {
+                  const v = parseJsonish(open.sample);
+                  return v !== null && typeof v === "object" ? (
+                    <JsonInspector
+                      value={v}
+                      label={t("warnings.sample")}
+                      expandDepth={2}
+                      maxHeight="60vh"
+                    />
+                  ) : (
+                    <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
+                      {open.sample}
+                    </pre>
+                  );
+                })()}
               </SheetBody>
             </>
           )}

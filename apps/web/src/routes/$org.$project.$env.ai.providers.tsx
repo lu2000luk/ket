@@ -26,6 +26,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import {
   Sheet,
   SheetBody,
@@ -889,9 +890,11 @@ function SimulatePanel({ provider }: { provider: Provider }) {
           {(["request", "response", "verdict"] as const).map((k) => (
             <div key={k} className="flex flex-col gap-1">
               <span className="text-micro text-muted-foreground uppercase">{t(`ai.sim_${k}`)}</span>
-              <pre className="max-h-56 overflow-auto rounded-xl border bg-muted/40 p-3 font-mono text-xs">
-                {JSON.stringify(run.data?.[k] ?? null, null, 2)}
-              </pre>
+              <JsonInspector
+                value={run.data?.[k] ?? null}
+                label={t(`ai.sim_${k}`)}
+                maxHeight="14rem"
+              />
             </div>
           ))}
         </div>

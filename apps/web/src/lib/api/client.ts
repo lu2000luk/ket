@@ -69,6 +69,26 @@ const QUIET_401 = new Set(["/session", "/me", "/session/reauth"]);
 // a wrong current password or a missing second factor is a 401 too, but the session is still alive
 const NOT_SESSION_LOSS = new Set(["invalid_credentials", "totp_required"]);
 
+/**
+ * An `invalid_input` error with the failing fields in its message (`invalid input for git_refs.list: limit: 500 is
+ * larger than the maximum 200`), so a dashboard bug names its field in the toast. Dev builds only (`guarded`).
+ */
+export function withFieldErrors(e: ApiError): ApiError {
+  const errors = e.details?.errors;
+  if (e.code !== "invalid_input" || !Array.isArray(errors) || errors.length === 0) return e;
+  const fields = errors
+    .map((x: { path?: unknown; message?: unknown }) =>
+      [String(x.path ?? "").replace(/^\//, ""), String(x.message ?? "")].filter(Boolean).join(": "),
+    )
+    .join("; ");
+  return new ApiError(e.status, e.code, `${e.message}: ${fields}`, e.details, {
+    requestId: e.requestId,
+    type: e.type,
+    retryAfter: e.retryAfter,
+    op: e.op,
+  });
+}
+
 const asApiError = (e: unknown) =>
   e instanceof KetApiError && !(e instanceof ApiError) ? ApiError.from(e) : e;
 
@@ -126,7 +146,7 @@ export function createApi(opts: ApiOptions = {}): Api {
         return call().catch((r) => {
           throw asApiError(r);
         });
-      throw e;
+      throw import.meta.env.DEV ? withFieldErrors(e) : e;
     }
   }
 

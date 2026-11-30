@@ -8,6 +8,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ModelCombobox } from "@/components/ai/model-combobox";
+import { ModelListField } from "@/components/ai/parts";
 import { Ago, aiBase, Cost, Meter, Mono } from "@/components/ai-obs/parts";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
 import { TimeSeries } from "@/components/charts/time-series";
@@ -857,10 +859,11 @@ function EvaluatorSheet({
                       {t("aio.judge_model")}{" "}
                       <span className="text-muted-foreground">{t("aio.optional")}</span>
                     </FieldLabel>
-                    <Input
+                    <ModelCombobox
+                      label={t("aio.judge_model")}
                       value={String(f.model)}
                       placeholder="ket.judge"
-                      onChange={(e) => set("model", e.target.value)}
+                      onChange={(v) => set("model", v)}
                     />
                   </Field>
                   <Field>
@@ -1037,7 +1040,7 @@ function NewOnline({
   const { env } = Route.useRouteContext();
   const [name, setName] = useState("");
   const [rate, setRate] = useState("5");
-  const [models, setModels] = useState("");
+  const [models, setModels] = useState<string[]>([]);
   const [evals, setEvals] = useState<string[]>([]);
   const create = useOpMutation("ai_online_evals.create", {
     onSuccess: () => {
@@ -1057,10 +1060,7 @@ function NewOnline({
           onSubmit={(e) => {
             e.preventDefault();
             if (!ready) return;
-            const ms = models
-              .split(",")
-              .map((m) => m.trim())
-              .filter(Boolean);
+            const ms = [...new Set(models.map((m) => m.trim()).filter(Boolean))];
             create.mutate({
               env_id: env.id,
               name: name.trim(),
@@ -1094,17 +1094,13 @@ function NewOnline({
                 </FieldDescription>
               )}
             </Field>
-            <Field>
-              <FieldLabel>
-                {t("aio.models")} <span className="text-muted-foreground">{t("aio.optional")}</span>
-              </FieldLabel>
-              <Input
-                value={models}
-                placeholder="chat-fast, openai/gpt-4o-mini"
-                onChange={(e) => setModels(e.target.value)}
-              />
-              <FieldDescription>{t("aio.models_hint")}</FieldDescription>
-            </Field>
+            <ModelListField
+              label={t("aio.models")}
+              value={models}
+              onChange={setModels}
+              placeholder="chat-fast"
+              hint={t("aio.models_hint")}
+            />
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 font-medium text-body">{t("aio.evaluators")}</legend>
               {lookups.evaluators.map((e) => (
@@ -1170,7 +1166,7 @@ function OnlineDrawer({ online, onClose }: { online: OnlineEval | null; onClose:
   const { env, project } = Route.useRouteContext();
   const q = useOpQuery<{ results?: EvalResult[] }>(
     "ai_eval_results.list",
-    { env_id: env.id, online_eval_id: online?.id ?? "", limit: 500 },
+    { env_id: env.id, online_eval_id: online?.id ?? "", limit: 200 },
     { enabled: !!online },
   );
   const cols = dailyScores(q.data?.results ?? []);

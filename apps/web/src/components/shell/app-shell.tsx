@@ -310,6 +310,7 @@ export function AppShell({
                     project={scope.project}
                     env={scope.env}
                     initialContext={contextFromPath(pathname, base)}
+                    className="lg:h-[70vh]"
                   />
                 )}
               </div>

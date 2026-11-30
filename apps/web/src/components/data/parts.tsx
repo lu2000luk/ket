@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import {
   Select,
   SelectIconValue,
@@ -87,14 +88,8 @@ export function LoadMore({
   );
 }
 
-export function JsonView({ value, label }: { value: unknown; label?: string }) {
-  return (
-    <section aria-label={label}>
-      <pre className="max-h-96 overflow-auto rounded-lg border bg-muted p-3 font-mono text-mono">
-        {JSON.stringify(value, null, 2)}
-      </pre>
-    </section>
-  );
+export function JsonView({ value, label }: { value: unknown; label: string }) {
+  return <JsonInspector value={value} label={label} />;
 }
 
 /** Properties as key / value rows (mono, hairline separated), keys sorted. */
@@ -162,17 +157,8 @@ export function PropValue({ name, value }: { name: string; value: unknown }) {
   if (typeof value === "string" && UA_KEYS.has(name)) return <UaValue ua={value} />;
   if (typeof value === "string" && /country/i.test(name) && /^[A-Za-z]{2}$/.test(value))
     return <CountryValue code={value} />;
-  if (value && typeof value === "object" && !Array.isArray(value))
-    return (
-      <span className="flex flex-col">
-        {Object.entries(value).map(([k, v]) => (
-          <span key={k}>
-            <span className="text-muted-foreground">{k}: </span>
-            {showValue(v)}
-          </span>
-        ))}
-      </span>
-    );
+  if (value !== null && typeof value === "object")
+    return <JsonInspector value={value} label={name} framed={false} />;
   return <>{showValue(value)}</>;
 }
 

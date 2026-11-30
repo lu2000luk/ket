@@ -20,8 +20,10 @@ import { scratchpad } from "./scratchpad";
 import { scripts } from "./scripts";
 import { settingsF } from "./settings-f";
 import { sharesEn } from "./shares";
+import { widgetsEn } from "./widgets";
 
 export const en = {
+  ...widgetsEn,
   ...aiConfigEn,
   ...aiObsEn,
   ...agentEn,
@@ -825,6 +827,7 @@ export const en = {
   "sql.progress": "Running: {rows} of about {total} rows read",
   "sql.properties": "Properties",
   "sql.raw_hint": "If KetQL does not support this syntax, switch the dialect to ClickHouse.",
+  "sql.params": "Parameters",
   "sql.referenced_views": "Views read: {views}",
   "sql.results": "Query results",
   "sql.rows_read": "{n} rows read",

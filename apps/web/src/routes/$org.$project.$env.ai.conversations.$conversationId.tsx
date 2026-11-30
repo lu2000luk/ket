@@ -5,6 +5,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRightLeft } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import {
   Ago,
   aiBase,
@@ -329,12 +330,13 @@ function Overrides({ c, envId, canWrite }: { c: Conversation; envId: string; can
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <Field>
           <FieldLabel>{t("aio.model")}</FieldLabel>
-          <Input
+          <ModelCombobox
             size="sm"
+            label={t("aio.model")}
             value={model}
             disabled={!canWrite}
             placeholder={t("aio.model_placeholder")}
-            onChange={(e) => setModel(e.target.value)}
+            onChange={setModel}
           />
         </Field>
         <Field>

@@ -75,11 +75,34 @@ defmodule Ket.Feedback do
 
   @doc """
   The widget config of `env_id` (06 §3.6 SDK delivery): `version` (the ETag), `kinds`, `sentiment_options`,
-  `email_field`, `screenshots`, `consent_text`. nil when the env does not exist.
+  `email_field`, `screenshots`, `consent_text`, `look` (the widget studio's look, nil = the SDK's built-in one).
+  nil when the env does not exist.
   """
   @spec config(String.t()) :: map() | nil
   def config(env_id) do
     with %{} = s <- Settings.for_env(env_id),
-         do: Map.take(s, ~w(version kinds sentiment_options email_field screenshots consent_text))
+         do:
+           Map.take(
+             s,
+             ~w(version kinds sentiment_options email_field screenshots consent_text look)
+           )
+  end
+
+  @doc """
+  The look the consent banner takes in the bootstrap: the env's stored look, else the project's, without `strings`
+  (the banner has its own texts). Reads only the stored keys, no effective merge or version hash: this is on the
+  bootstrap's hot path. nil when neither scope has one or the env does not exist.
+  """
+  @spec banner_look(String.t()) :: map() | nil
+  def banner_look(env_id) do
+    with %{} = env <- Ket.Tenancy.get_environment(env_id),
+         look when is_map(look) <-
+           Settings.stored(env.settings)["look"] ||
+             (with %{} = p <- Ket.Tenancy.get_project(env.project_id),
+                   do: Settings.stored(p.settings)["look"]) do
+      Map.delete(look, "strings")
+    else
+      _ -> nil
+    end
   end
 end

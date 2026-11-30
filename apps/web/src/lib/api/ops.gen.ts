@@ -35,6 +35,8 @@ export const OPS = {
   "ai_cache.purge": ["POST", "/environments/{env_id}/ai/cache/purge", "Purge the AI response cache"],
   "ai_cache.stats": ["GET", "/environments/{env_id}/ai/cache/stats", "Show AI response cache statistics"],
   "ai_catalog.get": ["GET", "/environments/{env_id}/ai/catalog/model", "Get one AI catalog model"],
+  "ai_catalog.import": ["POST", "/projects/{project_id}/ai/catalog/import", "Import a models.dev provider's models"],
+  "ai_catalog.import_sources": ["GET", "/orgs/{org_id}/ai/catalog/import/sources", "List the providers models.dev knows"],
   "ai_catalog.list": ["GET", "/environments/{env_id}/ai/catalog", "Browse the AI model catalog"],
   "ai_catalog.override": ["PUT", "/projects/{project_id}/ai/catalog/overrides", "Override an AI catalog model"],
   "ai_catalog.sync": ["POST", "/orgs/{org_id}/ai/catalog/sync", "Sync the AI model catalog now"],

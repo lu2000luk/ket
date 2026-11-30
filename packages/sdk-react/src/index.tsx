@@ -47,6 +47,7 @@ export type {
   Ket,
   KetOptions,
   ReportDialogOptions,
+  WidgetLook,
 } from "@ket/js";
 export type { AIMessageIds, AIPrediction, SentimentOption } from "@ket/js/ai";
 

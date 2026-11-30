@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  callSpans,
+  callDur,
   contextFromPath,
   loadRecent,
   parseContext,
@@ -41,11 +41,9 @@ describe("scratchpad helpers", () => {
     expect(loadRecent("env_2")).toEqual([]);
   });
 
-  it("turns call events into waterfall spans", () => {
+  it("reads a call's duration and drops unknown event kinds", () => {
     const e = toEntry(0, "call", { op: "flags.get", duration_ms: 2, t_us: 5000 }, 0);
+    expect(e && callDur(e.data)).toBe(2000);
     expect(toEntry(1, "ping", {}, 0)).toBeNull();
-    expect(callSpans(e ? [e] : [])).toEqual([
-      { op: "flags.get", start_offset_us: 3000, dur_us: 2000, status: "ok" },
-    ]);
   });
 });

@@ -1,8 +1,9 @@
 // Shared parts of the AI proxy configuration pages (04 §18.2): hub tabs, the entity sheet, form fields for lists,
 // JSON, numbers and KEX, the provider/model picker with variants and the delete confirmation.
 import { useRouteContext } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import { Choice } from "@/components/flags/choice";
 import type { PageTab } from "@/components/page";
 import {
@@ -274,6 +275,67 @@ export function ListField({
   );
 }
 
+/** Several model names (aliases or `<provider>/<model>`), one ModelCombobox each; blank rows are the caller's to drop. */
+export function ModelListField({
+  label,
+  value,
+  onChange,
+  hint,
+  placeholder,
+}: {
+  label: string;
+  value: string[];
+  onChange: (v: string[]) => void;
+  hint?: ReactNode;
+  placeholder?: string;
+}) {
+  const rows = value.length ? value : [""];
+  const n = rows.filter((r) => r.trim() !== "").length;
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-2">
+      <span className="inline-flex items-center gap-2 font-medium text-muted-foreground text-sm/4">
+        {label}
+        <span className="font-normal text-muted-foreground tabular-nums">
+          {n > 0 ? `· ${n}` : t("ai.optional")}
+        </span>
+      </span>
+      {rows.map((r, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional and edited in place
+        <div key={i} className="flex min-w-0 items-center gap-2">
+          <ModelCombobox
+            label={`${label} ${i + 1}`}
+            value={r}
+            placeholder={i === 0 ? placeholder : undefined}
+            onChange={(v) => onChange(rows.map((x, j) => (j === i ? v : x)))}
+          />
+          {rows.length > 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("ai.remove_model_n", { n: i + 1 })}
+              onClick={() => onChange(rows.filter((_, j) => j !== i))}
+            >
+              <X aria-hidden />
+            </Button>
+          )}
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="self-start"
+        onClick={() => onChange([...rows, ""])}
+      >
+        <Plus aria-hidden />
+        {t("ai.model_add")}
+      </Button>
+      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+    </div>
+  );
+}
+
 /** A JSON object field, checked as it is typed. */
 export function JsonField({
   label,
@@ -438,6 +500,53 @@ export function SelectField<T extends string>({
   );
 }
 
+/**
+ * A labelled model name with catalog suggestions (`ModelCombobox`): an alias or `<provider>/<model>`, or with
+ * `providerId` that provider's upstream id.
+ */
+export function ModelTextField({
+  label,
+  value,
+  onChange,
+  hint,
+  optional,
+  placeholder,
+  providerId,
+  invalid,
+  disabled,
+  className,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  hint?: ReactNode;
+  optional?: boolean;
+  placeholder?: string;
+  providerId?: string | null;
+  invalid?: boolean;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex w-full min-w-0 flex-col gap-2", className)}>
+      <span className="inline-flex items-center gap-2 font-medium text-muted-foreground text-sm/4">
+        {label}
+        {optional && <span className="font-normal text-muted-foreground">{t("ai.optional")}</span>}
+      </span>
+      <ModelCombobox
+        label={label}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        providerId={providerId}
+        invalid={invalid}
+        disabled={disabled}
+      />
+      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+    </div>
+  );
+}
+
 /** A model name with an optional variant suffix (04 §25.1): `openrouter/gpt-4o:nitro`, `smart:free`. */
 export function ModelField({
   label,
@@ -460,12 +569,10 @@ export function ModelField({
   return (
     <div className="flex w-full flex-col gap-2">
       <div className="flex w-full items-end gap-2">
-        <TextField
+        <ModelTextField
           label={label}
           optional={optional}
-          mono
           value={model}
-          placeholder="smart"
           onChange={(m) => onChange(join(m, variant))}
         />
         <Choice

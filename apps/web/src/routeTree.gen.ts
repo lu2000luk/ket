@@ -121,6 +121,7 @@ import { Route as OrgProjectEnvSettingsGeneralRouteImport } from './routes/$org.
 import { Route as OrgProjectEnvSettingsGitRouteImport } from './routes/$org.$project.$env.settings.git'
 import { Route as OrgProjectEnvSettingsIngestRouteImport } from './routes/$org.$project.$env.settings.ingest'
 import { Route as OrgProjectEnvSettingsRevenueRouteImport } from './routes/$org.$project.$env.settings.revenue'
+import { Route as OrgProjectEnvSettingsWidgetsRouteImport } from './routes/$org.$project.$env.settings.widgets'
 import { Route as OrgProjectEnvSurveysIndexRouteImport } from './routes/$org.$project.$env.surveys.index'
 import { Route as OrgProjectEnvSurveysSurveyIdRouteImport } from './routes/$org.$project.$env.surveys.$surveyId'
 import { Route as OrgProjectEnvUsersIndexRouteImport } from './routes/$org.$project.$env.users.index'
@@ -787,6 +788,12 @@ const OrgProjectEnvSettingsRevenueRoute =
     path: '/settings/revenue',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvSettingsWidgetsRoute =
+  OrgProjectEnvSettingsWidgetsRouteImport.update({
+    id: '/settings/widgets',
+    path: '/settings/widgets',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvSurveysIndexRoute =
   OrgProjectEnvSurveysIndexRouteImport.update({
     id: '/surveys/',
@@ -1183,6 +1190,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
+  '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -1338,6 +1346,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
+  '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -1503,6 +1512,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
+  '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -1669,6 +1679,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/settings/ingest'
     | '/$org/$project/$env/settings/revenue'
+    | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/webhooks/$webhookId'
@@ -1824,6 +1835,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/settings/ingest'
     | '/$org/$project/$env/settings/revenue'
+    | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/webhooks/$webhookId'
@@ -1988,6 +2000,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/settings/ingest'
     | '/$org/$project/$env/settings/revenue'
+    | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/webhooks/$webhookId'
@@ -2857,6 +2870,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSettingsRevenueRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/settings/widgets': {
+      id: '/$org/$project/$env/settings/widgets'
+      path: '/settings/widgets'
+      fullPath: '/$org/$project/$env/settings/widgets'
+      preLoaderRoute: typeof OrgProjectEnvSettingsWidgetsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/surveys/': {
       id: '/$org/$project/$env/surveys/'
       path: '/surveys'
@@ -3372,6 +3392,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSettingsGitRoute: typeof OrgProjectEnvSettingsGitRoute
   OrgProjectEnvSettingsIngestRoute: typeof OrgProjectEnvSettingsIngestRoute
   OrgProjectEnvSettingsRevenueRoute: typeof OrgProjectEnvSettingsRevenueRoute
+  OrgProjectEnvSettingsWidgetsRoute: typeof OrgProjectEnvSettingsWidgetsRoute
   OrgProjectEnvSurveysSurveyIdRoute: typeof OrgProjectEnvSurveysSurveyIdRoute
   OrgProjectEnvUsersUserIdRoute: typeof OrgProjectEnvUsersUserIdRoute
   OrgProjectEnvWebhooksWebhookIdRoute: typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -3491,6 +3512,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSettingsGitRoute: OrgProjectEnvSettingsGitRoute,
   OrgProjectEnvSettingsIngestRoute: OrgProjectEnvSettingsIngestRoute,
   OrgProjectEnvSettingsRevenueRoute: OrgProjectEnvSettingsRevenueRoute,
+  OrgProjectEnvSettingsWidgetsRoute: OrgProjectEnvSettingsWidgetsRoute,
   OrgProjectEnvSurveysSurveyIdRoute: OrgProjectEnvSurveysSurveyIdRoute,
   OrgProjectEnvUsersUserIdRoute: OrgProjectEnvUsersUserIdRoute,
   OrgProjectEnvWebhooksWebhookIdRoute: OrgProjectEnvWebhooksWebhookIdRoute,

@@ -6,6 +6,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import { Ago, aiBase, CodeBlock, DetailLayout, Mono } from "@/components/ai-obs/parts";
 import { Choice, Confirm } from "@/components/data/parts";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
@@ -275,11 +276,12 @@ function Editor({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel>{t("aio.model")}</FieldLabel>
-            <Input
+            <ModelCombobox
+              label={t("aio.model")}
               value={model}
-              readOnly={!canWrite}
+              disabled={!canWrite}
               placeholder={t("aio.model_placeholder")}
-              onChange={(e) => setModel(e.target.value)}
+              onChange={setModel}
             />
             <FieldDescription>
               {vars.length

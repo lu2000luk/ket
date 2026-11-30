@@ -5,6 +5,8 @@
 
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
+import { useState } from "react";
+import { ModelCombobox } from "@/components/ai/model-combobox";
 import { Ago, Mono } from "@/components/ai-obs/parts";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -13,7 +15,6 @@ import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   type Endpoint,
   fmtMs,
@@ -193,6 +194,7 @@ function Endpoints() {
     limit: 200,
   });
   const [modelParam, setModel] = useUrlFilter("model");
+  const [draft, setDraft] = useState(modelParam ?? "");
   const slugs = (aliases.data?.aliases ?? []).map((a) => a.slug).filter(Boolean) as string[];
   const model = modelParam ?? slugs[0];
   const q = useOpQuery<{ data?: { id?: string; description?: string; endpoints?: Endpoint[] } }>(
@@ -217,14 +219,23 @@ function Endpoints() {
             onChange={(v) => setModel(v)}
           />
         ) : (
-          <Input
-            size="sm"
-            className="w-56 font-mono text-mono"
-            aria-label={t("aio.model")}
-            placeholder={t("aio.model_placeholder")}
-            defaultValue={modelParam ?? ""}
-            onBlur={(e) => setModel(e.target.value.trim() || undefined)}
-          />
+          // applied on leaving the field or Enter, not per keystroke
+          <form
+            className="w-56"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setModel(draft.trim() || undefined);
+            }}
+          >
+            <ModelCombobox
+              size="sm"
+              label={t("aio.model")}
+              placeholder={t("aio.model_placeholder")}
+              value={draft}
+              onChange={setDraft}
+              onBlur={() => setModel(draft.trim() || undefined)}
+            />
+          </form>
         )
       }
     >

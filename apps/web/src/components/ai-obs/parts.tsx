@@ -8,6 +8,7 @@ import { type Range, rangeBounds, useRange } from "@/components/filter-bar";
 import { Panel } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { JsonInspector, parseJsonish } from "@/components/ui/json-inspector";
 import {
   Sheet,
   SheetBody,
@@ -148,9 +149,13 @@ export function CodeBlock({
   label: string;
   maxHeight?: string;
 }) {
+  const [copied, setCopied] = useState(false);
+  // request and response bodies are JSON (stored as text or as a value): a tree; other text stays text
+  const json = useMemo(() => parseJsonish(value), [value]);
+  if (json !== null && typeof json === "object")
+    return <JsonInspector value={json} label={label} expandDepth={2} maxHeight={maxHeight} />;
   const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
   const lines = (text ?? "").split("\n");
-  const [copied, setCopied] = useState(false);
   return (
     <div className="relative min-w-0 rounded-xl border bg-muted/50">
       <Button

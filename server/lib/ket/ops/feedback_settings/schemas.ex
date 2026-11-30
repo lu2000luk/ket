@@ -46,7 +46,49 @@ defmodule Ket.Ops.FeedbackSettings.Settings do
     ai_triage: %Schema{type: :boolean, nullable: true},
     ai_triage_daily_cap: %Schema{type: :integer, minimum: 0, maximum: 1_000_000, nullable: true},
     cluster_threshold: %Schema{type: :number, minimum: 0.5, maximum: 0.99, nullable: true},
-    survey_cooldown_days: %Schema{type: :integer, minimum: 0, maximum: 365, nullable: true}
+    survey_cooldown_days: %Schema{type: :integer, minimum: 0, maximum: 365, nullable: true},
+    look: %Schema{
+      type: :object,
+      nullable: true,
+      description:
+        "the widgets' look (widget studio): colors derived from accent, background and contrast; code options win",
+      properties: %{
+        scheme: %Schema{type: :string, enum: ["light", "dark", "auto"]},
+        accent: %Schema{type: :string, pattern: "^#[0-9a-fA-F]{6}$"},
+        background: %Schema{type: :string, pattern: "^#[0-9a-fA-F]{6}$"},
+        contrast: %Schema{type: :number, minimum: 0, maximum: 100},
+        radius: %Schema{type: :number, minimum: 0, maximum: 32},
+        font: %Schema{type: :string, maxLength: 200},
+        z: %Schema{type: :integer, minimum: 0, maximum: 2_147_483_647},
+        branding: %Schema{type: :boolean, description: "the \"Powered by Ket\" line"},
+        vars: %Schema{
+          type: :object,
+          description: "CSS custom properties (--name: value)",
+          additionalProperties: %Schema{type: :string, maxLength: 200}
+        },
+        trigger: %Schema{
+          type: :object,
+          properties: %{
+            position: %Schema{
+              type: :string,
+              enum: ["bottom-right", "bottom-left", "top-right", "top-left"]
+            },
+            x: %Schema{type: :number, minimum: 0, maximum: 400},
+            y: %Schema{type: :number, minimum: 0, maximum: 400},
+            label: %Schema{type: :string, maxLength: 40, description: "\"\" = icon only"},
+            icon: %Schema{type: :string, maxLength: 16},
+            size: %Schema{type: :string, enum: ["sm", "md", "lg"]}
+          },
+          additionalProperties: false
+        },
+        strings: %Schema{
+          type: :object,
+          description: "widget texts by locale: locale → text key → text",
+          additionalProperties: %Schema{type: :object}
+        }
+      },
+      additionalProperties: false
+    }
   }
 
   OpenApiSpex.schema(%{

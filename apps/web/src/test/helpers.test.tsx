@@ -138,7 +138,7 @@ describe("scratchpad agent helper", () => {
     expect(await findByText("The agent wrote this version of the scratch")).toBeTruthy();
     expect(await findByText("started, read-only")).toBeTruthy();
     // and its events in the console
-    await user.click(getByRole("tab", { name: "Output" }));
+    await user.click(getByRole("tab", { name: "Console" }));
     const log = await findByRole("log", { name: "Console" });
     expect(await within(log).findByText("from the agent's run")).toBeTruthy();
     await user.click(getByRole("button", { name: "Restore yours" }));

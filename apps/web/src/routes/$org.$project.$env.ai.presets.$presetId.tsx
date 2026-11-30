@@ -30,6 +30,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { JsonInspector } from "@/components/ui/json-inspector";
 import { Textarea } from "@/components/ui/textarea";
 import { type Preset, type PresetTemplate, type PresetVersion, parseJson, pretty } from "@/lib/ai";
 import { ApiError, useOpMutation, useOpQuery } from "@/lib/api";
@@ -296,9 +297,7 @@ function RenderPreview({ preset: p }: { preset: Preset }) {
                   [t("ai.guardrails"), render.data.guardrails.join(", ") || null],
                 ]}
               />
-              <pre className="max-h-72 overflow-auto rounded-xl border bg-muted/40 p-3 font-mono text-xs">
-                {JSON.stringify(render.data.body, null, 2)}
-              </pre>
+              <JsonInspector value={render.data.body} label={t("ai.render")} expandDepth={2} />
             </>
           ) : (
             <p className="rounded-xl border border-dashed p-6 text-center text-muted-foreground text-sm">

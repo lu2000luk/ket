@@ -212,6 +212,8 @@ export const compliance = {
   "audit.backfill": "Send the existing log first",
   "audit.chain_bad": "Problems found",
   "audit.chain_ok": "Verified",
+  "audit.after": "after",
+  "audit.before": "before",
   "audit.changes": "Changes",
   "audit.checkpoints": "Checkpoints",
   "audit.checkpoints_body": "The daily hash-chain roots stored for the last 30 days.",

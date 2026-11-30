@@ -28,6 +28,10 @@ defmodule Ket.Ops.Scripts.ScratchSchemas do
         id: %Schema{type: :integer, description: "1, 2, ... (SSE `id`, pass as `after`)"},
         event: %Schema{type: :string, enum: ["log", "call", "result", "error", "done"]},
         ts: %Schema{type: :integer, description: "Unix ms"},
+        t_us: %Schema{
+          type: :integer,
+          description: "µs since the run started (a log line: when the script logged it)"
+        },
         data: %Schema{type: :object, additionalProperties: true}
       }
     }
@@ -240,6 +244,7 @@ defmodule Ket.Ops.Scripts.ScratchStream do
               id: 1,
               event: "call",
               ts: 1_763_632_800_123,
+              t_us: 1_240,
               data: %{
                 op: "scratchpad.load",
                 args: ~s({"id":"usr_1","kind":"user"}),
@@ -247,12 +252,25 @@ defmodule Ket.Ops.Scripts.ScratchStream do
                 us: 950
               }
             },
-            %{id: 2, event: "log", ts: 1_763_632_800_124, data: %{level: "info", message: "pro"}},
-            %{id: 3, event: "result", ts: 1_763_632_800_125, data: %{value: %{"plan" => "pro"}}},
+            %{
+              id: 2,
+              event: "log",
+              ts: 1_763_632_800_124,
+              t_us: 1_900,
+              data: %{level: "info", message: "pro"}
+            },
+            %{
+              id: 3,
+              event: "result",
+              ts: 1_763_632_800_125,
+              t_us: 2_310,
+              data: %{value: %{"plan" => "pro"}}
+            },
             %{
               id: 4,
               event: "done",
               ts: 1_763_632_800_126,
+              t_us: 41_000,
               data: %{status: "ok", wall_ms: 41, build_ms: 30, cpu_ms: nil, bridge_calls: 2}
             }
           ],

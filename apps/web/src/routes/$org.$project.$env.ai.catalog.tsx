@@ -1,15 +1,18 @@
 // Model catalog (04 §6.1, §18.2): every model of the environment's providers with kind, context, prices and
 // capabilities; filters by kind, capability and provider (URL chips) and search; the per-model direct access
-// toggle (ai_direct_models.set); a sheet with the full row, the client-abort action and the project override editor
-// (ai_catalog.override); "Sync now" (ai_catalog.sync).
+// toggle (ai_direct_models.set); a sheet with the full row and the client-abort action; "Add model" and the row's
+// Edit / Reset override (ai_catalog.override), "Add models to provider" (ai_catalog.import from models.dev) and
+// "Sync now" (ai_catalog.sync).
 import { createFileRoute } from "@tanstack/react-router";
-import { RefreshCw } from "lucide-react";
+import { Download, Ellipsis, Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { kindFilter } from "@/components/ai/alias-sheet";
+import { CatalogImport } from "@/components/ai/catalog-import";
+import { ModelForm } from "@/components/ai/model-form";
 import {
+  ConfirmDelete,
   Facts,
   FieldGroup,
-  JsonField,
   KexField,
   Mono,
   SaveError,
@@ -25,8 +28,9 @@ import { EmptyState, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Switch } from "@/components/ui/switch";
-import { type AbortPolicy, CAPABILITIES, type CatalogModel, parseJson, perMtok } from "@/lib/ai";
+import { type AbortPolicy, CAPABILITIES, type CatalogModel, perMtok, shortTokens } from "@/lib/ai";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
@@ -36,14 +40,11 @@ import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/catalog")({ component: CatalogPage });
 
-const ctx = (n: number | undefined) =>
-  n == null
-    ? "—"
-    : n >= 1_000_000
-      ? `${n / 1_000_000}M`
-      : n >= 1000
-        ? `${Math.round(n / 1000)}K`
-        : `${n}`;
+type Dialog =
+  | { kind: "add" }
+  | { kind: "edit"; model: CatalogModel }
+  | { kind: "remove"; model: CatalogModel }
+  | { kind: "import" };
 
 function CatalogPage() {
   const { org, project, env } = Route.useRouteContext();
@@ -55,7 +56,13 @@ function CatalogPage() {
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim(), 250);
   const [open, setOpen] = useState<CatalogModel | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
   const admin = can(project, "ai:admin");
+  const reset = useOpMutation("ai_catalog.override", {
+    onSuccess: (_r, i) =>
+      toast.success(t("ai.override_reset", { model: String(i.upstream_model) })),
+    onError: (e) => toast.error(e),
+  });
   const input = {
     env_id: env.id,
     limit: 100,
@@ -110,7 +117,7 @@ function CatalogPage() {
       numeric: true,
       unit: t("ai.tokens_unit"),
       title: (m) => (m.data.context_window ? formatNumber(m.data.context_window) : undefined),
-      cell: (m) => ctx(m.data.context_window),
+      cell: (m) => shortTokens(m.data.context_window),
     },
     {
       id: "input",
@@ -177,6 +184,61 @@ function CatalogPage() {
       hideable: false,
       cell: (m) => <DirectSwitch model={m} disabled={!admin} />,
     },
+    ...(admin
+      ? [
+          {
+            id: "actions",
+            header: <span className="sr-only">{t("ai.edit")}</span>,
+            label: t("ai.edit"),
+            hideable: false,
+            className: "w-12 text-end",
+            cell: (m: CatalogModel) => (
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("ai.actions_for", { model: m.model })}
+                    />
+                  }
+                >
+                  <Ellipsis aria-hidden />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem onClick={() => setDialog({ kind: "edit", model: m })}>
+                    <Pencil aria-hidden />
+                    {t("ai.edit")}
+                  </MenuItem>
+                  {m.origin === "override" ? (
+                    // declared only here: resetting deletes the model, so it asks first
+                    <MenuItem onClick={() => setDialog({ kind: "remove", model: m })}>
+                      <Trash2 aria-hidden />
+                      {t("ai.remove")}
+                    </MenuItem>
+                  ) : (
+                    m.overridden && (
+                      <MenuItem
+                        onClick={() =>
+                          reset.mutate({
+                            project_id: project.id,
+                            provider_id: m.provider_id,
+                            upstream_model: m.upstream_model,
+                            reset: true,
+                          })
+                        }
+                      >
+                        <RotateCcw aria-hidden />
+                        {t("ai.reset_override")}
+                      </MenuItem>
+                    )
+                  )}
+                </MenuPopup>
+              </Menu>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -186,14 +248,24 @@ function CatalogPage() {
         tabs={tabs}
         actions={
           admin && (
-            <Button
-              variant="outline"
-              loading={sync.isPending}
-              onClick={() => sync.mutate({ org_id: org.id })}
-            >
-              <RefreshCw aria-hidden />
-              {t("ai.sync_now")}
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                loading={sync.isPending}
+                onClick={() => sync.mutate({ org_id: org.id })}
+              >
+                <RefreshCw aria-hidden />
+                {t("ai.sync_now")}
+              </Button>
+              <Button variant="outline" onClick={() => setDialog({ kind: "import" })}>
+                <Download aria-hidden />
+                {t("ai.import")}
+              </Button>
+              <Button onClick={() => setDialog({ kind: "add" })}>
+                <Plus aria-hidden />
+                {t("ai.model_add")}
+              </Button>
+            </>
           )
         }
       />
@@ -243,6 +315,15 @@ function CatalogPage() {
               variant={filtered ? "no-results" : "first-run"}
               title={filtered ? t("ai.none_match") : t("ai.catalog_none")}
               description={filtered ? undefined : t("ai.catalog_none_body")}
+              action={
+                !filtered &&
+                admin && (
+                  <Button onClick={() => setDialog({ kind: "add" })}>
+                    <Plus aria-hidden />
+                    {t("ai.model_add")}
+                  </Button>
+                )
+              }
             />
           }
           footer={
@@ -259,8 +340,68 @@ function CatalogPage() {
           }
         />
       )}
-      {open && <ModelSheet key={open.model} model={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <ModelSheet
+          key={open.model}
+          model={open}
+          onClose={() => setOpen(null)}
+          onEdit={() => {
+            setOpen(null);
+            setDialog({ kind: "edit", model: open });
+          }}
+        />
+      )}
+      {dialog?.kind === "import" && <CatalogImport onClose={() => setDialog(null)} />}
+      {dialog?.kind === "remove" && (
+        <RemoveModel model={dialog.model} onClose={() => setDialog(null)} />
+      )}
+      {(dialog?.kind === "add" || dialog?.kind === "edit") && (
+        <ModelForm
+          key={dialog.kind === "edit" ? dialog.model.model : "add"}
+          model={dialog.kind === "edit" ? dialog.model : undefined}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </Page>
+  );
+}
+
+/** Removes a model declared only by the project's override (its reset deletes the whole row). */
+function RemoveModel({
+  model: m,
+  onClose,
+  onDone = onClose,
+}: {
+  model: CatalogModel;
+  onClose: () => void;
+  /** after the removal (default onClose) */
+  onDone?: () => void;
+}) {
+  const { project } = Route.useRouteContext();
+  const remove = useOpMutation("ai_catalog.override", {
+    onSuccess: () => {
+      toast.success(t("ai.override_reset", { model: m.model }));
+      onDone();
+    },
+  });
+  return (
+    <ConfirmDelete
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("ai.model_remove_title", { model: m.model })}
+      description={t("ai.model_remove_body")}
+      confirmLabel={t("ai.remove")}
+      pending={remove.isPending}
+      error={remove.error}
+      onConfirm={() =>
+        remove.mutate({
+          project_id: project.id,
+          provider_id: m.provider_id,
+          upstream_model: m.upstream_model,
+          reset: true,
+        })
+      }
+    />
   );
 }
 
@@ -294,10 +435,17 @@ const PRICE_FIELDS = [
   "price_search_unit",
 ] as const;
 
-function ModelSheet({ model: m, onClose }: { model: CatalogModel; onClose: () => void }) {
+function ModelSheet({
+  model: m,
+  onClose,
+  onEdit,
+}: {
+  model: CatalogModel;
+  onClose: () => void;
+  onEdit: () => void;
+}) {
   const { project, env } = Route.useRouteContext();
   const admin = can(project, "ai:admin");
-  const [override, setOverride] = useState("");
   const [abort, setAbort] = useState<"cancel" | "drain" | "when">(m.on_client_abort ?? "cancel");
   // the catalog only labels a KEX policy "when"; its source comes from the direct model row
   // shortcut: reads the first 200 direct models of this provider, page if a provider ever has more
@@ -312,15 +460,9 @@ function ModelSheet({ model: m, onClose }: { model: CatalogModel; onClose: () =>
     (x) => x.upstream_model === m.upstream_model,
   )?.on_client_abort;
   const [typedWhen, setWhen] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const when =
     typedWhen ?? (typeof storedPolicy === "object" && storedPolicy ? storedPolicy.when : "");
-  const o = parseJson(override);
-  const save = useOpMutation("ai_catalog.override", {
-    onSuccess: () => {
-      toast.success(t("ai.override_saved", { model: m.model }));
-      onClose();
-    },
-  });
   const reset = useOpMutation("ai_catalog.override", {
     onSuccess: () => {
       toast.success(t("ai.override_reset", { model: m.model }));
@@ -339,39 +481,42 @@ function ModelSheet({ model: m, onClose }: { model: CatalogModel; onClose: () =>
       onOpenChange={(v) => !v && onClose()}
       title={d.name ?? m.upstream_model}
       description={<span className="font-mono">{m.model}</span>}
-      submitLabel={t("ai.save_override")}
-      disabled={!admin || !o.ok || override.trim() === ""}
-      pending={save.isPending}
-      error={save.error ?? reset.error}
-      onSubmit={
-        admin
-          ? () =>
-              save.mutate({
-                project_id: project.id,
-                provider_id: m.provider_id,
-                upstream_model: m.upstream_model,
-                data: o.ok ? (o.value as Record<string, unknown>) : {},
-              })
-          : undefined
-      }
+      submitLabel={t("ai.edit")}
+      error={reset.error}
       extra={
-        admin &&
-        m.overridden && (
-          <Button
-            type="button"
-            variant="destructive-outline"
-            loading={reset.isPending}
-            onClick={() =>
-              reset.mutate({
-                project_id: project.id,
-                provider_id: m.provider_id,
-                upstream_model: m.upstream_model,
-                reset: true,
-              })
-            }
-          >
-            {t("ai.reset_override")}
-          </Button>
+        admin && (
+          <>
+            <Button type="button" variant="outline" onClick={onEdit}>
+              <Pencil aria-hidden />
+              {t("ai.edit")}
+            </Button>
+            {m.origin === "override" ? (
+              <Button type="button" variant="destructive-outline" onClick={() => setRemoving(true)}>
+                {t("ai.remove")}
+              </Button>
+            ) : (
+              m.overridden && (
+                <Button
+                  type="button"
+                  variant="destructive-outline"
+                  loading={reset.isPending}
+                  onClick={() =>
+                    reset.mutate({
+                      project_id: project.id,
+                      provider_id: m.provider_id,
+                      upstream_model: m.upstream_model,
+                      reset: true,
+                    })
+                  }
+                >
+                  {t("ai.reset_override")}
+                </Button>
+              )
+            )}
+            {removing && (
+              <RemoveModel model={m} onClose={() => setRemoving(false)} onDone={onClose} />
+            )}
+          </>
         )
       }
     >
@@ -389,6 +534,7 @@ function ModelSheet({ model: m, onClose }: { model: CatalogModel; onClose: () =>
                 : `$${((d[k] as number) / 1e6).toFixed(4)}`,
             ]),
             [t("ai.tokenizer"), d.tokenizer ?? null],
+            [t("ai.release_date"), d.release_date ?? null],
             [t("ai.effort_levels"), d.effort_levels?.length ? d.effort_levels.join(", ") : null],
             [
               t("ai.capabilities"),
@@ -453,18 +599,6 @@ function ModelSheet({ model: m, onClose }: { model: CatalogModel; onClose: () =>
           </div>
         )}
       </FieldGroup>
-
-      {admin && (
-        <FieldGroup title={t("ai.override")} description={t("ai.override_body")}>
-          <JsonField
-            label={t("ai.override_fields")}
-            value={override}
-            onChange={setOverride}
-            rows={7}
-            hint={t("ai.override_hint")}
-          />
-        </FieldGroup>
-      )}
     </SheetForm>
   );
 }
