@@ -72,7 +72,8 @@ function Audit() {
       id: "op",
       header: t("agent.audit_op"),
       cell: (e) => <code className="font-mono text-mono">{e.op}</code>,
-      className: "min-w-56",
+      // the change takes the free width and truncates, so the resource column is never cut off at 1280
+      className: "w-56 max-w-none",
     },
     { id: "at", header: t("agent.audit_when"), cell: (e) => <Ago iso={e.at} /> },
     {
@@ -96,7 +97,7 @@ function Audit() {
       header: t("agent.audit_change"),
       cell: (e) => <span className="font-mono text-mono">{changeLine(e) || "—"}</span>,
       title: (e) => changeLine(e) || undefined,
-      className: "max-w-96",
+      className: "w-full max-w-0",
     },
     {
       id: "resource",
@@ -107,7 +108,7 @@ function Audit() {
         </span>
       ),
       title: (e) => e.resource_id ?? undefined,
-      className: "max-w-80",
+      className: "max-w-64",
     },
   ];
   // shortcut: the latest 200 of each list; page with `after` when runs grow past that
