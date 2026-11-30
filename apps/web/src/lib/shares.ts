@@ -121,23 +121,16 @@ export function limiter(max: number) {
   };
 }
 
-/** Parses comma or newline separated origins; the server checks each is an exact origin. */
+/** Parses comma or newline separated origins; the server checks each one too. */
 export const parseOrigins = (text: string) =>
   text
     .split(/[\s,]+/)
     .map((o) => o.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
-/** Whether `o` looks like an exact `https://host[:port]` origin (the dialog's blur check). */
-export function isOrigin(o: string): boolean {
-  try {
-    const u = new URL(o);
-    return (
-      (u.protocol === "https:" || u.protocol === "http:") &&
-      !u.hostname.includes("*") &&
-      u.origin === o
-    );
-  } catch {
-    return false;
-  }
-}
+// same rule as the server's Ket.Insights.Shares.origin?/1 (CSP source syntax)
+const ORIGIN =
+  /^(?:\*|https?:\/\/(?:(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::\d{1,5})?)$/i;
+
+/** Whether `o` is `*` (any site), an origin `https://host[:port]` or `https://*.domain`. */
+export const isOrigin = (o: string) => ORIGIN.test(o);

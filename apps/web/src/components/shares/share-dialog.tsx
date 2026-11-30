@@ -255,7 +255,9 @@ function NewShare({
                     {originsError}
                   </p>
                 ) : (
-                  <FieldDescription>{t("share.origins_help")}</FieldDescription>
+                  <FieldDescription>
+                    {t(origins.includes("*") ? "share.origins_any" : "share.origins_help")}
+                  </FieldDescription>
                 )}
               </Field>
               <Field className="flex-row items-start gap-3">

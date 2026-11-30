@@ -262,7 +262,26 @@ describe("the Share dialog", () => {
     expect(api.calls.some((c) => c.name === "shares.create")).toBe(false);
   });
 
-  it("refuses an origin that is not exact before calling the server", async () => {
+  it("accepts * and says any site can embed it", async () => {
+    const api = apiWith({
+      "dashboards.get": () => dashboard,
+      "shares.list": () => ({ shares: [], next: null }),
+    });
+    const r = renderRoute("/acme/app/production/dashboards/dsh_1", { api });
+    await r.user.click(await r.findByRole("button", { name: "Share" }));
+    const dlg = await r.findByRole("dialog");
+    await r.user.click(within(dlg).getByRole("button", { name: "Embed" }));
+    await r.user.type(within(dlg).getByRole("textbox", { name: "Allowed origins" }), "*");
+    expect(within(dlg).getByText("Any site can embed this.")).toBeTruthy();
+    await r.user.click(within(dlg).getByRole("button", { name: "Create embed" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "shares.create")?.input).toMatchObject({
+        allowed_origins: ["*"],
+      }),
+    );
+  });
+
+  it("refuses an invalid origin before calling the server", async () => {
     const api = apiWith({
       "dashboards.get": () => dashboard,
       "shares.list": () => ({ shares: [], next: null }),
@@ -273,7 +292,7 @@ describe("the Share dialog", () => {
     await r.user.click(within(dlg).getByRole("button", { name: "Embed" }));
     await r.user.type(
       within(dlg).getByRole("textbox", { name: "Allowed origins" }),
-      "https://*.example.com",
+      "https://*.example.com/path",
     );
     await r.user.click(within(dlg).getByRole("button", { name: "Create embed" }));
     expect(await within(dlg).findByRole("alert")).toBeTruthy();
@@ -378,7 +397,11 @@ describe("origin helpers", () => {
     ]);
     expect(isOrigin("https://a.example.com")).toBe(true);
     expect(isOrigin("https://a.example.com/path")).toBe(false);
-    expect(isOrigin("https://*.example.com")).toBe(false);
+    expect(isOrigin("https://*.example.com")).toBe(true);
+    expect(isOrigin("*")).toBe(true);
+    expect(isOrigin("http://localhost:5180")).toBe(true);
+    expect(isOrigin("*.example.com")).toBe(false);
+    expect(isOrigin("https://a.com;")).toBe(false);
     expect(isOrigin("ftp://a.example.com")).toBe(false);
   });
 });

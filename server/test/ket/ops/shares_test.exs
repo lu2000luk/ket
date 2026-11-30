@@ -184,7 +184,7 @@ defmodule Ket.Ops.SharesTest do
                "target_type" => "dashboard",
                "target_id" => c.dash,
                "mode" => "embed",
-               "allowed_origins" => ["https://*.example.com"]
+               "allowed_origins" => ["https://a.example.com/path"]
              })
 
     assert {:error, %Error{code: :invalid_input}} =
@@ -237,6 +237,31 @@ defmodule Ket.Ops.SharesTest do
 
     assert {:error, %Error{code: :not_found}} =
              view(c, token, %{signed | "exp" => far, "sig" => Shares.sign(key, token, far, f)})
+  end
+
+  test "embed origins take *, wildcard subdomains and ports; frame-ancestors lists them", c do
+    for o <- [
+          "https://a.example.com/x",
+          "ftp://a.com",
+          "https://a.com x",
+          "https://a.com;",
+          "*.example.com"
+        ],
+        do: refute(Shares.origin?(o), o)
+
+    for o <- ["*", "https://*.example.com", "http://localhost:5180", "https://[::1]:8443"],
+        do: assert(Shares.origin?(o), o)
+
+    {:ok, %{token: token}} =
+      create(c, %{
+        "target_type" => "dashboard",
+        "target_id" => c.dash,
+        "mode" => "embed",
+        "allowed_origins" => ["*", "https://*.example.com"]
+      })
+
+    {:ok, s} = Shares.authenticate(token)
+    assert Shares.frame_ancestors(s) == "frame-ancestors * https://*.example.com"
   end
 
   test "embeds need an origin; locked filters are validated at create", c do

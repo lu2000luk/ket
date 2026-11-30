@@ -29,6 +29,8 @@ defmodule Ket.Insights.Shares do
   @max_exp_secs 24 * 3600
   @max_concurrent 4
   @max_filters 20
+  # CSP source syntax: `*`, or http(s)://host[:port] with an optional leading `*.`; no char that breaks the header
+  @origin ~r/\A(?:\*|https?:\/\/(?:(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::\d{1,5})?)\z/i
   @ranges %{"1h" => 1, "24h" => 24, "7d" => 168, "30d" => 720, "90d" => 2160}
 
   schema "share_links" do
@@ -139,21 +141,12 @@ defmodule Ket.Insights.Shares do
         {:error,
          Error.new(
            :invalid_input,
-           "allowed_origins: 1 to 20 exact origins like https://app.example.com"
+           "allowed_origins: 1 to 20 origins like https://app.example.com, https://*.example.com or *"
          )}
   end
 
-  @doc "Whether `o` is an exact `scheme://host[:port]` origin (http(s), no path, no wildcard)."
-  def origin?(o) when is_binary(o) do
-    case URI.parse(o) do
-      %URI{scheme: s, host: h, path: nil, query: nil, fragment: nil, userinfo: nil}
-      when s in ["https", "http"] and is_binary(h) and h != "" ->
-        not String.contains?(h, "*") and String.trim_trailing(o, "/") == o
-
-      _ ->
-        false
-    end
-  end
+  @doc "Whether `o` is `*` (any site), an origin `scheme://host[:port]` or `scheme://*.domain` (http(s), no path)."
+  def origin?(o) when is_binary(o), do: Regex.match?(@origin, o)
 
   def origin?(_), do: false
 
