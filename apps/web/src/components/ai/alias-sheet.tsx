@@ -56,7 +56,16 @@ export function CapabilityChips({
   );
 }
 
-export function AliasSheet({ alias, onClose }: { alias: Alias | null; onClose: () => void }) {
+export function AliasSheet({
+  alias,
+  onClose,
+  onCreated,
+}: {
+  alias: Alias | null;
+  onClose: () => void;
+  /** instead of opening the new alias (a picker selects it, keeping its own form) */
+  onCreated?: (a: Alias) => void;
+}) {
   const { org, project, env } = useEnvScope();
   const navigate = useNavigate();
   const [slug, setSlug] = useState(alias?.slug ?? "");
@@ -72,6 +81,7 @@ export function AliasSheet({ alias, onClose }: { alias: Alias | null; onClose: (
     onSuccess: (a) => {
       toast.success(t("ai.alias_created", { slug: a.slug }));
       onClose();
+      if (onCreated) return onCreated(a);
       void navigate({ href: `${base}/${encodeURIComponent(a.slug)}` });
     },
   });

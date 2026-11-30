@@ -1,7 +1,7 @@
 // Shared parts of the AI proxy configuration pages (04 §18.2): hub tabs, the entity sheet, form fields for lists,
 // JSON, numbers and KEX, the provider/model picker with variants and the delete confirmation.
 import { useRouteContext } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { Choice } from "@/components/flags/choice";
 import type { PageTab } from "@/components/page";
@@ -445,12 +445,15 @@ export function ModelField({
   onChange,
   hint,
   optional,
+  onNewAlias,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   hint?: ReactNode;
   optional?: boolean;
+  /** "New alias" in place: the caller opens the alias sheet and puts the new slug in */
+  onNewAlias?: () => void;
 }) {
   const [model, variant] = splitVariant(value);
   const join = (m: string, v: string) => (v ? `${m}:${v}` : m);
@@ -476,7 +479,23 @@ export function ModelField({
           onChange={(v) => onChange(join(model, v === "none" ? "" : v))}
         />
       </div>
-      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+      {(hint || onNewAlias) && (
+        <div className="flex items-start justify-between gap-2">
+          {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+          {onNewAlias && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="ms-auto shrink-0"
+              onClick={onNewAlias}
+            >
+              <Plus aria-hidden />
+              {t("ai.alias_new")}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

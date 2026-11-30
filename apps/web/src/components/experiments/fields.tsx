@@ -2,9 +2,13 @@
 // draft: basics, assignment (flag, rule, control, layer), metrics (primary, secondary, guardrails) and analysis
 // (engine, alpha, sequential, CUPED, correction, guardrail stop) with the power calculator (`experiments.power`).
 import { useMutation } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { useState } from "react";
+import { Plus } from "lucide-react";
+import { useId, useState } from "react";
+import { MetricSheet } from "@/components/experiments/metric-sheet";
 import { Choice } from "@/components/flags/choice";
+import { CreateFlagDialog } from "@/components/flags/create-flag-dialog";
+import { SplitRuleDialog } from "@/components/flags/split-rule-dialog";
+import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -15,9 +19,10 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpQuery } from "@/lib/api";
 import type { Experiment, Metric } from "@/lib/experiments";
-import { describeServe, type EnvFlag, ruleServe } from "@/lib/flags";
+import { describeServe, type EnvFlag, type Rule, ruleServe } from "@/lib/flags";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { errorMessage } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 export interface Draft {
   name: string;
@@ -134,6 +139,9 @@ export function inputOf(d: Draft) {
   };
 }
 
+/** A rule an experiment can run on: it splits traffic between at least two variants. */
+export const splits = (r: Rule) => (r.split?.length ?? 0) >= 2;
+
 type SetField = <K extends keyof Draft>(k: K, v: Draft[K]) => void;
 
 export function BasicsFields({
@@ -189,12 +197,17 @@ export function AssignmentFields({
   set,
   envId,
   flagLocked,
+  canWriteFlags,
 }: {
   draft: Draft;
   set: SetField;
   envId: string;
   flagLocked?: boolean;
+  /** may write flags: "New flag" in place, and a rule that does not split gets "Create splitting rule" */
+  canWriteFlags?: boolean;
 }) {
+  const [fixing, setFixing] = useState(false);
+  const [newFlag, setNewFlag] = useState(false);
   const flags = useOpQuery<{ flags: EnvFlag[] }>("flags.list", { env_id: envId, limit: 200 });
   const flag = useOpQuery<EnvFlag>(
     "flags.get",
@@ -205,26 +218,28 @@ export function AssignmentFields({
     layers: { id: string; key: string; name: string | null; kind: string }[];
   }>("layers.list", { env_id: envId, limit: 100 });
   const f = flag.data;
-  const rules: [string, string][] = [
-    ...(f?.rules ?? [])
-      .filter((r) => r.id)
-      .map((r, i): [string, string] => [
-        r.id as string,
-        `${t("flags.rule_n", { n: i + 1 })}${r.name ? ` · ${r.name}` : ""} — ${describeServe(ruleServe(r))}`,
-      ]),
-    ...(f
-      ? [
-          ["$default", `${t("flags.default_rule")} — ${describeServe(f.default_serve)}`] as [
-            string,
-            string,
-          ],
-        ]
-      : []),
-  ];
+  // only rules: the server splits an experiment by one of them, never by the default
+  const rules: [string, string][] = (f?.rules ?? [])
+    .filter((r) => r.id)
+    .map((r, i): [string, string] => [
+      r.id as string,
+      `${t("flags.rule_n", { n: i + 1 })}${r.name ? ` · ${r.name}` : ""} — ${describeServe(ruleServe(r))}`,
+    ]);
+  const chosen = f?.rules.findIndex((r) => r.id === d.rule_id) ?? -1;
+  const notSplit = f && chosen >= 0 && !splits(f.rules[chosen]);
+  const noneSplit = f && chosen < 0 && !f.rules.some(splits);
   return (
     <div className="flex flex-col gap-4">
       <Field>
-        <FieldLabel>{t("exp.flag")}</FieldLabel>
+        <div className="flex w-full items-center justify-between gap-2">
+          <FieldLabel>{t("exp.flag")}</FieldLabel>
+          {canWriteFlags && !flagLocked && (
+            <Button type="button" size="xs" variant="ghost" onClick={() => setNewFlag(true)}>
+              <Plus aria-hidden />
+              {t("flags.new")}
+            </Button>
+          )}
+        </div>
         <Choice
           label={t("exp.flag")}
           value={d.flag || null}
@@ -239,6 +254,17 @@ export function AssignmentFields({
           }}
         />
         <FieldDescription>{t("exp.flag_help")}</FieldDescription>
+        {newFlag && (
+          <CreateFlagDialog
+            open
+            onOpenChange={setNewFlag}
+            onCreated={(key) => {
+              set("flag", key);
+              set("rule_id", "");
+              set("control_variant", "");
+            }}
+          />
+        )}
       </Field>
       <Field>
         <FieldLabel>{t("exp.rule")}</FieldLabel>
@@ -249,7 +275,32 @@ export function AssignmentFields({
           options={rules}
           onChange={(v) => set("rule_id", v)}
         />
-        <FieldDescription>{t("exp.rule_help")}</FieldDescription>
+        {notSplit || noneSplit ? (
+          <p
+            role={notSplit ? "alert" : undefined}
+            className={cn(
+              "flex flex-wrap items-center gap-x-3 gap-y-1 text-meta",
+              notSplit ? "text-destructive-foreground" : "text-muted-foreground",
+            )}
+          >
+            {notSplit ? t("exp.rule_not_split", { n: chosen + 1 }) : t("exp.rule_none_split")}
+            {canWriteFlags && (
+              <Button size="xs" variant="outline" onClick={() => setFixing(true)}>
+                {t("fix.split_rule")}
+              </Button>
+            )}
+          </p>
+        ) : (
+          <FieldDescription>{t("exp.rule_help")}</FieldDescription>
+        )}
+        {fixing && f && (
+          <SplitRuleDialog
+            flag={f}
+            ruleId={chosen >= 0 ? d.rule_id : null}
+            onClose={() => setFixing(false)}
+            onSaved={(id) => set("rule_id", id)}
+          />
+        )}
       </Field>
       <Field>
         <FieldLabel>
@@ -294,23 +345,42 @@ export function AssignmentFields({
   );
 }
 
+/** A small "New metric" next to a picker's label; the sheet opens over the form, which keeps its state. */
+function NewMetric({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button type="button" size="xs" variant="ghost" aria-label={label} onClick={onClick}>
+      <Plus aria-hidden />
+      {t("exp.metric_new")}
+    </Button>
+  );
+}
+
 function MetricChecks({
   label,
   metrics,
   value,
   exclude,
   onChange,
+  onNew,
 }: {
   label: string;
   metrics: Metric[];
   value: string[];
   exclude: string;
   onChange: (v: string[]) => void;
+  onNew?: () => void;
 }) {
   const shown = metrics.filter((m) => m.id !== exclude && m.key !== exclude);
+  const id = useId();
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 font-medium text-body">{label}</legend>
+    // named by the label alone, not the legend: the legend also holds the "New metric" button
+    <fieldset aria-labelledby={id} className="flex flex-col gap-2">
+      <legend className="mb-1 flex w-full items-center justify-between gap-2">
+        <span id={id} className="font-medium text-body">
+          {label}
+        </span>
+        {onNew && <NewMetric label={t("exp.metric_new_for", { field: label })} onClick={onNew} />}
+      </legend>
       {shown.length === 0 ? (
         <p className="text-meta text-muted-foreground">{t("exp.metrics_none_other")}</p>
       ) : (
@@ -340,28 +410,69 @@ function MetricChecks({
   );
 }
 
+type MetricSlot = "primary" | "secondary" | "guardrail";
+
 export function MetricsFields({
   draft: d,
   set,
   projectId,
-  empty,
+  canCreate,
 }: {
   draft: Draft;
   set: SetField;
   projectId: string;
-  /** shown when the project has no metric yet (a link to create one) */
-  empty?: ReactNode;
+  /** offer "New metric" in place: the sheet opens over the form and the new metric is selected where it was asked */
+  canCreate?: boolean;
 }) {
   const q = useOpQuery<{ metrics: Metric[] }>("metrics.list", {
     project_id: projectId,
     limit: 200,
   });
+  const [creating, setCreating] = useState<MetricSlot | null>(null);
   const metrics = q.data?.metrics ?? [];
-  if (q.isSuccess && metrics.length === 0) return <>{empty}</>;
+  const select = (m: Metric) => {
+    if (creating === "primary") set("primary_metric", m.id);
+    if (creating === "secondary") set("secondary_metrics", [...d.secondary_metrics, m.id]);
+    if (creating === "guardrail") set("guardrail_metrics", [...d.guardrail_metrics, m.id]);
+  };
+  const sheet = creating && (
+    <MetricSheet
+      projectId={projectId}
+      metric={null}
+      onClose={() => setCreating(null)}
+      onCreated={select}
+    />
+  );
+  if (q.isSuccess && metrics.length === 0)
+    return (
+      <>
+        <EmptyState
+          title={t("exp.metrics_none")}
+          action={
+            canCreate && (
+              <Button variant="outline" onClick={() => setCreating("primary")}>
+                <Plus aria-hidden />
+                {t("exp.metric_new")}
+              </Button>
+            )
+          }
+        />
+        {sheet}
+      </>
+    );
+  const onNew = (slot: MetricSlot) => (canCreate ? () => setCreating(slot) : undefined);
   return (
     <div className="flex flex-col gap-5">
       <Field>
-        <FieldLabel>{t("exp.primary")}</FieldLabel>
+        <div className="flex w-full items-center justify-between gap-2">
+          <FieldLabel>{t("exp.primary")}</FieldLabel>
+          {canCreate && (
+            <NewMetric
+              label={t("exp.metric_new_for", { field: t("exp.primary") })}
+              onClick={() => setCreating("primary")}
+            />
+          )}
+        </div>
         <Choice
           label={t("exp.primary")}
           value={
@@ -378,6 +489,7 @@ export function MetricsFields({
         value={d.secondary_metrics}
         exclude={d.primary_metric}
         onChange={(v) => set("secondary_metrics", v)}
+        onNew={onNew("secondary")}
       />
       <MetricChecks
         label={t("exp.guardrails")}
@@ -385,6 +497,7 @@ export function MetricsFields({
         value={d.guardrail_metrics}
         exclude={d.primary_metric}
         onChange={(v) => set("guardrail_metrics", v)}
+        onNew={onNew("guardrail")}
       />
       <Label className="flex items-start gap-3">
         <Switch
@@ -398,6 +511,7 @@ export function MetricsFields({
           </span>
         </span>
       </Label>
+      {sheet}
     </div>
   );
 }

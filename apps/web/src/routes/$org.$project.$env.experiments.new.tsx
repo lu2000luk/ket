@@ -1,10 +1,12 @@
 // New experiment wizard (05 §8.1): basics, assignment, metrics, analysis, then a review; each step says what it
 // still needs, the step rail allows going back. "Create draft" stores it (`experiments.create`), "Create and start"
-// also starts it (`experiments.start`). `?flag=` preselects the flag (from a flag's Experiments panel).
+// also starts it (`experiments.start`). `?flag=` preselects the flag (from a flag's Experiments panel). A metric or
+// splitting rule it lacks is created in place, over the wizard; the half-built draft survives a reload (session).
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Check, Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Check } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import {
   AnalysisFields,
   AssignmentFields,
@@ -15,14 +17,16 @@ import {
   MetricsFields,
   problems,
 } from "@/components/experiments/fields";
+import { SplitRuleDialog } from "@/components/flags/split-rule-dialog";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { invalidateOp, useApi, useOpQuery } from "@/lib/api";
 import { type Experiment, keyFromName, type Metric } from "@/lib/experiments";
+import type { EnvFlag } from "@/lib/flags";
 import { type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/$org/$project/$env/experiments/new")({
@@ -34,14 +38,39 @@ export const Route = createFileRoute("/$org/$project/$env/experiments/new")({
 const STEPS = ["basics", "assignment", "metrics", "analysis", "review"] as const;
 type Step = (typeof STEPS)[number];
 
+const draftKey = (envId: string) => `ket:experiment-draft:${envId}`;
+
+/** The draft of this env kept in the session, unless `?flag=` asks for another flag. */
+function storedDraft(envId: string, flag?: string): { draft: Draft; step: Step } | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(draftKey(envId)) ?? "null");
+    if (!v?.draft || (flag && v.draft.flag !== flag)) return null;
+    return {
+      draft: { ...emptyDraft(), ...v.draft },
+      step: STEPS.includes(v.step) ? v.step : "basics",
+    };
+  } catch {
+    return null;
+  }
+}
+
 function NewExperiment() {
   const { org, project, env } = Route.useRouteContext();
   const { flag } = Route.useSearch();
   const navigate = useNavigate();
   const api = useApi();
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(() => emptyDraft(flag ?? ""));
-  const [step, setStep] = useState<Step>("basics");
+  const [stored] = useState(() => storedDraft(env.id, flag));
+  const [draft, setDraft] = useState<Draft>(() => stored?.draft ?? emptyDraft(flag ?? ""));
+  const [step, setStep] = useState<Step>(stored?.step ?? "basics");
+  const [fixRule, setFixRule] = useState<string | null | false>(false);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(draftKey(env.id), JSON.stringify({ draft, step }));
+    } catch {
+      // private mode or full storage: the wizard still works, only a reload loses it
+    }
+  }, [env.id, draft, step]);
   const base = `/${org.slug}/${project.slug}/${env.slug}/experiments`;
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) =>
     setDraft((d) => {
@@ -58,6 +87,12 @@ function NewExperiment() {
     project_id: project.id,
     limit: 200,
   });
+  const flagQ = useOpQuery<EnvFlag>(
+    "flags.get",
+    { env_id: env.id, key: draft.flag },
+    { enabled: draft.flag !== "" },
+  );
+  const canWriteFlags = can(project, "flags:write");
 
   const create = useMutation({
     mutationFn: async (start: boolean) => {
@@ -77,6 +112,11 @@ function NewExperiment() {
       return { e, startError };
     },
     onSuccess: ({ e, startError }, start) => {
+      try {
+        sessionStorage.removeItem(draftKey(env.id));
+      } catch {
+        // storage blocked: nothing was kept
+      }
       void invalidateOp(qc, "experiments.list", { env_id: env.id });
       if (startError) toast.error(startError, t("exp.start_failed", { name: e.name }));
       else
@@ -102,26 +142,10 @@ function NewExperiment() {
     metrics.data?.metrics.find((m) => m.id === id || m.key === id)?.name ?? id;
   const body: Record<Step, ReactNode> = {
     basics: <BasicsFields draft={draft} set={set} />,
-    assignment: <AssignmentFields draft={draft} set={set} envId={env.id} />,
-    metrics: (
-      <MetricsFields
-        draft={draft}
-        set={set}
-        projectId={project.id}
-        empty={
-          <EmptyState
-            title={t("exp.metrics_none")}
-            description={t("exp.metrics_none_body")}
-            action={
-              <Button variant="outline" render={<Link to={`${base}/metrics` as "/"} />}>
-                <Plus aria-hidden />
-                {t("exp.metric_new")}
-              </Button>
-            }
-          />
-        }
-      />
+    assignment: (
+      <AssignmentFields draft={draft} set={set} envId={env.id} canWriteFlags={canWriteFlags} />
     ),
+    metrics: <MetricsFields draft={draft} set={set} projectId={project.id} canCreate />,
     analysis: <AnalysisFields draft={draft} set={set} envId={env.id} />,
     review: (
       <dl className="flex flex-col divide-y rounded-lg border text-body">
@@ -207,9 +231,18 @@ function NewExperiment() {
                 </span>
               )}
               {create.isError && (
-                <span role="alert" className="min-w-0 flex-1 text-destructive-foreground text-meta">
-                  {errorMessage(create.error)}
-                </span>
+                <ErrorFix
+                  className="flex-1"
+                  error={create.error}
+                  fixes={
+                    canWriteFlags && flagQ.data
+                      ? {
+                          rule_not_split: () => setFixRule(draft.rule_id),
+                          rule_missing: () => setFixRule(null),
+                        }
+                      : undefined
+                  }
+                />
               )}
               <div className="ms-auto flex gap-2">
                 {i > 0 && (
@@ -245,6 +278,18 @@ function NewExperiment() {
           </section>
         </Panel>
       </div>
+      {fixRule !== false && flagQ.data && (
+        <SplitRuleDialog
+          flag={flagQ.data}
+          ruleId={fixRule}
+          onClose={() => setFixRule(false)}
+          onSaved={(id) => {
+            set("rule_id", id);
+            // the experiment is checked again on the next create
+            create.reset();
+          }}
+        />
+      )}
     </Page>
   );
 }

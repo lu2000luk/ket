@@ -398,6 +398,29 @@ defmodule Ket.ExperimentsTest do
       assert msg =~ "bucketed by user"
     end
 
+    test "a rule that does not split says which, with a fix reason", c do
+      {:ok, _} =
+        Ops.run("flags.update", c.admin, %{
+          "env_id" => c.env,
+          "key" => "f",
+          "rules" => [
+            %{"id" => "r1", "expr" => "true", "split" => [["off", 50_000], ["on", 50_000]]},
+            %{"id" => "r2", "expr" => "true", "serve" => "on"}
+          ]
+        })
+
+      metric!(c, "purchase", "conversion", %{event: "purchase"})
+      input = %{env_id: c.env, key: "exp", name: "Exp", flag: "f", primary_metric: "purchase"}
+
+      assert {:error, %{message: "Rule 2 must split" <> _, details: details}} =
+               Ops.run("experiments.create", c.admin, Map.put(input, :rule_id, "r2"))
+
+      assert details == %{reason: "rule_not_split", flag: "f", rule_id: "r2", rule_number: 2}
+
+      assert {:error, %{details: %{reason: "rule_missing", rule_id: "r9"}}} =
+               Ops.run("experiments.create", c.admin, Map.put(input, :rule_id, "r9"))
+    end
+
     test "conclude with apply_flag needs flags:write", c do
       experiment!(c)
       op!(c, "experiments.start", %{env_id: c.env, id: "exp"})

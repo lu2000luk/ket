@@ -3,8 +3,10 @@
 // a running one, conclude a stopped one), the others secondary; Results and Setup as link tabs.
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { useState } from "react";
+import { ErrorFix, type FixHandlers } from "@/components/error-fix";
 import { ExperimentStatus } from "@/components/experiments/results";
 import { Choice } from "@/components/flags/choice";
+import { SplitRuleDialog } from "@/components/flags/split-rule-dialog";
 import { useApprovalSent } from "@/components/flags/use-flag";
 import { Page, PageHeader } from "@/components/page";
 import { QueryError } from "@/components/states";
@@ -64,6 +66,22 @@ function ExperimentLayout() {
     },
   });
   const start = useOpMutation("experiments.start", opts("exp.started_done"));
+  // a rule that does not split blocks the start: fix it in place, then start again
+  const [fixRule, setFixRule] = useState<string | null | false>(false);
+  const flagKey = q.data?.flag_key ?? "";
+  const flag = useOpQuery<EnvFlag>(
+    "flags.get",
+    { env_id: env.id, key: flagKey },
+    { enabled: confirm === "start" && flagKey !== "" },
+  );
+  const retarget = useOpMutation("experiments.update", { onError: (err) => toast.error(err) });
+  const startFixes: FixHandlers | undefined =
+    can(project, "flags:write") && flag.data
+      ? {
+          rule_not_split: () => setFixRule(q.data?.rule_id ?? null),
+          rule_missing: () => setFixRule(null),
+        }
+      : undefined;
   const stop = useOpMutation("experiments.stop", opts("exp.stopped_done"));
   const restart = useOpMutation("experiments.restart", {
     ...opts("exp.restarted_done"),
@@ -155,8 +173,20 @@ function ExperimentLayout() {
           action={t("exp.start")}
           pending={start.isPending}
           error={start.error}
+          fixes={startFixes}
           onConfirm={() => start.mutate(ref)}
           onClose={() => setConfirm(null)}
+        />
+      )}
+      {e && fixRule !== false && flag.data && (
+        <SplitRuleDialog
+          flag={flag.data}
+          ruleId={fixRule}
+          onClose={() => setFixRule(false)}
+          onSaved={(id) => {
+            start.reset();
+            if (id !== e.rule_id) retarget.mutate({ ...ref, rule_id: id });
+          }}
         />
       )}
       {e && confirm === "stop" && (
@@ -183,6 +213,7 @@ function Confirm({
   destructive,
   pending,
   error,
+  fixes,
   onConfirm,
   onClose,
 }: {
@@ -192,6 +223,7 @@ function Confirm({
   destructive?: boolean;
   pending: boolean;
   error: Error | null;
+  fixes?: FixHandlers;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -202,11 +234,7 @@ function Confirm({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{body}</AlertDialogDescription>
         </AlertDialogHeader>
-        {error && (
-          <p role="alert" className="px-6 text-destructive-foreground text-sm">
-            {errorMessage(error)}
-          </p>
-        )}
+        {error && <ErrorFix className="px-6" error={error} fixes={fixes} />}
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="outline" />}>
             {t("common.cancel")}
